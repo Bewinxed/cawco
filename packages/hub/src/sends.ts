@@ -21,7 +21,7 @@ import {
   PLAN_ORIGIN,
 } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
-import type { PresenceSaid } from "@cawco/core/injected";
+import type { PresenceSaid, RoomSaid } from "@cawco/core/injected";
 import {
   presenceLine,
   undeliveredNotice,
@@ -31,6 +31,7 @@ import {
 } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import type { ReadingRoom } from "@cawco/core/notifications";
 import type { InstanceRow, SendPayload } from "@cawco/core/protocol";
 import { relaunchOf } from "@cawco/core/relaunch";
 import { CONTROL_READ_TRANSCRIPT_WINDOW } from "@cawco/core/session/controls";
@@ -2392,6 +2393,29 @@ export const createSends = (ctx: SendsContext) => {
     }).format(at);
 
   /**
+   * The room a reply to `instanceId` is read in, from the device the person
+   * read on last (notifications.ts `Rolled.room`): this chat's widths there,
+   * or the chat's in front there when this one is not drawn, as it opens in
+   * a pane like it. None when that device measures none or draws no chat.
+   */
+  const roomSaid = (
+    room: ReadingRoom | null,
+    instanceId: string
+  ): RoomSaid | undefined => {
+    const chat =
+      room?.chats.find((drawn) => drawn.sessionId === instanceId) ??
+      room?.chats[0];
+    if (!(room && chat)) {
+      return;
+    }
+    return {
+      form: room.form,
+      transcriptPx: chat.transcriptPx,
+      ...(chat.composerPx === undefined ? {} : { composerPx: chat.composerPx }),
+    };
+  };
+
+  /**
    * What the session is told of the person as this send starts its turn
    * (core injected.ts `presenceLine`): on this chat (the person's own words
    * always are), here elsewhere, or away since when, and, on any other
@@ -2406,11 +2430,12 @@ export const createSends = (ctx: SendsContext) => {
     }
     const person = ctx.notifications.person();
     const owed = ctx.db.personUnanswered(instanceId) !== null;
+    const room = roomSaid(person.room, instanceId);
     if (person.state === "here" && person.chats.includes(instanceId)) {
-      return { kind: "on", unanswered: owed };
+      return { kind: "on", unanswered: owed, ...(room ? { room } : {}) };
     }
     if (person.state === "here") {
-      return { kind: "elsewhere", unanswered: owed };
+      return { kind: "elsewhere", unanswered: owed, ...(room ? { room } : {}) };
     }
     return {
       kind: "away",
@@ -2471,6 +2496,15 @@ export const createSends = (ctx: SendsContext) => {
   ): string | undefined =>
     row && message.shouldQuery !== false ? ctx.openAsks.block(row) : undefined;
 
+  /** What a session was told of the person, in the log's words. */
+  const saidInLog = (said: PresenceSaid): string => {
+    const room =
+      said.kind !== "away" && said.room
+        ? ` on a ${said.room.form}, transcript ${said.room.transcriptPx}px, composer ${said.room.composerPx ?? "none"}`
+        : "";
+    return `${said.kind}${room}${said.unanswered ? ", their last message unanswered" : ""}`;
+  };
+
   /**
    * The send as its machine is handed it: a copy with CawCo's word to the
    * agent after its text, in one `<system-reminder>` block (core
@@ -2506,7 +2540,7 @@ export const createSends = (ctx: SendsContext) => {
     const next = remindedContent(sent.message.content, lines);
     if (said) {
       console.log(
-        `[presence] send ${message.uuid} to ${shortId(instanceId)}: the person is ${said.kind}${said.unanswered ? ", their last message unanswered" : ""}`
+        `[presence] send ${message.uuid} to ${shortId(instanceId)}: the person is ${saidInLog(said)}`
       );
     }
     return {

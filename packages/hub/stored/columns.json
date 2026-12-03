@@ -11434,6 +11434,45 @@
       "asleep"
     ]
   },
+  "presence_clients.room": {
+    "type": "object",
+    "properties": {
+      "chats": {
+        "readOnly": true,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "composerPx": {
+              "type": "number"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "transcriptPx": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "sessionId",
+            "transcriptPx"
+          ]
+        }
+      },
+      "form": {
+        "type": "string",
+        "enum": [
+          "phone",
+          "tablet",
+          "desk"
+        ]
+      }
+    },
+    "required": [
+      "chats",
+      "form"
+    ]
+  },
   "presence_clients.showing": {
     "type": "array",
     "items": {

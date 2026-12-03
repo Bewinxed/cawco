@@ -26,6 +26,14 @@
  * - **A phone or tablet** (`handheld`): a coarse pointer that can't hover,
  *   so what needs the person goes to the phone while this tab is the one
  *   in use, never to a desk tab.
+ * - **The reading room** (`room`): what this device is (phone, tablet,
+ *   desk, from its pointer and viewport) and, for each chat drawn, the
+ *   width of its transcript column and of its composer, as ResizeObservers
+ *   on them say ({@link measureRoom}), rounded to {@link ROOM_STEP_PX}. The
+ *   hub names the room of the device the person read on last in each turn's
+ *   presence line, so an agent places a block in its reply or a page in the
+ *   panel by it. A change is said once the widths settle
+ *   ({@link ROOM_SETTLE_MS}): a rail drag says its end, not every step.
  *
  * Beside them, `alerts`: this tab may show desktop notifications, so the
  * hub can show what needs the person here instead of buzzing their phone
@@ -35,9 +43,15 @@
 
 import {
   AWAY_AFTER_DEFAULT_MS,
+  type ChatRoom,
+  type DeviceForm,
   type MachineState,
   PRESENCE_BEAT_MS,
+  type ReadingRoom,
+  ROOM_STEP_PX,
 } from "@cawco/core/notifications";
+import type { Attachment } from "svelte/attachments";
+import { frameSize } from "#lib/platform/frame-observer.js";
 import { hub } from "#lib/platform/hub.js";
 import { hubReached } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
@@ -58,6 +72,18 @@ const DESK_KEY = "cawco-desk-report";
 const LEAST_THRESHOLD_MS = 60_000;
 /** An input after this long without one is said at once, not on the next beat: the person came back. */
 const QUIET_MS = 60_000;
+/**
+ * How long the room's widths stay still before a change is said: a rail
+ * drag or a window's resize says where it ended. Our call: a drag's frames
+ * come 16ms apart, and the agent reads the room at its next turn.
+ */
+const ROOM_SETTLE_MS = 500;
+/**
+ * The short side of a viewport under which a coarse pointer's device is a
+ * phone, else a tablet: Material's compact window class ends at 600dp
+ * (m3.material.io/foundations/layout/applying-layout/window-size-classes).
+ */
+const PHONE_SHORT_SIDE_PX = 600;
 
 /** The browser's IdleDetector, where it has one and the page is a secure context. */
 const idleDetectorClass = (): IdleDetectorClass | undefined =>
@@ -148,6 +174,112 @@ const handheld = (): boolean =>
   typeof matchMedia !== "undefined" &&
   matchMedia("(pointer: coarse) and (hover: none)").matches;
 
+/** What this device is, from its pointer and its viewport's short side. */
+const formNow = (): DeviceForm => {
+  if (!handheld()) {
+    return "desk";
+  }
+  return Math.min(window.innerWidth, window.innerHeight) < PHONE_SHORT_SIDE_PX
+    ? "phone"
+    : "tablet";
+};
+
+/** A box the room is read from: a chat's transcript column, or the composer writing to it. */
+interface RoomBox {
+  readonly chat: () => string;
+  readonly part: "transcript" | "composer";
+  /** Its width, CSS px; 0 until a frame has laid it out. */
+  px: number;
+}
+
+const roomBoxes = new Set<RoomBox>();
+let roomTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** A width as the room says it: to {@link ROOM_STEP_PX}. */
+const stepped = (px: number): number =>
+  Math.round(px / ROOM_STEP_PX) * ROOM_STEP_PX;
+
+/** The widest box of `part` drawn for `chat`, stepped; undefined while none is laid out. */
+const widthOf = (part: RoomBox["part"], chat: string): number | undefined => {
+  let widest = 0;
+  for (const box of roomBoxes) {
+    if (box.part === part && box.chat() === chat) {
+      widest = Math.max(widest, box.px);
+    }
+  }
+  return widest > 0 ? stepped(widest) : undefined;
+};
+
+/**
+ * The room the person reads in on this page: the device's form and each
+ * chat it draws, hidden or not, with its widths, the chat in front first.
+ * A chat whose transcript is not laid out yet is left out.
+ */
+const roomNow = (): ReadingRoom & { chats: ChatRoom[] } => {
+  const first = inFront();
+  const chats = [
+    ...new Set([
+      ...(first ? [first] : []),
+      ...drawn,
+      ...(docked ? [docked] : []),
+    ]),
+  ].flatMap((sessionId): ChatRoom[] => {
+    const transcriptPx = widthOf("transcript", sessionId);
+    if (transcriptPx === undefined) {
+      return [];
+    }
+    const composerPx = widthOf("composer", sessionId);
+    return [
+      {
+        sessionId,
+        transcriptPx,
+        ...(composerPx === undefined ? {} : { composerPx }),
+      },
+    ];
+  });
+  return { form: formNow(), chats };
+};
+
+/** The room moved: said once the widths settle ({@link ROOM_SETTLE_MS}), when it changed; nothing on a page that beats none. */
+const roomMoved = (): void => {
+  if (!listening) {
+    return;
+  }
+  clearTimeout(roomTimer);
+  roomTimer = setTimeout(() => report(), ROOM_SETTLE_MS);
+};
+
+/**
+ * A box the room is read from, as an attachment: a chat's transcript column
+ * (`transcript`, its content width) or the composer writing to it
+ * (`composer`), `chat` naming the chat it is for now. Its width is read by
+ * the dashboard's one size observer (`frameSize`), and let go of as it
+ * leaves.
+ */
+export function measureRoom(
+  part: RoomBox["part"],
+  chat: () => string
+): Attachment<HTMLElement> {
+  return (node) => {
+    const box: RoomBox = { part, chat, px: 0 };
+    roomBoxes.add(box);
+    const stop = frameSize(
+      (element: HTMLElement) => element.clientWidth,
+      (px) => {
+        if (px !== box.px) {
+          box.px = px;
+          roomMoved();
+        }
+      }
+    )(node);
+    return () => {
+      stop?.();
+      roomBoxes.delete(box);
+      roomMoved();
+    };
+  };
+}
+
 /**
  * Sends a beat. `keepalive` lets it outlive the page, so the one a closing
  * page sends still goes (Fetch: a keepalive request is not cancelled with
@@ -171,7 +303,8 @@ const report = (beat = false, leaving = false): void => {
   const alerts = !leaving && notificationsAllowed();
   const sessionId = inFront();
   const chats = leaving ? [] : showing();
-  const state = `${sessionId}|${active}|${chats.join()}|${machine}|${alerts}`;
+  const room = roomNow();
+  const state = `${sessionId}|${active}|${chats.join()}|${machine}|${alerts}|${JSON.stringify(room)}`;
   if (beat || state !== told) {
     told = state;
     const idleMs = idleNow(now);
@@ -187,6 +320,7 @@ const report = (beat = false, leaving = false): void => {
       ...(idleMs === undefined ? {} : { idleMs }),
       ...(deskIdleMs === undefined ? {} : { deskIdleMs }),
       ...(machine ? { machine } : {}),
+      room,
       // Beats can land out of order; the hub keeps the newest said.
       saidAt: now,
     });
@@ -215,6 +349,8 @@ const listen = (): void => {
   document.addEventListener("visibilitychange", changed);
   window.addEventListener("pageshow", changed);
   window.addEventListener("pagehide", () => report(false, true));
+  // A phone turned, a window resized across the phone's line: the form.
+  window.addEventListener("resize", roomMoved);
   onInput(touched);
   setInterval(() => report(true), PRESENCE_BEAT_MS);
   // Idle Detection runs again on every load once it is allowed.

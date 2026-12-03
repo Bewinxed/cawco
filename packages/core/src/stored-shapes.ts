@@ -4737,6 +4737,32 @@ export type ProviderSigninResultOutput = z.output<
   typeof ProviderSigninResultShape
 >;
 
+const ChatRoomShape = declared(
+  z.object({
+    composerPx: z.number().optional(),
+    sessionId: z.string(),
+    transcriptPx: z.number(),
+  }),
+  "ChatRoom",
+  "packages/core/src/notifications.ts"
+);
+export type ChatRoomOutput = z.output<typeof ChatRoomShape>;
+
+const DeviceFormShape = declared(
+  z.enum(["phone", "tablet", "desk"]),
+  "DeviceForm",
+  "packages/core/src/notifications.ts"
+);
+export type DeviceFormOutput = z.output<typeof DeviceFormShape>;
+
+const ReadingRoomShape = declared(
+  z.object({ chats: z.array(ChatRoomShape).readonly(), form: DeviceFormShape }),
+  "ReadingRoom",
+  "packages/core/src/notifications.ts"
+);
+export const ReadingRoomSchema = ReadingRoomShape;
+export type ReadingRoomOutput = z.output<typeof ReadingRoomShape>;
+
 const RefusalReachShape = declared(
   z.enum(["machine", "account"]),
   "RefusalReach",

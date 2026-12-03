@@ -25,6 +25,39 @@ export type PresenceClient = "web" | "ios" | "mac";
 export type MachineState = "active" | "idle" | "locked" | "asleep";
 
 /**
+ * What a device is, as its tab tells it from its pointer and its viewport
+ * (dashboard presence.ts `formNow`), never from its user agent: a phone or a
+ * tablet under a coarse pointer that can't hover, split at a viewport whose
+ * short side is 600px (Material's compact and medium window size classes);
+ * else a desk.
+ */
+export type DeviceForm = "phone" | "tablet" | "desk";
+
+/** One chat as a device draws it: its widths in CSS px, each rounded to {@link ROOM_STEP_PX}. */
+export interface ChatRoom {
+  /** The composer's width; absent while the chat draws none (it cannot be written to). */
+  readonly composerPx?: number;
+  readonly sessionId: string;
+  /** The transcript column's content width: what a reply and its blocks are drawn across. */
+  readonly transcriptPx: number;
+}
+
+/**
+ * The room the person reads a reply in on one device (`PresenceBeat.room`):
+ * what the device is, and each chat it draws with its widths, the chat in
+ * front first. The hub hands the room of the device they were last active
+ * on to each turn's presence line (core injected.ts `presenceLine`), so an
+ * agent chooses between a block in its reply and a page in the panel by it.
+ */
+export interface ReadingRoom {
+  readonly chats: readonly ChatRoom[];
+  readonly form: DeviceForm;
+}
+
+/** A room's widths are said to this step: a pixel's drag says nothing new. */
+export const ROOM_STEP_PX = 10;
+
+/**
  * `POST /api/presence`, sent on every change and every
  * {@link PRESENCE_BEAT_MS}. A client is active on a session while `active`
  * and `sessionId` is it, until {@link PRESENCE_TTL_MS} pass without a beat.
@@ -76,6 +109,12 @@ export interface PresenceBeat {
    * is not allowed.
    */
   readonly machine?: MachineState;
+  /**
+   * The room the person reads in here ({@link ReadingRoom}), sent again
+   * whenever a width or the form changes. Absent from a client that does not
+   * measure one (the apps, for now): the hub then names no room. Web only.
+   */
+  readonly room?: ReadingRoom;
   /**
    * When the client said this, epoch ms on its own clock. Beats can land out
    * of order (two connections, a page's last beacon), so the hub keeps the

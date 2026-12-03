@@ -25,6 +25,7 @@ import {
   type ArtifactKind,
 } from "./artifact-kinds";
 import { NO_REPLY_TOOL } from "./no-reply";
+import type { DeviceForm } from "./notifications";
 import { isOneOf } from "./one-of";
 import { shortId, shortSha } from "./short-id";
 import { unhandled } from "./unhandled";
@@ -552,15 +553,44 @@ export const withWrittenLine = (
  *   device has ever said): the same. What happened while they were away
  *   reaches them on their return from the hub's own records (hub
  *   return-recap.ts), never from a session's words.
+ *
+ * On a chat or here, `room` is where they read, from the device they were
+ * last active on ({@link RoomSaid}); none when that device measures none.
  */
 export type PresenceSaid = {
   /** Their last message to this session has no reply after it (hub db `personUnanswered`): this turn answers it. */
   unanswered?: boolean;
 } & (
-  | { kind: "on" }
-  | { kind: "elsewhere" }
+  | { kind: "on"; room?: RoomSaid }
+  | { kind: "elsewhere"; room?: RoomSaid }
   | { kind: "away"; since: string | null }
 );
+
+/**
+ * The room a session's reply is read in (core notifications.ts
+ * `ReadingRoom`): the device, and the widths of this chat's transcript and
+ * composer there, or of the chat in front there when this one is not drawn.
+ */
+export interface RoomSaid {
+  /** Absent while the chat draws no composer. */
+  readonly composerPx?: number;
+  readonly form: DeviceForm;
+  readonly transcriptPx: number;
+}
+
+const FORM_WORDS: Record<DeviceForm, string> = {
+  phone: "a phone",
+  tablet: "a tablet",
+  desk: "a desk computer",
+};
+
+/** The room in plain words: "They read on a phone: the transcript is 360px wide, the composer 390px." */
+const roomLine = (room: RoomSaid): string =>
+  `They read on ${FORM_WORDS[room.form]}: the transcript is ${room.transcriptPx}px wide${room.composerPx === undefined ? "" : `, the composer ${room.composerPx}px`}.`;
+
+/** The room's sentence after a line, when one is named. */
+const withRoom = (line: string, room: RoomSaid | undefined): string =>
+  room ? `${line} ${roomLine(room)}` : line;
 
 /** The away rule: how a turn ends, and the one thing that reaches the person. */
 const WORK_SILENT = `Work silent: end each turn on ${NO_REPLY_TOOL} as its last call. Only a question or a choice reaches them, by ask or a decision card.`;
@@ -585,9 +615,15 @@ export const presenceLine = (said: PresenceSaid): string =>
 const whereTheyAre = (said: PresenceSaid): string => {
   switch (said.kind) {
     case "on":
-      return `[CawCo presence] The person is on this chat now: talk to them normally. ${ON_CHAT_ACTS}`;
+      return withRoom(
+        `[CawCo presence] The person is on this chat now: talk to them normally. ${ON_CHAT_ACTS}`,
+        said.room
+      );
     case "elsewhere":
-      return `[CawCo presence] The person is at their desk but not on this chat. A turn that delivers work they asked for ends on its report, which reaches them; every other turn ends on ${NO_REPLY_TOOL} as its last call, and a question or a choice reaches them by ask or a decision card.`;
+      return withRoom(
+        `[CawCo presence] The person is at their desk but not on this chat. A turn that delivers work they asked for ends on its report, which reaches them; every other turn ends on ${NO_REPLY_TOOL} as its last call, and a question or a choice reaches them by ask or a decision card.`,
+        said.room
+      );
     case "away":
       return `[CawCo presence] The person is away${said.since ? ` since ${said.since}` : ""}. ${WORK_SILENT}`;
   }

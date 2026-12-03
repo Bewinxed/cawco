@@ -20187,6 +20187,47 @@
                       "locked"
                     ]
                   },
+                  "room": {
+                    "type": "object",
+                    "properties": {
+                      "chats": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "composerPx": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "sessionId": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "transcriptPx": {
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "sessionId",
+                            "transcriptPx"
+                          ]
+                        }
+                      },
+                      "form": {
+                        "type": "string",
+                        "enum": [
+                          "desk",
+                          "phone",
+                          "tablet"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "chats",
+                      "form"
+                    ]
+                  },
                   "saidAt": {
                     "minimum": 0,
                     "type": "number"
