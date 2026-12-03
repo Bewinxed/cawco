@@ -9,6 +9,7 @@
  * and a phone's.
  */
 import ComposerPart from "./composer-part.svelte";
+import ComposerRecallPart from "./composer-recall-part.svelte";
 import InlineChipsPart from "./inline-chips-part.svelte";
 import TabsPart from "./tabs-part.svelte";
 import TranscriptPart from "./transcript-part.svelte";
@@ -27,6 +28,9 @@ export const Transcript = { component: TranscriptPart };
 
 /** The composer empty, with a draft, with things attached, sending, and with the @ menu open. */
 export const Composer = { component: ComposerPart };
+
+/** The composer with the recall wheel up over what I sent: its buttons folded under Send, one glyph in the send slot. */
+export const ComposerRecall = { component: ComposerRecallPart };
 
 /** The delegates' chips over the composer: one working, one needing me, one done. */
 export const DelegateTray = { component: TrayPart };
