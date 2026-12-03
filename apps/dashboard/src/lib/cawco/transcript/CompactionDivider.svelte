@@ -173,7 +173,7 @@
   aria-label={row.brief === null || failed
     ? undefined
     : `Compacted, ${open ? "hide" : "show"} the summary`}
-  class="group/divider touch-hit mt-space-2 flex min-h-control-sm w-full items-center gap-space-2 border-none border-current bg-transparent p-0 text-accent focus-inset transition-[color] duration-(--duration-fast) ease-out divider-chevron select-none type-meta hover:enabled:text-accent data-failed:block data-failed:text-start data-failed:text-red"
+  class="group/divider touch-hit mt-space-2 flex min-h-control-sm w-full items-center gap-space-2 p-0 text-accent focus-inset transition-[color] duration-(--duration-fast) ease-out divider-chevron select-none type-meta hover:enabled:text-accent data-failed:block data-failed:text-start data-failed:text-red"
   disabled={row.brief === null || failed}
   onclick={() => disclosed.set(!open)}
   type="button"

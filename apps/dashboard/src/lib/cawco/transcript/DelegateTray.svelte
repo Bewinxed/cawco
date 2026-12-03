@@ -44,16 +44,14 @@
   import { rise } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/index.js";
-  import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
-    IconAsk,
     IconChevronDown,
     IconClose,
     IconExternal,
     IconStop,
-    IconSuccess,
     IconWarningTriangle,
   } from "#lib/icons.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
@@ -150,6 +148,15 @@
 
   /** A chip's tone: its work item's state, or what it waits on (`asked`: an ask put to this session; `needs`: an ask or a card of its own put to you). */
   type Tone = WorkItemState | "asked" | "needs";
+  /** Each tone a live state, as the kit's live glyph plays it. */
+  const TONE_GLYPH = {
+    starting: "loading",
+    running: "working",
+    asked: "needs",
+    needs: "needs",
+    done: "done",
+    failed: "failed",
+  } as const satisfies Record<Exclude<Tone, "cancelled">, string>;
   interface Chip {
     /** Its own artifacts in Needs you (a decision page, a canvas to judge), by title. */
     cards: string[];
@@ -1301,37 +1308,25 @@
     >{span(item.createdAt, item.endedAt ?? minute)}</span
   >
   {#if !item.queued}
-    <a
-      data-box
+    <Button
       aria-label="Open {item.title} in its own view"
-      class="touch-hit flex-none size-4.5 grid place-items-center rounded-xs text-tx-2 transition-[color,background] duration-(--duration-fast) ease-out hover:text-accent hover:bg-ui"
+      data-box
       href={hrefOf(item)}
+      icon={IconExternal}
+      size="icon-xs"
       title="Open {item.title} in its own view"
-    >
-      <IconExternal class="size-icon-sm block" />
-    </a>
+      tone="muted"
+      variant="ghost"
+    />
   {/if}
 {/snippet}
 
 {#snippet glyphOf(tone: Tone)}
-  {#if tone === "starting"}
-    <Spinner aria-hidden="true" role="presentation" />
-  {:else if tone === "running"}
-    <!-- The dot's phase is set from the clock, so every running dot reads
-         as one beat. -->
-    <span
-      data-slot="dot"
-      class="size-space-1 rounded-pill bg-cyan"
-      style:animation-delay="-{Date.now() % 2000}ms"
-    ></span>
-  {:else if tone === "asked" || tone === "needs"}
-    <IconAsk class="size-icon-md block" />
-  {:else if tone === "done"}
-    <IconSuccess class="size-icon-md block" />
-  {:else if tone === "failed"}
-    <IconWarningTriangle class="size-icon-md block" />
-  {:else}
+  {#if tone === "cancelled"}
     <IconStop class="size-icon-md block" />
+  {:else}
+    <!-- A state is the kit's live glyph, in its status's own ink. -->
+    <LiveDot size="md" status={TONE_GLYPH[tone]} />
   {/if}
 {/snippet}
 
@@ -1455,15 +1450,16 @@
       <span class="flex-none ms-auto type-meta text-tx-2 whitespace-nowrap"
         >{failedWhen(item)}</span
       >
-      <a
-        data-box
+      <Button
         aria-label="Open {item.title} in its own view"
-        class="touch-hit flex-none size-4.5 grid place-items-center rounded-xs text-tx-2 transition-[color,background] duration-(--duration-fast) ease-out hover:text-accent hover:bg-ui"
+        data-box
         href={hrefOf(item)}
+        icon={IconExternal}
+        size="icon-xs"
         title="Open {item.title} in its own view"
-      >
-        <IconExternal class="size-icon-sm block" />
-      </a>
+        tone="muted"
+        variant="ghost"
+      />
     </div>
     <p
       class="m-0 ps-(--sacts-start) type-meta text-red overflow-clip text-ellipsis whitespace-nowrap"
@@ -1512,7 +1508,9 @@
                     class="flex-auto min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
                     >{other.title}</span
                   >
-                  <span class="flex-none type-meta font-medium text-tx-2">{other.state}</span>
+                  <span class="flex-none type-meta font-medium text-tx-2"
+                    >{other.state}</span
+                  >
                 </DropdownMenu.Item>
               {/each}
             </DropdownMenu.Content>

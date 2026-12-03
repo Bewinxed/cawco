@@ -163,9 +163,7 @@
         <IconUser class="block size-2.75" />
       </span>
     {/if}
-    <span data-slot="role" class="lead-words type-label text-tx"
-      >{name}</span
-    >
+    <span data-slot="role" class="lead-words type-label text-tx">{name}</span>
   {/if}
   {#if note}
     {#if noteLive}
@@ -173,8 +171,7 @@
     {/if}
     <span
       data-slot="note"
-      class={["type-meta text-tx-2", !noteLive && "ms-auto"]}
-      >{note}</span
+      class={["type-meta text-tx-2", !noteLive && "ms-auto"]}>{note}</span
     >
   {/if}
   <!-- The controls name themselves; the heading says who, the note and
