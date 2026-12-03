@@ -11,12 +11,19 @@
  *   tool call three times in a row; and, from its process and turn state
  *   rather than its transcript, a turn running with nothing streamed for ten
  *   minutes while its process lives and nothing is asked of you. One open
- *   signal per session per kind. A file change closes every transcript
- *   signal; a different call closes `repeat`; a turn that ends cleanly
- *   closes `error`; any output or the turn's end closes `stall`.
+ *   signal per session per kind. A file change whose result comes back
+ *   without an error (matched by its tool_use id; the call alone is not
+ *   progress, since a failing edit retried is the loop itself) closes every
+ *   transcript signal; a different call closes `repeat`; a turn that ends
+ *   cleanly closes `error`; any output or the turn's end closes `stall`.
+ *   CawCo's own waits and no_reply_needed never count toward `repeat`, by
+ *   every harness's name for them (`CAWCO_TOOL`, agy's `mcp_cawco_` too).
  * - **Episodes.** A session's first open signal starts an episode; it ends
- *   when every signal is closed (the session made progress). Each episode
- *   gets at most one triage, and one Jev question per signal kind.
+ *   only on progress the session made (a file change that landed, or a turn
+ *   that ended cleanly) with every signal closed. A signal closed any other
+ *   way, as `repeat` by a different call, leaves the episode open, so the
+ *   retries of one loop raise no second triage. Each episode gets at most
+ *   one triage, and one Jev question per signal kind.
  * - **The gate.** Jev on (it has a route, jev.ts `jevAccess`: a TypeSafe
  *   key the hub holds, else OpenRouter): the first signal of each
  *   kind asks Jev one yes/no question about the fresh transcript slice since
@@ -224,6 +231,8 @@ interface Episode {
 interface Watch {
   /** Its turn runs now, as its last pulse said. */
   busy: boolean;
+  /** Its file changes whose results have not come back, by tool_use id. */
+  changing: Set<string>;
   changedThisTurn: boolean;
   episode?: Episode;
   /** Normalised tool errors with the turn each came in. */
@@ -346,6 +355,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
     const made: Watch = {
       busy: false,
+      changing: new Set(),
       changedThisTurn: false,
       errors: [],
       errorThisTurn: false,
@@ -509,17 +519,20 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
 
-  const closeSignals = (
-    id: string,
-    watch: Watch,
-    kinds: readonly FleetWatchSignal[]
-  ) => {
-    let closed = false;
+  const closeSignals = (watch: Watch, kinds: readonly FleetWatchSignal[]) => {
     for (const kind of kinds) {
-      closed = watch.open.delete(kind) || closed;
+      watch.open.delete(kind);
     }
-    if (closed && watch.open.size === 0 && watch.episode) {
-      // Progress: the episode is over, and a notice about it with it.
+  };
+
+  /**
+   * Progress the session made (a file change that landed, a turn that ended
+   * cleanly): with every signal closed, its episode is over, and a notice
+   * about it with it. A signal closed any other way leaves the episode
+   * open, so the loop it belongs to raises no second triage.
+   */
+  const progressed = (id: string, watch: Watch) => {
+    if (watch.open.size === 0 && watch.episode) {
       watch.episode = undefined;
       dropNotice(id);
       log(rowOf(id), id, "moved on");
@@ -924,10 +937,10 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         continue;
       }
       note(watch, clip(`→ ${block.name} ${stable(block.input)}`, ENTRY_LIMIT));
+      // A file change is progress once its result comes back clean
+      // (observeResults): a failing edit retried is the loop itself.
       if (FILE_CHANGE_TOOLS.has(block.name.toLowerCase())) {
-        watch.changedThisTurn = true;
-        watch.quietTurns = 0;
-        closeSignals(id, watch, ["error", "repeat", "quiet"]);
+        watch.changing.add(block.id);
       }
       countCall(
         id,
@@ -938,7 +951,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
 
-  /** One call toward `repeat`: the same call again counts, a different one closes it, one that {@link neverRepeats} is neither. */
+  /** One call toward `repeat`: the same call again counts, a different one closes it (the episode stays: no progress yet), one that {@link neverRepeats} is neither. */
   const countCall = (
     id: string,
     watch: Watch,
@@ -953,14 +966,14 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       watch.last.count += 1;
     } else {
       watch.last = { key, count: 1 };
-      closeSignals(id, watch, ["repeat"]);
+      closeSignals(watch, ["repeat"]);
     }
     if (watch.last.count >= FLEET_WATCH_LIMITS.sameCall) {
       openSignal(id, watch, "repeat", signalLine("repeat", name));
     }
   };
 
-  const observeErrors = (
+  const observeResults = (
     id: string,
     watch: Watch,
     message: NeutralMessage & { type: "user" }
@@ -970,7 +983,17 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       return;
     }
     for (const block of content) {
-      if (block.type !== "tool_result" || !block.is_error) {
+      if (block.type !== "tool_result") {
+        continue;
+      }
+      const changing = watch.changing.delete(block.tool_use_id);
+      if (changing && !block.is_error) {
+        watch.changedThisTurn = true;
+        watch.quietTurns = 0;
+        closeSignals(watch, ["error", "repeat", "quiet"]);
+        progressed(id, watch);
+      }
+      if (!block.is_error) {
         continue;
       }
       const text = resultText(block.content).trim();
@@ -1008,7 +1031,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     if (known) {
       known.lastOutputAt = Date.now();
       if (known.open.has("stall")) {
-        closeSignals(id, known, ["stall"]);
+        closeSignals(known, ["stall"]);
       }
     }
     if (
@@ -1026,7 +1049,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     if (message.type === "assistant") {
       observeCalls(id, watch, message);
     } else {
-      observeErrors(id, watch, message);
+      observeResults(id, watch, message);
     }
   };
 
@@ -1044,14 +1067,16 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     const errored = watch.errorThisTurn;
     watch.changedThisTurn = false;
     watch.errorThisTurn = false;
-    closeSignals(id, watch, ["stall"]);
+    watch.changing.clear();
+    closeSignals(watch, ["stall"]);
     // An interrupted turn is a person's or a steward's hand, not the session's work.
     if (result.subtype === "aborted") {
       return;
     }
     watch.turn += 1;
     if (!(result.is_error || errored)) {
-      closeSignals(id, watch, ["error"]);
+      closeSignals(watch, ["error"]);
+      progressed(id, watch);
     }
     if (changed) {
       return;
