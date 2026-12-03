@@ -136,15 +136,12 @@ const canvasFields = {
         step: z.number().positive().optional(),
         unit: z.string().optional(),
         options: z.array(z.string()).optional(),
-        target: z.union([
-          z.object({ cssVar: z.string().regex(/^--[\w-]+$/u) }),
-          z.object({ arg: z.string().min(1) }),
-        ]),
+        target: z.object({ arg: z.string().min(1) }),
       })
     )
     .optional()
     .describe(
-      'Like [{"name":"radius","kind":"number","unit":"px","target":{"cssVar":"--radius"}}].'
+      'Each sets a story arg, for a situation no press reaches, like [{"name":"answer","kind":"select","options":["ok","refused"],"target":{"arg":"answer"}}].'
     ),
 };
 

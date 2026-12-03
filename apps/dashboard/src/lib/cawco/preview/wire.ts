@@ -35,6 +35,13 @@ import {
   STAGE_SCROLLED,
   STAGE_TIME,
 } from "@cawco/core/stage-graph";
+import {
+  TUNE_CHECKED,
+  TUNE_GRIP,
+  TUNE_PREVIEWED,
+  TUNE_READING,
+  TUNE_SELECTED,
+} from "@cawco/core/stage-tune";
 import { quote } from "@cawco/providers/quote";
 
 /** A base64 PNG this long is ~3 MB: a page's thumbnail, a pin's picture. */
@@ -578,6 +585,12 @@ const PAGE_MESSAGES = [
   SHORTCUT_MESSAGE,
   "cawco:error",
   "cawco:resolved",
+  // Tune on a design graph's stage or a served preview (core stage-tune.ts; each read by its reader there).
+  TUNE_READING,
+  TUNE_SELECTED,
+  TUNE_PREVIEWED,
+  TUNE_CHECKED,
+  TUNE_GRIP,
   ...DECLARED_MESSAGES,
 ] as const;
 

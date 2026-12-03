@@ -12,20 +12,26 @@
  */
 
 import {
+  emptyGripStates,
+  isColorProperty,
   longhandOf,
+  manualValueOf,
   stampKey,
   TUNE_CHECKED,
   TUNE_FIELDS,
+  TUNE_GRIP,
   TUNE_PREVIEWED,
   TUNE_PROPERTIES,
+  TUNE_READING,
   TUNE_SELECTED,
   type TuneAsk,
-  type TuneCall,
   type TuneChange,
   type TuneChecked,
+  type TuneGripped,
   type TuneHeld,
   type TuneHolder,
   type TuneLink,
+  type TuneMark,
   type TunePart,
   type TunePreviewed,
   type TuneProperty,
@@ -34,6 +40,7 @@ import {
   type TuneRead,
   type TuneRefusal,
   type TuneScope,
+  type TuneSelect,
   type TuneSelected,
   type TuneSelection,
   type TuneSide,
@@ -44,6 +51,7 @@ import {
   type TuneTracedWinner,
   type TuneWinner,
   tuneChangeOf,
+  validManualValue,
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { artifact } from "./artifact";
@@ -58,17 +66,38 @@ import {
   widthCondition,
   winnerOf,
 } from "./tune-cascade";
+import { callsOf, ladderOf, meantRung, nameOf, stampOf } from "./tune-choose";
+import { tuneMarks } from "./tune-marks";
 
-/** What the tuner reaches of the overlay: its word to the panel, and whether a node is the overlay's own. */
+/** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
 export interface TuneDeps {
   own: (node: Node) => boolean;
   post: (type: string, payload: object) => void;
+  shadow: ShadowRoot;
 }
 
 /** The attribute the reach of a drawn change carries, a token per change. */
 const MARKER = "data-cawco-tune";
 /** The tuner's own sheet: a change drawn as a style on the element (`inline`) stands here, over every rule. */
 const OWN_SHEET = "cawcoTuneSheet";
+const GLIDE_ATTR = "data-cawco-tune-glide";
+const GLIDE_MS = 380;
+const GLIDE_PROPS = [
+  "padding",
+  "margin",
+  "gap",
+  "border-radius",
+  "font-size",
+  "line-height",
+  "color",
+  "background-color",
+  "border-width",
+  "border-color",
+  "outline-width",
+  "outline-color",
+  "box-shadow",
+];
+const GLIDE_CSS = `[${GLIDE_ATTR}]{transition:${GLIDE_PROPS.map((prop) => `${prop} var(--duration-slow,320ms) var(--ease-out,cubic-bezier(0.23,1,0.32,1))`).join(",")}!important}@media (prefers-reduced-motion:reduce){[${GLIDE_ATTR}]{transition:none!important}}`;
 /** How long the page waits for a kept change's files to reach it before it answers unseen. Ours: a Vite update lands in well under a second. */
 const KEPT_WAIT_MS = 8000;
 /** How long after the first update a kept change's elements are read again until each carries the step. Ours: a component's hot update lands within a few frames of its stylesheet's. */
@@ -87,68 +116,6 @@ const LEADING_SLASHES = /^\/+/u;
 /** The first class selector in a class's CSS: the class a preview gives the reach's marker. */
 const CLASS_SELECTOR = /\.((?:\\.|[^\s{}:.,>+~[\]()\\])+)/u;
 const VAR_ONLY = /^var\(\s*(--[\w-]+)\s*(?:,[\s\S]*)?\)$/u;
-/** A stamped element's place (`data-insp-path="<file>:<line>:<column>:<tag>"`). */
-const STAMPED = /^(.*):(\d+):(\d+):([\w.$-]+)$/u;
-
-/** Svelte's dev stack on an element. */
-interface DevStack {
-  column: number;
-  componentTag?: string;
-  file: string;
-  line: number;
-  parent?: DevStack | null;
-  type: string;
-}
-type DevElement = Element & {
-  __svelte_meta?: {
-    loc?: { column: number; file: string; line: number };
-    parent?: DevStack | null;
-  };
-};
-
-/** Where an element is written: Svelte's dev stack, else the stage's stamp. */
-function stampOf(el: Element): TuneStamp | null {
-  const loc = (el as DevElement).__svelte_meta?.loc;
-  if (loc) {
-    return { file: loc.file, line: loc.line, column: loc.column + 1 };
-  }
-  const [, file, line, column] =
-    el.getAttribute("data-insp-path")?.match(STAMPED) ?? [];
-  return file === undefined
-    ? null
-    : { file, line: Number(line), column: Number(column) };
-}
-
-/** The component call sites an element stands in, innermost first. */
-function callsOf(el: Element): TuneCall[] {
-  const calls: TuneCall[] = [];
-  for (let at = (el as DevElement).__svelte_meta?.parent; at; at = at.parent) {
-    if (at.type === "component") {
-      calls.push({
-        file: at.file,
-        line: at.line,
-        column: at.column + 1,
-        component: at.componentTag ?? "component",
-      });
-    }
-  }
-  return calls;
-}
-
-/** The nearest element from `el` up that carries a stamp. */
-const stamped = (el: Element | null): Element | null => {
-  for (let at = el; at; at = at.parentElement) {
-    if (stampOf(at)) {
-      return at;
-    }
-  }
-  return null;
-};
-
-/** What a person calls an element: its component, else its tag. */
-const nameOf = (el: Element): string =>
-  callsOf(el)[0]?.component ?? el.localName;
-
 /** An element as a holder of a value it hands down (core stage-tune `TuneHolder`); null where it carries no stamp. */
 const holderOf = (el: Element): TuneHolder | null => {
   const stamp = stampOf(el);
@@ -444,10 +411,16 @@ const sheetFile = (sheet: CSSStyleSheet): string | null => {
 
 /* --- Steps where the element resolves them ---------------------------- */
 
-/** The longhand a step of a length property is measured on. */
+/** The longhand a step of a property is measured on. */
 const MEASURED: Partial<Record<TuneProperty, string>> = {
   radius: "border-top-left-radius",
   gap: "column-gap",
+  "background-color": "background-color",
+  "border-width": "border-top-width",
+  "border-color": "border-top-color",
+  "outline-width": "outline-width",
+  "outline-color": "outline-color",
+  "box-shadow": "box-shadow",
 };
 
 /** A sentinel no token's value is: a child that computes it read the token as invalid. */
@@ -484,7 +457,7 @@ function resolved(
   } finally {
     wrap.remove();
   }
-  const numeric = property !== "color";
+  const numeric = !isColorProperty(property) && property !== "box-shadow";
   return numeric
     ? [...out].sort(
         (a, b) =>
@@ -492,6 +465,33 @@ function resolved(
           (Number.parseFloat(b.value) || Number.POSITIVE_INFINITY)
       )
     : out;
+}
+
+/** Resolves a manual CSS value (e.g. `13px`, `1rem`, `#2b2926`, `none`) on a probe inside `el` to compare after a keep. */
+function measureRaw(
+  el: Element,
+  property: TuneProperty,
+  value: string
+): string {
+  const probe = document.createElement("cawco-tune-measure");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText =
+    "position:absolute!important;inset-block-start:0!important;inset-inline-start:0!important;inline-size:0!important;block-size:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none!important;transition:none!important;animation:none!important";
+  const longhand = MEASURED[property] ?? longhandOf(property, "top");
+  const name =
+    property === "font-size" || property === "color" ? property : longhand;
+  if (property === "border-width") {
+    probe.style.setProperty("border-top-style", "solid");
+  } else if (property === "outline-width") {
+    probe.style.setProperty("outline-style", "solid");
+  }
+  probe.style.setProperty(name, value);
+  el.append(probe);
+  try {
+    return getComputedStyle(probe).getPropertyValue(name);
+  } finally {
+    probe.remove();
+  }
 }
 
 /** One step's value in a measuring child: the property set from the token, read; "" where the token is no value of it. */
@@ -504,28 +504,35 @@ function stepValue(
   const read = (name: string) => getComputedStyle(child).getPropertyValue(name);
   child.removeAttribute("style");
   child.style.cssText = "display:block!important";
-  if (property === "font-size" || property === "color") {
-    const sentinel = SENTINEL[property];
-    wrap.style.setProperty(property, sentinel, "important");
+  if (property === "font-size" || isColorProperty(property)) {
+    const probeProp = isColorProperty(property) ? "color" : "font-size";
+    const sentinel = SENTINEL[probeProp];
+    wrap.style.setProperty(probeProp, sentinel, "important");
     // A type role is a whole `font`; a size is a `font-size`.
-    const tries = property === "color" ? ["color"] : ["font", "font-size"];
+    const tries = probeProp === "color" ? ["color"] : ["font", "font-size"];
     for (const name of tries) {
       child.style.setProperty(name, `var(${token})`);
-      if (read(property) !== sentinel) {
-        wrap.style.removeProperty(property);
-        return read(property);
+      if (read(probeProp) !== sentinel) {
+        wrap.style.removeProperty(probeProp);
+        return read(probeProp);
       }
       child.style.removeProperty(name);
     }
-    wrap.style.removeProperty(property);
+    wrap.style.removeProperty(probeProp);
     return "";
   }
   const longhand = MEASURED[property] ?? `${property}-left`;
+  if (property === "border-width") {
+    child.style.setProperty("border-top-style", "solid", "important");
+  } else if (property === "outline-width") {
+    child.style.setProperty("outline-style", "solid", "important");
+  }
   child.style.setProperty(longhand, `var(${token})`);
   if (property === "gap") {
     child.style.setProperty("display", "flex", "important");
   }
-  return read(longhand);
+  const got = read(longhand);
+  return property === "box-shadow" && got === "none" ? "" : got;
 }
 
 /* --- Reach ------------------------------------------------------------- */
@@ -643,7 +650,13 @@ interface Chosen {
   ask: TuneAsk;
   el: Element;
   id: string;
+  /** The stamped elements from where the click landed out to its frame, innermost first: a step to the parent or the child moves along it. */
+  ladder: Element[];
   parts: ChosenPart[];
+  /** Its place among the elements its line draws: where it is found again once the page draws it anew. */
+  place: number;
+  /** Where on the ladder the chosen element stands. */
+  rung: number;
   /** Each property's steps as the element resolves them. */
   steps: Map<TuneProperty, TuneStep[]>;
   traced: TuneTraced;
@@ -732,9 +745,40 @@ export function startTune(deps: TuneDeps) {
   const elementAt = (x: number, y: number): Element | null =>
     document.elementsFromPoint(x, y).find((one) => !deps.own(one)) ?? null;
 
-  /** An element read whole and traced: its selection, said to the panel. */
-  const choose = async (target: Element, ask: number): Promise<void> => {
-    const el = stamped(target);
+  /** An element's trace by the stage host, through the hub on this page's origin; why there is none where it fails. */
+  const traceOf = async (ask: TuneAsk): Promise<TuneTraced | TuneRefusal> => {
+    const at = stampKey(ask.stamp);
+    try {
+      return (
+        (await artifact.tune(ask)) ??
+        refusalOf(
+          "unreadable",
+          words.unreadable(at, "this page joined no artifact")
+        )
+      );
+    } catch (error) {
+      return refusalOf(
+        "unreadable",
+        words.unreadable(
+          at,
+          error instanceof Error ? error.message : String(error)
+        )
+      );
+    }
+  };
+
+  /** The newest read: an older one still tracing answers nothing. */
+  let reads = 0;
+  /** The element chosen last: a double-click inside it steps in. */
+  let last: Chosen | null = null;
+
+  /** Rung `rung` of `ladder` read whole and traced: its selection, said to the panel; while it is read, the page marks it and the panel says it is reading. */
+  const choose = async (
+    ladder: Element[],
+    rung: number,
+    ask: number
+  ): Promise<void> => {
+    const el = ladder[rung] ?? null;
     const stamp = el ? stampOf(el) : null;
     if (!(el && stamp)) {
       deps.post(TUNE_SELECTED, {
@@ -743,6 +787,11 @@ export function startTune(deps: TuneDeps) {
       });
       return;
     }
+    clearGlide();
+    reads += 1;
+    const mine = reads;
+    marks.reading({ el, name: nameOf(el) });
+    deps.post(TUNE_READING, { ask, name: nameOf(el) });
     const parts = readParts(el);
     const utilities = utilitiesBlock();
     const tuneAsk: TuneAsk = {
@@ -756,33 +805,18 @@ export function startTune(deps: TuneDeps) {
       declared: declaredNames(),
       utilities: utilities ? sheetFile(utilities.sheet) : null,
     };
-    let traced: TuneTraced | null;
-    try {
-      traced = await artifact.tune(tuneAsk);
-    } catch (error) {
-      deps.post(TUNE_SELECTED, {
-        ask,
-        refusal: refusalOf(
-          "unreadable",
-          words.unreadable(
-            stampKey(stamp),
-            error instanceof Error ? error.message : String(error)
-          )
-        ),
-      });
+    const traced = await traceOf(tuneAsk);
+    // A newer click is being read: this one's answer would only replace it.
+    if (mine !== reads) {
       return;
     }
-    if (!traced) {
-      deps.post(TUNE_SELECTED, {
-        ask,
-        refusal: refusalOf(
-          "unreadable",
-          words.unreadable(stampKey(stamp), "this page joined no artifact")
-        ),
-      });
+    if ("code" in traced) {
+      marks.reading(null);
+      deps.post(TUNE_SELECTED, { ask, refusal: traced });
       return;
     }
     const id = crypto.randomUUID().slice(0, 8);
+    const index = indexOf(traced.root);
     const steps = new Map<TuneProperty, TuneStep[]>();
     for (const property of TUNE_PROPERTIES) {
       steps.set(
@@ -794,6 +828,12 @@ export function startTune(deps: TuneDeps) {
       ask: tuneAsk,
       el,
       id,
+      ladder,
+      rung,
+      place: Math.max(
+        0,
+        (index.byStamp.get(keyOf(stamp, traced.root)) ?? []).indexOf(el)
+      ),
       parts: parts.map((read, at) => ({
         read,
         traced: traced.winners[at] as TuneTracedWinner,
@@ -802,9 +842,10 @@ export function startTune(deps: TuneDeps) {
       traced,
     };
     chosen.set(id, picked);
-    const index = indexOf(traced.root);
+    last = picked;
     const selection: TuneSelection = {
       id,
+      ladder: { parent: rung < ladder.length - 1, child: rung > 0 },
       name: nameOf(el),
       at: `${stamp.file}:${stamp.line}`,
       properties: TUNE_PROPERTIES.map((property): TuneRead => ({
@@ -816,6 +857,16 @@ export function startTune(deps: TuneDeps) {
       })),
     };
     deps.post(TUNE_SELECTED, { ask, selection } satisfies TuneSelected);
+    // The marks stand on the element read, at once; the panel's mark fills in what a change moves.
+    markedId = id;
+    marks.mark({
+      el,
+      name: selection.name,
+      tag: "",
+      scope: "line",
+      grips: emptyGripStates(),
+      reach: [],
+    });
   };
 
   /** What the page can't see through for a part: a running animation's value, or a winner in a sheet it can't read; null for neither. */
@@ -859,6 +910,7 @@ export function startTune(deps: TuneDeps) {
         at: source.at,
         here: reach.filter((el) => frame.contains(el)).length,
         graph: reach.length,
+        files: source.files,
         beyond: source.files.filter(
           (file) => !index.files.has(fileFrom(file, one.traced.root))
         ),
@@ -941,7 +993,7 @@ export function startTune(deps: TuneDeps) {
       step: step.token,
     };
     const marker = `${one.id}-proof`;
-    const drew = draw(part, change, marker, [one.el]);
+    const drew = draw(one, part, change, marker, [one.el]);
     if (typeof drew === "string") {
       return drew;
     }
@@ -995,6 +1047,47 @@ export function startTune(deps: TuneDeps) {
           "@container cawco-width $1 {"
         )
       : css;
+
+  let glideSheet: HTMLStyleElement | null = null;
+  const glideTimers = new Map<Element, ReturnType<typeof setTimeout>>();
+
+  const glide = (els: Iterable<Element>) => {
+    if (!glideSheet) {
+      glideSheet = document.createElement("style");
+      glideSheet.dataset[OWN_SHEET] = "";
+      glideSheet.textContent = GLIDE_CSS;
+      document.head.append(glideSheet);
+    }
+    const fresh: Element[] = [];
+    for (const el of els) {
+      if (!el.hasAttribute(GLIDE_ATTR)) {
+        el.setAttribute(GLIDE_ATTR, "");
+        fresh.push(el);
+      }
+      const prev = glideTimers.get(el);
+      if (prev) {
+        clearTimeout(prev);
+      }
+      glideTimers.set(
+        el,
+        setTimeout(() => {
+          el.removeAttribute(GLIDE_ATTR);
+          glideTimers.delete(el);
+        }, GLIDE_MS)
+      );
+    }
+    for (const el of fresh) {
+      el.getBoundingClientRect();
+    }
+  };
+
+  const clearGlide = () => {
+    for (const [el, timer] of glideTimers) {
+      clearTimeout(timer);
+      el.removeAttribute(GLIDE_ATTR);
+    }
+    glideTimers.clear();
+  };
 
   /** The marker's selector. */
   const markerOf = (marker: string): string => `[${MARKER}~="${marker}"]`;
@@ -1158,12 +1251,79 @@ export function startTune(deps: TuneDeps) {
         );
   };
 
+  /** Clamps huge preview radii (e.g. --radius-pill = 999px) to half the reach's minor axis so radius ↔ pill transitions animate symmetrically. */
+  const clampedRadiusPx = (
+    one: Chosen,
+    change: TuneChange,
+    reach: Element[]
+  ): string | null => {
+    if (change.property !== "radius" || reach.length === 0) {
+      return null;
+    }
+    const raw = manualValueOf(change.step);
+    const stepPxText =
+      raw ??
+      one.steps.get("radius")?.find((each) => each.token === change.step)
+        ?.value ??
+      "";
+    const px = Number.parseFloat(stepPxText);
+    if (!Number.isFinite(px)) {
+      return null;
+    }
+    const maxR = Math.max(
+      1,
+      ...reach.map((el) =>
+        Math.ceil(Math.min(el.clientWidth, el.clientHeight) / 2)
+      )
+    );
+    return px > maxR ? `${maxR}px` : null;
+  };
+
+  const declarationsOf = (
+    one: Chosen,
+    rule: TuneSource["preview"],
+    change: TuneChange,
+    reach: Element[]
+  ): { declarations: [string, string][]; inlinePreview: boolean } | null => {
+    const clamped = clampedRadiusPx(one, change, reach);
+    if (clamped !== null) {
+      return {
+        inlinePreview: true,
+        declarations: change.sides.map((side) => [
+          longhandOf(change.property, side),
+          clamped,
+        ]),
+      };
+    }
+    const rawManual = manualValueOf(change.step);
+    if (rawManual !== null) {
+      const valid = validManualValue(change.property, rawManual);
+      if (valid === null) {
+        return null;
+      }
+      const declarations: [string, string][] = change.sides.map((side) => [
+        longhandOf(change.property, side),
+        valid,
+      ]);
+      const nonZero = Number.parseFloat(valid) > 0;
+      if (change.property === "border-width" && nonZero) {
+        declarations.unshift(["border-style", "solid"]);
+      } else if (change.property === "outline-width" && nonZero) {
+        declarations.unshift(["outline-style", "solid"]);
+      }
+      return { inlinePreview: true, declarations };
+    }
+    const declarations = rule.steps[change.step];
+    return declarations ? { inlinePreview: false, declarations } : null;
+  };
+
   /**
    * One change drawn on `reach` with `marker`: where the written change
    * will stand (core stage-tune `TunePreviewRule`). Its handle, or why it
    * can't be drawn.
    */
   const drawChange = (
+    one: Chosen,
     part: ChosenPart,
     change: TuneChange,
     marker: string,
@@ -1177,19 +1337,27 @@ export function startTune(deps: TuneDeps) {
         : said.refusal.words;
     }
     const { preview: rule } = source;
-    const declarations = rule.steps[change.step];
-    if (!declarations) {
+    const picked = declarationsOf(one, rule, change, reach);
+    if (!picked) {
       return words.offStep(change.step, change.property);
     }
     const won = part.read.links[part.traced.link]?.winner ?? null;
     const winner = won && won !== "inline" ? won : null;
     if (rule.kind === "in-place") {
       return winner
-        ? drawInPlace(winner.rule, marker, declarations)
+        ? drawInPlace(winner.rule, marker, picked.declarations)
         : words.noRule(part.traced.set, "the page");
     }
     mark(reach, marker);
-    const drew = drawMarked(rule, winner, reach, marker, declarations, change);
+    const drew = drawMarked(
+      rule,
+      winner,
+      reach,
+      marker,
+      picked.declarations,
+      change,
+      picked.inlinePreview
+    );
     if (typeof drew === "string") {
       unmark(reach, marker);
     }
@@ -1203,9 +1371,10 @@ export function startTune(deps: TuneDeps) {
     reach: Element[],
     marker: string,
     declarations: [string, string][],
-    change: TuneChange
+    change: TuneChange,
+    manual = false
   ): Drawn | string => {
-    if (rule.kind === "inline") {
+    if (rule.kind === "inline" || (manual && rule.kind === "utilities")) {
       return drawInline(reach, marker, declarations);
     }
     if (rule.kind === "utilities") {
@@ -1228,13 +1397,14 @@ export function startTune(deps: TuneDeps) {
 
   /** A change drawn ({@link drawChange}); a rule the engine refuses is said, its marks taken away. */
   const draw = (
+    one: Chosen,
     part: ChosenPart,
     change: TuneChange,
     marker: string,
     reach: Element[]
   ): Drawn | string => {
     try {
-      return drawChange(part, change, marker, reach);
+      return drawChange(one, part, change, marker, reach);
     } catch (error) {
       unmark(reach, marker);
       return error instanceof Error ? error.message : String(error);
@@ -1268,6 +1438,32 @@ export function startTune(deps: TuneDeps) {
     return part && source ? { part, source } : words.noElement(one.id);
   };
 
+  type PreviewPlan =
+    | { at: number; error: string; ok: false }
+    | {
+        at: number;
+        change: TuneChange;
+        ok: true;
+        part: Chosen["parts"][number];
+        reach: Element[];
+      };
+
+  const planPreviews = (one: Chosen, changes: TuneChange[]): PreviewPlan[] => {
+    const index = indexOf(one.traced.root);
+    return changes.map((change, at): PreviewPlan => {
+      const found = sourceFor(one, change);
+      return typeof found === "string"
+        ? { at, error: found, ok: false }
+        : {
+            at,
+            change,
+            ok: true,
+            part: found.part,
+            reach: reachOf(one, found.part, found.source, index),
+          };
+    });
+  };
+
   /** A chosen element's changes drawn, replacing what was drawn of them: each change's reach marked, its rule put. */
   const preview = (
     id: string,
@@ -1276,8 +1472,10 @@ export function startTune(deps: TuneDeps) {
     quiet = false
   ) => {
     const one = chosen.get(id);
-    undraw(id);
+    const prevMarked =
+      drawn.get(id)?.drawn.flatMap((each) => each.marked) ?? [];
     if (!one) {
+      undraw(id);
       if (!quiet) {
         deps.post(TUNE_PREVIEWED, {
           ask,
@@ -1290,23 +1488,28 @@ export function startTune(deps: TuneDeps) {
       }
       return;
     }
-    const index = indexOf(one.traced.root);
+    const plans = planPreviews(one, changes);
+    if (!quiet) {
+      const nextEls = plans.flatMap((plan) => (plan.ok ? plan.reach : []));
+      glide(new Set([...prevMarked, ...nextEls]));
+    }
+    undraw(id);
     const made: Drawn[] = [];
     const failed: { change: number; words: string }[] = [];
-    for (const [at, change] of changes.entries()) {
-      const found = sourceFor(one, change);
-      if (typeof found === "string") {
-        failed.push({ change: at, words: found });
+    for (const plan of plans) {
+      if (!plan.ok) {
+        failed.push({ change: plan.at, words: plan.error });
         continue;
       }
       const drew = draw(
-        found.part,
-        change,
-        `${id}-${at}`,
-        reachOf(one, found.part, found.source, index)
+        one,
+        plan.part,
+        plan.change,
+        `${id}-${plan.at}`,
+        plan.reach
       );
       if (typeof drew === "string") {
-        failed.push({ change: at, words: drew });
+        failed.push({ change: plan.at, words: drew });
       } else {
         made.push(drew);
       }
@@ -1432,6 +1635,7 @@ export function startTune(deps: TuneDeps) {
 
   /** The written changes' files reaching the page: their drawing let go, then each element read once the update lands. */
   const kept = (id: string, changes: TuneChange[], ask: number) => {
+    clearGlide();
     const one = chosen.get(id);
     undraw(id);
     if (!one) {
@@ -1454,7 +1658,15 @@ export function startTune(deps: TuneDeps) {
         const step = one.steps
           .get(change.property)
           ?.find((each) => each.token === change.step);
-        if (!(part && source && step)) {
+        const rawVal = manualValueOf(change.step);
+        const manualVal =
+          rawVal === null ? null : validManualValue(change.property, rawVal);
+        const expected =
+          step?.value ??
+          (manualVal
+            ? measureRaw(one.el, change.property, manualVal)
+            : undefined);
+        if (!(part && source && expected)) {
           return [];
         }
         // Elements in frames at widths the change doesn't cover keep their own value.
@@ -1469,7 +1681,7 @@ export function startTune(deps: TuneDeps) {
         return [
           {
             change,
-            expected: step.value,
+            expected,
             longhand: longhandOf(change.property, change.sides[0] ?? "all"),
             stamps: [
               ...new Set(
@@ -1545,24 +1757,149 @@ export function startTune(deps: TuneDeps) {
     }
     event.preventDefault();
     event.stopPropagation();
-    if (event.type === "click") {
-      choose(target, 0);
+    if (event.type !== "click") {
+      return;
     }
+    const ladder = ladderOf(target);
+    if (
+      ladder.length === 0 &&
+      (markedId !== null || document.querySelector("[data-cawco-src]") !== null)
+    ) {
+      last = null;
+      marks.mark(null);
+      deps.post(TUNE_SELECTED, { ask: 0, selection: null });
+      return;
+    }
+    // The second click of a double-click inside the chosen element steps one in toward the pointer.
+    const inside = last && event.detail >= 2 ? ladder.indexOf(last.el) : -1;
+    choose(ladder, inside > 0 ? inside - 1 : meantRung(ladder), 0);
   };
   for (const type of ["pointerdown", "mousedown", "click"] as const) {
     addEventListener(type, onPress as EventListener, { capture: true });
   }
 
+  /* Marks ---------------------------------------------------------------- */
+
+  /** The element marked now: grips name it to the panel. */
+  let markedId: string | null = null;
+  const marks = tuneMarks(deps.shadow, (action) => {
+    if (markedId) {
+      deps.post(TUNE_GRIP, { id: markedId, ...action } satisfies TuneGripped);
+    }
+  });
+  // While a click chooses, the element it would choose is edged.
+  addEventListener(
+    "pointermove",
+    (event) => {
+      if (!picking) {
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      // What a click here would choose.
+      const ladder = target && !deps.own(target) ? ladderOf(target) : [];
+      marks.hover(ladder[meantRung(ladder)] ?? null);
+    },
+    { capture: true, passive: true }
+  );
+  document.documentElement.addEventListener("pointerleave", () => {
+    marks.hover(null);
+  });
+
+  /** The chosen element `mark.id` marked, its reach the outline's; none for a null id or one the page no longer holds. */
+  const markChosen = (said: TuneMark) => {
+    const one = said.id ? chosen.get(said.id) : undefined;
+    markedId = one ? one.id : null;
+    if (!one) {
+      marks.mark(null);
+      return;
+    }
+    const { outline } = said;
+    let reach: Element[] = [];
+    if (outline) {
+      const found = sourceFor(one, {
+        property: outline.property,
+        sides: outline.sides,
+        scope: outline.scope,
+        source: outline.source,
+        step: "",
+      });
+      reach =
+        typeof found === "string"
+          ? []
+          : reachOf(one, found.part, found.source, indexOf(one.traced.root));
+    }
+    marks.mark({
+      el: one.el,
+      name: nameOf(one.el),
+      tag: said.tag,
+      scope: said.scope,
+      grips: said.grips,
+      reach,
+    });
+  };
+
+  /** Element `id` read again: where the page drew it anew (a kept change's update), the element its line draws at its place. */
+  const reselect = (id: string, ask: number, step?: "parent" | "child") => {
+    const one = chosen.get(id);
+    if (!one) {
+      deps.post(TUNE_SELECTED, {
+        ask,
+        refusal: refusalOf("no-element", words.noElement(id)),
+      });
+      return;
+    }
+    let { el } = one;
+    if (!el.isConnected) {
+      const drawnNow =
+        indexOf(one.traced.root).byStamp.get(
+          keyOf(one.ask.stamp, one.traced.root)
+        ) ?? [];
+      el = drawnNow[one.place] ?? drawnNow[0] ?? el;
+    }
+    if (!el.isConnected) {
+      deps.post(TUNE_SELECTED, {
+        ask,
+        refusal: refusalOf(
+          "no-element",
+          words.noElement(stampKey(one.ask.stamp))
+        ),
+      });
+      return;
+    }
+    // Its ladder as the page draws it now: the rungs under it, where the page drew them anew, from its own first child in.
+    const inner = one.ladder
+      .slice(0, one.rung)
+      .filter((each) => el.contains(each));
+    const ladder = [...inner, ...ladderOf(el)];
+    const rung = inner.length;
+    if (step === "parent" && rung < ladder.length - 1) {
+      choose(ladder, rung + 1, ask);
+    } else if (step === "child" && rung > 0) {
+      choose(ladder, rung - 1, ask);
+    } else {
+      choose(ladder, rung, ask);
+    }
+  };
+
   return {
     /** A click on the page chooses an element, or presses it again. */
     pick: (on: boolean) => {
       picking = on;
+      if (!on) {
+        marks.hover(null);
+      }
     },
-    /** The element at a point of the viewport, chosen. */
-    select: (x: number, y: number, ask: number) => {
+    /** The element at a point of the viewport, chosen; or a chosen one read again. */
+    select: (said: TuneSelect) => {
+      if ("id" in said) {
+        reselect(said.id, said.ask, said.step);
+        return;
+      }
+      const { x, y, ask } = said;
       const el = elementAt(x, y);
       if (el) {
-        choose(el, ask);
+        const ladder = ladderOf(el);
+        choose(ladder, meantRung(ladder), ask);
       } else {
         deps.post(TUNE_SELECTED, {
           ask,
@@ -1570,10 +1907,23 @@ export function startTune(deps: TuneDeps) {
         });
       }
     },
+    mark: markChosen,
     preview,
     /** A chosen element's drawing taken away, or every element's. */
     clear: (id: string | null) => {
-      for (const one of id === null ? [...drawn.keys()] : [id]) {
+      const ids = id === null ? [...drawn.keys()] : [id];
+      const affected = new Set<Element>();
+      for (const one of ids) {
+        for (const entry of drawn.get(one)?.drawn ?? []) {
+          for (const el of entry.marked) {
+            affected.add(el);
+          }
+        }
+      }
+      if (affected.size > 0) {
+        glide(affected);
+      }
+      for (const one of ids) {
         undraw(one);
       }
     },

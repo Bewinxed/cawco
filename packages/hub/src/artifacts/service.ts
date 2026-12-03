@@ -151,7 +151,7 @@ import {
   type StageState,
 } from "@cawco/core/stage";
 import { measureAskRefusal } from "@cawco/core/stage-measure-faults";
-import type { TuneAsk } from "@cawco/core/stage-tune";
+import type { TuneAsk, TuneTold } from "@cawco/core/stage-tune";
 import { DAY_MS } from "@cawco/core/time";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { commentsFull } from "@cawco/core/words/comment-lines";
@@ -1687,6 +1687,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     createSheet,
     readSheet,
     shapesOf,
+    tellTune,
     traceTune,
     updateDesign,
     writeSheet,
@@ -6519,6 +6520,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * any panel that sees it ({@link panelHeld}): the same write as its
      * session's `artifact_update`, owed to that session.
      */
+    /** The panel's word on Tune for the session (core stage-tune.ts `TuneTold`), from any panel that sees it ({@link panelHeld}). */
+    tuneTold: (instanceId: string, id: string, told: TuneTold[]) => {
+      const reached = panelHeld(instanceId, id);
+      return reached instanceof ElysiaStatus
+        ? reached
+        : tellTune(reached.row, told);
+    },
+
     sheetWrite: async (instanceId: string, id: string, change: SheetChange) => {
       const reached = panelHeld(instanceId, id);
       return reached instanceof ElysiaStatus
