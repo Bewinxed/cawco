@@ -245,8 +245,6 @@
 @custom-variant edge-top (&[data-edge="top"]);
 @custom-variant form-compact (&[data-form="compact"]);
 @custom-variant glyph-busy (&[data-glyph="busy"]);
-@custom-variant glyph-done (&[data-glyph="done"]);
-@custom-variant glyph-fail (&[data-glyph="fail"]);
 @custom-variant glyph-none (&[data-glyph="none"]);
 @custom-variant kind-ask (&[data-kind="ask"]);
 @custom-variant kind-asked (&[data-kind="asked"]);
@@ -302,7 +300,6 @@
 @custom-variant variant-folder (&[data-variant="folder"]);
 @custom-variant variant-home (&[data-variant="home"]);
 @custom-variant variant-list (&[data-variant="list"]);
-@custom-variant variant-rail (&[data-variant="rail"]);
 @custom-variant variant-static (&[data-variant="static"]);
 @custom-variant vaul-drawer-direction-bottom (&[data-vaul-drawer-direction="bottom"]);
 @custom-variant view-board (&[data-view="board"]);

@@ -3,11 +3,9 @@
    * The kit's Sidebar parts in a frame of their own (their states file's):
    * a group of places, one current, each with its glyph and a count, and a
    * labelled group of projects, on the rail's ground, as the app's rail
-   * composes them. The rail's context is provided here, as the shell
-   * provides it.
+   * composes them.
    */
   import type { Component } from "svelte";
-  import { setSidebar } from "./context.svelte.js";
   import * as Sidebar from "./index.js";
 
   let {
@@ -27,8 +25,6 @@
     /** The row that is the current page. */
     current: string;
   } = $props();
-
-  setSidebar({ open: () => true, setOpen: () => undefined });
 </script>
 
 <div class="flex w-rail-sheet max-w-full flex-col py-space-2">

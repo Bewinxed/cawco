@@ -29,9 +29,9 @@ biome check (every file) · 8.4s · ok`;
   {:else if look === "line"}
     <Well class="flex min-w-0 items-center gap-space-2" pad="line">
       <code class="min-w-0 flex-1 truncate type-code text-tx"
-        >cawco pair --hub obelisk.tailnet:3455</code
+        >cawco pair --hub studio-mac.tailnet:3455</code
       >
-      <CopyButton size="xs" text="cawco pair --hub obelisk.tailnet:3455"
+      <CopyButton size="xs" text="cawco pair --hub studio-mac.tailnet:3455"
         >Copy</CopyButton
       >
     </Well>

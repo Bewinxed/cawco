@@ -82,7 +82,7 @@
       live: false,
     },
   }));
-  const FACTS = "Done · Cawco-Dev · Delegate · obelisk · 2 h ago";
+  const FACTS = "Done · Cawco-Dev · Delegate · build-box · 2 h ago";
 
   /** What a draft about a release note is likely to need. */
   const CHIPS: SuggestionChip[] = [

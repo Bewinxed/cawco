@@ -26,7 +26,6 @@
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
-  import { setSidebar } from "#lib/components/ui/sidebar/context.svelte.js";
   import { DRAWER_QUERY, NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconChevronLeft, IconSearch, IconSidebar } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -95,22 +94,12 @@
   import { projectOfTab, tabOfPath } from "./workspace/tabs";
   import { workspace } from "./workspace/workspace.svelte";
 
-  // The sidebar primitives (SidebarMenuButton etc.) call `useSidebar()` which
-  // needs a context. The Shell manages its own layout (resize, mobile sheet),
-  // so we provide a context that wires into the Shell's existing state.
-  let sidebarOpen = $state(true);
   /**
    * The layer the hanging cards stand in: the glass's card and the session
    * card (hang-layer). One Shell to a page, so its name is its own, and the
    * ids the page's components take ($props.id) stay as they were.
    */
   const hangLayerOf = provideHangLayer("shell");
-  setSidebar({
-    open: () => sidebarOpen,
-    setOpen: (v: boolean) => {
-      sidebarOpen = v;
-    },
-  });
 
   /**
    * The default width is the `--spacing-rail` token, 57 steps (DESIGN.md:

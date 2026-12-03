@@ -21,11 +21,10 @@
    *   over its scrim, drawn in place (the portal off) in a phone-wide box
    *   that holds its fixed surface (`contain: layout`).
    *
-   * The sidebar's context is provided here as the Shell provides it. Every
-   * press does what it does in the app, the stage's navigation stubbed.
+   * Every press does what it does in the app, the stage's navigation
+   * stubbed.
    */
   import * as Sheet from "#lib/components/ui/sheet/index.js";
-  import { setSidebar } from "#lib/components/ui/sidebar/context.svelte.js";
   import RailToggle from "./RailToggle.svelte";
   import Sidebar from "./Sidebar.svelte";
 
@@ -38,13 +37,6 @@
 
   /** The rail is put away: where the story stands it, until the toggle is pressed. */
   let away = $derived(at === "away");
-
-  setSidebar({
-    open: () => !away,
-    setOpen: (open) => {
-      away = !open;
-    },
-  });
 </script>
 
 {#if at === "sheet"}
