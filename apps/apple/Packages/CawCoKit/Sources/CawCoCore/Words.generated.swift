@@ -2273,8 +2273,10 @@ public enum Words {
 
             public static let draw = "Draw"
 
+            public static let tune = "Tune"
+
             /// Each word by the key it stands under, for a lookup by data value.
-            public static let byKey: [String: String] = ["interact": interact, "comment": comment, "draw": draw]
+            public static let byKey: [String: String] = ["interact": interact, "comment": comment, "draw": draw, "tune": tune]
         }
 
         public enum ModeTips {
@@ -2284,8 +2286,10 @@ public enum Words {
 
             public static let draw = "Draw: drag to draw on the page"
 
+            public static let tune = "Spacing, corners and type"
+
             /// Each word by the key it stands under, for a lookup by data value.
-            public static let byKey: [String: String] = ["interact": interact, "comment": comment, "draw": draw]
+            public static let byKey: [String: String] = ["interact": interact, "comment": comment, "draw": draw, "tune": tune]
         }
 
         /// The comments' link to the hub (dashboard artifact-doc.ts): down past its grace, the Comments control's name (`notReaching`), its title (`notReachingTitle`) and the Comments panel's line (`notReachingLine`); why, under Show details, each with what happens next.

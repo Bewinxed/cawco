@@ -25,9 +25,17 @@ import {
   stageScrolledOf,
   stageTimeOf,
 } from "@cawco/core/stage-graph";
+import {
+  TUNE_CHECKED,
+  TUNE_GRIP,
+  TUNE_PREVIEWED,
+  TUNE_READING,
+  TUNE_SELECTED,
+} from "@cawco/core/stage-tune";
 import { graphWords } from "@cawco/core/words/graph";
 import { sheetWords } from "@cawco/core/words/sheet";
 import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
+import type { TuneSession } from "../graph/tune/tune-session.svelte";
 import { heardInput } from "../reload.svelte";
 import { runShellShortcut } from "../shell-shortcut";
 import type { ChangeTour } from "./change-tour.svelte";
@@ -87,6 +95,8 @@ export interface PageWireDeps {
   readonly pinThread: PinThread;
   readonly previewFrame: PreviewFrame;
   readonly previewReach: PreviewReach;
+  /** Tune on the page: the element chosen, drawn, kept and checked. */
+  readonly tune: TuneSession;
 }
 
 export class PageWire {
@@ -227,6 +237,8 @@ export class PageWire {
           previewFrame.ready(event.origin);
           // A new page holds no drawing: the design graph reaches its state again.
           paneSheet.link?.loaded();
+          // Nor anything Tune chose on the last one.
+          this.#deps.tune.loaded();
           previewFrame.letIn();
           if (paneNotice.failure?.again === "reload") {
             paneNotice.say(null);
@@ -437,6 +449,14 @@ export class PageWire {
         }
         break;
       }
+      case TUNE_READING:
+      case TUNE_SELECTED:
+      case TUNE_PREVIEWED:
+      case TUNE_CHECKED:
+      case TUNE_GRIP:
+        // Tune: each read by its own reader (core stage-tune.ts), the page being untrusted.
+        this.#deps.tune.heard(message);
+        break;
       case STAGE_DIALS_WRITTEN: {
         // The agent's dials as written, read off the drawing: the Dials face stands on them.
         this.#sayLeftOut(message);

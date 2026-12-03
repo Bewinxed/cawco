@@ -41,6 +41,7 @@ import {
   nullable,
   number,
   object,
+  optional,
   picklist,
   record,
   safeParse,
@@ -49,7 +50,7 @@ import {
   union,
 } from "valibot";
 
-/** The six properties Tune moves (the owner's values pick on click-to-tune-questions). */
+/** The twelve properties Tune moves (spatial on canvas + typography and surface in the floating card). */
 export const TUNE_PROPERTIES = [
   "padding",
   "margin",
@@ -57,8 +58,21 @@ export const TUNE_PROPERTIES = [
   "radius",
   "font-size",
   "color",
+  "background-color",
+  "border-width",
+  "border-color",
+  "outline-width",
+  "outline-color",
+  "box-shadow",
 ] as const;
 export type TuneProperty = (typeof TUNE_PROPERTIES)[number];
+
+/** Whether a Tune property holds a CSS colour value. */
+export const isColorProperty = (property: TuneProperty): boolean =>
+  property === "color" ||
+  property === "background-color" ||
+  property === "border-color" ||
+  property === "outline-color";
 
 /** Each property's sides: the physical longhands it is made of, in the order CSS writes them. */
 export const TUNE_SIDES = {
@@ -68,6 +82,12 @@ export const TUNE_SIDES = {
   radius: ["top-left", "top-right", "bottom-right", "bottom-left"],
   "font-size": ["all"],
   color: ["all"],
+  "background-color": ["all"],
+  "border-width": ["top", "right", "bottom", "left"],
+  "border-color": ["top", "right", "bottom", "left"],
+  "outline-width": ["all"],
+  "outline-color": ["all"],
+  "box-shadow": ["all"],
 } as const satisfies Record<TuneProperty, readonly string[]>;
 
 /** Every side any property has. */
@@ -86,7 +106,7 @@ const TUNE_SIDE_NAMES = [
 ] as const;
 export type TuneSide = (typeof TUNE_SIDE_NAMES)[number];
 
-/** A side's physical longhand: `padding-top`, `row-gap`, `border-top-left-radius`, `font-size`, `color`. */
+/** A side's physical longhand: `padding-top`, `row-gap`, `border-top-left-radius`, `border-top-width`, `font-size`, `color`. */
 export const longhandOf = (property: TuneProperty, side: TuneSide): string => {
   if (property === "gap") {
     return `${side}-gap`;
@@ -94,15 +114,20 @@ export const longhandOf = (property: TuneProperty, side: TuneSide): string => {
   if (property === "radius") {
     return `border-${side}-radius`;
   }
+  if (property === "border-width") {
+    return side === "all" ? "border-top-width" : `border-${side}-width`;
+  }
+  if (property === "border-color") {
+    return side === "all" ? "border-top-color" : `border-${side}-color`;
+  }
   return side === "all" ? property : `${property}-${side}`;
 };
 
 /**
  * The fields the Controls face shows a property in (the pitch's face:
- * padding across and down, one field for margin, gap, radius, size and
- * colour), each its sides. The page reads each field's sides apart, and a
- * part never spans two fields: a change to one field writes its sides
- * alone (`p-space-2` tuned across gains `px-space-3`).
+ * padding across and down, one field for margin, gap, radius, size,
+ * colour, fill, border width/colour, outline width/colour, and shadow),
+ * each its sides.
  */
 export const TUNE_FIELDS = {
   padding: [
@@ -119,13 +144,26 @@ export const TUNE_FIELDS = {
   ],
   "font-size": [{ field: "all", sides: ["all"] }],
   color: [{ field: "all", sides: ["all"] }],
+  "background-color": [{ field: "all", sides: ["all"] }],
+  "border-width": [{ field: "all", sides: ["top", "right", "bottom", "left"] }],
+  "border-color": [{ field: "all", sides: ["top", "right", "bottom", "left"] }],
+  "outline-width": [{ field: "all", sides: ["all"] }],
+  "outline-color": [{ field: "all", sides: ["all"] }],
+  "box-shadow": [{ field: "all", sides: ["all"] }],
 } as const satisfies Record<
   TuneProperty,
   readonly { field: string; sides: readonly TuneSide[] }[]
 >;
 
-/** The families of steps: spacing is padding's, margin's and gap's. */
-const TUNE_SCALES = ["spacing", "radius", "font-size", "color"] as const;
+/** The families of steps: spacing is padding's, margin's and gap's; border-width is border's and outline's. */
+const TUNE_SCALES = [
+  "spacing",
+  "radius",
+  "font-size",
+  "color",
+  "border-width",
+  "shadow",
+] as const;
 export type TuneScale = (typeof TUNE_SCALES)[number];
 
 /**
@@ -144,7 +182,7 @@ export function tuneScalesOf(
 ): { scales: TuneScales } | { problem: string } {
   const problem = {
     problem:
-      'manifest.json\'s "tune" lists each scale\'s steps: an object from "spacing", "radius", "font-size" or "color" to its tokens, each a custom property\'s name, like { "radius": ["--radius-sm", "--radius-md"] }.',
+      'manifest.json\'s "tune" lists each scale\'s steps: an object from "spacing", "radius", "font-size", "color", "border-width" or "shadow" to its tokens, each a custom property\'s name, like { "radius": ["--radius-sm", "--radius-md"] }.',
   };
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return problem;
@@ -174,6 +212,12 @@ export const SCALE_OF: Record<TuneProperty, TuneScale> = {
   radius: "radius",
   "font-size": "font-size",
   color: "color",
+  "background-color": "color",
+  "border-width": "border-width",
+  "border-color": "color",
+  "outline-width": "border-width",
+  "outline-color": "color",
+  "box-shadow": "shadow",
 };
 
 /**
@@ -446,6 +490,8 @@ export interface TuneReached {
   at: string;
   /** Files that use it which draw nothing on this page. */
   beyond: string[];
+  /** Every file that uses it, on this page or not, from the toolchain root. */
+  files: string[];
   /** Elements it moves across the whole drawing (every frame of a design graph). */
   graph: number;
   /** Elements it moves in the clicked element's frame. */
@@ -494,6 +540,8 @@ export interface TuneSelection {
   at: string;
   /** The page's id for it while it is chosen: a preview and a keep name it. */
   id: string;
+  /** Whether a step out to its parent, or in toward where the click landed, chooses another element. */
+  ladder: { child: boolean; parent: boolean };
   /** What a person calls it: its component, else its tag. */
   name: string;
   properties: TuneRead[];
@@ -525,6 +573,8 @@ export interface TuneHeld {
 export const TUNE_PICK = "cawco:tune-pick";
 /** Panel → page: choose the element at a point of the page's viewport. */
 export const TUNE_SELECT = "cawco:tune-select";
+/** Page → panel: a click chose an element, which the page reads and traces now (`name`); its selection or refusal follows. */
+export const TUNE_READING = "cawco:tune-reading";
 /** Page → panel: the element chosen, read whole (`selection`), or why it can't be (`refusal`). */
 export const TUNE_SELECTED = "cawco:tune-selected";
 /** Panel → page: draw a chosen element's changes, replacing what it drew of them before. */
@@ -537,17 +587,124 @@ export const TUNE_CLEAR = "cawco:tune-clear";
 export const TUNE_KEPT = "cawco:tune-kept";
 /** Page → panel: what the written changes give once the files reached the page. */
 export const TUNE_CHECKED = "cawco:tune-checked";
+/**
+ * Panel → page: what the page draws over a chosen element (the pitch's
+ * glass layer): its edge, its content box, the capsule over its top edge
+ * with `tag`, the grips on its padding and corner, and a dashed edge on
+ * every other element `outline`'s source moves. `id` null draws nothing.
+ */
+export const TUNE_MARK = "cawco:tune-mark";
+/** Page → panel: a grip on the chosen element moved its value `by` steps (dragged, or a key on a focused grip). */
+export const TUNE_GRIP = "cawco:tune-grip";
+
+/** A grip on the chosen element: padding across/down, corners, gap between children, outer margin. */
+export const TUNE_GRIPS = [
+  "across",
+  "down",
+  "corner",
+  "gap",
+  "margin",
+] as const;
+export type TuneGrip = (typeof TUNE_GRIPS)[number];
+
+/** The field each grip moves ({@link TUNE_FIELDS}). */
+export const GRIP_FIELD: Record<
+  TuneGrip,
+  { field: string; property: TuneProperty }
+> = {
+  across: { property: "padding", field: "x" },
+  down: { property: "padding", field: "y" },
+  corner: { property: "radius", field: "all" },
+  gap: { property: "gap", field: "all" },
+  margin: { property: "margin", field: "all" },
+};
+
+/** Everything an on-canvas grip and its click-to-open token popover need. */
+export interface TuneGripState {
+  changed: boolean;
+  choices: { at: string; index: number }[];
+  chosen: number;
+  manual: string | null;
+  off: string | null;
+  said: string;
+  short: string;
+  steps: TuneStep[];
+  stop: TuneRefusal | null;
+  token: string | null;
+  value: string;
+  was: string;
+}
+
+/** Blank grip states used before the panel sends the chosen element's full mark. */
+export const emptyGripStates = (): Record<TuneGrip, TuneGripState> => {
+  const blank = (): TuneGripState => ({
+    short: "",
+    said: "",
+    token: null,
+    manual: null,
+    value: "",
+    changed: false,
+    was: "",
+    off: null,
+    steps: [],
+    choices: [],
+    chosen: 0,
+    stop: null,
+  });
+  return {
+    across: blank(),
+    down: blank(),
+    corner: blank(),
+    gap: blank(),
+    margin: blank(),
+  };
+};
 
 export interface TunePick {
   on: boolean;
 }
-export interface TuneSelect {
-  ask: number;
-  x: number;
-  y: number;
+/**
+ * Choose the element at a point of the page's viewport, or (`id`) read
+ * again the element chosen as `id`, found again by its line and place
+ * where the page has drawn it anew since; with `step`, choose its parent,
+ * or its child toward where the click that chose it landed.
+ */
+export type TuneSelect =
+  | { ask: number; x: number; y: number }
+  | { ask: number; id: string; step?: "parent" | "child" };
+export interface TuneReading {
+  name: string;
+}
+/** Who a mark outlines: the reach of one part's source at a scope. */
+interface TuneOutline {
+  property: TuneProperty;
+  scope: TuneScope;
+  sides: TuneSide[];
+  source: number;
+}
+export interface TuneMark {
+  /** Each grip's state and steps, drawn on-canvas and offered in its click popover. */
+  grips: Record<TuneGrip, TuneGripState>;
+  id: string | null;
+  outline: TuneOutline | null;
+  /** The chosen element's active scope, so a refused grip's popover offers the other scope. */
+  scope: TuneScope;
+  /** The capsule's words beside the element's name: what a change moves, or the held grip's step. */
+  tag: string;
+}
+export interface TuneGripped {
+  ask?: boolean;
+  by?: number;
+  grip: TuneGrip;
+  id: string;
+  point?: string | null;
+  reset?: boolean;
+  scope?: TuneScope;
+  source?: number;
+  step?: string;
 }
 export type TuneSelected =
-  | { ask: number; selection: TuneSelection }
+  | { ask: number; selection: TuneSelection | null }
   | { ask: number; refusal: TuneRefusal };
 export interface TunePreview {
   ask: number;
@@ -683,18 +840,157 @@ const askOf = (value: Record<string, unknown>): number | null =>
 export const tunePickOf = (value: unknown): TunePick | null =>
   isRecord(value) && typeof value.on === "boolean" ? { on: value.on } : null;
 
-/** A point to choose at, as the page reads it. */
+/** A point to choose at, or a chosen element to read again, as the page reads it. */
 export const tuneSelectOf = (value: unknown): TuneSelect | null => {
   if (!isRecord(value)) {
     return null;
   }
   const ask = askOf(value);
+  if (ask !== null && typeof value.id === "string") {
+    return value.step === "parent" || value.step === "child"
+      ? { ask, id: value.id, step: value.step }
+      : { ask, id: value.id };
+  }
   return ask !== null &&
     typeof value.x === "number" &&
     typeof value.y === "number"
     ? { ask, x: value.x, y: value.y }
     : null;
 };
+
+const STEP = object({ name: string(), token: string(), value: string() });
+const GRIP_STATE = object({
+  changed: boolean(),
+  choices: array(object({ at: string(), index: number() })),
+  chosen: number(),
+  manual: nullable(string()),
+  off: nullable(string()),
+  said: string(),
+  short: string(),
+  steps: array(STEP),
+  stop: nullable(REFUSAL),
+  token: nullable(string()),
+  value: string(),
+  was: string(),
+});
+const OUTLINE = object({
+  property: picklist(TUNE_PROPERTIES),
+  scope: picklist(TUNE_SCOPES),
+  sides: array(picklist(TUNE_SIDE_NAMES)),
+  source: number(),
+});
+const MARK = object({
+  id: nullable(string()),
+  tag: string(),
+  scope: picklist(TUNE_SCOPES),
+  outline: nullable(OUTLINE),
+  grips: object({
+    across: GRIP_STATE,
+    down: GRIP_STATE,
+    corner: GRIP_STATE,
+    gap: GRIP_STATE,
+    margin: GRIP_STATE,
+  }),
+});
+/** A mark, as the page reads it. */
+export const tuneMarkOf = readAs<TuneMark>(MARK);
+
+/* --- What the page answers, as the panel reads it (the page is not trusted) */
+
+const REACHED = object({
+  at: string(),
+  beyond: array(string()),
+  files: array(string()),
+  graph: number(),
+  here: number(),
+  note: nullable(string()),
+  plan: string(),
+  steps: array(string()),
+});
+const PART = object({
+  covers: COVERS,
+  field: string(),
+  inherited: nullable(string()),
+  off: nullable(string()),
+  scopes: object({
+    line: union([
+      object({ writable: literal(true), sources: array(REACHED) }),
+      object({ writable: literal(false), refusal: REFUSAL }),
+    ]),
+    every: union([
+      object({ writable: literal(true), sources: array(REACHED) }),
+      object({ writable: literal(false), refusal: REFUSAL }),
+    ]),
+  }),
+  set: string(),
+  sides: array(picklist(TUNE_SIDE_NAMES)),
+  step: nullable(string()),
+  value: string(),
+});
+const SELECTION = object({
+  at: string(),
+  id: string(),
+  ladder: object({ child: boolean(), parent: boolean() }),
+  name: string(),
+  properties: array(
+    object({
+      parts: array(PART),
+      property: picklist(TUNE_PROPERTIES),
+      steps: array(STEP),
+    })
+  ),
+});
+const SELECTED = union([
+  object({ ask: number(), selection: nullable(SELECTION) }),
+  object({ ask: number(), refusal: REFUSAL }),
+]);
+/** The page's chosen element, or why it can't be chosen, as the panel reads it. */
+export const tuneSelectedOf = readAs<TuneSelected>(SELECTED);
+/** Which changes the page drew, as the panel reads it. */
+export const tunePreviewedOf = readAs<TunePreviewed>(
+  object({
+    ask: number(),
+    id: string(),
+    failed: array(object({ change: number(), words: string() })),
+  })
+);
+/** What the written changes gave on the page, as the panel reads it. */
+export const tuneCheckedOf = readAs<TuneChecked>(
+  object({
+    ask: number(),
+    id: string(),
+    unseen: boolean(),
+    held: array(object({ change: CHANGE, held: boolean(), missed: number() })),
+  })
+);
+/** A read under way, as the panel reads it. */
+export const tuneReadingOf = readAs<TuneReading>(object({ name: string() }));
+/** A grip moved or acted on, as the panel reads it. */
+export const tuneGrippedOf = readAs<TuneGripped>(
+  object({
+    id: string(),
+    grip: picklist(TUNE_GRIPS),
+    by: optional(number()),
+    step: optional(string()),
+    point: optional(nullable(string())),
+    reset: optional(boolean()),
+    source: optional(number()),
+    scope: optional(picklist(TUNE_SCOPES)),
+    ask: optional(boolean()),
+  })
+);
+
+/**
+ * What the panel tells the session about Tune beyond a keep's own record
+ * (the hub owes each one to it as a save): a kept change the page read and
+ * found missing on `missed` of the elements it should move; a kept change
+ * whose files never reached the page; or the person's Ask the agent on a
+ * value Tune can't write, its pin's words whole.
+ */
+export type TuneTold =
+  | { kind: "missed"; missed: number; wrote: TuneWrote }
+  | { kind: "unseen"; wrote: TuneWrote }
+  | { kind: "ask"; pin: string };
 
 /** A preview ask, as the page reads it. */
 export const tunePreviewOf = (value: unknown): TunePreview | null => {
@@ -797,8 +1093,182 @@ export const planOf = (text: string): TunePlan | null => {
   return readAs<TunePlan>(PLAN)(value);
 };
 
+/** Prefix marking a manual (off-token) CSS value carried in a change's `step` field. */
+const MANUAL_PREFIX = "raw:";
+
+export const isManualStep = (step: string): boolean =>
+  step.startsWith(MANUAL_PREFIX);
+
+export const manualValueOf = (step: string): string | null =>
+  isManualStep(step) ? step.slice(MANUAL_PREFIX.length) : null;
+
+export const manualStep = (value: string): string =>
+  `${MANUAL_PREFIX}${value.trim()}`;
+
+const PLAIN_NUMBER = /^-?(?:\d+|\d*\.\d+)$/u;
+const CSS_LENGTH =
+  /^-?(?:\d+|\d*\.\d+)(?:px|rem|em|%|vw|vh|dvw|dvh|svw|svh|ch|ex)$/iu;
+const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/iu;
+const FUNC_COLOR =
+  /^(?:rgb|rgba|hsl|hsla|oklch|oklab|lch|lab|hwb|color|color-mix)\([a-z0-9\s,.%/+-]+\)$/iu;
+const NAMED_COLOR = /^(?:transparent|currentcolor|[a-z]{3,20})$/iu;
+
+const BOX_SHADOW_SAFE = /^[a-z0-9#(),.\s/%+-]+$/iu;
+const HAS_DIGIT = /\d/u;
+
+/** Validates and normalizes a user-typed manual CSS value for `property`; returns null if invalid. */
+export function validManualValue(
+  property: TuneProperty,
+  raw: string
+): string | null {
+  const trimmed = raw.trim().replace(/\s+/gu, " ");
+  if (!trimmed) {
+    return null;
+  }
+  if (property === "box-shadow") {
+    if (trimmed.length > 200) {
+      return null;
+    }
+    if (trimmed.toLowerCase() === "none") {
+      return "none";
+    }
+    return BOX_SHADOW_SAFE.test(trimmed) && HAS_DIGIT.test(trimmed)
+      ? trimmed
+      : null;
+  }
+  if (trimmed.length > 64) {
+    return null;
+  }
+  if (isColorProperty(property)) {
+    if (
+      HEX_COLOR.test(trimmed) ||
+      FUNC_COLOR.test(trimmed) ||
+      NAMED_COLOR.test(trimmed)
+    ) {
+      return trimmed;
+    }
+    return null;
+  }
+  const withUnit = PLAIN_NUMBER.test(trimmed) ? `${trimmed}px` : trimmed;
+  if (!CSS_LENGTH.test(withUnit)) {
+    return null;
+  }
+  const num = Number.parseFloat(withUnit);
+  if (!Number.isFinite(num)) {
+    return null;
+  }
+  if (num < 0 && property !== "margin") {
+    return null;
+  }
+  if (num === 0) {
+    return "0px";
+  }
+  return withUnit.toLowerCase();
+}
+
+const SIDE_PREFIX: Record<string, string> = {
+  "padding:top,right,bottom,left": "p",
+  "padding:left,right": "px",
+  "padding:top,bottom": "py",
+  "padding:top": "pt",
+  "padding:right": "pr",
+  "padding:bottom": "pb",
+  "padding:left": "pl",
+  "margin:top,right,bottom,left": "m",
+  "margin:left,right": "mx",
+  "margin:top,bottom": "my",
+  "margin:top": "mt",
+  "margin:right": "mr",
+  "margin:bottom": "mb",
+  "margin:left": "ml",
+  "gap:row,column": "gap",
+  "gap:row": "gap-y",
+  "gap:column": "gap-x",
+  "radius:top-left,top-right,bottom-right,bottom-left": "rounded",
+  "radius:top-left": "rounded-tl",
+  "radius:top-right": "rounded-tr",
+  "radius:bottom-right": "rounded-br",
+  "radius:bottom-left": "rounded-bl",
+  "font-size:all": "text",
+  "color:all": "text",
+  "background-color:all": "bg",
+  "border-width:top,right,bottom,left": "border",
+  "border-width:top": "border-t",
+  "border-width:right": "border-r",
+  "border-width:bottom": "border-b",
+  "border-width:left": "border-l",
+  "border-color:top,right,bottom,left": "border",
+  "border-color:top": "border-t",
+  "border-color:right": "border-r",
+  "border-color:bottom": "border-b",
+  "border-color:left": "border-l",
+  "outline-width:all": "outline",
+  "outline-color:all": "outline",
+  "box-shadow:all": "shadow",
+};
+
+const NAMED_WIDTH: Record<string, string> = {
+  "0px": "-0",
+  "1px": "",
+  "2px": "-2",
+  "4px": "-4",
+  "8px": "-8",
+};
+
+/** Maps a manual CSS value to its Tailwind v4 utility (`px-[13px]`, `border-2`, `shadow-none`, `bg-[#f5f3ee]`). */
+export function arbitraryClassOf(
+  property: TuneProperty,
+  sides: readonly TuneSide[],
+  cssValue: string
+): string | null {
+  const ordered = TUNE_SIDES[property].filter((s) =>
+    sides.includes(s as TuneSide)
+  );
+  const prefix = SIDE_PREFIX[`${property}:${ordered.join(",")}`];
+  if (!prefix) {
+    return null;
+  }
+  const value = cssValue.trim();
+  if (property === "box-shadow" && value.toLowerCase() === "none") {
+    return "shadow-none";
+  }
+  if (isColorProperty(property) && value.toLowerCase() === "transparent") {
+    return `${prefix}-transparent`;
+  }
+  if (property === "border-width" || property === "outline-width") {
+    const named = NAMED_WIDTH[value.toLowerCase()];
+    if (named !== undefined) {
+      return `${prefix}${named}`;
+    }
+  }
+  const encoded = value.replace(/\s+/gu, "_");
+  return `${prefix}-[${encoded}]`;
+}
+
+/** Whether a plan writes raw CSS values (its keys are `var(...)`) rather than Tailwind classes. */
+export const planWritesCssValue = (plan: TunePlan): boolean =>
+  Object.values(plan.keys).some((v) => v.trim().startsWith("var("));
+
+/** The key string a plan writes for `token` (either a named scale step or a validated manual value). */
+export const planKeyOf = (plan: TunePlan, token: string): string | null => {
+  if (Object.hasOwn(plan.keys, token)) {
+    return plan.keys[token] ?? null;
+  }
+  const raw = manualValueOf(token);
+  if (raw === null) {
+    return null;
+  }
+  const valid = validManualValue(plan.property, raw);
+  if (valid === null) {
+    return null;
+  }
+  return planWritesCssValue(plan)
+    ? valid
+    : arbitraryClassOf(plan.property, plan.sides, valid);
+};
+
 /** The text a plan writes in its span for the step `token`; null for a token that is none of its steps. */
 export const plannedText = (plan: TunePlan, token: string): string | null => {
-  const key = Object.hasOwn(plan.keys, token) ? plan.keys[token] : undefined;
-  return key === undefined ? null : plan.write.replaceAll("{step}", key);
+  const key = planKeyOf(plan, token);
+  return key === null ? null : plan.write.replaceAll("{step}", key);
 };

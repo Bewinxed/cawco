@@ -34,9 +34,9 @@
    * Hub didn't answer), and in the stage's frame a stand-in for the stage
    * page: the routine form mounted in this page at the kept story's args
    * and width, answering the graph's reach, laying the drawing out, and
-   * setting each dial on it (a `cssVar` on the drawing's root, an `arg`
-   * on the form) as the stage page does from `cawco:stage-dials`. Each
-   * dial's value as written is read off the drawing, as the page reads it.
+   * setting each dial's arg on the form as the stage page does from
+   * `cawco:stage-dials`. Each dial's value as written is its story's arg,
+   * as the page reads it.
    */
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
@@ -47,13 +47,7 @@
   import { SheetInspector } from "../../preview/sheet-inspector.svelte";
   import { ComposerDraft } from "../../transcript/composer-draft.svelte";
   import DesignGraph from "../DesignGraph.svelte";
-  import {
-    cssValueOf,
-    type DialValue,
-    type DialValues,
-    figureFrom,
-    type GraphDial,
-  } from "../dials";
+  import type { DialValue, DialValues, GraphDial } from "../dials";
   import { inspectKept, StageLink } from "../stage-link.svelte";
   import { moveInto } from "./moves";
 
@@ -430,24 +424,10 @@
   const argsSet = $derived(
     Object.fromEntries(
       dials.flatMap((dial) =>
-        "arg" in dial.target && dial.name in set
-          ? [[dial.target.arg, set[dial.name]]]
-          : []
+        dial.name in set ? [[dial.target.arg, set[dial.name]]] : []
       )
     )
   );
-  /** The variable dials as set, on the drawing's root. */
-  const varsSet = $derived(
-    dials
-      .flatMap((dial) =>
-        "cssVar" in dial.target && dial.name in set
-          ? [`${dial.target.cssVar}: ${cssValueOf(dial, set[dial.name] ?? "")}`]
-          : []
-      )
-      .join("; ")
-  );
-
-  let drawing = $state<HTMLElement | null>(null);
   /** The stand-in page's width, px, and its gutter. */
   let room = $state(0);
   let gutter = $state(0);
@@ -551,47 +531,22 @@
     });
   });
 
-  /** A colour as the drawing resolves it (a token's light-dark() to the scheme's own), read off a probe on it. */
-  const colourOn = (root: HTMLElement, raw: string): string => {
-    const probe = document.createElement("span");
-    probe.style.color = raw;
-    root.append(probe);
-    const resolved = getComputedStyle(probe).color;
-    probe.remove();
-    return resolved;
-  };
-
-  /** A dial's value as written, read off the drawing (a variable) or its story (an arg). */
-  const writtenOn = (root: HTMLElement, dial: GraphDial): DialValue => {
-    if ("arg" in dial.target) {
-      const arg =
-        story?.args[dial.target.arg] ?? file.meta.args[dial.target.arg];
-      if (dial.kind === "toggle") {
-        return arg === true;
-      }
-      return typeof arg === "number" ? arg : String(arg ?? "");
+  /** A dial's value as written: its arg as the story holds it. */
+  const writtenOf = (dial: GraphDial): DialValue => {
+    const arg = story?.args[dial.target.arg] ?? file.meta.args[dial.target.arg];
+    if (dial.kind === "toggle") {
+      return arg === true;
     }
-    const raw = getComputedStyle(root)
-      .getPropertyValue(dial.target.cssVar)
-      .trim();
-    if (dial.kind === "number") {
-      return figureFrom(raw, dial.unit) ?? 0;
-    }
-    return dial.kind === "color" ? colourOn(root, raw) : raw;
+    return typeof arg === "number" ? arg : String(arg ?? "");
   };
 
   onMount(() => {
     link.heardSheet(file);
     link.loaded();
-    // Each dial's value as written, read off the drawing as the page reads it.
-    requestAnimationFrame(() => {
-      const root = drawing;
-      if (root) {
-        link.dialsWritten = Object.fromEntries(
-          dials.map((dial) => [dial.name, writtenOn(root, dial)])
-        );
-      }
-    });
+    // Each dial's value as written, as the page reads it off the story.
+    link.dialsWritten = Object.fromEntries(
+      dials.map((dial) => [dial.name, writtenOf(dial)])
+    );
   });
 </script>
 
@@ -633,10 +588,9 @@
       style="--box-w: {width * fit}px; --box-h: {tall * fit}px"
     >
       <div
-        bind:this={drawing}
         class="w-(--drawing) max-w-none origin-top-left scale-(--fit)"
         data-cawco-story={standing}
-        style="--drawing: {width}px; --fit: {fit}; {varsSet}"
+        style="--drawing: {width}px; --fit: {fit}"
         {@attach frameSize(
           (node: HTMLElement) => {
             const form = node.firstElementChild;

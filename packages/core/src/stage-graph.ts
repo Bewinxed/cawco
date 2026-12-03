@@ -196,9 +196,9 @@ export interface StageReach {
 
 /**
  * Pane → page: the agent's dials (its canvas spec's `dials`) as set on
- * the drawing, by name: a `cssVar` dial's value on the drawing's root, an
- * `arg` dial's through the live instance's update. The whole set each time:
- * a dial missing from it goes back to as written.
+ * the drawing, by name, each through the live instance's update of its
+ * arg. The whole set each time: a dial missing from it goes back to as
+ * written.
  */
 export const STAGE_DIALS = "cawco:stage-dials";
 export interface StageDials {
@@ -235,10 +235,8 @@ export type DialSet = number | string | boolean;
 
 /**
  * Page → pane: each of the agent's dials as written, read off the drawing
- * once it first mounts (a `cssVar` dial's value as the drawing's root
- * computes it, an `arg` dial's as the kept story's args hold it, else
- * as its prop's default), by name. A `cssVar` dial the drawing holds no
- * value for is left out; an `arg` dial always has one ({@link dialsWritten}).
+ * once it first mounts (as the kept story's args hold its arg, else as its
+ * prop's default), by name ({@link dialsWritten}).
  */
 export const STAGE_DIALS_WRITTEN = "cawco:stage-dials-written";
 export interface StageDialsWritten {
@@ -1274,7 +1272,7 @@ export const shownName = (
 interface DialTarget {
   kind: string;
   name: string;
-  target: { cssVar: string } | { arg: string };
+  target: { arg: string };
   unit?: string | undefined;
 }
 
@@ -1371,79 +1369,41 @@ interface StartBounds {
 }
 
 /**
- * Each dial's value as written on `body`: a `cssVar` dial's as the body
- * computes it with no dial set on it (each set one lifted for the read and
- * put back), left out where it computes none the dial can show. An `arg`
- * dial's as `own`, the story's args, hold it; where they leave it unset,
- * its prop's default in `props` (the story's component's, as docgen reads
- * them); else where it starts ({@link dialStart}). The hub took the dial
- * only once the component takes its arg (hub artifacts/component.ts
- * `argDialsProblem`), so every `arg` dial has a value and draws.
+ * Each dial's value as written: its arg's as `own`, the story's args,
+ * hold it; where they leave it unset, its prop's default in `props` (the
+ * story's component's, as docgen reads them); else where it starts
+ * ({@link dialStart}). The hub took the dial only once the component takes
+ * its arg (hub artifacts/component.ts `argDialsProblem`), so every dial
+ * has a value and draws.
  */
 export function dialsWritten(
   dials: readonly (DialTarget & StartBounds)[],
-  body: HTMLElement,
   own: Record<string, unknown>,
   props: readonly PropDefault[] = []
 ): Record<string, DialSet> {
-  const lifted = new Map<string, string>();
-  for (const dial of dials) {
-    const now =
-      "cssVar" in dial.target
-        ? body.style.getPropertyValue(dial.target.cssVar)
-        : "";
-    if ("cssVar" in dial.target && now) {
-      lifted.set(dial.target.cssVar, now);
-      body.style.removeProperty(dial.target.cssVar);
-    }
-  }
-  const style = getComputedStyle(body);
   const values: Record<string, DialSet> = {};
   for (const dial of dials) {
-    if ("cssVar" in dial.target) {
-      const value = dialValueOf(
-        dial.kind,
-        style.getPropertyValue(dial.target.cssVar).trim(),
-        dial.unit
-      );
-      if (value !== null) {
-        values[dial.name] = value;
-      }
-      continue;
-    }
     const { arg } = dial.target;
     const raw = arg in own ? own[arg] : propDefault(props, arg);
     values[dial.name] =
       dialValueOf(dial.kind, raw, dial.unit) ?? dialStart(dial);
   }
-  for (const [name, value] of lifted) {
-    body.style.setProperty(name, value);
-  }
   return values;
 }
 
-/** The dials' values as they set the page: each `cssVar` dial's variable with its unit, each `arg` dial's arg; a dial with no value sets nothing. */
+/** The dials' values as they set the page: each dial's arg; a dial with no value sets nothing. */
 export function dialSetOf(
   dials: readonly DialTarget[],
   values: Record<string, unknown>
-): { args: Record<string, unknown>; vars: Map<string, string> } {
-  const vars = new Map<string, string>();
+): Record<string, unknown> {
   const args: Record<string, unknown> = {};
   for (const dial of dials) {
     const value = values[dial.name];
-    if (value === undefined) {
-      continue;
-    }
-    if ("cssVar" in dial.target) {
-      vars.set(
-        dial.target.cssVar,
-        typeof value === "number" ? `${value}${dial.unit ?? ""}` : String(value)
-      );
-    } else {
+    if (value !== undefined) {
       args[dial.target.arg] = value;
     }
   }
-  return { vars, args };
+  return args;
 }
 
 /** How far a page scrolls before the tools over the stage's foot step aside, px. */

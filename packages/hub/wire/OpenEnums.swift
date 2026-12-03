@@ -10963,10 +10963,16 @@ public enum OpenEnums {
 
     /// `#/components/schemas/TuneProperty`.
     public enum TuneProperty: OpenEnum {
+        case backgroundColor
+        case borderColor
+        case borderWidth
+        case boxShadow
         case color
         case fontSize
         case gap
         case margin
+        case outlineColor
+        case outlineWidth
         case padding
         case radius
         /// A value this app does not know: a newer hub's.
@@ -10974,10 +10980,16 @@ public enum OpenEnums {
 
         public init(rawValue: String) {
             switch rawValue {
+            case "background-color": self = .backgroundColor
+            case "border-color": self = .borderColor
+            case "border-width": self = .borderWidth
+            case "box-shadow": self = .boxShadow
             case "color": self = .color
             case "font-size": self = .fontSize
             case "gap": self = .gap
             case "margin": self = .margin
+            case "outline-color": self = .outlineColor
+            case "outline-width": self = .outlineWidth
             case "padding": self = .padding
             case "radius": self = .radius
             default: self = .unrecognized(rawValue)
@@ -10986,10 +10998,16 @@ public enum OpenEnums {
 
         public var rawValue: String {
             switch self {
+            case .backgroundColor: "background-color"
+            case .borderColor: "border-color"
+            case .borderWidth: "border-width"
+            case .boxShadow: "box-shadow"
             case .color: "color"
             case .fontSize: "font-size"
             case .gap: "gap"
             case .margin: "margin"
+            case .outlineColor: "outline-color"
+            case .outlineWidth: "outline-width"
             case .padding: "padding"
             case .radius: "radius"
             case let .unrecognized(rawValue): rawValue
@@ -11000,7 +11018,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.color, .fontSize, .gap, .margin, .padding, .radius]
+        public static let allCases: [Self] = [.backgroundColor, .borderColor, .borderWidth, .boxShadow, .color, .fontSize, .gap, .margin, .outlineColor, .outlineWidth, .padding, .radius]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
