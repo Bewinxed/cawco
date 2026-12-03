@@ -1,13 +1,15 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { surfaceLevel } from "#lib/components/ui/elevated/index.js";
+  import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   /**
-   * The @ menu (the composer's surface brief, Composer, "Slash and @ menu"): a floating surface
-   * above the field and matched to its width, growing from its bottom edge,
-   * flat rows in one group. Its rows are the finder's rows, whole: a long
+   * The @ menu (the composer's surface brief, Composer, "Slash and @ menu"):
+   * the composer's one floating menu, drawn as its `/` menu is (Composer's
+   * `data-slot="menu"`): the kit's floating surface (`floatingSurface`) at
+   * the composer's float level, above the field and matched to its width,
+   * its rows inset as a menu's (`p-space-1`), rising out of the field below
+   * it on the kit's pop and going back down into it (`popOut`, side
+   * `top`). Flat rows in one group. Its rows are the finder's rows, whole: a long
    * title clips on the desk only past the menu's width, and wraps on a phone.
    * It is placed by its host: the composer's own box, `position: relative`.
    *
@@ -16,14 +18,9 @@
    * The "@" and what follows stay plain text whatever it says.
    */
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import {
-    dur,
-    easeDrawer,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
   import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+  import { popOut } from "#lib/platform/motion/pop.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import FindRow from "./FindRow.svelte";
   import FindRowsBones from "./FindRowsBones.svelte";
@@ -64,49 +61,35 @@
   });
 
   /**
-   * Grows from its bottom edge as it fades in; leaves the same way, faster.
-   * Global: MentionField's `{#if}` opens and shuts it with a snippet render
-   * between the two, and a local transition plays only when its own block
-   * comes or goes.
+   * Its step on the surface ladder: the composer's float, which the
+   * composer takes for its menus (Composer `rise`), so it stands where the
+   * `/` menu stands. Risen again here, it stood two steps above that one,
+   * lighter by night than the composer's other menu.
    */
-  function grow(
-    _node: Element,
-    _p: unknown,
-    { direction }: { direction: "in" | "out" | "both" }
-  ) {
-    const out = direction === "out";
-    const travel = motionOk.current;
-    return {
-      duration: dur(out ? "--duration-base" : "--duration-slow"),
-      easing: out ? easeOut : easeDrawer,
-      css: (t: number) =>
-        travel
-          ? `opacity: ${t}; transform: translateY(calc(var(--spacing-space-2) * ${1 - t})) scale(${0.96 + 0.04 * t})`
-          : `opacity: ${t}`,
-    };
-  }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const floatLevel = above("float");
+  const floatLevel = surfaceLevel();
 </script>
 
+<!-- It leaves on the kit's pop, global: MentionField's `{#if}` opens and
+     shuts it with a snippet render between the two, and a local transition
+     plays only when its own block comes or goes. It comes in by the
+     stylesheet's own `@starting-style`, on `data-state="open"`. -->
 <!-- Focus never leaves the field: the menu swallows the mousedown that would
      blur it, so a picked row lands its chip where the words were typed. -->
 <!-- biome-ignore lint/a11y/noStaticElementInteractions: the mousedown handler only keeps the focus in the field; the rows are its controls -->
 <div
   data-slot="menu"
   data-level={floatLevel}
-  class={elevatedVariants({
-    look: "float",
-    flush: true,
+  class={floatingSurface({
     class:
-      "group/menu absolute inset-x-0 bottom-(--menu-bottom) z-2 origin-bottom",
+      "group/menu absolute inset-x-0 bottom-(--menu-foot) z-2 overflow-hidden p-0 origin-bottom",
   })}
   data-phone={phone || undefined}
-  style:--menu-bottom="calc(100% + var(--spacing-space-2))"
+  data-side="top"
+  data-state="open"
+  style:--menu-foot="calc(100% + var(--spacing-space-2))"
   onmousedown={(event) => event.preventDefault()}
   role="presentation"
-  transition:grow|global
+  out:popOut|global={{ side: "top" }}
   {@attach morph({ rows: true })}
   {@attach phone
     ? dragToDismiss({ edge: "bottom", dismiss: ondismiss })
@@ -114,7 +97,7 @@
 >
   <div
     {id}
-    class="isolate flex flex-col p-space-2"
+    class="isolate flex flex-col p-space-1"
     aria-label="Name a session or machine"
     role="listbox"
     {@attach reflow()}

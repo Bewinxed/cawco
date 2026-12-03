@@ -22,10 +22,10 @@
    * (HangCard's: nothing above the glass's foot, its shadow's room each
    * other side) opens on the leading side to hold it.
    *
-   * Both rise one step, as a panel (HangCard `depth`): the glass is narrower
-   * than the card, so past its sides the clip at the card's top stands in
-   * open air, and a float's deeper drop ended there in a hard line. The
-   * thread beside it stands inside the card and takes its level.
+   * It stands at the glass's level and is drawn solid there, as every card
+   * hung from a glass is (HangCard's level), and the glass draws its join
+   * at that level while it hangs: bar and card are one colour. The thread
+   * beside it stands inside the card and takes its level.
    */
   import type { ComponentProps, Snippet } from "svelte";
   import { HangCard } from "#lib/components/ui/hang-card/index.js";
@@ -72,7 +72,6 @@
     className
   )}
   customAnchor={glass.node}
-  depth="panel"
   side="bottom"
   sideOffset={0}
   bind:joined={card.joined}

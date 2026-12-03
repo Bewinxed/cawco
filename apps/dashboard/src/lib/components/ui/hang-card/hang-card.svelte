@@ -258,13 +258,6 @@
       /** It hangs from the top bar's glass. */
       glass?: boolean;
       /**
-       * How far it rises on the surface ladder (ui/elevated): a float, or a
-       * `panel`, one step, for a card hung from an anchor narrower than itself
-       * (a bar's glass, BarCard), where the clip at its top would cut a float's
-       * deeper drop into a hard line past the anchor's sides.
-       */
-      depth?: "float" | "panel";
-      /**
        * The face it frames: the glass card's (GlassCard: Caw's panel, the
        * machines, Jump or Files, each its own width, padding and height), or
        * the session card's (`details`).
@@ -310,7 +303,6 @@
     as: Content = PopoverContent,
     flared = true,
     glass = false,
-    depth = "float",
     frame,
     surface,
     tab = false,
@@ -776,8 +768,26 @@
     };
   };
 
-  /** Its step on the surface ladder, taken once as it opens. */
-  const surfaceLevel = rise(untrack(() => depth));
+  /**
+   * Its step on the surface ladder, taken once as it opens: its anchor's,
+   * so a layer that hangs from a bar is the bar's colour.
+   *
+   * A card hung from a bar's glass (Caw's panel, the machines, Jump, Files,
+   * BarCard, BarMenu) stands at the glass's own level, one step above the
+   * surface the glass stands on (theme.css `glass-ground`, `--ground-up`):
+   * `panel`. It is drawn solid at that level, and while it stands drawn out
+   * the glass draws its join solid at the same level (BarGlass `join`,
+   * `above("panel")`), so bar and card are one fill in both schemes,
+   * whatever stands under them. The glass's see-through ground is its rest
+   * alone: a card over a page's rows and a glass over the bar's floor
+   * blended different colours through the same 72%.
+   *
+   * A tab's hang (`tab`) meets its tab on the tab's own sheet (the pane's
+   * `bg-2`, tab-strips `--sheet`): the tab's menu is that sheet whole
+   * (`surface: recess`), the session card's head is (SessionDetails), and
+   * the card under its head floats.
+   */
+  const surfaceLevel = rise(untrack(() => tab) ? "float" : "panel");
 </script>
 
 <!-- Mounted by bits-ui's forceMount and drawn while its presence says so,

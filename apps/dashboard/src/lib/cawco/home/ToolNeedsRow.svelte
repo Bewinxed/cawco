@@ -37,8 +37,10 @@
   /**
    * Needs you's entry for a tool: its mark, "Update OpenCode on
    * 2 machines" (the machines that wait on the person), what it means, then a line per machine
-   * on one grid (its OS mark, its name, wrapping whole, the version found and
-   * why it waits, and its press, Retry or Update, off while it is offline).
+   * on one grid (its OS mark, its name on one line, cut short with an
+   * ellipsis where the room ends, the version found and why it waits
+   * under it, and its press, Retry or Update, off while it is offline, at
+   * the line's end).
    * Under a failed update, the installer's line that says why (core
    * `causeOf`), and "update failed" unfolds its whole output. Update all
    * from two, counted by the hub's own rule (`updateAllTakes`): never a copy
@@ -114,10 +116,14 @@
       >{item.place}</span
     >
     <!-- A line per machine, every line on the list's one grid, so each
-         column starts at one x and a name takes the room the rest leaves. -->
+         column starts at one x. The name and its version stand in one
+         column, the version under the name, so the name has the room the
+         press leaves: beside it in a column of their own, an auto track
+         took the version's whole run before the name's flexible one was
+         given any, and the name broke a letter to a line. -->
     <ul
       class="relative col-start-2 col-end-4 row-4 m-0 mt-space-2 grid list-none grid-cols-(--line-cols) gap-x-space-2 gap-y-space-1 p-0 type-meta"
-      style:--line-cols="var(--spacing-icon-md) minmax(0, 1fr) auto auto"
+      style:--line-cols="var(--spacing-icon-md) minmax(0, 1fr) auto"
     >
       {#each item.lines as line (line.machineId)}
         {@const pending = pressPending(line.machineId, item.spec.id)}
@@ -128,28 +134,31 @@
           class="mark-line col-span-full grid grid-cols-subgrid gap-y-space-1"
         >
           <OsMark
-            class="mark-line size-icon-md self-center text-tx-2"
+            class="mark-line col-start-1 row-start-1 size-icon-md self-center text-tx-2"
             data-box
             os={line.os}
           />
-          <span class="min-w-0 self-center wrap-break-word text-tx"
-            >{line.machine}</span
+          <span
+            class="col-start-2 row-start-1 min-w-0 truncate text-tx"
+            title={line.machine}>{line.machine}</span
           >
-          <span class="self-center text-tx-2"
-            >{#if line.state.found}<code class="num type-code"
-                >{line.state.found}</code
-              >{/if}{#if line.state.found && why}{" · "}{/if}{#if line.state.kind === "failed" && line.state.output}<button
-                aria-controls={outputId}
-                aria-expanded={opened[line.machineId] === true}
-                class="pointer-hit touch-hit rounded-xs text-red underline decoration-dotted underline-offset-2 hover:text-tx"
-                onclick={() => {
-                  opened[line.machineId] = !opened[line.machineId];
-                }}
-                type="button">{why}</button
-              >{:else}{why ?? ""}{/if}</span
-          >
+          {#if line.state.found || why}
+            <span class="col-start-2 row-start-2 min-w-0 text-tx-2"
+              >{#if line.state.found}<code class="num type-code"
+                  >{line.state.found}</code
+                >{/if}{#if line.state.found && why}{" · "}{/if}{#if line.state.kind === "failed" && line.state.output}<button
+                  aria-controls={outputId}
+                  aria-expanded={opened[line.machineId] === true}
+                  class="pointer-hit touch-hit rounded-xs text-red underline decoration-dotted underline-offset-2 hover:text-tx"
+                  onclick={() => {
+                    opened[line.machineId] = !opened[line.machineId];
+                  }}
+                  type="button">{why}</button
+                >{:else}{why ?? ""}{/if}</span
+            >
+          {/if}
           <Button
-            class="self-center"
+            class="col-start-3 row-span-2 row-start-1 self-center"
             data-box
             disabled={!line.online}
             failed={refused !== undefined}
@@ -163,7 +172,7 @@
           <!-- What stands under the line: the cause, the output, a refusal. -->
           {#if (line.state.kind === "failed" && (line.state.cause || opened[line.machineId])) || refused}
             <div
-              class="col-start-2 col-end-5 flex min-w-0 flex-col gap-space-1"
+              class="col-start-2 col-end-4 row-start-3 flex min-w-0 flex-col gap-space-1"
               data-box
             >
               {#if line.state.kind === "failed" && line.state.cause}
