@@ -1,6 +1,6 @@
 /**
  * The kit's surfaces (Elevated) in a frame of their own (elevated-frame):
- * every card, panel, float, sheet and note a feature shows, each holding
+ * every card, panel, float, sheet, note and run a feature shows, each holding
  * what the product puts in it. Component Story Format 3, live components.
  */
 import ElevatedFrame from "./elevated-frame.svelte";
@@ -33,3 +33,6 @@ export const Sheet = { args: { look: "sheet" } };
 
 /** A line floating over the transcript. */
 export const Note = { args: { look: "note" } };
+
+/** A run of parts read as one surface, a step above the page: the reader's turns. */
+export const Run = { args: { look: "run" } };

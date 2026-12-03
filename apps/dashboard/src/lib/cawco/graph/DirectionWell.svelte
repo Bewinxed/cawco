@@ -58,7 +58,7 @@
     </div>
   {/if}
   {#if drawing.state === "loading"}
-    <div class="col-start-1 row-start-1 px-space-3 pb-space-3">
+    <div class="col-start-1 row-start-1 p-space-3">
       <CoverState waiting={{ line: graphWords.drawingDirection(name) }} />
     </div>
   {:else if drawing.state === "failed"}
