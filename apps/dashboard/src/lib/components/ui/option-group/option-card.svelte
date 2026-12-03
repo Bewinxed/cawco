@@ -102,6 +102,8 @@
   >
     {@render children()}
   </OptionGroup>
+  <!-- One primary a surface: a several-answer pick's Answer is its act, so
+       Open to decide stands neutral beside it. -->
   {#if compact && ondecide}
     <div
       class="hidden px-(--tile-bare-text) @max-tiles-pair/option-card:flex"
@@ -111,7 +113,7 @@
         label={commonWords.openToDecide}
         onclick={ondecide}
         size="sm"
-        variant="primary"
+        variant={multiple ? "neutral" : "primary"}
       />
     </div>
   {/if}
