@@ -15,7 +15,7 @@
   import { untrack } from "svelte";
   import { crossfade } from "svelte/transition";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
-  import { pressVariants } from "#lib/components/ui/button/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
@@ -331,7 +331,7 @@
         {#snippet tipExtra(tab: (typeof railItems)[number])}
           {#if tab.disabled}
             <span
-              class="font-sans text-base leading-none font-medium tracking-caps uppercase opacity-60"
+              class="type-label leading-none tracking-caps uppercase opacity-60"
               >{spawnWords.model.notInstalled}</span
             >
           {/if}
@@ -352,7 +352,7 @@
           aria-label={spawnWords.searchModels}
           autocapitalize="off"
           autocorrect="off"
-          class="h-full min-w-0 flex-1 border-none border-current bg-transparent p-0 type-body text-tx placeholder:text-tx-2"
+          class="h-full min-w-0 flex-1 p-0 type-body text-tx placeholder:text-tx-2"
           id={`${uid}-search`}
           oninput={(event) => {
             query = event.currentTarget.value;
@@ -372,21 +372,17 @@
           {@attach autowidth(() => query)}
         />
         {#if query}
-          <button
+          <Button
             data-slot="clear"
             aria-label={spawnWords.model.clear}
-            class={pressVariants({
-              press: "scale",
-              class:
-                "select-none inline-flex size-space-6 items-center justify-center rounded-xs border-none border-current bg-transparent text-tx-2 hover:text-tx",
-            })}
+            icon={Clear}
             onclick={() => {
               query = "";
             }}
-            type="button"
-          >
-            <Clear class="size-icon-md" />
-          </button>
+            size="icon-xs"
+            tone="quiet"
+            variant="ghost"
+          />
         {/if}
       </label>
 

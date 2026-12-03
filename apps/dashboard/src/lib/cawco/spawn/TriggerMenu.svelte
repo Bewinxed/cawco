@@ -1,12 +1,14 @@
 <script lang="ts">
   import { spawnWords } from "@cawco/core/words/spawn";
-  /**
-   * The `@` / `/` menu (§2.3): caret-anchored, keyboard-driven, 300px wide.
-   * Its rows and their fill are concentric with the snug surface (The
-   * Concentric Rule): its 12px less its 1px edge and 4px pad, `radius-well`.
-   */
   import type { AnchorSpot } from "#lib/components/ui/anchored.svelte.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
+  /**
+   * The `@` / `/` menu (§2.3): caret-anchored, keyboard-driven, 300px wide.
+   * Its rows are the kit's menu rows (ui/menu-item), and its one highlight
+   * the surface's (ui/highlight), on the row the arrow keys or the pointer
+   * last reached (`data-active`), as a kit menu's does.
+   */
+  import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import NsPopover from "./NsPopover.svelte";
   import type { MenuItem } from "./ns-types";
 
@@ -17,6 +19,7 @@
     items,
     index,
     onpick,
+    onactive,
     onchange,
   }: {
     id: string;
@@ -25,6 +28,8 @@
     items: MenuItem[];
     index: number;
     onpick: (item: MenuItem) => void;
+    /** The pointer reached a row: it is the active one. */
+    onactive: (index: number) => void;
     onchange: (open: boolean) => void;
   } = $props();
 </script>
@@ -36,26 +41,31 @@
   {id}
   {onchange}
   {open}
+  hovered="data-active"
   pad="snug"
   rows="[data-fh]"
   trapFocus={false}
   width={300}
 >
-  <span
-    aria-hidden="true"
-    class="pointer-events-none absolute inset-x-space-1 top-space-1 h-control-md translate-y-(--fill-y) rounded-sm bg-ui opacity-0 data-shown:opacity-100 motion-safe:transition-[translate] motion-safe:duration-(--duration-fast) motion-safe:ease-in-out"
-    data-shown={items.length > 0 || undefined}
-    style:--fill-y={`calc(${index} * (var(--spacing-control-md) + var(--spacing-space-1)))`}
-  ></span>
-  {#each items as item (item.key)}
+  {#each items as item, at (item.key)}
     {@const Icon = item.icon}
     <button
       data-slot="row"
-      class="select-none press-tint transition-control relative flex h-control-md w-full items-center gap-space-3 rounded-sm border-none border-current bg-transparent px-space-2 text-start text-tx"
+      class={menuItemVariants({
+        class:
+          "select-none press-tint relative flex h-control-md w-full items-center gap-space-3 px-space-2 text-start text-tx",
+      })}
+      data-active={at === index || undefined}
       data-fh="1"
+      data-menu-item
       onmousedown={(event) => {
         event.preventDefault();
         onpick(item);
+      }}
+      onpointermove={() => {
+        if (at !== index) {
+          onactive(at);
+        }
       }}
       tabindex="-1"
       type="button"

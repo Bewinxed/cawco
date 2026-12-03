@@ -409,6 +409,9 @@
     id="trigger-menu"
     index={menuIdx}
     {items}
+    onactive={(at) => {
+      menuIdx = at;
+    }}
     onchange={(open) => {
       if (!open) {
         closeMenu();

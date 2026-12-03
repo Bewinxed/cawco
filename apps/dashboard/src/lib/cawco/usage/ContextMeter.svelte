@@ -42,7 +42,7 @@
   );
 </script>
 
-<div data-slot="context" class="min-h-lh text-sm leading-base">
+<div data-slot="context" class="min-h-lh type-meta leading-base">
   {#if reading.kind === "read"}
     {@const said = words.context(reading.used)}
     <Tip label={reading.detail}>
@@ -51,7 +51,7 @@
         <button
           {...tip}
           aria-label={`${said}. ${reading.detail}`}
-          class="mark-line flex w-full cursor-default items-center gap-x-space-2 rounded-xs border-none bg-transparent p-0 text-start text-inherit text-tx-2 outline-offset-2"
+          class="mark-line flex w-full cursor-default items-center gap-x-space-2 rounded-xs p-0 text-start text-inherit text-tx-2 outline-offset-2"
           data-slot="context-meter"
           type="button"
         >

@@ -3,6 +3,7 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   import { MachineRow } from "#lib/components/ui/machine-row/index.js";
+  import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   /**
    * Machines chip + popover (§1.4, §2.5): multi-select rows, then "Connect a
    * machine…", which closes the popover and opens Add machine (connect/),
@@ -89,7 +90,7 @@
     <button
       data-slot="row"
       aria-pressed={on}
-      class="select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 border-none border-current bg-transparent px-space-2 py-space-2 text-start text-tx transition-[background-color,border-radius] duration-(--duration-base) ease-out aria-pressed:bg-ui aria-pressed:[&_:is([data-slot=name],[data-slot=meta])]:text-accent disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[background-color,border-radius,transform]"
+      class="select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx transition-[background-color,border-radius] duration-(--duration-base) ease-out aria-pressed:bg-ui aria-pressed:[&_:is([data-slot=name],[data-slot=meta])]:text-accent disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[background-color,border-radius,transform]"
       data-fh="1"
       data-machine-id={row.id}
       disabled={!row.online}
@@ -124,8 +125,12 @@
   <button
     data-slot="row"
     data-add
-    class="select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 rounded-xs border-none border-current bg-transparent px-space-2 py-space-2 text-start text-tx-2 transition-[background-color,border-radius] duration-(--duration-base) ease-out hover:text-tx disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[background-color,border-radius,transform]"
+    class={menuItemVariants({
+      class:
+        "select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx-2 hover:text-tx disabled:cursor-not-allowed disabled:opacity-50",
+    })}
     data-fh="1"
+    data-menu-item
     onclick={addMachine}
     style:--delay={staggered(machines.length + 1)}
     type="button"

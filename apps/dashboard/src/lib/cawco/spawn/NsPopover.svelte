@@ -32,6 +32,7 @@
     glidePopoverVariants,
   } from "#lib/components/ui/glide-popover/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -64,6 +65,8 @@
     triggerData = {},
     haspopup,
     rows,
+    hovered,
+    selected,
     prebuild = false,
     ...rest
   }: {
@@ -113,6 +116,10 @@
     haspopup?: "listbox" | "menu";
     /** The rows the hover ghost glides between (components/ui/highlight). */
     rows?: string;
+    /** The attribute on the row the ghost follows, where keys move it too (components/ui/highlight `hovered`). */
+    hovered?: string;
+    /** The picked row, which the selection pill stands under (components/ui/highlight `selected`). */
+    selected?: string;
     "aria-label"?: string;
     /** Its content is built while the page is idle, before any press opens it: in a group, the group's surface builds it (`PopoverMember.prebuild`); alone, its own. */
     prebuild?: boolean;
@@ -157,6 +164,9 @@
     onchange: (value) => onchange(value),
     get rows() {
       return rows;
+    },
+    get selected() {
+      return selected;
     },
     get onclosefocus() {
       return onclosefocus;
@@ -295,7 +305,8 @@
                 id={`${id}-popover`}
                 role="presentation"
                 style:pointer-events={pressable(open)}
-                {@attach rows ? highlight({ rows }) : undefined}
+                {@attach rows ? highlight({ rows, hovered, selected }) : undefined}
+                {@attach markMenuEnds}
                 {@attach morph({ followUnfolds: true })}
               >
                 {@render children()}

@@ -898,7 +898,7 @@
 
 <div
   data-slot="session-details"
-  class="ns-theme flex max-h-inherit min-h-0 w-full min-w-0 flex-col text-base font-normal text-tx"
+  class="ns-theme flex max-h-inherit min-h-0 w-full min-w-0 flex-col type-body text-tx"
   bind:this={rootEl}
   style:--dir={dir}
 >
@@ -922,7 +922,7 @@
           <!-- Wraps; only a title past three lines is cut. -->
           <h2
             id={`${uid}-title`}
-            class="m-0 line-clamp-3 min-w-0 text-lg font-medium leading-base text-pretty wrap-anywhere text-tx"
+            class="m-0 line-clamp-3 min-w-0 type-title leading-base text-pretty wrap-anywhere text-tx"
             {title}
           >
             <MorphText text={title} wrap />
@@ -959,7 +959,7 @@
       <p
         data-slot="meta"
         class={[
-          "m-0 flex flex-wrap items-center gap-space-2 px-space-4 pt-0 text-sm font-normal leading-base text-tx-2",
+          "m-0 flex flex-wrap items-center gap-space-2 px-space-4 pt-0 type-meta leading-base text-tx-2",
           contextRead ? "pb-0" : "pb-space-3",
         ]}
         bind:this={metaEl}
@@ -976,7 +976,7 @@
           <button
             data-slot="cwd"
             aria-label={`Copy working directory ${cwd}`}
-            class="select-none min-w-0 border-none border-current bg-transparent p-0 font-(family-name:--font-mono) text-base text-start wrap-anywhere text-inherit hover:text-tx active:opacity-72"
+            class="select-none min-w-0 p-0 type-body font-(family-name:--font-mono) text-start wrap-anywhere text-inherit hover:text-tx active:opacity-72"
             onclick={() => copy("Working directory", cwd)}
             title={cwd}
             type="button"
@@ -1181,7 +1181,7 @@
              done and failed lines arriving or leaving never resize the card. -->
         <!-- The margin above the line plus the line itself. -->
         <div
-          class="relative grid min-h-(--feedback-min) text-base leading-base"
+          class="relative grid min-h-(--feedback-min) type-body"
           style:--feedback-min="calc(var(--spacing-space-2) + 1lh)"
         >
           {@render feedback("model")}
@@ -1215,7 +1215,7 @@
   {#if session?.mcp}
     <div
       data-slot="stats"
-      class="flex flex-none items-center border-t border-t-ui px-space-4 pt-space-3 pb-0 text-sm font-normal leading-base num text-tx"
+      class="flex flex-none items-center border-t border-t-ui px-space-4 pt-space-3 pb-0 type-meta leading-base num text-tx"
       bind:this={statsEl}
       {@attach morph()}
     >

@@ -855,32 +855,26 @@
         >
           <Tip disabled={peekTipOff()} label="Peek">
             {#snippet children(tip)}
-              <!-- An iPad's finger gets the house's 44px area (`touch-hit`),
-                 whole and centred where the box stood before it hung: moved
-                 back inboard by `--peek-ink`, so the list never grows a
-                 sideways scroll for it. -->
-              <button
+              <Button
                 data-needs-card-peek
                 {...tip}
                 aria-label="Peek {item.title}"
-                class="select-none touch-hit pointer-hit focus-inset grid size-space-6 place-items-center rounded-xs border-none border-current bg-transparent p-0 text-tx-2 transition-tint-press hover:bg-ui hover:text-tx motion-safe:active:transform-(--peek-press) coarse:after:start-(--peek-hit-start) coarse:after:end-(--peek-hit-end)"
                 onclick={peekAsk}
                 {onkeydown}
-                style:--peek-hit-end={"calc(var(--peek-ink) - var(--hit-overhang))"}
-                style:--peek-hit-start={"calc(-1 * var(--hit-overhang) - var(--peek-ink))"}
-                style:--peek-press="scale(var(--press-scale))"
-                type="button"
+                ring="inset"
+                size="icon-xs"
+                tone="quiet"
+                variant="ghost"
               >
                 <IconMaximize aria-hidden="true" class="size-(--peek-glyph)" />
-              </button>
+              </Button>
             {/snippet}
           </Tip>
         </span>
       {:else if item.kind === "artifact"}
         <!-- Not now: the first line's trailing cell, a notice's ✕ (NoticeRow),
            its ink on the panel's one trailing edge; always shown, to a mouse
-           as to a finger, which gets the house's 44px area moved back
-           inboard by `--peek-ink`. -->
+           as to a finger. -->
         <span
           data-slot="end"
           class="absolute end-(--end-x) top-(--end-top) flex type-label"
@@ -889,19 +883,18 @@
         >
           <Tip disabled={peekTipOff()} label={artifactWords.notNow}>
             {#snippet children(tip)}
-              <button
+              <Button
                 data-needs-card-not-now
                 {...tip}
                 aria-label={artifactWords.notNowNamed(item.title)}
-                class="select-none touch-hit pointer-hit focus-inset grid size-space-6 place-items-center rounded-xs border-none border-current bg-transparent p-0 text-tx-2 transition-tint-press hover:bg-ui hover:text-tx motion-safe:active:transform-(--x-press) coarse:after:start-(--x-hit-start) coarse:after:end-(--x-hit-end)"
                 onclick={notNow}
-                style:--x-hit-end={"calc(var(--peek-ink) - var(--hit-overhang))"}
-                style:--x-hit-start={"calc(-1 * var(--hit-overhang) - var(--peek-ink))"}
-                style:--x-press="scale(var(--press-scale))"
-                type="button"
+                ring="inset"
+                size="icon-xs"
+                tone="quiet"
+                variant="ghost"
               >
                 <IconClose aria-hidden="true" class="size-(--peek-glyph)" />
-              </button>
+              </Button>
             {/snippet}
           </Tip>
         </span>
@@ -915,7 +908,7 @@
            an ellipsis. -->
         <code
           data-slot="needs-command"
-          class="pointer-events-none relative col-start-2 col-end-4 row-3 mt-space-1 mb-space-1 min-w-0 overflow-hidden border-s-2 border-s-ui ps-space-2 font-mono text-sm text-ellipsis whitespace-pre text-tx-2"
+          class="pointer-events-none relative col-start-2 col-end-4 row-3 mt-space-1 mb-space-1 min-w-0 overflow-hidden border-s-2 border-s-ui ps-space-2 type-code text-ellipsis whitespace-pre text-tx-2"
           >{item.request.presentation.command.trim().split("\n")[0]}</code
         >
       {/if}
@@ -925,7 +918,7 @@
            domain is at its end), broken only after its dots. -->
         <code
           data-slot="needs-origin"
-          class="pointer-events-none relative col-start-2 col-end-4 row-3 mt-space-1 mb-space-1 min-w-0 overflow-hidden border-s-2 border-s-ui ps-space-2 font-mono text-sm wrap-break-word whitespace-normal text-tx-2"
+          class="pointer-events-none relative col-start-2 col-end-4 row-3 mt-space-1 mb-space-1 min-w-0 overflow-hidden border-s-2 border-s-ui ps-space-2 type-code wrap-break-word whitespace-normal text-tx-2"
           ><OriginText origin={item.request.browserAsk.origin} /></code
         >
       {/if}

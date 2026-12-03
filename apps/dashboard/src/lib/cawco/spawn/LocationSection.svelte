@@ -147,6 +147,7 @@
   } from "@cawco/core/protocol";
   import { spawnWords } from "@cawco/core/words/spawn";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     TabItem,
@@ -500,7 +501,7 @@
             aria-invalid={reading && !informational ? true : undefined}
             aria-labelledby={`${uid}-path`}
             autocapitalize="off"
-            class="min-h-control-sm min-w-0 flex-1 border-none border-current bg-transparent p-0 font-(family-name:--font-mono) text-base leading-base font-normal text-tx placeholder:text-tx-2 max-phone:min-h-control-lg"
+            class="min-h-control-sm min-w-0 flex-1 p-0 type-body font-(family-name:--font-mono) text-tx placeholder:text-tx-2 max-phone:min-h-control-lg"
             id="session-dir"
             oninput={(event) => ondir(event.currentTarget.value)}
             onkeydown={commitOnEnter}
@@ -510,9 +511,8 @@
             value={dir}
           />
           {#if locked}
-            <span
-              class="inline-flex h-space-6 ns-in items-center gap-space-1 rounded-sm bg-bg-2 px-space-2 mark-line font-sans text-base leading-none font-medium whitespace-nowrap text-cyan"
-              ><span>{spawnWords.location.fromProject}</span></span
+            <Badge class="ns-in" size="cell" variant="live"
+              >{spawnWords.location.fromProject}</Badge
             >
             <span class="flex flex-none ns-in" style:--delay={staggered(1)}>
               <Button
@@ -558,18 +558,10 @@
               <div
                 class="flex items-center gap-space-2 border-b border-b-ui bg-bg-2 p-space-2 ps-space-3"
               >
-                <span
-                  data-slot="machine"
-                  class="inline-flex h-space-6 flex-none items-center gap-space-2 rounded-sm bg-bg px-space-2 mark-line font-sans text-base leading-none font-medium whitespace-nowrap text-tx"
-                  ><span
-                    data-slot="dot"
-                    class="size-space-2 rounded-pill bg-yellow"
-                    data-box
-                  ></span><span>{machineName}</span></span
-                >
+                <Badge data-slot="machine" size="cell">{machineName}</Badge>
                 <div
                   data-slot="crumbs"
-                  class="flex min-w-0 flex-1 items-center gap-space-1 font-(family-name:--font-mono) text-base leading-base font-normal whitespace-nowrap text-tx-2"
+                  class="flex min-w-0 flex-1 items-center gap-space-1 type-body font-(family-name:--font-mono) whitespace-nowrap text-tx-2"
                 >
                   {#if crumbs.length > 1}
                     <div
@@ -581,43 +573,47 @@
                         dir="ltr"
                       >
                         {#each crumbs.slice(0, -1) as crumb (crumb.to)}
-                          <button
+                          <Button
                             data-slot="crumb"
-                            class="min-h-control-lg min-w-control-lg flex-none rounded-xs border-none border-current press-tint bg-transparent px-space-2 text-inherit select-none transition-control hover:bg-ui"
+                            class="min-w-control-lg font-(family-name:--font-mono)"
                             onclick={() => list(crumb.to)}
-                            type="button"
+                            size="lg"
+                            tone="muted"
+                            variant="ghost"
                           >
                             {crumb.label}
-                          </button>
+                          </Button>
                           <span aria-hidden="true" class="text-tx-2">/</span>
                         {/each}
                       </div>
                     </div>
                   {/if}
-                  <button
+                  <Button
                     data-slot="crumb"
                     aria-current="location"
-                    class="min-h-control-lg max-w-full min-w-control-lg shrink-0 rounded-xs border-none border-current press-tint bg-bg px-space-2 text-start font-medium text-tx select-none transition-control"
+                    class="max-w-full min-w-control-lg font-(family-name:--font-mono)"
                     onclick={() => list(path)}
-                    type="button"
+                    size="lg"
+                    width="shrink"
                   >
                     <span class="block truncate">{crumbs.at(-1)?.label}</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
               <div
                 class="grid fai-scroll max-h-49 content-box-start gap-space-1 overflow-auto overscroll-contain p-space-2"
               >
                 {#if canGoUp}
-                  <button
-                    class="flex h-control-md min-w-0 items-center justify-start gap-space-3 rounded-sm border-none border-current press-tint bg-transparent px-space-2 text-start font-(family-name:--font-mono) text-base leading-none font-normal text-tx-2 select-none transition-control hover:bg-ui max-phone:h-control-lg"
+                  <Button
+                    align="row"
+                    class="font-(family-name:--font-mono) font-normal max-phone:h-control-lg"
                     onclick={goUp}
-                    type="button"
+                    tone="muted"
+                    variant="ghost"
+                    width="shrink"
                   >
-                    <Left class="size-icon-md flex-none" /><span
-                      >{spawnWords.location.parentFolder}</span
-                    >
-                  </button>
+                    <Left /><span>{spawnWords.location.parentFolder}</span>
+                  </Button>
                 {/if}
                 {#if listingFolders}
                   <div
@@ -637,11 +633,13 @@
                   </div>
                 {:else}
                   {#each folders as folder (`${path}/${folder.name}`)}
-                    <button
-                      class="flex h-control-md min-w-0 items-center justify-start gap-space-3 rounded-sm border-none border-current press-tint bg-transparent px-space-2 text-start font-(family-name:--font-mono) text-base leading-none font-normal text-tx select-none transition-control hover:bg-ui max-phone:h-control-lg"
+                    <Button
+                      align="row"
+                      class="font-(family-name:--font-mono) font-normal max-phone:h-control-lg"
                       onclick={() => enter(folder.name)}
                       title={folder.name}
-                      type="button"
+                      variant="ghost"
+                      width="shrink"
                     >
                       <Folder
                         class="size-icon-md flex-none"
@@ -658,7 +656,7 @@
                         >
                       {/if}
                       <Right class="size-icon-md flex-none text-tx-2" />
-                    </button>
+                    </Button>
                   {/each}
                   {#if !folders.length}
                     <div
