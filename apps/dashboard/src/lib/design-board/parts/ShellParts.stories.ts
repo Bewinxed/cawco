@@ -1,7 +1,7 @@
 /**
  * CawCo's shell parts as the design system builds them (Component Story
- * Format 3, live components): the sidebar, the top bar, a session's card
- * and Home, each the real component mounted whole, light beside dark
+ * Format 3, live components): the sidebar, the top bar, Caw's panel, a
+ * session's card and Home, each the real component mounted whole, light beside dark
  * (SchemePair; the top bar is the shell's own, and the shell is one to a
  * page, so it stands once, in the View's scheme), over one product-shaped
  * fleet (fleet.ts): four projects,
@@ -10,6 +10,7 @@
  * a phone's.
  */
 import CardsPart from "./cards-part.svelte";
+import CawPanelPart from "./caw-panel-part.svelte";
 import HomeEmptyPart from "./home-empty-part.svelte";
 import HomePart from "./home-part.svelte";
 import SidebarFloatingPart from "./sidebar-floating-part.svelte";
@@ -33,6 +34,12 @@ export const SidebarFloating = {
 /** The bar across the top of the screen, a conversation open under it. */
 export const TopBar = {
   component: TopBarPart,
+  parameters: { viewport: 1440 },
+};
+
+/** Caw's panel hung from the top bar's glass: an update, a failed update with its error, a page to judge, and this browser's notifications. */
+export const CawPanel = {
+  component: CawPanelPart,
   parameters: { viewport: 1440 },
 };
 
