@@ -18,7 +18,8 @@
  * - its ground: by day level -1 is bg-2, 0 the page, 1 a panel at 98%, 2
  *   and up the raised white; by night the page's black up to level 0, then
  *   Flexoki's base 950, 900, 850, 800, and 750 from level 5;
- * - a glass's ground: the ground at 72%;
+ * - a glass's ground: the ground at 72%, at the level (`--glass`, a glass
+ *   that is a level of its own) and a step up (`--glass-up`);
  * - a float's edge at its level (2 where it stands lower): its ring by night
  *   ui-2 at its own share and 0.064 more at level 2, 0.05 more each level
  *   up; its tiers, each the shadow ink at its share once the level reaches
@@ -28,8 +29,9 @@
  * - a tinted ring (`lift-tint`): the ink at 0.28 by day and 0.34 by night;
  * - a recess's edge: sunk below the page (level 0 and under), flat from
  *   level 1, where the level it lands on is some surface's own ground;
- * - one split level, `pane`: the session pane's bg-2, level -1 by day and
- *   level 1 by night.
+ * - one split ladder, `pane`: the session pane's bg-2, level -1 by day and
+ *   level 1 by night, and each level a surface rises to from it (`pane+1`
+ *   up), its day and night each a step higher.
  *
  *   bun run tokens
  *   bun scripts/tokens.ts --check   (part of `bun run check`: writes nothing,
@@ -195,6 +197,7 @@ const levelDecls = (place: Place): string[] => {
     `--ground: ${pair(groundCss(place))};`,
     `--ground-up: ${pair(groundCss(moved(place, 1)))};`,
     `--ground-down: ${pair(groundCss(moved(place, -1)))};`,
+    `--glass: ${pair(`color-mix(in oklab, ${groundCss(place)} 72%, transparent)`)};`,
     `--glass-up: ${pair(`color-mix(in oklab, ${groundCss(moved(place, 1))} 72%, transparent)`)};`,
     `--float-ring: ${float.ring};`,
     `--float-tier-a: ${float.a};`,
@@ -229,11 +232,21 @@ for (let level = BOTTOM; level <= TOP; level += 1) {
 /**
  * The session pane (PaneLeaf): its ground is bg-2, the ladder's level -1 by
  * day and level 1 by night, so what is lifted in it stands a real step
- * above it in both schemes.
+ * above it in both schemes; and each level a surface rises to inside it
+ * (ui/elevated `rise` from the pane: `pane+1`, `pane+2`, …), the pane's
+ * split carried up a step at a time, as far as the ladder's top by night.
  */
-levels.push(
-  block('[data-level="pane"], .level-pane', levelDecls({ day: -1, night: 1 }))
-);
+const PANE: Place = { day: -1, night: 1 };
+for (let by = 0; PANE.night + by <= TOP; by += 1) {
+  levels.push(
+    block(
+      by === 0
+        ? '[data-level="pane"], .level-pane'
+        : `[data-level="pane+${by}"]`,
+      levelDecls(moved(PANE, by))
+    )
+  );
+}
 
 /** Each role's lifted ink and tinted ring, as `lift-ink` and `lift-tint` take it, the lift's own level's, a well's or a piece at its own level's. */
 /** What draws a lifted ink: `lift-ink`, and the two recipes that take it (`lift-tint`, `lift-solid`). */
@@ -295,6 +308,6 @@ await writeOrCheck({
   made,
   name: "tokens",
   out: OUT,
-  standing: `the ladder's ${TOP - BOTTOM + 1} levels, the pane's split one and ${INKS.length} inks, as theme.css makes them`,
+  standing: `the ladder's ${TOP - BOTTOM + 1} levels, the pane's split ones and ${INKS.length} inks, as theme.css makes them`,
   stale: "is unlike what theme.css makes",
 });
