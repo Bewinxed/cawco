@@ -25,12 +25,13 @@ import { tv } from "#lib/utils.js";
  *   pressed (an enabled button) hovers; a disabled one fades to 50%
  *   (DESIGN.md, Buttons: "Disabled: 50% opacity").
  * - `tray`: a chip on the tray row standing on the composer (the delegate
- *   tray's, the plan's, a raised ask's), at the row's chip height, on the
- *   attachment chip's surface drawn as its own layer (`::before`), so a
- *   caller tints that layer (`before:bg-bg-2`, by a state variant
- *   or outright) and the hover never paints over a tint: the hover only moves
- *   the layer's resting fill (`--tray-chip-fill`). A compact standalone
- *   control, it scales on press (DESIGN.md, The Press Rule).
+ *   tray's, the plan's, a raised ask's), at the row's chip height, one
+ *   step above whatever it stands over (theme.css `lift`), drawn as its
+ *   own layer (`::before`). Under the pointer, or pressed where its caller
+ *   says so, a wash of the interface grey lies over that ground
+ *   (`--tray-chip-wash`: `ui` under the pointer, a caller's `ui-2`
+ *   pressed); a status says itself in its words' ink. A compact
+ *   standalone control, it scales on press (DESIGN.md, The Press Rule).
  *
  * - `inline`: a chip set in a line of text (a session named in written
  *   words, a mention or a skill in the composer and the transcript), which
@@ -84,7 +85,7 @@ export const chipVariants = tv({
     variant: {
       option:
         "group/option control hitbox mark-box min-h-control-sm max-w-full items-start text-start hit-edge-hair mark-h-control-sm pointer-coarse:hitbox:touch-area",
-      tray: "pointer-events-auto hitbox relative isolate mark-box h-row-compact touch-manipulation border-0 bg-transparent transition-[color] duration-(--duration-fast) ease-out select-none [--tray-chip-fill:var(--color-bg)] mark-h-row-compact touch-callout-none before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:bg-(color:--tray-chip-fill) before:edge-flow before:transition-[background-color] before:duration-(--duration-fast) before:ease-out motion-safe:transition-[color,transform] motion-safe:active:[transform:scale(var(--press-scale))] can-hover:hover:[--tray-chip-fill:var(--color-ui)] pointer-coarse:hitbox:touch-area",
+      tray: "pointer-events-auto hitbox relative isolate mark-box h-row-compact touch-manipulation border-0 bg-transparent transition-[color] duration-(--duration-fast) ease-out select-none [--tray-chip-wash:transparent] mark-h-row-compact touch-callout-none before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:lift before:[background-image:linear-gradient(var(--tray-chip-wash),var(--tray-chip-wash))] motion-safe:transition-[color,transform] motion-safe:active:[transform:scale(var(--press-scale))] can-hover:hover:[--tray-chip-wash:var(--color-ui)] pointer-coarse:hitbox:touch-area",
       inline:
         "-my-space-1 max-w-full gap-space-1 rounded-[calc(var(--radius-xs)+var(--spacing-space-1))] lift py-space-1 ps-space-1 pe-space-2 align-baseline leading-4.5 whitespace-nowrap motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:bg-ui [&>[data-slot=label]]:max-w-ch-32 [&>[data-slot=label]]:min-w-0 [&>[data-slot=label]]:self-baseline [&>[data-slot=label]]:overflow-clip [&>[data-slot=label]]:text-ellipsis [&>svg]:size-icon-md [&>svg]:flex-none",
       setting:
