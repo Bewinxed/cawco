@@ -457,7 +457,7 @@
       />
     </Field>
     {#if shown("event")}
-      <p class="type-meta text-red" in:appear>{wrong.event}</p>
+      <p class="type-meta text-danger" in:appear>{wrong.event}</p>
     {:else if eventInfo}
       <p data-slot="note" class="type-meta max-w-measure text-tx-2">
         Runs {eventInfo.blurb}.
@@ -750,7 +750,7 @@
       />
     </Field>
     {#if shown("scope")}
-      <p class="type-meta text-red" in:appear>{wrong.scope}</p>
+      <p class="type-meta text-danger" in:appear>{wrong.scope}</p>
     {/if}
   </EditorSection>
 

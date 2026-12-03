@@ -804,7 +804,7 @@
       {#if ghProblem}
         <p
           data-slot="gh-problem"
-          class="type-meta wrap-anywhere text-red"
+          class="type-meta wrap-anywhere text-danger"
           role="alert"
         >
           {ghProblem}

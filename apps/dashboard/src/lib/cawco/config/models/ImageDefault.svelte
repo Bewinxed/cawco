@@ -199,7 +199,7 @@
                   <!-- Every machine: the tick. Short of that, the warning glyph,
                    in the attention hue only on the provider calls go to. -->
                   {#if stands.ready === stands.of}
-                    <IconTick class="size-icon-sm flex-none text-green" />
+                    <IconTick class="size-icon-sm flex-none text-success" />
                     <span class="text-tx-2">{stands.words}</span>
                   {:else}
                     <IconWarningTriangle
@@ -207,13 +207,13 @@
                       class={[
                         "size-icon-sm flex-none",
                         provider === value.provider
-                          ? "text-orange"
+                          ? "text-caution"
                           : "text-tx-2",
                       ]}
                     />
                     <span
                       class={provider === value.provider
-                        ? "text-orange"
+                        ? "text-caution"
                         : "text-tx-2"}>{stands.words}</span
                     >
                   {/if}
@@ -328,7 +328,7 @@
                       role="img"
                     >
                       {#if state === "ready"}
-                        <IconTick class="size-icon-md text-green" data-box />
+                        <IconTick class="size-icon-md text-success" data-box />
                       {:else if state === "installing"}
                         <LiveDot data-box data-pulse size="row" tone="muted" />
                       {:else if state === "offline"}
@@ -338,7 +338,7 @@
                       {:else}
                         <IconWarningTriangle
                           aria-hidden="true"
-                          class="size-icon-md text-orange"
+                          class="size-icon-md text-caution"
                           data-box
                         />
                       {/if}

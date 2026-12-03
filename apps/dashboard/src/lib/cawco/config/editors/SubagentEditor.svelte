@@ -203,7 +203,7 @@ You are a <role>, working in one repository at a time.
       it.
     </p>
     {#if refused}
-      <p class="type-meta text-red" role="alert" in:appear>
+      <p class="type-meta text-danger" role="alert" in:appear>
         {refused}
       </p>
     {/if}
@@ -217,7 +217,7 @@ You are a <role>, working in one repository at a time.
     {/snippet}
     {#if conflict}
       <div class="flex flex-col gap-space-2" in:unfold out:unfold>
-        <p class="type-meta text-orange">
+        <p class="type-meta text-caution">
           {memoryWords.changedElsewhere}
         </p>
         {#key conflict.hash}
@@ -249,7 +249,7 @@ You are a <role>, working in one repository at a time.
       </div>
     {/if}
     {#if problem}
-      <p class="type-meta text-orange">
+      <p class="type-meta text-caution">
         Not storable yet — {problem}.
       </p>
     {:else if front.description}

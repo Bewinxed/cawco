@@ -162,7 +162,7 @@
             <Spinner class="shrink-0" /><span>{reading}</span>
           </p>
         {:else if copies.unread[at]}
-          <p class="type-meta text-orange" role="alert" in:crossIn out:crossOut>
+          <p class="type-meta text-caution" role="alert" in:crossIn out:crossOut>
             {copies.unread[at]}
           </p>
         {:else if copies.copies[at] === null}

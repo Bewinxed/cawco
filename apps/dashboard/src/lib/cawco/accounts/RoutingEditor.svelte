@@ -158,7 +158,7 @@
       {title}
     </h1>
     {#if refused}
-      <p class="type-meta text-red" role="alert" in:appear>
+      <p class="type-meta text-danger" role="alert" in:appear>
         {refused}
       </p>
     {/if}

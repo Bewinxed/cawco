@@ -40,11 +40,11 @@
         <LiveDot data-pulse size="row" tone="muted" />
         <span>{words.saving}</span>
       {:else if phase === "saved"}
-        <IconTick class="size-icon-md flex-none text-green" />
+        <IconTick class="size-icon-md flex-none text-success" />
         <span class="text-tx">{words.saved}</span>
       {:else if phase === "failed"}
-        <IconError aria-hidden="true" class="size-icon-md flex-none text-red" />
-        <span class="text-red">{words.notSaved}</span>
+        <IconError aria-hidden="true" class="size-icon-md flex-none text-danger" />
+        <span class="text-danger">{words.notSaved}</span>
       {/if}
     </span>
   {/key}

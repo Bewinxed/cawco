@@ -267,7 +267,7 @@
       bind:value={serverName}
     />
     {#if serverName !== "" && nameProblem}
-      <p class="type-meta text-red" in:appear>{nameProblem}</p>
+      <p class="type-meta text-danger" in:appear>{nameProblem}</p>
     {:else if server && serverName.trim() !== "" && serverName.trim() !== server.name}
       <!-- Said before Save, where the name is changed: that is its consequence. -->
       <p data-slot="note" class="type-meta max-w-measure text-tx-2" in:appear>
@@ -279,14 +279,14 @@
       </p>
     {/if}
     {#if form.failed}
-      <p class="type-meta text-red" role="alert" in:appear>
+      <p class="type-meta text-danger" role="alert" in:appear>
         {form.failed}
       </p>
     {/if}
     {#if server}
       <McpSignIn {server} />
       {#if server.auth?.state === "failed"}
-        <p class="type-meta text-red" role="alert">
+        <p class="type-meta text-danger" role="alert">
           {server.auth.detail}
         </p>
       {/if}

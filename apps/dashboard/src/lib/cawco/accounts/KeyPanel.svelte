@@ -123,7 +123,7 @@
   {:else if result}
     <span
       data-slot="bad"
-      class="mark-line type-meta inline-flex items-center gap-space-1 text-red"
+      class="mark-line type-meta inline-flex items-center gap-space-1 text-danger"
       ><IconWarningTriangle
         aria-hidden="true"
         class="size-icon-sm flex-none"
@@ -243,7 +243,7 @@
   {#if problem}
     <p
       data-slot="bad"
-      class="type-meta inline-flex items-center gap-space-1 text-red"
+      class="type-meta inline-flex items-center gap-space-1 text-danger"
       role="alert"
     >
       {problem}

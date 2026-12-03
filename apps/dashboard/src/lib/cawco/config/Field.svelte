@@ -38,13 +38,13 @@
       {#if problem}
         <span
           data-slot="field-problem"
-          class="max-w-measure type-meta text-red"
+          class="max-w-measure type-meta text-danger"
           in:crossIn
           out:crossOut>{problem}</span
         >
       {:else if warn}
         <span
-          class="max-w-measure type-meta text-orange"
+          class="max-w-measure type-meta text-caution"
           in:crossIn
           out:crossOut>{@render warn()}</span
         >

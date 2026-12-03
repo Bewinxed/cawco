@@ -150,7 +150,7 @@
       <p class="type-meta text-tx-2">{words.expired}</p>
     {:else if flow?.phase === "mismatch"}
       <p
-        class="mark-line type-meta flex items-start gap-space-1 text-orange"
+        class="mark-line type-meta flex items-start gap-space-1 text-caution"
         role="alert"
       >
         <span class="mark-cell"
@@ -163,7 +163,7 @@
       </p>
     {/if}
     {#if flow?.problem}
-      <p class="type-meta text-red" role="alert">{flow.problem}</p>
+      <p class="type-meta text-danger" role="alert">{flow.problem}</p>
     {/if}
   {/if}
 </div>

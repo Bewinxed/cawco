@@ -89,7 +89,7 @@
     role="alert"
     in:appear
   >
-    <p class="type-meta text-pretty wrap-anywhere text-red">
+    <p class="type-meta text-pretty wrap-anywhere text-danger">
       {sentence}
     </p>
     {#if lines}
@@ -194,7 +194,7 @@
   {:else if flow.phase === "mismatch"}
     <p
       data-slot="warn"
-      class="mark-line type-meta flex items-start gap-space-2 text-orange"
+      class="mark-line type-meta flex items-start gap-space-2 text-caution"
       role="alert"
       in:appear
     >

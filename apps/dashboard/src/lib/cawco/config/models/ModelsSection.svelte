@@ -422,7 +422,7 @@
     <circle cx="10" cy="10" r="10" class="fill-bg-2 stroke-none"></circle>
     <path
       d="M6.2 10.4l2.5 2.5 5.1-5.6"
-      class="stroke-green motion-safe:animate-check-draw motion-safe:dash-unit"
+      class="stroke-success motion-safe:animate-check-draw motion-safe:dash-unit"
       pathLength="1"
       stroke-linecap="round"
       stroke-linejoin="round"
@@ -497,7 +497,7 @@
               <span
                 data-slot="dot"
                 aria-hidden="true"
-                class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-ok:bg-green group-tone-ok:opacity-100"
+                class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-ok:bg-success group-tone-ok:opacity-100"
                 data-box
               ></span>
               <span>Not connected</span>
@@ -508,7 +508,7 @@
     </div>
     {#if openrouterError}
       <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-red"
+        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
         role="alert"
         transition:unfold
       >
@@ -564,7 +564,7 @@
       <span
         data-slot="dot"
         aria-hidden="true"
-        class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-ok:bg-green group-tone-ok:opacity-100"
+        class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-ok:bg-success group-tone-ok:opacity-100"
         data-box
       ></span>
       <span>{routeLine}</span>
@@ -602,7 +602,7 @@
               <span
                 data-slot="dot"
                 aria-hidden="true"
-                class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-ok:bg-green group-tone-ok:opacity-100"
+                class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-ok:bg-success group-tone-ok:opacity-100"
                 data-box
               ></span>
               <span>Not set</span>
@@ -623,7 +623,7 @@
     />
     {#if jevError}
       <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-red"
+        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
         role="alert"
         transition:unfold
       >
@@ -674,7 +674,7 @@
     {/if}
     {#if watchError}
       <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-red"
+        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
         role="alert"
         transition:unfold
       >

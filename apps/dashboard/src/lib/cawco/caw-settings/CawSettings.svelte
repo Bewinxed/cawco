@@ -136,7 +136,7 @@
         onchange={onchanges}
       />
       {#if refusedChanges}
-        <p data-slot="refused" class="m-0 text-red type-meta" role="alert">
+        <p data-slot="refused" class="m-0 text-danger type-meta" role="alert">
           {refusedChanges}
         </p>
       {/if}
@@ -160,7 +160,7 @@
         readonly={hubAway}
       />
       {#if refusedChat}
-        <p data-slot="refused" class="m-0 text-red type-meta" role="alert">
+        <p data-slot="refused" class="m-0 text-danger type-meta" role="alert">
           {refusedChat}
         </p>
       {/if}

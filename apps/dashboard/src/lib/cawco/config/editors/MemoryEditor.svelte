@@ -489,7 +489,7 @@
   <EditorSection hue={HUE} icon={IconDocument} label={words.contents}>
     {#if conflict}
       <div class="flex flex-col gap-space-2" in:unfold out:unfold>
-        <p class="type-meta text-orange">{words.changedElsewhere}</p>
+        <p class="type-meta text-caution">{words.changedElsewhere}</p>
         {#key conflict.hash}
           <DiffView
             filePath={path}
@@ -543,7 +543,7 @@
 
   <EditorSection hue={HUE} icon={IconHistory} label={words.history}>
     {#if historyError}
-      <p class="type-meta text-orange" role="alert">{historyError}</p>
+      <p class="type-meta text-caution" role="alert">{historyError}</p>
     {:else if versions === null}
       <p data-slot="note" class="type-meta max-w-measure text-tx-2">
         {words.loading}

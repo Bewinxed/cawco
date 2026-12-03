@@ -280,7 +280,7 @@
     />
     {#if findProblem}
       <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-red"
+        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
         role="alert"
         transition:unfold
       >
@@ -453,7 +453,7 @@
 
   {#if problem}
     <p
-      class="type-meta mt-space-4 wrap-anywhere whitespace-pre-wrap text-red"
+      class="type-meta mt-space-4 wrap-anywhere whitespace-pre-wrap text-danger"
       role="alert"
       transition:unfold
     >
