@@ -170,7 +170,7 @@
     </Popover.Root>
   {/if}
   {#if refused}
-    <p class="m-0 type-meta text-red" id="{uid}-refused">
+    <p class="m-0 type-meta text-danger" id="{uid}-refused">
       {words.notAColour}
     </p>
   {/if}
