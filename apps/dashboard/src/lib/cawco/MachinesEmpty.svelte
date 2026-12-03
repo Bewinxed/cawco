@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
    * The fleet with no machine to run a session on, where the board would
-   * be (the wide screen's empty detail, the phone's home). In the shape of
-   * New project: Caw at 80px centred over what stands under him, his title
-   * and line on its left edge (DESIGN.md, The Alignment Rule).
+   * be (the wide screen's empty detail, the phone's home): the kit's panel
+   * empty (EmptyState's `scene`), placed by its one measure, with Caw at
+   * 80px beside the machines figure.
    *
    * - `none`, no machine registered: the two ways in as icon cards, each
    *   opening Add machine on its tab (connect/).
@@ -11,19 +11,17 @@
    *   machines, which opens the top bar's Machines popover, where they are
    *   listed greyed.
    *
-   * It enters with Caw's own enter and the cards in the list stagger
-   * (motion/list-swap); from one state to the other the words cross-fade.
-   * With `present` off the words fade and Caw leaves; `ongone` says when he
-   * has, and the place lets it go.
+   * The cards come in by the list stagger (motion/list-swap). With
+   * `present` off Caw leaves; `ongone` says when he has, and the place
+   * lets it go.
    */
   import { shellWords } from "@cawco/core/words/shell";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import {
     iconCardsVariants,
     iconCardVariants,
   } from "#lib/components/ui/icon-card/index.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { barGlass } from "./bar-glass.svelte";
   import { connect } from "./connect/installs.svelte";
@@ -38,7 +36,7 @@
   }: {
     /** No machine registered, or none of them online. */
     fleet: "none" | "offline";
-    /** Off: the words fade and Caw leaves; `ongone` says when he has. */
+    /** Off: Caw leaves; `ongone` says when he has. */
     present?: boolean;
     ongone?: () => void;
   } = $props();
@@ -48,13 +46,19 @@
 
   /** The cards come in by the list stagger, once, as the state first shows. */
   const enter = new ListSwap(true);
+
+  /** Machines registered and none online: the top bar's Machines popover lists them. */
+  const checkMachines: EmptyAct = {
+    haspopup: "dialog",
+    label: "Check machines",
+    onclick: () => {
+      barGlass.open = "machines";
+    },
+  };
 </script>
 
-<div
-  class="group mx-auto flex w-full max-w-136 flex-col items-center gap-space-4"
-  data-leaving={!present || undefined}
->
-  <div data-slot="caw-80" class="grid min-h-20 place-items-center">
+{#snippet caw()}
+  <div data-slot="caw-80">
     <Caw
       next={["ready", "idle"]}
       {ongone}
@@ -63,89 +67,56 @@
       status={fleet === "none" ? "ready" : "idle"}
     />
   </div>
-  <!-- The states share this cell: the one leaving is pinned in it (crossOut). -->
-  <div
-    data-slot="body"
-    class="relative w-full transition-[opacity] duration-(--duration-base) ease-out group-data-leaving:opacity-0"
-  >
-    {#key fleet}
-      <!-- Over the cards, the words take the cards' left edge; with one
-           button under them they are a short block, centred as one (DESIGN.md,
-           The Alignment Rule). -->
-      <!-- mark-line: a column; the machine cards stand under the words -->
+{/snippet}
+
+<!-- One empty through both states, so Caw stands through the change and
+     moves on by his own `next`. -->
+<EmptyState
+  actionWidth={fleet === "none" ? "fill" : undefined}
+  {caw}
+  line={fleet === "none"
+    ? "Sessions run on your own machines. Install CawCo on one and it joins this fleet."
+    : "Sessions run on a machine that is online. See which ones dropped and why."}
+  primary={fleet === "none" ? undefined : checkMachines}
+  scene="machines"
+  title={fleet === "none" ? shellWords.noMachines : shellWords.noneOnline}
+>
+  {#snippet more()}
+    {#if fleet === "none"}
       <div
-        data-slot="words"
-        class={[
-          "flex flex-col gap-space-4",
-          fleet === "none" ? "items-start" : "items-center",
-        ]}
-        in:crossIn
-        out:crossOut
+        data-slot="icon-cards"
+        class={iconCardsVariants({ class: "w-full" })}
+        {@attach highlight({
+          rows: '[data-slot="icon-card"]',
+          selected: '[data-slot="icon-card"][data-open]',
+          axis: "xy",
+          look: "card",
+        })}
       >
-        {#if fleet === "none"}
-          <h1 data-slot="title" class="m-0 type-title text-balance text-tx">
-            {shellWords.noMachines}
-          </h1>
-          <p class="m-0 max-w-104 type-body text-pretty text-tx-2">
-            Sessions run on your own machines. Install CawCo on one and it joins
-            this fleet.
-          </p>
-          <div
-            data-slot="icon-cards"
-            class={iconCardsVariants({ class: "mt-space-4 w-full" })}
-            {@attach highlight({
-              rows: '[data-slot="icon-card"]',
-              selected: '[data-slot="icon-card"][data-open]',
-              axis: "xy",
-              look: "card",
-            })}
-          >
-            {#each CONNECT_WAYS as card, index (card.route)}
-              <button
-                data-slot="icon-card"
-                aria-haspopup="dialog"
-                class={iconCardVariants({ class: "select-none" })}
-                data-open={connect.open &&
-                connect.id === null &&
-                connect.fields.route === card.route
-                  ? ""
-                  : undefined}
-                onclick={(event) =>
-                  connect.openNew(event.currentTarget, card.route)}
-                type="button"
-                style:animation={enter.rowAnim(index)}
-              >
-                <CardFace
-                  hue={card.hue}
-                  icon={card.icon}
-                  meta={card.meta}
-                  name={card.name}
-                />
-              </button>
-            {/each}
-          </div>
-        {:else}
-          <h1
-            data-slot="title"
-            class="m-0 type-title text-center text-balance text-tx"
-          >
-            {shellWords.noneOnline}
-          </h1>
-          <p class="m-0 max-w-104 type-body text-center text-pretty text-tx-2">
-            Sessions run on a machine that is online. See which ones dropped and
-            why.
-          </p>
-          <Button
-            variant="primary"
+        {#each CONNECT_WAYS as card, index (card.route)}
+          <button
+            data-slot="icon-card"
             aria-haspopup="dialog"
-            onclick={() => {
-              barGlass.open = "machines";
-            }}
+            class={iconCardVariants({ class: "select-none" })}
+            data-open={connect.open &&
+            connect.id === null &&
+            connect.fields.route === card.route
+              ? ""
+              : undefined}
+            onclick={(event) =>
+              connect.openNew(event.currentTarget, card.route)}
+            type="button"
+            style:animation={enter.rowAnim(index)}
           >
-            Check machines
-          </Button>
-        {/if}
+            <CardFace
+              hue={card.hue}
+              icon={card.icon}
+              meta={card.meta}
+              name={card.name}
+            />
+          </button>
+        {/each}
       </div>
-    {/key}
-  </div>
-</div>
+    {/if}
+  {/snippet}
+</EmptyState>

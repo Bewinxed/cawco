@@ -1825,8 +1825,6 @@
        - `lead-glyph-pad`: a row's start padding that stands its icon-md
          glyph, centred in the lead column (`row-compact`), space-3 from the
          row's edge.
-       - `hit-overhang`: how far a space-6 button's 44px target (The 44
-         Touch Rule, control-lg) reaches past its box on each side.
        - `glass-round`: a glass capsule's end (BarGlass, a player's row) as
          a length, never the pill's 999px, which a box with a small corner
          beside it scales to nothing (design.css `concentric-row`).
@@ -1845,9 +1843,6 @@
     --lead-glyph-pad: calc(
       var(--spacing-space-3) -
         (var(--spacing-row-compact) - var(--spacing-icon-md)) / 2
-    );
-    --hit-overhang: calc(
-      (var(--spacing-control-lg) - var(--spacing-space-6)) / 2
     );
     --glass-round: calc(var(--spacing-control-md) / 2);
     --top-bar-tabs: calc(

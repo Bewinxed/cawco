@@ -49,11 +49,11 @@
     {
       id: "b4d0f3e7",
       title: "Why does the hub's migration check refuse a nightly branch",
-      project: "bewinxed.com",
+      project: "field-notes",
       ago: "3h",
     },
   ];
-  const PROJECTS = ["cockpit", "bewinxed.com"];
+  const PROJECTS = ["cockpit", "field-notes"];
   const DIRS = [
     { name: "cockpit", kind: "dir" as const, size: 0 },
     { name: "agent-evals", kind: "dir" as const, size: 0 },
@@ -90,14 +90,14 @@
   });
   const REPOS = [
     repo(
-      { login: "bewinxed", kind: "user", avatarUrl: "" },
+      { login: "studio-ops", kind: "user", avatarUrl: "" },
       "cockpit",
       "Caw&Co: one board for every machine, project and agent session",
       true,
       8 * MINUTE_MS
     ),
     repo(
-      { login: "petralab", kind: "org", avatarUrl: "" },
+      { login: "harbor-labs", kind: "org", avatarUrl: "" },
       "agent-evals",
       "Harness-agnostic eval suites for long-running coding agents",
       false,
