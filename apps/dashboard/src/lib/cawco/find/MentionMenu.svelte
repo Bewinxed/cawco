@@ -1,7 +1,4 @@
 <script lang="ts">
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { surfaceLevel } from "#lib/components/ui/elevated/index.js";
-  import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   /**
    * The @ menu (the composer's surface brief, Composer, "Slash and @ menu"):
    * the composer's one floating menu, drawn as its `/` menu is (Composer's
@@ -17,7 +14,10 @@
    * sessions for …" on its one row; "Can't reach the hub" on its one row.
    * The "@" and what follows stay plain text whatever it says.
    */
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { surfaceLevel } from "#lib/components/ui/elevated/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { popOut } from "#lib/platform/motion/pop.svelte.js";
