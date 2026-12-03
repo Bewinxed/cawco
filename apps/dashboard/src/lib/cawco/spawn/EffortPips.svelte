@@ -226,7 +226,7 @@
           <div
             data-slot="knob"
             class={[
-              "grid h-full shrink-0 place-items-center rounded-sm bg-bg px-space-2 font-sans text-base leading-none font-medium text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx",
+              "grid h-full shrink-0 place-items-center rounded-sm bg-bg px-space-2 type-label leading-none text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx",
               edgeVariants({ rise: "flow" }),
             ]}
             data-active={active || undefined}

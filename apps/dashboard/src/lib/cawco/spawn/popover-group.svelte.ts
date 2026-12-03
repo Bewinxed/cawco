@@ -44,6 +44,8 @@ export interface PopoverMember {
   readonly prebuild?: boolean;
   /** The rows the surface's hover ghost glides between (components/ui/highlight). */
   readonly rows?: string;
+  /** The picked row, which the surface's selection pill stands under (components/ui/highlight `selected`). */
+  readonly selected?: string;
   /** The surface is as tall as its room allows, past the form's cap (glide-popover `height`). */
   readonly tall?: boolean;
   readonly trapFocus: boolean;

@@ -20,6 +20,7 @@
   } from "#lib/components/ui/fluid-tabs/index.js";
   import usageHistoryPlotBones from "#lib/components/ui/skeleton/bones/usage-history-plot.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import * as Table from "#lib/components/ui/table/index.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
@@ -324,37 +325,34 @@
 </section>
 
 {#snippet figures(chart: Chart)}
-  <table class="type-meta w-full border-collapse">
-    <thead>
-      <tr>
-        <th
-          class="type-label border-b border-b-ui px-0 py-space-1 text-start text-tx-2"
-          scope="col">{byHour ? "Hour" : "Day"}</th
+  <Table.Root layout="ledger">
+    <Table.Header>
+      <Table.Row>
+        <Table.Head class="text-tx-2"
+          >{byHour ? "Hour" : "Day"}</Table.Head
         >
-        <th
-          data-slot="num"
-          class="type-label num border-b border-b-ui px-0 py-space-1 text-end text-tx-2"
-          scope="col"
-        >
+        <Table.Head data-slot="num" class="num text-tx-2" edge="end">
           {traitsOf(chart.harness).costMeaning === "estimated"
             ? "API price"
             : "Spend"}
-        </th>
-      </tr>
-    </thead>
-    <tbody>
+        </Table.Head>
+      </Table.Row>
+    </Table.Header>
+    <Table.Body>
       {#each chart.points as point (point.at)}
-        <tr>
-          <td class="border-b border-b-ui px-0 py-space-1 text-tx"
-            >{periodLabel(point.at)}</td
+        <Table.Row>
+          <Table.Cell class="text-tx" variant="ledger-stacks"
+            >{periodLabel(point.at)}</Table.Cell
           >
-          <td
+          <Table.Cell
             data-slot="num"
-            class="num border-b border-b-ui px-0 py-space-1 text-end text-tx"
-            >{chart.approx}{money(point.cost)}</td
+            class="text-tx"
+            edge="end"
+            variant="ledger-stacks"
+            >{chart.approx}{money(point.cost)}</Table.Cell
           >
-        </tr>
+        </Table.Row>
       {/each}
-    </tbody>
-  </table>
+    </Table.Body>
+  </Table.Root>
 {/snippet}

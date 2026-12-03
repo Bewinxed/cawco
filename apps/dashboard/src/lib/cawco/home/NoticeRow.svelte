@@ -18,6 +18,7 @@
    * with less air above and below.
    */
   import type { Snippet } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { IconClose } from "#lib/icons.js";
 
   let {
@@ -78,17 +79,16 @@
     style:--end-edge="calc(var(--spacing-space-3) - var(--x-ink))"
     style:--end-top={"calc(var(--pad-block) + (1lh - var(--spacing-space-6)) / 2)"}
   >
-    <button
+    <Button
       data-slot="x"
       aria-label={dismissLabel}
-      class="select-none touch-hit pointer-hit focus-inset grid size-space-6 place-items-center rounded-xs border-none border-current bg-transparent p-0 text-tx-2 transition-tint-press motion-safe:active:transform-(--tpress) coarse:after:start-(--hit-start) coarse:after:end-(--hit-end) hover:bg-ui hover:text-tx"
       onclick={ondismiss}
-      style:--tpress="scale(var(--press-scale))"
-      style:--hit-start={"calc(-1 * var(--hit-overhang) - var(--x-ink))"}
-      style:--hit-end={"calc(var(--x-ink) - var(--hit-overhang))"}
-      type="button"
+      ring="inset"
+      size="icon-xs"
+      tone="quiet"
+      variant="ghost"
     >
       <IconClose aria-hidden="true" class="size-icon-sm" />
-    </button>
+    </Button>
   </span>
 </article>
