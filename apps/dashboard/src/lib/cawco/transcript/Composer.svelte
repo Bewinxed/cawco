@@ -33,7 +33,10 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import * as Command from "#lib/components/ui/command/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
-  import { rise as riseSurface } from "#lib/components/ui/elevated/index.js";
+  import {
+    above,
+    rise as riseSurface,
+  } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/index.js";
@@ -789,6 +792,8 @@
     trayRows: () => trayRows,
   });
 
+  /** The shell's step on the surface ladder, a panel's over the pane (ui/dock-shell). */
+  const shellLevel = above("panel");
   /** Its step on the surface ladder (ui/elevated). */
   const surfaceLevel = riseSurface();
 </script>
@@ -967,7 +972,7 @@
             : `Show the question from ${ask.asker}: ${summary}`}
           class={chipVariants({
             variant: "tray",
-            class: "touch-hit w-full min-w-0 text-caution before:bg-bg-2",
+            class: "touch-hit w-full min-w-0 text-caution",
           })}
           data-tray-chip
           onclick={() => grown.restoreAsk()}
@@ -1351,6 +1356,7 @@
           ? "Meta+Shift+D Control+Shift+D"
           : undefined}
         aria-label={fieldHint.label}
+        data-level={shellLevel}
         class={dockShellVariants({
           class:
             "group/cin relative z-2 data-places:rounded-t-none py-(--cin-pad) pr-(--cin-pad) pl-space-3 flex items-end gap-space-2 data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
