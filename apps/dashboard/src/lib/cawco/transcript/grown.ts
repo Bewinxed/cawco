@@ -29,6 +29,17 @@
  * shape and fades out by a compositor animation (transform and opacity), so
  * no frame of the fold redraws a shadow.
  *
+ * It is drawn as two layers cut to it (`Outline`): its ground, the
+ * outline's inside, and its edge, the 1px band an SVG stroke of 1px draws
+ * centred on the outline. A morph is their cuts' keyframes, worked out once
+ * as it starts, one a frame, and handed to the engine (Web Animations), as
+ * are the cuts of what stands in it: no frame of it runs a script, lays the
+ * page out or writes a style. Drawn a frame at a time from a script, the
+ * outline's path, its box's height and its rows' cuts written each frame, a
+ * question card's growth laid the page out every frame and the reads after
+ * it (the card's height, the transcript's pin) forced it again: WebKit's
+ * frames at 4x 119ms at p95 and 367ms at worst (phone bench, 2026-12-04).
+ *
  * Every size is measured once, before it is made (`measureShape`); a frame
  * only writes.
  *
@@ -42,7 +53,7 @@
  * steps out from the pill's edge over the pill's upper side, so the canvas
  * stands whole on the pill's top and its shoulders meet the pill's edges,
  * the step growing with the shoulders. The outline is drawn past the
- * shell's box (its SVG overflows), so nothing else moves. The wheel never
+ * shell's box (its layers stand past it), so nothing else moves. The wheel never
  * widens, so `inset` reads the pill's width.
  */
 import {
@@ -59,16 +70,6 @@ const TAPER = 0.022;
 const SAMPLES = 48;
 /** Keyframes the drop's fold is sampled at, off the outline's own height. */
 const DROP_STEPS = 12;
-/**
- * The most one drawn frame moves a morph's clock, ms: three frames at 60 Hz.
- * A longer wait between frames is the browser holding them, not the morph's
- * time. iOS Safari holds them while an on-screen keyboard rises after a
- * focus: 27.2 drew none from 840 to 1210ms of a lift and 27.0 none from 792
- * to 1169ms (probe-kit ios-safari-motion, queued-edit, 2026-10-23 and
- * 2026-10-25), and a morph on the wall's clock was seen only landed. Our call.
- */
-// @limit measured: three frames at 60 Hz; a longer gap is a stalled tab, not motion
-const FRAME_STEP_MS = 50;
 
 /** The composer's sizes, read once before anything is written. */
 export interface ShapeSize {
@@ -104,32 +105,166 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** How far a glide's cuts leave the outline open on their other sides: past its stroke and its wide top. */
 const OPEN = "-4096px";
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+/** Half the edge's width: the band an SVG stroke of 1px draws either side of the outline. */
+const HALF_EDGE = 0.5;
+/** How far an outline's layer stands past its box on every side, past the edge's outer half. */
+const SPILL = 1;
 
 /**
  * The outline and its drop behind the pill, as utilities (Tailwind scans this
- * file): on the shell's foot, as wide as it, each layer's svg filling it. Not
- * standing (`data-settled`), the drop is not drawn at all; while the wheel is
- * up (the shell's `data-rolling`) the halo's margins take a press and never
- * pan the page.
+ * file): on the shell's foot, as wide as it. Not standing (`data-settled`),
+ * the drop is not drawn at all; while the wheel is up (the shell's
+ * `data-rolling`) the outline's ground takes a press and never pans the
+ * page: its cut is its hit area.
  */
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const LAYER =
   "absolute z-1 inset-x-0 bottom-0 pointer-events-none [&>svg]:block [&>svg]:size-full [&>svg]:overflow-visible";
 
+/** One of an outline's two layers: a box past the outline's on every side, cut to its part. */
+const CUT = "absolute pointer-events-none";
+
 let made = 0;
 
-export class GrownShape {
-  /** How far it has grown: 0 is the pill, 1 is grown. */
-  open = 0;
-  /** How far above the pill it reaches, grown. */
+/** Where the shape stands: how far it has grown, how far over the pill it reaches, and the pill's height. */
+interface Pose {
+  base: number;
   ext: number;
+  open: number;
+}
+
+/**
+ * A morph in flight: where it stands `t` of the way through its time
+ * (`poseAt`), its length, its animations, its cue's wait, where it lands
+ * and its landing.
+ */
+interface Morph {
+  cue: ReturnType<typeof setTimeout> | undefined;
+  land: () => void;
+  ms: number;
+  poseAt: (t: number) => Pose;
+  runs: Animation[];
+  /** Where it lands. */
+  to: Pose;
+}
+
+/** One picture of a copy of the outline: each layer's cut and ground, and the box's height. */
+interface Drawn {
+  edge: { background: string; clipPath: string };
+  ground: { background: string; clipPath: string };
+  height: number;
+}
+
+/**
+ * A copy of the outline, as two layers in a box on the shell's foot: its
+ * ground (`--ground-up`), cut to the outline, and over it its edge
+ * (`--edge-ink`), cut to the band an SVG stroke of 1px draws on the outline
+ * (the outline's path half a pixel out, with it half a pixel in, `evenodd`).
+ * The edge is translucent, so the band's inner half stands over the ground
+ * and its outer half over what is behind, as a stroke over a fill. A
+ * fading shape's two grounds fade at its top as the outline's two
+ * gradients did, in px off the shape's top.
+ */
+class Outline {
+  readonly box: HTMLDivElement;
+  readonly #ground: HTMLDivElement;
+  readonly #edge: HTMLDivElement;
+  #runs: Animation[] = [];
+
+  constructor(className: string, slot: string, ground = "") {
+    this.box = document.createElement("div");
+    this.box.className = className;
+    this.box.setAttribute("data-slot", slot);
+    this.box.setAttribute("aria-hidden", "true");
+    this.#ground = document.createElement("div");
+    this.#ground.className = `${CUT} ${ground}`;
+    this.#edge = document.createElement("div");
+    this.#edge.className = CUT;
+    this.box.append(this.#ground, this.#edge);
+  }
+
+  /** The layers stand past the box by `left`, `right` and `SPILL`, so the outline drawn past it is in them. */
+  place(left: number, right: number): void {
+    for (const el of [this.#ground, this.#edge]) {
+      el.style.inset = `-${SPILL}px -${right}px -${SPILL}px -${left}px`;
+    }
+  }
+
+  /** Drawn still, as `drawn` says. */
+  draw(drawn: Drawn): void {
+    this.stop();
+    this.box.style.height = `${drawn.height}px`;
+    for (const [el, part] of [
+      [this.#ground, drawn.ground],
+      [this.#edge, drawn.edge],
+    ] as const) {
+      el.style.clipPath = part.clipPath;
+      el.style.background = part.background;
+    }
+  }
+
+  /**
+   * Moved through `frames`, one a frame over `ms` (their offsets their
+   * own), in a box as tall as the tallest: the engine runs them. A ground
+   * that does not change (a solid one) is written once, not keyframed.
+   */
+  play(
+    frames: (Drawn & { offset: number })[],
+    timing: KeyframeAnimationOptions
+  ): Animation[] {
+    this.stop();
+    const [first] = frames;
+    if (!first) {
+      return [];
+    }
+    this.box.style.height = `${Math.max(...frames.map((f) => f.height))}px`;
+    const runs: Animation[] = [];
+    for (const [el, part] of [
+      [this.#ground, "ground"],
+      [this.#edge, "edge"],
+    ] as const) {
+      const still = frames.every(
+        (f) => f[part].background === first[part].background
+      );
+      el.style.background = first[part].background;
+      el.style.clipPath = first[part].clipPath;
+      runs.push(
+        el.animate(
+          frames.map((f) =>
+            still
+              ? { offset: f.offset, clipPath: f[part].clipPath }
+              : {
+                  offset: f.offset,
+                  clipPath: f[part].clipPath,
+                  background: f[part].background,
+                }
+          ),
+          timing
+        )
+      );
+    }
+    this.#runs = runs;
+    return runs;
+  }
+
+  /** Its motion let go, where it was last written. */
+  stop(): void {
+    for (const run of this.#runs) {
+      run.cancel();
+    }
+    this.#runs = [];
+  }
+}
+
+export class GrownShape {
   /** How far its grown top reaches past the pill's left and right edges, px. */
   wide = { left: 0, right: 0 };
   readonly #size: ShapeSize;
-  readonly #halo: HTMLDivElement;
-  readonly #svg: SVGSVGElement;
-  readonly #path: SVGPathElement;
+  /** Where it stands when no morph runs, and where a morph set out from. */
+  #pose: Pose;
+  /** The outline, drawn where the shape stands. */
+  readonly #halo: Outline;
   /** Its drop, a copy of the outline under it, drawn once it stands. */
   readonly #drop: HTMLDivElement;
   readonly #dropSvg: SVGSVGElement;
@@ -137,18 +272,21 @@ export class GrownShape {
   /** The drop's shadow, and how far past the outline it reaches. */
   readonly #dropFilter: SVGFilterElement;
   readonly #dropReach: number;
+  /** The drop's ground's stop where its fade reaches solid. */
+  readonly #dropMid: SVGStopElement | null;
   /** The drop's fold, while it runs. */
   #dropFold: Animation | null = null;
-  readonly #mid: SVGStopElement;
-  readonly #edge: SVGStopElement;
   readonly #clips = new Map<HTMLElement, () => ClipBox>();
+  /** The cuts the rows it clips run through while a morph or a glide runs. */
+  readonly #clipRuns = new Map<HTMLElement, Animation>();
   readonly #taper: boolean;
   /** The most rows of height the shoulders curve in for. */
   readonly #taperRows: number;
   readonly #fade: boolean;
   /** The sides' inset by height, grown, and the reach it was worked out for. */
   #sides: { ext: number; at: number[]; inset: number[] } | null = null;
-  #frame = 0;
+  /** A morph in flight. */
+  #morph: Morph | null = null;
   #done: (() => void) | null = null;
   /** What the drop waits on after the next morph lands, besides it. */
   #after: Promise<void> | null = null;
@@ -158,9 +296,7 @@ export class GrownShape {
    * only for the glide, its round corners and the straight sides' last
    * pixel.
    */
-  readonly #foot: HTMLDivElement;
-  readonly #footSvg: SVGSVGElement;
-  readonly #footPath: SVGPathElement;
+  readonly #foot: Outline;
   /** A glide in flight: its animations. */
   #glide: { runs: Animation[] } | null = null;
   /** The shell's laid-out width, followed: the shape is always as wide as it. */
@@ -178,14 +314,12 @@ export class GrownShape {
     }: { taper?: boolean; taperRows?: number; fade?: boolean } = {}
   ) {
     this.#size = size;
-    this.ext = ext;
+    this.#pose = { open: 0, ext, base: size.base };
     this.#taper = taper;
     this.#taperRows = taperRows;
     this.#fade = fade;
-    const clear = fade ? "stop-opacity: 0" : "";
     made += 1;
     const fill = `grown-fill-${made}`;
-    const edge = `grown-edge-${made}`;
     // The drop is its own copy of the outline, its shadow drawn into it,
     // moving by transform and opacity alone: a shadow's filter changing
     // brought WebKit's compositor down (Playwright WebKit, ten opens and
@@ -225,65 +359,49 @@ export class GrownShape {
     this.#dropFilter.setAttribute("color-interpolation-filters", "sRGB");
     this.#dropFilter.innerHTML = lay;
     const dropDefs = document.createElementNS(SVG_NS, "defs");
+    // The drop's own ground, which its shadow is cast from: solid, as the
+    // ground under every row is.
+    dropDefs.innerHTML = `<linearGradient id="${fill}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color: var(--ground-up); ${fade ? "stop-opacity: 0" : ""}"/>
+        <stop offset="0.2" style="stop-color: var(--ground-up)"/>
+        <stop offset="1" style="stop-color: var(--ground-up)"/>
+      </linearGradient>`;
     dropDefs.append(this.#dropFilter);
+    this.#dropMid = dropDefs.querySelectorAll("stop")[1] ?? null;
     this.#dropPath.setAttribute("fill", `url(#${fill})`);
     this.#dropPath.setAttribute("filter", `url(#${shade})`);
     this.#dropSvg.append(dropDefs, this.#dropPath);
     this.#drop.append(this.#dropSvg);
     host.append(this.#drop);
-    this.#halo = document.createElement("div");
-    this.#halo.className = `${LAYER} in-data-rolling:pointer-events-auto in-data-rolling:touch-none`;
-    this.#halo.setAttribute("data-slot", "grown-halo");
-    this.#halo.setAttribute("aria-hidden", "true");
     // Solid, not the composer's glass: the transcript must not read through
     // what stands in it. Only the top of the grown part fades. Its ground is
     // the step above the surface it stands over, its edge the edge rule's.
-    this.#svg = document.createElementNS(SVG_NS, "svg");
-    this.#path = document.createElementNS(SVG_NS, "path");
-    this.#svg.innerHTML = `<defs>
-      <linearGradient id="${fill}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" style="stop-color: var(--ground-up); ${clear}"/>
-        <stop offset="0.2" style="stop-color: var(--ground-up)"/>
-        <stop offset="1" style="stop-color: var(--ground-up)"/>
-      </linearGradient>
-      <linearGradient id="${edge}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="${fade ? 0.04 : 0}" style="stop-color: var(--edge-ink); ${clear}"/>
-        <stop offset="0.32" style="stop-color: var(--edge-ink)"/>
-        <stop offset="1" style="stop-color: var(--edge-ink)"/>
-      </linearGradient>
-    </defs>`;
-    this.#path.setAttribute("fill", `url(#${fill})`);
-    this.#path.setAttribute("stroke", `url(#${edge})`);
-    this.#path.setAttribute("stroke-width", "1");
-    this.#svg.append(this.#path);
-    this.#halo.append(this.#svg);
-    host.append(this.#halo);
-    this.#foot = document.createElement("div");
-    this.#foot.className = LAYER;
-    this.#foot.hidden = true;
-    this.#foot.setAttribute("data-slot", "grown-foot");
-    this.#foot.setAttribute("aria-hidden", "true");
-    this.#footSvg = document.createElementNS(SVG_NS, "svg");
-    this.#footPath = document.createElementNS(SVG_NS, "path");
-    this.#footPath.setAttribute("fill", `url(#${fill})`);
-    this.#footPath.setAttribute("stroke", `url(#${edge})`);
-    this.#footPath.setAttribute("stroke-width", "1");
-    this.#footSvg.append(this.#footPath);
-    this.#foot.append(this.#footSvg);
-    host.append(this.#foot);
-    const stops = this.#svg.querySelectorAll("stop");
-    this.#mid = stops[1];
-    this.#edge = stops[4];
+    this.#halo = new Outline(
+      "absolute z-1 inset-x-0 bottom-0 pointer-events-none",
+      "grown-halo",
+      "in-data-rolling:pointer-events-auto in-data-rolling:touch-none"
+    );
+    host.append(this.#halo.box);
+    this.#foot = new Outline(
+      "absolute z-1 inset-x-0 bottom-0 pointer-events-none",
+      "grown-foot"
+    );
+    this.#foot.box.hidden = true;
+    host.append(this.#foot.box);
     // The shell resized (the window, the panel): the shape takes its width,
     // its border box as laid out, which no transform it stands in changes.
     // Its first report lands the fraction `offsetWidth` rounded away.
-    // biome-ignore lint/style/noRestrictedGlobals: the shape is absolutely placed in its shell and redraws its own path and height, which resize no box watched; it takes the shell's width in the frame the shell took it
+    // biome-ignore lint/style/noRestrictedGlobals: the shape is absolutely placed in its shell and redraws its own cuts and height, which resize no box watched; it takes the shell's width in the frame the shell took it
     this.#follow = new ResizeObserver(([entry]) => {
       const w = entry?.borderBoxSize[0]?.inlineSize ?? host.offsetWidth;
       if (w > 0 && Math.abs(w - this.#size.w) >= 0.01) {
         this.#size.w = w;
         this.#sides = null;
-        this.paint();
+        if (this.#morph) {
+          this.#replay();
+        } else {
+          this.paint();
+        }
         if (this.#drop.hasAttribute("data-settled")) {
           this.#settle();
         }
@@ -292,14 +410,67 @@ export class GrownShape {
     this.#follow.observe(host);
   }
 
-  get base(): number {
-    return this.#size.base;
+  /** Where it stands now: a morph's pose read off its clock, which lays nothing out. */
+  #now(): Pose {
+    const morph = this.#morph;
+    if (!morph) {
+      return this.#pose;
+    }
+    const at = morph.runs[0]?.currentTime;
+    const t = typeof at === "number" ? clamp01(at / morph.ms) : 0;
+    return morph.poseAt(t);
   }
 
-  /** The pill grew or shrank under it, laid out as it lands (a change no one watches). */
+  /** How far it has grown: 0 is the pill, 1 is grown. */
+  get open(): number {
+    return this.#now().open;
+  }
+
+  set open(open: number) {
+    this.#halt();
+    this.#pose = { ...this.#pose, open };
+  }
+
+  /** How far above the pill it reaches, grown. */
+  get ext(): number {
+    return this.#now().ext;
+  }
+
+  set ext(ext: number) {
+    this.#halt();
+    this.#pose = { ...this.#pose, ext };
+  }
+
+  get base(): number {
+    return this.#now().base;
+  }
+
+  /**
+   * The pill grew or shrank under it, laid out as it lands (a change no one
+   * watches). A morph in flight takes it on its way.
+   */
   set base(base: number) {
     this.#endGlide();
-    this.#size.base = base;
+    if (this.#morph) {
+      this.#retarget(base);
+      return;
+    }
+    this.#pose = { ...this.#pose, base };
+    this.paint();
+  }
+
+  /** A morph let go where it stands: drawn still there, its cue called off. */
+  #halt(): void {
+    const morph = this.#morph;
+    if (!morph) {
+      return;
+    }
+    this.#pose = this.#now();
+    this.#morph = null;
+    clearTimeout(morph.cue);
+    for (const run of morph.runs) {
+      run.cancel();
+    }
     this.paint();
   }
 
@@ -321,25 +492,25 @@ export class GrownShape {
     beforeLand?: () => void
   ): Promise<boolean> {
     this.#endGlide();
+    // Growing or folding, the morph takes the pill's new height on its way.
+    if (this.#morph) {
+      beforeLand?.();
+      this.#retarget(to);
+      return Promise.resolve(false);
+    }
     if (!motionOk.current || ms <= 0 || Math.abs(from - to) <= 0.5) {
       beforeLand?.();
-      this.#size.base = to;
+      this.#pose = { ...this.#pose, base: to };
       this.paint();
       return Promise.resolve(false);
     }
     const laid = Math.max(from, to);
-    this.#size.base = laid;
+    this.#pose = { ...this.#pose, base: laid };
     const height = this.paint();
     const { r } = this.#size;
-    this.#draw(
-      this.#foot,
-      this.#footSvg,
-      this.#footPath,
-      this.outline(this.open).d,
-      height
-    );
-    this.#foot.style.clipPath = `inset(calc(100% - ${r + 1}px) ${OPEN} ${OPEN} ${OPEN})`;
-    this.#foot.hidden = false;
+    this.#foot.draw(this.#drawn(this.#pose));
+    this.#foot.box.style.clipPath = `inset(calc(100% - ${r + 1}px) ${OPEN} ${OPEN} ${OPEN})`;
+    this.#foot.box.hidden = false;
     const curve = easingOf(easing);
     /** How far below where it is laid out the shape is drawn, `t` ms in. */
     const shiftAt = (t: number) => laid - lerp(from, to, curve(t / ms));
@@ -362,14 +533,14 @@ export class GrownShape {
     // on the same timing (house/no-clip-with-move).
     const runs = [
       play(
-        this.#halo,
+        this.#halo.box,
         times.map((t) => ({
           offset: t / ms,
           transform: `translateY(${shiftAt(t).toFixed(2)}px)`,
         }))
       ),
       play(
-        this.#halo,
+        this.#halo.box,
         times.map((t) => ({
           offset: t / ms,
           clipPath: `inset(${OPEN} ${OPEN} ${(shiftAt(t) + r).toFixed(2)}px ${OPEN})`,
@@ -387,7 +558,7 @@ export class GrownShape {
     ];
     // The drop under it stretches to the shape's height at each moment, its
     // foot on the pill's: a blur's stretch never shows.
-    if (this.#drop.hasAttribute("data-settled") && this.open === 1) {
+    if (this.#drop.hasAttribute("data-settled") && this.#pose.open === 1) {
       this.#settle();
       runs.push(
         play(
@@ -408,7 +579,7 @@ export class GrownShape {
         }
         beforeLand?.();
         this.#endGlide();
-        this.#size.base = to;
+        this.#pose = { ...this.#pose, base: to };
         this.paint();
         return true;
       },
@@ -426,7 +597,8 @@ export class GrownShape {
     for (const run of glide.runs) {
       run.cancel();
     }
-    this.#foot.hidden = true;
+    this.#foot.box.hidden = true;
+    this.#foot.box.style.clipPath = "";
   }
 
   /** How far the shoulders curve in, grown. */
@@ -456,11 +628,12 @@ export class GrownShape {
    * reach and read off a table, so a frame only does arithmetic.
    */
   inset(h: number): number {
-    if (this.#sides?.ext !== this.ext) {
-      this.#sides = this.#side();
+    const { ext, base } = this.#now();
+    if (this.#sides?.ext !== ext) {
+      this.#sides = this.#side(ext);
     }
     const { at, inset } = this.#sides;
-    const y = this.#size.base + this.ext - h;
+    const y = base + ext - h;
     if (y <= at[0]) {
       return inset[0];
     }
@@ -480,8 +653,9 @@ export class GrownShape {
    */
   taperAt(y: number): number {
     const { r } = this.#size;
-    const k = this.taper();
-    const s = Math.max(r, this.ext);
+    const { ext } = this.#now();
+    const k = this.taper(ext);
+    const s = Math.max(r, ext);
     const d = s - r;
     if (y >= s) {
       return 0;
@@ -515,10 +689,9 @@ export class GrownShape {
    * pairs: the top corner's quarter, the shoulder's curve, then straight
    * down the pill. The sides are mirror images grown.
    */
-  #side(): { ext: number; at: number[]; inset: number[] } {
+  #side(ext: number): { ext: number; at: number[]; inset: number[] } {
     const { w, r } = this.#size;
-    const { ext } = this;
-    const k = this.taper();
+    const k = this.taper(ext);
     const R = w - k;
     const at: number[] = [];
     const inset: number[] = [];
@@ -551,23 +724,31 @@ export class GrownShape {
   /** Cut `el` to the shape, in the box `box` says it stands in. */
   clip(el: HTMLElement, box: () => ClipBox): void {
     this.#clips.set(el, box);
-    this.paint();
+    if (this.#morph) {
+      this.#replay();
+    } else {
+      this.paint();
+    }
   }
 
   /**
-   * The grown composer at `p` (0: the pill, 1: grown). `map` places each
+   * The grown composer at `pose` (`open` 0: the pill, 1: grown), `grow` px
+   * out from it on every side (in, when negative): its sides, top and foot
+   * moved out, its corners' radii with them, the curves between carried
+   * along. Half a pixel either way is the edge's band. `map` places each
    * point in another box; the shape's own box has its foot on the shell's.
    */
-  outline(p: number, map: Map2 = (x, y) => `${x} ${y}`) {
-    const { w, base, r } = this.#size;
-    const { ext } = this;
+  #outline(
+    { open: p, ext, base }: Pose,
+    map: Map2 = (x, y) => `${x} ${y}`,
+    grow = 0
+  ) {
+    const { w, r } = this.#size;
     // Up from the pill's top evenly across it: the top stays level.
     const up = ext * easeDrawer(p * 1.25);
     const height = base + up;
-    const tR = 0;
-    const tL = 0;
     const pw = easeDrawer(clamp01((p - 0.25) / 0.75));
-    const k = this.taper() * pw;
+    const k = this.taper(ext) * pw;
     // How far each side stands out past the pill (the canvas wider than it),
     // and the band of the pill's upper side its step out takes.
     const eR = this.wide.right * pw;
@@ -576,33 +757,38 @@ export class GrownShape {
     const R = w + eR - k;
     // Each side runs straight up the pill, steps out to its reach at the
     // pill's top, then sweeps in to its rounded top corner.
-    const sR = Math.max(tR + r, up);
-    const sL = Math.max(tL + r, up);
+    const sR = Math.max(r, up);
+    const sL = Math.max(r, up);
     const bR = Math.min(Math.abs(eR), Math.max(0, height - r - sR));
     const bL = Math.min(Math.abs(eL), Math.max(0, height - r - sL));
     const P = map;
-    let d = `M ${P(r, height)} L ${P(w - r, height)} A ${r} ${r} 0 0 0 ${P(w, height - r)} L ${P(w, sR + bR)}`;
-    d += ` C ${P(w, sR + bR * 0.45)} ${P(w + eR, sR + bR * 0.55)} ${P(w + eR, sR)}`;
-    d += ` C ${P(w + eR, sR - (sR - tR - r) * 0.55)} ${P(R, tR + r + (sR - tR - r) * 0.35)} ${P(R, tR + r)}`;
-    d += ` Q ${P(R, tR)} ${P(R - r, tR)}`;
+    const g = grow;
+    const rg = Math.max(0, r + g);
+    const top = -g;
+    const foot = height + g;
+    let d = `M ${P(r, foot)} L ${P(w - r, foot)} A ${rg} ${rg} 0 0 0 ${P(w + g, height - r)} L ${P(w + g, sR + bR)}`;
+    d += ` C ${P(w + g, sR + bR * 0.45)} ${P(w + eR + g, sR + bR * 0.55)} ${P(w + eR + g, sR)}`;
+    d += ` C ${P(w + eR + g, sR - (sR - r) * 0.55)} ${P(R + g, r + (sR - r) * 0.35)} ${P(R + g, r)}`;
+    d += ` Q ${P(R + g, top)} ${P(R - r, top)}`;
     // The top eases from one side's height to the other's.
     const span = R - L - 2 * r;
-    d += ` C ${P(R - r - span * 0.4, tR)} ${P(L + r + span * 0.4, tL)} ${P(L + r, tL)}`;
-    d += ` Q ${P(L, tL)} ${P(L, tL + r)}`;
-    d += ` C ${P(L, tL + r + (sL - tL - r) * 0.35)} ${P(-eL, sL - (sL - tL - r) * 0.55)} ${P(-eL, sL)}`;
-    d += ` C ${P(-eL, sL + bL * 0.55)} ${P(0, sL + bL * 0.45)} ${P(0, sL + bL)}`;
-    d += ` L ${P(0, height - r)} A ${r} ${r} 0 0 0 ${P(r, height)} Z`;
+    d += ` C ${P(R - r - span * 0.4, top)} ${P(L + r + span * 0.4, top)} ${P(L + r, top)}`;
+    d += ` Q ${P(L - g, top)} ${P(L - g, r)}`;
+    d += ` C ${P(L - g, r + (sL - r) * 0.35)} ${P(-eL - g, sL - (sL - r) * 0.55)} ${P(-eL - g, sL)}`;
+    d += ` C ${P(-eL - g, sL + bL * 0.55)} ${P(-g, sL + bL * 0.45)} ${P(-g, sL + bL)}`;
+    d += ` L ${P(-g, height - r)} A ${rg} ${rg} 0 0 0 ${P(r, foot)} Z`;
     return { d, height, up };
   }
 
   /** The shape at `p` as `path()`, in a box `box` placed in the shell: a keyframe for what stands in it. */
   cutAt(p: number, box: ClipBox): string {
-    return this.#cut(this.outline(p).height, box, p);
+    const { ext, base } = this.#now();
+    return this.#cut({ open: p, ext, base }, box);
   }
 
   /** The outline and its drop, for a motion that moves them as layers. */
   get layers(): { halo: HTMLElement; drop: HTMLElement } {
-    return { halo: this.#halo, drop: this.#drop };
+    return { halo: this.#halo.box, drop: this.#drop };
   }
 
   /** The drop goes at once: a motion of the layers is about to run. */
@@ -612,61 +798,96 @@ export class GrownShape {
     this.#drop.removeAttribute("data-settled");
   }
 
-  /** The shape as `path()`, in a box `box` placed in the shell. */
-  #cut(height: number, box: ClipBox, p = this.open): string {
+  /** The shape at `pose` as `path()`, in a box `box` placed in the shell. */
+  #cut(pose: Pose, box: ClipBox): string {
+    const { height } = this.#outline(pose);
     const top = height - box.bottom - box.height;
     return `path("${
-      this.outline(
-        p,
+      this.#outline(
+        pose,
         (x, y) => `${(x - box.left).toFixed(1)} ${(y - top).toFixed(1)}`
       ).d
     }")`;
   }
 
-  /** Draws the outline `d`, `height` tall, into one of its copies. */
-  #draw(
-    box: HTMLElement,
-    svg: SVGSVGElement,
-    path: SVGPathElement,
-    d: string,
-    height: number
-  ): void {
-    box.style.height = `${height}px`;
-    svg.setAttribute("viewBox", `0 0 ${this.#size.w} ${height}`);
-    path.setAttribute("d", d);
+  /**
+   * A copy of the outline at `pose`, in a box as tall as the shape stands
+   * then (`box`, when a taller one holds a morph's every frame): each
+   * layer's cut, placed past the box by the wide top's reach and `SPILL`,
+   * and its ground, which fades at a fading shape's top.
+   */
+  #drawn(pose: Pose, box?: number): Drawn {
+    const { height, up } = this.#outline(pose);
+    const tall = box ?? height;
+    const left = Math.max(0, this.wide.left) + SPILL;
+    const top = tall - height + SPILL;
+    const P: Map2 = (x, y) =>
+      `${(x + left).toFixed(2)} ${(y + top).toFixed(2)}`;
+    const shape = this.#outline(pose, P).d;
+    const band = `${this.#outline(pose, P, HALF_EDGE).d} ${this.#outline(pose, P, -HALF_EDGE).d}`;
+    let ground = "var(--ground-up)";
+    let edge = "var(--edge-ink)";
+    // Behind every row it is solid; only the grown top fades, where the
+    // oldest row is fading already: the ground from clear at the top to
+    // solid a quarter of the way up the grown part (24px at most), the
+    // edge from clear 4% down to solid 40% of the way (40px at most).
+    if (this.#fade && height > 0) {
+      const px = (n: number) => `${(top + n).toFixed(2)}px`;
+      ground = `linear-gradient(to bottom, transparent ${px(0)}, var(--ground-up) ${px(Math.min(24, up * 0.25))})`;
+      edge = `linear-gradient(to bottom, transparent ${px(height * 0.04)}, var(--edge-ink) ${px(Math.max(height * 0.04, Math.min(40, up * 0.4)))})`;
+    }
+    return {
+      height: tall,
+      ground: { clipPath: `path("${shape}")`, background: ground },
+      edge: { clipPath: `path(evenodd, "${band}")`, background: edge },
+    };
   }
 
-  /** Writes the shape where it is now. Writes only. */
+  /** The layers stand past the shell by the wide top's reach (`Outline.place`). */
+  #place(): void {
+    const left = Math.max(0, this.wide.left) + SPILL;
+    const right = Math.max(0, this.wide.right) + SPILL;
+    this.#halo.place(left, right);
+    this.#foot.place(left, right);
+  }
+
+  /** Draws the outline `d`, `height` tall, into the drop. */
+  #drawDrop(d: string, height: number): void {
+    this.#drop.style.height = `${height}px`;
+    this.#dropSvg.setAttribute("viewBox", `0 0 ${this.#size.w} ${height}`);
+    this.#dropPath.setAttribute("d", d);
+  }
+
+  /** Writes the shape where it stands now, still. Writes only. */
   paint(): number {
-    const { d, height, up } = this.outline(this.open);
-    this.#draw(this.#halo, this.#svg, this.#path, d, height);
-    // Behind every row it is solid; only the grown top fades, where the
-    // oldest row is fading already.
-    if (this.#fade) {
-      this.#mid.setAttribute(
-        "offset",
-        String(Math.min(24, up * 0.25) / height)
-      );
-      this.#edge.setAttribute(
-        "offset",
-        String(Math.min(40, up * 0.4) / height)
-      );
-    }
+    const pose = this.#now();
+    this.#place();
+    const drawn = this.#drawn(pose);
+    this.#halo.draw(drawn);
     for (const [el, box] of this.#clips) {
-      el.style.clipPath = this.#cut(height, box());
+      this.#clipRuns.get(el)?.cancel();
+      this.#clipRuns.delete(el);
+      el.style.clipPath = this.#cut(pose, box());
     }
-    return height;
+    return drawn.height;
   }
 
   /** The drop, once it stands grown: drawn here, once, and faded in. */
   #settle(): void {
-    if (this.open !== 1) {
+    const pose = this.#now();
+    if (pose.open !== 1) {
       return;
     }
     this.#dropFold?.cancel();
     this.#dropFold = null;
-    const { d, height } = this.outline(1);
-    this.#draw(this.#drop, this.#dropSvg, this.#dropPath, d, height);
+    const { d, height, up } = this.#outline(pose);
+    this.#drawDrop(d, height);
+    if (this.#fade && height > 0) {
+      this.#dropMid?.setAttribute(
+        "offset",
+        String(Math.min(24, up * 0.25) / height)
+      );
+    }
     // The shadow's own region: the outline and as far past it as it reaches.
     const reach = this.#dropReach;
     const { left, right } = this.wide;
@@ -685,19 +906,14 @@ export class GrownShape {
   }
 
   /**
-   * The drop follows the shape over `ms`: it stretches to the shape's
-   * height at each moment (its foot on the pill's), and folding (`fade`)
-   * fades out evenly over the whole of it, so no one frame takes much of it
-   * away. Transform and opacity only: the compositor runs it, and its
-   * shadow is never redrawn. Standing grown again, it is drawn anew.
+   * The drop follows the shape from `from` to `to` over `ms`: it stretches
+   * to the shape's height at each moment (its foot on the pill's), and
+   * folding (`fade`) fades out evenly over the whole of it, so no one frame
+   * takes much of it away. Transform and opacity only: the compositor runs
+   * it, and its shadow is never redrawn. Standing grown again, it is drawn
+   * anew.
    */
-  #followDrop(
-    to: number,
-    ext: number,
-    ms: number,
-    base: number,
-    fade: boolean
-  ): void {
+  #followDrop(from: Pose, to: Pose, ms: number, fade: boolean): void {
     this.#dropFold?.cancel();
     this.#dropFold = null;
     if (!motionOk.current || ms <= 0) {
@@ -706,9 +922,6 @@ export class GrownShape {
       }
       return;
     }
-    const from = this.open;
-    const fromExt = this.ext;
-    const fromBase = this.#size.base;
     const tall = Number.parseFloat(this.#drop.style.height) || 1;
     // Still fading in, it fades out from where it is: its fade-in (a CSS
     // transition, which would outrank this motion) gives way to it.
@@ -722,9 +935,9 @@ export class GrownShape {
     for (let i = 0; i <= DROP_STEPS; i += 1) {
       const t = i / DROP_STEPS;
       const up =
-        lerp(fromExt, ext, easeDrawer(t)) *
-        easeDrawer(lerp(from, to, t) * 1.25);
-      const height = lerp(fromBase, base, easeDrawer(t)) + up;
+        lerp(from.ext, to.ext, easeDrawer(t)) *
+        easeDrawer(lerp(from.open, to.open, t) * 1.25);
+      const height = lerp(from.base, to.base, easeDrawer(t)) + up;
       frames.push({
         transform: `scaleY(${(height / tall).toFixed(4)})`,
         // Folding it fades out; standing grown, it finishes coming in.
@@ -751,50 +964,126 @@ export class GrownShape {
   }
 
   /**
+   * The shape and what it cuts through `poseAt`'s poses over `ms`, one
+   * keyframe a frame, the outline's box as tall as the tallest: handed to
+   * the engine, which plays them with no script, layout or style written a
+   * frame. Their animations.
+   */
+  #play(
+    poseAt: (t: number) => Pose,
+    ms: number,
+    easing = "linear"
+  ): Animation[] {
+    const times: number[] = [];
+    for (let t = 0; t < ms; t += FRAME) {
+      times.push(t / ms);
+    }
+    times.push(1);
+    const poses = times.map((t) => poseAt(t));
+    const box = Math.max(...poses.map((pose) => this.#outline(pose).height));
+    this.#place();
+    const timing: KeyframeAnimationOptions = {
+      duration: ms,
+      easing,
+      fill: "forwards",
+    };
+    const runs = this.#halo.play(
+      poses.map((pose, i) => ({
+        offset: times[i] ?? 1,
+        ...this.#drawn(pose, box),
+      })),
+      timing
+    );
+    for (const [el, boxOf] of this.#clips) {
+      const clipBox = boxOf();
+      this.#clipRuns.get(el)?.cancel();
+      el.style.clipPath = this.#cut(poses[0] ?? this.#pose, clipBox);
+      const run = el.animate(
+        poses.map((pose, i) => ({
+          offset: times[i] ?? 1,
+          clipPath: this.#cut(pose, clipBox),
+        })),
+        timing
+      );
+      this.#clipRuns.set(el, run);
+      runs.push(run);
+    }
+    return runs;
+  }
+
+  /**
+   * Its outline and what it cuts open from `from` to `to` on a run's timing
+   * (`ms`, `easing`), from wherever it stands drawn: for a motion that runs
+   * other things on the same timing (the canvas's room, its stage's cut).
+   * Their animations, to hold, cancel or wait on with the rest; once they
+   * have run, the shape stands open at `to`, still.
+   */
+  openAlong(from: number, to: number, ms: number, easing: string): Animation[] {
+    this.#halt();
+    const { ext, base } = this.#pose;
+    const runs = this.#play(
+      (t) => ({ open: lerp(from, to, t), ext, base }),
+      ms,
+      easing
+    );
+    Promise.all(runs.map((run) => run.finished)).then(
+      () => {
+        if (runs.every((run) => run.playState === "finished")) {
+          this.#pose = { open: to, ext, base };
+          this.paint();
+        }
+      },
+      () => undefined
+    );
+    return runs;
+  }
+
+  /**
    * Grows or folds to `open`, reaching `ext` above the pill, over `ms` on
    * the drawer curve; with `base`, its foot glides to that height on the
    * same curve (a field growing or shrinking under it as it folds). Turns
    * back from wherever it is drawn. With reduced motion it lands at once.
    *
-   * Its clock is its drawn frames ({@link FRAME_STEP_MS}): a frame the
-   * browser held is not time the morph spent, so a morph whose frames were
-   * held is seen whole once they come. `cue` runs once the morph has drawn
-   * `cue.ms` of its own time (at once with reduced motion, and at its
-   * landing if it is shorter): what comes up inside the shape after it
-   * comes up on frames a person sees too.
+   * Its clock is the engine's: a morph begins on the first frame the page
+   * draws after it is asked for, so one asked while the browser holds its
+   * frames (iOS Safari, while an on-screen keyboard rises after a focus:
+   * none drawn for 370ms of a lift, probe-kit ios-safari-motion, 2026-10-23)
+   * is seen whole once they come. `cue` runs once the morph has run
+   * `cue.ms` of its time (at once with reduced motion, and at its landing
+   * if it is shorter): what comes up inside the shape after it comes up on
+   * frames a person sees too.
    */
   morphTo(
     open: number,
     ext: number,
     ms: number,
-    base = this.#size.base,
+    base = this.base,
     cue?: { ms: number; run: () => void }
   ): Promise<void> {
-    cancelAnimationFrame(this.#frame);
+    this.#halt();
     this.#endGlide();
     this.#done?.();
-    if (this.#drop.hasAttribute("data-settled") && open <= this.open) {
-      this.#followDrop(open, ext, ms, base, open < this.open);
+    const from = this.#pose;
+    const to: Pose = { open, ext, base };
+    if (this.#drop.hasAttribute("data-settled") && open <= from.open) {
+      this.#followDrop(from, to, ms, open < from.open);
     } else {
       // Growing (or turned back mid-fold): the drop comes in once it lands.
       this.#dropFold?.cancel();
       this.#dropFold = null;
       this.#drop.removeAttribute("data-settled");
     }
-    const fromOpen = this.open;
-    const fromExt = this.ext;
-    const fromBase = this.#size.base;
-    let cued = !cue;
-    const cueAt = (elapsed: number) => {
-      if (!cued && cue && elapsed >= cue.ms) {
-        cued = true;
-        cue.run();
-      }
-    };
     return new Promise((done) => {
       this.#done = done;
+      let cued = !cue;
+      const fireCue = () => {
+        if (!cued) {
+          cued = true;
+          cue?.run();
+        }
+      };
       const land = () => {
-        cueAt(Number.POSITIVE_INFINITY);
+        fireCue();
         this.#done = null;
         const after = this.#after;
         this.#after = null;
@@ -811,45 +1100,128 @@ export class GrownShape {
         done();
       };
       if (!motionOk.current || ms <= 0) {
-        this.open = open;
-        this.ext = ext;
-        this.#size.base = base;
+        this.#pose = to;
         this.paint();
         land();
         return;
       }
-      let last: number | null = null;
-      let elapsed = 0;
-      const frame = (now: number) => {
-        elapsed += last === null ? 0 : Math.min(now - last, FRAME_STEP_MS);
-        last = now;
-        const t = Math.min(1, elapsed / ms);
-        cueAt(elapsed);
-        this.open = lerp(fromOpen, open, t);
-        this.ext = lerp(fromExt, ext, easeDrawer(t));
-        this.#size.base = lerp(fromBase, base, easeDrawer(t));
-        this.paint();
-        if (t < 1) {
-          this.#frame = requestAnimationFrame(frame);
-        } else {
+      const poseAt = (t: number): Pose => ({
+        open: lerp(from.open, open, t),
+        ext: lerp(from.ext, ext, easeDrawer(t)),
+        base: lerp(from.base, base, easeDrawer(t)),
+      });
+      const morph: Morph = {
+        cue: undefined,
+        land: () => {
+          clearTimeout(morph.cue);
+          this.#morph = null;
+          this.#pose = morph.to;
+          this.paint();
           land();
-        }
+        },
+        ms,
+        poseAt,
+        runs: this.#play(poseAt, ms),
+        to,
       };
-      this.#frame = requestAnimationFrame(frame);
+      this.#morph = morph;
+      this.#watch(morph);
+      if (cue) {
+        // From the frame the morph starts on: its first.
+        const [first] = morph.runs;
+        (first ? first.ready : Promise.resolve()).then(
+          () => {
+            if (this.#morph === morph) {
+              morph.cue = setTimeout(fireCue, Math.min(cue.ms, ms));
+            }
+          },
+          () => undefined
+        );
+      }
     });
+  }
+
+  /** The morph lands once its animations have run, unless they were let go or played again. */
+  #watch(morph: Morph): void {
+    const { runs } = morph;
+    Promise.all(runs.map((run) => run.finished)).then(
+      () => {
+        if (this.#morph === morph && morph.runs === runs) {
+          morph.land();
+        }
+      },
+      () => undefined
+    );
+  }
+
+  /**
+   * The morph in flight turned to land on the pill's height `base`: from
+   * where it stands, over the time it has left, on the drawer curve.
+   */
+  #retarget(base: number): void {
+    const morph = this.#morph;
+    if (!morph) {
+      return;
+    }
+    const at = morph.runs[0]?.currentTime;
+    const t0 = typeof at === "number" ? clamp01(at / morph.ms) : 0;
+    const from = morph.poseAt(t0);
+    const to = { ...morph.to, base };
+    morph.to = to;
+    morph.poseAt = (t) => ({
+      open: lerp(from.open, to.open, t),
+      ext: lerp(from.ext, to.ext, easeDrawer(t)),
+      base: lerp(from.base, to.base, easeDrawer(t)),
+    });
+    morph.ms *= 1 - t0;
+    this.#restart(morph);
+  }
+
+  /** The morph's animations played again from its `poseAt` over its `ms`; one with under a frame left lands. */
+  #restart(morph: Morph): void {
+    for (const run of morph.runs) {
+      run.cancel();
+    }
+    if (morph.ms < FRAME) {
+      morph.runs = [];
+      morph.land();
+      return;
+    }
+    morph.runs = this.#play(morph.poseAt, morph.ms);
+    this.#watch(morph);
+  }
+
+  /**
+   * The morph in flight played again from where it stands to where it
+   * lands, over the time it has left: what it cuts changed (a row to clip
+   * came), or the width it is drawn at.
+   */
+  #replay(): void {
+    const morph = this.#morph;
+    if (!morph) {
+      return;
+    }
+    const at = morph.runs[0]?.currentTime;
+    const t0 = typeof at === "number" ? clamp01(at / morph.ms) : 0;
+    const { poseAt } = morph;
+    morph.poseAt = (t) => poseAt(t0 + (1 - t0) * t);
+    morph.ms *= 1 - t0;
+    this.#restart(morph);
   }
 
   remove(): void {
     this.#follow.disconnect();
-    cancelAnimationFrame(this.#frame);
+    this.#halt();
     this.#endGlide();
     this.#done?.();
-    this.#halo.remove();
-    this.#foot.remove();
+    this.#halo.box.remove();
+    this.#foot.box.remove();
     this.#drop.remove();
-    for (const el of this.#clips.keys()) {
+    for (const [el] of this.#clips) {
+      this.#clipRuns.get(el)?.cancel();
       el.style.clipPath = "";
     }
+    this.#clipRuns.clear();
     this.#clips.clear();
   }
 }
