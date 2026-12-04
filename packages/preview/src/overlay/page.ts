@@ -574,8 +574,9 @@ function outlineAt(
 
 /**
  * `el`'s four corners as the outline takes them, `rect` its box on screen:
- * each its own computed radius scaled as it is drawn, `--radius-xs` its
- * floor. An embed's overlay reads them for its parent (embeds.ts).
+ * each its own computed radius scaled as it is drawn, square where the
+ * element is square. An embed's overlay reads them for its parent
+ * (embeds.ts).
  */
 function cornersOf(el: Element, rect: DOMRect): string[] {
   const own = (el.ownerDocument.defaultView ?? window).getComputedStyle(el);
@@ -587,8 +588,9 @@ function cornersOf(el: Element, rect: DOMRect): string[] {
       .split(" ")
       .map((part) => {
         const px = part.endsWith("px") ? Number.parseFloat(part) : Number.NaN;
-        const value = Number.isNaN(px) ? part : `${px * scale}px`;
-        return `max(var(--radius-xs), ${value})`;
+        // The element's own corner, square where it is square: the target
+        // takes the shape of what it marks.
+        return Number.isNaN(px) ? part : `${px * scale}px`;
       })
       .join(" ")
   );
