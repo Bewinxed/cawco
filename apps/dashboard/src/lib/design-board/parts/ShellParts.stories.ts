@@ -13,6 +13,7 @@ import CardsPart from "./cards-part.svelte";
 import CawPanelPart from "./caw-panel-part.svelte";
 import HomeEmptyPart from "./home-empty-part.svelte";
 import HomePart from "./home-part.svelte";
+import NewSessionPart from "./new-session-part.svelte";
 import SidebarPart from "./sidebar-part.svelte";
 import TopBarPart from "./top-bar-part.svelte";
 
@@ -62,4 +63,10 @@ export const HomeNoMachines = {
     projects.projectsState.projects = projectRows(Date.now());
     projects.projectsState.projectsRead = true;
   },
+};
+
+/** The New Session dialog on a desk, open over the fleet. */
+export const NewSession = {
+  component: NewSessionPart,
+  parameters: { viewport: 1440 },
 };

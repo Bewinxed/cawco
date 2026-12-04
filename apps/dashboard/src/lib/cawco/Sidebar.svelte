@@ -4,7 +4,7 @@
    *
    *   • Header: Hide sidebar (a desk), the CawCo icon and wordmark, Start session
    *   • Content: Fleet, then two sections, each a hairline seam above it:
-   *     Recent (home/RecentFlat: every session the person started or wrote
+   *     Recent (home/RecentList: every session the person started or wrote
    *     in, grouped by up to three levels) and Projects (every project, one
    *     row each, its running count on its mark the switch that unfolds
    *     those sessions under it, grouped by area and machine from the same
