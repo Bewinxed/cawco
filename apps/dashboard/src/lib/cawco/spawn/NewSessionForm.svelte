@@ -22,6 +22,7 @@
   } from "@cawco/core/harness/kinds";
   import { modeOn, type PermissionMode } from "@cawco/core/harness/modes";
   import { traitsOf } from "@cawco/core/harness/traits";
+  import { LET_GO } from "@cawco/core/let-go";
   import { machinePath } from "@cawco/core/machine-path";
   import { modelRun } from "@cawco/core/model-names";
   import { type MoveEstimate, moveSize as sizeWords } from "@cawco/core/move";
@@ -918,7 +919,7 @@
     }, PLACEMENT_SETTLE_MS);
     return () => {
       clearTimeout(timer);
-      controller.abort();
+      controller.abort(LET_GO);
     };
   });
   /** A machine's home as `~`, as the chips say a folder. */

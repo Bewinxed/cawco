@@ -8,8 +8,10 @@
  * press), held as state the graph reads. One per component artifact's pane (PreviewPane), which hears the
  * page and hands each word here.
  */
+
 import type { CanvasDial } from "@cawco/core/canvas-dial";
 import type { MadeView } from "@cawco/core/comments/made-view";
+import { LET_GO } from "@cawco/core/let-go";
 import type { FrameSays, ViewScreen } from "@cawco/core/page-wire";
 import type { SheetOnPage } from "@cawco/core/stage";
 import {
@@ -214,12 +216,12 @@ export class StageLink {
     const width = this.laid?.width;
     if (!(against && this.#stillOf && width) || this.#stillFor(against)) {
       if (!against) {
-        this.#drawing?.abort();
+        this.#drawing?.abort(LET_GO);
         this.#drawing = null;
       }
       return;
     }
-    this.#drawing?.abort();
+    this.#drawing?.abort(LET_GO);
     const drawing = new AbortController();
     this.#drawing = drawing;
     const scheme = this.#scheme;
@@ -358,7 +360,7 @@ export class StageLink {
     this.fault = null;
     // The new page compares with nothing until the graph asks it again.
     this.comparing = null;
-    this.#drawing?.abort();
+    this.#drawing?.abort(LET_GO);
     this.#drawing = null;
     this.differences = null;
     this.time = null;

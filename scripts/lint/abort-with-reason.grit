@@ -1,0 +1,12 @@
+language js
+
+// `abort()` with no reason makes a DOMException where it is called, which
+// keeps every frame of that stack (each one's function and receiver) for as
+// long as the signal is kept: in the dashboard, a store's aborted read kept
+// the component teardown that aborted it, and through it every pane a
+// phone let go (core let-go.ts). Abort with a reason made once: `LET_GO`
+// from @cawco/core/let-go, or one of the caller's own.
+or { `$controller.abort()`, `$controller?.abort()` } as $hit where {
+  $filename <: includes "apps/dashboard/src/",
+  register_diagnostic(span=$hit, message="Abort with a reason made once (LET_GO from @cawco/core/let-go): abort() with none makes a DOMException that keeps the stack it was called on, and every closure and receiver on it, for as long as the signal is kept.")
+}

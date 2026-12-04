@@ -29,6 +29,7 @@
 import { detach } from "@cawco/core/detach";
 import type { FindPlace, FindPlacesAnswer } from "@cawco/core/find";
 import { PLACES_WINDOW } from "@cawco/core/find";
+import { LET_GO } from "@cawco/core/let-go";
 import { unhandled } from "@cawco/core/unhandled";
 import { findInWords } from "@cawco/core/words/find-in";
 import type { Component } from "svelte";
@@ -565,8 +566,8 @@ export class ConversationFind {
    * is let go.
    */
   release(): FindKept {
-    this.#abort?.abort();
-    this.#windows.abort();
+    this.#abort?.abort(LET_GO);
+    this.#windows.abort(LET_GO);
     return {
       index: this.#index,
       landed: this.landed,
@@ -620,7 +621,7 @@ export class ConversationFind {
     // moved the conversation leaves a place to come back from.
     this.landed = this.stepped !== this.#openedAt && this.current !== null;
     this.open = false;
-    this.#abort?.abort();
+    this.#abort?.abort(LET_GO);
     this.messageAsked += 1;
   }
 
@@ -633,8 +634,8 @@ export class ConversationFind {
   type(words: string): void {
     this.words = words;
     this.#index = null;
-    this.#abort?.abort();
-    this.#windows.abort();
+    this.#abort?.abort(LET_GO);
+    this.#windows.abort(LET_GO);
     this.#windows = new AbortController();
     this.#reading.clear();
     const key = foundKey(words);
@@ -753,7 +754,7 @@ export class ConversationFind {
     if (!words) {
       return;
     }
-    this.#abort?.abort();
+    this.#abort?.abort(LET_GO);
     const abort = new AbortController();
     this.#abort = abort;
     if (!this.#found) {

@@ -17,6 +17,7 @@
  * - when the hub-side section is empty, the first row of "Where it was
  *   said" is active the moment it lands.
  */
+import { LET_GO } from "@cawco/core/let-go";
 import { findSecretWords } from "@cawco/core/words/find-secrets";
 import { SvelteSet } from "svelte/reactivity";
 import {
@@ -542,7 +543,7 @@ export class FinderState {
       this.#settle = null;
     }
     if (words.length === 0) {
-      this.#everyAbort?.abort();
+      this.#everyAbort?.abort(LET_GO);
       this.#everyAsk += 1;
       this.#pendingEvery = null;
       this.settling = false;
@@ -635,7 +636,7 @@ export class FinderState {
   }
 
   async #askNames(words: string, relist?: string) {
-    this.#namesAbort?.abort();
+    this.#namesAbort?.abort(LET_GO);
     const abort = new AbortController();
     this.#namesAbort = abort;
     this.#namesAsk += 1;
@@ -669,7 +670,7 @@ export class FinderState {
   }
 
   async #askEverywhere() {
-    this.#everyAbort?.abort();
+    this.#everyAbort?.abort(LET_GO);
     const abort = new AbortController();
     this.#everyAbort = abort;
     this.#everyAsk += 1;
@@ -725,8 +726,8 @@ export class FinderState {
   }
 
   close() {
-    this.#namesAbort?.abort();
-    this.#everyAbort?.abort();
+    this.#namesAbort?.abort(LET_GO);
+    this.#everyAbort?.abort(LET_GO);
     if (this.#settle) {
       clearTimeout(this.#settle);
       this.#settle = null;

@@ -16,7 +16,9 @@
  * The Open Page Rule); a parked ask where it is answered, the list put away
  * so the ask stands clear.
  */
+
 import { detach } from "@cawco/core/detach";
+import { LET_GO } from "@cawco/core/let-go";
 import type { SessionQuestion } from "@cawco/core/session-questions";
 import { hub } from "#lib/platform/hub.js";
 import { failureClause, hubData } from "#lib/platform/hub-read.js";
@@ -60,7 +62,7 @@ export class SessionWaiting {
       }
       needsStore.questionsMoved();
       this.#read(input.instanceId());
-      return () => this.#reading?.abort();
+      return () => this.#reading?.abort(LET_GO);
     });
     // Nothing left to list takes the open list with it.
     $effect(() => {
@@ -97,7 +99,7 @@ export class SessionWaiting {
     isAsk(row) ? null : refusals.reason(artifactOpenKey(row.artifact.id));
 
   #read(id: string): void {
-    this.#reading?.abort();
+    this.#reading?.abort(LET_GO);
     const reading = new AbortController();
     this.#reading = reading;
     hubData(

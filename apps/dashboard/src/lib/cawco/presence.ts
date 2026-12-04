@@ -43,6 +43,7 @@
  * while it is open, and at once on a change.
  */
 
+import { LET_GO } from "@cawco/core/let-go";
 import {
   AWAY_AFTER_DEFAULT_MS,
   type ChatRoom,
@@ -474,7 +475,7 @@ export const deskAnswered = (): boolean => stored("local", DESK_KEY) !== null;
 
 /** Stops Idle Detection: the hub hears no more of this computer from this tab. */
 const stopIdle = (): void => {
-  stopDetector?.abort();
+  stopDetector?.abort(LET_GO);
   stopDetector = undefined;
   detector = undefined;
   idleSince = undefined;

@@ -11,6 +11,7 @@
  * the session being written in is never one, and a stored session the hub
  * never started (no handle) cannot be named.
  */
+import { LET_GO } from "@cawco/core/let-go";
 import {
   artifactLink,
   commitLink,
@@ -419,7 +420,7 @@ export class MentionState {
   close() {
     this.query = null;
     this.chosen = null;
-    this.#abort?.abort();
+    this.#abort?.abort(LET_GO);
   }
 
   move(step: number) {
@@ -446,7 +447,7 @@ export class MentionState {
   }
 
   async #fetch(words: string) {
-    this.#abort?.abort();
+    this.#abort?.abort(LET_GO);
     const abort = new AbortController();
     this.#abort = abort;
     this.#ask += 1;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { harnessName } from "@cawco/core/harness/kinds";
+  import { LET_GO } from "@cawco/core/let-go";
   /**
    * What Files holds for one session: a search over all of it, then its
    * artifacts and its attachments, both in sight the moment it opens, each
@@ -290,7 +291,7 @@
     );
     return () => {
       clearTimeout(timer);
-      stop.abort();
+      stop.abort(LET_GO);
     };
   });
   /**

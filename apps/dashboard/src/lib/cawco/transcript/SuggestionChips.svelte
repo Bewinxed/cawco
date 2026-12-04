@@ -1,5 +1,6 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
+  import { LET_GO } from "@cawco/core/let-go";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { fade } from "svelte/transition";
@@ -72,7 +73,7 @@
   let announced = $state("");
 
   function settle() {
-    controller?.abort();
+    controller?.abort(LET_GO);
     clearTimeout(quiet);
     clearTimeout(shimmer);
     slow = false;
