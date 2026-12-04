@@ -333,7 +333,10 @@
       oklch(45% 0.145 294.8),
       oklch(68% 0.11 291)
     );
-    --pane-down: light-dark(oklch(89.3% 0 0), #100f0f);
+    --pane-floor: light-dark(
+      oklch(84.6% 0 0),
+      oklab(9.32893% 0.000874 0.000273)
+    );
   }
   [data-level="1"],
   .level-1 {

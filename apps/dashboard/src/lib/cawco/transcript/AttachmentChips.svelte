@@ -197,13 +197,13 @@
   <!-- In the composer's dock the row takes the pointer the composer does not;
        while the canvas stands, it stands in the grown shape over the field,
        above its surface; while an ask holds the composer it steps aside with
-       the rest. It pads its own four sides, the composer's block inset
-       inline and a step above and below: its scroll clip stands at that
-       padding's edge, so its chips' rings and their removes' touch areas
-       stand whole inside it. -->
+       the rest. Its chips stand on the composer's edge, as the delegate
+       tray's do (the same tray chip), a step of room above and below; the
+       row wraps and never clips, so their rings and removes' touch areas
+       stand whole. -->
   <div
     data-atts
-    class="flex flex-wrap gap-space-2 max-h-45 overflow-y-auto px-space-3 py-space-2 pointer-events-auto transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 group-data-asking/dock:opacity-0 group-data-asking/dock:invisible group-data-asking/dock:transition-fade-hide"
+    class="flex flex-wrap gap-space-2 py-space-2 pointer-events-auto transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 group-data-asking/dock:opacity-0 group-data-asking/dock:invisible group-data-asking/dock:transition-fade-hide"
     transition:unfold
     {@attach reflow()}
   >
