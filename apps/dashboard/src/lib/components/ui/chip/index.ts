@@ -45,7 +45,12 @@ import { tv } from "#lib/utils.js";
  *   (`--chip-pad`) to a pixel short of the text's own line on each side
  *   (it reads the text's line height, `1lh`), given back by an equal
  *   negative margin, so the chip never changes its line's height nor
- *   reaches into the lines above and below it. No margin across: the space
+ *   reaches into the lines above and below it. Its mark (a glyph, a
+ *   session's live mark) is 14px (`--chip-mark`), centred on that line,
+ *   and stands as far in from the chip's start as from its top and its
+ *   foot (`--chip-room`: the pad, and half what the line leaves round the
+ *   mark), so the mark has equal room on its three sides at any size of
+ *   text. No margin across: the space
  *   before and after it is the text's own. A long label truncates at
  *   `c-inline-chip-max-w` (32ch) or the line's width, whichever is less, with an
  *   ellipsis; its whole name stays its text, so its accessible name. As a button it hovers and scales on press; as an atom of
@@ -89,7 +94,7 @@ export const chipVariants = tv({
         "group/option control hitbox mark-box min-h-control-sm max-w-full items-start text-start hit-edge-hair mark-h-control-sm pointer-coarse:hitbox:touch-area",
       tray: "pointer-events-auto hitbox relative isolate mark-box h-row-compact touch-manipulation border-0 bg-transparent transition-[color] duration-(--duration-fast) ease-out select-none [--tray-chip-wash:transparent] mark-h-row-compact touch-callout-none before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:lift before:[background-image:linear-gradient(var(--tray-chip-wash),var(--tray-chip-wash))] motion-safe:transition-[color,transform] motion-safe:active:[transform:scale(var(--press-scale))] can-hover:hover:[--tray-chip-wash:var(--color-ui)] pointer-coarse:hitbox:touch-area",
       inline:
-        "-my-(--chip-pad) max-w-full gap-space-1 rounded-[calc(var(--radius-xs)+var(--chip-pad))] lift py-(--chip-pad) ps-space-1 pe-space-2 align-baseline whitespace-nowrap [--chip-pad:max(0px,calc((1lh-var(--spacing)*4.5)/2-1px))] motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:bg-ui [&>*]:leading-4.5 [&>[data-slot=label]]:max-w-ch-32 [&>[data-slot=label]]:min-w-0 [&>[data-slot=label]]:self-baseline [&>[data-slot=label]]:overflow-clip [&>[data-slot=label]]:text-ellipsis [&>svg]:size-icon-md [&>svg]:flex-none",
+        "-my-(--chip-pad) max-w-full gap-space-1 rounded-[calc(var(--radius-xs)+var(--chip-pad))] lift py-(--chip-pad) ps-(--chip-room) pe-space-2 align-baseline whitespace-nowrap [--chip-mark:calc(var(--spacing)*3.5)] [--chip-pad:max(0px,calc((1lh-var(--spacing)*4.5)/2-1px))] [--chip-room:calc(var(--chip-pad)+(var(--spacing)*4.5-var(--chip-mark))/2)] motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:bg-ui [&>*]:leading-4.5 [&>[data-slot=label]]:max-w-ch-32 [&>[data-slot=label]]:min-w-0 [&>[data-slot=label]]:self-baseline [&>[data-slot=label]]:overflow-clip [&>[data-slot=label]]:text-ellipsis [&>svg]:size-(--chip-mark) [&>svg]:flex-none",
       setting:
         "control hitbox mark-box h-control-sm max-w-full leading-none whitespace-nowrap hit-edge-hair mark-h-control-sm aria-disabled:opacity-50 variant-static:control-static pointer-coarse:hitbox:touch-area [&_[data-slot=chip-label]]:min-w-0 [&_[data-slot=chip-label]]:overflow-hidden [&_[data-slot=chip-label]]:text-ellipsis [&>[data-slot=chevron]]:text-tx-2 [&>[data-slot=chevron]]:[--mark-size:var(--spacing-icon-sm)]",
     },

@@ -2,7 +2,8 @@
   /**
    * A session named in written words (`[title](cawco:session/<id>)`, core
    * references.ts), drawn as its chip: the inline chip (ui/chip `inline`)
-   * with the session's mark and its title as the dashboard holds it now.
+   * with the session's harness's live mark and its title as the dashboard
+   * holds it now.
    * Pressing it opens the house hover panel (HoverPanel, chip-panel.svelte.ts)
    * beside it with the session's card (SessionCard: its state, its live
    * tail) and "Open session".
@@ -15,14 +16,11 @@
   import { ChipPanel } from "./chip-panel.svelte";
 
   import HoverPanel from "./HoverPanel.svelte";
-  import CawFace from "./home/CawFace.svelte";
   import { sessionName } from "./home/home-state.svelte";
   import { conversationHref } from "./links";
-  import { markHue, sessionSprite } from "./mark";
   import ReferenceFace, { referenceChipClass } from "./ReferenceFace.svelte";
   import SessionCard from "./SessionCard.svelte";
-  import { sessionPlace } from "./session-names.svelte";
-  import { cawOf } from "./session-status";
+  import { sessionAgentMark } from "./session-status";
   import { boardStore } from "./stores/board.svelte";
 
   /**
@@ -34,9 +32,8 @@
 
   const panelId = $props.id();
   const title = $derived(sessionName(id));
-  /** A project's conversation's mark is Caw (session-status.ts `cawOf`). */
-  const caw = $derived(cawOf(id));
-  const Sprite = $derived(sessionSprite(id));
+  /** Its harness's live mark; a project's conversation's is Caw (session-status.ts `cawOf`). */
+  const agent = $derived(sessionAgentMark(id));
 
   const panel = new ChipPanel(panelId);
 </script>
@@ -54,15 +51,7 @@
   type="button"
   bind:this={panel.chip}
 >
-  <ReferenceFace hue={markHue(sessionPlace(id))} words={title}>
-    {#snippet mark()}
-      {#if caw}
-        <CawFace size={14} status={caw} />
-      {:else}
-        <Sprite class="block size-icon-sm text-bg" />
-      {/if}
-    {/snippet}
-  </ReferenceFace>
+  <ReferenceFace {agent} words={title} />
 </button><Portal>
   <HoverPanel
     aria-label={title}

@@ -45,6 +45,7 @@
   import Choice from "../config/Choice.svelte";
   import RowFault from "../RowFault.svelte";
   import FindField from "./FindField.svelte";
+  import FindGlyph from "./FindGlyph.svelte";
   import FindPeek from "./FindPeek.svelte";
   import FindRow from "./FindRow.svelte";
   import FindRowsBones from "./FindRowsBones.svelte";
@@ -779,7 +780,7 @@
     </div>
   {:else if item.t === "fold"}
     {@const first = item.entry.results[0]}
-    {@const Glyph = kindGlyph(first)}
+
     {@const open = finder.unfolded.has(item.key)}
     {@const count = item.entry.results.length}
     <button
@@ -797,7 +798,9 @@
       tabindex="-1"
       type="button"
     >
-      <Glyph class="flex-none size-icon-md text-tx-2" aria-hidden="true" />
+      <span class="grid flex-none place-items-center text-tx-2" data-box
+        ><FindGlyph class="size-icon-md" glyph={kindGlyph(first)} /></span
+      >
       <span class="flex-1 min-w-0 overflow-clip whitespace-nowrap text-ellipsis"
         ><span data-slot="num" class="num">{count}</span>
         {kindNoun(first, count)} match “{finder.asked}”</span

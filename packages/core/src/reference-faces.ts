@@ -33,10 +33,25 @@ export const REFERENCE_FACES = "cawco:reference-faces";
 /** The page's ask to open one. */
 export const OPEN_REFERENCE_ASK = "cawco/open-reference";
 
+/** What a session's mark plays (the dashboard's AgentMark states). */
+const SESSION_MARK_STATES = [
+  "idle",
+  "working",
+  "thinking",
+  "needs",
+  "done",
+  "failed",
+  "away",
+] as const;
+export type SessionMarkState = (typeof SESSION_MARK_STATES)[number];
+
+const isSessionMarkState = (value: unknown): value is SessionMarkState =>
+  SESSION_MARK_STATES.some((state) => state === value);
+
 /** A reference's mark before its words. */
 export type ReferenceMark =
-  /** A session's: its sprite seeded by `seed`, on the hue `place` seeds (dashboard mark.ts). */
-  | { of: "session"; seed: string; place: string }
+  /** A session's: its harness's live mark (`agent`, null for the neutral one) playing `state`. */
+  | { of: "session"; agent: string | null; state: SessionMarkState }
   /** An artifact's kind's glyph: an artifact's chip, and a pin's on its page. */
   | { of: "artifact"; kind: ArtifactKind }
   /** A decision card's. */
@@ -87,8 +102,9 @@ function markOf(value: unknown): ReferenceMark | null | undefined {
   }
   switch (value.of) {
     case "session":
-      return typeof value.seed === "string" && typeof value.place === "string"
-        ? { of: "session", seed: value.seed, place: value.place }
+      return (typeof value.agent === "string" || value.agent === null) &&
+        isSessionMarkState(value.state)
+        ? { of: "session", agent: value.agent, state: value.state }
         : undefined;
     case "artifact":
       return isArtifactKind(value.kind)

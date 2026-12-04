@@ -5,6 +5,7 @@
   import type { EndWords } from "@cawco/core/words/project-ends";
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { untrack } from "svelte";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   /**
    * Every turn-off's tray (a forget, a delete for good, Caw turned off):
    * one tray that changes shape as a stop goes,
@@ -104,12 +105,12 @@
   import { STOPPED_LABEL, STOPPING_LABEL } from "./activity";
   import FromDiskBox from "./FromDiskBox.svelte";
   import { resolveSessionTitle } from "./links";
-  import { sessionSprite } from "./mark";
   import RowFault from "./RowFault.svelte";
+  import SessionMark from "./SessionMark.svelte";
   import StatusGlyph from "./StatusGlyph.svelte";
   import type { StopJob, StopRow } from "./stop-work.svelte";
   import TreeLine from "./TreeLine.svelte";
-  import TreeMark from "./TreeMark.svelte";
+  import type { MarkStatus } from "./TreeMark.svelte";
   import { flatTree, lineAttrs } from "./tree-lines";
 
   let {
@@ -119,7 +120,7 @@
     share,
     activityOf,
     nameOf,
-    fillOf,
+    agentOf,
     trailOf,
     onconfirm,
     oncancel,
@@ -145,8 +146,8 @@
     activityOf: (id: string) => Activity;
     /** A machine's name by its id. */
     nameOf: (machineId: string) => string;
-    /** A row's mark colour, a `var(--mark-N)`. */
-    fillOf: (row: StopRow) => string;
+    /** The harness a row's session runs on, whose mark leads it (null: the neutral mark). */
+    agentOf: (row: StopRow) => string | null;
     /** A row's trailing figure: its turn's age, or how long its stop has waited. */
     trailOf: (row: StopRow) => string;
     /** The confirm, pressed. */
@@ -181,7 +182,7 @@
 
   /** A tile copy in the button's slot, flying in from its row. */
   interface Arrival {
-    fill: string;
+    agent: string | null;
     id: string;
   }
 
@@ -369,7 +370,7 @@
       : 0;
     if (moving) {
       departBox(`${uid}-stop:${row.s.id}`, rowTile, false);
-      arrivals.push({ id: row.s.id, fill: fillOf(row) });
+      arrivals.push({ id: row.s.id, agent: agentOf(row) });
       fold(node, false, {
         ms: dur("--duration-slow"),
         easing: CURVE.inOut,
@@ -646,19 +647,28 @@
     return { word: "Idle", icon: Pause, tone: "quiet" } as const;
   }
 
-  /** The mark's own status: an echo or a dot while it runs, the fail dot after. */
-  function markOf(row: StopRow) {
-    if (row.state === "failed") {
-      return "fail" as const;
-    }
-    if (row.state !== "running") {
-      return;
+  /** What a row's mark plays: what its session is doing, then how its stop went. */
+  function markOf(row: StopRow): MarkStatus {
+    switch (row.state) {
+      case "failed":
+        return "fail";
+      case "away":
+        return "away";
+      case "stopped":
+        return "done";
+      case "kept":
+      case "stopping":
+        return "idle";
+      case "running":
+        break;
+      default:
+        return row.state satisfies never;
     }
     const activity = activityOf(row.s.id);
     if (activity === "blocked") {
-      return "attn" as const;
+      return "attn";
     }
-    return activity === "working" ? ("live" as const) : undefined;
+    return activity === "working" ? "live" : "idle";
   }
 
   /** The rows' columns: mark and title, status, trailing figure, and Caw off's box. */
@@ -697,7 +707,6 @@
     {@const { line, node: row } = entry}
     {@const status = statusOf(row)}
     {@const kids = shownUnder(row.s.id)}
-    {@const Sprite = sessionSprite(row.s.id)}
     {@const shownAs = row.view}
     {@const title =
       shownAs.title ??
@@ -749,17 +758,11 @@
             class="flex min-w-0 items-center gap-space-2 mark-line"
             data-box
           >
-            <TreeMark
+            <SessionMark
+              agent={agentOf(row)}
               count={kids.length}
-              faceAlways
-              fill={fillOf(row)}
-              noun="delegate"
               status={markOf(row)}
-            >
-              {#snippet face()}
-                <Sprite aria-hidden="true" class="size-icon-sm" />
-              {/snippet}
-            </TreeMark>
+            />
             <span
               data-slot="title"
               class="m-0 min-w-0 flex-auto overflow-clip text-balance text-ellipsis whitespace-nowrap text-tx type-label"
@@ -850,14 +853,11 @@
 
 {#snippet landed()}
   {#each arrivals as arrival (arrival.id)}
-    {@const Sprite = sessionSprite(arrival.id)}
     <span
-      class="absolute inset-0 grid place-items-center rounded-xs bg-(--fill) bg-mark-overlay text-bg"
-      style:--fill={arrival.fill}
-      style:--landed-icon="calc(var(--btn-icon) * 2 / 3)"
+      class="absolute inset-0 grid place-items-center"
       out:intoRing
       {@attach land(() => `${uid}-stop:${arrival.id}`, { uniform: true })}
-      ><Sprite aria-hidden="true" class="size-(--landed-icon)" /></span
+      ><AgentMark agent={arrival.agent ?? ""} size="dot" state="done" /></span
     >
   {/each}
 {/snippet}

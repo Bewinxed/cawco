@@ -49,7 +49,8 @@ import { REFERENCE_LOOKS } from "./reference-looks";
 import { openReference, openThing } from "./reference-open.svelte";
 import { type ThingKind, thingNamed } from "./reference-things.svelte";
 import SessionReference from "./SessionReference.svelte";
-import { sessionNamed, sessionPlace } from "./session-names.svelte";
+import { sessionNamed } from "./session-names.svelte";
+import { sessionAgentMark } from "./session-status";
 import { boardStore } from "./stores/board.svelte";
 import ThingReference from "./ThingReference.svelte";
 
@@ -126,7 +127,7 @@ const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
     face: (id) => ({
       words: sessionName(id),
       state: null,
-      mark: { of: "session", seed: id, place: sessionPlace(id) },
+      mark: { of: "session", ...sessionAgentMark(id) },
       title: null,
     }),
     // Its chip's panel stands in the dashboard: from a page, its conversation opens.

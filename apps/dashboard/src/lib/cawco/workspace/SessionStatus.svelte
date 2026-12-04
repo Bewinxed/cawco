@@ -1,6 +1,13 @@
 <script lang="ts">
+  /**
+   * What a session is doing (session-status.ts `sessionStatusOf`): its
+   * harness's live mark (ui/agent-mark) playing it, or the spinner while
+   * its stop is on its way, and its word beside it unless `compact` (a tab,
+   * a list's row), where the word is said to a screen reader alone.
+   */
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
-  import StatusGlyph from "../StatusGlyph.svelte";
+  import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { sessionStatusOf } from "./session-status";
 
   let {
@@ -20,13 +27,13 @@
   data-session-status-tone={status.tone}
   role="img"
 >
-  <!-- The glyphs of a change share one cell, on the house's glyph swap.
-       The glyph wears its status hue; the word beside it stays text ink. -->
-  <StatusGlyph
-    breathes={status.tone === "working"}
-    icon={status.icon}
-    tone={status.tone}
-  />
+  {#if status.mark}
+    <AgentMark agent={status.agent ?? ""} size="dot" state={status.mark} />
+  {:else}
+    <span class="grid size-4.5 flex-none place-items-center" data-box
+      ><Spinner aria-hidden="true" role="presentation" /></span
+    >
+  {/if}
   {#if !compact}
     <MorphText text={status.label} />
   {/if}
