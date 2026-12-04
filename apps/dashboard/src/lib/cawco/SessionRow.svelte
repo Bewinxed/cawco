@@ -357,8 +357,8 @@
   <span
     data-slot="words"
     class="mark-line flex flex-col min-w-0 flex-auto group-hover/session-row:group-data-archivable/session-row:me-(--words-room) group-hover/session-row:group-data-peek/session-row:me-(--words-room) can-hover:group-focus-within/session-row:group-data-archivable/session-row:me-(--words-room) can-hover:group-focus-within/session-row:group-data-peek/session-row:me-(--words-room) group-hover/session-row:group-data-archivable/session-row:group-data-peek/session-row:me-(--words-room-2) can-hover:group-focus-within/session-row:group-data-archivable/session-row:group-data-peek/session-row:me-(--words-room-2)"
-    style:--words-room="calc(var(--action-size) + var(--spacing-space-1))"
-    style:--words-room-2={"calc(2 * (var(--action-size) + var(--spacing-space-1)))"}
+    style:--words-room={"max(0px, calc(var(--action-end) + var(--action-size) + var(--spacing-space-1) - var(--row-end) - var(--trail-w, 0px) - var(--end-gap)))"}
+    style:--words-room-2={"max(0px, calc(var(--action-end) + 2 * var(--action-size) + 2 * var(--spacing-space-1) - var(--row-end) - var(--trail-w, 0px) - var(--end-gap)))"}
     style:--title-w="calc(100% + var(--spacing-space-1) * 2)"
   >
     {#if draft !== null}
@@ -431,13 +431,16 @@
   {/if}
   <!-- The trailing column is as wide as the wider of its two cells and
        never yields. The row's gap is a mark's; words and what trails them
-       sit closer (in a tree, the row's own gap). The age, at the title
+       sit closer (in a tree, the row's own gap: --end-gap, what stands
+       between them). While the row's controls show (under a desk's pointer
+       or the focus), they stand in its place at the row's end and it steps
+       out of sight, keeping its room. The age, at the title
        line's end: only as wide as it is, so the title keeps the rest; its
        right edge is the row's, the same down the list. In a tree the ages
        stand in one column, as wide as the longest ("59m"), right aligned. -->
   <span
     data-slot="end"
-    class="flex flex-col min-w-0 flex-none items-end ms-(--end-pull) group-data-compact/session-row:ms-0"
+    class="flex flex-col min-w-0 flex-none items-end ms-(--end-pull) group-data-compact/session-row:ms-0 can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible"
     style:--end-pull="calc(var(--spacing-space-1) - var(--spacing-space-2))"
     {@attach trailWidth}
   >
@@ -464,10 +467,14 @@
        Peek and Archive sit at the row's end (--action-size square, the xs
        control, a step inside even the compact row, as a heading's controls
        are: SidebarHead): at a
-       desk they take no room until wanted, rising over the row's words,
-       block-centred on the row, a step left of the trailing column (the
-       row's end padding, then the column's measured width, --action-end), so
-       neither the age nor the count is ever under them. A finger drawing the
+       desk they take no room until wanted, rising over the row's end in the
+       trailing column's place, which steps out of sight while they show
+       (owner, on the reference layout: "all icons that show up on hover
+       should align end"). Peek is the last, its glyph's end on the age's
+       end (--action-end: the row's end padding, --row-end, less the
+       button's own room round its glyph), Archive a step before it; the
+       words yield only what the controls take past the trailing column's
+       room. A finger drawing the
        row left (`data-swiping`, --swipe): the row and its Peek follow it, and
        "Archive" is uncovered behind them, as wide as the drag; up and down
        stays the list's. Moved only while a finger is on it: a `translate` at
@@ -487,6 +494,7 @@
     data-slot="item"
     class="group/session-row relative flex items-center rounded-sm text-tx transition-control data-stale:opacity-55 data-archivable:touch-pan-y"
     data-archivable={onarchive ? true : undefined}
+    data-acts={onarchive || showPeek ? true : undefined}
     data-branch-item
     data-compact={compact || undefined}
     data-context={context || undefined}
@@ -496,7 +504,13 @@
     data-stale={stale || undefined}
     data-regroup={regroup}
     style:--action-size="var(--spacing-control-xs)"
-    style:--action-end={"calc(var(--spacing-space-3) + var(--trail-w, 0px) + var(--spacing-space-1))"}
+    style:--row-end={compact
+      ? "var(--spacing-space-2)"
+      : "var(--spacing-space-3)"}
+    style:--end-gap={compact
+      ? "var(--spacing-space-2)"
+      : "var(--spacing-space-1)"}
+    style:--action-end={"calc(var(--row-end) - (var(--action-size) - var(--spacing-icon-md)) / 2)"}
     style:--swipe-x="calc(var(--swipe, 0px) * -1)"
     {@attach onarchive ? swipeToArchive(onarchive) : undefined}
     {@attach regroup ? landRegroup(() => regroup ?? "") : undefined}
