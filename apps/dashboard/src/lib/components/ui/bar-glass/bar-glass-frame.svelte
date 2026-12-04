@@ -45,7 +45,7 @@
   style:--frame-w={`${width}px`}
 >
   <div
-    class="flex h-control-lg items-center bg-bg border-b border-b-ui pe-space-6 @max-desk/shell:pe-space-3"
+    class="flex h-control-lg items-center pe-space-6 @max-desk/shell:pe-space-3"
   >
     <div class="ms-auto flex min-w-0 items-center @max-desk/shell:self-stretch">
       <BarGlass {joined}>

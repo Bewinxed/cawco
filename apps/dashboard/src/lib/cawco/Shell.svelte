@@ -1485,7 +1485,7 @@
       data-full={full || undefined}
       data-away={(railHidden && !railLeaving) || undefined}
       data-leaving={railLeaving || undefined}
-      class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 ps-(--rail-inset) bg-bg border-e border-e-ui"
+      class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 ps-(--rail-inset) bg-bg"
       style="--sidebar-width: var(--rail-w, {firstWidth === null
         ? 'var(--spacing-rail)'
         : `${firstWidth}px`})"

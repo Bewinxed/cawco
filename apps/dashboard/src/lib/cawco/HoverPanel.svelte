@@ -74,9 +74,12 @@
     side,
     edge,
     onclose,
+    flush = false,
     children,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
+    /** What it shows draws its own inline inset (a pin's thread, PinCard), so what scrolls in it pads inside its own clip: the panel pads its block sides alone. */
+    flush?: boolean;
     /** What the panel shows; null closes it. A new key cross-fades. */
     key: string | null;
     /** Its owner's close: sets `key` to null. */
@@ -317,7 +320,10 @@
          border): never the panel's, so the panel's size tween (morph, which
          watches this box) does not resize what it is watching. -->
     <div
-      class="relative grid w-max max-w-(--cell-max) max-h-(--cell-room) overflow-y-auto overscroll-contain p-space-3"
+      class={[
+        "relative grid w-max max-w-(--cell-max) max-h-(--cell-room) overflow-y-auto overscroll-contain py-space-3",
+        !flush && "px-space-3",
+      ]}
       style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2px)"}
       style:--cell-room="var(--room, var(--container-xs))"
     >

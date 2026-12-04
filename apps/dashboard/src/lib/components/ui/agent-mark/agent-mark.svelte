@@ -58,9 +58,12 @@
 
   /**
    * A harness's mark where its kind is not the mark's own name: Antigravity
-   * (`agy`) runs Gemini, so it wears Gemini's.
+   * (`agy`, its CLI's id `antigravity`) runs Gemini, so it wears Gemini's.
    */
-  const ALIAS: Partial<Record<string, AgentMarkAgent>> = { agy: "gemini" };
+  const ALIAS: Partial<Record<string, AgentMarkAgent>> = {
+    agy: "gemini",
+    antigravity: "gemini",
+  };
 
   /** The agent's own mark, or the neutral ring for any other agent. */
   const markOf = (agent: string): AgentMarkAgent | "other" =>

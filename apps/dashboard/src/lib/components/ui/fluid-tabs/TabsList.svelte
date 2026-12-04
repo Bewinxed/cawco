@@ -47,7 +47,7 @@
         true: "flex w-full min-w-0 [&>[data-slot=ff-tab]]:min-w-0 [&>[data-slot=ff-tab]]:flex-1 [&_[data-slot=hit]]:justify-center",
       },
       scrollable: {
-        true: "kit-edge-fade no-scrollbar min-w-0 max-w-full flex-[0_1_auto] overflow-x-auto overflow-y-hidden [--edge-room-end:var(--fade-len)] [--edge-room-start:var(--fade-len)] [&>[data-slot=ff-tab]]:shrink-0",
+        true: "kit-edge-fade no-scrollbar min-w-0 max-w-full flex-[0_1_auto] overflow-x-auto overflow-y-hidden scroll-ps-(--fade-len) scroll-pe-(--fade-len) [&>[data-slot=ff-tab]]:shrink-0",
       },
     },
     compoundVariants: [
@@ -874,9 +874,11 @@
       // the tabs' own motion is the motion here.
       const at = track.scrollLeft;
       const style = getComputedStyle(track);
+      // How far clear of each edge's fade a tab is brought: the track's
+      // own scroll padding, as a focus move or scrollIntoView reads it.
       const room = {
-        start: Number.parseFloat(style.getPropertyValue("--edge-room-start")),
-        end: Number.parseFloat(style.getPropertyValue("--edge-room-end")),
+        start: Number.parseFloat(style.scrollPaddingInlineStart) || 0,
+        end: Number.parseFloat(style.scrollPaddingInlineEnd) || 0,
       };
       let to: number;
       if (travel && toward) {
@@ -928,7 +930,7 @@
 
   /**
    * Where the track stands to show the chosen item: whole and clear of each
-   * edge's fade (`room`, `--edge-room-start`/`-end`), scrolled from `at`
+   * edge's fade (`room`, the track's inline scroll padding), scrolled from `at`
    * only as far as it takes and not at all when it is already in view, so
    * choosing a tab never moves the strip under the others. The owner:
    * "switching between them kinda shifts things around in a way that

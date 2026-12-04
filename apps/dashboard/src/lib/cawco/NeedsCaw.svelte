@@ -619,7 +619,7 @@
     <g data-slot="round">
       {#each arcSlots.filter((k) => roundLow(k) === low) as k (k)}
         <path
-          class="rim-arc fill-none stroke-orange"
+          class="rim-arc fill-none stroke-needs"
           d={arcPath(k)}
           pathLength="1"
           transition:drawn
@@ -627,7 +627,7 @@
       {/each}
       {#each lapSlots.filter((k) => roundLow(k) === low) as k (k)}
         <path
-          class="rim-arc fill-none stroke-red"
+          class="rim-arc fill-none stroke-danger"
           d={arcPath(k)}
           pathLength="1"
           transition:drawn
@@ -636,7 +636,7 @@
       {#if ringClosed}
         <path
           data-slot="whole"
-          class="rim-arc fill-none stroke-red"
+          class="rim-arc fill-none stroke-danger"
           d={low ? ROUND_HALF.low : ROUND_HALF.high}
           pathLength="1"
           transition:drawn
@@ -660,7 +660,7 @@
     <g data-slot="standing">
       {#each arcSlots.filter((k) => standLow(k) === low) as k (k)}
         <path
-          class="rim-arc fill-none stroke-orange"
+          class="rim-arc fill-none stroke-needs"
           d={outlinePath(k)}
           pathLength="1"
           transition:drawn
@@ -668,7 +668,7 @@
       {/each}
       {#each lapSlots.filter((k) => standLow(k) === low) as k (k)}
         <path
-          class="rim-arc fill-none stroke-red"
+          class="rim-arc fill-none stroke-danger"
           d={outlinePath(k)}
           pathLength="1"
           transition:drawn
@@ -677,7 +677,7 @@
       {#if ringClosed}
         <path
           data-slot="whole"
-          class="rim-arc fill-none stroke-red"
+          class="rim-arc fill-none stroke-danger"
           d={low ? STAND_HALF.low : STAND_HALF.high}
           pathLength="1"
           transition:drawn

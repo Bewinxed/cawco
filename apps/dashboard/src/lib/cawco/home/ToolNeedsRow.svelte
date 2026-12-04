@@ -48,12 +48,13 @@
    * Command-line tools.
    */
   import { toolUpdateWords as words } from "@cawco/core/words/tool-updates";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { updateAllTakes } from "../blocking";
-  import HarnessLogo, { hasMark } from "../HarnessLogo.svelte";
+  import { hasMark } from "../HarnessLogo.svelte";
   import OsMark from "../OsMark.svelte";
   import RowFault from "../RowFault.svelte";
   import { span } from "../span";
@@ -106,7 +107,7 @@
 >
   {#snippet lead()}
     {#if hasMark(item.spec.id)}
-      <HarnessLogo data-box harness={item.spec.id} />
+      <AgentMark agent={item.spec.id} size="dot" />
     {/if}
   {/snippet}
   {#snippet below()}
@@ -149,7 +150,7 @@
                 >{/if}{#if line.state.found && why}{" · "}{/if}{#if line.state.kind === "failed" && line.state.output}<button
                   aria-controls={outputId}
                   aria-expanded={opened[line.machineId] === true}
-                  class="pointer-hit touch-hit rounded-xs text-red underline decoration-dotted underline-offset-2 hover:text-tx"
+                  class="pointer-hit touch-hit rounded-xs text-danger underline decoration-dotted underline-offset-2 hover:text-tx"
                   onclick={() => {
                     opened[line.machineId] = !opened[line.machineId];
                   }}
@@ -177,7 +178,7 @@
             >
               {#if line.state.kind === "failed" && line.state.cause}
                 <!-- The installer's own line that says why, under the name. -->
-                <code class="line-clamp-2 type-code wrap-anywhere text-red"
+                <code class="line-clamp-2 type-code wrap-anywhere text-danger"
                   >{line.state.cause}</code
                 >
               {/if}

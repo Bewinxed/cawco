@@ -142,7 +142,7 @@
     />
     <span
       data-slot="title"
-      class="min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap text-base font-medium text-tx"
+      class="min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap type-label text-tx"
       >{sessionTitle(id) ?? ""}</span
     >
     {#if tone === "stopping"}

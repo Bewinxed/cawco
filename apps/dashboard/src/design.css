@@ -103,19 +103,6 @@
   syntax: "*";
   inherits: false;
 }
-/* How far clear of each edge's fade a scrolling tab track brings a chosen
-   tab (TabsList `inView`), registered so script reads it as one length
-   whatever expression set it. */
-@property --edge-room-start {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --edge-room-end {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 /* How far a stretch of a nesting line is cut back from its right and from
    its foot while the line draws (.kit-tree-line, motion/branch), registered so the
    fold can move them. At rest neither cuts: well clear of the stretch. */
@@ -1695,20 +1682,6 @@
     var(--color-tx) calc(var(--spacing-space-2) + env(safe-area-inset-top)),
     transparent 0
   );
-}
-/* A scroller of raised pieces (a row of chips, a column of cards, a board
-   of lanes): room inside its clip for its children's edge, the ring and
-   shadow the edge rule draws outside their boxes, given back by an equal
-   negative margin, so what it holds stands where it would and no edge is
-   cut at the clip. `edge-room-x` along its inline sides alone, for one
-   that already pads its block sides. */
-@utility edge-room {
-  padding: var(--spacing-edge-reach);
-  margin: calc(-1 * var(--spacing-edge-reach));
-}
-@utility edge-room-x {
-  padding-inline: var(--spacing-edge-reach);
-  margin-inline: calc(-1 * var(--spacing-edge-reach));
 }
 /* The shelf hosted session tabs stand on (Shell), its hairline one
    background layer over it: the pane's ground (`bg-2`) carried up under the
