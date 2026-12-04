@@ -156,12 +156,13 @@
 {#each [...stages.values()] as stage (stage.id)}
   <Portal>
     <!-- The phone's panel is the sheet (--layer-sheet): the canvas stands in
-         it (stage.svelte.ts sets data-over-sheet). -->
+         it (stage.svelte.ts sets data-over-sheet). Docked in a panel, its
+         corners are the panel's where it stands in them (stage.svelte.ts
+         `cornersIn`). -->
     <div
       data-standing={stage.at === "composer" || undefined}
-      data-canvas-stages-docked={stage.at === "panel" || undefined}
       data-slot="canvas-stage"
-      class="fixed z-(--z) overflow-hidden bg-bg data-canvas-stages-docked:rounded-sm data-over-sheet:z-(--z-sheet) data-standing:border-b data-standing:border-b-ui"
+      class="fixed z-(--z) overflow-hidden bg-bg data-over-sheet:z-(--z-sheet) data-standing:border-b data-standing:border-b-ui"
       style:--z="calc(40 - 10)"
       style:--z-sheet="calc(var(--layer-sheet) + 10)"
       data-artifact={stage.id}

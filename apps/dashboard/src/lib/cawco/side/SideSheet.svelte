@@ -873,7 +873,7 @@
       <div
         data-level={floatLevel}
         class={elevatedVariants({
-          look: "sheet",
+          look: "pane-sheet",
           class: "relative flex flex-1 flex-col min-h-0",
         })}
         data-slot="sheet"

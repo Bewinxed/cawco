@@ -208,7 +208,7 @@
       rows: {
         parted: {
           table:
-            "border-spacing-y-space-1 px-space-1 [&_tbody_td]:bg-(--ground-down) [&_tbody_td:first-child]:rounded-s-sm [&_tbody_td:last-child]:rounded-e-sm",
+            "border-spacing-y-space-1 px-space-1 [&_thead_tr]:bg-transparent [&_tbody_td]:bg-(--ground-down) [&_:is(th,td):first-child]:rounded-s-sm [&_:is(th,td):last-child]:rounded-e-sm",
         },
       },
     },

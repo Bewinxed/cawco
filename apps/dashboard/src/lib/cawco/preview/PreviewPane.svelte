@@ -371,6 +371,14 @@
   const well = $derived(stageCover.well);
   /** What the cover says while the page is on its way. */
   const waiting = $derived(well.kind === "loading" ? well.waiting : null);
+  /**
+   * A cover stands over the page (the loading cover, or a down state's):
+   * what it covers paints nothing meanwhile. Every layer in the well is
+   * clipped by the card's round corner, each on its own, so a page under
+   * the cover showed through the cover's antialiased edge as a second,
+   * lighter curve inside the card's ring.
+   */
+  const covered = $derived(well.kind !== "ready");
 
   /** What brings a stopped server back, for its down state's line: its stage starts it again by itself, its session is asked from here, or the person starts it. */
   const serverBack = $derived.by(() => {
@@ -1216,8 +1224,8 @@
     <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load starts the overlay handshake. -->
     <!-- biome-ignore lint/security/useIframeSandbox: the previewed app runs on its own origin (the preview proxy's), which is the boundary; a sandbox would take the forms, popups and downloads it is being tried with. -->
     <iframe
-      data-ready={previewFrame.loaded ||
-        previewFrame.standing !== null ||
+      data-ready={(!covered &&
+        (previewFrame.loaded || previewFrame.standing !== null)) ||
         undefined}
       class="absolute start-0 top-(--page-top) block h-(--page-h) w-(--page-w) scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
       style:--page-top={previewFrame.headRoomTaken || paneSheet.inGraph
@@ -1276,7 +1284,11 @@
          meanwhile. A component artifact's frame stands in its design graph's
          stage (the graph's chrome round it, the panel's DOM). -->
     {#if paneSheet.inGraph && paneSubject.artifact && paneSheet.link && paneSheet.sheetCanvas}
-      <div data-slot="graph-host" class="absolute inset-0">
+      <div
+        data-slot="graph-host"
+        data-covered={covered || undefined}
+        class="absolute inset-0 transition-[opacity] duration-(--duration-fast) ease-out data-covered:opacity-0"
+      >
         <!-- The graph runs to the card's top under the floating head and
              takes its room on its own page (DesignGraph). -->
         <DesignGraph

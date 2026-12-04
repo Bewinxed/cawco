@@ -2941,6 +2941,9 @@
    frame should be 4px away from the frame"). */
 @utility preview-frame {
   padding: var(--spacing-preview-frame);
+  /* Told to tailwind-super-corners as a `p-*` tells it, so a well in the
+     frame takes the frame's corner less this (`sc-concentric-*`). */
+  --sc-gap: var(--spacing-preview-frame);
   --tile-bleed: var(--spacing-tile-bleed);
 }
 /* A bare option reaching `--tile-bleed` past its box above and below, its

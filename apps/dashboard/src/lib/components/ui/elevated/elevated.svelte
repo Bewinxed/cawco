@@ -55,6 +55,10 @@
         float: "surface rounded-lg p-space-2",
         dialog: "surface rounded-xl p-space-4",
         sheet: "surface rounded-t-lg",
+        /* The side panel as a phone's sheet (SideSheet): its top corners a
+           pane's, concentric with the head's glass in them as the panel's
+           are beside a page (theme.css `--radius-pane`). */
+        "pane-sheet": "surface rounded-t-pane",
         side: "surface rounded-none",
         note: "surface rounded-sm px-space-3 py-space-2",
         run: [
