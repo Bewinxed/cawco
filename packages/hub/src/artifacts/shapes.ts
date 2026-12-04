@@ -6,6 +6,7 @@ import type {
 import type { PictureCut } from "@cawco/core/artifact-picture";
 import type { SendAttachment, TurnImage } from "@cawco/core/attachments";
 import type { excalidrawFile } from "@cawco/core/canvas";
+import type { CanvasDial } from "@cawco/core/canvas-dial";
 import type { ChoiceEntry, PickFrom, SettledBy } from "@cawco/core/choices";
 import type { Pin } from "@cawco/core/comments/model";
 import type { ProgramRead } from "@cawco/core/decisions";
@@ -17,7 +18,6 @@ import type { FolderWeight, ShownFailure } from "@cawco/core/preview/protocol";
 import type { PreviewAddress } from "@cawco/core/preview/routes";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type {
-  CanvasDial,
   CanvasEdge,
   CanvasShapes,
   DesignMark,

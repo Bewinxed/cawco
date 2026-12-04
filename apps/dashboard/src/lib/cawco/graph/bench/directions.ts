@@ -6,11 +6,8 @@
  * the set-up, as the stage would say their sheets. The agent's one line on
  * each is its states file's own.
  */
-import type {
-  CanvasDial,
-  CanvasDirection,
-  SheetOnPage,
-} from "@cawco/core/stage";
+import type { CanvasDial } from "@cawco/core/canvas-dial";
+import type { CanvasDirection, SheetOnPage } from "@cawco/core/stage";
 import type { Direction } from "../../address/preview/TrayView.svelte";
 import type { ViewId } from "../../address/tray.svelte";
 

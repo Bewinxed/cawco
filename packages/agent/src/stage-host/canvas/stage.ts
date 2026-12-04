@@ -2166,7 +2166,7 @@ export function bootStage(page: Page): Mode {
    * props come, a default the first telling could not read.
    */
   function tellDials(target: Target): void {
-    const dials = page.spec.dials ?? [];
+    const dials = page.dials();
     if (dials.length === 0) {
       return;
     }
@@ -2207,8 +2207,13 @@ export function bootStage(page: Page): Mode {
   window.addEventListener(STAGE_DIALS, (event) => {
     const asking = stageDialsOf(event.detail);
     if (asking) {
-      page.applyDials(asking.values);
+      page.applyDials(asking);
       tokensMoved();
+      // A dial the page's first set didn't hold (a revision since) is told
+      // the panel as written too.
+      if (live) {
+        tellDials(live);
+      }
     }
   });
 

@@ -13,6 +13,7 @@
  * supervision, and its preview's doc keeps its state the same way.
  */
 
+import { type CanvasDial, canvasDialsOf } from "./canvas-dial";
 import type { LayoutRead } from "./layout-guides";
 import type {
   PreviewDown,
@@ -837,28 +838,6 @@ export interface CanvasEdge {
   to: string;
 }
 
-/**
- * A property dial an agent declares on a canvas: a story arg re-rendered
- * through `update`, for a situation no press reaches. A value the person
- * tunes (a padding, a corner, a colour) is his to click with Tune (core
- * stage-tune.ts), never a dial. `text` sets a line of
- * words; `action` is a button whose press sets its arg to the count of
- * presses so far, so a story replays on it; `group` is the heading it
- * stands under in the design graph's Dials face.
- */
-export interface CanvasDial {
-  group?: string;
-  kind: "number" | "color" | "select" | "toggle" | "text" | "action";
-  label?: string;
-  max?: number;
-  min?: number;
-  name: string;
-  options?: string[];
-  step?: number;
-  target: { arg: string };
-  unit?: string;
-}
-
 /** The canvas page's address on its stage: each states file (from the toolchain root), slashes kept, and its spec. */
 export const canvasPath = (files: string[], spec: CanvasSpec): string => {
   const query = files
@@ -1014,42 +993,6 @@ const textsOf = (value: unknown): string[] | undefined =>
   Array.isArray(value) && value.every((one) => typeof one === "string")
     ? value
     : undefined;
-const DIAL_KINDS: readonly CanvasDial["kind"][] = [
-  "number",
-  "color",
-  "select",
-  "toggle",
-  "text",
-  "action",
-];
-
-const dialOf = (value: unknown): CanvasDial | undefined => {
-  if (!isRecord(value)) {
-    return;
-  }
-  const kind = DIAL_KINDS.find((one) => one === value.kind);
-  const name = textOf(value.name);
-  const target = isRecord(value.target) ? value.target : undefined;
-  const arg = textOf(target?.arg);
-  if (!(kind && name && arg)) {
-    return;
-  }
-  return {
-    kind,
-    name,
-    target: { arg },
-    ...withoutUndefined({
-      group: textOf(value.group),
-      label: textOf(value.label),
-      max: numberOf(value.max),
-      min: numberOf(value.min),
-      options: textsOf(value.options),
-      step: numberOf(value.step),
-      unit: textOf(value.unit),
-    }),
-  };
-};
-
 const edgeOf = (value: unknown): CanvasEdge | undefined => {
   if (!isRecord(value)) {
     return;
@@ -1086,9 +1029,7 @@ export const canvasSpecOf = (value: unknown): CanvasSpec => {
     : undefined;
   return withoutUndefined({
     content: DESIGN_CONTENTS.find((one) => one === value.content),
-    dials: Array.isArray(value.dials)
-      ? value.dials.flatMap((one) => dialOf(one) ?? [])
-      : undefined,
+    dials: canvasDialsOf(value.dials),
     directions: Array.isArray(value.directions)
       ? value.directions.flatMap((one) => directionOf(one) ?? [])
       : undefined,

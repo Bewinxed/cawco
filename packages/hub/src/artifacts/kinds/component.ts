@@ -1,4 +1,5 @@
 import { join, relative } from "node:path";
+import type { CanvasDial } from "@cawco/core/canvas-dial";
 import { docMeta, getMeta, setMeta } from "@cawco/core/doc-meta";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import { machineLabel } from "@cawco/core/machine-names";
@@ -6,7 +7,6 @@ import type { PreviewSource } from "@cawco/core/preview/protocol";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import {
-  type CanvasDial,
   type CanvasShapes,
   type CanvasSpec,
   canvasPath,

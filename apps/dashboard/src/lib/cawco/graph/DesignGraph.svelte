@@ -306,12 +306,16 @@
     return best;
   };
   /**
-   * The agent's dials (its canvas spec's `dials`), once the page has read
-   * each one's value as written off the drawing: none stands before.
+   * The agent's dials (its canvas spec's `dials`), each once the page has
+   * read its value as written off the drawing: one a new revision added
+   * stands once the page, told it, has read it.
    */
-  const dials = $derived<GraphDial[]>(
-    link.dialsWritten ? (spec.dials ?? []) : []
-  );
+  const dials = $derived.by<GraphDial[]>(() => {
+    const written = link.dialsWritten;
+    return written
+      ? (spec.dials ?? []).filter((dial) => dial.name in written)
+      : [];
+  });
   /** His values of the controls, by name, on the face and the drawing; the values Reset all took, while nothing has changed since. */
   let dialValues = $state<DialValues>({});
   let dialsUndo = $state<DialValues | null>(null);
@@ -327,13 +331,17 @@
   };
   /** The control whose layer stands open on the Controls face (a select's list, a colour's picker). */
   let dialOpen = $state<string | null>(null);
-  // The drawing takes every turn: the whole set, each time it changes, and
-  // again on a new page, which holds none of them.
+  // The drawing takes the dials the graph shows with every turn: the whole
+  // set, each time it or a value changes, and again on a new page, which
+  // holds none of them. A new revision changes the set with the page still
+  // loaded at the old one, so the page sets what this says, never its own
+  // address's list.
   $effect(() => {
+    const shown = $state.snapshot(spec.dials ?? []);
     const set = $state.snapshot(dialValues);
     const { loads } = link;
-    if (dials.length > 0 && loads > 0) {
-      untrack(() => link.turn(set));
+    if (loads > 0) {
+      untrack(() => link.turn(shown, set));
     }
   });
   const turnDial = (name: string, value: DialValue) => {

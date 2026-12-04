@@ -20,6 +20,7 @@
  */
 
 import { derivedName } from "@cawco/providers/derived-name";
+import { type CanvasDial, canvasDialsOf } from "./canvas-dial";
 import { answerShare } from "./prompt-budget";
 import { DAY_MS } from "./time";
 import { graphWords as words } from "./words/graph";
@@ -195,13 +196,20 @@ export interface StageReach {
 }
 
 /**
- * Pane → page: the agent's dials (its canvas spec's `dials`) as set on
- * the drawing, by name, each through the live instance's update of its
- * arg. The whole set each time: a dial missing from it goes back to as
- * written.
+ * Pane → page: the agent's dials as the panel shows them (the canvas spec
+ * of the revision it stands at, which may be newer than the one the page
+ * loaded with) and their values as set on the drawing, by name, each
+ * through the live instance's update of its arg. The whole set each time:
+ * a dial missing from it goes back to as written.
  */
 export const STAGE_DIALS = "cawco:stage-dials";
 export interface StageDials {
+  /**
+   * The dials the panel shows. Absent from a panel older than this field
+   * (a machine's build may run ahead of its hub's): its values are for the
+   * set the page holds.
+   */
+  dials?: CanvasDial[];
   values: Record<string, DialSet>;
 }
 
@@ -1177,8 +1185,10 @@ function dialValuesOf(value: unknown): Record<string, DialSet> | null {
 
 /** A {@link StageDials} as it crossed the frame; null when it is none. */
 export function stageDialsOf(value: unknown): StageDials | null {
-  const values = isRecord(value) ? dialValuesOf(value.values) : null;
-  return values ? { values } : null;
+  const said = isRecord(value) ? value : null;
+  const values = said ? dialValuesOf(said.values) : null;
+  const dials = canvasDialsOf(said?.dials);
+  return values ? { values, ...(dials ? { dials } : {}) } : null;
 }
 
 /** A {@link StageRoom} as it crossed the frame; null when it is none. */
@@ -1196,8 +1206,10 @@ export function stageLoadOf(value: unknown): StageLoad | null {
 }
 
 /** A {@link StageDialsWritten} as it crossed the frame; null when it is none. */
-export const stageDialsWrittenOf = (value: unknown): StageDialsWritten | null =>
-  stageDialsOf(value);
+export function stageDialsWrittenOf(value: unknown): StageDialsWritten | null {
+  const values = isRecord(value) ? dialValuesOf(value.values) : null;
+  return values ? { values } : null;
+}
 
 /** A {@link StageFault} as it crossed the frame; null when it is none. */
 export function stageFaultOf(value: unknown): StageFault | null {
@@ -1268,7 +1280,7 @@ export const shownName = (
 
 /* --- Dials and scroll, as every stage's page reads them ------------------- */
 
-/** A dial as these read it (core stage.ts `CanvasDial`): its name, kind, unit and what it sets. */
+/** A dial as these read it (core canvas-dial.ts `CanvasDial`): its name, kind, unit and what it sets. */
 interface DialTarget {
   kind: string;
   name: string;

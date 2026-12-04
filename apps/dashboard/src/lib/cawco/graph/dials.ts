@@ -1,15 +1,16 @@
 /**
- * The agent's dials (core stage.ts `CanvasDial`), as the design graph's
+ * The agent's dials (core canvas-dial.ts `CanvasDial`), as the design graph's
  * Dials face reads and writes them: each dial's value as written (read off
  * the drawing: its variable's computed value, or its arg as the story sets
  * it), his value where he turned it, the range a number moves in, and the
  * record `artifact_read` answers under `dials` (by name).
  */
+
+import type { CanvasDial } from "@cawco/core/canvas-dial";
 import {
   type ConfigDials,
   dialsOfConfig as readConfig,
 } from "@cawco/core/dial-config";
-import type { CanvasDial } from "@cawco/core/stage";
 import Color from "colorjs.io";
 
 /**

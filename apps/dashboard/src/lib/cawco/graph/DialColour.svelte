@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * A colour control (core stage.ts `CanvasDial`, kind `color`): one field,
+   * A colour control (core canvas-dial.ts `CanvasDial`, kind `color`): one field,
    * its swatch leading and the colour as written after it (Framer's and
    * Rive's colour rows). A press on the swatch opens the picker under the
    * field (ColourPicker, Ark UI's). On a desk it is drawn in the kit's

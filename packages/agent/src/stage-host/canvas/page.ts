@@ -6,6 +6,7 @@
  * shapes from here, so neither imports the other.
  */
 
+import type { CanvasDial } from "@cawco/core/canvas-dial";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { ViewScreen } from "@cawco/core/page-wire";
 import {
@@ -31,7 +32,7 @@ import {
   type StoryThrew,
   type SweepAt,
 } from "@cawco/core/stage";
-import type { PartRead } from "@cawco/core/stage-graph";
+import type { PartRead, StageDials } from "@cawco/core/stage-graph";
 import type { StageMeasuring } from "@cawco/core/stage-measure";
 import { shellWords } from "@cawco/core/words/shell";
 import type { deltaOf } from "./measure";
@@ -488,14 +489,16 @@ export interface Reader {
 
 /** What the page shares with its mode and its reader: its sections, mounting, dressing. */
 export interface Page {
-  /** The agent's dials as the panel set them, by name (core `StageDials`): each on every body. */
-  applyDials: (values: Record<string, unknown>) => void;
+  /** The agent's dials as the panel shows them, with their values by name (core `StageDials`): each on every body. */
+  applyDials: (said: StageDials) => void;
   /** The args a story mounts with: the meta's, its own, the pane's live ones, then the dials'. */
   argsOf: (section: Section, name: string) => Record<string, unknown>;
   readonly base: string;
   readonly by: PageBy;
   /** A story's CSF object (a function story is its `render`). */
   csfOf: (mod: Record<string, unknown>, name: string) => Csf | null;
+  /** The agent's dials the page sets: the address's spec's until the panel says its own. */
+  dials: () => readonly CanvasDial[];
   /** A body dressed as a story drawn in `column` is: its scheme, width, forced state and the dials' variables. */
   dressBody: (
     body: HTMLElement,
