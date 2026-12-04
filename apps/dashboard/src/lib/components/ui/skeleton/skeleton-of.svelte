@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import { store, stored } from "#lib/platform/storage.js";
+
   /** A skeleton's bones: its own box, or a grid's box of copies. */
   const BONES = "[data-bones-box]";
 
@@ -10,6 +12,45 @@
   const drawnByServer = new WeakSet<Element>(
     typeof document === "undefined" ? [] : document.querySelectorAll(BONES)
   );
+
+  /**
+   * The layer each place's box last fitted, by place (`set:from`): the one
+   * layer a skeleton builds there next, kept across loads (localStorage). A
+   * piece is captured at every width where its layout changes, and the
+   * sheet shows the one that fits; built whole, the transcript's turns were
+   * 26 layers, about 2,000 elements, to show one of them.
+   */
+  const FITTED_KEY = "cawco-skeleton-layers";
+  const fitted = new Map<string, string>(
+    (() => {
+      try {
+        const kept: unknown = JSON.parse(stored("local", FITTED_KEY) ?? "{}");
+        return kept && typeof kept === "object"
+          ? Object.entries(kept).filter(
+              (entry): entry is [string, string] => typeof entry[1] === "string"
+            )
+          : [];
+      } catch {
+        return [];
+      }
+    })()
+  );
+  /**
+   * The page has hydrated: a skeleton's effects have run once. Until then
+   * every skeleton builds every layer, as the server's HTML it hydrates
+   * holds them all.
+   */
+  let hydrated = false;
+
+  /** Keeps the layer a place fitted, the newest last, as many as the store holds. */
+  function keepFit(place: string, key: string): void {
+    if (fitted.get(place) === key) {
+      return;
+    }
+    fitted.delete(place);
+    fitted.set(place, key);
+    store("local", FITTED_KEY, JSON.stringify(Object.fromEntries(fitted)));
+  }
 </script>
 
 <script lang="ts">
@@ -177,6 +218,69 @@
   );
   /** The sheet that shows the layer that fits (bones/draw.ts `layerStyle`). */
   const sheet = $derived(layerStyle(drawing));
+  /** A layer's key: its capture set and its first captured width. */
+  const keyOf = (layer: { set: number; from: number }) =>
+    `${layer.set}:${layer.from}`;
+  /**
+   * The layer this place's box fits, as its first frame's delivery reads
+   * it (`fitLayer`): until then the one it fitted last time (`fitted`), and
+   * every layer where it has none or the page is hydrating the server's.
+   */
+  let fits = $state<string | null>(
+    hydrated ? untrack(() => fitted.get(place) ?? null) : null
+  );
+  $effect(() => {
+    hydrated = true;
+  });
+  /** The layers built: the one that fits, else all of them. */
+  const built = $derived.by(() => {
+    const one =
+      fits === null ? [] : drawing.layers.filter((l) => keyOf(l) === fits);
+    return one.length ? one : drawing.layers;
+  });
+  /**
+   * The layer the bones' box fits at its width, read in a frame's delivery
+   * on the layout the frame has done: the capture set whose media query
+   * holds (the one with none where no other does), then the last of its
+   * layers whose start the width reaches, as the sheet's container queries
+   * pick it. A box that resizes past its layer builds the one it fits now.
+   */
+  const fitLayer = (node: HTMLElement) => {
+    let width: number | undefined;
+    const sized = frameObserver(
+      () => {
+        if (width === undefined) {
+          return;
+        }
+        const set = drawing.media.findIndex(
+          (media) => media !== null && matchMedia(media).matches
+        );
+        const inSet = drawing.layers.filter(
+          (l) => l.set === (set === -1 ? drawing.media.indexOf(null) : set)
+        );
+        let [fit] = inSet;
+        for (const layer of inSet) {
+          if (layer.at <= width) {
+            fit = layer;
+          }
+        }
+        if (fit) {
+          const key = keyOf(fit);
+          keepFit(place, key);
+          if (key !== fits) {
+            fits = key;
+          }
+        }
+      },
+      {
+        read: () => {
+          ({ width } = node.getBoundingClientRect());
+        },
+      }
+    );
+    sized.observe(node);
+    return () => sized.disconnect();
+  };
   /** Each copy's steps in the hand-over start after the copy before's. */
   const cellSteps = $derived(
     Math.max(0, ...drawing.layers.flatMap((l) => l.items.map((it) => it.at))) +
@@ -463,7 +567,7 @@
 <!-- Each layer the piece was captured in, the one that fits its box shown
      (the sheet); `from` counts its steps on after the copies before it. -->
 {#snippet layers(from: number)}
-  {#each drawing.layers as layer (`${layer.set}:${layer.from}`)}
+  {#each built as layer (keyOf(layer))}
     <div
       class={["relative", fill ? "h-full" : "h-(--sketch-layer)"]}
       data-from={layer.from}
@@ -481,21 +585,23 @@
            covers and fades with that part's bone: the content sharpens
            in reading order on the compositor. Not over the piece's own
            outline, which holds everything. -->
-      <div
-        class="absolute inset-0 hidden group-busy-false/sk:block motion-reduce:hidden"
-      >
-        {#each layer.items.filter((it) => it.kind !== "frame" && it.kind !== "shape") as item, k (k)}
-          <span
-            class="sketch-pane absolute top-(--sketch-y) left-(--sketch-x) -m-1 h-[calc(var(--sketch-h)+var(--spacing)*2)] w-[calc(var(--sketch-w)+var(--spacing)*2)] rounded-(--sketch-r) group-busy-false/sk:animate-sketch-out"
-            style:--sketch-at={item.at + from}
-            style:--sketch-h={item.h}
-            style:--sketch-r={radius(item)}
-            style:--sketch-w={item.w}
-            style:--sketch-x={item.x}
-            style:--sketch-y={item.y}
-          ></span>
-        {/each}
-      </div>
+      {#if !loading}
+        <div
+          class="absolute inset-0 hidden group-busy-false/sk:block motion-reduce:hidden"
+        >
+          {#each layer.items.filter((it) => it.kind !== "frame" && it.kind !== "shape") as item, k (k)}
+            <span
+              class="sketch-pane absolute top-(--sketch-y) left-(--sketch-x) -m-1 h-[calc(var(--sketch-h)+var(--spacing)*2)] w-[calc(var(--sketch-w)+var(--spacing)*2)] rounded-(--sketch-r) group-busy-false/sk:animate-sketch-out"
+              style:--sketch-at={item.at + from}
+              style:--sketch-h={item.h}
+              style:--sketch-r={radius(item)}
+              style:--sketch-w={item.w}
+              style:--sketch-x={item.x}
+              style:--sketch-y={item.y}
+            ></span>
+          {/each}
+        </div>
+      {/if}
       <div
         class="loops sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden group-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-busy-true/sk:animate-sketch-sweep"
       >
@@ -526,6 +632,7 @@
   <div
     class={[CONTAINER, fill ? "@container-size h-full" : "@container"]}
     data-bones={drawing.key}
+    {@attach fitLayer}
   >
     {@render layers(from)}
   </div>
