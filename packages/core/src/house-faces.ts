@@ -21,11 +21,18 @@
  *   TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts).
  * None is patched. The product's faces are upright only: an italic is the
  * browser's slant.
- * - Allo is the candidate (the owner's ask, 2026-12-04): Allo 1.2.3's
- *   release (github.com/joshpuckett/allo, OFL, its `OFL.txt` beside it),
- *   its `AlloVariable.woff2` (wght 100 to 900, opsz 9 to 32, ROND 0 to 100)
- *   and its nine oblique woff2 files, in `assets/fonts/allo/`. The design
- *   board's dials set it for the words or the titles; no product token does.
+ * - The candidates (the owner's asks, 2026-12-04), each OFL with its
+ *   licence beside it, set by the design board's dials and by no product
+ *   token:
+ *   - Allo 1.2.3's release (github.com/joshpuckett/allo), its
+ *     `AlloVariable.woff2` (wght 100 to 900, opsz 9 to 32, ROND 0 to 100)
+ *     and its nine oblique woff2 files, in `assets/fonts/allo/`;
+ *   - Inter 4.1's release (github.com/rsms/inter), its `InterVariable`
+ *     upright and italic woff2 (wght 100 to 900, opsz 14 to 32), in
+ *     `assets/fonts/inter/`;
+ *   - JetBrains Mono 2.304's release (github.com/JetBrains/JetBrainsMono),
+ *     its variable upright and italic (wght 100 to 800), in
+ *     `assets/fonts/jetbrains-mono/`.
  *
  * - Each face is served as woff2 pieces cut from its file when a surface is
  *   built ({@link houseFaceSheet}): Google Fonts' latin range, its latin-ext
@@ -67,9 +74,13 @@ import coverage from "./house-faces.json" with { type: "json" };
 /**
  * Which role a face plays: words, code, paths and IDs, the wordmark, or a
  * candidate: a face offered on the design board's dials beside the
- * product's, for the words or the titles, which no product token sets.
+ * product's, for the words, the titles or the code, which no product token
+ * sets.
  */
-export type FaceRole = "sans" | "mono" | "wordmark" | "candidate";
+type FaceRole = "sans" | "mono" | "wordmark" | "candidate";
+
+/** A role the product's own tokens set, one face each. */
+export type ProductRole = Exclude<FaceRole, "candidate">;
 
 /**
  * The local face a house face falls back to: Capsize's metrics for it
@@ -228,6 +239,40 @@ const HOUSE_FACES: readonly HouseFace[] = [
     leaves: PICKER_ONLY,
     fallback: ARIAL,
     style: "italic",
+  })),
+  // Inter, the candidate the designers the owner pointed to ship: upright
+  // and italic, both axes kept (wght, opsz).
+  ...(["normal", "italic"] as const).map((style): HouseFace => ({
+    role: "candidate",
+    family: "Inter",
+    file:
+      style === "normal"
+        ? "inter/InterVariable.woff2"
+        : "inter/InterVariable-Italic.woff2",
+    dir: "assets",
+    hinting: true,
+    axis: "100 900",
+    weight: "100 900",
+    leaves: PICKER_ONLY,
+    fallback: ARIAL,
+    style,
+  })),
+  // JetBrains Mono, a candidate for the code: upright and italic, its
+  // weight axis kept.
+  ...(["normal", "italic"] as const).map((style): HouseFace => ({
+    role: "candidate",
+    family: "JetBrains Mono",
+    file:
+      style === "normal"
+        ? "jetbrains-mono/JetBrainsMonoVF.ttf"
+        : "jetbrains-mono/JetBrainsMonoVF-Italic.ttf",
+    dir: "assets",
+    hinting: false,
+    axis: "100 800",
+    weight: "100 800",
+    leaves: PICKER_ONLY,
+    fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
+    style,
   })),
 ];
 
@@ -661,6 +706,7 @@ export async function houseFaceSheet(
     css: `${[
       ...sheet.map((piece) => faceRule(piece, `${at}${piece.name}`)),
       ...Object.values(COVERAGE.fallbacks).map(fallbackRule),
+      ...COVERAGE.candidates.map(fallbackRule),
     ].join("\n")}\n`,
     files: [
       ...sheet.map((piece): [string, Uint8Array<ArrayBuffer>] => [
@@ -690,20 +736,22 @@ export interface FaceFallback {
 }
 
 /**
- * The data file's shape: each face's coverage and fallback by role, each
- * file's own version string, and the pieces a decision page preloads: the
- * latin pieces of the faces its first paint sets (the sans face's and the
- * mono face's, as a decision page loads them).
+ * The data file's shape: each product face's coverage and fallback by role,
+ * each candidate family's fallback, each file's own version string, and the
+ * pieces a decision page preloads: the latin pieces of the faces its first
+ * paint sets (the sans face's and the mono face's, as a decision page loads
+ * them).
  */
 export interface HouseCoverage {
-  faces: Record<FaceRole, FaceCoverage>;
-  fallbacks: Record<FaceRole, FaceFallback>;
+  candidates: FaceFallback[];
+  faces: Record<ProductRole, FaceCoverage>;
+  fallbacks: Record<ProductRole, FaceFallback>;
   from: Record<string, string>;
   preload: string[];
 }
 
 /** The faces whose latin pieces a decision page's first paint sets. */
-export const FIRST_PAINT_ROLES: readonly FaceRole[] = ["sans", "mono"];
+export const FIRST_PAINT_ROLES: readonly ProductRole[] = ["sans", "mono"];
 
 const COVERAGE: HouseCoverage = coverage;
 

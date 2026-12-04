@@ -519,12 +519,19 @@
     "Timeless Sans", "Timeless Sans Fallback", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
   --font-heading: var(--font-sans);
-  /* Allo, the candidate face (core house-faces.ts): set only where a face
-     is put to the words or the titles (`data-face-body`,
-     `data-face-title`, below), by the design board's dials. */
+  /* The candidate faces (core house-faces.ts): set only where a face is
+     put to the words, the titles or the code (`data-face-body`,
+     `data-face-title`, `data-face-code`, below), by the design board's
+     dials. */
   --font-allo:
     "Allo", "Allo Fallback", ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", sans-serif;
+  --font-inter:
+    "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-jetbrains:
+    "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, "SF Mono",
+    monospace;
   --font-mono:
     "Fragment Mono", "Fragment Mono Fallback", ui-monospace, "SF Mono",
     monospace;
@@ -546,6 +553,7 @@
   --type-title-weight: var(--font-weight-medium);
   --type-title-tracking: var(--tracking-tight);
   --type-title-features: normal;
+  --type-sans-features: normal;
   --type-sans-axes: normal;
   --type-heading-axes: normal;
   /* Allo's roundness (its ROND axis): 0 Sharp, 50 Friendly, 100 Round. */
@@ -714,6 +722,7 @@
   font: var(--type-meta-weight) var(--text-sm) / var(--leading-sm)
     var(--font-sans);
   font-variant-numeric: var(--type-meta-numeric);
+  font-feature-settings: var(--type-sans-features);
   font-variation-settings: var(--type-sans-axes);
 }
 
@@ -728,6 +737,7 @@
   --tw-sort: vertical-align;
   font: var(--type-body-weight) var(--text-base) / var(--leading-base)
     var(--font-sans);
+  font-feature-settings: var(--type-sans-features);
   font-variation-settings: var(--type-sans-axes);
 }
 
@@ -735,6 +745,7 @@
   --tw-sort: vertical-align;
   font: var(--type-label-weight) var(--text-base) / var(--leading-base)
     var(--font-sans);
+  font-feature-settings: var(--type-sans-features);
   font-variation-settings: var(--type-sans-axes);
 }
 
@@ -755,8 +766,9 @@
   font-variation-settings: var(--type-heading-axes);
 }
 
-/* A face put to the words or the titles of what stands inside (the design
-   board's dials: `data-face-body`, `data-face-title`), with the roles'
+/* A face put to the words, the titles or the code of what stands inside
+   (the design board's dials: `data-face-body`, `data-face-title`,
+   `data-face-code`), with the roles'
    parameters it reads best at. The `font` shorthand resets a role's
    features and axes, so each role sets them again from its tokens; what
    no role sets takes the face and its axes from the box itself.
@@ -781,6 +793,26 @@
     --type-title-tracking: 0;
     --type-title-features: "case";
     --type-heading-axes: "ROND" var(--allo-round);
+  }
+  /* Inter as the designers the owner pointed to set it (Emil Kowalski,
+     Jakub Krehel): the alternate one with a flag and the round quotes and
+     commas (`cv01`, `ss03`) on every role, its optical size following
+     the font size; titles and figures at SemiBold, their punctuation lifted
+     beside capitals. */
+  [data-face-body="inter"] {
+    --font-sans: var(--font-inter);
+    --type-sans-features: "cv01", "ss03";
+    font-family: var(--font-sans);
+    font-feature-settings: var(--type-sans-features);
+  }
+  [data-face-title="inter"] {
+    --font-heading: var(--font-inter);
+    --type-title-weight: 600;
+    --type-title-features: "cv01", "ss03", "case";
+  }
+  /* JetBrains Mono for the code, at the code role's own weight. */
+  [data-face-code="jetbrains"] {
+    --font-mono: var(--font-jetbrains);
   }
 }
 

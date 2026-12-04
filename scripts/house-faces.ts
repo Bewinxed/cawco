@@ -29,13 +29,13 @@ import {
   type FaceCoverage,
   type FaceFallback,
   type FacePiece,
-  type FaceRole,
   FIRST_PAINT_ROLES,
   featuresOf,
   type HouseCoverage,
   heldBy,
   houseFacePieces,
   isMark,
+  type ProductRole,
   pairsOf,
   readHouseFaces,
   subsetOptions,
@@ -87,6 +87,9 @@ async function fallbackOf(
       src: [src, ...face.fallback.alike.map((name) => `local('${name}')`)].join(
         ", "
       ),
+      // Capsize leaves a zero line gap unsaid; the data file says it, so
+      // every fallback's descriptors have one shape.
+      "line-gap-override": "0%",
       ...Object.fromEntries(
         Object.entries(overrides).map(([name, value]) => [
           name.replace(CAMEL, (letter) => `-${letter.toLowerCase()}`),
@@ -119,8 +122,9 @@ const [served, named] = await Promise.all([
   cutHouseFaces({ glyphNames: true }),
 ]);
 
-const faces: Partial<Record<FaceRole, FaceCoverage>> = {};
-const fallbacks: Partial<Record<FaceRole, FaceFallback>> = {};
+const faces: Partial<Record<ProductRole, FaceCoverage>> = {};
+const fallbacks: Partial<Record<ProductRole, FaceFallback>> = {};
+const candidates: FaceFallback[] = [];
 const preload: string[] = [];
 const from: Record<string, string> = {};
 const sizes: string[] = [];
@@ -204,11 +208,19 @@ for (const face of readHouseFaces()) {
   }
   // A role's coverage and fallback are its upright face's; an oblique
   // draws the same characters under the same family.
+  // A candidate keeps only its fallback, a family of its own each.
   if (face.style === "normal") {
-    faces[face.role] = { family: face.family, ranges: pairsOf(drawn.keys()) };
-    fallbacks[face.role] = await fallbackOf(face);
+    if (face.role === "candidate") {
+      candidates.push(await fallbackOf(face));
+    } else {
+      faces[face.role] = {
+        family: face.family,
+        ranges: pairsOf(drawn.keys()),
+      };
+      fallbacks[face.role] = await fallbackOf(face);
+    }
   }
-  if (FIRST_PAINT_ROLES.includes(face.role)) {
+  if (face.role !== "candidate" && FIRST_PAINT_ROLES.includes(face.role)) {
     // A whole face is its one piece; a cut face's first paint is its latin piece.
     const latin = pieces.find(
       (piece) => piece.cut === (face.whole ? "whole" : "latin")
@@ -226,29 +238,25 @@ for (const face of readHouseFaces()) {
       .join(", ")})`
   );
 }
-const { sans, mono, wordmark, candidate } = faces;
+const { sans, mono, wordmark } = faces;
 if (!(
   sans &&
   mono &&
   wordmark &&
-  candidate &&
   fallbacks.sans &&
   fallbacks.mono &&
-  fallbacks.wordmark &&
-  fallbacks.candidate
+  fallbacks.wordmark
 )) {
-  throw new Error(
-    "house faces: a sans, a mono, a wordmark and a candidate face, each upright once"
-  );
+  throw new Error("house faces: a sans, a mono and a wordmark face, each once");
 }
 
 const coverage: HouseCoverage = {
-  faces: { sans, mono, wordmark, candidate },
+  candidates,
+  faces: { sans, mono, wordmark },
   fallbacks: {
     sans: fallbacks.sans,
     mono: fallbacks.mono,
     wordmark: fallbacks.wordmark,
-    candidate: fallbacks.candidate,
   },
   from,
   preload,
