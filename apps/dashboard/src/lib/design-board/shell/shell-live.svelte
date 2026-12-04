@@ -18,11 +18,23 @@
   import Shell from "#lib/cawco/Shell.svelte";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import type { SpaceStep } from "./space-steps";
+  import {
+    FACES,
+    type FaceName,
+    ROUNDNESS,
+    type Roundness,
+    TITLE_WEIGHTS,
+    type TitleWeight,
+  } from "./type-faces";
 
   let {
     open,
     railPadX,
     railPadY,
+    bodyFace,
+    titleFace,
+    roundness,
+    titleWeight,
   }: {
     /** What the pane shows: a conversation in front, or caw-landing's page. */
     open: "conversation" | "project";
@@ -30,7 +42,17 @@
     railPadX: SpaceStep;
     /** The room above and below each part of the sidebar: a step of the spacing ladder. */
     railPadY: SpaceStep;
+    /** The words' face: every role but the titles. */
+    bodyFace: FaceName;
+    /** The titles' face: the title and figure roles. */
+    titleFace: FaceName;
+    /** Allo's roundness, wherever it is put. */
+    roundness: Roundness;
+    /** An Allo title's weight. */
+    titleWeight: TitleWeight;
   } = $props();
+
+  const titleAllo = $derived(FACES[titleFace] === "allo");
 
   $effect.pre(() => {
     const showing = open;
@@ -47,11 +69,17 @@
   });
 </script>
 
-<!-- A desk's screen: the shell a desk window tall. -->
+<!-- A desk's screen: the shell a desk window tall, in the faces the dials
+     put to its words and titles (theme.css `data-face-body`,
+     `data-face-title`). -->
 <div
   class="relative h-225 w-full overflow-clip contain-strict"
+  data-face-body={FACES[bodyFace]}
+  data-face-title={FACES[titleFace]}
   style:--spacing-rail-pad-x="var(--spacing-{railPadX})"
   style:--spacing-rail-pad-y="var(--spacing-{railPadY})"
+  style:--allo-round={ROUNDNESS[roundness]}
+  style:--type-title-weight={titleAllo ? TITLE_WEIGHTS[titleWeight] : undefined}
 >
   <div class="absolute inset-0 [&_[data-slot=shell]]:h-full!">
     <Shell>

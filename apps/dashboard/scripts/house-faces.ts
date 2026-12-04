@@ -22,7 +22,8 @@
  *   latin piece by URL;
  * - the wordmark face: the text of each element the dashboard sets in it
  *   (`font-wordmark`), and a space, which `document.fonts.load` asks for
- *   (app.html).
+ *   (app.html);
+ * - the candidate face: nothing. No first paint sets it.
  *
  * Vite writes them as it starts (vite.config.ts `houseFaces`). Whatever
  * reads app.css without Vite (lint's Tailwind design-system checks:
@@ -87,7 +88,13 @@ const firstPaintText = (): FirstPaintText => {
       inner.replace(ENTITY, (entity) => ENTITIES[entity] ?? entity)
     )
   );
-  return { sans: every, mono: `${ASCII}…`, wordmark: ` ${wordmark.join("")}` };
+  return {
+    sans: every,
+    mono: `${ASCII}…`,
+    wordmark: ` ${wordmark.join("")}`,
+    // No first paint sets the candidate: its pieces come by URL when a dial picks it.
+    candidate: "",
+  };
 };
 
 /** Writes the faces' sheet and pieces into {@link FACES_DIR}, removing what it no longer holds; answers the pieces. */

@@ -1371,7 +1371,7 @@
                         <!-- A command, in the code face. -->
                         <span
                           data-slot="e-label"
-                          class="flex-none font-(family-name:--font-mono) font-medium whitespace-nowrap text-tx"
+                          class="flex-none font-(family-name:--font-mono) font-normal whitespace-nowrap text-tx"
                           >{entry.label}</span
                         >
                         {#if entry.detail}

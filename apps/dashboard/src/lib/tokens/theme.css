@@ -507,9 +507,18 @@
   --font-wordmark:
     "Nunito Variable", "Nunito Variable Fallback", ui-rounded, system-ui,
     sans-serif;
+  /* The words' face, and the titles' (type-title, type-kpi): one face, two
+     tokens, so a face can be put to each alone (the design board's dials). */
   --font-sans:
     "Timeless Sans", "Timeless Sans Fallback", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
+  --font-heading: var(--font-sans);
+  /* Allo, the candidate face (core house-faces.ts): set only where a face
+     is put to the words or the titles (`data-face-body`,
+     `data-face-title`, below), by the design board's dials. */
+  --font-allo:
+    "Allo", "Allo Fallback", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
   --font-mono:
     "Fragment Mono", "Fragment Mono Fallback", ui-monospace, "SF Mono",
     monospace;
@@ -520,6 +529,21 @@
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;
+
+  /* Each type role's own parameters, which the face put to it may set
+     (below): its weight, figures, features, tracking and axes. The
+     product's face sets them as they read here. */
+  --type-body-weight: var(--font-weight-normal);
+  --type-label-weight: var(--font-weight-medium);
+  --type-meta-weight: var(--font-weight-normal);
+  --type-meta-numeric: normal;
+  --type-title-weight: var(--font-weight-medium);
+  --type-title-tracking: var(--tracking-tight);
+  --type-title-features: normal;
+  --type-sans-axes: normal;
+  --type-heading-axes: normal;
+  /* Allo's roundness (its ROND axis): 0 Sharp, 50 Friendly, 100 Round. */
+  --allo-round: 50;
 
   --text-sm: 0.75rem;
   --text-base: 0.875rem;
@@ -677,43 +701,81 @@
   }
 }
 
-/* Six semantic type roles — font shorthands sorting before longhands. */
+/* Six semantic type roles — font shorthands sorting before longhands, each
+   role's weight, figures, features and axes its own tokens (above). */
 @utility type-meta {
   --tw-sort: vertical-align;
-  font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm)
+  font: var(--type-meta-weight) var(--text-sm) / var(--leading-sm)
     var(--font-sans);
+  font-variant-numeric: var(--type-meta-numeric);
+  font-variation-settings: var(--type-sans-axes);
 }
 
 @utility type-code {
   --tw-sort: vertical-align;
   font: var(--font-weight-normal) var(--text-sm) / var(--leading-base)
     var(--font-mono);
+  font-variant-ligatures: none;
 }
 
 @utility type-body {
   --tw-sort: vertical-align;
-  font: var(--font-weight-normal) var(--text-base) / var(--leading-base)
+  font: var(--type-body-weight) var(--text-base) / var(--leading-base)
     var(--font-sans);
+  font-variation-settings: var(--type-sans-axes);
 }
 
 @utility type-label {
   --tw-sort: vertical-align;
-  font: var(--font-weight-medium) var(--text-base) / var(--leading-base)
+  font: var(--type-label-weight) var(--text-base) / var(--leading-base)
     var(--font-sans);
+  font-variation-settings: var(--type-sans-axes);
 }
 
 @utility type-title {
   --tw-sort: vertical-align;
-  font: var(--font-weight-medium) var(--text-lg) / var(--leading-lg)
-    var(--font-sans);
-  letter-spacing: var(--tracking-tight);
+  font: var(--type-title-weight) var(--text-lg) / var(--leading-lg)
+    var(--font-heading);
+  font-feature-settings: var(--type-title-features);
+  font-variation-settings: var(--type-heading-axes);
+  letter-spacing: var(--type-title-tracking);
 }
 
 @utility type-kpi {
   --tw-sort: vertical-align;
-  font: var(--font-weight-medium) var(--text-xl) / var(--leading-lg)
-    var(--font-sans);
+  font: var(--type-title-weight) var(--text-xl) / var(--leading-lg)
+    var(--font-heading);
   font-variant-numeric: tabular-nums;
+  font-variation-settings: var(--type-heading-axes);
+}
+
+/* A face put to the words or the titles of what stands inside (the design
+   board's dials: `data-face-body`, `data-face-title`), with the roles'
+   parameters it reads best at. The `font` shorthand resets a role's
+   features and axes, so each role sets them again from its tokens; what
+   no role sets takes the face and its axes from the box itself.
+   Allo's own (its README and specimen, allo.joshpuckett.me): its optical
+   size follows the font size (`font-optical-sizing: auto`, the
+   default), so each role takes its own; its roundness is `--allo-round`;
+   labels and the 12px meta at 500, the meta's figures tabular; titles and
+   figures at SemiBold, tracked at 0 (tracking turns its ligatures off),
+   their punctuation lifted beside capitals (`case`). */
+@layer base {
+  [data-face-body="allo"] {
+    --font-sans: var(--font-allo);
+    --type-meta-weight: var(--font-weight-medium);
+    --type-meta-numeric: tabular-nums;
+    --type-sans-axes: "ROND" var(--allo-round);
+    font-family: var(--font-sans);
+    font-variation-settings: var(--type-sans-axes);
+  }
+  [data-face-title="allo"] {
+    --font-heading: var(--font-allo);
+    --type-title-weight: 600;
+    --type-title-tracking: 0;
+    --type-title-features: "case";
+    --type-heading-axes: "ROND" var(--allo-round);
+  }
 }
 
 /* The surface ladder. A surface stands one level above the surface it opens
