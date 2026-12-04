@@ -14,6 +14,7 @@ import { afterPaint } from "../workspace/warm.svelte";
 import { compactionMarkComing } from "./compaction-mark";
 import { LANDING_HOLD_MS, type Landing } from "./kept-place.svelte";
 import type { Row } from "./rows";
+import { rowsBox } from "./rows-box";
 
 export interface ListLandingHost {
   readonly active: boolean;
@@ -247,7 +248,7 @@ export class ListLanding {
      */
     $effect(() => {
       const node = this.#host.pin.scroller;
-      const container = this.#host.pin.listing?.firstElementChild;
+      const container = rowsBox(this.#host.pin.listing);
       // The newest page under way replaces these rows when they are the
       // server's stand-in for it (see `SessionPane`): the store's session takes
       // their place the moment its read is in, with the turn in flight on the

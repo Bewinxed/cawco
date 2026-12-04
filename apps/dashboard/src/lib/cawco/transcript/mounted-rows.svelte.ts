@@ -12,6 +12,7 @@ import type { SessionState } from "../stores/sessions.svelte";
 import { afterPaint, warm } from "../workspace/warm.svelte";
 import { drawnAt } from "./list-whole.svelte";
 import type { Row } from "./rows";
+import { rowsBox } from "./rows-box";
 
 /** What every list item carries: the name its drawn rule finds it by (the style's `[data-item]`). */
 const ITEM_ATTRS = { "data-item": "" };
@@ -220,7 +221,7 @@ export class MountedRows {
    * page's layout.
    */
   rowsAside(): ReadonlyMap<string, number> {
-    const container = this.#host.pin.listing?.firstElementChild;
+    const container = rowsBox(this.#host.pin.listing);
     if (!(container && this.#host.pin.list)) {
       return new Map();
     }
@@ -318,7 +319,7 @@ export class MountedRows {
   parkings = 0;
 
   parkRows = (): void => {
-    const container = this.#host.pin.listing?.firstElementChild;
+    const container = rowsBox(this.#host.pin.listing);
     if (!(container && this.#host.pin.list)) {
       return;
     }
@@ -381,8 +382,7 @@ export class MountedRows {
   /** How long each mounted row's text is, by key. */
   textOfRows(): Map<string, number> {
     const lengths = new Map<string, number>();
-    for (const item of this.#host.pin.listing?.firstElementChild?.children ??
-      []) {
+    for (const item of rowsBox(this.#host.pin.listing)?.children ?? []) {
       const row = item.querySelector<HTMLElement>(":scope > [data-row]");
       if (row?.dataset.row) {
         lengths.set(row.dataset.row, row.textContent?.length ?? 0);
@@ -425,8 +425,7 @@ export class MountedRows {
   /** The keys of the rows virtua has mounted, read off their attributes. */
   onList = (): Set<string> => {
     const keys = new Set<string>();
-    for (const item of this.#host.pin.listing?.firstElementChild?.children ??
-      []) {
+    for (const item of rowsBox(this.#host.pin.listing)?.children ?? []) {
       const key = item.querySelector<HTMLElement>(":scope > [data-row]")
         ?.dataset.row;
       if (key) {

@@ -25,6 +25,7 @@ import {
 } from "./open-at.svelte";
 import type { Built } from "./row-build.svelte";
 import type { Row } from "./rows";
+import { rowsBox } from "./rows-box";
 
 /**
  * virtua's measured sizes for each conversation, by session id, so a pane
@@ -430,7 +431,7 @@ export class KeptPlace {
     // where the place was read from (`placeAt`, `listStart`).
     const start =
       (
-        this.#host.pin.listing.firstElementChild ?? this.#host.pin.listing
+        rowsBox(this.#host.pin.listing) ?? this.#host.pin.listing
       ).getBoundingClientRect().top -
       this.#host.pin.scroller.getBoundingClientRect().top +
       this.#host.pin.scroller.scrollTop;
