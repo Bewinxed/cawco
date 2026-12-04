@@ -13,6 +13,7 @@ import CardsPart from "./cards-part.svelte";
 import CawPanelPart from "./caw-panel-part.svelte";
 import HomeEmptyPart from "./home-empty-part.svelte";
 import HomePart from "./home-part.svelte";
+import SidebarFlatPart from "./sidebar-flat-part.svelte";
 import SidebarFloatingPart from "./sidebar-floating-part.svelte";
 import SidebarPart from "./sidebar-part.svelte";
 import TopBarPart from "./top-bar-part.svelte";
@@ -28,6 +29,12 @@ export const Sidebar = {};
 /** Two directions for the desk's sidebar: today's on the screen's edge, and the same sidebar floating as a card with rounded corners. */
 export const SidebarFloating = {
   component: SidebarFloatingPart,
+  parameters: { viewport: 1440 },
+};
+
+/** The desk's sidebar flat beside today's: days as small labels, projects as quiet headings, no nesting lines, and the limits a line per account. */
+export const SidebarFlat = {
+  component: SidebarFlatPart,
   parameters: { viewport: 1440 },
 };
 
