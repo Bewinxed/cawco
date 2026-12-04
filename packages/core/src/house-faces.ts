@@ -19,8 +19,13 @@
  *   as `FragmentMono.ttf` with its licence (`FragmentMono-OFL.txt`).
  * - Nunito is Nunito 3.602's latin cut (Fontsource's latin subset, as a
  *   TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts).
- * None is patched. The faces are upright only: an italic is the browser's
- * slant.
+ * None is patched. The product's faces are upright only: an italic is the
+ * browser's slant.
+ * - Allo is the candidate (the owner's ask, 2026-12-04): Allo 1.2.3's
+ *   release (github.com/joshpuckett/allo, OFL, its `OFL.txt` beside it),
+ *   its `AlloVariable.woff2` (wght 100 to 900, opsz 9 to 32, ROND 0 to 100)
+ *   and its nine oblique woff2 files, in `assets/fonts/allo/`. The design
+ *   board's dials set it for the words or the titles; no product token does.
  *
  * - Each face is served as woff2 pieces cut from its file when a surface is
  *   built ({@link houseFaceSheet}): Google Fonts' latin range, its latin-ext
@@ -29,7 +34,7 @@
  *   together they hold every character of the file and every glyph text
  *   reaches through the layout features the face keeps (all of the sans
  *   face's that a browser can apply; {@link HouseFace.leaves}). The cut is
- *   HarfBuzz's subsetter (subset-font 2.9.0, which keeps the `wght` axis
+ *   HarfBuzz's subsetter (subset-font 2.9.0, which keeps a face's axes
  *   and drops the mono face's hinting), the compression Google's woff2
  *   encoder (woff2-encoder 2.0.0), both WebAssembly.
  * - The decision host serves them on every preview origin (decision-host.ts),
@@ -59,8 +64,12 @@ import type { Font, FontCollection } from "fontkit";
 import { z } from "zod";
 import coverage from "./house-faces.json" with { type: "json" };
 
-/** Which role a face plays: words, code, paths and IDs, or the wordmark. */
-export type FaceRole = "sans" | "mono" | "wordmark";
+/**
+ * Which role a face plays: words, code, paths and IDs, the wordmark, or a
+ * candidate: a face offered on the design board's dials beside the
+ * product's, for the words or the titles, which no product token sets.
+ */
+export type FaceRole = "sans" | "mono" | "wordmark" | "candidate";
 
 /**
  * The local face a house face falls back to: Capsize's metrics for it
@@ -100,6 +109,11 @@ interface HouseFace {
   leaves: readonly string[];
   role: FaceRole;
   /**
+   * Its `font-style`: upright, or a face's oblique, a file of its own
+   * beside the upright's under the same family.
+   */
+  style: "normal" | "italic";
+  /**
    * The `wght` range its pieces keep and its `@font-face` rules declare:
    * {@link axis}, or a narrower range HarfBuzz instances the axis to
    * (subset-font's `variationAxes`), so the pieces carry no variation data
@@ -128,7 +142,24 @@ const ARIAL: LocalFallback = {
   alike: ["Liberation Sans", "Arimo"],
 };
 
-/** The faces, upright, each one file. */
+/**
+ * Allo's obliques, a static file to a weight (Allo has no variable
+ * oblique): each file's name before `Oblique` and its weight. Drawn at
+ * Text size and Friendly roundness, as Allo's static fonts are.
+ */
+const ALLO_OBLIQUES = [
+  ["Thin", 100],
+  ["ExtraLight", 200],
+  ["Light", 300],
+  ["", 400],
+  ["Medium", 500],
+  ["SemiBold", 600],
+  ["Bold", 700],
+  ["ExtraBold", 800],
+  ["Black", 900],
+] as const;
+
+/** The faces, each one file: the product's upright, the candidate's upright and obliques. */
 const HOUSE_FACES: readonly HouseFace[] = [
   {
     role: "sans",
@@ -143,6 +174,7 @@ const HOUSE_FACES: readonly HouseFace[] = [
     leaves: [],
     fallback: ARIAL,
     whole: { licence: "timeless/LICENSE.pdf" },
+    style: "normal",
   },
   {
     role: "mono",
@@ -157,6 +189,7 @@ const HOUSE_FACES: readonly HouseFace[] = [
     weight: "400",
     fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
     leaves: PICKER_ONLY,
+    style: "normal",
   },
   {
     role: "wordmark",
@@ -168,7 +201,34 @@ const HOUSE_FACES: readonly HouseFace[] = [
     weight: "200 1000",
     leaves: PICKER_ONLY,
     fallback: ARIAL,
+    style: "normal",
   },
+  // Allo, the candidate: its variable file, every axis kept (wght, opsz
+  // and ROND, its roundness), and an oblique of each weight.
+  {
+    role: "candidate",
+    family: "Allo",
+    file: "allo/AlloVariable.woff2",
+    dir: "assets",
+    hinting: true,
+    axis: "100 900",
+    weight: "100 900",
+    leaves: PICKER_ONLY,
+    fallback: ARIAL,
+    style: "normal",
+  },
+  ...ALLO_OBLIQUES.map(([name, weight]): HouseFace => ({
+    role: "candidate",
+    family: "Allo",
+    file: `allo/Allo-${name}Oblique.woff2`,
+    dir: "assets",
+    hinting: true,
+    axis: null,
+    weight: String(weight),
+    leaves: PICKER_ONLY,
+    fallback: ARIAL,
+    style: "italic",
+  })),
 ];
 
 /** Where the faces' files are kept: each file's one copy in the repository. */
@@ -551,7 +611,7 @@ const unicodeRange = (ranges: [number, number][]): string =>
 const faceRule = (piece: FacePiece, url: string): string =>
   `@font-face {
   font-family: '${piece.family}';
-  font-style: normal;
+  font-style: ${piece.style};
   font-display: swap;
   font-weight: ${piece.weight};
   src: url(${url}) format('woff2');

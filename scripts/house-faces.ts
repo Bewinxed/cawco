@@ -202,8 +202,12 @@ for (const face of readHouseFaces()) {
       `${face.file} leaves out ${face.leaves.join(", ")}, and with them ${onlyLeft.join(", ")}; the sans face keeps every glyph.`
     );
   }
-  faces[face.role] = { family: face.family, ranges: pairsOf(drawn.keys()) };
-  fallbacks[face.role] = await fallbackOf(face);
+  // A role's coverage and fallback are its upright face's; an oblique
+  // draws the same characters under the same family.
+  if (face.style === "normal") {
+    faces[face.role] = { family: face.family, ranges: pairsOf(drawn.keys()) };
+    fallbacks[face.role] = await fallbackOf(face);
+  }
   if (FIRST_PAINT_ROLES.includes(face.role)) {
     // A whole face is its one piece; a cut face's first paint is its latin piece.
     const latin = pieces.find(
@@ -217,29 +221,34 @@ for (const face of readHouseFaces()) {
   // The name table's version string, "Version 2.002" (@types/fontkit says a number).
   from[face.file] = String(whole.version);
   sizes.push(
-    `${drawn.size} code points and ${reached.size} of ${whole.numGlyphs} glyphs in ${face.family}, ${onlyLeft.length} reached only by ${face.leaves.length} features it leaves out (${pieces
+    `${drawn.size} code points and ${reached.size} of ${whole.numGlyphs} glyphs in ${face.family}${face.style === "italic" ? ` ${face.weight} oblique` : ""}, ${onlyLeft.length} reached only by ${face.leaves.length} features it leaves out (${pieces
       .map((piece) => `${piece.cut} ${piece.bytes.length} B`)
       .join(", ")})`
   );
 }
-const { sans, mono, wordmark } = faces;
+const { sans, mono, wordmark, candidate } = faces;
 if (!(
   sans &&
   mono &&
   wordmark &&
+  candidate &&
   fallbacks.sans &&
   fallbacks.mono &&
-  fallbacks.wordmark
+  fallbacks.wordmark &&
+  fallbacks.candidate
 )) {
-  throw new Error("house faces: a sans, a mono and a wordmark face, each once");
+  throw new Error(
+    "house faces: a sans, a mono, a wordmark and a candidate face, each upright once"
+  );
 }
 
 const coverage: HouseCoverage = {
-  faces: { sans, mono, wordmark },
+  faces: { sans, mono, wordmark, candidate },
   fallbacks: {
     sans: fallbacks.sans,
     mono: fallbacks.mono,
     wordmark: fallbacks.wordmark,
+    candidate: fallbacks.candidate,
   },
   from,
   preload,
