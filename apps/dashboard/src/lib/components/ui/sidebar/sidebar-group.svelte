@@ -8,8 +8,10 @@
     variants: {
       pad: {
         rail: "px-2 py-space-1",
-        /* A sidebar part's (SidebarPart): the rail's room, its tokens. */
-        part: "gap-space-1 px-rail-pad-x py-rail-pad-y",
+        /* A sidebar part's (SidebarPart): the rail's room, its tokens, once
+           between the rail's edge and its rows and once between one part
+           and the next (above each part, and under the last). */
+        part: "gap-space-1 px-rail-pad-x pt-rail-pad-y pb-0 last:pb-rail-pad-y",
       },
     },
   });

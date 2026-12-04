@@ -960,7 +960,7 @@
         <!-- The phone's search: the Jump palette's field, which opens Jump
              hanging from the bar's glass, standing where the sheet starts; a
              press closes the sheet and opens the palette. -->
-        <div class="px-space-2 pb-space-1">
+        <div class="px-rail-pad-x py-rail-pad-y">
           <button
             data-slot="search"
             aria-haspopup="dialog"
@@ -981,47 +981,38 @@
           </button>
         </div>
       {/if}
-      {#if onfiles && files.session}
-        {@const count = filesCount(files.session)}
-        <!-- The conversation on screen's Files: one row under the tools, its
-             count on the row's badge as Fleet's stands. Its drawer (a
-             phone's) or its card (a desk's) is Shell's. -->
-        <Sidebar.Group pad="rail">
-          <Sidebar.Menu aria-label="This conversation" gap="tight">
-            <Sidebar.MenuItem>
-              <Sidebar.MenuButton isActive={false} row="nav">
-                {#snippet child({ props })}
-                  <button
-                    {...props}
-                    class="select-none {props.class} mark-line"
-                    aria-label={count ? `Files, ${count}` : "Files"}
-                    data-sidebar-files
-                    onclick={() => onfiles()}
-                    type="button"
-                  >
-                    <IconFiles class="size-icon-md" data-box /><span>Files</span
-                    >
-                  </button>
-                {/snippet}
-              </Sidebar.MenuButton>
-              {#if count}
-                <!-- Centred on its nav row, as Fleet's count stands. -->
-                <Sidebar.MenuBadge>{count}</Sidebar.MenuBadge>
-              {/if}
-            </Sidebar.MenuItem>
-          </Sidebar.Menu>
-        </Sidebar.Group>
-      {/if}
-      <!-- On a wide screen the home is the sidebar: what needs you, what is
-           working, what finished, and the rest, while the transcripts take the
-           screen. On the narrow line the same home leads the sheet, above the
-           projects; with no session open the session surface draws its own
-           page of it too. -->
-      <!-- The app's places, first: one compact block, no heading over it. -->
-      <Sidebar.Group pad="rail">
+      <!-- The app's places, first: one part with no heading. Files for the
+           conversation on screen leads it while one is, its count on the
+           row's badge as Fleet's stands (its drawer, a phone's, or its card,
+           a desk's, is Shell's); then Fleet. -->
+      <SidebarPart>
         <!-- The pill's host: a list is a `ul`, which holds no layers of its own. -->
         <div {@attach highlight(PILL)}>
           <Sidebar.Menu aria-label="Places" gap="tight">
+            {#if onfiles && files.session}
+              {@const count = filesCount(files.session)}
+              <Sidebar.MenuItem>
+                <Sidebar.MenuButton isActive={false} row="nav">
+                  {#snippet child({ props })}
+                    <button
+                      {...props}
+                      class="select-none {props.class} mark-line"
+                      aria-label={count ? `Files, ${count}` : "Files"}
+                      data-sidebar-files
+                      onclick={() => onfiles()}
+                      type="button"
+                    >
+                      <IconFiles class="size-icon-md" data-box /><span
+                        >Files</span
+                      >
+                    </button>
+                  {/snippet}
+                </Sidebar.MenuButton>
+                {#if count}
+                  <Sidebar.MenuBadge>{count}</Sidebar.MenuBadge>
+                {/if}
+              </Sidebar.MenuItem>
+            {/if}
             <Sidebar.MenuItem>
               <!-- The board is the place while it is on screen; with a
                    conversation or a project open, its row is the one
@@ -1052,7 +1043,7 @@
             </Sidebar.MenuItem>
           </Sidebar.Menu>
         </div>
-      </Sidebar.Group>
+      </SidebarPart>
     {/if}
     <!-- Recent, the sessions: what the home holds in the rail (its status
          line, the starts under way, the one Recent list). -->

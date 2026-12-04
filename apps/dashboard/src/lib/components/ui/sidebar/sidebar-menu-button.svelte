@@ -22,7 +22,7 @@
           on; the touch floor tall under a finger), and the avatar: a 30px square that pads nothing, its touch
           area reaching 44px past its box (The 44 Touch Rule). */
       row: {
-        nav: "gap-2.5 px-2.5 type-body",
+        nav: "gap-space-2 px-space-2 type-body",
         list: "h-row-compact coarse:h-control-lg gap-space-2 py-0 pr-space-2 pl-space-2",
         avatar:
           "hitbox pointer-coarse:hitbox:touch-area size-control-sm justify-center overflow-visible p-0",
