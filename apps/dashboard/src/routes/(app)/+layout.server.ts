@@ -2,9 +2,9 @@ import { harnessNamed } from "@cawco/core/harness/kinds";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { servedBoardOf } from "#lib/cawco/first-paint.js";
 import { askOpens, landingOf, type Wait } from "#lib/cawco/landing.js";
+import { resolveSessionTitle } from "#lib/cawco/links.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
 import type { ServedBoard } from "#lib/cawco/served-board.js";
-
 import { routedToParent } from "#lib/cawco/transcript/present.js";
 import {
   isSessionTab,
@@ -375,6 +375,25 @@ export const load: LayoutServerLoad = async ({
     } else {
       for (const id of unnamed) {
         names[id] = titles;
+      }
+    }
+  }
+
+  // A listed conversation that no name was found for is named as the strip
+  // will name it (session-name.ts): by its folder's leaf, else its id. Left
+  // unnamed, its server tab drew its id and its folder a moment later,
+  // moving every control after it in the strip.
+  if (listing.ok) {
+    for (const id of open) {
+      const row = listing.value.find((instance) => instance.id === id);
+      if (row && !names[id]) {
+        names[id] = {
+          ok: true,
+          value: resolveSessionTitle({
+            cwd: row.cwd || workspace.ctx?.[id]?.cwd,
+            id,
+          }),
+        };
       }
     }
   }
