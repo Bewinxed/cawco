@@ -362,7 +362,7 @@ export const describingRow = (
   model: string,
   harness?: string
 ): ModelInfo | null => {
-  const list = models.forHarness(harness);
+  const list = offeredFor(harness);
   for (const id of new Set([model, model.replace(LONG_CONTEXT, "")])) {
     const row =
       list.find(
@@ -380,7 +380,30 @@ export function modelLabel(model: string, harness?: string): string {
   if (!model) {
     return "Default";
   }
-  return modelNameIn(models.forHarness(harness), model) ?? model;
+  return modelNameIn(offeredFor(harness), model) ?? model;
+}
+
+/**
+ * A harness's offered models, built once per catalog: every delegate card a
+ * transcript mounts names and describes its model, and each call filtered
+ * the whole catalog again (36ms of a switch to a conversation of delegates, at 4x
+ * CPU).
+ */
+const offeredBy = new WeakMap<HarnessModel[], Map<string, ModelInfo[]>>();
+function offeredFor(harness?: string): ModelInfo[] {
+  const rows = catalog();
+  let byHarness = offeredBy.get(rows);
+  if (!byHarness) {
+    byHarness = new Map();
+    offeredBy.set(rows, byHarness);
+  }
+  const key = harness ?? "";
+  let list = byHarness.get(key);
+  if (!list) {
+    list = models.forHarness(harness);
+    byHarness.set(key, list);
+  }
+  return list;
 }
 
 /**

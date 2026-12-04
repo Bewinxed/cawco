@@ -490,18 +490,24 @@
       snap = kept;
     }
   }
-  /** The sheet stands at its snap at once, its transition held off for the step: as vaul would place it there. */
+  /**
+   * The sheet stands at its snap at once, its transition held off for the
+   * step: as vaul would place it there. The host's height is the one last
+   * measured, and the held-off transition is committed by a read of style
+   * alone: read off the host's box and the drawer's, it laid the page out
+   * in the middle of whatever wrote the style (24ms of a switch to a
+   * conversation, at 4x CPU, as a dialog in the sheet closed).
+   */
   function placeAtSnap(): void {
-    if (!(drawer && host && snap !== null)) {
+    if (!(drawer && hostHeight && snap !== null)) {
       return;
     }
-    const { height } = host.getBoundingClientRect();
     const visibleHeight =
-      typeof snap === "number" ? height * snap : Number.parseFloat(snap);
+      typeof snap === "number" ? hostHeight * snap : Number.parseFloat(snap);
     const ease = drawer.style.transition;
     drawer.style.transition = "none";
-    drawer.style.transform = `translate3d(0, ${height - visibleHeight}px, 0)`;
-    drawer.getBoundingClientRect();
+    drawer.style.transform = `translate3d(0, ${hostHeight - visibleHeight}px, 0)`;
+    getComputedStyle(drawer).getPropertyValue("transition-property");
     drawer.style.transition = ease;
   }
   /**
