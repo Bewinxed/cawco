@@ -639,6 +639,13 @@
   <div class={NATURAL}></div>
 {/snippet}
 
+<!-- Its wait's state (`data-busy`) stands only while its bones do: the
+     bones' looks read it as their group's (`group-busy-*/sk`), and a
+     group's variant matches under every such ancestor. Left "false" on a
+     skeleton whose content had landed, it reached a skeleton inside that
+     content (the room before a transcript's rows, inside the pane's
+     TranscriptWaiting): its bones took the hand-over's fade and its grid
+     stood out of the flow, and nothing of it was drawn. -->
 <div
   class={cn(
     "group/sk relative",
@@ -646,7 +653,7 @@
     fill && "h-full",
     className
   )}
-  data-busy={loading}
+  data-busy={bonesShown ? loading : undefined}
   data-slot="skeleton-of"
   style:--sketch-least={bonesShown ? `${drawing.least}px` : undefined}
   style:--sketch-natural={bonesShown ? `${drawing.natural}px` : undefined}
