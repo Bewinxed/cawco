@@ -1115,6 +1115,10 @@
   --box-edge: var(--border-w);
   border: var(--box-edge) solid transparent;
   background-clip: border-box;
+  /* The same edge told to tailwind-super-corners (as `border` tells it), so
+     a part inset in a rounded control takes its corner less that edge
+     (`sc-concentric-*`). */
+  --sc-border: var(--box-edge);
   /* Lifted one step above the surface it stands in, as a badge is: its
      ground is the ladder's next level unless its look fills it otherwise. */
   --surface-ground: var(--ground-up);

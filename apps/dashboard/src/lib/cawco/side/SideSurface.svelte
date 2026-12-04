@@ -598,9 +598,9 @@
      and the card no second sheet inside it. It fills the sheet from its top,
      clipped to the sheet's top corners, so what it holds meets the sheet's
      arc and draws no square edge under it; its head's room takes the
-     grabber's strip (space-3) above the bar band. Beside the page its
-     corner is a pane's (theme.css `--radius-pane`), concentric with its
-     head's glass. -->
+     grabber's strip (space-3) above the bar band. Its corner is a pane's
+     (theme.css `--radius-pane`), beside the page and on the sheet's top
+     alike, concentric with its head's glass. -->
 <section
   data-level={surfaceLevel}
   data-slot="side-card"
@@ -609,7 +609,7 @@
   aria-label={label}
   class={cn(
     floatingSurface(),
-    "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 timeline-scope-transcript-head data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-lg in-data-preview-sheet:rounded-b-none in-data-preview-sheet:border-0 in-data-preview-sheet:bg-transparent in-data-preview-sheet:shadow-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
+    "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 timeline-scope-transcript-head data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none in-data-preview-sheet:border-0 in-data-preview-sheet:bg-transparent in-data-preview-sheet:shadow-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
   )}
   style:--side-room={placement === "sheet"
     ? "calc(var(--spacing-bar-band) + var(--spacing-space-3))"

@@ -318,7 +318,7 @@
     {#if !runtime}
       <Rail
         axis="y"
-        class="grid content-box-start gap-(--rail-gap) hit-gap-x-(--rail-gap) hit-gap-y-(--rail-gap) rounded-s-sm concentric-in r-outer-sm r-inset-space-2 border-e border-e-ui bg-bg-2 p-space-2"
+        class="grid content-box-start gap-(--rail-gap) hit-gap-x-(--rail-gap) hit-gap-y-(--rail-gap) sc-l-concentric-sm concentric-in r-outer-sm r-inset-space-2 border-e border-e-ui bg-bg-2 p-space-2"
         itemClass="ns-in touch-hit press-tint grid size-control-md place-items-center"
         stagger
         items={railItems}

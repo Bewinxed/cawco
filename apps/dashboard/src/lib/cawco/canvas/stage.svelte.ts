@@ -84,6 +84,47 @@ export const boxOf = (el: Element): Box => {
   return { left: r.left, top: r.top, width: r.width, height: r.height };
 };
 
+/**
+ * A layer's corners where it stands in the corner of the rounded box that
+ * clips its slot (The Concentric Rule, as tailwind-super-corners'
+ * `sc-concentric` works it out in the DOM): that box's radius less how far
+ * in the layer stands, never under 0, at each corner; square where no
+ * rounded box clips the slot. The stage is a layer on the body, outside
+ * that box, so neither its clip nor an inherited radius reaches it.
+ */
+const cornersIn = (slot: Element, box: Box): string => {
+  for (let at = slot.parentElement; at; at = at.parentElement) {
+    const style = getComputedStyle(at);
+    if (style.overflowX === "visible" && style.overflowY === "visible") {
+      continue;
+    }
+    const radii = [
+      style.borderTopLeftRadius,
+      style.borderTopRightRadius,
+      style.borderBottomRightRadius,
+      style.borderBottomLeftRadius,
+    ].map((radius) => Number.parseFloat(radius) || 0);
+    if (radii.every((radius) => radius === 0)) {
+      continue;
+    }
+    const outer = at.getBoundingClientRect();
+    const top = box.top - outer.top;
+    const right = outer.right - box.left - box.width;
+    const bottom = outer.bottom - box.top - box.height;
+    const left = box.left - outer.left;
+    const insets = [
+      Math.max(top, left),
+      Math.max(top, right),
+      Math.max(bottom, right),
+      Math.max(bottom, left),
+    ];
+    return radii
+      .map((radius, i) => `${Math.max(0, radius - (insets[i] ?? 0))}px`)
+      .join(" ");
+  }
+  return "";
+};
+
 /** Each session's preview origin, as the hub last named it (`Stage.#reach`). */
 const sessionOrigins = new Map<string, { origin: string }>();
 /**
@@ -477,9 +518,15 @@ export class Stage {
     set("top", box.top);
     set("width", box.width);
     set("height", box.height);
+    const panel = this.at === "panel" ? this.slots.panel : undefined;
+    // Docked in a panel, its corners are the panel's where it stands in them.
+    const radius = panel ? cornersIn(panel, box) : "";
+    if (s.borderRadius !== radius) {
+      s.borderRadius = radius;
+    }
     el.toggleAttribute(
       "data-over-sheet",
-      this.at === "panel" && !!this.slots.panel?.closest("[data-preview-sheet]")
+      !!panel?.closest("[data-preview-sheet]")
     );
   }
 

@@ -289,7 +289,7 @@
     <div
       class={wellVariants({
         flush: true,
-        class: "relative aspect-16/10 w-full",
+        class: "relative aspect-16/10 w-full sc-concentric-sm",
       })}
     >
       <SkeletonOf

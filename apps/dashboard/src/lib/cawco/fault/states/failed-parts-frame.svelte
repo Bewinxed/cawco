@@ -113,7 +113,7 @@
   {:else if place === "sheet"}
     {@render transcript()}
     <div class="absolute inset-x-0 top-2/5 bottom-0 flex flex-col">
-      <Elevated look="sheet" class="relative flex-1" data-preview-sheet>
+      <Elevated look="pane-sheet" class="relative flex-1" data-preview-sheet>
         <div class="flex min-h-0 flex-col pt-space-3">
           <span
             aria-hidden="true"
