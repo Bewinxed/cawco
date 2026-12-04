@@ -60,6 +60,7 @@
     editAndResend,
     forkPointOf,
     relaunchSession,
+    turnSessionHere,
     userTurnActions,
   } from "../stores/turns.svelte";
   import Turn from "../turn/Turn.svelte";
@@ -110,8 +111,10 @@
    * offers Edit in place only where a composer is writing to its
    * conversation.
    */
+  /** The conversation this turn is drawn in, as its transcript has it. */
+  const drawnIn = turnSessionHere();
   const offered = $derived.by(() => {
-    const actions = userTurnActions(message);
+    const actions = userTurnActions(message, drawnIn());
     return actions.edit === "queued" && !liftsInto(message.instanceId)
       ? { ...actions, edit: null }
       : actions;
