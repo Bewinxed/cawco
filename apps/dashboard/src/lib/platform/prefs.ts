@@ -4,7 +4,7 @@
  * last narrow-or-wide, the config page's card heights, the workspace's
  * layout and its sessions' places, the folder tabs' measured shapes
  * (fluid-tabs/fold-memory.ts), the shapes the kit's skeletons last showed
- * (skeleton/shape.ts), and how the sidebar's lists are grouped,
+ * and the layer each last fitted (skeleton/shape.ts), and how the sidebar's lists are grouped,
  * folded and pinned ({@link KEPT}). The page keeps each in its own
  * localStorage, which is its source; the server's copy is a cookie only the
  * server writes and reads (`/prefs`, HttpOnly), so no page script reads or
@@ -48,6 +48,8 @@ export const FOLD_BOXES_PREF = "cawco-tab-boxes";
 export const RAIL_HIDDEN_PREF = "cawco-rail-hidden";
 /** The shape each kit skeleton's slot last showed (skeleton/shape.ts). */
 export const SKELETON_SHAPES_PREF = "cawco-skeleton-shapes";
+/** The layer each kit skeleton's box last fitted (skeleton/shape.ts). */
+export const SKELETON_LAYERS_PREF = "cawco-skeleton-layers";
 export const PREFS = [
   RAIL_PREF,
   RAIL_HIDDEN_PREF,
@@ -57,6 +59,7 @@ export const PREFS = [
   WORKSPACE_CTX_PREF,
   FOLD_BOXES_PREF,
   SKELETON_SHAPES_PREF,
+  SKELETON_LAYERS_PREF,
   "cawco-recent-groups",
   "cawco-project-groups",
   "cawco-recent-folds",

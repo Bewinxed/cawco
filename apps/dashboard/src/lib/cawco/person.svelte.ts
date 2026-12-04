@@ -25,6 +25,7 @@ import {
   deskAnswered,
   deskPermissions,
   deskReportOn,
+  notifyPermissionNow,
   presenceClientId,
   setDeskReport,
   setDeskThreshold,
@@ -428,10 +429,7 @@ export function showDeskAlert(
   if (frame.to !== presenceClientId()) {
     return;
   }
-  if (
-    typeof Notification === "undefined" ||
-    Notification.permission !== "granted"
-  ) {
+  if (notifyPermissionNow() !== "granted") {
     answerDesk(frame.collapseId, "refused");
     return;
   }

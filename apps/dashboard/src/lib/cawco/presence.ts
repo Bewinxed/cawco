@@ -335,9 +335,66 @@ const report = (beat = false, leaving = false): void => {
   }
 };
 
+/**
+ * This browser's notification permission, as last read: "unsupported" with
+ * no Notification API or outside a secure context, else "default" until the
+ * first read lands; a change is told to the hub once the tab beats. Read through the Permissions API, whose `query` answers
+ * asynchronously and whose status says each change (`change`), and never
+ * through `Notification.permission`: a synchronous read Chromium answers
+ * with a blocking IPC to the browser process (blink `NotificationManager::
+ * GetPermissionStatus`, a `[Sync]` mojo call), which held a desk tab's main
+ * thread for 484 ms when the browser was busy (trace of 2026-12-04, the
+ * presence report's settle timer).
+ */
+let notifyPermission: NotificationPermission | "unsupported" =
+  typeof Notification === "undefined" ||
+  typeof window === "undefined" ||
+  !window.isSecureContext
+    ? "unsupported"
+    : "default";
+let notifyRead: Promise<void> | undefined;
+
+/** A permission state as Notification names it: the Permissions API says "prompt" where it says "default". */
+const asNotify = (state: PermissionState): NotificationPermission =>
+  state === "prompt" ? "default" : state;
+
+/**
+ * Reads the notification permission once, then keeps it as each change is
+ * said. A browser with no Permissions
+ * API for notifications reads `Notification.permission` this once.
+ */
+const readNotifyPermission = (): Promise<void> => {
+  notifyRead ??= (async () => {
+    if (notifyPermission === "unsupported") {
+      return;
+    }
+    try {
+      const status = await navigator.permissions.query({
+        name: "notifications",
+      });
+      notifyPermission = asNotify(status.state);
+      status.addEventListener("change", () => {
+        notifyPermission = asNotify(status.state);
+        if (listening) {
+          report();
+        }
+      });
+    } catch {
+      notifyPermission = Notification.permission;
+    }
+    if (listening) {
+      report();
+    }
+  })();
+  return notifyRead;
+};
+
+/** This browser's notification permission as last read (`readNotifyPermission`), with no read of its own. */
+export const notifyPermissionNow = (): NotificationPermission | "unsupported" =>
+  notifyPermission;
+
 /** This browser may show desktop notifications. */
-const notificationsAllowed = (): boolean =>
-  typeof Notification !== "undefined" && Notification.permission === "granted";
+const notificationsAllowed = (): boolean => notifyPermission === "granted";
 
 /** An input on the page: said at once when it is the first since the load, or ends a quiet stretch. */
 const touched = (at: number, before: number | null): void => {
@@ -361,6 +418,7 @@ const listen = (): void => {
   window.addEventListener("resize", roomMoved);
   onInput(touched);
   setInterval(() => report(true), PRESENCE_BEAT_MS);
+  readNotifyPermission().catch(() => undefined);
   // Idle Detection runs again on every load once it is allowed.
   detectIdle().catch(() => undefined);
 };
@@ -450,10 +508,8 @@ const isBrave = async (): Promise<boolean> => {
 /** This browser's permissions for the presence model, read without asking. */
 export async function deskPermissions(): Promise<DeskPermissions> {
   const place = placeOf();
-  const notify =
-    typeof Notification === "undefined" || !window.isSecureContext
-      ? "unsupported"
-      : Notification.permission;
+  await readNotifyPermission();
+  const notify = notifyPermission;
   if (!idleDetectorClass() || (await isBrave())) {
     return { idle: "unsupported", notify, place };
   }
@@ -577,7 +633,11 @@ export function allowDesk(ask: DeskAsk): Promise<DeskPermissions> {
   const Detector = idleDetectorClass();
   const asked = [
     ask.idle && Detector ? Detector.requestPermission() : undefined,
-    ask.notify ? Notification.requestPermission() : undefined,
+    ask.notify
+      ? Notification.requestPermission().then((answer) => {
+          notifyPermission = answer;
+        })
+      : undefined,
   ];
   if (ask.idle) {
     store("local", DESK_KEY, "on");

@@ -1,6 +1,4 @@
 <script lang="ts" module>
-  import { store, stored } from "#lib/platform/storage.js";
-
   /** A skeleton's bones: its own box, or a grid's box of copies. */
   const BONES = "[data-bones-box]";
 
@@ -14,43 +12,12 @@
   );
 
   /**
-   * The layer each place's box last fitted, by place (`set:from`): the one
-   * layer a skeleton builds there next, kept across loads (localStorage). A
-   * piece is captured at every width where its layout changes, and the
-   * sheet shows the one that fits; built whole, the transcript's turns were
-   * 26 layers, about 2,000 elements, to show one of them.
-   */
-  const FITTED_KEY = "cawco-skeleton-layers";
-  const fitted = new Map<string, string>(
-    (() => {
-      try {
-        const kept: unknown = JSON.parse(stored("local", FITTED_KEY) ?? "{}");
-        return kept && typeof kept === "object"
-          ? Object.entries(kept).filter(
-              (entry): entry is [string, string] => typeof entry[1] === "string"
-            )
-          : [];
-      } catch {
-        return [];
-      }
-    })()
-  );
-  /**
    * The page has hydrated: a skeleton's effects have run once. Until then
-   * every skeleton builds every layer, as the server's HTML it hydrates
-   * holds them all.
+   * every skeleton builds the layers the server drew in the HTML it
+   * hydrates: the one its place fitted last time, as the server read it,
+   * else all of them.
    */
   let hydrated = false;
-
-  /** Keeps the layer a place fitted, the newest last, as many as the store holds. */
-  function keepFit(place: string, key: string): void {
-    if (fitted.get(place) === key) {
-      return;
-    }
-    fitted.delete(place);
-    fitted.set(place, key);
-    store("local", FITTED_KEY, JSON.stringify(Object.fromEntries(fitted)));
-  }
 </script>
 
 <script lang="ts">
@@ -61,9 +28,10 @@
    *
    * Its bones are captured from the piece itself at build time (`bun run
    * bones`: boneyard reads the piece's fixture on /dev/bones at every box
-   * width where its layout changes), and drawn here (bones/draw.ts): every
-   * captured layout is emitted, and a container query on the bones' own box
-   * shows the one that fits. The shape is the one this place last showed,
+   * width where its layout changes), and drawn here (bones/draw.ts): the
+   * layer its place fitted last time (shape.ts `rememberSkeletonLayer`),
+   * else every captured layout, a container query on the bones' own box
+   * showing the one that fits. The shape is the one this place last showed,
    * kept in a cookie (shape.ts), or the typical one its screen passes in.
    *
    * The screen imports its piece's bones itself and hands them over
@@ -138,9 +106,12 @@
   } from "./bones/draw.js";
   import { lineCounts } from "./bones/ink.js";
   import {
+    fittedLayer,
     PLACE_KEY,
+    rememberSkeletonLayer,
     rememberSkeletonShape,
     type SkeletonShape,
+    skeletonLayers,
     skeletonShapes,
   } from "./shape.js";
 
@@ -201,6 +172,7 @@
   }
 
   const shapes = skeletonShapes();
+  const servedLayers = skeletonLayers();
   const shape = $derived(shapes()[place] ?? typical);
   /** Its rows or items are counted and remembered: a list, or a grid's items. */
   const isList = $derived(grid !== undefined || listOf(bones));
@@ -223,11 +195,14 @@
     `${layer.set}:${layer.from}`;
   /**
    * The layer this place's box fits, as its first frame's delivery reads
-   * it (`fitLayer`): until then the one it fitted last time (`fitted`), and
-   * every layer where it has none or the page is hydrating the server's.
+   * it (`fitLayer`): until then the one it fitted last time, as this
+   * browser keeps it, or as the server read it while the page hydrates the
+   * server's HTML; every layer where it has none.
    */
   let fits = $state<string | null>(
-    hydrated ? untrack(() => fitted.get(place) ?? null) : null
+    untrack(() =>
+      hydrated ? (fittedLayer(place) ?? null) : (servedLayers()[place] ?? null)
+    )
   );
   $effect(() => {
     hydrated = true;
@@ -238,6 +213,13 @@
       fits === null ? [] : drawing.layers.filter((l) => keyOf(l) === fits);
     return one.length ? one : drawing.layers;
   });
+  /**
+   * One layer built stands alone: no sheet picks it, and it is shown
+   * whatever its box's width, until the box's first frame builds the one it
+   * fits (`fitLayer`). Its key is not the sheets' (`data-from`), so another
+   * skeleton's sheet of the same bones on the page leaves it shown too.
+   */
+  const lone = $derived(built.length === 1 && drawing.layers.length > 1);
   /**
    * The layer the bones' box fits at its width, read in a frame's delivery
    * on the layout the frame has done: the capture set whose media query
@@ -266,7 +248,7 @@
         }
         if (fit) {
           const key = keyOf(fit);
-          keepFit(place, key);
+          rememberSkeletonLayer(place, key);
           if (key !== fits) {
             fits = key;
           }
@@ -426,11 +408,22 @@
   const onScreen = (r: DOMRect): boolean =>
     r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
 
-  /** The shape the content landed in, kept for this place's next skeleton. */
-  function remember(root: Element): void {
+  /**
+   * The shape the content landed in, kept for this place's next skeleton:
+   * its count, and its runs' lines (`lineCounts`) where the bones were
+   * drawn. Content here from the start keeps the lines its place has: their
+   * walk reads every element's style and every text's line boxes under the
+   * content, and under a served transcript (the content of its pane's
+   * skeletons) that walk took 30 ms of a load's main thread, for a
+   * skeleton nobody saw.
+   */
+  function remember(root: Element, walked: boolean): void {
     const perRow = runsPerRow(bones);
-    const found = lineCounts(root);
-    const next: SkeletonShape = {};
+    if (!(walked || isList)) {
+      return;
+    }
+    const found = walked ? lineCounts(root) : [];
+    const next: SkeletonShape = walked ? {} : { lines: shape.lines };
     if (isList) {
       next.count = count ?? 0;
       if (next.count === 0) {
@@ -457,7 +450,7 @@
      * done, once the content's faces have loaded (a line set in a fallback
      * face breaks elsewhere); `then` writes in the frame after.
      */
-    const settle = (then: () => void) => {
+    const settle = (then: () => void, walked = true) => {
       const site = frameObserver(
         () => {
           if (live && document.fonts.status === "loaded") {
@@ -470,7 +463,7 @@
               return;
             }
             if (document.fonts.status === "loaded") {
-              remember(node);
+              remember(node, walked);
             } else {
               document.fonts.ready.then(() => site.readNext());
             }
@@ -488,7 +481,8 @@
     };
     const box = untrack(() => layersBox);
     if (untrack(() => ended) !== false || !box) {
-      settle(() => undefined);
+      // Here from the start: no bones were drawn for it.
+      settle(() => undefined, false);
       return stop;
     }
     if (!inView) {
@@ -570,8 +564,9 @@
   {#each built as layer (keyOf(layer))}
     <div
       class={["relative", fill ? "h-full" : "h-(--sketch-layer)"]}
-      data-from={layer.from}
-      data-set={layer.set}
+      data-from={lone ? undefined : layer.from}
+      data-set={lone ? undefined : layer.set}
+      data-lone={lone ? keyOf(layer) : undefined}
       style:--sketch-extra={fill ? layer.extra : undefined}
       style:--sketch-layer={layer.height}
     >
@@ -691,7 +686,7 @@
         {@attach pauseAway}
         {@attach keepWidth}
       >
-        {@html sheet}
+        {#if !lone}{@html sheet}{/if}
         {#each cells as k (k)}
           {@render cell(k * cellSteps)}
         {/each}
@@ -717,7 +712,7 @@
         {@attach pauseAway}
         {@attach keepWidth}
       >
-        {@html sheet}
+        {#if !lone}{@html sheet}{/if}
         {@render bonesOf(0)}
       </div>
     {/if}
