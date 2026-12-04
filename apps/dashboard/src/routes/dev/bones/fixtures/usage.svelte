@@ -136,6 +136,7 @@
 
 <script lang="ts">
   import HistoryPlot from "#lib/cawco/usage/HistoryPlot.svelte";
+  import LimitLines from "#lib/cawco/usage/LimitLines.svelte";
   import LimitsView from "#lib/cawco/usage/LimitsView.svelte";
   import ProjectSpendView from "#lib/cawco/usage/ProjectSpendView.svelte";
   import WhereItGoesRow from "#lib/cawco/usage/WhereItGoesRow.svelte";
@@ -177,6 +178,12 @@
     openCode={null}
     spend={{ all: 412.6, today: 6.3, week: 58.1 }}
     stale={false}
+  /></Piece
+>
+<Piece name="usage-lines" narrowest={200}
+  ><LimitLines
+    lines={TILES.map((tile) => ({ name: tile.ring.name, ring: tile.ring }))}
+    now={NOW}
   /></Piece
 >
 <Piece name="usage-project-spend"

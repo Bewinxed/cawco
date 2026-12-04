@@ -22,12 +22,9 @@
    * strip is 44px in the rail (56px on the phone home) in every state, so
    * nothing around it moves when a reading lands or changes.
    *
-   * `lines`: the same control drawn as one line per account on the rows'
-   * grid (ui/row's lead column, words, figures): its dial, its name, the
-   * share used of the window that binds it, and on a rail wide enough,
-   * when that window resets.
-   * While the limits are on their way it is the kit's skeleton of rows,
-   * never a sentence.
+   * `lines`: the same control drawn as one line per account (LimitLines).
+   * While the limits are on their way it is their own skeleton, never a
+   * sentence.
    *
    * Live: the forecast is read whenever the hub says an account moved
    * (usage/forecast.svelte.ts), and the words move on once a minute.
@@ -44,7 +41,7 @@
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import rowsBones from "#lib/components/ui/skeleton/bones/kit-rows.bones.json";
+  import linesBones from "#lib/components/ui/skeleton/bones/usage-lines.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconKey, IconRefresh, IconSubagents } from "#lib/icons.js";
@@ -58,6 +55,7 @@
   import { claudeGap } from "./usage";
   import Figure from "./usage/Figure.svelte";
   import { startForecast, usage } from "./usage/forecast.svelte";
+  import LimitLines from "./usage/LimitLines.svelte";
   import Relay from "./usage/Relay.svelte";
   import Rings from "./usage/Rings.svelte";
   import {
@@ -67,7 +65,6 @@
     cellTime,
     delegateTip,
     dialTip,
-    fmt,
     orgGroups,
     plain,
     type RingAccount,
@@ -180,15 +177,6 @@
     home: "strip-home",
     lines: "strip-lines",
   } as const;
-  /** The share used of the window that binds an account, in whole percent. */
-  const usedOf = (ring: RingAccount): number =>
-    ring.state === "limit" ? 100 : Math.round(100 - (ring.binds?.left ?? 100));
-  /** How long until that window resets; at its limit, until it is back. */
-  const resetOf = (ring: RingAccount): string | null => {
-    const at =
-      ring.state === "limit" ? ring.backAt : (ring.binds?.resetsAt ?? null);
-    return at === null ? null : fmt(Math.max(0, at - now));
-  };
 
   /** Touch, or a phone's width: the limits open in the house bottom sheet. */
   const touch = new MediaQuery(
@@ -574,47 +562,7 @@
   {#if !shown}
     <span class="truncate type-meta text-tx-2">{gap?.short ?? empty}</span>
   {:else}
-    <!-- One line per account on the rows' grid (ui/row): the dial in the
-         lead column, the name on the text keyline, and at the line's end
-         the share used, its figures one column down the lines. The time to
-         its reset stands before it once the rail is a small container wide
-         (`@xs`); narrower, the name keeps the room and the reset is the
-         breakdown's to say. -->
-    <span
-      data-slot="lines"
-      class="@container/rows rows-grid w-full gap-x-space-3 gap-y-space-1"
-      style:--row-cols="var(--spacing-lead) minmax(0, 1fr) auto"
-    >
-      {#each lineRings as line, i (line.ring.id)}
-        {@const reset = resetOf(line.ring)}
-        <span class="row-cells min-h-row-compact" data-account={line.ring.id}>
-          <span class="col-start-1 grid place-items-center"
-            ><Rings index={i} reveal ring={line.ring} size={16} /></span
-          >
-          <span class="col-start-2 min-w-0 truncate type-label"
-            >{line.name}</span
-          >
-          <span
-            class="col-start-3 mark-line flex items-center justify-self-end gap-space-3 num type-meta"
-          >
-            {#if reset}
-              <span
-                class="hidden items-center gap-space-1 text-tx-2 @xs/rows:inline-flex"
-                ><IconRefresh
-                  aria-hidden="true"
-                  class="size-icon-sm"
-                />{reset}</span
-              >
-            {/if}
-            <span
-              class="text-tx data-limit:text-danger"
-              data-limit={line.ring.state === "limit" || undefined}
-              >{usedOf(line.ring)}%</span
-            >
-          </span>
-        </span>
-      {/each}
-    </span>
+    <LimitLines lines={lineRings} {now} />
   {/if}
 {/snippet}
 
@@ -1324,7 +1272,7 @@
 {#if variant === "lines"}
   <!-- Its rows' skeleton while the limits are on their way. -->
   <SkeletonOf
-    bones={rowsBones}
+    bones={linesBones}
     count={lineRings.length}
     label={waitWords.limits}
     loading={!(shown || gap || limitsRead)}
