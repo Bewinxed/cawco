@@ -732,8 +732,6 @@
           </ol>
         {/if}
       {:else if item.kind === "desk" && !item.done}
-
-      {:else if item.kind === "desk" && !item.done}
         <!-- Where it comes from, then Skip and Allow as peers (The Peer
            Rule) on the same line while the row has the room (a desk's
            panel), under it where it hasn't (a phone's): the ask keeps the
@@ -788,8 +786,6 @@
         <NeedsMeta text={meta} />
       {/if}
       {#if item.kind === "tailnet" && item.done}
-
-      {:else if item.kind === "tailnet" && item.done}
         <!-- Ticked: the https dashboard to open. -->
         <div
           data-slot="peers"
