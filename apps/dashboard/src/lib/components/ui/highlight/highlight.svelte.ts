@@ -1009,8 +1009,14 @@ export function highlight(options: HighlightOptions) {
      * that lies over the list there is none, and the ghost fades rather than
      * jumping to whatever row is closest.
      */
-    const nearest = (clientX: number, clientY: number) => {
-      const under = document.elementFromPoint(clientX, clientY);
+    const nearest = (
+      clientX: number,
+      clientY: number,
+      hit: Element | null = null
+    ) => {
+      const under = hit?.isConnected
+        ? hit
+        : document.elementFromPoint(clientX, clientY);
       if (!(under && container.contains(under))) {
         return null;
       }
@@ -1057,8 +1063,15 @@ export function highlight(options: HighlightOptions) {
       );
     };
 
-    /** Where the pointer last was, to re-aim when a list scrolls under it. */
-    let pointer: { x: number; y: number } | null = null;
+    /**
+     * Where the pointer last was, to re-aim when a list scrolls under it,
+     * and what the browser found under it then (the pointer event's own
+     * target): an aim on the move reads that, never a hit test of its own,
+     * which brought the whole page's layout, paint and layers up to date on
+     * every frame of a sweep (most of a 4x-CPU sweep's main thread down the
+     * rail). A re-aim with no move under it tests the point afresh.
+     */
+    let pointer: { x: number; y: number; hit: Element | null } | null = null;
     /** Which wait for the rows to stand still is current (`settle`): a move ends it. */
     let waits = 0;
     /** The next aim places the ghost even on the row it is on (`again`). */
@@ -1069,14 +1082,18 @@ export function highlight(options: HighlightOptions) {
      * on the frame's own layout.
      */
     const onMove = (
-      event: { clientX: number; clientY: number },
+      event: { clientX: number; clientY: number; target?: EventTarget | null },
       again = false
     ) => {
       if (hovered) {
         return;
       }
       waits += 1;
-      pointer = { x: event.clientX, y: event.clientY };
+      pointer = {
+        x: event.clientX,
+        y: event.clientY,
+        hit: event.target instanceof Element ? event.target : null,
+      };
       aimAgain ||= again;
       readSoon("pointer", () => {
         const at = pointer;
@@ -1085,7 +1102,7 @@ export function highlight(options: HighlightOptions) {
         if (hovered || !at) {
           return;
         }
-        const best = nearest(at.x, at.y);
+        const best = nearest(at.x, at.y, at.hit);
         if (!(force || best !== ghostRow)) {
           return;
         }

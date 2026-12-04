@@ -369,7 +369,7 @@
           aria-label={spawnWords.searchModels}
           autocapitalize="off"
           autocorrect="off"
-          class="h-full min-w-0 flex-1 p-0 type-body text-tx placeholder:text-tx-2"
+          class="h-full min-w-0 flex-1 p-0 type-body coarse:text-input-floor text-tx placeholder:text-tx-2"
           id={`${uid}-search`}
           oninput={(event) => {
             query = event.currentTarget.value;

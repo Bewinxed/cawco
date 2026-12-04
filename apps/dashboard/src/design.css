@@ -51,6 +51,21 @@
   initial-value: 0px;
 }
 
+/* What stands on the inset (theme.css, `[data-safe-bottom]`): read where it
+   is declared, as the inset is. Declared on the root, `var(--safe-bottom)`
+   resolved there to its initial 0px and every box inherited that, so the
+   composer stood over the home indicator. */
+@property --float-foot {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --composer-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* A skeleton bone's step in reading order, and the first step on screen
    when its content lands (SkeletonOf): the hand-over's delay counts them. */
 @property --sketch-at {
@@ -453,6 +468,27 @@
     @apply antialiased font-sans;
     -webkit-tap-highlight-color: transparent;
     scrollbar-gutter: auto;
+  }
+  /* A tap on a control is a click at once: no wait for a second tap that
+     would zoom. Panning and pinching stay the browser's; a control that
+     takes a gesture of its own says so with its own `touch-*`. */
+  :where(
+    a[href],
+    button,
+    label,
+    summary,
+    select,
+    input,
+    textarea,
+    [role="button"],
+    [role="tab"],
+    [role="option"],
+    [role="menuitem"],
+    [role="checkbox"],
+    [role="switch"],
+    [role="radio"]
+  ) {
+    touch-action: manipulation;
   }
   /* The screen's bottom inset (the home indicator's room), which a keyboard
      over the screen's bottom takes away (platform/visible-viewport sets
@@ -3986,7 +4022,7 @@
   line-height: 1;
 }
 @utility text-input-floor {
-  font-size: calc(var(--spacing) * 4);
+  font-size: var(--text-input-floor);
 }
 @utility blur-fold {
   filter: blur(2px);

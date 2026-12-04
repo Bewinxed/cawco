@@ -1577,12 +1577,20 @@
     minimizedAsks.set(id, false);
     return true;
   }
-  /** The id of the ask the composer grows into, one at a time: the one brought up while it waits, else the first in order. */
+  /**
+   * The id of the ask the composer grows into, one at a time: the one
+   * brought up while it waits, else the first in order the reader has not
+   * folded to its bar, else the first. One asked while an older one stands
+   * folded grows, and the older one's bar comes back once it is answered or
+   * folded.
+   */
   const composerAskId = $derived.by((): string | null => {
     const up = broughtUp?.view === viewId ? broughtUp.id : null;
-    return composerAsks.some((one) => one.id === up)
-      ? up
-      : (composerAsks[0]?.id ?? null);
+    if (composerAsks.some((one) => one.id === up)) {
+      return up;
+    }
+    const open = composerAsks.find((one) => !minimizedAsks.has(one.id));
+    return (open ?? composerAsks[0])?.id ?? null;
   });
   /** That ask, as the composer grows into it. */
   const firstAsk = $derived.by((): ComposerAsk | null => {
@@ -1607,6 +1615,55 @@
           onanswer: (result) => onanswer(first.request, first.machine, result),
         }
       : null;
+  });
+
+  /**
+   * The conversation opens on itself: what already waited on the person
+   * when it came into view (a page loaded, a tab switched to) stands folded
+   * to its bar over the tray row, and its press grows the composer into it
+   * (the phone's invariant, 2026-12-04: nothing stands over the
+   * conversation uninvited). A question or a pick asked while he is here
+   * grows the composer as it comes, and so does one a row of Needs you
+   * brought up (`bringUp`). A permission has no bar to fold to and holds
+   * its agent's turn: it grows either way. What waited is known once the
+   * socket's first board has landed, the page's read of what is parked
+   * (`/api/pending`) has answered and the picks parked here and under its
+   * delegates are read, each landed or failed; until then the composer
+   * grows into no question or pick, so none rises and folds on arrival.
+   */
+  const asksRead = $derived(
+    boardStore.liveRead &&
+      boardStore.asksRead &&
+      parkedQueue.ownRead &&
+      parkedQueue.othersRead
+  );
+  /** Ask `one` can fold to its bar: a pick, or a question. */
+  const folds = (one: ComposerEntry): boolean =>
+    !!one.item ||
+    !!(one.row && questionsOf(one.row.request.toolName, one.row.request.input));
+  let arrived = $state(false);
+  $effect(() => {
+    if (!here) {
+      arrived = false;
+      return;
+    }
+    if (arrived || !asksRead) {
+      return;
+    }
+    untrack(() => {
+      const up = broughtUp?.view === viewId ? broughtUp.id : null;
+      for (const one of composerAsks) {
+        if (folds(one) && one.id !== up) {
+          minimizedAsks.set(one.id, true);
+        }
+      }
+      arrived = true;
+    });
+  });
+  /** The ask the composer grows into: a permission at once, a question or a pick once the page knows what waited on arrival. */
+  const composerAsk = $derived.by(() => {
+    const entry = composerAsks.find((one) => one.id === composerAskId);
+    return arrived || (entry && !folds(entry)) ? firstAsk : null;
   });
 
   /** The id of the ask a Needs you item stands for on this composer: a question's, or its page's or design's first open pick; none while the composer holds none of it. */
@@ -1951,7 +2008,7 @@
     onstop,
     prompts: offer,
     get ask() {
-      return firstAsk;
+      return composerAsk;
     },
     onfoot: (next) => {
       parkedRoom = next.parked;
@@ -2173,7 +2230,7 @@
     {agentName}
     placeholder={caw ? conversationWords.placeholder : undefined}
     note={storedNote}
-    ask={firstAsk}
+    ask={composerAsk}
     busy={session?.busy ?? false}
     {commands}
     {draft}

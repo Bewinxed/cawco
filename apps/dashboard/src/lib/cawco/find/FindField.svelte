@@ -44,7 +44,7 @@
   <input
     bind:this={input}
     {value}
-    class="flex-1 min-w-0 h-full border-none border-current p-0 bg-transparent type-body text-tx caret-accent placeholder:text-tx-2 placeholder:text-ellipsis"
+    class="flex-1 min-w-0 h-full border-none border-current p-0 bg-transparent type-body coarse:text-input-floor text-tx caret-accent placeholder:text-tx-2 placeholder:text-ellipsis"
     {...rest}
   />
   {#if value}

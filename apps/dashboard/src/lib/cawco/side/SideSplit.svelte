@@ -135,6 +135,36 @@
   const desktopOpen = $derived(open && phone === false);
 
   /**
+   * A sheet covers the conversation, so it rises only when asked for while
+   * the conversation is here (the phone's invariant: the page opens on the
+   * conversation, and nothing stands over it uninvited): a show heard after
+   * the page's first read of the fleet or a card of it pressed
+   * (`previewRequests`, stores/previews.svelte.ts `revealPreview`), a task
+   * stood beside (`besideAsked`), in this page's life, an ask made before
+   * the pane mounted included (an address followed to the artifact). What
+   * was open before the page came stays behind its card in the transcript,
+   * which brings it up. The split beside a desk's transcript leaves the
+   * conversation in view and opens on what is open.
+   */
+  const asks = () =>
+    (previewsStore.previewRequests[viewId] ?? 0) + besideAsked(viewId);
+  let asksHeard = untrack(asks);
+  let sheetAsked = $state(untrack(asks) > 0);
+  $effect(() => {
+    const now = asks();
+    if (now !== asksHeard) {
+      asksHeard = now;
+      sheetAsked = true;
+    }
+  });
+  // Put away, it waits for the next ask.
+  $effect(() => {
+    if (!open) {
+      sheetAsked = false;
+    }
+  });
+  const sheetWanted = $derived(open && sheetAsked);
+  /**
    * The sheet stays mounted while its conversation's tab is off screen,
    * closed (SideSheet), so its preview keeps its page as a desk's split
    * does (held while off screen, PreviewPane `onScreen`); only the sheet of
@@ -150,7 +180,7 @@
    * already taken the sheet away, and a new one mounted closed: never open,
    * its close never landed, so it never went (preview-touch 2).
    */
-  const sheetOpen = $derived(open && visible && active);
+  const sheetOpen = $derived(sheetWanted && visible && active);
   let standing = $state(untrack(() => sheetOpen));
   $effect(() => {
     if (sheetOpen) {
@@ -159,7 +189,7 @@
       standing = false;
     }
   });
-  const sheetMounted = $derived(open || (standing && visible && active));
+  const sheetMounted = $derived(sheetWanted || (standing && visible && active));
 
   const LABEL: Record<Shown, string> = {
     preview: sideWords.preview,

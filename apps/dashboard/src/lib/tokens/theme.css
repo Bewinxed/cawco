@@ -1208,7 +1208,7 @@
      lighter layer over it read as the press letting go, and leaving made it
      darker again (the owner's pin on the select: "it dims… then it
      undims… when i move the mouse outside, it's even darker"). */
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     &:hover:not(
         :disabled,
         [aria-disabled="true"]:not([aria-busy="true"]),
@@ -1345,7 +1345,7 @@
     --control-duration: var(--duration-base);
     --control-hover: transparent;
     --control-press: var(--color-ui);
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       &:hover:not(:disabled, [aria-disabled="true"]) {
         --control-edge: var(--edge-ink);
       }
@@ -1522,11 +1522,14 @@
 /* A field whose frame is dragged across (a value's): its edge steps to
    muted ink under the pointer and through a drag. */
 @utility control-drag-edge {
-  &:is(:hover, [data-dragging]):not(
-      [aria-invalid="true"],
-      :has([aria-invalid="true"])
-    ) {
+  &[data-dragging]:not([aria-invalid="true"], :has([aria-invalid="true"])) {
     --control-edge: var(--color-tx-2);
+  }
+  /* Under a resting pointer only: a finger's tap would leave it held. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not([aria-invalid="true"], :has([aria-invalid="true"])) {
+      --control-edge: var(--color-tx-2);
+    }
   }
 }
 
@@ -1555,7 +1558,7 @@
    pick as it stands. */
 @utility control-hint {
   --control-hover: transparent;
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     &:hover:not(
         :disabled,
         [aria-disabled="true"],
@@ -1595,7 +1598,7 @@
     background-color var(--control-clock), color var(--control-clock);
   --control-duration: var(--duration-base);
 
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     &:hover:not(:disabled, [aria-disabled="true"]:not([aria-busy="true"])) {
       --control-fill: var(--control-intent, var(--color-accent));
       --control-rest-edge: var(--edge-ink);
@@ -1644,7 +1647,7 @@
       transition: scale var(--duration-base) var(--ease-spring);
     }
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     &:hover [data-slot="label-text"]::after {
       scale: 1 1;
     }
@@ -1889,11 +1892,8 @@
          Caw's tab and the sidebar toggle's glyph centre too.
        - `board-column-phone`: a board's column on a phone, the screen less
          a peek of the next column.
-       - `float-foot`: a floating foot's distance from the screen's foot (a
-         dock, a bulk bar, a view bar): space-4 over the safe area.
-       - `composer-top`: the docked composer's top from the screen's foot,
-         its floating foot and its panel's resting height (design.css
-         `--composer-panel`); a bar or list over it stands a gap above. */
+       - `float-foot` and `composer-top`: on the boxes standing on the
+         screen's foot, below. */
     --border-w: 1px;
     --tile-bare-text: calc(var(--spacing-tile-bare-px) + var(--border-w));
     --lead-glyph-pad: calc(
@@ -1905,8 +1905,6 @@
       var(--spacing-top-bar) - var(--spacing-control-md) / 2
     );
     --board-column-phone: calc(100% - var(--spacing-space-8));
-    --float-foot: calc(var(--spacing-space-4) + var(--safe-bottom, 0px));
-    --composer-top: calc(var(--float-foot) + var(--composer-panel));
     --menu-text: calc(
       (var(--spacing-control-sm) - var(--text-base) * var(--cap-height-sans)) /
         2
@@ -1915,6 +1913,24 @@
       (var(--spacing-control-lg) - var(--text-base) * var(--cap-height-sans)) /
         2
     );
+    /* A field's text under a coarse pointer (`text-input-floor`, and a
+       field sized by a variable): iOS zooms the page into a field whose
+       text is smaller as it takes the focus. */
+    --text-input-floor: calc(var(--spacing) * 4);
+  }
+
+  /* On a box that stands on the screen's foot (`data-safe-bottom`), where
+     its bottom inset is (design.css `--safe-bottom`): each resolves there,
+     and like the inset is not inherited (design.css @property), so a
+     keyboard rising restyles those boxes and not what they hold.
+     - `float-foot`: a floating foot's distance from the screen's foot (a
+       dock, a bulk bar, a view bar): space-4 over the safe area.
+     - `composer-top`: the docked composer's top from the screen's foot,
+       its floating foot and its panel's resting height (design.css
+       `--composer-panel`); a bar or list over it stands a gap above. */
+  [data-safe-bottom] {
+    --float-foot: calc(var(--spacing-space-4) + var(--safe-bottom));
+    --composer-top: calc(var(--float-foot) + var(--composer-panel));
   }
 
   @media (1.2x <= resolution < 1.4x) {

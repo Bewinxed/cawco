@@ -501,7 +501,7 @@
             aria-invalid={reading && !informational ? true : undefined}
             aria-labelledby={`${uid}-path`}
             autocapitalize="off"
-            class="min-h-control-sm min-w-0 flex-1 p-0 type-body font-(family-name:--font-mono) text-tx placeholder:text-tx-2 max-phone:min-h-control-lg"
+            class="min-h-control-sm min-w-0 flex-1 p-0 type-body coarse:text-input-floor font-(family-name:--font-mono) text-tx placeholder:text-tx-2 max-phone:min-h-control-lg"
             id="session-dir"
             oninput={(event) => ondir(event.currentTarget.value)}
             onkeydown={commitOnEnter}
