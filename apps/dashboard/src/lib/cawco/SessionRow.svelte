@@ -391,7 +391,7 @@
           "block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-label",
           quiet && "font-normal",
           stopped
-            ? "text-red"
+            ? "text-danger"
             : "group-data-context/session-row:group-not-data-current/session-row:text-tx-2",
         ]}
         ><span class="sr-only"
@@ -417,7 +417,7 @@
         {:else if stopped}
           <!-- Stopped at its account's limit: the error and its way out, in
                the meta line's place; the whole sentence on the pointer. -->
-          <span data-slot="stalled" class="text-red" title={stopped}
+          <span data-slot="stalled" class="text-danger" title={stopped}
             >{stopped}</span
           >
         {:else}

@@ -2,8 +2,8 @@
   /**
    * A list's groupings, in the rail's own menu (Recent's and Projects'):
    * one surface, a column a level side by side ("Group by", then each "Then
-   * by"), a hairline between them, stacked on a phone so the menu keeps to
-   * the screen. Each column is the kit's tick items: a press on the ticked
+   * by"), a space step between them and each told apart by its heading,
+   * stacked on a phone so the menu keeps to the screen. Each column is the kit's tick items: a press on the ticked
    * one clears its level, on another picks it, and a grouping another level
    * holds is greyed there. It stays open while the reader picks, and every
    * pick regroups the list behind it.
@@ -67,7 +67,7 @@
     onOpenAutoFocus={(event) => event.preventDefault()}
   >
     <div
-      class="grid grid-flow-col auto-cols-fr max-desk:grid-flow-row [&>[data-slot=dropdown-menu-group]]:border-ui [&>[data-slot=dropdown-menu-group]:not(:last-child)]:border-e max-desk:[&>[data-slot=dropdown-menu-group]:not(:last-child)]:border-e-0 max-desk:[&>[data-slot=dropdown-menu-group]:not(:last-child)]:border-b"
+      class="grid grid-flow-col auto-cols-fr gap-x-space-2 max-desk:grid-flow-row"
     >
       {#each levels as chosen, at (at)}
         <DropdownMenu.Group>

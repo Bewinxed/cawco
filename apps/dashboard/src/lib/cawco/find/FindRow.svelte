@@ -153,7 +153,7 @@
         data-box
       >
         <span
-          class="font-medium text-tx-2 tone-attn:text-orange tone-fail:text-red tone-live:text-cyan"
+          class="font-medium text-tx-2 tone-attn:text-needs tone-fail:text-danger tone-live:text-live"
           data-tone={row.state.tone}>{row.state.word}</span
         >
         {#each row.meta as word (word)}

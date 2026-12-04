@@ -69,7 +69,12 @@
   import NeedsYouChip from "#lib/cawco/project/NeedsYouChip.svelte";
   import ProjectDock from "#lib/cawco/project/ProjectDock.svelte";
   import ProjectHead from "#lib/cawco/project/ProjectHead.svelte";
-  import { PANE_INSET } from "#lib/cawco/project/pane-inset.js";
+  import {
+    ON_BOARD_INSET,
+    ON_BOARD_ROOM,
+    PANE_INSET,
+    PANE_INSET_OFF,
+  } from "#lib/cawco/project/pane-inset.js";
   import { ProjectBoard } from "#lib/cawco/project/project-board.svelte.js";
   import SetUpBar from "#lib/cawco/project/SetUpBar.svelte";
   import SetupBoard from "#lib/cawco/project/SetupBoard.svelte";
@@ -1935,89 +1940,101 @@
          own, never the refusal it has not had (a quick read drew "Tasks are
          not available" for a beat on every open from the rail). -->
   {:else if !board.list}
-    <EmptyState
-      kind="offline"
-      line={unread ??
-        `Couldn't read tasks for ${project?.name ?? "this project"}.`}
-      retry={readAgain}
-      retrying={rereading}
-      scene="board-unread"
-      title="Tasks are not available"
-    />
+    <div class={ON_BOARD_ROOM}>
+      <EmptyState
+        kind="offline"
+        line={unread ??
+          `Couldn't read tasks for ${project?.name ?? "this project"}.`}
+        retry={readAgain}
+        retrying={rereading}
+        scene="board-unread"
+        title="Tasks are not available"
+      />
+    </div>
   {:else if notSetUp && !adding && drafting}
-    <SetupBoard
-      aim={draft.aim}
-      asks={setupAsks}
-      cards={draft.cards}
-      coming={draftComing}
-      delegates={draft.delegates}
-      name={project?.name ?? ""}
-      onaim={(next) => draft.keep("aim", next)}
-      onanswercaw={() => detach(lead.answerAsks(), "answer Caw")}
-      onBoard={asksOnBoard}
-      pageHref={draft.cards[0] ? setupPageAt(projectId, draft.cards[0]) : null}
-      onsetup={() => detach(setUp(), "set the project up")}
-      onstages={(next) => draft.keep("stages", next)}
-      onaskagain={canTalk
-        ? () => lead.ask(setupWords.askSetupWords, "board")
-        : undefined}
-      problem={draft.problem}
-      sending={draft.sending}
-      stale={draft.stale}
-      stages={draft.stages}
-    />
+    <div class={ON_BOARD_ROOM}>
+      <SetupBoard
+        aim={draft.aim}
+        asks={setupAsks}
+        cards={draft.cards}
+        coming={draftComing}
+        delegates={draft.delegates}
+        name={project?.name ?? ""}
+        onaim={(next) => draft.keep("aim", next)}
+        onanswercaw={() => detach(lead.answerAsks(), "answer Caw")}
+        onBoard={asksOnBoard}
+        pageHref={draft.cards[0]
+          ? setupPageAt(projectId, draft.cards[0])
+          : null}
+        onsetup={() => detach(setUp(), "set the project up")}
+        onstages={(next) => draft.keep("stages", next)}
+        onaskagain={canTalk
+          ? () => lead.ask(setupWords.askSetupWords, "board")
+          : undefined}
+        problem={draft.problem}
+        sending={draft.sending}
+        stale={draft.stale}
+        stages={draft.stages}
+      />
+    </div>
   {:else if notSetUp && !adding}
-    <SetupScene act={setupAction} seat={canTalk ? cawAt80 : undefined} />
+    <div class={ON_BOARD_ROOM}>
+      <SetupScene act={setupAction} seat={canTalk ? cawAt80 : undefined} />
+    </div>
   {:else if setUpFresh && value === "board" && newIn}
     <div class="flex min-h-0 w-full flex-auto flex-col gap-space-4">
-      <SetUpBar
-        first={newIn}
-        name={project?.name ?? ""}
-        onask={() => lead.talk()}
-      />
+      <div class={ON_BOARD_ROOM}>
+        <SetUpBar
+          first={newIn}
+          name={project?.name ?? ""}
+          onask={() => lead.talk()}
+        />
+      </div>
       <div class="min-h-0 flex-auto">{@render boardBody("board")}</div>
     </div>
   {:else if empty && !adding}
     <!-- Until Caw's project is read, the empty board stands as its
          captured skeleton. -->
-    <SkeletonOf
-      label={waitWords.board}
-      loading={!lead.project}
-      bones={projectsEmptyBoardBones}
-      place="projects:empty-board:{projectId}"
-    >
-      {#if canTalk}
-        <div in:reveal>
-          <CawEmptyBoard
-            line={cawLine}
-            onstarter={(text) => lead.ask(text, "board")}
-            open={lead.open}
-            seat={cawAt80}
-            {starters}
-          />
-        </div>
-      {:else}
-        <div in:reveal>
-          <EmptyState
-            line="Add a task by hand while Caw can’t start."
-            scene="board"
-            title="Nothing on the board yet"
-          >
-            {#snippet more(look)}
-              <div class="flex flex-wrap items-start gap-space-2">
-                <NewTaskForm
-                  oncreate={(title, stage) => board.create(title, stage)}
-                  primary={look.variant === "primary"}
-                  stage={newIn ?? ""}
-                  stages={stageList}
-                  bind:open={adding}
-                />
-              </div>
-            {/snippet}
-          </EmptyState>
-        </div>
-      {/if}
-    </SkeletonOf>
+    <div class={ON_BOARD_ROOM}>
+      <SkeletonOf
+        label={waitWords.board}
+        loading={!lead.project}
+        bones={projectsEmptyBoardBones}
+        place="projects:empty-board:{projectId}"
+      >
+        {#if canTalk}
+          <div in:reveal>
+            <CawEmptyBoard
+              line={cawLine}
+              onstarter={(text) => lead.ask(text, "board")}
+              open={lead.open}
+              seat={cawAt80}
+              {starters}
+            />
+          </div>
+        {:else}
+          <div in:reveal>
+            <EmptyState
+              line="Add a task by hand while Caw can’t start."
+              scene="board"
+              title="Nothing on the board yet"
+            >
+              {#snippet more(look)}
+                <div class="flex flex-wrap items-start gap-space-2">
+                  <NewTaskForm
+                    oncreate={(title, stage) => board.create(title, stage)}
+                    primary={look.variant === "primary"}
+                    stage={newIn ?? ""}
+                    stages={stageList}
+                    bind:open={adding}
+                  />
+                </div>
+              {/snippet}
+            </EmptyState>
+          </div>
+        {/if}
+      </SkeletonOf>
+    </div>
   {:else if value === "board"}
     <BlockPage
       {blocks}
@@ -2330,6 +2347,7 @@
     class={[
       "group flex min-h-0 max-w-full flex-auto flex-col overflow-y-auto pt-0 view-board:overflow-hidden view-canvas:overflow-hidden view-decisions-page:overflow-hidden max-phone:shrink-0 max-phone:overflow-visible max-phone:view-board:overflow-visible max-phone:view-canvas:basis-0 max-phone:view-canvas:min-h-(--pane-min) max-phone:view-canvas:overflow-visible max-phone:view-decisions-page:basis-0 max-phone:view-decisions-page:min-h-(--pane-min) max-phone:view-decisions-page:overflow-visible",
       PANE_INSET,
+      PANE_INSET_OFF,
       fadeOn === "pane" && "kit-edge-fade-block",
       paneFoot,
     ]}
@@ -2347,7 +2365,10 @@
              next project's read takes its place in the skeleton's reveal. -->
       <div
         aria-hidden="true"
-        class="grid auto-cols-(--skeleton-col) grid-flow-col gap-space-3 overflow-hidden max-phone:auto-cols-(--skeleton-col-phone)"
+        class={[
+          "grid auto-cols-(--skeleton-col) grid-flow-col gap-space-3 overflow-hidden max-phone:auto-cols-(--skeleton-col-phone)",
+          ON_BOARD_INSET,
+        ]}
         style:--skeleton-col={"minmax(var(--spacing-board-column), var(--spacing-board-column-max))"}
         style:--skeleton-col-phone="var(--board-column-phone)"
         out:revealOut

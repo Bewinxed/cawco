@@ -155,6 +155,8 @@ html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room
 .cawco-guides rect[data-kind="free"] { fill: none; stroke: var(--color-red); stroke-width: 1px;
   stroke-dasharray: 4 3; }
 .cawco-guides line[data-kind="miss"] { stroke: var(--color-red); stroke-width: var(--spacing-space-1); }
+/* An element whose ring, shadow or outline a clip cuts (guides.ts \`clippedEdges\`): its box outlined in the miss red, dashed. */
+.cawco-guides rect[data-kind="clipped"] { fill: none; stroke: var(--color-red); stroke-width: 2px; stroke-dasharray: 2 2; }
 /* A px said over the drawing: the miss red, haloed in the page's ground so it reads over any line or word under it. */
 .cawco-guides text { font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); font-variant-numeric: tabular-nums; fill: var(--color-red); text-anchor: middle;
   dominant-baseline: central; paint-order: stroke; stroke: var(--color-bg); stroke-width: 3px; stroke-linejoin: round; }

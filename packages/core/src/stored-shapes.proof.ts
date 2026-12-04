@@ -283,7 +283,9 @@ import type {
   Install as InstallType,
 } from "./install";
 import type {
+  ClippedEdge as ClippedEdgeType,
   EdgeKind as EdgeKindType,
+  EdgePart as EdgePartType,
   GuideLine as GuideLineType,
   LayoutBox as LayoutBoxType,
   LayoutGroup as LayoutGroupType,
@@ -291,6 +293,7 @@ import type {
   LayoutRead as LayoutReadType,
   MissSide as MissSideType,
   NearMiss as NearMissType,
+  Past as PastType,
   SpacingRead as SpacingReadType,
 } from "./layout-guides";
 import type { MachinePath as MachinePathType } from "./machine-path";
@@ -553,6 +556,7 @@ import type {
   ChildLimitOutput,
   ClaudeModelUsageOutput,
   CliInstallOutput,
+  ClippedEdgeOutput,
   CommandAckStageOutput,
   CommandResultOutput,
   CompactNamedKindOutput,
@@ -587,6 +591,7 @@ import type {
   DownloadProgressOutput,
   DrawingBoxOutput,
   EdgeKindOutput,
+  EdgePartOutput,
   EffortLevelOutput,
   EndedByOutput,
   EndedTaskOutput,
@@ -805,6 +810,7 @@ import type {
   PartUseOutput,
   PasskeyAdvertFrameOutput,
   PasskeyRelayCapabilityOutput,
+  PastOutput,
   PausedForMoveOutput,
   PermissionModeOutput,
   PermissionModeSetOutput,
@@ -1458,6 +1464,9 @@ prove<
     Same<StageOpenedOutput, StageOpenedType>,
     Same<LayoutPlaceOutput, LayoutPlaceType>,
     Same<LayoutBoxOutput, LayoutBoxType>,
+    Same<EdgePartOutput, EdgePartType>,
+    Same<PastOutput, PastType>,
+    Same<ClippedEdgeOutput, ClippedEdgeType>,
     Same<EdgeKindOutput, EdgeKindType>,
     Same<GuideLineOutput, GuideLineType>,
     Same<LayoutGroupOutput, LayoutGroupType>,

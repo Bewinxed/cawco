@@ -356,7 +356,7 @@
           {#if service}
             <ProviderLogo provider={service} size="nav" class="flex-none" />
           {:else}
-            <IconKey class="size-icon-lg flex-none text-orange" />
+            <IconKey class="size-icon-lg flex-none text-tx-2" />
           {/if}
         </div>
         <h3
@@ -403,7 +403,7 @@
                 <p
                   id={detailsId}
                   data-slot="details"
-                  class="m-0 self-stretch text-start type-meta font-mono whitespace-pre-wrap wrap-anywhere text-tx-2"
+                  class="m-0 self-stretch text-start type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
                   transition:unfold
                 >
                   {failed.details}
@@ -448,7 +448,7 @@
         {:else if declineRefused}
           <p
             data-slot="wait"
-            class="m-0 type-meta text-red wrap-anywhere"
+            class="m-0 type-meta text-danger wrap-anywhere"
             role="alert"
             transition:unfold
           >

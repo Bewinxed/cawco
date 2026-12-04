@@ -223,11 +223,6 @@
        the content under it clears at rest.
      - `bar-band`: a head whose glass stands the bar's inset from its top
        and its foot (a side panel's, SideSurface; a dials face's). */
-  /* How far a raised piece's edge reaches past its box (the edge rule: a
-     1px ring, a 1px/2px contact shadow and a 2px/4px step shadow, the
-     deepest 6px down): the room a scroller of raised pieces keeps inside
-     its clip for them (design.css `edge-room`). */
-  --spacing-edge-reach: calc(var(--spacing) * 1.5);
   --spacing-glass-pad: var(--spacing-space-1);
   --spacing-bar-inset: var(--spacing-space-2);
   --spacing-bar-item-edge: calc(

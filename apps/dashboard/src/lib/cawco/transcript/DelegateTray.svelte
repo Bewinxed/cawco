@@ -56,7 +56,6 @@
     IconClose,
     IconExternal,
     IconStop,
-    IconWarningTriangle,
   } from "#lib/icons.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -1461,7 +1460,7 @@
   {@const later = laterThan(item)}
   <li
     data-slot="srow"
-    class="flex flex-col gap-space-1 py-space-3 px-space-4 not-first:border-t not-first:border-t-ui"
+    class="flex flex-col gap-space-1 py-space-3 px-space-4"
     data-flip
     data-shelf-row={item.id}
     style:--sacts-start={"calc(calc(var(--spacing) * 4.5) + var(--spacing-space-2))"}
@@ -1608,7 +1607,7 @@
   {@const { item, tone } = chip}
   <li
     data-slot="srow"
-    class="flex flex-col gap-space-1 py-space-3 px-space-4 not-first:border-t not-first:border-t-ui"
+    class="flex flex-col gap-space-1 py-space-3 px-space-4"
     data-flip
     data-shelf-row={item.id}
   >
@@ -1743,7 +1742,7 @@
               data-slot="slot"
               aria-hidden="true"
               class="flex-none size-icon-md grid place-items-center"
-              data-box><IconWarningTriangle class="size-icon-md block" /></span
+              data-box><LiveDot size="md" status="failed" /></span
             >
             <span data-slot="num" class="num">{failures.length} failed</span>
           </button>
@@ -1815,7 +1814,7 @@
           </header>
           <ul
             data-slot="slist"
-            class="relative m-0 p-0 list-none overflow-y-auto overscroll-contain"
+            class="relative m-0 grid gap-space-1 p-0 list-none overflow-y-auto overscroll-contain"
             {@attach reflow()}
             {@attach capRows}
           >
@@ -1830,10 +1829,7 @@
             {/if}
           </ul>
           {#if shelf === "failed" && failures.length > 1}
-            <footer
-              data-slot="sfoot"
-              class="py-space-2 px-space-4 border-t border-t-ui"
-            >
+            <footer data-slot="sfoot" class="py-space-2 px-space-4">
               {#if allReason === null}
                 <Button
                   label="Dismiss all {failures.length} with one reason…"

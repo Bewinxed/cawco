@@ -78,16 +78,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
-  import {
-    IconNeedsYou as Attention,
-    IconCloudCross as Away,
-    IconError as Failed,
-    IconArchive,
-    IconDeleteForGood,
-    IconMoonSleep,
-    IconPause as Pause,
-    IconRenew as Working,
-  } from "#lib/icons.js";
+  import { IconArchive, IconDeleteForGood, IconMoonSleep } from "#lib/icons.js";
   import { cn } from "#lib/utils.js";
   import {
     appear,
@@ -616,13 +607,13 @@
   /** What a row says it is doing, before and through its stop. */
   function statusOf(row: StopRow) {
     if (row.state === "stopping") {
-      return { word: STOPPING_LABEL, icon: null, tone: "busy" } as const;
+      return { word: STOPPING_LABEL, dot: null, tone: "busy" } as const;
     }
     if (row.state === "stopped") {
-      return { word: STOPPED_LABEL, icon: Pause, tone: "quiet" } as const;
+      return { word: STOPPED_LABEL, dot: "done", tone: "quiet" } as const;
     }
     if (row.state === "failed") {
-      return { word: "Couldn't stop", icon: Failed, tone: "failed" } as const;
+      return { word: "Couldn't stop", dot: "failed", tone: "failed" } as const;
     }
     if (row.state === "away") {
       const machine = nameOf(row.s.machineId);
@@ -632,18 +623,18 @@
           picks && choosing && !on.has(row.s.id)
             ? cawOffWords.away(machine)
             : `Stops when ${machine} is back`,
-        icon: Away,
+        dot: "away",
         tone: "quiet",
       } as const;
     }
     const activity = activityOf(row.s.id);
     if (activity === "blocked") {
-      return { word: "Needs you", icon: Attention, tone: "attention" } as const;
+      return { word: "Needs you", dot: "needs", tone: "attention" } as const;
     }
     if (activity === "working") {
-      return { word: "Working", icon: Working, tone: "working" } as const;
+      return { word: "Working", dot: "working", tone: "working" } as const;
     }
-    return { word: "Idle", icon: Pause, tone: "quiet" } as const;
+    return { word: "Idle", dot: "idle", tone: "quiet" } as const;
   }
 
   /** What a row's mark plays: what its session is doing, then how its stop went. */
@@ -780,15 +771,14 @@
                own under the title. -->
           <span
             data-slot="status"
-            class="inline-flex items-center gap-space-1 mark-line text-base font-medium whitespace-nowrap text-tx-2 @max-sm/stop-tray:group-data-away:col-span-full @max-sm/stop-tray:group-data-away:row-start-2 @max-sm/stop-tray:group-data-away:ps-(--stat-away-indent) @max-sm/stop-tray:group-data-away:pb-space-1"
+            class="inline-flex items-center gap-space-1 mark-line type-label whitespace-nowrap text-tx-2 @max-sm/stop-tray:group-data-away:col-span-full @max-sm/stop-tray:group-data-away:row-start-2 @max-sm/stop-tray:group-data-away:ps-(--stat-away-indent) @max-sm/stop-tray:group-data-away:pb-space-1"
             data-stop-tray-tone={status.tone}
             data-box
             style:--stat-away-indent={"calc(var(--mark-size, var(--spacing-space-4)) + var(--spacing-space-2))"}
           >
             <span
               class="contents @min-xs/stop-tray:@max-sm/stop-tray:hidden"
-              data-box
-              ><StatusGlyph icon={status.icon} tone={status.tone} /></span
+              data-box><StatusGlyph status={status.dot} /></span
             >
             <!-- In the rail's room the glyph says it alone; the title's
                  hidden words say it to a reader. -->
@@ -801,7 +791,7 @@
             <span
               class={[
                 "relative inline-block @max-xs/stop-tray:hidden",
-                status.tone === "failed" && "text-red",
+                status.tone === "failed" && "text-danger",
               ]}
               data-box
             >

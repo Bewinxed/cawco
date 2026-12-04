@@ -251,13 +251,14 @@
   /** The cell a relay band stands for, while the band is hovered or open. */
   let lit = $state<string | null>(null);
   /** The ground a cell's reserve notch takes: the hover wash while lit,
-      else the limit wash at its limit (lit wins, as its background does). */
+      else, at its limit, the lifted ground the cell stands on (lit wins, as
+      its background does). */
   function groundOf(ring: RingAccount): string | undefined {
     if (ring.id === lit) {
       return "var(--color-ui)";
     }
     if (ring.state === "limit") {
-      return "light-dark(color-mix(in oklch, var(--color-red) 6%, transparent), color-mix(in oklch, var(--color-red) 10%, transparent))";
+      return "var(--surface-ground)";
     }
     return undefined;
   }
@@ -591,11 +592,11 @@
          ascent), and a clip at the line's top cut them (the owner's audit,
          "45m" cut 1px). -->
     <span
-      class="-mt-space-1 flex h-10 min-w-0 flex-1 flex-wrap gap-x-space-2 overflow-clip pt-space-1 group-variant-home/strip:gap-x-space-6"
+      class="-mt-space-1 box-content flex h-control-md min-w-0 flex-1 flex-wrap gap-x-space-2 overflow-clip pt-space-1 group-variant-home/strip:gap-x-space-6"
     >
       {#if claude}
         <span
-          class="flex h-9 flex-auto flex-col justify-center gap-space-1"
+          class="flex h-control-md flex-auto flex-col justify-center gap-space-1"
           data-cell="claude"
         >
           <span
@@ -657,7 +658,7 @@
             <!-- The strip's time: its line here, the figure face on its own
                  span (`mono-figure`). -->
             <span
-              class="flex-none font-sans text-base leading-icon-md font-medium num text-tx data-muted:text-tx-2"
+              class="flex-none type-label num text-tx data-muted:text-tx-2"
               data-muted={claude.stale !== null || undefined}
               data-strip-digits
               ><span class="mono-figure"
@@ -670,7 +671,7 @@
                marks and digits: only when the rail cannot fit it at all does
                it end in an ellipsis. -->
           <span
-            class="line-clamp-1 line-clamp-std-1 min-w-0 font-sans text-sm leading-4 font-normal num wrap-anywhere text-tx-2 [&_b]:text-tx"
+            class="line-clamp-1 line-clamp-std-1 min-w-0 type-meta num wrap-anywhere text-tx-2 [&_b]:text-tx"
             data-next={claude.next?.id}
             data-strip-caption
             ><Words parts={caption(claude, now, nameOf)} /></span
@@ -683,7 +684,7 @@
           {@const week = weekLeft(plan.ring)}
           {@const Mark = plan.mark}
           <span
-            class="flex h-9 flex-none flex-col justify-center gap-space-1"
+            class="flex h-control-md flex-none flex-col justify-center gap-space-1"
             data-cell={group.id}
           >
             <span
@@ -704,9 +705,7 @@
                   ><IconRefresh class="size-icon-sm" /></span
                 >
               {/if}
-              <span
-                class="flex-none font-sans text-base leading-icon-md font-medium num text-tx"
-                data-strip-go-time
+              <span class="flex-none type-label num text-tx" data-strip-go-time
                 ><span class="mono-figure"
                   ><Figure text={time.figure ?? ""} /></span
                 ></span
@@ -716,7 +715,7 @@
               <!-- mark-line: one clamped line of text; the week ring stands in
                  it on vertical-align: middle, the x-height's middle -->
               <span
-                class="line-clamp-1 line-clamp-std-1 min-w-0 font-sans text-sm leading-4 font-normal num wrap-anywhere text-tx-2 [&_b]:text-tx"
+                class="line-clamp-1 line-clamp-std-1 min-w-0 type-meta num wrap-anywhere text-tx-2 [&_b]:text-tx"
                 data-strip-go-week
                 ><WeekMark ring={plan.ring} />
                 <span class="mono-figure">{week}%</span></span
@@ -788,8 +787,8 @@
     </Tip>
   {:else if time.guess}
     <span
-      class="mono-figure col-2 row-2 self-center justify-self-box-end text-sm leading-base text-tx-2"
-      data-status-slot>~</span
+      class="col-2 row-2 self-center justify-self-box-end type-meta text-tx-2"
+      data-status-slot><span class="mono-figure">~</span></span
     >
   {/if}
   <!-- The second line: the time, then the week's share, each a figure alone
@@ -883,7 +882,10 @@
     data-usage-cell
     {...props}
     aria-label={cellLabel(ring, c, plan?.said ?? shown)}
-    class="relative col-span-5 grid min-w-0 grid-cols-subgrid grid-rows-(--cell-rows) content-box-start items-box-start rounded-sm p-space-1 transition-[background-color] duration-(--duration-base) ease-out data-carrying:inset-ring data-carrying:inset-ring-tx-2 not-data-lit:data-limit:bg-red/8 data-lit:bg-ui motion-reduce:transition-off"
+    class={[
+      "relative col-span-5 grid min-w-0 grid-cols-subgrid grid-rows-(--cell-rows) content-box-start items-box-start rounded-sm p-space-1 transition-[background-color] duration-(--duration-base) ease-out data-carrying:inset-ring data-carrying:inset-ring-tx-2 data-lit:bg-ui motion-reduce:transition-off",
+      ring.state === "limit" && ring.id !== lit && "lift lift-tint ink-danger",
+    ]}
     data-account={ring.id}
     data-bind={ring.bind}
     data-carrying={(c !== null && ring.id === c.carry?.id) || undefined}
@@ -1037,11 +1039,10 @@
          below; a re-ranking reflows the cells. -->
     <!-- The house edge fade at its full length on every width, as Caw's
          panel has it: the phone's short one reads as no fade at all. Under
-         the head, a hairline. -->
+         the head, no rule: the fade says where the list runs on. -->
     <div
       class={[
         "kit-edge-fade-block relative min-h-0 flex-auto overflow-y-auto overscroll-contain",
-        claude && "border-t border-t-ui",
       ]}
       data-accounts
       data-flyover-scope
@@ -1103,14 +1104,11 @@
                    Claude's x's: cells of the same recipe from the first
                    column, each named by its provider (an Antigravity group
                    by its scope, after Antigravity's mark), after the
-                   hairline that parts the providers, drawn edge to edge. -->
+                   space step that parts the providers. -->
               <div data-slot="block" class="contents" data-org-group={group.id}>
-                <!-- The providers' hairline, inside the wall's grid: across
-                     the whole popover, edge to edge, as a section's edge
-                     is: `border: 0`, then its top edge. -->
-                <hr
-                  class="col-span-full my-space-1 h-0 border-none before:absolute before:inset-x-0 before:border-t before:border-t-ui"
-                />
+                <!-- The providers parted by a space step, a whole row of the
+                     wall's grid. -->
+                <span aria-hidden="true" class="col-span-full h-space-2"></span>
                 {#each group.plans as plan (plan.ring.id)}
                   {@render cell(plan.ring, null, sideFor())}
                 {/each}
@@ -1121,7 +1119,7 @@
       {/if}
       {#if plans.length > 0 && !claude}
         <!-- The plans: cells of the same recipe from the wall's first
-             column, each named by its provider; the hairline between two
+             column, each named by its provider; a space step between two
              providers parts them. -->
         <section
           data-slot="group"
@@ -1136,9 +1134,8 @@
             {#each planGroups as group, i (group.id)}
               <div data-slot="block" class="contents" data-org-group={group.id}>
                 {#if i > 0}
-                  <hr
-                    class="col-span-full my-space-1 h-0 border-none before:absolute before:inset-x-0 before:border-t before:border-t-ui"
-                  />
+                  <span aria-hidden="true" class="col-span-full h-space-2"
+                  ></span>
                 {/if}
                 {#each group.plans as plan (plan.ring.id)}
                   {@render cell(plan.ring, null, sideFor())}
@@ -1177,10 +1174,10 @@
       {#each notes as note (note.id)}
         {@const Mark = note.mark}
         <!-- A provider with nothing to draw: why, and what to do about it.
-             A hairline parts it from the group, the gap or the note before
-             it. -->
+             Its own padding parts it from the group, the gap or the note
+             before it. -->
         <p
-          class="mark-line flex items-center gap-space-2 p-space-3 type-meta text-tx-2 not-first:border-t not-first:border-t-ui"
+          class="mark-line flex items-center gap-space-2 p-space-3 type-meta text-tx-2"
         >
           <span
             data-slot="mark"
@@ -1192,11 +1189,7 @@
         </p>
       {/each}
     </div>
-    <div
-      data-slot="foot"
-      class="flex-none border-t border-t-ui px-space-4 py-space-3"
-      data-pop-foot
-    >
+    <div data-slot="foot" class="flex-none px-space-4 py-space-3" data-pop-foot>
       <Button
         class={sheet ? "w-full" : undefined}
         href="/usage"
