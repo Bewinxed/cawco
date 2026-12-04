@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   /**
    * The app's sidebar as it ships (Sidebar.svelte), fed a fleet shaped like
    * the product's (sidebar-fixture.ts), in the corner of the shell that
@@ -27,7 +28,6 @@
    * stubbed.
    */
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
-  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import RailToggle from "./RailToggle.svelte";
   import Sidebar from "./Sidebar.svelte";
@@ -113,7 +113,7 @@
         class="box-content flex w-rail min-w-0 flex-none p-bar-inset pe-0"
         data-slot="rail"
       >
-        <Elevated as="div" class="flex min-w-0 flex-1" flush look="panel">
+        <Elevated as="div" class="min-w-0 flex-1" flush look="panel">
           <Sidebar narrow={false} toggleRoom />
         </Elevated>
       </aside>
