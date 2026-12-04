@@ -124,7 +124,7 @@
   }
 </script>
 
-<!-- The lead slot's box (18px; --mark-size where a list sets its own): the
+<!-- The lead slot's box (`--spacing-mark-tile`; --mark-size where a list sets its own): the
      scene its deck recedes in. Over the nesting arm that ends at the tile
      (.kit-tree-line, z-index 1): the arm runs under the mark, never across it.
      A step up while its rows are out (--mark-level): their marks start and
@@ -155,7 +155,7 @@
     count,
     /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 3
   )}
-  style:--size="var(--mark-size, var(--spacing-space-4))"
+  style:--size="var(--mark-size, var(--spacing-mark-tile))"
   style:--mark-z="var(--mark-level, 2)"
 >
   {#if has && fill}

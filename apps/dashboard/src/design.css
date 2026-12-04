@@ -3785,9 +3785,9 @@
      the icon above at all"). The line keeps its air up to the row's own
      box (its inset before the glyph), so a row's hover and its pill never
      stand over the line that reaches it. Its glyph is the tree mark's box
-     (TreeMark, 16px), so every rail and arm is placed from the box the
+     (TreeMark, `--spacing-mark-tile`), so every rail and arm is placed from the box the
      rows draw. */
-  --tree-glyph: var(--spacing-space-4);
+  --tree-glyph: var(--spacing-mark-tile);
   --tree-arm: calc(var(--tree-glyph) / 2 + var(--spacing-space-2));
   --tree-air: var(--tree-inset, var(--spacing-space-2));
   @variant coarse {

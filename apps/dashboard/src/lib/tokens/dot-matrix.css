@@ -114,13 +114,13 @@
     }
   }
   .dm-tile-dot {
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: var(--spacing-mark-tile);
+    block-size: var(--spacing-mark-tile);
     border-radius: 3px;
   }
   .dm-tile-dot > .dm-win {
-    left: 2px;
-    top: 2px;
+    left: round(down, calc((var(--spacing-mark-tile) - 14px) / 2), 1px);
+    top: round(down, calc((var(--spacing-mark-tile) - 14px) / 2), 1px);
   }
   .dm-tile-row {
     inline-size: 25px;

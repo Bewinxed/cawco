@@ -21,6 +21,8 @@
   import {
     FACES,
     type FaceName,
+    MARK_TILES,
+    type MarkTile,
     ROUNDNESS,
     type Roundness,
     TITLE_WEIGHTS,
@@ -35,6 +37,7 @@
     titleFace,
     roundness,
     titleWeight,
+    markTile,
   }: {
     /** What the pane shows: a conversation in front, or caw-landing's page. */
     open: "conversation" | "project";
@@ -50,6 +53,8 @@
     roundness: Roundness;
     /** An Allo title's weight. */
     titleWeight: TitleWeight;
+    /** The side of the marks leading the sidebar's rows and the tabs: a session's tile, a folder. */
+    markTile: MarkTile;
   } = $props();
 
   const titleAllo = $derived(FACES[titleFace] === "allo");
@@ -79,6 +84,7 @@
   style:--spacing-rail-pad-x="var(--spacing-{railPadX})"
   style:--spacing-rail-pad-y="var(--spacing-{railPadY})"
   style:--allo-round={ROUNDNESS[roundness]}
+  style:--spacing-mark-tile="calc(var(--spacing) * {MARK_TILES[markTile]})"
   style:--type-title-weight={titleAllo ? TITLE_WEIGHTS[titleWeight] : undefined}
 >
   <div class="absolute inset-0 [&_[data-slot=shell]]:h-full!">
