@@ -1471,7 +1471,7 @@
              by boxes of their own under the tab's shape, in its stack: the
              tab's box less its 1px slope, square sides and rounded
              shoulders at the tab radius, filled opaque in the tab's own
-             fill (a step above the strip unchosen, the sheet chosen), one casting each
+             fill (the recess unchosen, the sheet chosen), one casting each
              side's `box-shadow`; painted, never filtered (a `drop-shadow()`
              on the shape was drawn again offscreen every frame of a switch
              in WebKit). The cast fades out over the flare above the foot (a

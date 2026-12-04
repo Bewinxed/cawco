@@ -17,6 +17,7 @@
   :host {
     --neutral-100: oklch(100% 0 0);
     --neutral-92: oklch(91.9% 0 0);
+    --neutral-89: oklch(89.3% 0 0);
     --neutral-99: oklch(99% 0 0);
     --neutral-98: oklch(98% 0 0);
     --neutral-95: oklch(95.4% 0 0);
@@ -713,7 +714,9 @@
    in, and says its level with `data-level` (ui/elevated `rise`); level 0
    is the page. Its ground: in light a panel in the page's flow (level 1)
    at 98%, halfway between the page and white, and what floats over it
-   (level 2 and up: a popover, a menu, a dialog) the raised white; in dark
+   (level 2 and up: a popover, a menu, a dialog) the raised white; under
+   the page bg-2 (level -1, the session pane's ground by day) and a well cut
+   into the pane at 89.3% (level -2, one step under it); in dark
    Flexoki's next base step at each level (950, 900, 850, 800, then 750
    from level 5).
    Each level's values are worked out once (scripts/tokens.ts writes
@@ -1002,12 +1005,13 @@
    lifted part's own base, the surface's ground (`--ground`); elsewhere one
    level under the surface (`--ground-down`): in a panel the page's ground,
    in a dialog a panel's, on the page the recess under it (level -1: bg-2 by
-   day, the page's black by night). It draws as the level it lands on (the
+   day, the page's black by night), in the session pane by day the step
+   under bg-2 (level -2, 89.3%). It draws as the level it lands on (the
    owner's pin on a tile's picture: "if it's 1 level up, and then the
    content is 1 level down, then why does it look recessed? it should be
    base"): a level that is some surface's own ground is flat, the edge
    rule's ring alone (`--level-flat`, which tokens.css declares from level
-   1 up, or `recess-base`'s); only a part below the page, level -1, is sunk,
+   1 up, or `recess-base`'s); only a part below the page, level -1 or -2, is sunk,
    the ring over the contact shadow inside its top edge (`edge-sunk`). Its
    words take `lift-ink` at the ink as it is. */
 @utility recess {

@@ -15,9 +15,10 @@
  * `lift-ink`): no calc and no colour maths per element.
  *
  * The ladder, as theme.css's surface recipes say it:
- * - its ground: by day level -1 is bg-2, 0 the page, 1 a panel at 98%, 2
- *   and up the raised white; by night the page's black up to level 0, then
- *   Flexoki's base 950, 900, 850, 800, and 750 from level 5;
+ * - its ground: by day level -2 is the recess under bg-2 at 89.3%, -1 bg-2,
+ *   0 the page, 1 a panel at 98%, 2 and up the raised white; by night the
+ *   page's black up to level 0, then Flexoki's base 950, 900, 850, 800, and
+ *   750 from level 5;
  * - a glass's ground: the ground at 72%, at the level (`--glass`, a glass
  *   that is a level of its own) and a step up (`--glass-up`);
  * - a float's edge at its level (2 where it stands lower): its ring by night
@@ -52,8 +53,12 @@ const OUT = "src/lib/tokens/tokens.css";
 
 /** The deepest level a surface opens at: a menu in a popover in a dialog in a sheet, and two more. */
 const TOP = 12;
-/** The lowest: a well on the page. */
-const BOTTOM = -1;
+/**
+ * The lowest: a well in the session pane by day. The pane's ground is bg-2,
+ * level -1 by day, so a recess cut into it (`--ground-down`) lands a level
+ * under that; by night the pane stands at level 1 and its recess at 0.
+ */
+const BOTTOM = -2;
 
 /** The roles a lifted ink is written in (`ink-<role>`, each `--color-<role>`). */
 const INKS = [
@@ -123,8 +128,14 @@ const pair = (css: string) => {
   return light === dark ? light : `light-dark(${light}, ${dark})`;
 };
 
-/** The ladder's grounds by day, from level -1 to 2 and over. */
-const DAY = ["{neutral-92}", "{neutral-95}", "{neutral-98}", "{neutral-100}"];
+/** The ladder's grounds by day, from level -2 (`BOTTOM`) to 2 and over. */
+const DAY = [
+  "{neutral-89}",
+  "{neutral-92}",
+  "{neutral-95}",
+  "{neutral-98}",
+  "{neutral-100}",
+];
 /** And by night, from level 0 to 5 and over. */
 const NIGHT = [
   "{base-black}",
@@ -154,7 +165,7 @@ const moved = (place: Place, by: number): Place => ({
 
 /** The ground a piece at `place` stands on (theme.css's ladder). */
 const groundCss = (place: Place) => {
-  const day = DAY[Math.min(DAY.length - 1, Math.max(0, place.day + 1))];
+  const day = DAY[Math.min(DAY.length - 1, Math.max(0, place.day - BOTTOM))];
   const night = NIGHT[Math.min(NIGHT.length - 1, Math.max(0, place.night))];
   return `light-dark(${day}, ${night})`;
 };
