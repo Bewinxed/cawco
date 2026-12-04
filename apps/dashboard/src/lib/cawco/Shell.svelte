@@ -183,9 +183,13 @@
     const kept = Number(stored("local", RAIL_PREF));
     const own = Number.isFinite(kept) && kept > 0 ? kept : railWidth;
     if (own === null) {
-      // No width of the reader's: the token's stands, and is not stored as theirs.
-      railWidth = tokenWidth();
-      return;
+      // No width of the reader's: the token's stands, and is not stored as
+      // theirs. Its number (the handle's `aria-valuenow`) is read once the
+      // page is idle: read here, the style read laid the page out in the
+      // middle of hydration (32ms at 1x).
+      return whenIdle(() => {
+        railWidth ??= tokenWidth();
+      });
     }
     setRail(own);
   });
@@ -986,21 +990,26 @@
    * a level-2 float's shadow (theme.css `--edge-float-drop`) round its
    * corners, the glass's trailing flank
    * square (HangCard's `glass` recipe), drawn again for a new scheme or
-   * device ratio.
+   * device ratio. Drawn once the page is idle: its style reads, run as the
+   * page hydrated, laid the whole page out in the middle of it (32ms at 1x).
    */
   $effect(() => {
     // biome-ignore lint/complexity/noVoid: read-only dependencies
     void [theme.resolved, deviceRatio.current];
-    const corner = Number.parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--radius-lg")
-    );
-    hangShadow("[data-glass-card]", "--edge-float-drop", [
-      corner,
-      0,
-      corner,
-      corner,
-    ]).catch((error: unknown) => {
-      console.error("The glass's card shadow did not draw", error);
+    return whenIdle(() => {
+      const corner = Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--radius-lg"
+        )
+      );
+      hangShadow("[data-glass-card]", "--edge-float-drop", [
+        corner,
+        0,
+        corner,
+        corner,
+      ]).catch((error: unknown) => {
+        console.error("The glass's card shadow did not draw", error);
+      });
     });
   });
 
