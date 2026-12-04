@@ -99,6 +99,13 @@
     restoreScrollDelay = 0,
     grabber,
     children,
+    /* Off, as the sheet, the dialog and the popover have it (popover-content
+       says why): while a drawer is mounted, bits-ui's text-selection lock
+       wrote `user-select` on <body> at every pointerdown inside it and again
+       at pointerup, each write restyling the whole page. The preview sheet
+       is a drawer kept mounted over a phone's conversation: every press in
+       it restyled 1,998 elements twice (71-124 ms at 4x CPU). */
+    preventOverflowTextSelection = false,
     ...restProps
   }: WithoutChildrenOrChild<DrawerPrimitive.ContentProps> &
     DrawerContentLooks & {
@@ -284,6 +291,7 @@
     data-placed={hosted || contained ? undefined : ""}
     data-safe-bottom
     data-slot="drawer-content"
+    {preventOverflowTextSelection}
     {restoreScrollDelay}
     {style}
     bind:ref
