@@ -36,6 +36,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { followTail } from "#lib/hooks/follow-tail.js";
   import {
     IconClose,
@@ -479,11 +480,15 @@
     >
       <p class="type-body">{summary}</p>
       {#if !question && request.presentation.command}
-        <!-- What runs, under why: Approve here is made on the command. -->
+        <!-- What runs, under why, in the kit's code well: Approve here is
+             made on the command. -->
         <code
           data-slot="block"
-          class="block truncate whitespace-pre border-l-2 border-ui ps-2 font-(family-name:--font-mono) type-meta text-tx-2"
-          >{request.presentation.command.trim().split("\n")[0]}</code
+          class={wellVariants({
+            look: "code",
+            pad: "line",
+            class: "block truncate whitespace-pre text-tx-2",
+          })}>{request.presentation.command.trim().split("\n")[0]}</code
         >
       {/if}
       {#if question || request.connectAsk}

@@ -30,7 +30,6 @@
   import type { TransitionConfig } from "svelte/transition";
   import { Button, sendVariants } from "#lib/components/ui/button/index.js";
   import { whileIdle } from "#lib/components/ui/button/pending-content.svelte";
-  import { chipVariants } from "#lib/components/ui/chip/index.js";
   import * as Command from "#lib/components/ui/command/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
   import {
@@ -377,10 +376,10 @@
     };
   }
   /**
-   * A minimized question's bar comes into the tray row once the card's
-   * fold (--duration-slow) has landed, so the two never stand in one place
-   * at once: the fold speeds up as it goes and only crosses the tray row in
-   * its last frames (measured at 390: 210 of its 220ms). It comes up --spacing-space-2
+   * A minimized question's bar comes into the pill once the card's fold
+   * (--duration-slow) has landed, so the two never stand in one place at
+   * once: the fold speeds up as it goes and only reaches the pill in its
+   * last frames (measured at 390: 210 of its 220ms). It comes up --spacing-space-2
    * out of a --spacing-space-1 blur over --duration-fast, as the card's own parts come up
    * (Prompt `.part`). Reduced motion keeps the fade, with no wait.
    */
@@ -743,6 +742,10 @@
     },
     shell: () => shell,
   });
+  /** A question the reader minimized stands as the pill's first row. */
+  const askedBar = $derived(
+    !!(fleet && grown.minimized && ask && grown.askParks)
+  );
 
   /**
    * Files and a long paste join the draft as attachments; other text lands
@@ -821,10 +824,8 @@
      offer column, the tray row with its chips and the plan's ring, the
      attachments, and the pill's own controls. They fade out and are
      gone, out of the tab order with them (transition-fade-hide), and come
-     back the same way as the ask folds. A minimized question's bar takes
-     the tray row: the tray steps aside under it and comes back as it goes,
-     and the row's trailing end (what waits on the person, the plan's ring)
-     stands beside the bar, which ends short of it. At every width the dock's foot stands 14px above the
+     back the same way as the ask folds. A minimized question's bar is the
+     pill's own first row, so the tray keeps its row. At every width the dock's foot stands 14px above the
      bottom plus the safe area (the composer's surface brief, Composer column: "docked 14px
      above the bottom plus the safe area"), the room the transcript's foot
      clears for it; on a narrow screen the composer, the tray row and the
@@ -937,68 +938,6 @@
     inert={grown.askRaised}
     {@attach dockFoot.measureLift}
   >
-    {#if fleet && grown.minimized && ask && grown.askParks}
-      <!-- The minimized question, in the tray row's place: Caw's needs-you
-           face, what it asks, and the chevron it comes back up by. The
-           tray's chips step aside meanwhile, as they do while the card is
-           up, so the bar costs the transcript nothing the row did not
-           already keep clear; the row's trailing end stays (what waits on
-           the person, whose list holds this question too, and the plan's
-           ring), and the bar ends short of it (`--ring-room`). While that
-           list stands open (`[data-slot="waiting"]`, waiting/WaitingCard)
-           the bar gives way under it: the list's first row
-           is this same question, one press from growing it, so the bar
-           would say it twice a step apart. The bar is
-           the tray row's chip (ui/chip, `variant: "tray"`) in its needs tone
-           (DelegateTray: a session asking for something is the one loud
-           colour), across the composer's width, standing in the tray row as the tray's chips do:
-           a tray chip high, a tray gap off the pill. It stands under the
-           grown shape (grown.ts's halo, z 1): brought back, the card grows over
-           the bar as it fades. -->
-      {@const summary = askSummaryOf(ask)}
-      <div
-        class="pointer-events-none absolute inset-0 flex items-box-end pe-(--ring-room,0px) pb-space-2 opacity-(--waiting-shown,1)"
-        data-minimized-bar
-        style:--ring-room={planRing
-          ? `calc(${dockFoot.ringWidth}px + var(--spacing-space-2))`
-          : undefined}
-        in:askedIn
-        out:askedOut
-      >
-        <button
-          data-slot="asked-chip"
-          aria-label={ask.kind === "parked"
-            ? parkedWords.minimizedLabel(ask.asker, summary)
-            : `Show the question from ${ask.asker}: ${summary}`}
-          class={chipVariants({
-            variant: "tray",
-            class: "touch-hit w-full min-w-0 text-caution",
-          })}
-          data-tray-chip
-          onclick={() => grown.restoreAsk()}
-          type="button"
-          bind:this={grown.askedChip}
-        >
-          <span
-            aria-hidden="true"
-            class="inline-grid flex-none place-items-center"
-            data-box
-          >
-            <fleet.CawFace size={16} status="needs-you" />
-          </span>
-          <span
-            class="min-w-0 flex-auto overflow-clip text-start text-ellipsis whitespace-nowrap"
-            >{summary}</span
-          >
-          {#if ask.more > 0}
-            <span data-slot="num" class="flex-none font-normal num"
-              >+{ask.more}</span
-            >
-          {/if}
-          <IconChevronUp aria-hidden="true" />
-        </button>
-      </div>
-    {/if}
     {#if fleet && suggest && suggestions.enabled}
       <!-- Keyed by conversation: the ranking is of one chat's words, and the
            shared phone composer must not carry it into the next chat. -->
@@ -1043,7 +982,7 @@
            float over it, in none of its flow. -->
       <div
         data-slot="tray-slot"
-        class="relative grid min-h-(--tray-row) grid-cols-1 items-box-end transition-fade-show group-data-minimized/dock:invisible group-data-minimized/dock:opacity-0 group-data-minimized/dock:transition-fade-hide"
+        class="relative grid min-h-(--tray-row) grid-cols-1 items-box-end transition-fade-show"
         style:--ring-room={planRing
           ? `calc(${dockFoot.ringWidth}px + var(--spacing-space-2))`
           : undefined}
@@ -1350,7 +1289,11 @@
         data-asking={grown.askOpen || undefined}
         data-grown={!!queued.edit || grown.askOpen || canvas.up || undefined}
         data-hint-back={!!recalling.hintBack || undefined}
-        data-lead={!!lead || !!also || findDock.finding || undefined}
+        data-lead={!!lead ||
+          !!also ||
+          findDock.finding ||
+          askedBar ||
+          undefined}
         data-places={(findDock.finding && find?.listOpen) || undefined}
         data-recalling={!!recalling.recall || undefined}
         data-settling={(!!recalling.recall && !recalling.wheeling) || undefined}
@@ -1455,6 +1398,58 @@
             )}
           >
             <FindLine {find} />
+          </div>
+        {/if}
+        {#if askedBar && ask}
+          <!-- The minimized question, the pill's own first row over the
+               field: Caw's needs-you face, what it asks, and the chevron it
+               comes back up by. It is the composer's shape grown by one
+               row, one fill, one edge and the pill's corners, never a chip
+               of its own standing on the pill (the owner's pin: a bar that
+               did not merge with the composer). While the list of what
+               waits on the person stands open (`[data-slot="waiting"]`,
+               waiting/WaitingCard) it gives way under it: the list's first
+               row is this same question, one press from growing it. The
+               card grows over it as it fades. -->
+          {@const summary = askSummaryOf(ask)}
+          <div
+            data-slot="asked"
+            class="flex min-w-0 basis-full opacity-(--waiting-shown,1)"
+            data-minimized-bar
+            in:askedIn
+            out:askedOut
+          >
+            <button
+              data-slot="asked-chip"
+              aria-label={ask.kind === "parked"
+                ? parkedWords.minimizedLabel(ask.asker, summary)
+                : `Show the question from ${ask.asker}: ${summary}`}
+              class="press-tint touch-hit focus-inset flex min-h-row-compact w-full min-w-0 items-center gap-space-2 rounded-xs border-none bg-transparent p-0 type-label text-caution"
+              onclick={() => grown.restoreAsk()}
+              type="button"
+              bind:this={grown.askedChip}
+            >
+              <span
+                aria-hidden="true"
+                class="inline-grid flex-none place-items-center"
+                data-box
+              >
+                <fleet.CawFace size={16} status="needs-you" />
+              </span>
+              <span
+                class="min-w-0 flex-auto overflow-clip text-start text-ellipsis whitespace-nowrap"
+                >{summary}</span
+              >
+              {#if ask.more > 0}
+                <span data-slot="num" class="flex-none font-normal num"
+                  >+{ask.more}</span
+                >
+              {/if}
+              <IconChevronUp
+                aria-hidden="true"
+                class="size-icon-md flex-none"
+              />
+            </button>
           </div>
         {/if}
         {#if lead}
