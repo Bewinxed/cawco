@@ -175,11 +175,19 @@ function strip(spec: StripSpec): Made {
     if (spec.phase) {
       props.push(`  --dm-phase: ${spec.phase};`);
     }
+    // A stop that shows the frame the one before it holds says nothing:
+    // that one's `steps(1, end)` already holds its frame through to the
+    // next stop that moves. Written out, the agent marks' held frames were
+    // half of agent-mark.css, which every page's stylesheet carries.
     let t = 0;
-    const stops = order.map((frame, i) => {
-      const stop = `  ${percent(t / time)} { transform: ${shift(frame)}; animation-timing-function: steps(1, end); }`;
+    const stops: string[] = [];
+    order.forEach((frame, i) => {
+      if (i === 0 || frame !== order[i - 1]) {
+        stops.push(
+          `  ${percent(t / time)} { transform: ${shift(frame)}; animation-timing-function: steps(1, end); }`
+        );
+      }
       t += spec.frames[i]?.d ?? 0;
-      return stop;
     });
     const end = spec.once ? (order.at(-1) ?? 0) : (order[0] ?? 0);
     stops.push(`  100% { transform: ${shift(end)}; }`);

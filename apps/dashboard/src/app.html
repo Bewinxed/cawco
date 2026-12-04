@@ -174,6 +174,17 @@
         };
       })();
     </script>
+    <!--
+      No paint before the whole page is parsed (`rel="expect"` with
+      `blocking="render"`, html.spec.whatwg.org "Blocking rendering": the
+      document's rendering waits until the element it names is parsed). A
+      first frame painted while the HTML was still arriving laid out a split
+      before its second group was parsed: the first group stood the whole
+      width, then halved (a layout shift of 0.17). The mark it waits for is
+      the body's last element. A browser without the attribute paints as it
+      parses, as before.
+    -->
+    <link blocking="render" href="#page-parsed" rel="expect" />
   </head>
   <body data-cawco data-sveltekit-preload-data="hover">
     <!--
@@ -201,5 +212,6 @@
       }
     </script>
     <div style="display: contents">%sveltekit.body%</div>
+    <span hidden id="page-parsed"></span>
   </body>
 </html>

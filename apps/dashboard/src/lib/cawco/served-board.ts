@@ -9,6 +9,7 @@ import type {
   SessionPulse,
   StoredRecent,
 } from "@cawco/core/protocol";
+import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import type { FleetFault } from "./convergence";
 
 /** An area as the hub keeps it: projects name theirs by id (`areaId`). */
@@ -104,6 +105,25 @@ type FirstPaintMachine = Pick<AgentRow, (typeof MACHINE_KEYS)[number]> & {
   /** What its row says is wrong with it (machine-verdict.ts). */
   verdict: MachineVerdict;
 };
+
+/**
+ * A stored transcript's info fields the first paint reads: what names it
+ * (links.ts `sessionTitle`), where and how it is opened, and when it was
+ * written to, which places it in Recent.
+ */
+export const STORED_INFO_KEYS = [
+  "sessionId",
+  "harness",
+  "cwd",
+  "createdAt",
+  "lastModified",
+  "wroteAt",
+  "customTitle",
+  "summary",
+  "firstTitle",
+  "firstPrompt",
+  "startedBy",
+] as const satisfies readonly (keyof NeutralSessionInfo)[];
 
 /** Recent's stored transcripts, the older sessions among them cut as every row is. */
 interface FirstPaintStored extends Omit<StoredRecent, "rows"> {

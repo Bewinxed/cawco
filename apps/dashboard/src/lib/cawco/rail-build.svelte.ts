@@ -24,6 +24,67 @@ export const RAIL_STAGE = {
 /** The last stage. */
 export const RAIL_STAGES = RAIL_STAGE.footer;
 
+/**
+ * The rows each of the wide rail's lists draws in the first paint: more than
+ * its tallest screen shows (a 1,440 px rail of 28 px compact rows holds 51),
+ * so every row in view stands from the first paint. Drawn whole, a fleet's
+ * 200 rows of Recent and Projects were 1.9 MB of the server's HTML, every
+ * one built again as the page hydrated.
+ */
+const FIRST_SCREEN_ROWS = 56;
+
+/** Rows a list adds as the reader nears its last: a screen of them. */
+const DESK_MORE = 48;
+
+/**
+ * How far below the rail's bottom edge the list's last row asks for more,
+ * px: past what the first screen of rows reaches on a load at the top, so a
+ * load builds none, and ahead of a scroll by a third of a screen.
+ */
+const DESK_AHEAD = "0px 0px 480px 0px";
+
+/**
+ * One of the wide rail's lists: its first screen of rows from the first
+ * paint, and a screen more each time the rail is scrolled to near its
+ * last row (`more`, on a mark after it), so rows nobody scrolled to are
+ * never built, and each is there before it scrolls into view. The list's height grows below the rail's bottom edge, where
+ * nothing moves that anyone sees.
+ */
+export class DeskRows {
+  shown = $state(FIRST_SCREEN_ROWS);
+
+  /** Of the list's rows, those it draws now. */
+  of<T>(rows: readonly T[]): readonly T[] {
+    return rows.length > this.shown ? rows.slice(0, this.shown) : rows;
+  }
+
+  /** The mark after the list's last row: in reach, the list draws more. */
+  more = (mark: HTMLElement) => {
+    const scroller = mark.closest<HTMLElement>('[data-sidebar="content"]');
+    const near = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          this.shown += DESK_MORE;
+          // Still in reach once those are drawn (a fast scroll): asked again.
+          near.unobserve(mark);
+          requestAnimationFrame(() => near.observe(mark));
+        }
+      },
+      { root: scroller, rootMargin: DESK_AHEAD }
+    );
+    near.observe(mark);
+    return () => near.disconnect();
+  };
+}
+
+const [deskRail, setDeskRail, hasDeskRail] = createContext<true>();
+
+export { setDeskRail };
+
+/** A list of the wide rail draws its rows a screen at a time ({@link DeskRows}); elsewhere, none. */
+export const deskRows = (): DeskRows | undefined =>
+  hasDeskRail() && deskRail() ? new DeskRows() : undefined;
+
 /** The kept sheet's rail, as its parts read it. */
 export interface KeptRail {
   /** The build its parts and lists are drawn by. */
