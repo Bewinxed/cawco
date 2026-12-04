@@ -43,6 +43,8 @@ export interface OlderPagesHost {
   };
   readonly rowBuild: {
     readonly built: { readonly before: boolean };
+    readonly builtPrint: string;
+    readonly printOf: () => string;
     readonly rowCount: number;
   };
   readonly rowDraw: {
@@ -95,7 +97,13 @@ export class OlderPages {
    * Asked from the reader's scrolling and again once a page has landed (the
    * rows in front may still be too few), never before the list is drawn,
    * never for a pane off screen, and not again for a page that failed: that
-   * one is asked for by its own Try again (the strip above the list).
+   * one is asked for by its own Try again (the strip above the list). Nor
+   * while the store holds rows the list has not built yet (`printOf`
+   * against `builtPrint`): the rows before the view are then the ones from
+   * before the last page landed, and a second page was read for a view that
+   * already had six screens in front (38 rows read as 548 on a cold load),
+   * its rows put in front under a reader at the tail. The rows built ask
+   * again (the row count, below).
    */
   askOlder(above: number): void {
     const store = this.paged();
@@ -104,7 +112,8 @@ export class OlderPages {
       !(list && this.#host.shown && this.#host.visible && store?.cursor) ||
       store.hydrating ||
       store.loading ||
-      store.olderFault
+      store.olderFault ||
+      untrack(this.#host.rowBuild.printOf) !== this.#host.rowBuild.builtPrint
     ) {
       return;
     }
