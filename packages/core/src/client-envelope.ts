@@ -23,9 +23,11 @@ import {
  * start is named (hub spawns.ts `namedSpawn`), which says what a start that
  * names none, or one CawCo does not run, is refused for.
  */
-const ClientSpawnSchema: z.ZodType<ClientSpawn> = SpawnPayloadSchema.omit({
-  harness: true,
-}).extend({ harness: z.string().optional() });
+const ClientSpawnSchema: z.ZodType<ClientSpawn> = SpawnPayloadSchema.unwrap()
+  .omit({
+    harness: true,
+  })
+  .extend({ harness: z.string().optional() });
 
 /** A message a client sent: its envelope, or why it is no message a client sends. */
 export type ClientRead = { envelope: ClientEnvelope } | { fault: string };

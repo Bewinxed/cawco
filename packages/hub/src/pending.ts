@@ -206,8 +206,8 @@ const taken = (envelope: ArrivingAsk): ParkedAsk =>
   ParkedAskShape.parse(envelope);
 
 /** A session process's ask as it arrives, before the hub stamps its `presentation`: that field is the hub's to write. */
-const ArrivingAskShape = ParkedAskShape.extend({
-  payload: ParkedAskShape.shape.payload.omit({ presentation: true }),
+const ArrivingAskShape = ParkedAskShape.unwrap().extend({
+  payload: ParkedAskShape.unwrap().shape.payload.omit({ presentation: true }),
 });
 
 /**

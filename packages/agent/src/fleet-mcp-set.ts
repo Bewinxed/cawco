@@ -41,7 +41,7 @@ export const readFleetMcpSet = async (): Promise<FleetMcpSet> => {
   try {
     const stored = await readRecord(
       fleetMcpSetFile(),
-      FleetMcpSetShape.partial()
+      FleetMcpSetShape.unwrap().partial()
     );
     return { ...EMPTY, ...stored };
   } catch (error) {

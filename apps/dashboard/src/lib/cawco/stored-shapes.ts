@@ -7,6 +7,7 @@ import { ACCOUNT_SETUP_STEPS } from "@cawco/core/accounts";
 import { ACCOUNT_HUES } from "@cawco/core/accounts/kinds";
 import { ARTIFACT_KINDS } from "@cawco/core/artifact-kinds";
 import { IMAGE_MEDIA_TYPES } from "@cawco/core/attachments";
+import { builtOnUse } from "@cawco/core/built-on-use";
 import { SESSION_ROLES } from "@cawco/core/delegate-types";
 import { MEMORY_ROLES } from "@cawco/core/fleet";
 import { AGY_METHODS } from "@cawco/core/harness/agy-account";
@@ -34,1692 +35,1984 @@ import { WORK_ITEM_STATES } from "@cawco/core/work-items";
 import { LINK_KINDS, PROVIDER_IDS } from "@cawco/providers/provider";
 import { z } from "zod";
 
-const GcpPlaceShape = z.object({ location: z.string(), project: z.string() });
+const GcpPlaceShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ location: z.string(), project: z.string() })
+);
 export type GcpPlaceOutput = z.output<typeof GcpPlaceShape>;
 
-const AgyMethodShape = z.enum(AGY_METHODS);
+const AgyMethodShape = /* @__PURE__ */ builtOnUse(() => z.enum(AGY_METHODS));
 export type AgyMethodOutput = z.output<typeof AgyMethodShape>;
 
-const AgyAccountRecordShape = z.object({
-  gcp: GcpPlaceShape.optional(),
-  method: AgyMethodShape,
-});
+const AgyAccountRecordShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    gcp: GcpPlaceShape.unwrap().optional(),
+    method: AgyMethodShape.unwrap(),
+  })
+);
 export type AgyAccountRecordOutput = z.output<typeof AgyAccountRecordShape>;
 
-const AtPlanLimitShape = z.enum(["price", "move", "extra-usage"]);
+const AtPlanLimitShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["price", "move", "extra-usage"])
+);
 export type AtPlanLimitOutput = z.output<typeof AtPlanLimitShape>;
 
-const AccountHueShape = z.enum(ACCOUNT_HUES);
+const AccountHueShape = /* @__PURE__ */ builtOnUse(() => z.enum(ACCOUNT_HUES));
 export type AccountHueOutput = z.output<typeof AccountHueShape>;
 
-const AccountIdentityShape = z.object({
-  email: z.string(),
-  organization: z.string(),
-  orgId: z.string().nullable(),
-});
+const AccountIdentityShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    email: z.string(),
+    organization: z.string(),
+    orgId: z.string().nullable(),
+  })
+);
 export type AccountIdentityOutput = z.output<typeof AccountIdentityShape>;
 
-const AccountKindShape = z.enum([
-  "subscription",
-  "console",
-  "oauth",
-  "api_key",
-]);
+const AccountKindShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["subscription", "console", "oauth", "api_key"])
+);
 export type AccountKindOutput = z.output<typeof AccountKindShape>;
 
-const AccountProviderShape = z.string();
+const AccountProviderShape = /* @__PURE__ */ builtOnUse(() => z.string());
 export type AccountProviderOutput = z.output<typeof AccountProviderShape>;
 
-const AccountSetupStepShape = z.enum(ACCOUNT_SETUP_STEPS);
+const AccountSetupStepShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(ACCOUNT_SETUP_STEPS)
+);
 export type AccountSetupStepOutput = z.output<typeof AccountSetupStepShape>;
 
-const AccountShape = z.object({
-  agy: AgyAccountRecordShape.optional(),
-  atPlanLimit: AtPlanLimitShape,
-  createdAt: z.number(),
-  email: z.string().nullable(),
-  hue: AccountHueShape,
-  id: z.string(),
-  identity: AccountIdentityShape.nullable(),
-  kind: AccountKindShape,
-  label: z.string().nullable(),
-  neverBackup: z.boolean(),
-  order: z.number(),
-  provider: AccountProviderShape,
-  reservePct: z.number().nullable(),
-  sessionReservePct: z.number().nullable(),
-  setupStep: AccountSetupStepShape.optional(),
-});
+const AccountShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    agy: AgyAccountRecordShape.unwrap().optional(),
+    atPlanLimit: AtPlanLimitShape.unwrap(),
+    createdAt: z.number(),
+    email: z.string().nullable(),
+    hue: AccountHueShape.unwrap(),
+    id: z.string(),
+    identity: AccountIdentityShape.unwrap().nullable(),
+    kind: AccountKindShape.unwrap(),
+    label: z.string().nullable(),
+    neverBackup: z.boolean(),
+    order: z.number(),
+    provider: AccountProviderShape.unwrap(),
+    reservePct: z.number().nullable(),
+    sessionReservePct: z.number().nullable(),
+    setupStep: AccountSetupStepShape.unwrap().optional(),
+  })
+);
 export type AccountOutput = z.output<typeof AccountShape>;
 
-const AccountFieldsShape = z.object({
-  hue: AccountShape.shape.hue,
-  neverBackup: z.boolean(),
-  nickname: z.string(),
-  reserve: z.string(),
-  sessionReserve: z.string(),
-});
+const AccountFieldsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    hue: AccountShape.unwrap().shape.hue,
+    neverBackup: z.boolean(),
+    nickname: z.string(),
+    reserve: z.string(),
+    sessionReserve: z.string(),
+  })
+);
 export const AccountFieldsSchema = AccountFieldsShape;
 export type AccountFieldsOutput = z.output<typeof AccountFieldsShape>;
 
-const BrowserKeyShape = z.union([
-  z.templateLiteral(["project:", z.string()]),
-  z.templateLiteral(["machine:", z.string()]),
-]);
+const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    z.templateLiteral(["project:", z.string()]),
+    z.templateLiteral(["machine:", z.string()]),
+  ])
+);
 export type BrowserKeyOutput = z.output<typeof BrowserKeyShape>;
 
-const BrowserAskFrameShape = z.object({
-  artifactId: z.string(),
-  key: BrowserKeyShape,
-  machineId: z.string(),
-  origin: z.string(),
-  reason: z.string(),
-});
+const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    artifactId: z.string(),
+    key: BrowserKeyShape.unwrap(),
+    machineId: z.string(),
+    origin: z.string(),
+    reason: z.string(),
+  })
+);
 export type BrowserAskFrameOutput = z.output<typeof BrowserAskFrameShape>;
 
-const BrowserHostKindShape = z.enum(["container", "local"]);
+const BrowserHostKindShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["container", "local"])
+);
 export type BrowserHostKindOutput = z.output<typeof BrowserHostKindShape>;
 
-const PasskeyRelayCapabilityShape = z.object({
-  hasBle: z.boolean(),
-  hasVhci: z.boolean(),
-});
+const PasskeyRelayCapabilityShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ hasBle: z.boolean(), hasVhci: z.boolean() })
+);
 export type PasskeyRelayCapabilityOutput = z.output<
   typeof PasskeyRelayCapabilityShape
 >;
 
-const BrowserStateShape = z.enum([
-  "pulling",
-  "building",
-  "starting",
-  "live",
-  "stopping",
-  "asleep",
-  "failed",
-]);
+const BrowserStateShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum([
+    "pulling",
+    "building",
+    "starting",
+    "live",
+    "stopping",
+    "asleep",
+    "failed",
+  ])
+);
 export type BrowserStateOutput = z.output<typeof BrowserStateShape>;
 
-const ListedBrowserShape = z.object({
-  handBackGaveUp: z.literal(true).optional(),
-  host: BrowserHostKindShape,
-  key: BrowserKeyShape,
-  lastUsedAt: z.number(),
-  machineId: z.string(),
-  machineName: z.string(),
-  name: z.string(),
-  origin: z.string().optional(),
-  passkeyRelay: PasskeyRelayCapabilityShape.optional(),
-  progress: z
-    .object({ done: z.number(), total: z.number(), what: z.literal("image") })
-    .optional(),
-  projectId: z.string().nullable(),
-  state: BrowserStateShape,
-  takeover: z
-    .object({
-      by: z.string(),
-      requestId: z.string().nullable(),
-      since: z.number(),
-    })
-    .nullable(),
-  why: z.string().optional(),
-});
+const ListedBrowserShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    handBackGaveUp: z.literal(true).optional(),
+    host: BrowserHostKindShape.unwrap(),
+    key: BrowserKeyShape.unwrap(),
+    lastUsedAt: z.number(),
+    machineId: z.string(),
+    machineName: z.string(),
+    name: z.string(),
+    origin: z.string().optional(),
+    passkeyRelay: PasskeyRelayCapabilityShape.unwrap().optional(),
+    progress: z
+      .object({ done: z.number(), total: z.number(), what: z.literal("image") })
+      .optional(),
+    projectId: z.string().nullable(),
+    state: BrowserStateShape.unwrap(),
+    takeover: z
+      .object({
+        by: z.string(),
+        requestId: z.string().nullable(),
+        since: z.number(),
+      })
+      .nullable(),
+    why: z.string().optional(),
+  })
+);
 export type ListedBrowserOutput = z.output<typeof ListedBrowserShape>;
 
-const ArtifactKindShape = z.enum(ARTIFACT_KINDS);
+const ArtifactKindShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(ARTIFACT_KINDS)
+);
 export type ArtifactKindOutput = z.output<typeof ArtifactKindShape>;
 
-const PreviewSourceShape = z.union([
-  z.object({
-    port: z.number(),
-    path: z.string().optional(),
-    stage: z.object({ dir: z.string(), file: z.string() }).optional(),
-    serve: z.object({ command: z.string(), cwd: z.string() }).optional(),
-    workspace: z.string().optional(),
-  }),
-  z.object({ dir: z.string(), path: z.string().optional() }),
-  z.object({ page: z.string() }),
-]);
+const PreviewSourceShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    z.object({
+      port: z.number(),
+      path: z.string().optional(),
+      stage: z.object({ dir: z.string(), file: z.string() }).optional(),
+      serve: z.object({ command: z.string(), cwd: z.string() }).optional(),
+      workspace: z.string().optional(),
+    }),
+    z.object({ dir: z.string(), path: z.string().optional() }),
+    z.object({ page: z.string() }),
+  ])
+);
 export type PreviewSourceOutput = z.output<typeof PreviewSourceShape>;
 
-const StageErrorKindShape = z.enum(["missing", "compile", "page"]);
+const StageErrorKindShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["missing", "compile", "page"])
+);
 export type StageErrorKindOutput = z.output<typeof StageErrorKindShape>;
 
-const StageErrorShape = z.object({
-  column: z.number().nullable(),
-  file: z.string(),
-  frame: z.string().nullable(),
-  kind: StageErrorKindShape.optional(),
-  line: z.number().nullable(),
-  message: z.string(),
-  sheets: z.array(z.string()),
-});
+const StageErrorShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    column: z.number().nullable(),
+    file: z.string(),
+    frame: z.string().nullable(),
+    kind: StageErrorKindShape.unwrap().optional(),
+    line: z.number().nullable(),
+    message: z.string(),
+    sheets: z.array(z.string()),
+  })
+);
 export type StageErrorOutput = z.output<typeof StageErrorShape>;
 
-const StageStatusShape = z.enum([
-  "starting",
-  "waking",
-  "live",
-  "error",
-  "asleep",
-]);
+const StageStatusShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["starting", "waking", "live", "error", "asleep"])
+);
 export type StageStatusOutput = z.output<typeof StageStatusShape>;
 
-const StageStateOfShape = z.object({
-  at: z.string(),
-  dir: z.string(),
-  errors: z.array(StageErrorShape),
-  message: z.string().optional(),
-  status: StageStatusShape,
-});
+const StageStateOfShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    at: z.string(),
+    dir: z.string(),
+    errors: z.array(StageErrorShape.unwrap()),
+    message: z.string().optional(),
+    status: StageStatusShape.unwrap(),
+  })
+);
 
-const StageToolchainShape = z.enum(STAGE_TOOLCHAINS);
+const StageToolchainShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(STAGE_TOOLCHAINS)
+);
 export type StageToolchainOutput = z.output<typeof StageToolchainShape>;
 
-const SheetStageStateShape = StageStateOfShape.extend({
-  runs: z.literal("sheet"),
-  toolchain: StageToolchainShape,
-});
+const SheetStageStateShape = /* @__PURE__ */ builtOnUse(() =>
+  StageStateOfShape.unwrap().extend({
+    runs: z.literal("sheet"),
+    toolchain: StageToolchainShape.unwrap(),
+  })
+);
 
-const ServerStageStateShape = StageStateOfShape.extend({
-  runs: z.literal("serve"),
-});
+const ServerStageStateShape = /* @__PURE__ */ builtOnUse(() =>
+  StageStateOfShape.unwrap().extend({ runs: z.literal("serve") })
+);
 
-const StageStateShape = z.union([SheetStageStateShape, ServerStageStateShape]);
+const StageStateShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([SheetStageStateShape.unwrap(), ServerStageStateShape.unwrap()])
+);
 export type StageStateOutput = z.output<typeof StageStateShape>;
 
-const TailnetOriginShape = z.object({
-  hosts: z.array(z.string()),
-  origin: z.string(),
-});
+const TailnetOriginShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ hosts: z.array(z.string()), origin: z.string() })
+);
 export type TailnetOriginOutput = z.output<typeof TailnetOriginShape>;
 
-const HubDownShape = z.enum(HUB_DOWNS);
+const HubDownShape = /* @__PURE__ */ builtOnUse(() => z.enum(HUB_DOWNS));
 export type HubDownOutput = z.output<typeof HubDownShape>;
 
-const PreviewUnavailableShape = z.object({
-  down: HubDownShape,
-  machine: z.string().optional(),
-  why: z.string().nullable(),
-});
+const PreviewUnavailableShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    down: HubDownShape.unwrap(),
+    machine: z.string().optional(),
+    why: z.string().nullable(),
+  })
+);
 export type PreviewUnavailableOutput = z.output<typeof PreviewUnavailableShape>;
 
-const PreviewFrameShape = z.object({
-  artifact: z.object({
-    ask: z.string().optional(),
-    id: z.string(),
-    kind: ArtifactKindShape,
-    name: z.string(),
-    title: z.string(),
-  }),
-  artifacts: z.array(z.string()).optional(),
-  instanceId: z.string(),
-  kind: z.literal("preview"),
-  origin: z.string().optional(),
-  port: z.number().optional(),
-  project: z.string().optional(),
-  revision: z.string(),
-  show: z.string(),
-  source: PreviewSourceShape.optional(),
-  stage: StageStateShape.optional(),
-  state: z.enum(["open", "closed"]),
-  tailnet: TailnetOriginShape.optional(),
-  unavailable: PreviewUnavailableShape.optional(),
-});
+const PreviewFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    artifact: z.object({
+      ask: z.string().optional(),
+      id: z.string(),
+      kind: ArtifactKindShape.unwrap(),
+      name: z.string(),
+      title: z.string(),
+    }),
+    artifacts: z.array(z.string()).optional(),
+    instanceId: z.string(),
+    kind: z.literal("preview"),
+    origin: z.string().optional(),
+    port: z.number().optional(),
+    project: z.string().optional(),
+    revision: z.string(),
+    show: z.string(),
+    source: PreviewSourceShape.unwrap().optional(),
+    stage: StageStateShape.unwrap().optional(),
+    state: z.enum(["open", "closed"]),
+    tailnet: TailnetOriginShape.unwrap().optional(),
+    unavailable: PreviewUnavailableShape.unwrap().optional(),
+  })
+);
 export type PreviewFrameOutput = z.output<typeof PreviewFrameShape>;
 
-const ArtifactSessionFrameShape = z.object({
-  ask: z
-    .object({ browserAsk: BrowserAskFrameShape, requestId: z.string() })
-    .nullable(),
-  browser: ListedBrowserShape.nullable(),
-  instanceId: z.string(),
-  machines: z.array(
-    z.object({
-      hostname: z.string(),
-      machineId: z.string(),
-      online: z.boolean(),
-      os: z.string(),
-    })
-  ),
-  preview: PreviewFrameShape.nullable(),
-  session: z
-    .object({
-      cwd: z.string(),
-      id: z.string(),
-      machineId: z.string(),
-      projectId: z.string().nullable(),
-      title: z.string().nullable(),
-    })
-    .nullable(),
-  type: z.literal("artifact.session"),
-  working: z.boolean(),
-});
+const ArtifactSessionFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    ask: z
+      .object({
+        browserAsk: BrowserAskFrameShape.unwrap(),
+        requestId: z.string(),
+      })
+      .nullable(),
+    browser: ListedBrowserShape.unwrap().nullable(),
+    instanceId: z.string(),
+    machines: z.array(
+      z.object({
+        hostname: z.string(),
+        machineId: z.string(),
+        online: z.boolean(),
+        os: z.string(),
+      })
+    ),
+    preview: PreviewFrameShape.unwrap().nullable(),
+    session: z
+      .object({
+        cwd: z.string(),
+        id: z.string(),
+        machineId: z.string(),
+        projectId: z.string().nullable(),
+        title: z.string().nullable(),
+      })
+      .nullable(),
+    type: z.literal("artifact.session"),
+    working: z.boolean(),
+  })
+);
 export type ArtifactSessionFrameOutput = z.output<
   typeof ArtifactSessionFrameShape
 >;
 
-const ArtifactSessionHeardShape = z.union([
-  ArtifactSessionFrameShape,
-  z.object({
-    payload: z.union([
-      z.object({
-        error: z.string().optional(),
-        kind: z.literal("control_result"),
-        lapsed: z
-          .object({ after: z.number(), reason: z.enum(["timeout", "dead"]) })
-          .optional(),
-        ok: z.boolean(),
-        result: z.unknown().optional(),
-      }),
-      z.object({ kind: z.literal("error"), message: z.string() }),
-    ]),
-    requestId: z.string().optional(),
-    verb: z.literal("frames"),
-  }),
-  z.object({ type: z.literal("heartbeat") }),
-]);
+const ArtifactSessionHeardShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    ArtifactSessionFrameShape.unwrap(),
+    z.object({
+      payload: z.union([
+        z.object({
+          error: z.string().optional(),
+          kind: z.literal("control_result"),
+          lapsed: z
+            .object({ after: z.number(), reason: z.enum(["timeout", "dead"]) })
+            .optional(),
+          ok: z.boolean(),
+          result: z.unknown().optional(),
+        }),
+        z.object({ kind: z.literal("error"), message: z.string() }),
+      ]),
+      requestId: z.string().optional(),
+      verb: z.literal("frames"),
+    }),
+    z.object({ type: z.literal("heartbeat") }),
+  ])
+);
 export const ArtifactSessionHeardSchema = ArtifactSessionHeardShape;
 export type ArtifactSessionHeardOutput = z.output<
   typeof ArtifactSessionHeardShape
 >;
 
-const CompactMethodShape = z.enum(["native", "summary", "whole"]);
+const CompactMethodShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["native", "summary", "whole"])
+);
 export type CompactMethodOutput = z.output<typeof CompactMethodShape>;
 
-const ColdMoveShape = z.enum(["whole", "cheapest"]);
+const ColdMoveShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["whole", "cheapest"])
+);
 export type ColdMoveOutput = z.output<typeof ColdMoveShape>;
 
-const HarnessKindShape = z.enum(HARNESSES);
+const HarnessKindShape = /* @__PURE__ */ builtOnUse(() => z.enum(HARNESSES));
 export const HarnessKindSchema = HarnessKindShape;
 export type HarnessKindOutput = z.output<typeof HarnessKindShape>;
 
-const CompactionShape = z.object({
-  atLimit: CompactMethodShape,
-  coldMove: ColdMoveShape,
-  fileRoom: z.number(),
-  summarizer: z.object({ harness: HarnessKindShape, model: z.string() }),
-});
+const CompactionShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    atLimit: CompactMethodShape.unwrap(),
+    coldMove: ColdMoveShape.unwrap(),
+    fileRoom: z.number(),
+    summarizer: z.object({
+      harness: HarnessKindShape.unwrap(),
+      model: z.string(),
+    }),
+  })
+);
 export type CompactionOutput = z.output<typeof CompactionShape>;
 
-const AtLimitShape = z.object({
-  compaction: CompactionShape,
-  move: z.boolean(),
-  moveWholeUnderK: z.number(),
-  staleAfterHours: z.number(),
-  waitMinutes: z.number(),
-});
+const AtLimitShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    compaction: CompactionShape.unwrap(),
+    move: z.boolean(),
+    moveWholeUnderK: z.number(),
+    staleAfterHours: z.number(),
+    waitMinutes: z.number(),
+  })
+);
 export const AtLimitSchema = AtLimitShape;
 export type AtLimitOutput = z.output<typeof AtLimitShape>;
 
-const BesideShape = z.object({
-  projectId: z.string(),
-  taskId: z.string(),
-  todo: z.string().optional(),
-});
+const BesideShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    projectId: z.string(),
+    taskId: z.string(),
+    todo: z.string().optional(),
+  })
+);
 export const BesideSchema = BesideShape;
 export type BesideOutput = z.output<typeof BesideShape>;
 
-export const CalledArtifactShape = z.object({
-  id: z.string(),
-  kind: ArtifactKindShape.optional(),
-  title: z.string().optional(),
-});
+export const CalledArtifactShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    id: z.string(),
+    kind: ArtifactKindShape.unwrap().optional(),
+    title: z.string().optional(),
+  })
+);
 export type CalledArtifactOutput = z.output<typeof CalledArtifactShape>;
 
-const CommandRefusalShape = z.object({
-  asked: z.unknown().optional(),
-  reason: z.string(),
-});
+const CommandRefusalShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ asked: z.unknown().optional(), reason: z.string() })
+);
 export const CommandRefusalSchema = CommandRefusalShape;
 export type CommandRefusalOutput = z.output<typeof CommandRefusalShape>;
 
-const ComposeTargetShape = z.object({
-  anchor: z.union([
-    z.object({ element: z.string() }),
-    z.looseObject({ selector: z.string() }),
-  ]),
-  elements: z.array(z.unknown()),
-});
+const ComposeTargetShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    anchor: z.union([
+      z.object({ element: z.string() }),
+      z.looseObject({ selector: z.string() }),
+    ]),
+    elements: z.array(z.unknown()),
+  })
+);
 export const ComposeTargetSchema = ComposeTargetShape;
 export type ComposeTargetOutput = z.output<typeof ComposeTargetShape>;
 
-const ConnectFaultShape = z.union([
-  z.object({ kind: z.literal("refused"), reason: z.string() }),
-  z.object({ kind: z.literal("expired") }),
-]);
+const ConnectFaultShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    z.object({ kind: z.literal("refused"), reason: z.string() }),
+    z.object({ kind: z.literal("expired") }),
+  ])
+);
 export type ConnectFaultOutput = z.output<typeof ConnectFaultShape>;
 
-const ConnectStageShape = z.enum(["asking", "waiting", "done", "failed"]);
+const ConnectStageShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["asking", "waiting", "done", "failed"])
+);
 
-const ConnectSignInShape = z.object({
-  expiresAt: z.number().optional(),
-  fault: ConnectFaultShape.nullable(),
-  stage: ConnectStageShape,
-});
+const ConnectSignInShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    expiresAt: z.number().optional(),
+    fault: ConnectFaultShape.unwrap().nullable(),
+    stage: ConnectStageShape.unwrap(),
+  })
+);
 export const ConnectSignInSchema = ConnectSignInShape;
 export type ConnectSignInOutput = z.output<typeof ConnectSignInShape>;
 
-const ContinueSourceShape = z.object({
-  cwd: z.string(),
-  harness: HarnessKindShape,
-  instanceId: z.string(),
-  machineId: z.string(),
-  model: z.string().optional(),
-  target: z
-    .object({
-      account: z.string(),
-      harness: HarnessKindShape,
-      model: z.string(),
-    })
-    .optional(),
-  title: z.string(),
-});
+const ContinueSourceShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    cwd: z.string(),
+    harness: HarnessKindShape.unwrap(),
+    instanceId: z.string(),
+    machineId: z.string(),
+    model: z.string().optional(),
+    target: z
+      .object({
+        account: z.string(),
+        harness: HarnessKindShape.unwrap(),
+        model: z.string(),
+      })
+      .optional(),
+    title: z.string(),
+  })
+);
 export const ContinueSourceSchema = ContinueSourceShape;
 export type ContinueSourceOutput = z.output<typeof ContinueSourceShape>;
 
-const EffortLevelShape = z.enum(["low", "medium", "high", "xhigh", "max"]);
+const EffortLevelShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["low", "medium", "high", "xhigh", "max"])
+);
 export type EffortLevelOutput = z.output<typeof EffortLevelShape>;
 
-const MayStartShape = z.array(z.string());
+const MayStartShape = /* @__PURE__ */ builtOnUse(() => z.array(z.string()));
 export type MayStartOutput = z.output<typeof MayStartShape>;
 
-const SessionRoleShape = z.enum(SESSION_ROLES);
+const SessionRoleShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(SESSION_ROLES)
+);
 export type SessionRoleOutput = z.output<typeof SessionRoleShape>;
 
-const StartingSetShape = z.object({
-  servers: z.array(z.string()),
-  skills: z.array(z.string()),
-});
+const StartingSetShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ servers: z.array(z.string()), skills: z.array(z.string()) })
+);
 export type StartingSetOutput = z.output<typeof StartingSetShape>;
 
-const DelegateTypeShape = z.object({
-  account: z.string().optional(),
-  connections: z.array(z.string()).optional(),
-  denyTools: z.array(z.string()).optional(),
-  description: z.string(),
-  effort: EffortLevelShape.optional(),
-  freshContext: z.boolean().optional(),
-  harness: HarnessKindShape,
-  mayStart: MayStartShape.optional(),
-  model: z.string(),
-  name: z.string(),
-  role: SessionRoleShape.optional(),
-  skills: z.array(z.string()).optional(),
-  startingSet: StartingSetShape.optional(),
-});
+const DelegateTypeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    account: z.string().optional(),
+    connections: z.array(z.string()).optional(),
+    denyTools: z.array(z.string()).optional(),
+    description: z.string(),
+    effort: EffortLevelShape.unwrap().optional(),
+    freshContext: z.boolean().optional(),
+    harness: HarnessKindShape.unwrap(),
+    mayStart: MayStartShape.unwrap().optional(),
+    model: z.string(),
+    name: z.string(),
+    role: SessionRoleShape.unwrap().optional(),
+    skills: z.array(z.string()).optional(),
+    startingSet: StartingSetShape.unwrap().optional(),
+  })
+);
 export type DelegateTypeOutput = z.output<typeof DelegateTypeShape>;
 
-const DelegateTypeFieldsShape = z.object({
-  denyToolsText: z.string(),
-  draft: DelegateTypeShape,
-  mayStartText: z.string(),
-  skillsText: z.string(),
-  startServersText: z.string(),
-  startSkillsText: z.string(),
-});
+const DelegateTypeFieldsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    denyToolsText: z.string(),
+    draft: DelegateTypeShape.unwrap(),
+    mayStartText: z.string(),
+    skillsText: z.string(),
+    startServersText: z.string(),
+    startSkillsText: z.string(),
+  })
+);
 export const DelegateTypeFieldsSchema = DelegateTypeFieldsShape;
 export type DelegateTypeFieldsOutput = z.output<typeof DelegateTypeFieldsShape>;
 
-const DraftCanvasShape = z.object({
-  folded: z.boolean(),
-  id: z.string(),
-  name: z.string(),
-  thumb: z.string().nullable(),
-});
+const DraftCanvasShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    folded: z.boolean(),
+    id: z.string(),
+    name: z.string(),
+    thumb: z.string().nullable(),
+  })
+);
 export type DraftCanvasOutput = z.output<typeof DraftCanvasShape>;
 
-const PendingFileShape = z.object({
-  as: z.enum(["image", "text"]).optional(),
-  blob: z.instanceof(Blob).optional(),
-  error: z.string().optional(),
-  height: z.number().optional(),
-  id: z.string(),
-  mediaType: z.string(),
-  name: z.string(),
-  preview: z.string().optional(),
-  progress: z.number(),
-  ref: z.string().optional(),
-  size: z.number(),
-  width: z.number().optional(),
-});
+const PendingFileShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    as: z.enum(["image", "text"]).optional(),
+    blob: z.instanceof(Blob).optional(),
+    error: z.string().optional(),
+    height: z.number().optional(),
+    id: z.string(),
+    mediaType: z.string(),
+    name: z.string(),
+    preview: z.string().optional(),
+    progress: z.number(),
+    ref: z.string().optional(),
+    size: z.number(),
+    width: z.number().optional(),
+  })
+);
 export type PendingFileOutput = z.output<typeof PendingFileShape>;
 
-const StoredFileShape = PendingFileShape.pick({
-  name: true,
-  mediaType: true,
-  size: true,
-  ref: true,
-}).extend({ blob: z.instanceof(Blob).optional() });
+const StoredFileShape = /* @__PURE__ */ builtOnUse(() =>
+  PendingFileShape.unwrap()
+    .pick({ name: true, mediaType: true, size: true, ref: true })
+    .extend({ blob: z.instanceof(Blob).optional() })
+);
 export type StoredFileOutput = z.output<typeof StoredFileShape>;
 
-const PendingTextShape = z.object({
-  content: z.string(),
-  kind: z.literal("text"),
-  name: z.string(),
-});
+const PendingTextShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ content: z.string(), kind: z.literal("text"), name: z.string() })
+);
 export type PendingTextOutput = z.output<typeof PendingTextShape>;
 
-const DraftRecordShape = z.object({
-  canvas: DraftCanvasShape.nullable().optional(),
-  files: z.array(StoredFileShape).optional(),
-  images: z.array(
-    z.object({
-      blob: z.instanceof(Blob),
-      mediaType: z.string(),
-      name: z.string(),
-    })
-  ),
-  sessionId: z.string(),
-  size: z.number(),
-  text: z.string(),
-  texts: z.array(PendingTextShape),
-  updatedAt: z.number(),
-});
+const DraftRecordShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    canvas: DraftCanvasShape.unwrap().nullable().optional(),
+    files: z.array(StoredFileShape.unwrap()).optional(),
+    images: z.array(
+      z.object({
+        blob: z.instanceof(Blob),
+        mediaType: z.string(),
+        name: z.string(),
+      })
+    ),
+    sessionId: z.string(),
+    size: z.number(),
+    text: z.string(),
+    texts: z.array(PendingTextShape.unwrap()),
+    updatedAt: z.number(),
+  })
+);
 export const DraftRecordSchema = DraftRecordShape;
 export type DraftRecordOutput = z.output<typeof DraftRecordShape>;
 
-const KeptStateShape = z.object({
-  state: z.string(),
-  variant: z.string().nullable(),
-});
+const KeptStateShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ state: z.string(), variant: z.string().nullable() })
+);
 export type KeptStateOutput = z.output<typeof KeptStateShape>;
 
-const GraphKeptShape = z.object({
-  ask: z.string(),
-  front: z.string().nullable(),
-  kept: z.record(z.string(), KeptStateShape),
-});
+const GraphKeptShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    ask: z.string(),
+    front: z.string().nullable(),
+    kept: z.record(z.string(), KeptStateShape.unwrap()),
+  })
+);
 export const GraphKeptSchema = GraphKeptShape;
 export type GraphKeptOutput = z.output<typeof GraphKeptShape>;
 
-const FleetScopeShape = z.enum(["user", "project", "local"]);
+const FleetScopeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["user", "project", "local"])
+);
 export type FleetScopeOutput = z.output<typeof FleetScopeShape>;
 
-const FleetPlacementShape = z.object({
-  areaId: z.string().optional(),
-  cwd: z.string().optional(),
-  placeId: z.string().optional(),
-  projectId: z.string().optional(),
-  scope: FleetScopeShape.optional(),
-});
+const FleetPlacementShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    areaId: z.string().optional(),
+    cwd: z.string().optional(),
+    placeId: z.string().optional(),
+    projectId: z.string().optional(),
+    scope: FleetScopeShape.unwrap().optional(),
+  })
+);
 export type FleetPlacementOutput = z.output<typeof FleetPlacementShape>;
 
-const HookEventShape = z.enum([
-  "SessionStart",
-  "Setup",
-  "InstructionsLoaded",
-  "UserPromptSubmit",
-  "UserPromptExpansion",
-  "MessageDisplay",
-  "PreToolUse",
-  "PermissionRequest",
-  "PostToolUse",
-  "PostToolUseFailure",
-  "PostToolBatch",
-  "PermissionDenied",
-  "Notification",
-  "SubagentStart",
-  "SubagentStop",
-  "TaskCreated",
-  "TaskCompleted",
-  "Stop",
-  "StopFailure",
-  "TeammateIdle",
-  "ConfigChange",
-  "CwdChanged",
-  "DirectoryAdded",
-  "FileChanged",
-  "WorktreeCreate",
-  "WorktreeRemove",
-  "PreCompact",
-  "PostCompact",
-  "SessionEnd",
-  "Elicitation",
-  "ElicitationResult",
-]);
+const HookEventShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum([
+    "SessionStart",
+    "Setup",
+    "InstructionsLoaded",
+    "UserPromptSubmit",
+    "UserPromptExpansion",
+    "MessageDisplay",
+    "PreToolUse",
+    "PermissionRequest",
+    "PostToolUse",
+    "PostToolUseFailure",
+    "PostToolBatch",
+    "PermissionDenied",
+    "Notification",
+    "SubagentStart",
+    "SubagentStop",
+    "TaskCreated",
+    "TaskCompleted",
+    "Stop",
+    "StopFailure",
+    "TeammateIdle",
+    "ConfigChange",
+    "CwdChanged",
+    "DirectoryAdded",
+    "FileChanged",
+    "WorktreeCreate",
+    "WorktreeRemove",
+    "PreCompact",
+    "PostCompact",
+    "SessionEnd",
+    "Elicitation",
+    "ElicitationResult",
+  ])
+);
 export type HookEventOutput = z.output<typeof HookEventShape>;
 
-const HookHandlerBaseShape = z.object({
-  if: z.string().optional(),
-  statusMessage: z.string().optional(),
-  timeout: z.number().optional(),
-});
+const HookHandlerBaseShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    if: z.string().optional(),
+    statusMessage: z.string().optional(),
+    timeout: z.number().optional(),
+  })
+);
 
-const HookCommandHandlerShape = HookHandlerBaseShape.extend({
-  args: z.array(z.string()).optional(),
-  async: z.boolean().optional(),
-  asyncRewake: z.boolean().optional(),
-  command: z.string().optional(),
-  shell: z.enum(["bash", "powershell"]).optional(),
-  type: z.literal("command"),
-});
+const HookCommandHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  HookHandlerBaseShape.unwrap().extend({
+    args: z.array(z.string()).optional(),
+    async: z.boolean().optional(),
+    asyncRewake: z.boolean().optional(),
+    command: z.string().optional(),
+    shell: z.enum(["bash", "powershell"]).optional(),
+    type: z.literal("command"),
+  })
+);
 export type HookCommandHandlerOutput = z.output<typeof HookCommandHandlerShape>;
 
-const HookHttpHandlerShape = HookHandlerBaseShape.extend({
-  type: z.literal("http"),
-  url: z.string(),
-});
+const HookHttpHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  HookHandlerBaseShape.unwrap().extend({
+    type: z.literal("http"),
+    url: z.string(),
+  })
+);
 export type HookHttpHandlerOutput = z.output<typeof HookHttpHandlerShape>;
 
-const HookMcpToolHandlerShape = HookHandlerBaseShape.extend({
-  server: z.string(),
-  tool: z.string(),
-  type: z.literal("mcp_tool"),
-});
+const HookMcpToolHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  HookHandlerBaseShape.unwrap().extend({
+    server: z.string(),
+    tool: z.string(),
+    type: z.literal("mcp_tool"),
+  })
+);
 export type HookMcpToolHandlerOutput = z.output<typeof HookMcpToolHandlerShape>;
 
-const HookPromptHandlerShape = HookHandlerBaseShape.extend({
-  prompt: z.string(),
-  type: z.literal("prompt"),
-});
+const HookPromptHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  HookHandlerBaseShape.unwrap().extend({
+    prompt: z.string(),
+    type: z.literal("prompt"),
+  })
+);
 export type HookPromptHandlerOutput = z.output<typeof HookPromptHandlerShape>;
 
-const HookAgentHandlerShape = HookHandlerBaseShape.extend({
-  prompt: z.string(),
-  type: z.literal("agent"),
-});
+const HookAgentHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  HookHandlerBaseShape.unwrap().extend({
+    prompt: z.string(),
+    type: z.literal("agent"),
+  })
+);
 export type HookAgentHandlerOutput = z.output<typeof HookAgentHandlerShape>;
 
-const HookHandlerShape = z.union([
-  HookCommandHandlerShape,
-  HookHttpHandlerShape,
-  HookMcpToolHandlerShape,
-  HookPromptHandlerShape,
-  HookAgentHandlerShape,
-]);
+const HookHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    HookCommandHandlerShape.unwrap(),
+    HookHttpHandlerShape.unwrap(),
+    HookMcpToolHandlerShape.unwrap(),
+    HookPromptHandlerShape.unwrap(),
+    HookAgentHandlerShape.unwrap(),
+  ])
+);
 export type HookHandlerOutput = z.output<typeof HookHandlerShape>;
 
-const FleetHookShape = FleetPlacementShape.extend({
-  enabled: z.boolean(),
-  event: HookEventShape,
-  force: z.boolean().optional(),
-  handler: HookHandlerShape,
-  hash: z.string(),
-  id: z.string(),
-  matcher: z.string().optional(),
-  name: z.string(),
-  script: z.string().optional(),
-});
+const FleetHookShape = /* @__PURE__ */ builtOnUse(() =>
+  FleetPlacementShape.unwrap().extend({
+    enabled: z.boolean(),
+    event: HookEventShape.unwrap(),
+    force: z.boolean().optional(),
+    handler: HookHandlerShape.unwrap(),
+    hash: z.string(),
+    id: z.string(),
+    matcher: z.string().optional(),
+    name: z.string(),
+    script: z.string().optional(),
+  })
+);
 export type FleetHookOutput = z.output<typeof FleetHookShape>;
 
-const HookDraftShape = FleetHookShape.omit({ id: true, hash: true });
+const HookDraftShape = /* @__PURE__ */ builtOnUse(() =>
+  FleetHookShape.unwrap().omit({ id: true, hash: true })
+);
 export type HookDraftOutput = z.output<typeof HookDraftShape>;
 
-const HookFieldsShape = z.object({
-  commandArgs: z.string(),
-  draft: HookDraftShape,
-});
+const HookFieldsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ commandArgs: z.string(), draft: HookDraftShape.unwrap() })
+);
 export const HookFieldsSchema = HookFieldsShape;
 export type HookFieldsOutput = z.output<typeof HookFieldsShape>;
 
-const ForkSourceShape = z.object({
-  at: z.string().optional(),
-  cwd: z.string(),
-  harness: HarnessKindShape,
-  machineId: z.string(),
-  resumes: z.literal(true).optional(),
-  sessionId: z.string(),
-});
+const ForkSourceShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    at: z.string().optional(),
+    cwd: z.string(),
+    harness: HarnessKindShape.unwrap(),
+    machineId: z.string(),
+    resumes: z.literal(true).optional(),
+    sessionId: z.string(),
+  })
+);
 export type ForkSourceOutput = z.output<typeof ForkSourceShape>;
 
-const TextAttachmentShape = z.object({
-  content: z.string(),
-  kind: z.literal("text"),
-  name: z.string(),
-});
+const TextAttachmentShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ content: z.string(), kind: z.literal("text"), name: z.string() })
+);
 export type TextAttachmentOutput = z.output<typeof TextAttachmentShape>;
 
-const FileAttachmentShape = z.object({
-  kind: z.literal("file"),
-  mediaType: z.string(),
-  name: z.string(),
-  ref: z.string(),
-  size: z.number(),
-});
+const FileAttachmentShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    kind: z.literal("file"),
+    mediaType: z.string(),
+    name: z.string(),
+    ref: z.string(),
+    size: z.number(),
+  })
+);
 export type FileAttachmentOutput = z.output<typeof FileAttachmentShape>;
 
-const SendAttachmentShape = z.union([TextAttachmentShape, FileAttachmentShape]);
+const SendAttachmentShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([TextAttachmentShape.unwrap(), FileAttachmentShape.unwrap()])
+);
 export type SendAttachmentOutput = z.output<typeof SendAttachmentShape>;
 
-const ImageMediaTypeShape = z.enum(IMAGE_MEDIA_TYPES);
+const ImageMediaTypeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(IMAGE_MEDIA_TYPES)
+);
 export type ImageMediaTypeOutput = z.output<typeof ImageMediaTypeShape>;
 
-const TurnImageShape = z.object({
-  data: z.string(),
-  mediaType: ImageMediaTypeShape,
-});
+const TurnImageShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ data: z.string(), mediaType: ImageMediaTypeShape.unwrap() })
+);
 export type TurnImageOutput = z.output<typeof TurnImageShape>;
 
-const UserAnswersShape = z.record(
-  z.string(),
-  z.union([z.string(), z.array(z.string())])
+const UserAnswersShape = /* @__PURE__ */ builtOnUse(() =>
+  z.record(z.string(), z.union([z.string(), z.array(z.string())]))
 );
 export type UserAnswersOutput = z.output<typeof UserAnswersShape>;
 
-const UserQuestionShape = z.object({
-  header: z.string(),
-  multiSelect: z.boolean(),
-  options: z.array(z.object({ label: z.string(), description: z.string() })),
-  question: z.string(),
-});
+const UserQuestionShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    header: z.string(),
+    multiSelect: z.boolean(),
+    options: z.array(z.object({ label: z.string(), description: z.string() })),
+    question: z.string(),
+  })
+);
 export type UserQuestionOutput = z.output<typeof UserQuestionShape>;
 
-const UserQuestionAnsweredShape = z.object({
-  annotations: z
-    .record(
-      z.string(),
-      z.object({ notes: z.string().optional(), preview: z.string().optional() })
-    )
-    .optional(),
-  answers: UserAnswersShape,
-  outcome: z.literal("answered"),
-  questions: z.array(UserQuestionShape),
-  response: z.string().optional(),
-});
+const UserQuestionAnsweredShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    annotations: z
+      .record(
+        z.string(),
+        z.object({
+          notes: z.string().optional(),
+          preview: z.string().optional(),
+        })
+      )
+      .optional(),
+    answers: UserAnswersShape.unwrap(),
+    outcome: z.literal("answered"),
+    questions: z.array(UserQuestionShape.unwrap()),
+    response: z.string().optional(),
+  })
+);
 export type UserQuestionAnsweredOutput = z.output<
   typeof UserQuestionAnsweredShape
 >;
 
-const UserQuestionDismissedShape = z.object({
-  outcome: z.literal("dismissed"),
-  questions: z.array(UserQuestionShape),
-});
+const UserQuestionDismissedShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    outcome: z.literal("dismissed"),
+    questions: z.array(UserQuestionShape.unwrap()),
+  })
+);
 export type UserQuestionDismissedOutput = z.output<
   typeof UserQuestionDismissedShape
 >;
 
-const UserQuestionResultShape = z.union([
-  UserQuestionAnsweredShape,
-  UserQuestionDismissedShape,
-]);
+const UserQuestionResultShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    UserQuestionAnsweredShape.unwrap(),
+    UserQuestionDismissedShape.unwrap(),
+  ])
+);
 export type UserQuestionResultOutput = z.output<typeof UserQuestionResultShape>;
 
-const HarnessBlockTypeShape = z.enum(HARNESS_BLOCK_TYPES);
+const HarnessBlockTypeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(HARNESS_BLOCK_TYPES)
+);
 export type HarnessBlockTypeOutput = z.output<typeof HarnessBlockTypeShape>;
 
-const NeutralHarnessBlockShape = z.object({ type: HarnessBlockTypeShape });
+const NeutralHarnessBlockShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ type: HarnessBlockTypeShape.unwrap() })
+);
 export type NeutralHarnessBlockOutput = z.output<
   typeof NeutralHarnessBlockShape
 >;
 
-const NeutralContentBlockShape = z.union([
-  z.object({
-    type: z.literal("tool_use"),
-    id: z.string(),
-    name: z.string(),
-    input: z.unknown(),
-  }),
-  z.object({ type: z.literal("text"), text: z.string() }),
-  z.object({
-    type: z.literal("thinking"),
-    thinking: z.string(),
-    signature: z.string().optional(),
-  }),
-  z.object({
-    type: z.literal("tool_result"),
-    tool_use_id: z.string(),
-    content: z.unknown().optional(),
-    is_error: z.boolean().optional(),
-    structuredContent: z.record(z.string(), z.unknown()).optional(),
-    questionResult: UserQuestionResultShape.optional(),
-  }),
-  z.object({
-    type: z.literal("image"),
-    source: z.union([
-      z.object({
-        type: z.literal("base64"),
-        media_type: z.string(),
-        data: z.string(),
-      }),
-      z.object({
-        type: z.literal("url"),
-        media_type: z.string().optional(),
-        url: z.string(),
-      }),
-      z.object({ type: z.literal("file"), file_id: z.string() }),
-    ]),
-  }),
-  z.object({ type: z.literal("redacted_thinking") }),
-  NeutralHarnessBlockShape,
-]);
+const NeutralContentBlockShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    z.object({
+      type: z.literal("tool_use"),
+      id: z.string(),
+      name: z.string(),
+      input: z.unknown(),
+    }),
+    z.object({ type: z.literal("text"), text: z.string() }),
+    z.object({
+      type: z.literal("thinking"),
+      thinking: z.string(),
+      signature: z.string().optional(),
+    }),
+    z.object({
+      type: z.literal("tool_result"),
+      tool_use_id: z.string(),
+      content: z.unknown().optional(),
+      is_error: z.boolean().optional(),
+      structuredContent: z.record(z.string(), z.unknown()).optional(),
+      questionResult: UserQuestionResultShape.unwrap().optional(),
+    }),
+    z.object({
+      type: z.literal("image"),
+      source: z.union([
+        z.object({
+          type: z.literal("base64"),
+          media_type: z.string(),
+          data: z.string(),
+        }),
+        z.object({
+          type: z.literal("url"),
+          media_type: z.string().optional(),
+          url: z.string(),
+        }),
+        z.object({ type: z.literal("file"), file_id: z.string() }),
+      ]),
+    }),
+    z.object({ type: z.literal("redacted_thinking") }),
+    NeutralHarnessBlockShape.unwrap(),
+  ])
+);
 export type NeutralContentBlockOutput = z.output<
   typeof NeutralContentBlockShape
 >;
 
-const HarnessNoteShape = z.object({
-  body: z.string(),
-  kind: z.enum(["task-notification", "system-reminder"]),
-  status: z.string(),
-  title: z.string(),
-  toolUseId: z.string().optional(),
-});
+const HarnessNoteShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    body: z.string(),
+    kind: z.enum(["task-notification", "system-reminder"]),
+    status: z.string(),
+    title: z.string(),
+    toolUseId: z.string().optional(),
+  })
+);
 export type HarnessNoteOutput = z.output<typeof HarnessNoteShape>;
 
-const NeutralOriginShape = z.union([
-  z.object({ kind: z.literal("human") }),
-  z.object({
-    kind: z.literal("peer"),
-    from: z.string(),
-    name: z.string().optional(),
-    fromSession: z.string().optional(),
-    body: z.string().optional(),
-  }),
-  z.object({ kind: z.literal("channel"), server: z.string() }),
-  z.object({
-    kind: z.literal("task-notification"),
-    fireReason: z.string().optional(),
-    runId: z.string().optional(),
-    subkind: z
-      .enum([
-        "scheduled-trigger",
-        "peer-send-message",
-        "projects-relay",
-        "session-inbox",
-      ])
-      .optional(),
-  }),
-  z.object({ kind: z.literal("coordinator") }),
-  z.object({ kind: z.literal("unclassified") }),
-  z.object({
-    kind: z.literal("observer"),
-    from: z.string(),
-    senderTaskId: z.string(),
-  }),
-  z.object({ kind: z.literal("auto-continuation") }),
-  z.object({ kind: z.literal("observer-activity") }),
-  z.object({
-    kind: z.literal("system"),
-    line: z.string().optional(),
-    live: z.enum(["running", "ended"]).optional(),
-    name: z.string().optional(),
-  }),
-]);
+const NeutralOriginShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    z.object({ kind: z.literal("human") }),
+    z.object({
+      kind: z.literal("peer"),
+      from: z.string(),
+      name: z.string().optional(),
+      fromSession: z.string().optional(),
+      body: z.string().optional(),
+    }),
+    z.object({ kind: z.literal("channel"), server: z.string() }),
+    z.object({
+      kind: z.literal("task-notification"),
+      fireReason: z.string().optional(),
+      runId: z.string().optional(),
+      subkind: z
+        .enum([
+          "scheduled-trigger",
+          "peer-send-message",
+          "projects-relay",
+          "session-inbox",
+        ])
+        .optional(),
+    }),
+    z.object({ kind: z.literal("coordinator") }),
+    z.object({ kind: z.literal("unclassified") }),
+    z.object({
+      kind: z.literal("observer"),
+      from: z.string(),
+      senderTaskId: z.string(),
+    }),
+    z.object({ kind: z.literal("auto-continuation") }),
+    z.object({ kind: z.literal("observer-activity") }),
+    z.object({
+      kind: z.literal("system"),
+      line: z.string().optional(),
+      live: z.enum(["running", "ended"]).optional(),
+      name: z.string().optional(),
+    }),
+  ])
+);
 export type NeutralOriginOutput = z.output<typeof NeutralOriginShape>;
 
-const NeutralUserMessageShape = z.object({
-  compactSummary: z.literal(true).optional(),
-  keepAlive: z.literal(true).optional(),
-  message: z.object({
-    role: z.enum(["user", "assistant", "system"]),
-    content: z.union([z.string(), z.array(NeutralContentBlockShape)]),
-    harnessNote: HarnessNoteShape.optional(),
-  }),
-  origin: NeutralOriginShape.optional(),
-  parent_tool_use_id: z.string().nullable().optional(),
-  raw: z.unknown().optional(),
-  reminder: z.string().optional(),
-  replaces: z.string().optional(),
-  session_id: z.string().optional(),
-  shouldQuery: z.boolean().optional(),
-  timestamp: z.string().optional(),
-  type: z.literal("user"),
-  uuid: z.string().optional(),
-});
+const NeutralUserMessageShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    compactSummary: z.literal(true).optional(),
+    keepAlive: z.literal(true).optional(),
+    message: z.object({
+      role: z.enum(["user", "assistant", "system"]),
+      content: z.union([
+        z.string(),
+        z.array(NeutralContentBlockShape.unwrap()),
+      ]),
+      harnessNote: HarnessNoteShape.unwrap().optional(),
+    }),
+    origin: NeutralOriginShape.unwrap().optional(),
+    parent_tool_use_id: z.string().nullable().optional(),
+    raw: z.unknown().optional(),
+    reminder: z.string().optional(),
+    replaces: z.string().optional(),
+    session_id: z.string().optional(),
+    shouldQuery: z.boolean().optional(),
+    timestamp: z.string().optional(),
+    type: z.literal("user"),
+    uuid: z.string().optional(),
+  })
+);
 export type NeutralUserMessageOutput = z.output<typeof NeutralUserMessageShape>;
 
-const SentMessageShape = NeutralUserMessageShape.extend({
-  origin: NeutralOriginShape,
-  uuid: z.string(),
-});
+const SentMessageShape = /* @__PURE__ */ builtOnUse(() =>
+  NeutralUserMessageShape.unwrap().extend({
+    origin: NeutralOriginShape.unwrap(),
+    uuid: z.string(),
+  })
+);
 export type SentMessageOutput = z.output<typeof SentMessageShape>;
 
-const SendPayloadShape = z.object({
-  attachments: z.array(SendAttachmentShape).optional(),
-  delivery: z.string().optional(),
-  from: z.string().optional(),
-  images: z.array(TurnImageShape).optional(),
-  instanceId: z.string(),
-  message: SentMessageShape,
-  provenance: z
-    .object({
-      clientId: z.string().optional(),
-      presenceId: z.string().optional(),
-    })
-    .optional(),
-});
+const SendPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    attachments: z.array(SendAttachmentShape.unwrap()).optional(),
+    delivery: z.string().optional(),
+    from: z.string().optional(),
+    images: z.array(TurnImageShape.unwrap()).optional(),
+    instanceId: z.string(),
+    message: SentMessageShape.unwrap(),
+    provenance: z
+      .object({
+        clientId: z.string().optional(),
+        presenceId: z.string().optional(),
+      })
+      .optional(),
+  })
+);
 export type SendPayloadOutput = z.output<typeof SendPayloadShape>;
 
-const SendExtrasShape = SendPayloadShape.pick({
-  attachments: true,
-  images: true,
-});
+const SendExtrasShape = /* @__PURE__ */ builtOnUse(() =>
+  SendPayloadShape.unwrap().pick({ attachments: true, images: true })
+);
 export type SendExtrasOutput = z.output<typeof SendExtrasShape>;
 
-const SpawnPrefillShape = z.object({
-  cwd: z.string().optional(),
-  fork: ForkSourceShape.optional(),
-  machineId: z.string().optional(),
-  projectId: z.string().optional(),
-  prompt: z.object({ text: z.string(), extras: SendExtrasShape }).optional(),
-  spinOff: z.boolean().optional(),
-});
+const SpawnPrefillShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    cwd: z.string().optional(),
+    fork: ForkSourceShape.unwrap().optional(),
+    machineId: z.string().optional(),
+    projectId: z.string().optional(),
+    prompt: z
+      .object({ text: z.string(), extras: SendExtrasShape.unwrap() })
+      .optional(),
+    spinOff: z.boolean().optional(),
+  })
+);
 export type SpawnPrefillOutput = z.output<typeof SpawnPrefillShape>;
 
-const KeptFormShape = z.object({
-  open: z.boolean(),
-  prefill: SpawnPrefillShape.optional(),
-  shown: z.string().nullable(),
-});
+const KeptFormShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    open: z.boolean(),
+    prefill: SpawnPrefillShape.unwrap().optional(),
+    shown: z.string().nullable(),
+  })
+);
 export const KeptFormSchema = KeptFormShape;
 export type KeptFormOutput = z.output<typeof KeptFormShape>;
 
-const PairingStageShape = z.union([
-  z.object({
-    kind: z.literal("waiting"),
-    expiresAt: z.number(),
-    userCode: z.string(),
-    verificationUriComplete: z.string(),
-  }),
-  z.object({ kind: z.literal("failed"), message: z.string() }),
-  z.object({ kind: z.literal("idle") }),
-  z.object({ kind: z.literal("asking") }),
-  z.object({ kind: z.enum(["denied", "expired"]) }),
-]);
+const PairingStageShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    z.object({
+      kind: z.literal("waiting"),
+      expiresAt: z.number(),
+      userCode: z.string(),
+      verificationUriComplete: z.string(),
+    }),
+    z.object({ kind: z.literal("failed"), message: z.string() }),
+    z.object({ kind: z.literal("idle") }),
+    z.object({ kind: z.literal("asking") }),
+    z.object({ kind: z.enum(["denied", "expired"]) }),
+  ])
+);
 export type PairingStageOutput = z.output<typeof PairingStageShape>;
 
-const KeptPairingShape = z.object({
-  deviceCode: z.string().optional(),
-  interval: z.number().optional(),
-  stage: PairingStageShape,
-});
+const KeptPairingShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    deviceCode: z.string().optional(),
+    interval: z.number().optional(),
+    stage: PairingStageShape.unwrap(),
+  })
+);
 export const KeptPairingSchema = KeptPairingShape;
 export type KeptPairingOutput = z.output<typeof KeptPairingShape>;
 
-const KeptSendShape = z.object({
-  at: z.number(),
-  commandId: z.string(),
-  extras: SendExtrasShape,
-  instanceId: z.string(),
-  machineId: z.string(),
-  refused: z.object({ at: z.number(), reason: z.string() }).optional(),
-  replaces: z.string().optional(),
-  text: z.string(),
-});
+const KeptSendShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    at: z.number(),
+    commandId: z.string(),
+    extras: SendExtrasShape.unwrap(),
+    instanceId: z.string(),
+    machineId: z.string(),
+    refused: z.object({ at: z.number(), reason: z.string() }).optional(),
+    replaces: z.string().optional(),
+    text: z.string(),
+  })
+);
 export const KeptSendSchema = KeptSendShape;
 export type KeptSendOutput = z.output<typeof KeptSendShape>;
 
-const RefusalShape = z.object({
-  act: z.enum(["install", "cancel"]),
-  reason: z.string(),
-});
+const RefusalShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ act: z.enum(["install", "cancel"]), reason: z.string() })
+);
 export type RefusalOutput = z.output<typeof RefusalShape>;
 
-const UpdateSettingShape = z.enum(["channel", "auto", "check"]);
+const UpdateSettingShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["channel", "auto", "check"])
+);
 
-const BinaryUpdatePolicyShape = z.object({
-  autoUpdate: z.boolean(),
-  channel: z.enum(["stable", "nightly"]),
-});
+const BinaryUpdatePolicyShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ autoUpdate: z.boolean(), channel: z.enum(["stable", "nightly"]) })
+);
 export type BinaryUpdatePolicyOutput = z.output<typeof BinaryUpdatePolicyShape>;
 
-const SettingRefusalShape = z.object({
-  policy: BinaryUpdatePolicyShape.optional(),
-  reason: z.string(),
-});
+const SettingRefusalShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    policy: BinaryUpdatePolicyShape.unwrap().optional(),
+    reason: z.string(),
+  })
+);
 
-const KeptUpdatesShape = z.object({
-  commanded: z.array(z.string()),
-  refused: z.array(z.tuple([z.string(), RefusalShape])),
-  settings: z
-    .array(z.tuple([UpdateSettingShape, SettingRefusalShape]))
-    .optional(),
-});
+const KeptUpdatesShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    commanded: z.array(z.string()),
+    refused: z.array(z.tuple([z.string(), RefusalShape.unwrap()])),
+    settings: z
+      .array(
+        z.tuple([UpdateSettingShape.unwrap(), SettingRefusalShape.unwrap()])
+      )
+      .optional(),
+  })
+);
 export const KeptUpdatesSchema = KeptUpdatesShape;
 export type KeptUpdatesOutput = z.output<typeof KeptUpdatesShape>;
 
-const PairShape = z.object({
-  held: z.boolean().optional(),
-  key: z.string(),
-  value: z.string(),
-});
+const PairShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ held: z.boolean().optional(), key: z.string(), value: z.string() })
+);
 export type PairOutput = z.output<typeof PairShape>;
 
-const McpFieldsShape = z.object({
-  argsLine: z.string(),
-  clearUrlKey: z.boolean(),
-  command: z.string(),
-  env: z.array(PairShape),
-  headers: z.array(PairShape),
-  mode: z.enum(["bunx", "command", "remote"]),
-  named: z.boolean(),
-  pkg: z.string(),
-  pkgArgs: z.string(),
-  projectId: z.string(),
-  serverName: z.string(),
-  transport: z.enum(["http", "sse"]),
-  url: z.string(),
-});
+const McpFieldsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    argsLine: z.string(),
+    clearUrlKey: z.boolean(),
+    command: z.string(),
+    env: z.array(PairShape.unwrap()),
+    headers: z.array(PairShape.unwrap()),
+    mode: z.enum(["bunx", "command", "remote"]),
+    named: z.boolean(),
+    pkg: z.string(),
+    pkgArgs: z.string(),
+    projectId: z.string(),
+    serverName: z.string(),
+    transport: z.enum(["http", "sse"]),
+    url: z.string(),
+  })
+);
 export const McpFieldsSchema = McpFieldsShape;
 export type McpFieldsOutput = z.output<typeof McpFieldsShape>;
 
-const EmbedShapeShape = z.object({ h: z.number(), w: z.number().nullable() });
+const EmbedShapeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ h: z.number(), w: z.number().nullable() })
+);
 export type EmbedShapeOutput = z.output<typeof EmbedShapeShape>;
 
-const CanvasShapesShape = z.object({
-  drawn: z.record(z.string(), z.object({ h: z.number(), w: z.number() })),
-  said: z.record(z.string(), EmbedShapeShape),
-});
+const CanvasShapesShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    drawn: z.record(z.string(), z.object({ h: z.number(), w: z.number() })),
+    said: z.record(z.string(), EmbedShapeShape.unwrap()),
+  })
+);
 export type CanvasShapesOutput = z.output<typeof CanvasShapesShape>;
 
-const DecisionMediaShape = z
-  .object({
-    embed: z.string().optional(),
-    unopened: z.string().optional(),
-    id: z.string(),
-    kind: z.string(),
-    revision: z.number(),
-    shapes: CanvasShapesShape.optional(),
-    unavailable: PreviewUnavailableShape.optional(),
-  })
-  .nullable();
+const DecisionMediaShape = /* @__PURE__ */ builtOnUse(() =>
+  z
+    .object({
+      embed: z.string().optional(),
+      unopened: z.string().optional(),
+      id: z.string(),
+      kind: z.string(),
+      revision: z.number(),
+      shapes: CanvasShapesShape.unwrap().optional(),
+      unavailable: PreviewUnavailableShape.unwrap().optional(),
+    })
+    .nullable()
+);
 export type DecisionMediaOutput = z.output<typeof DecisionMediaShape>;
 
-const MediaArtifactShape = DecisionMediaShape;
+const MediaArtifactShape = /* @__PURE__ */ builtOnUse(() =>
+  DecisionMediaShape.unwrap()
+);
 export const MediaArtifactSchema = MediaArtifactShape;
 export type MediaArtifactOutput = z.output<typeof MediaArtifactShape>;
 
-const MemoryRoleShape = z.enum(MEMORY_ROLES);
+const MemoryRoleShape = /* @__PURE__ */ builtOnUse(() => z.enum(MEMORY_ROLES));
 export type MemoryRoleOutput = z.output<typeof MemoryRoleShape>;
 
-const MemoryScopeShape = z.object({
-  areaIds: z.array(z.string()).optional(),
-  briefer: z.literal(true).optional(),
-  delegateTypes: z.array(z.string()).optional(),
-  model: z.string().optional(),
-  projectIds: z.array(z.string()).optional(),
-  role: MemoryRoleShape.optional(),
-});
+const MemoryScopeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    areaIds: z.array(z.string()).optional(),
+    briefer: z.literal(true).optional(),
+    delegateTypes: z.array(z.string()).optional(),
+    model: z.string().optional(),
+    projectIds: z.array(z.string()).optional(),
+    role: MemoryRoleShape.unwrap().optional(),
+  })
+);
 export type MemoryScopeOutput = z.output<typeof MemoryScopeShape>;
 
-const MemoryFieldsShape = z.object({
-  base: z.string().optional(),
-  scope: MemoryScopeShape.optional(),
-  text: z.string(),
-});
+const MemoryFieldsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    base: z.string().optional(),
+    scope: MemoryScopeShape.unwrap().optional(),
+    text: z.string(),
+  })
+);
 export const MemoryFieldsSchema = MemoryFieldsShape;
 export type MemoryFieldsOutput = z.output<typeof MemoryFieldsShape>;
 
-const ModelUseShape = z.object({
-  lastSpawnAt: z.string().optional(),
-  lastUsedAt: z.record(z.string(), z.string()),
-});
+const ModelUseShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    lastSpawnAt: z.string().optional(),
+    lastUsedAt: z.record(z.string(), z.string()),
+  })
+);
 export const ModelUseSchema = ModelUseShape;
 export type ModelUseOutput = z.output<typeof ModelUseShape>;
 
-const ParkedAskShape = z.object({
-  asked: z.boolean(),
-  instanceId: z.string(),
-  machineId: z.string(),
-  sent: z.boolean(),
-});
+const ParkedAskShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    asked: z.boolean(),
+    instanceId: z.string(),
+    machineId: z.string(),
+    sent: z.boolean(),
+  })
+);
 export type ParkedAskOutput = z.output<typeof ParkedAskShape>;
 
-const PermissionModeShape = z.enum(WIRE_PERMISSION_MODES);
+const PermissionModeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(WIRE_PERMISSION_MODES)
+);
 export type PermissionModeOutput = z.output<typeof PermissionModeShape>;
 
-const SessionDraftShape = z.object({
-  account: z.string().optional(),
-  asks: z.boolean(),
-  baseCwd: z.string(),
-  clean: z.literal(true).optional(),
-  cwd: z.string(),
-  effort: EffortLevelShape.nullable(),
-  extras: SendExtrasShape,
-  harness: HarnessKindShape,
-  machineIds: z.array(z.string()),
-  model: z.string(),
-  moveFrom: z.string().optional(),
-  permissionMode: PermissionModeShape.nullable(),
-  projectId: z.string().optional(),
-  prompt: z.string(),
-  repo: z.string().optional(),
-  scratch: z.object({ baseCwd: z.string(), worktree: z.boolean() }).optional(),
-  summarizer: z.object({ harness: HarnessKindShape, model: z.string() }),
-  usedModel: z.string(),
-});
+const SessionDraftShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    account: z.string().optional(),
+    asks: z.boolean(),
+    baseCwd: z.string(),
+    clean: z.literal(true).optional(),
+    cwd: z.string(),
+    effort: EffortLevelShape.unwrap().nullable(),
+    extras: SendExtrasShape.unwrap(),
+    harness: HarnessKindShape.unwrap(),
+    machineIds: z.array(z.string()),
+    model: z.string(),
+    moveFrom: z.string().optional(),
+    permissionMode: PermissionModeShape.unwrap().nullable(),
+    projectId: z.string().optional(),
+    prompt: z.string(),
+    repo: z.string().optional(),
+    scratch: z
+      .object({ baseCwd: z.string(), worktree: z.boolean() })
+      .optional(),
+    summarizer: z.object({
+      harness: HarnessKindShape.unwrap(),
+      model: z.string(),
+    }),
+    usedModel: z.string(),
+  })
+);
 export const SessionDraftSchema = SessionDraftShape;
 export type SessionDraftOutput = z.output<typeof SessionDraftShape>;
 
-const ParkedStartShape = z.object({
-  askedAt: z.number(),
-  asks: z.array(ParkedAskShape),
-  caw: z.string().optional(),
-  continueFrom: ContinueSourceShape.optional(),
-  draft: SessionDraftShape,
-  error: z.string(),
-  id: z.string(),
-  job: z.string().optional(),
-  prefill: SpawnPrefillShape.optional(),
-  stage: z.string(),
-  state: z.enum(["running", "failed", "started"]),
-  target: z.string().optional(),
-  title: z.string(),
-});
+const ParkedStartShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    askedAt: z.number(),
+    asks: z.array(ParkedAskShape.unwrap()),
+    caw: z.string().optional(),
+    continueFrom: ContinueSourceShape.unwrap().optional(),
+    draft: SessionDraftShape.unwrap(),
+    error: z.string(),
+    id: z.string(),
+    job: z.string().optional(),
+    prefill: SpawnPrefillShape.unwrap().optional(),
+    stage: z.string(),
+    state: z.enum(["running", "failed", "started"]),
+    target: z.string().optional(),
+    title: z.string(),
+  })
+);
 export const ParkedStartSchema = ParkedStartShape;
 export type ParkedStartOutput = z.output<typeof ParkedStartShape>;
 
-const PinShape = z.object({ id: z.string(), kind: z.literal("project") });
+const PinShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ id: z.string(), kind: z.literal("project") })
+);
 
-export const RailLayoutShape = z.object({
-  machines: z.array(z.string()),
-  pins: z.array(PinShape),
-});
+export const RailLayoutShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ machines: z.array(z.string()), pins: z.array(PinShape.unwrap()) })
+);
 export type RailLayoutOutput = z.output<typeof RailLayoutShape>;
 
-const RestoreHeldWhyShape = z.union([
-  z.object({ kind: z.literal("unread"), columns: z.array(z.string()) }),
-  z.object({ kind: z.literal("shape"), column: z.string(), issue: z.string() }),
-  z.object({ kind: z.literal("constraint"), detail: z.string() }),
-  z.object({
-    kind: z.literal("depends"),
-    table: z.string(),
-    title: z.string().nullable(),
-    id: z.string().nullable(),
-  }),
-  z.object({ kind: z.literal("taken") }),
-  z.object({ kind: z.literal("orphan"), parent: z.string().nullable() }),
-  z.object({
-    kind: z.literal("machine"),
-    machineId: z.string(),
-    hostname: z.string().nullable(),
-  }),
-  z.object({ kind: z.literal("table") }),
-]);
+const RestoreHeldWhyShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    z.object({ kind: z.literal("unread"), columns: z.array(z.string()) }),
+    z.object({
+      kind: z.literal("shape"),
+      column: z.string(),
+      issue: z.string(),
+    }),
+    z.object({ kind: z.literal("constraint"), detail: z.string() }),
+    z.object({
+      kind: z.literal("depends"),
+      table: z.string(),
+      title: z.string().nullable(),
+      id: z.string().nullable(),
+    }),
+    z.object({ kind: z.literal("taken") }),
+    z.object({ kind: z.literal("orphan"), parent: z.string().nullable() }),
+    z.object({
+      kind: z.literal("machine"),
+      machineId: z.string(),
+      hostname: z.string().nullable(),
+    }),
+    z.object({ kind: z.literal("table") }),
+  ])
+);
 export type RestoreHeldWhyOutput = z.output<typeof RestoreHeldWhyShape>;
 
-const RestoreHeldRowShape = z.object({
-  id: z.string().nullable(),
-  table: z.string(),
-  title: z.string().nullable(),
-  why: RestoreHeldWhyShape,
-});
+const RestoreHeldRowShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    id: z.string().nullable(),
+    table: z.string(),
+    title: z.string().nullable(),
+    why: RestoreHeldWhyShape.unwrap(),
+  })
+);
 export const RestoreHeldRowSchema = RestoreHeldRowShape;
 export type RestoreHeldRowOutput = z.output<typeof RestoreHeldRowShape>;
 
-const RoutineActShape = z.enum(["run", "pause", "resume", "keep", "remove"]);
+const RoutineActShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["run", "pause", "resume", "keep", "remove"])
+);
 export type RoutineActOutput = z.output<typeof RoutineActShape>;
 
-const RoutineRefusalShape = z.object({
-  act: RoutineActShape,
-  reason: z.string(),
-});
+const RoutineRefusalShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ act: RoutineActShape.unwrap(), reason: z.string() })
+);
 export const RoutineRefusalSchema = RoutineRefusalShape;
 export type RoutineRefusalOutput = z.output<typeof RoutineRefusalShape>;
 
-const RuleMatchKindShape = z.enum(["phrase", "regex", "meaning"]);
+const RuleMatchKindShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["phrase", "regex", "meaning"])
+);
 export type RuleMatchKindOutput = z.output<typeof RuleMatchKindShape>;
 
-const RuleScopeShape = z.object({
-  areaId: z.string().optional(),
-  delegateType: z.string().optional(),
-  harness: HarnessKindShape.optional(),
-  machineId: z.string().optional(),
-  model: z.string().optional(),
-  projectId: z.string().optional(),
-  role: MemoryRoleShape.optional(),
-});
+const RuleScopeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    areaId: z.string().optional(),
+    delegateType: z.string().optional(),
+    harness: HarnessKindShape.unwrap().optional(),
+    machineId: z.string().optional(),
+    model: z.string().optional(),
+    projectId: z.string().optional(),
+    role: MemoryRoleShape.unwrap().optional(),
+  })
+);
 export type RuleScopeOutput = z.output<typeof RuleScopeShape>;
 
-const RuleTimingShape = z.enum(["turn", "message", "immediate"]);
+const RuleTimingShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["turn", "message", "immediate"])
+);
 export type RuleTimingOutput = z.output<typeof RuleTimingShape>;
 
-const RuleWatchShape = z.enum(["text", "thinking", "both"]);
+const RuleWatchShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["text", "thinking", "both"])
+);
 export type RuleWatchOutput = z.output<typeof RuleWatchShape>;
 
-const RuleShape = z.object({
-  caseSensitive: z.boolean(),
-  createdAt: z.number(),
-  enabled: z.boolean(),
-  id: z.string(),
-  matchKind: RuleMatchKindShape,
-  name: z.string(),
-  pattern: z.string(),
-  repeat: z.boolean(),
-  reply: z.string(),
-  scope: RuleScopeShape,
-  timing: RuleTimingShape,
-  watch: RuleWatchShape,
-  wholeWord: z.boolean(),
-});
+const RuleShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    caseSensitive: z.boolean(),
+    createdAt: z.number(),
+    enabled: z.boolean(),
+    id: z.string(),
+    matchKind: RuleMatchKindShape.unwrap(),
+    name: z.string(),
+    pattern: z.string(),
+    repeat: z.boolean(),
+    reply: z.string(),
+    scope: RuleScopeShape.unwrap(),
+    timing: RuleTimingShape.unwrap(),
+    watch: RuleWatchShape.unwrap(),
+    wholeWord: z.boolean(),
+  })
+);
 export type RuleOutput = z.output<typeof RuleShape>;
 
-const RuleDraftShape = RuleShape.omit({ id: true, createdAt: true });
+const RuleDraftShape = /* @__PURE__ */ builtOnUse(() =>
+  RuleShape.unwrap().omit({ id: true, createdAt: true })
+);
 export const RuleDraftSchema = RuleDraftShape;
 export type RuleDraftOutput = z.output<typeof RuleDraftShape>;
 
-const SessionContextShape = z.object({
-  cwd: z.string(),
-  harness: HarnessKindShape,
-  machine: z.string(),
-});
+const SessionContextShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    cwd: z.string(),
+    harness: HarnessKindShape.unwrap(),
+    machine: z.string(),
+  })
+);
 export const SessionContextSchema = SessionContextShape;
 export type SessionContextOutput = z.output<typeof SessionContextShape>;
 
-const PlanEditKindShape = z.enum(PLAN_EDIT_KINDS);
+const PlanEditKindShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(PLAN_EDIT_KINDS)
+);
 export type PlanEditKindOutput = z.output<typeof PlanEditKindShape>;
 
-const PlanReceiverShape = z.union([
-  z.object({ kind: z.literal("session"), instanceId: z.string() }),
-  z.object({ kind: z.literal("caw"), projectId: z.string() }),
-]);
+const PlanReceiverShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    z.object({ kind: z.literal("session"), instanceId: z.string() }),
+    z.object({ kind: z.literal("caw"), projectId: z.string() }),
+  ])
+);
 export type PlanReceiverOutput = z.output<typeof PlanReceiverShape>;
 
-const PlanChangeShape = z.object({
-  at: z.string(),
-  id: z.string(),
-  kind: PlanEditKindShape,
-  step: z.string(),
-  to: PlanReceiverShape,
-  toldAt: z.string().optional(),
-  undelivered: z.string().optional(),
-  was: z.string(),
-  words: z.string(),
-});
+const PlanChangeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    at: z.string(),
+    id: z.string(),
+    kind: PlanEditKindShape.unwrap(),
+    step: z.string(),
+    to: PlanReceiverShape.unwrap(),
+    toldAt: z.string().optional(),
+    undelivered: z.string().optional(),
+    was: z.string(),
+    words: z.string(),
+  })
+);
 export type PlanChangeOutput = z.output<typeof PlanChangeShape>;
 
-const PlanCommentShape = z.object({ at: z.string(), text: z.string() });
+const PlanCommentShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ at: z.string(), text: z.string() })
+);
 export type PlanCommentOutput = z.output<typeof PlanCommentShape>;
 
-const OrphanedCommentsShape = z.object({
-  comments: z.array(PlanCommentShape),
-  step: z.string(),
-});
+const OrphanedCommentsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ comments: z.array(PlanCommentShape.unwrap()), step: z.string() })
+);
 export type OrphanedCommentsOutput = z.output<typeof OrphanedCommentsShape>;
 
-const PlanStepPriorityShape = z.enum(PLAN_STEP_PRIORITIES);
+const PlanStepPriorityShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(PLAN_STEP_PRIORITIES)
+);
 export type PlanStepPriorityOutput = z.output<typeof PlanStepPriorityShape>;
 
-const PlanStepStatusShape = z.enum(PLAN_STEP_STATUSES);
+const PlanStepStatusShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(PLAN_STEP_STATUSES)
+);
 export type PlanStepStatusOutput = z.output<typeof PlanStepStatusShape>;
 
-const KeptStepShape = z.object({
-  comments: z.array(PlanCommentShape).optional(),
-  depth: z.number(),
-  id: z.string(),
-  priority: PlanStepPriorityShape.optional(),
-  status: PlanStepStatusShape,
-  waitsOn: z.string().optional(),
-});
+const KeptStepShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    comments: z.array(PlanCommentShape.unwrap()).optional(),
+    depth: z.number(),
+    id: z.string(),
+    priority: PlanStepPriorityShape.unwrap().optional(),
+    status: PlanStepStatusShape.unwrap(),
+    waitsOn: z.string().optional(),
+  })
+);
 export type KeptStepOutput = z.output<typeof KeptStepShape>;
 
-const StepRecordShape = z.object({
-  task: z.string(),
-  todo: z.string().optional(),
-});
+const StepRecordShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ task: z.string(), todo: z.string().optional() })
+);
 export type StepRecordOutput = z.output<typeof StepRecordShape>;
 
-const PlanStepShape = KeptStepShape.extend(StepRecordShape.shape).extend({
-  content: z.string(),
-  gone: z.literal(true).optional(),
-});
+const PlanStepShape = /* @__PURE__ */ builtOnUse(() =>
+  KeptStepShape.unwrap()
+    .extend(StepRecordShape.unwrap().shape)
+    .extend({ content: z.string(), gone: z.literal(true).optional() })
+);
 export type PlanStepOutput = z.output<typeof PlanStepShape>;
 
-const TaskTodoShape = z.object({
-  depth: z.number(),
-  done: z.boolean(),
-  id: z.string().nullable(),
-  path: z.string(),
-  promoted: z.string().nullable(),
-  proposed: z.boolean(),
-  text: z.string(),
-});
+const TaskTodoShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    depth: z.number(),
+    done: z.boolean(),
+    id: z.string().nullable(),
+    path: z.string(),
+    promoted: z.string().nullable(),
+    proposed: z.boolean(),
+    text: z.string(),
+  })
+);
 export type TaskTodoOutput = z.output<typeof TaskTodoShape>;
 
-const SessionPlanShape = z.object({
-  changes: z.array(PlanChangeShape).optional(),
-  needs: z.array(z.string()).optional(),
-  orphanedComments: z.array(OrphanedCommentsShape).optional(),
-  source: z.literal("cawco"),
-  steps: z.array(PlanStepShape),
-  taskId: z.string().optional(),
-  todos: z.array(TaskTodoShape).optional(),
-});
+const SessionPlanShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    changes: z.array(PlanChangeShape.unwrap()).optional(),
+    needs: z.array(z.string()).optional(),
+    orphanedComments: z.array(OrphanedCommentsShape.unwrap()).optional(),
+    source: z.literal("cawco"),
+    steps: z.array(PlanStepShape.unwrap()),
+    taskId: z.string().optional(),
+    todos: z.array(TaskTodoShape.unwrap()).optional(),
+  })
+);
 export const SessionPlanSchema = SessionPlanShape;
 export type SessionPlanOutput = z.output<typeof SessionPlanShape>;
 
-export const SpawnPrefsShape = z.object({
-  effort: EffortLevelShape.nullable(),
-  harness: HarnessKindShape,
-  model: z.string(),
-  permissionMode: PermissionModeShape.nullable(),
-});
+export const SpawnPrefsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    effort: EffortLevelShape.unwrap().nullable(),
+    harness: HarnessKindShape.unwrap(),
+    model: z.string(),
+    permissionMode: PermissionModeShape.unwrap().nullable(),
+  })
+);
 export type SpawnPrefsOutput = z.output<typeof SpawnPrefsShape>;
 
-const EndKindShape = z.enum(["forget", "delete"]);
+const EndKindShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["forget", "delete"])
+);
 export type EndKindOutput = z.output<typeof EndKindShape>;
 
-const StopKindShape = z.union([EndKindShape, z.literal("caw-off")]);
+const StopKindShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([EndKindShape.unwrap(), z.literal("caw-off")])
+);
 export type StopKindOutput = z.output<typeof StopKindShape>;
 
-const StopPhaseShape = z.enum([
-  "none",
-  "list",
-  "armed",
-  "stopping",
-  "fail",
-  "ending",
-  "done",
-]);
+const StopPhaseShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["none", "list", "armed", "stopping", "fail", "ending", "done"])
+);
 
-const PlaceProjectShape = z.object({ id: z.string(), name: z.string() });
+const PlaceProjectShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ id: z.string(), name: z.string() })
+);
 export type PlaceProjectOutput = z.output<typeof PlaceProjectShape>;
 
-const RunningSessionShape = z.object({
-  cwd: z.string(),
-  id: z.string(),
-  machineId: z.string(),
-  offline: z.boolean(),
-  parentId: z.string().nullable(),
-  title: z.string().nullable(),
-});
+const RunningSessionShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    cwd: z.string(),
+    id: z.string(),
+    machineId: z.string(),
+    offline: z.boolean(),
+    parentId: z.string().nullable(),
+    title: z.string().nullable(),
+  })
+);
 export type RunningSessionOutput = z.output<typeof RunningSessionShape>;
 
-const StopRowShape = z.object({
-  arrived: z.boolean(),
-  departed: z.boolean(),
-  error: z.string().nullable(),
-  gone: z.boolean(),
-  owed: z.boolean(),
-  s: RunningSessionShape,
-  state: z.enum(["running", "away", "stopping", "stopped", "failed", "kept"]),
-  view: z.object({
-    href: z.string().optional(),
-    kind: z.enum(["attempt", "delegate"]).optional(),
-    title: z.string().optional(),
-  }),
-});
+const StopRowShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    arrived: z.boolean(),
+    departed: z.boolean(),
+    error: z.string().nullable(),
+    gone: z.boolean(),
+    owed: z.boolean(),
+    s: RunningSessionShape.unwrap(),
+    state: z.enum(["running", "away", "stopping", "stopped", "failed", "kept"]),
+    view: z.object({
+      href: z.string().optional(),
+      kind: z.enum(["attempt", "delegate"]).optional(),
+      title: z.string().optional(),
+    }),
+  })
+);
 export type StopRowOutput = z.output<typeof StopRowShape>;
 
-const StopJobShape = z.object({
-  at: z.string(),
-  fromDisk: z.boolean(),
-  kind: StopKindShape,
-  off: z.boolean(),
-  open: z.boolean(),
-  phase: StopPhaseShape,
-  picked: z.array(z.string()),
-  places: z.array(
-    z.object({
-      machineId: z.string(),
-      made: z.boolean(),
-      path: z.string(),
-      within: z.array(PlaceProjectShape),
-    })
-  ),
-  pressedAt: z.number(),
-  projectId: z.string(),
-  projectName: z.string(),
-  refusal: z.string().nullable(),
-  rows: z.array(StopRowShape),
-  total: z.number(),
-});
+const StopJobShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    at: z.string(),
+    fromDisk: z.boolean(),
+    kind: StopKindShape.unwrap(),
+    off: z.boolean(),
+    open: z.boolean(),
+    phase: StopPhaseShape.unwrap(),
+    picked: z.array(z.string()),
+    places: z.array(
+      z.object({
+        machineId: z.string(),
+        made: z.boolean(),
+        path: z.string(),
+        within: z.array(PlaceProjectShape.unwrap()),
+      })
+    ),
+    pressedAt: z.number(),
+    projectId: z.string(),
+    projectName: z.string(),
+    refusal: z.string().nullable(),
+    rows: z.array(StopRowShape.unwrap()),
+    total: z.number(),
+  })
+);
 export const StopJobSchema = StopJobShape;
 export type StopJobOutput = z.output<typeof StopJobShape>;
 
-const PlacementStrategyShape = z.enum([
-  "pinned",
-  "fill-first",
-  "spread",
-  "soonest-reset",
-]);
+const PlacementStrategyShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["pinned", "fill-first", "spread", "soonest-reset"])
+);
 export type PlacementStrategyOutput = z.output<typeof PlacementStrategyShape>;
 
-const StrategyChoiceShape = z.object({
-  pinnedAccountId: z.string().optional(),
-  strategy: PlacementStrategyShape,
-});
+const StrategyChoiceShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    pinnedAccountId: z.string().optional(),
+    strategy: PlacementStrategyShape.unwrap(),
+  })
+);
 export const StrategyChoiceSchema = StrategyChoiceShape;
 export type StrategyChoiceOutput = z.output<typeof StrategyChoiceShape>;
 
-const SubagentFieldsShape = z.object({ base: z.string(), draft: z.string() });
+const SubagentFieldsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ base: z.string(), draft: z.string() })
+);
 export const SubagentFieldsSchema = SubagentFieldsShape;
 export type SubagentFieldsOutput = z.output<typeof SubagentFieldsShape>;
 
-const CommentAttachmentShape = z.object({
-  height: z.number().optional(),
-  kind: z.enum(["image", "text", "file"]),
-  mediaType: z.string(),
-  name: z.string(),
-  ref: z.string(),
-  size: z.number(),
-  width: z.number().optional(),
-});
+const CommentAttachmentShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    height: z.number().optional(),
+    kind: z.enum(["image", "text", "file"]),
+    mediaType: z.string(),
+    name: z.string(),
+    ref: z.string(),
+    size: z.number(),
+    width: z.number().optional(),
+  })
+);
 export type CommentAttachmentOutput = z.output<typeof CommentAttachmentShape>;
 
-const ThreadEntryShape = z.object({
-  ask: z.string().optional(),
-  at: z.string(),
-  attachments: z.array(CommentAttachmentShape).optional(),
-  by: z.enum(["person", "agent"]),
-  files: z.array(z.string()).optional(),
-  held: z.literal(true).optional(),
-  id: z.string(),
-  sentAt: z.string().optional(),
-  text: z.string(),
-});
+const ThreadEntryShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    ask: z.string().optional(),
+    at: z.string(),
+    attachments: z.array(CommentAttachmentShape.unwrap()).optional(),
+    by: z.enum(["person", "agent"]),
+    files: z.array(z.string()).optional(),
+    held: z.literal(true).optional(),
+    id: z.string(),
+    sentAt: z.string().optional(),
+    text: z.string(),
+  })
+);
 export const ThreadEntrySchema = ThreadEntryShape;
 export type ThreadEntryOutput = z.output<typeof ThreadEntryShape>;
 
-const ArtifactBaseShape = z.object({
-  name: z.string().optional(),
-  primary: z.boolean().optional(),
-});
+const ArtifactBaseShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ name: z.string().optional(), primary: z.boolean().optional() })
+);
 
-const ResultArtifactShape = z.union([
-  ArtifactBaseShape.extend({
-    kind: z.enum(["file", "post"]),
-    path: z.string(),
-  }),
-  ArtifactBaseShape.extend({ kind: z.literal("link"), url: z.string() }),
-  ArtifactBaseShape.extend({
-    kind: z.literal("artifact"),
-    artifactId: z.string(),
-  }),
-]);
+const ResultArtifactShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    ArtifactBaseShape.unwrap().extend({
+      kind: z.enum(["file", "post"]),
+      path: z.string(),
+    }),
+    ArtifactBaseShape.unwrap().extend({
+      kind: z.literal("link"),
+      url: z.string(),
+    }),
+    ArtifactBaseShape.unwrap().extend({
+      kind: z.literal("artifact"),
+      artifactId: z.string(),
+    }),
+  ])
+);
 export type ResultArtifactOutput = z.output<typeof ResultArtifactShape>;
 
-const AttemptResultShape = z.object({
-  artifacts: z.array(ResultArtifactShape),
-  at: z.number(),
-  check: z.array(z.string()),
-  summary: z.string(),
-});
+const AttemptResultShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    artifacts: z.array(ResultArtifactShape.unwrap()),
+    at: z.number(),
+    check: z.array(z.string()),
+    summary: z.string(),
+  })
+);
 export type AttemptResultOutput = z.output<typeof AttemptResultShape>;
 
-const WorkItemStateShape = z.enum(WORK_ITEM_STATES);
+const WorkItemStateShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(WORK_ITEM_STATES)
+);
 export type WorkItemStateOutput = z.output<typeof WorkItemStateShape>;
 
-const WaitWitnessShape = z.object({ target: z.string(), value: z.string() });
+const WaitWitnessShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ target: z.string(), value: z.string() })
+);
 export type WaitWitnessOutput = z.output<typeof WaitWitnessShape>;
 
-const TaskAttemptShape = z.object({
-  by: z.enum(["attempt", "trigger"]),
-  endedAt: z.number().nullable(),
-  endedHow: z.string().nullable(),
-  headline: z.string().nullable(),
-  instanceId: z.string(),
-  result: AttemptResultShape.nullable(),
-  startedAt: z.number(),
-  state: WorkItemStateShape,
-  waitedOn: z.array(WaitWitnessShape),
-  workItemId: z.string(),
-});
+const TaskAttemptShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    by: z.enum(["attempt", "trigger"]),
+    endedAt: z.number().nullable(),
+    endedHow: z.string().nullable(),
+    headline: z.string().nullable(),
+    instanceId: z.string(),
+    result: AttemptResultShape.unwrap().nullable(),
+    startedAt: z.number(),
+    state: WorkItemStateShape.unwrap(),
+    waitedOn: z.array(WaitWitnessShape.unwrap()),
+    workItemId: z.string(),
+  })
+);
 export type TaskAttemptOutput = z.output<typeof TaskAttemptShape>;
 
-const BuiltOnShape = z.object({
-  href: z.string(),
-  label: z.string(),
-  since: z.union([
-    z.literal("decided differently"),
-    z.literal("reopened"),
-    z.literal("maybe decided differently"),
-  ]),
-  target: z.string(),
-});
+const BuiltOnShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    href: z.string(),
+    label: z.string(),
+    since: z.union([
+      z.literal("decided differently"),
+      z.literal("reopened"),
+      z.literal("maybe decided differently"),
+    ]),
+    target: z.string(),
+  })
+);
 export type BuiltOnOutput = z.output<typeof BuiltOnShape>;
 
-const CheckOutcomeShape = z.enum(CHECK_OUTCOMES);
+const CheckOutcomeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(CHECK_OUTCOMES)
+);
 export type CheckOutcomeOutput = z.output<typeof CheckOutcomeShape>;
 
-const CheckMachineViewShape = z.object({
-  checkedAt: z.number().nullable(),
-  machine: z.string(),
-  outcome: CheckOutcomeShape.nullable(),
-  said: z.string().nullable(),
-  wokeAt: z.number().nullable(),
-});
+const CheckMachineViewShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    checkedAt: z.number().nullable(),
+    machine: z.string(),
+    outcome: CheckOutcomeShape.unwrap().nullable(),
+    said: z.string().nullable(),
+    wokeAt: z.number().nullable(),
+  })
+);
 export type CheckMachineViewOutput = z.output<typeof CheckMachineViewShape>;
 
-const RoutineCheckViewShape = z.object({
-  approved: z.boolean(),
-  command: z.string(),
-  machines: z.array(CheckMachineViewShape),
-});
+const RoutineCheckViewShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    approved: z.boolean(),
+    command: z.string(),
+    machines: z.array(CheckMachineViewShape.unwrap()),
+  })
+);
 export type RoutineCheckViewOutput = z.output<typeof RoutineCheckViewShape>;
 
-const RoutineOutcomeShape = z.enum(ROUTINE_OUTCOMES);
+const RoutineOutcomeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(ROUTINE_OUTCOMES)
+);
 export type RoutineOutcomeOutput = z.output<typeof RoutineOutcomeShape>;
 
-const RoutineRunStateShape = z.enum(ROUTINE_RUN_STATES);
+const RoutineRunStateShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(ROUTINE_RUN_STATES)
+);
 export type RoutineRunStateOutput = z.output<typeof RoutineRunStateShape>;
 
-const RoutineVerdictShape = z.enum(ROUTINE_VERDICTS);
+const RoutineVerdictShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(ROUTINE_VERDICTS)
+);
 export type RoutineVerdictOutput = z.output<typeof RoutineVerdictShape>;
 
-const RoutineRunViewShape = z.object({
-  attempt: z.number(),
-  endedAt: z.number().nullable(),
-  id: z.string(),
-  instanceId: z.string().nullable(),
-  outcome: RoutineOutcomeShape.nullable(),
-  output: z.string().nullable(),
-  reason: z.string().nullable(),
-  slot: z.string(),
-  startedAt: z.number(),
-  state: RoutineRunStateShape,
-  usd: z.number().nullable(),
-  verdict: RoutineVerdictShape.nullable(),
-  workItemId: z.string().nullable(),
-});
+const RoutineRunViewShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    attempt: z.number(),
+    endedAt: z.number().nullable(),
+    id: z.string(),
+    instanceId: z.string().nullable(),
+    outcome: RoutineOutcomeShape.unwrap().nullable(),
+    output: z.string().nullable(),
+    reason: z.string().nullable(),
+    slot: z.string(),
+    startedAt: z.number(),
+    state: RoutineRunStateShape.unwrap(),
+    usd: z.number().nullable(),
+    verdict: RoutineVerdictShape.unwrap().nullable(),
+    workItemId: z.string().nullable(),
+  })
+);
 export type RoutineRunViewOutput = z.output<typeof RoutineRunViewShape>;
 
-const TriggerHoldShape = z.enum(TRIGGER_HOLDS);
+const TriggerHoldShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(TRIGGER_HOLDS)
+);
 export type TriggerHoldOutput = z.output<typeof TriggerHoldShape>;
 
-const RoutineScheduleShape = z.object({
-  cron: z.string(),
-  nextAt: z.number().nullable(),
-  timeZone: z.string(),
-  words: z.string(),
-});
+const RoutineScheduleShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    cron: z.string(),
+    nextAt: z.number().nullable(),
+    timeZone: z.string(),
+    words: z.string(),
+  })
+);
 export type RoutineScheduleOutput = z.output<typeof RoutineScheduleShape>;
 
-const RoutineTargetShape = z.enum(ROUTINE_TARGETS);
+const RoutineTargetShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(ROUTINE_TARGETS)
+);
 export type RoutineTargetOutput = z.output<typeof RoutineTargetShape>;
 
-const TaskRoutineShape = z.object({
-  check: RoutineCheckViewShape.nullable(),
-  deadline: z.number().nullable(),
-  disabledReason: z.string().nullable(),
-  enabled: z.boolean(),
-  id: z.string(),
-  lastRun: RoutineRunViewShape.nullable(),
-  needs: z.object({ said: z.string(), why: TriggerHoldShape }).nullable(),
-  problem: z.string().nullable(),
-  runs: z.array(RoutineRunViewShape).optional(),
-  runsTotal: z.number().optional(),
-  schedule: RoutineScheduleShape,
-  stop: z.string().nullable(),
-  target: RoutineTargetShape,
-});
+const TaskRoutineShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    check: RoutineCheckViewShape.unwrap().nullable(),
+    deadline: z.number().nullable(),
+    disabledReason: z.string().nullable(),
+    enabled: z.boolean(),
+    id: z.string(),
+    lastRun: RoutineRunViewShape.unwrap().nullable(),
+    needs: z
+      .object({ said: z.string(), why: TriggerHoldShape.unwrap() })
+      .nullable(),
+    problem: z.string().nullable(),
+    runs: z.array(RoutineRunViewShape.unwrap()).optional(),
+    runsTotal: z.number().optional(),
+    schedule: RoutineScheduleShape.unwrap(),
+    stop: z.string().nullable(),
+    target: RoutineTargetShape.unwrap(),
+  })
+);
 export type TaskRoutineOutput = z.output<typeof TaskRoutineShape>;
 
-const ConditionStateShape = z.enum(CONDITION_STATES);
+const ConditionStateShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(CONDITION_STATES)
+);
 export type ConditionStateOutput = z.output<typeof ConditionStateShape>;
 
-const ConditionViewShape = z.object({
-  checkedAt: z.number().nullable(),
-  deadline: z.number().nullable(),
-  evidence: z.string().nullable(),
-  markedMet: z.boolean(),
-  metAt: z.number().nullable(),
-  nextAt: z.number().nullable(),
-  reason: z.string().nullable(),
-  state: ConditionStateShape,
-  statement: z.string(),
-});
+const ConditionViewShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    checkedAt: z.number().nullable(),
+    deadline: z.number().nullable(),
+    evidence: z.string().nullable(),
+    markedMet: z.boolean(),
+    metAt: z.number().nullable(),
+    nextAt: z.number().nullable(),
+    reason: z.string().nullable(),
+    state: ConditionStateShape.unwrap(),
+    statement: z.string(),
+  })
+);
 export type ConditionViewOutput = z.output<typeof ConditionViewShape>;
 
-const WaitKindShape = z.enum([
-  "task",
-  "card",
-  "pin",
-  "pr",
-  "run",
-  "session",
-  "time",
-]);
+const WaitKindShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["task", "card", "pin", "pr", "run", "session", "time"])
+);
 export type WaitKindOutput = z.output<typeof WaitKindShape>;
 
-const WaitStateShape = z.object({
-  condition: ConditionViewShape.extend({ routineId: z.string() }).optional(),
-  dropped: z.boolean(),
-  flag: z.string().nullable(),
-  href: z.string(),
-  kind: WaitKindShape,
-  label: z.string(),
-  settled: z.boolean(),
-  state: z.string(),
-  target: z.string(),
-  value: z.string().nullable(),
-});
+const WaitStateShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    condition: ConditionViewShape.unwrap()
+      .extend({ routineId: z.string() })
+      .optional(),
+    dropped: z.boolean(),
+    flag: z.string().nullable(),
+    href: z.string(),
+    kind: WaitKindShape.unwrap(),
+    label: z.string(),
+    settled: z.boolean(),
+    state: z.string(),
+    target: z.string(),
+    value: z.string().nullable(),
+  })
+);
 export type WaitStateOutput = z.output<typeof WaitStateShape>;
 
-const TaskWaitShape = WaitStateShape.extend({ via: z.string().nullable() });
+const TaskWaitShape = /* @__PURE__ */ builtOnUse(() =>
+  WaitStateShape.unwrap().extend({ via: z.string().nullable() })
+);
 export type TaskWaitOutput = z.output<typeof TaskWaitShape>;
 
-const TaskFlagsShape = z.object({
-  attempts: z.array(TaskAttemptShape),
-  builtOn: z.array(BuiltOnShape),
-  heldBy: z.string().nullable(),
-  lastAttemptFailed: z.boolean(),
-  lastAttemptStopped: z.boolean(),
-  liveAttempt: z.boolean(),
-  parts: z.array(z.string()),
-  queuedStart: z.boolean(),
-  ready: z.boolean(),
-  routine: TaskRoutineShape.nullable().optional(),
-  startProblem: z.string().nullable(),
-  unblocks: z.array(z.string()),
-  waits: z.array(TaskWaitShape),
-});
+const TaskFlagsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    attempts: z.array(TaskAttemptShape.unwrap()),
+    builtOn: z.array(BuiltOnShape.unwrap()),
+    heldBy: z.string().nullable(),
+    lastAttemptFailed: z.boolean(),
+    lastAttemptStopped: z.boolean(),
+    liveAttempt: z.boolean(),
+    parts: z.array(z.string()),
+    queuedStart: z.boolean(),
+    ready: z.boolean(),
+    routine: TaskRoutineShape.unwrap().nullable().optional(),
+    startProblem: z.string().nullable(),
+    unblocks: z.array(z.string()),
+    waits: z.array(TaskWaitShape.unwrap()),
+  })
+);
 export type TaskFlagsOutput = z.output<typeof TaskFlagsShape>;
 
-const TaskLifeShape = z.object({
-  archivedAt: z.number().nullable(),
-  closeReason: z.string().nullable(),
-  completedAt: z.number().nullable(),
-  droppedAt: z.number().nullable(),
-  startedAt: z.number().nullable(),
-});
+const TaskLifeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    archivedAt: z.number().nullable(),
+    closeReason: z.string().nullable(),
+    completedAt: z.number().nullable(),
+    droppedAt: z.number().nullable(),
+    startedAt: z.number().nullable(),
+  })
+);
 export type TaskLifeOutput = z.output<typeof TaskLifeShape>;
 
-const TaskMoverShape = z.enum(TASK_MOVERS);
+const TaskMoverShape = /* @__PURE__ */ builtOnUse(() => z.enum(TASK_MOVERS));
 export type TaskMoverOutput = z.output<typeof TaskMoverShape>;
 
-const TaskHistoryActorShape = z.object({
-  id: z.string().nullable(),
-  mover: TaskMoverShape.nullable(),
-  name: z.string(),
-});
+const TaskHistoryActorShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    id: z.string().nullable(),
+    mover: TaskMoverShape.unwrap().nullable(),
+    name: z.string(),
+  })
+);
 export type TaskHistoryActorOutput = z.output<typeof TaskHistoryActorShape>;
 
-const TaskTimesShape = TaskLifeShape.extend({
-  createdAt: z.number(),
-  createdBy: TaskHistoryActorShape.nullable(),
-  updatedAt: z.number(),
-  updatedBy: TaskHistoryActorShape.nullable(),
-});
+const TaskTimesShape = /* @__PURE__ */ builtOnUse(() =>
+  TaskLifeShape.unwrap().extend({
+    createdAt: z.number(),
+    createdBy: TaskHistoryActorShape.unwrap().nullable(),
+    updatedAt: z.number(),
+    updatedBy: TaskHistoryActorShape.unwrap().nullable(),
+  })
+);
 export type TaskTimesOutput = z.output<typeof TaskTimesShape>;
 
-const StageKindShape = z.enum(STAGE_KINDS);
+const StageKindShape = /* @__PURE__ */ builtOnUse(() => z.enum(STAGE_KINDS));
 export type StageKindOutput = z.output<typeof StageKindShape>;
 
-const ProviderIdShape = z.enum(PROVIDER_IDS);
+const ProviderIdShape = /* @__PURE__ */ builtOnUse(() => z.enum(PROVIDER_IDS));
 export type ProviderIdOutput = z.output<typeof ProviderIdShape>;
 
-const ExternalActorShape = z.object({
-  avatarUrl: z.string().nullable(),
-  kind: z.enum(["person", "bot", "app"]),
-  login: z.string(),
-  memberId: z.string().nullable(),
-  name: z.string().nullable(),
-  source: ProviderIdShape,
-  url: z.string().nullable(),
-});
+const ExternalActorShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    avatarUrl: z.string().nullable(),
+    kind: z.enum(["person", "bot", "app"]),
+    login: z.string(),
+    memberId: z.string().nullable(),
+    name: z.string().nullable(),
+    source: ProviderIdShape.unwrap(),
+    url: z.string().nullable(),
+  })
+);
 export type ExternalActorOutput = z.output<typeof ExternalActorShape>;
 
-const LinkKindShape = z.enum(LINK_KINDS);
+const LinkKindShape = /* @__PURE__ */ builtOnUse(() => z.enum(LINK_KINDS));
 export type LinkKindOutput = z.output<typeof LinkKindShape>;
 
-const LinkModeShape = z.enum(["record", "closes", "refs", "related"]);
+const LinkModeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["record", "closes", "refs", "related"])
+);
 export type LinkModeOutput = z.output<typeof LinkModeShape>;
 
-const ExternalStateShape = z.enum([
-  "open",
-  "draft",
-  "merged",
-  "closed",
-  "canceled",
-]);
+const ExternalStateShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["open", "draft", "merged", "closed", "canceled"])
+);
 export type ExternalStateOutput = z.output<typeof ExternalStateShape>;
 
-const ExternalRefShape = z.object({
-  author: ExternalActorShape.nullable(),
-  baselineUnread: z.literal(true).optional(),
-  id: z.string(),
-  kind: LinkKindShape,
-  labels: z.array(z.string()),
-  mode: LinkModeShape,
-  number: z.number().nullable(),
-  problem: z.string().nullable(),
-  ref: z.string(),
-  source: ProviderIdShape,
-  state: ExternalStateShape.nullable(),
-  stateName: z.string(),
-  syncedAt: z.number().nullable(),
-  title: z.string(),
-  updatedAt: z.number().nullable(),
-  url: z.string(),
-});
+const ExternalRefShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    author: ExternalActorShape.unwrap().nullable(),
+    baselineUnread: z.literal(true).optional(),
+    id: z.string(),
+    kind: LinkKindShape.unwrap(),
+    labels: z.array(z.string()),
+    mode: LinkModeShape.unwrap(),
+    number: z.number().nullable(),
+    problem: z.string().nullable(),
+    ref: z.string(),
+    source: ProviderIdShape.unwrap(),
+    state: ExternalStateShape.unwrap().nullable(),
+    stateName: z.string(),
+    syncedAt: z.number().nullable(),
+    title: z.string(),
+    updatedAt: z.number().nullable(),
+    url: z.string(),
+  })
+);
 export type ExternalRefOutput = z.output<typeof ExternalRefShape>;
 
-const TaskLinkSummaryShape = ExternalRefShape.pick({
-  kind: true,
-  mode: true,
-  ref: true,
-  source: true,
-  state: true,
-  url: true,
-});
+const TaskLinkSummaryShape = /* @__PURE__ */ builtOnUse(() =>
+  ExternalRefShape.unwrap().pick({
+    kind: true,
+    mode: true,
+    ref: true,
+    source: true,
+    state: true,
+    url: true,
+  })
+);
 export type TaskLinkSummaryOutput = z.output<typeof TaskLinkSummaryShape>;
 
-const TaskSummaryShape = TaskFlagsShape.extend(TaskTimesShape.shape).extend({
-  duplicateOf: z.string().nullable(),
-  fields: z.record(z.string(), z.string()),
-  foundIn: z.string().nullable(),
-  id: z.string(),
-  kind: StageKindShape.nullable(),
-  labels: z.array(z.string()),
-  links: z.array(TaskLinkSummaryShape),
-  needsYou: z.boolean(),
-  number: z.number(),
-  outputs: z.array(z.string()),
-  partOf: z.string().nullable(),
-  path: z.string(),
-  problem: z.string().nullable(),
-  rank: z.string().nullable(),
-  stage: z.string(),
-  title: z.string(),
-  todos: z.object({ done: z.number(), total: z.number() }),
-  type: z.string().nullable(),
-  waitsOn: z.array(z.string()),
-});
+const TaskSummaryShape = /* @__PURE__ */ builtOnUse(() =>
+  TaskFlagsShape.unwrap()
+    .extend(TaskTimesShape.unwrap().shape)
+    .extend({
+      duplicateOf: z.string().nullable(),
+      fields: z.record(z.string(), z.string()),
+      foundIn: z.string().nullable(),
+      id: z.string(),
+      kind: StageKindShape.unwrap().nullable(),
+      labels: z.array(z.string()),
+      links: z.array(TaskLinkSummaryShape.unwrap()),
+      needsYou: z.boolean(),
+      number: z.number(),
+      outputs: z.array(z.string()),
+      partOf: z.string().nullable(),
+      path: z.string(),
+      problem: z.string().nullable(),
+      rank: z.string().nullable(),
+      stage: z.string(),
+      title: z.string(),
+      todos: z.object({ done: z.number(), total: z.number() }),
+      type: z.string().nullable(),
+      waitsOn: z.array(z.string()),
+    })
+);
 export type TaskSummaryOutput = z.output<typeof TaskSummaryShape>;
 
-const ViewTaskRowShape = TaskSummaryShape.extend({
-  dates: z.record(z.string(), z.number()),
-});
+const ViewTaskRowShape = /* @__PURE__ */ builtOnUse(() =>
+  TaskSummaryShape.unwrap().extend({ dates: z.record(z.string(), z.number()) })
+);
 export const ViewTaskRowSchema = ViewTaskRowShape;
 export type ViewTaskRowOutput = z.output<typeof ViewTaskRowShape>;
 
-const VisitShape = z.object({
-  at: z.number(),
-  cwd: z.string().optional(),
-  harness: z.string().optional(),
-  id: z.string(),
-  machine: z.string().nullable().optional(),
-  title: z.string().optional(),
-});
+const VisitShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    at: z.number(),
+    cwd: z.string().optional(),
+    harness: z.string().optional(),
+    id: z.string(),
+    machine: z.string().nullable().optional(),
+    title: z.string().optional(),
+  })
+);
 export const VisitSchema = VisitShape;
 export type VisitOutput = z.output<typeof VisitShape>;

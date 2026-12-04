@@ -21,6 +21,7 @@ import type {
   BrowserHostKind as BrowserHostKindType,
   BrowserState as BrowserStateType,
 } from "./browser";
+import { builtOnUse } from "./built-on-use";
 import type { ConnectionState as ConnectionStateType } from "./connections";
 import { SESSION_ROLES } from "./delegate-types";
 import type { LinkMode as LinkModeType } from "./external-items";
@@ -84,6461 +85,7531 @@ import type { TrackerSyncState as TrackerSyncStateType } from "./trackers";
 import { WORK_ITEM_STATES } from "./work-items";
 import type { WorkspaceKind as WorkspaceKindType } from "./workspace/controls";
 
-const AccountCheckShape = declared(
-  z.union([
-    z.object({ kind: z.literal("answered") }),
-    z.object({ kind: z.literal("error"), error: z.string(), text: z.string() }),
-  ]),
-  "AccountCheck",
-  "packages/core/src/accounts.ts"
+const AccountCheckShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("answered") }),
+      z.object({
+        kind: z.literal("error"),
+        error: z.string(),
+        text: z.string(),
+      }),
+    ]),
+    "AccountCheck",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const AccountCheckSchema = AccountCheckShape;
 export type AccountCheckOutput = z.output<typeof AccountCheckShape>;
 
-const AccountJoinedOnShape = declared(
-  z.object({ outcome: z.enum(["kept", "moved"]) }),
-  "AccountJoinedOn",
-  "packages/core/src/accounts.ts"
+const AccountJoinedOnShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ outcome: z.enum(["kept", "moved"]) }),
+    "AccountJoinedOn",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const AccountJoinedOnSchema = AccountJoinedOnShape;
 export type AccountJoinedOnOutput = z.output<typeof AccountJoinedOnShape>;
 
-const AccountKindShape = declared(
-  z.enum(["subscription", "console", "oauth", "api_key"]),
-  "AccountKind",
-  "packages/core/src/accounts.ts"
+const AccountKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["subscription", "console", "oauth", "api_key"]),
+    "AccountKind",
+    "packages/core/src/accounts.ts"
+  )
 );
-export const AccountKindSchema: z.ZodType<AccountKindType> = AccountKindShape;
+export const AccountKindSchema: z.ZodLazy<z.ZodType<AccountKindType>> =
+  AccountKindShape;
 export type AccountKindOutput = z.output<typeof AccountKindShape>;
 
-const CompactStageShape = declared(
-  z.enum(["filing", "compacting", "compacted", "stopped"]),
-  "CompactStage",
-  "packages/core/src/accounts.ts"
+const CompactStageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["filing", "compacting", "compacted", "stopped"]),
+    "CompactStage",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type CompactStageOutput = z.output<typeof CompactStageShape>;
 
-const CompactNamedKindShape = declared(
-  z.enum(COMPACT_NAMED_HARNESSES),
-  "CompactNamedKind",
-  "packages/core/src/harness/traits.ts"
+const CompactNamedKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(COMPACT_NAMED_HARNESSES),
+    "CompactNamedKind",
+    "packages/core/src/harness/traits.ts"
+  )
 );
 export type CompactNamedKindOutput = z.output<typeof CompactNamedKindShape>;
 
-const AccountHueShape = declared(
-  z.enum(ACCOUNT_HUES),
-  "AccountHue",
-  "packages/core/src/accounts/kinds.ts"
+const AccountHueShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(ACCOUNT_HUES),
+    "AccountHue",
+    "packages/core/src/accounts/kinds.ts"
+  )
 );
 export type AccountHueOutput = z.output<typeof AccountHueShape>;
 
-const NamedAccountShape = declared(
-  z.object({ hue: AccountHueShape, id: z.string(), name: z.string() }),
-  "NamedAccount",
-  "packages/core/src/accounts.ts"
+const NamedAccountShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      hue: AccountHueShape.unwrap(),
+      id: z.string(),
+      name: z.string(),
+    }),
+    "NamedAccount",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type NamedAccountOutput = z.output<typeof NamedAccountShape>;
 
-const MoveBecauseShape = declared(
-  z.union([
-    z.object({ kind: z.literal("forecast"), runsOutAt: z.number() }),
-    z.object({ kind: z.literal("cold"), wake: z.boolean() }),
-    z.object({ kind: z.literal("refused") }),
-    z.object({ kind: z.literal("extra-usage") }),
-  ]),
-  "MoveBecause",
-  "packages/core/src/accounts.ts"
+const MoveBecauseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("forecast"), runsOutAt: z.number() }),
+      z.object({ kind: z.literal("cold"), wake: z.boolean() }),
+      z.object({ kind: z.literal("refused") }),
+      z.object({ kind: z.literal("extra-usage") }),
+    ]),
+    "MoveBecause",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type MoveBecauseOutput = z.output<typeof MoveBecauseShape>;
 
-const MovePriceOptionShape = declared(
-  z.enum([
-    "stay",
-    "wait",
-    "credits",
-    "whole",
-    "compact-before",
-    "compact-after",
-    "summary",
-  ]),
-  "MovePriceOption",
-  "packages/core/src/accounts.ts"
+const MovePriceOptionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum([
+      "stay",
+      "wait",
+      "credits",
+      "whole",
+      "compact-before",
+      "compact-after",
+      "summary",
+    ]),
+    "MovePriceOption",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type MovePriceOptionOutput = z.output<typeof MovePriceOptionShape>;
 
-const MovePriceShape = declared(
-  z.object({
-    next: z
-      .object({
-        to: z.string().optional(),
-        usd: z.number().nullable(),
-        what: MovePriceOptionShape,
-      })
-      .nullable(),
-    usd: z.number().nullable(),
-  }),
-  "MovePrice",
-  "packages/core/src/accounts.ts"
+const MovePriceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      next: z
+        .object({
+          to: z.string().optional(),
+          usd: z.number().nullable(),
+          what: MovePriceOptionShape.unwrap(),
+        })
+        .nullable(),
+      usd: z.number().nullable(),
+    }),
+    "MovePrice",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type MovePriceOutput = z.output<typeof MovePriceShape>;
 
-const AccountMarkShape = declared(
-  z.union([
-    z.object({
-      kind: z.literal("credit"),
-      provider: z.string(),
-      since: z.number(),
-    }),
-    z.object({
-      kind: z.literal("access"),
-      model: z.string(),
-      since: z.number(),
-    }),
-  ]),
-  "AccountMark",
-  "packages/core/src/accounts.ts"
+const AccountMarkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.literal("credit"),
+        provider: z.string(),
+        since: z.number(),
+      }),
+      z.object({
+        kind: z.literal("access"),
+        model: z.string(),
+        since: z.number(),
+      }),
+    ]),
+    "AccountMark",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type AccountMarkOutput = z.output<typeof AccountMarkShape>;
 
-const HeldReasonShape = declared(
-  z.union([
-    z.object({
-      kind: z.literal("room"),
-      keepsPct: z.number().optional(),
-      leftPct: z.number(),
-      movePct: z.number(),
-    }),
-    z.object({
-      kind: z.literal("runsOut"),
-      at: z.number(),
-      leftPct: z.number(),
-    }),
-    z.object({
-      kind: z.literal("fits"),
-      carries: z.boolean(),
-      leftPct: z.number(),
-    }),
-    z.object({ kind: z.literal("allowed"), by: z.enum(["project", "task"]) }),
-    z.object({ kind: z.literal("reserve"), pct: z.number() }),
-    z.object({ kind: z.literal("plan") }),
-    z.object({ kind: z.literal("signin") }),
-    z.object({ kind: z.literal("benched") }),
-    z.object({ kind: z.literal("unread") }),
-    z.object({ kind: z.literal("limit") }),
-    z.object({ kind: z.literal("backup") }),
-    z.object({ kind: z.literal("alone") }),
-    AccountMarkShape,
-  ]),
-  "HeldReason",
-  "packages/core/src/accounts.ts"
+const HeldReasonShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.literal("room"),
+        keepsPct: z.number().optional(),
+        leftPct: z.number(),
+        movePct: z.number(),
+      }),
+      z.object({
+        kind: z.literal("runsOut"),
+        at: z.number(),
+        leftPct: z.number(),
+      }),
+      z.object({
+        kind: z.literal("fits"),
+        carries: z.boolean(),
+        leftPct: z.number(),
+      }),
+      z.object({ kind: z.literal("allowed"), by: z.enum(["project", "task"]) }),
+      z.object({ kind: z.literal("reserve"), pct: z.number() }),
+      z.object({ kind: z.literal("plan") }),
+      z.object({ kind: z.literal("signin") }),
+      z.object({ kind: z.literal("benched") }),
+      z.object({ kind: z.literal("unread") }),
+      z.object({ kind: z.literal("limit") }),
+      z.object({ kind: z.literal("backup") }),
+      z.object({ kind: z.literal("alone") }),
+      AccountMarkShape.unwrap(),
+    ]),
+    "HeldReason",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type HeldReasonOutput = z.output<typeof HeldReasonShape>;
 
-const HeldAccountShape = declared(
-  z.object({
-    account: NamedAccountShape,
-    backAt: z.number().optional(),
-    reason: HeldReasonShape,
-  }),
-  "HeldAccount",
-  "packages/core/src/accounts.ts"
+const HeldAccountShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      account: NamedAccountShape.unwrap(),
+      backAt: z.number().optional(),
+      reason: HeldReasonShape.unwrap(),
+    }),
+    "HeldAccount",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type HeldAccountOutput = z.output<typeof HeldAccountShape>;
 
-const WaitReasonShape = declared(
-  z.enum(["fork", "off", "full", "free", "room", "soon", "work"]),
-  "WaitReason",
-  "packages/core/src/accounts.ts"
+const WaitReasonShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["fork", "off", "full", "free", "room", "soon", "work"]),
+    "WaitReason",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type WaitReasonOutput = z.output<typeof WaitReasonShape>;
 
-const EndedByShape = declared(
-  z.union([
-    z.object({ kind: z.literal("person") }),
-    z.object({ kind: z.literal("session"), name: z.string() }),
-    z.object({ kind: z.literal("hub"), why: z.string() }),
-    z.object({
-      kind: z.literal("outside"),
-      signal: z.string(),
-      resumes: z.boolean(),
-    }),
-  ]),
-  "EndedBy",
-  "packages/core/src/accounts.ts"
+const EndedByShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("person") }),
+      z.object({ kind: z.literal("session"), name: z.string() }),
+      z.object({ kind: z.literal("hub"), why: z.string() }),
+      z.object({
+        kind: z.literal("outside"),
+        signal: z.string(),
+        resumes: z.boolean(),
+      }),
+    ]),
+    "EndedBy",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const EndedBySchema = EndedByShape;
 export type EndedByOutput = z.output<typeof EndedByShape>;
 
-const ContinueStepShape = declared(
-  z.enum(["prepare", "summary", "start"]),
-  "ContinueStep",
-  "packages/core/src/accounts.ts"
+const ContinueStepShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["prepare", "summary", "start"]),
+    "ContinueStep",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type ContinueStepOutput = z.output<typeof ContinueStepShape>;
 
-const AccountMoveShape = declared(
-  z.union([
-    z.object({
-      kind: z.literal("moved"),
-      asked: z.literal(true).optional(),
-      removed: z.literal(true).optional(),
-      signedOut: z.literal(true).optional(),
-      signedOutOn: z.string().optional(),
-      compact: CompactStageShape.optional(),
-      compactFirst: z.literal(true).optional(),
-      compactBy: CompactNamedKindShape.optional(),
-      summaryRefused: z.string().optional(),
-      relaunched: z.literal(true).optional(),
-      from: NamedAccountShape,
-      to: NamedAccountShape,
-      sameOrganization: z.boolean(),
-      tokens: z.number().nullable(),
-      window: z.string().nullable(),
-      resetsAt: z.number().nullable(),
-      because: MoveBecauseShape.optional(),
-      cost: z.object({ pct: z.number(), window: z.string() }).optional(),
-      price: MovePriceShape.optional(),
-      ended: z.object({ tasks: z.number(), wakeups: z.number() }).optional(),
-    }),
-    z.object({
-      kind: z.literal("moving"),
-      from: NamedAccountShape,
-      to: NamedAccountShape,
-      at: z.number(),
-      tokens: z.number().nullable(),
-      cost: z.object({ pct: z.number(), window: z.string() }).optional(),
-    }),
-    z.object({
-      kind: z.literal("waiting"),
-      account: NamedAccountShape,
-      frees: NamedAccountShape.optional(),
-      accounts: z.array(HeldAccountShape).optional(),
-      until: z.number(),
-      unknownReset: z.literal(true).optional(),
-      why: WaitReasonShape,
-      tokens: z.number().nullable(),
-    }),
-    z.object({
-      kind: z.literal("continued"),
-      from: NamedAccountShape.nullable(),
-      to: NamedAccountShape.nullable(),
-      writtenOn: NamedAccountShape.nullable(),
-      by: z.string().optional(),
-      asked: z.literal(true).optional(),
-      asks: z.literal(true).optional(),
-      move: z
-        .object({
-          at: z.enum(["limit", "ahead"]),
-          because: MoveBecauseShape.optional(),
-          asked: z.literal(true).optional(),
-          window: z.string().nullable(),
-          resetsAt: z.number().nullable(),
-        })
-        .optional(),
-      tokens: z.number().nullable(),
-      preparedAtPct: z.number().nullable(),
-    }),
-    z.object({
-      kind: z.literal("stopped"),
-      account: NamedAccountShape,
-      resetsAt: z.number().nullable(),
-    }),
-    z.object({ kind: z.literal("signed-out"), account: NamedAccountShape }),
-    z.object({ kind: z.literal("ended"), by: EndedByShape }),
-    z.object({
-      kind: z.literal("unmoved"),
-      action: z.enum(["move", "continue"]),
-      signedOut: z.literal(true).optional(),
-      from: NamedAccountShape.nullable(),
-      to: NamedAccountShape.nullable(),
-      asked: z.literal(true).optional(),
-      step: ContinueStepShape,
-      reason: z.string(),
-      waits: z.literal(true).optional(),
-    }),
-  ]),
-  "AccountMove",
-  "packages/core/src/accounts.ts"
+const AccountMoveShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.literal("moved"),
+        asked: z.literal(true).optional(),
+        removed: z.literal(true).optional(),
+        signedOut: z.literal(true).optional(),
+        signedOutOn: z.string().optional(),
+        compact: CompactStageShape.unwrap().optional(),
+        compactFirst: z.literal(true).optional(),
+        compactBy: CompactNamedKindShape.unwrap().optional(),
+        summaryRefused: z.string().optional(),
+        relaunched: z.literal(true).optional(),
+        from: NamedAccountShape.unwrap(),
+        to: NamedAccountShape.unwrap(),
+        sameOrganization: z.boolean(),
+        tokens: z.number().nullable(),
+        window: z.string().nullable(),
+        resetsAt: z.number().nullable(),
+        because: MoveBecauseShape.unwrap().optional(),
+        cost: z.object({ pct: z.number(), window: z.string() }).optional(),
+        price: MovePriceShape.unwrap().optional(),
+        ended: z.object({ tasks: z.number(), wakeups: z.number() }).optional(),
+      }),
+      z.object({
+        kind: z.literal("moving"),
+        from: NamedAccountShape.unwrap(),
+        to: NamedAccountShape.unwrap(),
+        at: z.number(),
+        tokens: z.number().nullable(),
+        cost: z.object({ pct: z.number(), window: z.string() }).optional(),
+      }),
+      z.object({
+        kind: z.literal("waiting"),
+        account: NamedAccountShape.unwrap(),
+        frees: NamedAccountShape.unwrap().optional(),
+        accounts: z.array(HeldAccountShape.unwrap()).optional(),
+        until: z.number(),
+        unknownReset: z.literal(true).optional(),
+        why: WaitReasonShape.unwrap(),
+        tokens: z.number().nullable(),
+      }),
+      z.object({
+        kind: z.literal("continued"),
+        from: NamedAccountShape.unwrap().nullable(),
+        to: NamedAccountShape.unwrap().nullable(),
+        writtenOn: NamedAccountShape.unwrap().nullable(),
+        by: z.string().optional(),
+        asked: z.literal(true).optional(),
+        asks: z.literal(true).optional(),
+        move: z
+          .object({
+            at: z.enum(["limit", "ahead"]),
+            because: MoveBecauseShape.unwrap().optional(),
+            asked: z.literal(true).optional(),
+            window: z.string().nullable(),
+            resetsAt: z.number().nullable(),
+          })
+          .optional(),
+        tokens: z.number().nullable(),
+        preparedAtPct: z.number().nullable(),
+      }),
+      z.object({
+        kind: z.literal("stopped"),
+        account: NamedAccountShape.unwrap(),
+        resetsAt: z.number().nullable(),
+      }),
+      z.object({
+        kind: z.literal("signed-out"),
+        account: NamedAccountShape.unwrap(),
+      }),
+      z.object({ kind: z.literal("ended"), by: EndedByShape.unwrap() }),
+      z.object({
+        kind: z.literal("unmoved"),
+        action: z.enum(["move", "continue"]),
+        signedOut: z.literal(true).optional(),
+        from: NamedAccountShape.unwrap().nullable(),
+        to: NamedAccountShape.unwrap().nullable(),
+        asked: z.literal(true).optional(),
+        step: ContinueStepShape.unwrap(),
+        reason: z.string(),
+        waits: z.literal(true).optional(),
+      }),
+    ]),
+    "AccountMove",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const AccountMoveSchema = AccountMoveShape;
 export type AccountMoveOutput = z.output<typeof AccountMoveShape>;
 
-const AccountIdentityShape = declared(
-  z.object({
-    email: z.string(),
-    organization: z.string(),
-    orgId: z.string().nullable(),
-  }),
-  "AccountIdentity",
-  "packages/core/src/accounts.ts"
+const AccountIdentityShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      email: z.string(),
+      organization: z.string(),
+      orgId: z.string().nullable(),
+    }),
+    "AccountIdentity",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type AccountIdentityOutput = z.output<typeof AccountIdentityShape>;
 
-const SessionAccountReadShape = declared(
-  z.object({
-    identity: AccountIdentityShape.optional(),
-    subscriptionType: z.string().optional(),
-  }),
-  "SessionAccountRead",
-  "packages/core/src/accounts.ts"
+const SessionAccountReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      identity: AccountIdentityShape.unwrap().optional(),
+      subscriptionType: z.string().optional(),
+    }),
+    "SessionAccountRead",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type SessionAccountReadOutput = z.output<typeof SessionAccountReadShape>;
 
-const ModelInfoShape = declared(
-  z.object({
-    contextWindow: z.number().optional(),
-    defaultEffort: z.string().nullable().optional(),
-    description: z.string().optional(),
-    displayName: z.string(),
-    released: z.string().optional(),
-    resolvedModel: z.string().optional(),
-    supportedEffortLevels: z.array(z.string()).optional(),
-    supportsAdaptiveThinking: z.boolean().optional(),
-    supportsAutoMode: z.boolean().optional(),
-    supportsEffort: z.boolean().optional(),
-    supportsFastMode: z.boolean().optional(),
-    supportsThinkingOff: z.boolean().optional(),
-    value: z.string(),
-  }),
-  "ModelInfo",
-  "packages/core/src/harness/kinds.ts"
+const ModelInfoShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      contextWindow: z.number().optional(),
+      defaultEffort: z.string().nullable().optional(),
+      description: z.string().optional(),
+      displayName: z.string(),
+      released: z.string().optional(),
+      resolvedModel: z.string().optional(),
+      supportedEffortLevels: z.array(z.string()).optional(),
+      supportsAdaptiveThinking: z.boolean().optional(),
+      supportsAutoMode: z.boolean().optional(),
+      supportsEffort: z.boolean().optional(),
+      supportsFastMode: z.boolean().optional(),
+      supportsThinkingOff: z.boolean().optional(),
+      value: z.string(),
+    }),
+    "ModelInfo",
+    "packages/core/src/harness/kinds.ts"
+  )
 );
 export const ModelInfoSchema = ModelInfoShape;
 export type ModelInfoOutput = z.output<typeof ModelInfoShape>;
 
-const AccountProbeShape = declared(
-  SessionAccountReadShape.extend({ models: z.array(ModelInfoShape) }),
-  "AccountProbe",
-  "packages/core/src/accounts.ts"
+const AccountProbeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    SessionAccountReadShape.unwrap().extend({
+      models: z.array(ModelInfoShape.unwrap()),
+    }),
+    "AccountProbe",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const AccountProbeSchema = AccountProbeShape;
 export type AccountProbeOutput = z.output<typeof AccountProbeShape>;
 
-const AccountProviderShape = declared(
-  z.string(),
-  "AccountProvider",
-  "packages/core/src/accounts.ts"
+const AccountProviderShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.string(), "AccountProvider", "packages/core/src/accounts.ts")
 );
 export type AccountProviderOutput = z.output<typeof AccountProviderShape>;
 
-const AccountReportShape = declared(
-  z.object({
-    account: z.string(),
-    identity: AccountIdentityShape.optional(),
-    kind: AccountKindShape.optional(),
-    loggedIn: z.boolean(),
-    provider: AccountProviderShape.optional(),
-  }),
-  "AccountReport",
-  "packages/core/src/accounts.ts"
+const AccountReportShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      account: z.string(),
+      identity: AccountIdentityShape.unwrap().optional(),
+      kind: AccountKindShape.unwrap().optional(),
+      loggedIn: z.boolean(),
+      provider: AccountProviderShape.unwrap().optional(),
+    }),
+    "AccountReport",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const AccountReportSchema = AccountReportShape;
 export type AccountReportOutput = z.output<typeof AccountReportShape>;
 
-const AccountJoinedShape = declared(
-  z.object({ accountId: z.string(), note: z.string() }),
-  "AccountJoined",
-  "packages/core/src/accounts.ts"
+const AccountJoinedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ accountId: z.string(), note: z.string() }),
+    "AccountJoined",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type AccountJoinedOutput = z.output<typeof AccountJoinedShape>;
 
-const SigninStateShape = declared(
-  z.enum(["signed-in", "signed-out", "mismatch"]),
-  "SigninState",
-  "packages/core/src/accounts.ts"
+const SigninStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["signed-in", "signed-out", "mismatch"]),
+    "SigninState",
+    "packages/core/src/accounts.ts"
+  )
 );
-export const SigninStateSchema: z.ZodType<SigninStateType> = SigninStateShape;
+export const SigninStateSchema: z.ZodLazy<z.ZodType<SigninStateType>> =
+  SigninStateShape;
 export type SigninStateOutput = z.output<typeof SigninStateShape>;
 
-const AccountSigninResultShape = declared(
-  z.object({
-    joined: AccountJoinedShape.optional(),
-    probe: AccountProbeShape.optional(),
-    state: SigninStateShape,
-  }),
-  "AccountSigninResult",
-  "packages/core/src/accounts.ts"
+const AccountSigninResultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      joined: AccountJoinedShape.unwrap().optional(),
+      probe: AccountProbeShape.unwrap().optional(),
+      state: SigninStateShape.unwrap(),
+    }),
+    "AccountSigninResult",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const AccountSigninResultSchema = AccountSigninResultShape;
 export type AccountSigninResultOutput = z.output<
   typeof AccountSigninResultShape
 >;
 
-export const AuthStateShape = declared(
-  z.enum(["authenticated", "unauthenticated", "unreadable-credentials"]),
-  "AuthState",
-  "packages/core/src/session-messages.ts"
+export const AuthStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["authenticated", "unauthenticated", "unreadable-credentials"]),
+    "AuthState",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type AuthStateOutput = z.output<typeof AuthStateShape>;
 
-const AgentBusyReportShape = declared(
-  z.object({
-    busy: z.number(),
-    error: z.string().optional(),
-    instances: z.array(z.string()),
-    ready: z.boolean(),
-    recovery: z.enum(["recovering", "ready", "failed"]),
-  }),
-  "AgentBusyReport",
-  "packages/core/src/harness.ts"
+const AgentBusyReportShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      busy: z.number(),
+      error: z.string().optional(),
+      instances: z.array(z.string()),
+      ready: z.boolean(),
+      recovery: z.enum(["recovering", "ready", "failed"]),
+    }),
+    "AgentBusyReport",
+    "packages/core/src/harness.ts"
+  )
 );
 export const AgentBusyReportSchema = AgentBusyReportShape;
 export type AgentBusyReportOutput = z.output<typeof AgentBusyReportShape>;
 
-const DownloadProgressShape = declared(
-  z.object({ received: z.number(), total: z.number() }),
-  "DownloadProgress",
-  "packages/core/src/resumable-download.ts"
+const DownloadProgressShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ received: z.number(), total: z.number() }),
+    "DownloadProgress",
+    "packages/core/src/resumable-download.ts"
+  )
 );
 export type DownloadProgressOutput = z.output<typeof DownloadProgressShape>;
 
-export const ArchiveFetchingShape = declared(
-  z.object({ fetching: DownloadProgressShape }),
-  "ArchiveFetching",
-  "packages/core/src/binary-distribution.ts"
+export const ArchiveFetchingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ fetching: DownloadProgressShape.unwrap() }),
+    "ArchiveFetching",
+    "packages/core/src/binary-distribution.ts"
+  )
 );
 export type ArchiveFetchingOutput = z.output<typeof ArchiveFetchingShape>;
 
-const ArtifactThumbnailShape = declared(
-  z.object({
-    at: z.string(),
-    height: z.number(),
-    single: z.boolean(),
-    width: z.number(),
-  }),
-  "ArtifactThumbnail",
-  "packages/core/src/protocol.ts"
+const ArtifactThumbnailShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.string(),
+      height: z.number(),
+      single: z.boolean(),
+      width: z.number(),
+    }),
+    "ArtifactThumbnail",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const ArtifactThumbnailSchema = ArtifactThumbnailShape;
 export type ArtifactThumbnailOutput = z.output<typeof ArtifactThumbnailShape>;
 
-const AskStateShape = declared(
-  z.enum(["open", "answered", "withdrawn"]),
-  "AskState",
-  "packages/core/src/asks.ts"
+const AskStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["open", "answered", "withdrawn"]),
+    "AskState",
+    "packages/core/src/asks.ts"
+  )
 );
-export const AskStateSchema: z.ZodType<AskStateType> = AskStateShape;
+export const AskStateSchema: z.ZodLazy<z.ZodType<AskStateType>> = AskStateShape;
 export type AskStateOutput = z.output<typeof AskStateShape>;
 
-const AtPlanLimitShape = declared(
-  z.enum(["price", "move", "extra-usage"]),
-  "AtPlanLimit",
-  "packages/core/src/accounts.ts"
+const AtPlanLimitShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["price", "move", "extra-usage"]),
+    "AtPlanLimit",
+    "packages/core/src/accounts.ts"
+  )
 );
-export const AtPlanLimitSchema: z.ZodType<AtPlanLimitType> = AtPlanLimitShape;
+export const AtPlanLimitSchema: z.ZodLazy<z.ZodType<AtPlanLimitType>> =
+  AtPlanLimitShape;
 export type AtPlanLimitOutput = z.output<typeof AtPlanLimitShape>;
 
-export const HarnessKindShape = declared(
-  z.enum(HARNESSES),
-  "HarnessKind",
-  "packages/core/src/harness/kinds.ts"
+export const HarnessKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(HARNESSES),
+    "HarnessKind",
+    "packages/core/src/harness/kinds.ts"
+  )
 );
 export type HarnessKindOutput = z.output<typeof HarnessKindShape>;
 
-export const LandsModeShape = declared(
-  z.enum(LANDS_MODES),
-  "LandsMode",
-  "packages/core/src/injected.ts"
+export const LandsModeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(LANDS_MODES), "LandsMode", "packages/core/src/injected.ts")
 );
 export type LandsModeOutput = z.output<typeof LandsModeShape>;
 
-export const MayStartShape = declared(
-  z.array(z.string()),
-  "MayStart",
-  "packages/core/src/delegate-types.ts"
+export const MayStartShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.array(z.string()),
+    "MayStart",
+    "packages/core/src/delegate-types.ts"
+  )
 );
 export type MayStartOutput = z.output<typeof MayStartShape>;
 
-const ArtifactBaseShape = declared(
-  z.object({ name: z.string().optional(), primary: z.boolean().optional() }),
-  "ArtifactBase",
-  "packages/core/src/deliverables.ts"
+const ArtifactBaseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ name: z.string().optional(), primary: z.boolean().optional() }),
+    "ArtifactBase",
+    "packages/core/src/deliverables.ts"
+  )
 );
 
-const ResultArtifactShape = declared(
-  z.union([
-    ArtifactBaseShape.extend({
-      kind: z.enum(["file", "post"]),
-      path: z.string(),
-    }),
-    ArtifactBaseShape.extend({ kind: z.literal("link"), url: z.string() }),
-    ArtifactBaseShape.extend({
-      kind: z.literal("artifact"),
-      artifactId: z.string(),
-    }),
-  ]),
-  "ResultArtifact",
-  "packages/core/src/deliverables.ts"
+const ResultArtifactShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      ArtifactBaseShape.unwrap().extend({
+        kind: z.enum(["file", "post"]),
+        path: z.string(),
+      }),
+      ArtifactBaseShape.unwrap().extend({
+        kind: z.literal("link"),
+        url: z.string(),
+      }),
+      ArtifactBaseShape.unwrap().extend({
+        kind: z.literal("artifact"),
+        artifactId: z.string(),
+      }),
+    ]),
+    "ResultArtifact",
+    "packages/core/src/deliverables.ts"
+  )
 );
 export type ResultArtifactOutput = z.output<typeof ResultArtifactShape>;
 
-const AttemptResultShape = declared(
-  z.object({
-    artifacts: z.array(ResultArtifactShape),
-    at: z.number(),
-    check: z.array(z.string()),
-    summary: z.string(),
-  }),
-  "AttemptResult",
-  "packages/core/src/deliverables.ts"
+const AttemptResultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      artifacts: z.array(ResultArtifactShape.unwrap()),
+      at: z.number(),
+      check: z.array(z.string()),
+      summary: z.string(),
+    }),
+    "AttemptResult",
+    "packages/core/src/deliverables.ts"
+  )
 );
 export const AttemptResultSchema = AttemptResultShape;
 export type AttemptResultOutput = z.output<typeof AttemptResultShape>;
 
-const BinaryUpdatePolicyShape = declared(
-  z.object({ autoUpdate: z.boolean(), channel: z.enum(["stable", "nightly"]) }),
-  "BinaryUpdatePolicy",
-  "packages/core/src/binary-updates.ts"
+const BinaryUpdatePolicyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      autoUpdate: z.boolean(),
+      channel: z.enum(["stable", "nightly"]),
+    }),
+    "BinaryUpdatePolicy",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 export const BinaryUpdatePolicySchema = BinaryUpdatePolicyShape;
 export type BinaryUpdatePolicyOutput = z.output<typeof BinaryUpdatePolicyShape>;
 
-const RestartHoldReasonShape = declared(
-  z.enum([
-    "custody",
-    "starting",
-    "image",
-    "workspace",
-    "command",
-    "tool-call",
-    "hub-tool-call",
-    "write",
-    "opencode",
-    "opencode-send",
-    "wake-up",
-    "wake-ups-unknown",
-  ]),
-  "RestartHoldReason",
-  "packages/core/src/binary-updates.ts"
+const RestartHoldReasonShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum([
+      "custody",
+      "starting",
+      "image",
+      "workspace",
+      "command",
+      "tool-call",
+      "hub-tool-call",
+      "write",
+      "opencode",
+      "opencode-send",
+      "wake-up",
+      "wake-ups-unknown",
+    ]),
+    "RestartHoldReason",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 export type RestartHoldReasonOutput = z.output<typeof RestartHoldReasonShape>;
 
-const RestartHoldShape = declared(
-  z.object({ ids: z.array(z.string()), reason: RestartHoldReasonShape }),
-  "RestartHold",
-  "packages/core/src/binary-updates.ts"
+const RestartHoldShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      ids: z.array(z.string()),
+      reason: RestartHoldReasonShape.unwrap(),
+    }),
+    "RestartHold",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 export type RestartHoldOutput = z.output<typeof RestartHoldShape>;
 
-const BinaryDownloadShape = declared(
-  z.object({ received: z.number(), total: z.number() }),
-  "BinaryDownload",
-  "packages/core/src/binary-updates.ts"
+const BinaryDownloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ received: z.number(), total: z.number() }),
+    "BinaryDownload",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 
-const HubWaitShape = declared(
-  z.enum(["behind", "unanswered", "trial"]),
-  "HubWait",
-  "packages/core/src/binary-updates.ts"
+const HubWaitShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["behind", "unanswered", "trial"]),
+    "HubWait",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 export type HubWaitOutput = z.output<typeof HubWaitShape>;
 
-const BinaryUpdateLandingShape = declared(
-  z.object({
-    at: z.number(),
-    notes: z.string().optional(),
-    outcome: z.enum(["installed", "rolled-back"]),
-    version: z.string(),
-  }),
-  "BinaryUpdateLanding",
-  "packages/core/src/binary-updates.ts"
+const BinaryUpdateLandingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      notes: z.string().optional(),
+      outcome: z.enum(["installed", "rolled-back"]),
+      version: z.string(),
+    }),
+    "BinaryUpdateLanding",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 
-const BinaryUpdatePhaseShape = declared(
-  z.enum(BINARY_UPDATE_PHASES),
-  "BinaryUpdatePhase",
-  "packages/core/src/binary-updates.ts"
+const BinaryUpdatePhaseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(BINARY_UPDATE_PHASES),
+    "BinaryUpdatePhase",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 export type BinaryUpdatePhaseOutput = z.output<typeof BinaryUpdatePhaseShape>;
 
-const KeptProcessShape = declared(
-  z.object({ command: z.string(), pid: z.number() }),
-  "KeptProcess",
-  "packages/core/src/binary-updates.ts"
+const KeptProcessShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ command: z.string(), pid: z.number() }),
+    "KeptProcess",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 export type KeptProcessOutput = z.output<typeof KeptProcessShape>;
 
-const RetiringKeeperShape = declared(
-  z.object({
-    kept: z.array(KeptProcessShape).optional(),
-    notAnswering: z.literal(true).optional(),
-    sessions: z.number(),
-    version: z.string(),
-  }),
-  "RetiringKeeper",
-  "packages/core/src/binary-updates.ts"
+const RetiringKeeperShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      kept: z.array(KeptProcessShape.unwrap()).optional(),
+      notAnswering: z.literal(true).optional(),
+      sessions: z.number(),
+      version: z.string(),
+    }),
+    "RetiringKeeper",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 export type RetiringKeeperOutput = z.output<typeof RetiringKeeperShape>;
 
-const UnmanagedReasonShape = declared(
-  z.enum(["source", "elsewhere", "unreadable", "unreported"]),
-  "UnmanagedReason",
-  "packages/core/src/binary-updates.ts"
+const UnmanagedReasonShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["source", "elsewhere", "unreadable", "unreported"]),
+    "UnmanagedReason",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 export type UnmanagedReasonOutput = z.output<typeof UnmanagedReasonShape>;
 
-const BinaryUpdateStateShape = declared(
-  z.object({
-    availableVersion: z.string().optional(),
-    channel: BinaryUpdatePolicyShape.shape.channel,
-    commands: z.array(z.string()).optional(),
-    cut: z.array(RestartHoldShape).optional(),
-    download: BinaryDownloadShape.optional(),
-    error: z.string().optional(),
-    failedSequence: z.number().optional(),
-    failedVersion: z.string().optional(),
-    heldChildren: z.number().optional(),
-    hostsHub: z.boolean(),
-    hubFetch: BinaryDownloadShape.optional(),
-    hubSilentTrials: z.number().optional(),
-    hubWait: HubWaitShape.optional(),
-    installedVersion: z.string(),
-    keeperFailedVersion: z.string().optional(),
-    keeperRestart: z
-      .object({
-        at: z.number(),
-        children: z.number(),
-        diagnostics: z.string(),
-        dials: z.number(),
-        pid: z.number(),
-        retiring: z.literal(true).optional(),
-        silentForMs: z.number(),
-      })
-      .optional(),
-    landed: BinaryUpdateLandingShape.optional(),
-    notes: z.string().optional(),
-    phase: BinaryUpdatePhaseShape,
-    retiringKeepers: z.array(RetiringKeeperShape).optional(),
-    sessiondKept: z.array(KeptProcessShape).optional(),
-    sessiondVersion: z.string().optional(),
-    unconfirmedVersion: z.string().optional(),
-    unmanaged: UnmanagedReasonShape.optional(),
-    updatedAt: z.number(),
-    waitingOn: z.array(RestartHoldShape).optional(),
-    waitingSince: z.number().optional(),
-  }),
-  "BinaryUpdateState",
-  "packages/core/src/binary-updates.ts"
+const BinaryUpdateStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      availableVersion: z.string().optional(),
+      channel: BinaryUpdatePolicyShape.unwrap().shape.channel,
+      commands: z.array(z.string()).optional(),
+      cut: z.array(RestartHoldShape.unwrap()).optional(),
+      download: BinaryDownloadShape.unwrap().optional(),
+      error: z.string().optional(),
+      failedSequence: z.number().optional(),
+      failedVersion: z.string().optional(),
+      heldChildren: z.number().optional(),
+      hostsHub: z.boolean(),
+      hubFetch: BinaryDownloadShape.unwrap().optional(),
+      hubSilentTrials: z.number().optional(),
+      hubWait: HubWaitShape.unwrap().optional(),
+      installedVersion: z.string(),
+      keeperFailedVersion: z.string().optional(),
+      keeperRestart: z
+        .object({
+          at: z.number(),
+          children: z.number(),
+          diagnostics: z.string(),
+          dials: z.number(),
+          pid: z.number(),
+          retiring: z.literal(true).optional(),
+          silentForMs: z.number(),
+        })
+        .optional(),
+      landed: BinaryUpdateLandingShape.unwrap().optional(),
+      notes: z.string().optional(),
+      phase: BinaryUpdatePhaseShape.unwrap(),
+      retiringKeepers: z.array(RetiringKeeperShape.unwrap()).optional(),
+      sessiondKept: z.array(KeptProcessShape.unwrap()).optional(),
+      sessiondVersion: z.string().optional(),
+      unconfirmedVersion: z.string().optional(),
+      unmanaged: UnmanagedReasonShape.unwrap().optional(),
+      updatedAt: z.number(),
+      waitingOn: z.array(RestartHoldShape.unwrap()).optional(),
+      waitingSince: z.number().optional(),
+    }),
+    "BinaryUpdateState",
+    "packages/core/src/binary-updates.ts"
+  )
 );
 export const BinaryUpdateStateSchema = BinaryUpdateStateShape;
 export type BinaryUpdateStateOutput = z.output<typeof BinaryUpdateStateShape>;
 
-const BrowserAskedPageShape = declared(
-  z.object({ targetId: z.string() }),
-  "BrowserAskedPage",
-  "packages/core/src/browser.ts"
+const BrowserAskedPageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ targetId: z.string() }),
+    "BrowserAskedPage",
+    "packages/core/src/browser.ts"
+  )
 );
 export const BrowserAskedPageSchema = BrowserAskedPageShape;
 export type BrowserAskedPageOutput = z.output<typeof BrowserAskedPageShape>;
 
-const BrowserHostKindShape = declared(
-  z.enum(["container", "local"]),
-  "BrowserHostKind",
-  "packages/core/src/browser.ts"
+const BrowserHostKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["container", "local"]),
+    "BrowserHostKind",
+    "packages/core/src/browser.ts"
+  )
 );
-export const BrowserHostKindSchema: z.ZodType<BrowserHostKindType> =
+export const BrowserHostKindSchema: z.ZodLazy<z.ZodType<BrowserHostKindType>> =
   BrowserHostKindShape;
 export type BrowserHostKindOutput = z.output<typeof BrowserHostKindShape>;
 
-export const BrowserKeyShape = declared(
-  z.union([
-    z.templateLiteral(["project:", z.string()]),
-    z.templateLiteral(["machine:", z.string()]),
-  ]),
-  "BrowserKey",
-  "packages/core/src/browser.ts"
+export const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.templateLiteral(["project:", z.string()]),
+      z.templateLiteral(["machine:", z.string()]),
+    ]),
+    "BrowserKey",
+    "packages/core/src/browser.ts"
+  )
 );
 export type BrowserKeyOutput = z.output<typeof BrowserKeyShape>;
 
-export const BrowserPortsShape = declared(
-  z.object({
-    devtools: z.number(),
-    door: z.number().optional(),
-    http: z.number().optional(),
-    media: z.number().optional(),
-  }),
-  "BrowserPorts",
-  "packages/core/src/browser.ts"
+export const BrowserPortsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      devtools: z.number(),
+      door: z.number().optional(),
+      http: z.number().optional(),
+      media: z.number().optional(),
+    }),
+    "BrowserPorts",
+    "packages/core/src/browser.ts"
+  )
 );
 export type BrowserPortsOutput = z.output<typeof BrowserPortsShape>;
 
-const BrowserStateShape = declared(
-  z.enum([
-    "pulling",
-    "building",
-    "starting",
-    "live",
-    "stopping",
-    "asleep",
-    "failed",
-  ]),
-  "BrowserState",
-  "packages/core/src/browser.ts"
+const BrowserStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum([
+      "pulling",
+      "building",
+      "starting",
+      "live",
+      "stopping",
+      "asleep",
+      "failed",
+    ]),
+    "BrowserState",
+    "packages/core/src/browser.ts"
+  )
 );
-export const BrowserStateSchema: z.ZodType<BrowserStateType> =
+export const BrowserStateSchema: z.ZodLazy<z.ZodType<BrowserStateType>> =
   BrowserStateShape;
 export type BrowserStateOutput = z.output<typeof BrowserStateShape>;
 
-export const BrowserRowShape = declared(
-  z.object({
-    handBackGaveUp: z.literal(true).optional(),
-    host: BrowserHostKindShape,
-    key: BrowserKeyShape,
-    lastUsedAt: z.number(),
-    name: z.string(),
-    origin: z.string().optional(),
-    ports: BrowserPortsShape.optional(),
-    progress: z
-      .object({ done: z.number(), total: z.number(), what: z.literal("image") })
-      .optional(),
-    state: BrowserStateShape,
-    takeover: z
-      .object({
-        by: z.string().nullable(),
-        since: z.number(),
-        requestId: z.string().optional(),
-      })
-      .nullable(),
-    viewers: z.number(),
-    why: z.string().optional(),
-  }),
-  "BrowserRow",
-  "packages/core/src/browser.ts"
+export const BrowserRowShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      handBackGaveUp: z.literal(true).optional(),
+      host: BrowserHostKindShape.unwrap(),
+      key: BrowserKeyShape.unwrap(),
+      lastUsedAt: z.number(),
+      name: z.string(),
+      origin: z.string().optional(),
+      ports: BrowserPortsShape.unwrap().optional(),
+      progress: z
+        .object({
+          done: z.number(),
+          total: z.number(),
+          what: z.literal("image"),
+        })
+        .optional(),
+      state: BrowserStateShape.unwrap(),
+      takeover: z
+        .object({
+          by: z.string().nullable(),
+          since: z.number(),
+          requestId: z.string().optional(),
+        })
+        .nullable(),
+      viewers: z.number(),
+      why: z.string().optional(),
+    }),
+    "BrowserRow",
+    "packages/core/src/browser.ts"
+  )
 );
 export type BrowserRowOutput = z.output<typeof BrowserRowShape>;
 
-const PasskeyRelayCapabilityShape = declared(
-  z.object({ hasBle: z.boolean(), hasVhci: z.boolean() }),
-  "PasskeyRelayCapability",
-  "packages/core/src/browser.ts"
+const PasskeyRelayCapabilityShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ hasBle: z.boolean(), hasVhci: z.boolean() }),
+    "PasskeyRelayCapability",
+    "packages/core/src/browser.ts"
+  )
 );
 export type PasskeyRelayCapabilityOutput = z.output<
   typeof PasskeyRelayCapabilityShape
 >;
 
-const BrowserRuntimeShape = declared(
-  z.union([
-    z.object({
-      kind: z.enum(["docker", "podman"]),
-      endpoint: z.string(),
-      version: z.string(),
-    }),
-    z.object({ missing: z.string() }),
-  ]),
-  "BrowserRuntime",
-  "packages/core/src/browser.ts"
+const BrowserRuntimeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.enum(["docker", "podman"]),
+        endpoint: z.string(),
+        version: z.string(),
+      }),
+      z.object({ missing: z.string() }),
+    ]),
+    "BrowserRuntime",
+    "packages/core/src/browser.ts"
+  )
 );
 export type BrowserRuntimeOutput = z.output<typeof BrowserRuntimeShape>;
 
-const BrowserFrameShape = declared(
-  z.object({
-    browsers: z.array(BrowserRowShape),
-    kind: z.literal("browsers"),
-    machineId: z.string(),
-    passkeyRelay: PasskeyRelayCapabilityShape.optional(),
-    runtime: BrowserRuntimeShape,
-  }),
-  "BrowserFrame",
-  "packages/core/src/browser.ts"
+const BrowserFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      browsers: z.array(BrowserRowShape.unwrap()),
+      kind: z.literal("browsers"),
+      machineId: z.string(),
+      passkeyRelay: PasskeyRelayCapabilityShape.unwrap().optional(),
+      runtime: BrowserRuntimeShape.unwrap(),
+    }),
+    "BrowserFrame",
+    "packages/core/src/browser.ts"
+  )
 );
 export const BrowserFrameSchema = BrowserFrameShape;
 export type BrowserFrameOutput = z.output<typeof BrowserFrameShape>;
 
-const BrowserHandbackShape = declared(
-  z.object({
-    key: BrowserKeyShape,
-    origin: z.string().nullable(),
-    requestId: z.string().optional(),
-  }),
-  "BrowserHandback",
-  "packages/core/src/browser.ts"
+const BrowserHandbackShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      key: BrowserKeyShape.unwrap(),
+      origin: z.string().nullable(),
+      requestId: z.string().optional(),
+    }),
+    "BrowserHandback",
+    "packages/core/src/browser.ts"
+  )
 );
 export const BrowserHandbackSchema = BrowserHandbackShape;
 export type BrowserHandbackOutput = z.output<typeof BrowserHandbackShape>;
 
-const BrowserListeningShape = declared(
-  z.object({ port: z.number() }),
-  "BrowserListening",
-  "packages/core/src/browser.ts"
+const BrowserListeningShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ port: z.number() }),
+    "BrowserListening",
+    "packages/core/src/browser.ts"
+  )
 );
 export const BrowserListeningSchema = BrowserListeningShape;
 export type BrowserListeningOutput = z.output<typeof BrowserListeningShape>;
 
-export const MediaPathShape = declared(
-  z.enum(["udp+tcp", "tcp", "none"]),
-  "MediaPath",
-  "packages/core/src/capabilities.ts"
+export const MediaPathShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["udp+tcp", "tcp", "none"]),
+    "MediaPath",
+    "packages/core/src/capabilities.ts"
+  )
 );
 export type MediaPathOutput = z.output<typeof MediaPathShape>;
 
-const BrowserRelayReachShape = declared(
-  z.object({
-    lan: z.array(z.string()),
-    machineId: z.string(),
-    tailnet: z.array(z.string()),
-  }),
-  "BrowserRelayReach",
-  "packages/core/src/browser.ts"
+const BrowserRelayReachShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      lan: z.array(z.string()),
+      machineId: z.string(),
+      tailnet: z.array(z.string()),
+    }),
+    "BrowserRelayReach",
+    "packages/core/src/browser.ts"
+  )
 );
 export type BrowserRelayReachOutput = z.output<typeof BrowserRelayReachShape>;
 
-export const BrowserRelayShape = declared(
-  z.object({
-    credential: z.string(),
-    reach: BrowserRelayReachShape.optional(),
-    urls: z.array(z.string()),
-    username: z.string(),
-  }),
-  "BrowserRelay",
-  "packages/core/src/browser.ts"
+export const BrowserRelayShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      credential: z.string(),
+      reach: BrowserRelayReachShape.unwrap().optional(),
+      urls: z.array(z.string()),
+      username: z.string(),
+    }),
+    "BrowserRelay",
+    "packages/core/src/browser.ts"
+  )
 );
 export type BrowserRelayOutput = z.output<typeof BrowserRelayShape>;
 
-const BrowserViewerSessionShape = declared(
-  z.object({ session: z.string(), token: z.string() }),
-  "BrowserViewerSession",
-  "packages/core/src/browser.ts"
+const BrowserViewerSessionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ session: z.string(), token: z.string() }),
+    "BrowserViewerSession",
+    "packages/core/src/browser.ts"
+  )
 );
 export const BrowserViewerSessionSchema = BrowserViewerSessionShape;
 export type BrowserViewerSessionOutput = z.output<
   typeof BrowserViewerSessionShape
 >;
 
-const BuildInfoShape = declared(
-  z.object({
-    commit: z.string().optional(),
-    dirty: z.boolean().optional(),
-    protocol: z.object({ min: z.number(), max: z.number() }).optional(),
-    startedAt: z.number(),
-    version: z.string(),
-  }),
-  "BuildInfo",
-  "packages/core/src/protocol.ts"
+const BuildInfoShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      commit: z.string().optional(),
+      dirty: z.boolean().optional(),
+      protocol: z.object({ min: z.number(), max: z.number() }).optional(),
+      startedAt: z.number(),
+      version: z.string(),
+    }),
+    "BuildInfo",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const BuildInfoSchema = BuildInfoShape;
 export type BuildInfoOutput = z.output<typeof BuildInfoShape>;
 
-const CapPeriodShape = declared(
-  z.enum(["day", "month"]),
-  "CapPeriod",
-  "packages/core/src/areas.ts"
+const CapPeriodShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(["day", "month"]), "CapPeriod", "packages/core/src/areas.ts")
 );
-export const CapPeriodSchema: z.ZodType<CapPeriodType> = CapPeriodShape;
+export const CapPeriodSchema: z.ZodLazy<z.ZodType<CapPeriodType>> =
+  CapPeriodShape;
 export type CapPeriodOutput = z.output<typeof CapPeriodShape>;
 
-const EndedTaskShape = declared(
-  z.object({
-    description: z.string(),
-    output: z.string().optional(),
-    outputUnread: z.object({ after: z.number() }).optional(),
-    taskId: z.string(),
-    type: z.string(),
-  }),
-  "EndedTask",
-  "packages/core/src/session/controls.ts"
+const EndedTaskShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      description: z.string(),
+      output: z.string().optional(),
+      outputUnread: z.object({ after: z.number() }).optional(),
+      taskId: z.string(),
+      type: z.string(),
+    }),
+    "EndedTask",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export type EndedTaskOutput = z.output<typeof EndedTaskShape>;
 
-export const MoveEndedShape = declared(
-  z.object({ tasks: z.array(EndedTaskShape), wakeups: z.number() }),
-  "MoveEnded",
-  "packages/core/src/session/controls.ts"
+export const MoveEndedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ tasks: z.array(EndedTaskShape.unwrap()), wakeups: z.number() }),
+    "MoveEnded",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export type MoveEndedOutput = z.output<typeof MoveEndedShape>;
 
-const CarrySessionOutcomeShape = declared(
-  z.union([
-    z.object({
-      state: z.literal("carried"),
-      entries: z.number(),
-      ended: MoveEndedShape.optional(),
-    }),
-    z.object({
-      state: z.literal("live"),
-      why: z.string(),
-      later: z.literal(true).optional(),
-    }),
-    z.object({
-      state: z.literal("failed"),
-      error: z.string(),
-      clash: z.literal(true).optional(),
-    }),
-  ]),
-  "CarrySessionOutcome",
-  "packages/core/src/session/controls.ts"
+const CarrySessionOutcomeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        state: z.literal("carried"),
+        entries: z.number(),
+        ended: MoveEndedShape.unwrap().optional(),
+      }),
+      z.object({
+        state: z.literal("live"),
+        why: z.string(),
+        later: z.literal(true).optional(),
+      }),
+      z.object({
+        state: z.literal("failed"),
+        error: z.string(),
+        clash: z.literal(true).optional(),
+      }),
+    ]),
+    "CarrySessionOutcome",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export const CarrySessionOutcomeSchema = CarrySessionOutcomeShape;
 export type CarrySessionOutcomeOutput = z.output<
   typeof CarrySessionOutcomeShape
 >;
 
-const CarryRestoredShape = declared(
-  z.union([
-    z.object({ refused: z.string(), why: z.string() }),
-    z.object({ applied: z.string() }),
-  ]),
-  "CarryRestored",
-  "packages/core/src/workspace/controls.ts"
+const CarryRestoredShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ refused: z.string(), why: z.string() }),
+      z.object({ applied: z.string() }),
+    ]),
+    "CarryRestored",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export type CarryRestoredOutput = z.output<typeof CarryRestoredShape>;
 
-const CheckoutMoveShape = declared(
-  z.union([
-    z.object({
-      branch: z.string(),
-      carry: z.string().optional(),
-      commit: z.string(),
-      kind: z.literal("recut"),
-      restored: CarryRestoredShape.optional(),
-    }),
-    z.object({
-      branch: z.string(),
-      from: z.string(),
-      kind: z.literal("landing"),
-      to: z.string(),
-    }),
-  ]),
-  "CheckoutMove",
-  "packages/core/src/injected.ts"
+const CheckoutMoveShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        branch: z.string(),
+        carry: z.string().optional(),
+        commit: z.string(),
+        kind: z.literal("recut"),
+        restored: CarryRestoredShape.unwrap().optional(),
+      }),
+      z.object({
+        branch: z.string(),
+        from: z.string(),
+        kind: z.literal("landing"),
+        to: z.string(),
+      }),
+    ]),
+    "CheckoutMove",
+    "packages/core/src/injected.ts"
+  )
 );
 export const CheckoutMoveSchema = CheckoutMoveShape;
 export type CheckoutMoveOutput = z.output<typeof CheckoutMoveShape>;
 
-const FaultCauseShape = declared(
-  z.enum(FAULT_CAUSES),
-  "FaultCause",
-  "packages/core/src/fleet.ts"
+const FaultCauseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(FAULT_CAUSES), "FaultCause", "packages/core/src/fleet.ts")
 );
 export type FaultCauseOutput = z.output<typeof FaultCauseShape>;
 
-const FleetFaultCauseShape = declared(
-  FaultCauseShape.exclude([
-    "auth-discovery",
-    "needs-auth",
-    "ssh-refused",
-    "unfetchable",
-  ]),
-  "FleetFaultCause",
-  "packages/core/src/fleet.ts"
+const FleetFaultCauseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    FaultCauseShape.unwrap().exclude([
+      "auth-discovery",
+      "needs-auth",
+      "ssh-refused",
+      "unfetchable",
+    ]),
+    "FleetFaultCause",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type FleetFaultCauseOutput = z.output<typeof FleetFaultCauseShape>;
 
-export const FleetItemStateShape = declared(
-  z.union([
-    z.object({
-      cause: FleetFaultCauseShape,
-      detail: z.string().optional(),
-      state: z.literal("failed"),
-    }),
-    z.object({
-      cause: z.never().optional(),
-      detail: z.string().optional(),
-      state: z.enum([
-        "applied",
-        "removed",
-        "needs-auth",
-        "disabled",
-        "unsupported",
-        "pending",
-      ]),
-    }),
-  ]),
-  "FleetItemState",
-  "packages/core/src/fleet.ts"
+export const FleetItemStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        cause: FleetFaultCauseShape.unwrap(),
+        detail: z.string().optional(),
+        state: z.literal("failed"),
+      }),
+      z.object({
+        cause: z.never().optional(),
+        detail: z.string().optional(),
+        state: z.enum([
+          "applied",
+          "removed",
+          "needs-auth",
+          "disabled",
+          "unsupported",
+          "pending",
+        ]),
+      }),
+    ]),
+    "FleetItemState",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type FleetItemStateOutput = z.output<typeof FleetItemStateShape>;
 
-export const HookEventShape = declared(
-  z.enum([
-    "SessionStart",
-    "Setup",
-    "InstructionsLoaded",
-    "UserPromptSubmit",
-    "UserPromptExpansion",
-    "MessageDisplay",
-    "PreToolUse",
-    "PermissionRequest",
-    "PostToolUse",
-    "PostToolUseFailure",
-    "PostToolBatch",
-    "PermissionDenied",
-    "Notification",
-    "SubagentStart",
-    "SubagentStop",
-    "TaskCreated",
-    "TaskCompleted",
-    "Stop",
-    "StopFailure",
-    "TeammateIdle",
-    "ConfigChange",
-    "CwdChanged",
-    "DirectoryAdded",
-    "FileChanged",
-    "WorktreeCreate",
-    "WorktreeRemove",
-    "PreCompact",
-    "PostCompact",
-    "SessionEnd",
-    "Elicitation",
-    "ElicitationResult",
-  ]),
-  "HookEvent",
-  "packages/core/src/hook-events.ts"
+export const HookEventShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum([
+      "SessionStart",
+      "Setup",
+      "InstructionsLoaded",
+      "UserPromptSubmit",
+      "UserPromptExpansion",
+      "MessageDisplay",
+      "PreToolUse",
+      "PermissionRequest",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "PostToolBatch",
+      "PermissionDenied",
+      "Notification",
+      "SubagentStart",
+      "SubagentStop",
+      "TaskCreated",
+      "TaskCompleted",
+      "Stop",
+      "StopFailure",
+      "TeammateIdle",
+      "ConfigChange",
+      "CwdChanged",
+      "DirectoryAdded",
+      "FileChanged",
+      "WorktreeCreate",
+      "WorktreeRemove",
+      "PreCompact",
+      "PostCompact",
+      "SessionEnd",
+      "Elicitation",
+      "ElicitationResult",
+    ]),
+    "HookEvent",
+    "packages/core/src/hook-events.ts"
+  )
 );
 export type HookEventOutput = z.output<typeof HookEventShape>;
 
-const FleetScopeShape = declared(
-  z.enum(["user", "project", "local"]),
-  "FleetScope",
-  "packages/core/src/fleet-placement.ts"
+const FleetScopeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["user", "project", "local"]),
+    "FleetScope",
+    "packages/core/src/fleet-placement.ts"
+  )
 );
-export const FleetScopeSchema: z.ZodType<FleetScopeType> = FleetScopeShape;
+export const FleetScopeSchema: z.ZodLazy<z.ZodType<FleetScopeType>> =
+  FleetScopeShape;
 export type FleetScopeOutput = z.output<typeof FleetScopeShape>;
 
-const HelpersShape = declared(
-  z.enum(HELPERS),
-  "Helpers",
-  "packages/core/src/own-tools.ts"
+const HelpersShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(HELPERS), "Helpers", "packages/core/src/own-tools.ts")
 );
 export type HelpersOutput = z.output<typeof HelpersShape>;
 
-const StepListsShape = declared(
-  z.enum(STEP_LISTS),
-  "StepLists",
-  "packages/core/src/own-tools.ts"
+const StepListsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(STEP_LISTS), "StepLists", "packages/core/src/own-tools.ts")
 );
 export type StepListsOutput = z.output<typeof StepListsShape>;
 
-export const OwnToolsShape = declared(
-  z.object({ helpers: HelpersShape, stepLists: StepListsShape }),
-  "OwnTools",
-  "packages/core/src/own-tools.ts"
+export const OwnToolsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      helpers: HelpersShape.unwrap(),
+      stepLists: StepListsShape.unwrap(),
+    }),
+    "OwnTools",
+    "packages/core/src/own-tools.ts"
+  )
 );
 export type OwnToolsOutput = z.output<typeof OwnToolsShape>;
 
-const ClaudeModelUsageShape = declared(
-  z.object({
-    cacheCreationInputTokens: z.number(),
-    cacheReadInputTokens: z.number(),
-    costUSD: z.number(),
-    inputTokens: z.number(),
-    outputTokens: z.number(),
-  }),
-  "ClaudeModelUsage",
-  "packages/core/src/session-messages.ts"
+const ClaudeModelUsageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      cacheCreationInputTokens: z.number(),
+      cacheReadInputTokens: z.number(),
+      costUSD: z.number(),
+      inputTokens: z.number(),
+      outputTokens: z.number(),
+    }),
+    "ClaudeModelUsage",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export const ClaudeModelUsageSchema = ClaudeModelUsageShape;
 export type ClaudeModelUsageOutput = z.output<typeof ClaudeModelUsageShape>;
 
-const CommandResultShape = declared(
-  z.object({
-    cancelled: z.literal(true).optional(),
-    exitCode: z.number(),
-    stderr: z.string(),
-    stdout: z.string(),
-  }),
-  "CommandResult",
-  "packages/core/src/commands/controls.ts"
+const CommandResultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      cancelled: z.literal(true).optional(),
+      exitCode: z.number(),
+      stderr: z.string(),
+      stdout: z.string(),
+    }),
+    "CommandResult",
+    "packages/core/src/commands/controls.ts"
+  )
 );
 export const CommandResultSchema = CommandResultShape;
 export type CommandResultOutput = z.output<typeof CommandResultShape>;
 
-const McpStdioServerConfigShape = declared(
-  z.object({
-    alwaysLoad: z.boolean().optional(),
-    args: z.array(z.string()).optional(),
-    command: z.string(),
-    env: z.record(z.string(), z.string()).optional(),
-    timeout: z.number().optional(),
-    type: z.literal("stdio").optional(),
-  }),
-  "McpStdioServerConfig",
-  "packages/core/src/session-messages.ts"
+const McpStdioServerConfigShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      alwaysLoad: z.boolean().optional(),
+      args: z.array(z.string()).optional(),
+      command: z.string(),
+      env: z.record(z.string(), z.string()).optional(),
+      timeout: z.number().optional(),
+      type: z.literal("stdio").optional(),
+    }),
+    "McpStdioServerConfig",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type McpStdioServerConfigOutput = z.output<
   typeof McpStdioServerConfigShape
 >;
 
-const McpSSEServerConfigShape = declared(
-  z.object({
-    alwaysLoad: z.boolean().optional(),
-    headers: z.record(z.string(), z.string()).optional(),
-    timeout: z.number().optional(),
-    type: z.literal("sse"),
-    url: z.string(),
-  }),
-  "McpSSEServerConfig",
-  "packages/core/src/session-messages.ts"
+const McpSSEServerConfigShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      alwaysLoad: z.boolean().optional(),
+      headers: z.record(z.string(), z.string()).optional(),
+      timeout: z.number().optional(),
+      type: z.literal("sse"),
+      url: z.string(),
+    }),
+    "McpSSEServerConfig",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type McpSSEServerConfigOutput = z.output<typeof McpSSEServerConfigShape>;
 
-const McpHttpServerConfigShape = declared(
-  z.object({
-    alwaysLoad: z.boolean().optional(),
-    headers: z.record(z.string(), z.string()).optional(),
-    timeout: z.number().optional(),
-    type: z.literal("http"),
-    url: z.string(),
-  }),
-  "McpHttpServerConfig",
-  "packages/core/src/session-messages.ts"
+const McpHttpServerConfigShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      alwaysLoad: z.boolean().optional(),
+      headers: z.record(z.string(), z.string()).optional(),
+      timeout: z.number().optional(),
+      type: z.literal("http"),
+      url: z.string(),
+    }),
+    "McpHttpServerConfig",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type McpHttpServerConfigOutput = z.output<
   typeof McpHttpServerConfigShape
 >;
 
-const FleetMcpConfigShape = declared(
-  z.union([
-    McpSSEServerConfigShape,
-    McpHttpServerConfigShape,
-    McpStdioServerConfigShape,
-  ]),
-  "FleetMcpConfig",
-  "packages/core/src/fleet.ts"
+const FleetMcpConfigShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      McpSSEServerConfigShape.unwrap(),
+      McpHttpServerConfigShape.unwrap(),
+      McpStdioServerConfigShape.unwrap(),
+    ]),
+    "FleetMcpConfig",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetMcpConfigSchema = FleetMcpConfigShape;
 export type FleetMcpConfigOutput = z.output<typeof FleetMcpConfigShape>;
 
-const DiscoveredMcpShape = declared(
-  z.object({
-    config: FleetMcpConfigShape,
-    managed: z.boolean(),
-    name: z.string(),
-    scope: FleetScopeShape,
-    shadowedBy: FleetScopeShape.optional(),
-  }),
-  "DiscoveredMcp",
-  "packages/core/src/fleet.ts"
+const DiscoveredMcpShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      config: FleetMcpConfigShape.unwrap(),
+      managed: z.boolean(),
+      name: z.string(),
+      scope: FleetScopeShape.unwrap(),
+      shadowedBy: FleetScopeShape.unwrap().optional(),
+    }),
+    "DiscoveredMcp",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type DiscoveredMcpOutput = z.output<typeof DiscoveredMcpShape>;
 
-const DiscoveredSkillShape = declared(
-  z.object({
-    description: z.string().optional(),
-    managed: z.boolean(),
-    name: z.string(),
-    path: z.string(),
-    scope: z.union([FleetScopeShape, z.literal("plugin")]),
-  }),
-  "DiscoveredSkill",
-  "packages/core/src/fleet.ts"
+const DiscoveredSkillShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      description: z.string().optional(),
+      managed: z.boolean(),
+      name: z.string(),
+      path: z.string(),
+      scope: z.union([FleetScopeShape.unwrap(), z.literal("plugin")]),
+    }),
+    "DiscoveredSkill",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type DiscoveredSkillOutput = z.output<typeof DiscoveredSkillShape>;
 
-const ConfigInspectionShape = declared(
-  z.object({
-    at: z.number(),
-    cwd: z.string().optional(),
-    marketplaces: z.array(z.string()),
-    mcp: z.array(DiscoveredMcpShape),
-    memory: z
-      .object({
-        hash: z.string(),
-        bytes: z.number(),
-        managed: z.boolean(),
-        docs: z.array(
-          z.object({
-            path: z.string(),
-            hash: z.string(),
-            bytes: z.number(),
-            managed: z.boolean(),
-          })
-        ),
-      })
-      .nullable()
-      .optional(),
-    plugins: z.array(z.string()),
-    skills: z.array(DiscoveredSkillShape),
-  }),
-  "ConfigInspection",
-  "packages/core/src/fleet.ts"
+const ConfigInspectionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      cwd: z.string().optional(),
+      marketplaces: z.array(z.string()),
+      mcp: z.array(DiscoveredMcpShape.unwrap()),
+      memory: z
+        .object({
+          hash: z.string(),
+          bytes: z.number(),
+          managed: z.boolean(),
+          docs: z.array(
+            z.object({
+              path: z.string(),
+              hash: z.string(),
+              bytes: z.number(),
+              managed: z.boolean(),
+            })
+          ),
+        })
+        .nullable()
+        .optional(),
+      plugins: z.array(z.string()),
+      skills: z.array(DiscoveredSkillShape.unwrap()),
+    }),
+    "ConfigInspection",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const ConfigInspectionSchema = ConfigInspectionShape;
 export type ConfigInspectionOutput = z.output<typeof ConfigInspectionShape>;
 
-const ConnectAccessShape = declared(
-  z.enum(["read", "write"]),
-  "ConnectAccess",
-  "packages/core/src/frames.ts"
+const ConnectAccessShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["read", "write"]),
+    "ConnectAccess",
+    "packages/core/src/frames.ts"
+  )
 );
-export const ConnectAccessSchema: z.ZodType<ConnectAccessType> =
+export const ConnectAccessSchema: z.ZodLazy<z.ZodType<ConnectAccessType>> =
   ConnectAccessShape;
 export type ConnectAccessOutput = z.output<typeof ConnectAccessShape>;
 
-const ConnectionStateShape = declared(
-  z.enum(["signed-in", "needs-sign-in", "error"]),
-  "ConnectionState",
-  "packages/core/src/connections.ts"
+const ConnectionStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["signed-in", "needs-sign-in", "error"]),
+    "ConnectionState",
+    "packages/core/src/connections.ts"
+  )
 );
-export const ConnectionStateSchema: z.ZodType<ConnectionStateType> =
+export const ConnectionStateSchema: z.ZodLazy<z.ZodType<ConnectionStateType>> =
   ConnectionStateShape;
 export type ConnectionStateOutput = z.output<typeof ConnectionStateShape>;
 
-const ContextFillShape = declared(
-  z.object({ compactsAt: z.number(), tokens: z.number() }),
-  "ContextFill",
-  "packages/core/src/context-filing.ts"
+const ContextFillShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ compactsAt: z.number(), tokens: z.number() }),
+    "ContextFill",
+    "packages/core/src/context-filing.ts"
+  )
 );
 export type ContextFillOutput = z.output<typeof ContextFillShape>;
 
-const FilingStageShape = declared(
-  z.enum(["filing", "filed", "stopped"]),
-  "FilingStage",
-  "packages/core/src/context-filing.ts"
+const FilingStageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["filing", "filed", "stopped"]),
+    "FilingStage",
+    "packages/core/src/context-filing.ts"
+  )
 );
 export type FilingStageOutput = z.output<typeof FilingStageShape>;
 
-const FilingWroteShape = declared(
-  z.object({ steps: z.number(), tasks: z.number(), todos: z.number() }),
-  "FilingWrote",
-  "packages/core/src/context-filing.ts"
+const FilingWroteShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ steps: z.number(), tasks: z.number(), todos: z.number() }),
+    "FilingWrote",
+    "packages/core/src/context-filing.ts"
+  )
 );
 export type FilingWroteOutput = z.output<typeof FilingWroteShape>;
 
-const ContextLineShape = declared(
-  z.union([
-    z.object({
-      kind: z.literal("filing"),
-      fill: ContextFillShape,
-      harness: HarnessKindShape,
-      stage: FilingStageShape,
-      wrote: FilingWroteShape.optional(),
-    }),
-    z.object({
-      kind: z.literal("compacted"),
-      failed: z.literal(true).optional(),
-      filed: FilingStageShape.nullable(),
-      harness: HarnessKindShape,
-      tokens: z.number().nullable(),
-      trigger: z.enum(["auto", "manual"]).nullable(),
-    }),
-  ]),
-  "ContextLine",
-  "packages/core/src/context-filing.ts"
+const ContextLineShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.literal("filing"),
+        fill: ContextFillShape.unwrap(),
+        harness: HarnessKindShape.unwrap(),
+        stage: FilingStageShape.unwrap(),
+        wrote: FilingWroteShape.unwrap().optional(),
+      }),
+      z.object({
+        kind: z.literal("compacted"),
+        failed: z.literal(true).optional(),
+        filed: FilingStageShape.unwrap().nullable(),
+        harness: HarnessKindShape.unwrap(),
+        tokens: z.number().nullable(),
+        trigger: z.enum(["auto", "manual"]).nullable(),
+      }),
+    ]),
+    "ContextLine",
+    "packages/core/src/context-filing.ts"
+  )
 );
 export const ContextLineSchema = ContextLineShape;
 export type ContextLineOutput = z.output<typeof ContextLineShape>;
 
-const ContextUsageShape = declared(
-  z.object({
-    categories: z.array(
-      z.object({ color: z.string(), name: z.string(), tokens: z.number() })
-    ),
-    maxTokens: z.number(),
-    percentage: z.number(),
-    totalTokens: z.number(),
-  }),
-  "ContextUsage",
-  "packages/core/src/session/controls.ts"
+const ContextUsageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      categories: z.array(
+        z.object({ color: z.string(), name: z.string(), tokens: z.number() })
+      ),
+      maxTokens: z.number(),
+      percentage: z.number(),
+      totalTokens: z.number(),
+    }),
+    "ContextUsage",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export const ContextUsageSchema = ContextUsageShape;
 export type ContextUsageOutput = z.output<typeof ContextUsageShape>;
 
-const ContinuationJobShape = declared(
-  z.object({
-    error: z.string().optional(),
-    id: z.string(),
-    inPlace: z.literal(true).optional(),
-    sourceInstanceId: z.string(),
-    stage: z.enum([
-      "waiting",
-      "filing",
-      "summarising",
-      "starting",
-      "started",
-      "failed",
-      "cancelled",
-    ]),
-    summariserInstanceId: z.string().optional(),
-    targetInstanceId: z.string(),
-    waiting: z
-      .object({
-        since: z.number().nullable(),
-        until: z.number(),
-        why: z.string(),
-      })
-      .optional(),
-  }),
-  "ContinuationJob",
-  "packages/core/src/protocol.ts"
+const ContinuationJobShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      error: z.string().optional(),
+      id: z.string(),
+      inPlace: z.literal(true).optional(),
+      sourceInstanceId: z.string(),
+      stage: z.enum([
+        "waiting",
+        "filing",
+        "summarising",
+        "starting",
+        "started",
+        "failed",
+        "cancelled",
+      ]),
+      summariserInstanceId: z.string().optional(),
+      targetInstanceId: z.string(),
+      waiting: z
+        .object({
+          since: z.number().nullable(),
+          until: z.number(),
+          why: z.string(),
+        })
+        .optional(),
+    }),
+    "ContinuationJob",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const ContinuationJobSchema = ContinuationJobShape;
 export type ContinuationJobOutput = z.output<typeof ContinuationJobShape>;
 
-export const ExtractedShape = declared(
-  z.object({
-    artifacts: z.string(),
-    asks: z.array(z.string()),
-    covers: z.string().nullable(),
-    middle: z.array(z.string()),
-    tail: z.string(),
-  }),
-  "Extracted",
-  "packages/core/src/continuation-read.ts"
+export const ExtractedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      artifacts: z.string(),
+      asks: z.array(z.string()),
+      covers: z.string().nullable(),
+      middle: z.array(z.string()),
+      tail: z.string(),
+    }),
+    "Extracted",
+    "packages/core/src/continuation-read.ts"
+  )
 );
 export type ExtractedOutput = z.output<typeof ExtractedShape>;
 
-const ContinuationReadShape = declared(
-  z.object({
-    compacted: z.boolean(),
-    entries: z.object({
-      live: z.number(),
-      whole: z.number(),
-      scope: z.number(),
+const ContinuationReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      compacted: z.boolean(),
+      entries: z.object({
+        live: z.number(),
+        whole: z.number(),
+        scope: z.number(),
+      }),
+      extracted: ExtractedShape.unwrap(),
+      model: z.string().nullable(),
+      scopeChars: z.number(),
     }),
-    extracted: ExtractedShape,
-    model: z.string().nullable(),
-    scopeChars: z.number(),
-  }),
-  "ContinuationRead",
-  "packages/core/src/continuation-read.ts"
+    "ContinuationRead",
+    "packages/core/src/continuation-read.ts"
+  )
 );
 export const ContinuationReadSchema = ContinuationReadShape;
 export type ContinuationReadOutput = z.output<typeof ContinuationReadShape>;
 
-const TextAttachmentShape = declared(
-  z.object({ content: z.string(), kind: z.literal("text"), name: z.string() }),
-  "TextAttachment",
-  "packages/core/src/attachments.ts"
+const TextAttachmentShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      content: z.string(),
+      kind: z.literal("text"),
+      name: z.string(),
+    }),
+    "TextAttachment",
+    "packages/core/src/attachments.ts"
+  )
 );
 export const TextAttachmentSchema = TextAttachmentShape;
 export type TextAttachmentOutput = z.output<typeof TextAttachmentShape>;
 
-const FileAttachmentShape = declared(
-  z.object({
-    kind: z.literal("file"),
-    mediaType: z.string(),
-    name: z.string(),
-    ref: z.string(),
-    size: z.number(),
-  }),
-  "FileAttachment",
-  "packages/core/src/attachments.ts"
+const FileAttachmentShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      kind: z.literal("file"),
+      mediaType: z.string(),
+      name: z.string(),
+      ref: z.string(),
+      size: z.number(),
+    }),
+    "FileAttachment",
+    "packages/core/src/attachments.ts"
+  )
 );
 export type FileAttachmentOutput = z.output<typeof FileAttachmentShape>;
 
-export const SendAttachmentShape = declared(
-  z.union([TextAttachmentShape, FileAttachmentShape]),
-  "SendAttachment",
-  "packages/core/src/attachments.ts"
+export const SendAttachmentShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([TextAttachmentShape.unwrap(), FileAttachmentShape.unwrap()]),
+    "SendAttachment",
+    "packages/core/src/attachments.ts"
+  )
 );
 export type SendAttachmentOutput = z.output<typeof SendAttachmentShape>;
 
-const ImageMediaTypeShape = declared(
-  z.enum(IMAGE_MEDIA_TYPES),
-  "ImageMediaType",
-  "packages/core/src/attachments.ts"
+const ImageMediaTypeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(IMAGE_MEDIA_TYPES),
+    "ImageMediaType",
+    "packages/core/src/attachments.ts"
+  )
 );
 export type ImageMediaTypeOutput = z.output<typeof ImageMediaTypeShape>;
 
-const TurnImageShape = declared(
-  z.object({ data: z.string(), mediaType: ImageMediaTypeShape }),
-  "TurnImage",
-  "packages/core/src/attachments.ts"
+const TurnImageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ data: z.string(), mediaType: ImageMediaTypeShape.unwrap() }),
+    "TurnImage",
+    "packages/core/src/attachments.ts"
+  )
 );
 export const TurnImageSchema = TurnImageShape;
 export type TurnImageOutput = z.output<typeof TurnImageShape>;
 
-const UserAnswersShape = declared(
-  z.record(z.string(), z.union([z.string(), z.array(z.string())])),
-  "UserAnswers",
-  "packages/core/src/session-messages.ts"
+const UserAnswersShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.record(z.string(), z.union([z.string(), z.array(z.string())])),
+    "UserAnswers",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export const UserAnswersSchema = UserAnswersShape;
 export type UserAnswersOutput = z.output<typeof UserAnswersShape>;
 
-const UserQuestionShape = declared(
-  z.object({
-    header: z.string(),
-    multiSelect: z.boolean(),
-    options: z.array(z.object({ label: z.string(), description: z.string() })),
-    question: z.string(),
-  }),
-  "UserQuestion",
-  "packages/core/src/session-messages.ts"
+const UserQuestionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      header: z.string(),
+      multiSelect: z.boolean(),
+      options: z.array(
+        z.object({ label: z.string(), description: z.string() })
+      ),
+      question: z.string(),
+    }),
+    "UserQuestion",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type UserQuestionOutput = z.output<typeof UserQuestionShape>;
 
-const UserQuestionAnsweredShape = declared(
-  z.object({
-    annotations: z
-      .record(
-        z.string(),
-        z.object({
-          notes: z.string().optional(),
-          preview: z.string().optional(),
-        })
-      )
-      .optional(),
-    answers: UserAnswersShape,
-    outcome: z.literal("answered"),
-    questions: z.array(UserQuestionShape),
-    response: z.string().optional(),
-  }),
-  "UserQuestionAnswered",
-  "packages/core/src/session-messages.ts"
+const UserQuestionAnsweredShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      annotations: z
+        .record(
+          z.string(),
+          z.object({
+            notes: z.string().optional(),
+            preview: z.string().optional(),
+          })
+        )
+        .optional(),
+      answers: UserAnswersShape.unwrap(),
+      outcome: z.literal("answered"),
+      questions: z.array(UserQuestionShape.unwrap()),
+      response: z.string().optional(),
+    }),
+    "UserQuestionAnswered",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type UserQuestionAnsweredOutput = z.output<
   typeof UserQuestionAnsweredShape
 >;
 
-const UserQuestionDismissedShape = declared(
-  z.object({
-    outcome: z.literal("dismissed"),
-    questions: z.array(UserQuestionShape),
-  }),
-  "UserQuestionDismissed",
-  "packages/core/src/session-messages.ts"
+const UserQuestionDismissedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      outcome: z.literal("dismissed"),
+      questions: z.array(UserQuestionShape.unwrap()),
+    }),
+    "UserQuestionDismissed",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type UserQuestionDismissedOutput = z.output<
   typeof UserQuestionDismissedShape
 >;
 
-const UserQuestionResultShape = declared(
-  z.union([UserQuestionAnsweredShape, UserQuestionDismissedShape]),
-  "UserQuestionResult",
-  "packages/core/src/session-messages.ts"
+const UserQuestionResultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      UserQuestionAnsweredShape.unwrap(),
+      UserQuestionDismissedShape.unwrap(),
+    ]),
+    "UserQuestionResult",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type UserQuestionResultOutput = z.output<typeof UserQuestionResultShape>;
 
-const HarnessBlockTypeShape = declared(
-  z.enum(HARNESS_BLOCK_TYPES),
-  "HarnessBlockType",
-  "packages/core/src/session-messages.ts"
+const HarnessBlockTypeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(HARNESS_BLOCK_TYPES),
+    "HarnessBlockType",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type HarnessBlockTypeOutput = z.output<typeof HarnessBlockTypeShape>;
 
-const NeutralHarnessBlockShape = declared(
-  z.object({ type: HarnessBlockTypeShape }),
-  "NeutralHarnessBlock",
-  "packages/core/src/session-messages.ts"
+const NeutralHarnessBlockShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ type: HarnessBlockTypeShape.unwrap() }),
+    "NeutralHarnessBlock",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type NeutralHarnessBlockOutput = z.output<
   typeof NeutralHarnessBlockShape
 >;
 
-const NeutralContentBlockShape = declared(
-  z.union([
-    z.object({
-      type: z.literal("tool_use"),
-      id: z.string(),
-      name: z.string(),
-      input: z.unknown(),
-    }),
-    z.object({ type: z.literal("text"), text: z.string() }),
-    z.object({
-      type: z.literal("thinking"),
-      thinking: z.string(),
-      signature: z.string().optional(),
-    }),
-    z.object({
-      type: z.literal("tool_result"),
-      tool_use_id: z.string(),
-      content: z.unknown().optional(),
-      is_error: z.boolean().optional(),
-      structuredContent: z.record(z.string(), z.unknown()).optional(),
-      questionResult: UserQuestionResultShape.optional(),
-    }),
-    z.object({
-      type: z.literal("image"),
-      source: z.union([
-        z.object({
-          type: z.literal("base64"),
-          media_type: z.string(),
-          data: z.string(),
-        }),
-        z.object({
-          type: z.literal("url"),
-          media_type: z.string().optional(),
-          url: z.string(),
-        }),
-        z.object({ type: z.literal("file"), file_id: z.string() }),
-      ]),
-    }),
-    z.object({ type: z.literal("redacted_thinking") }),
-    NeutralHarnessBlockShape,
-  ]),
-  "NeutralContentBlock",
-  "packages/core/src/session-messages.ts"
+const NeutralContentBlockShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        type: z.literal("tool_use"),
+        id: z.string(),
+        name: z.string(),
+        input: z.unknown(),
+      }),
+      z.object({ type: z.literal("text"), text: z.string() }),
+      z.object({
+        type: z.literal("thinking"),
+        thinking: z.string(),
+        signature: z.string().optional(),
+      }),
+      z.object({
+        type: z.literal("tool_result"),
+        tool_use_id: z.string(),
+        content: z.unknown().optional(),
+        is_error: z.boolean().optional(),
+        structuredContent: z.record(z.string(), z.unknown()).optional(),
+        questionResult: UserQuestionResultShape.unwrap().optional(),
+      }),
+      z.object({
+        type: z.literal("image"),
+        source: z.union([
+          z.object({
+            type: z.literal("base64"),
+            media_type: z.string(),
+            data: z.string(),
+          }),
+          z.object({
+            type: z.literal("url"),
+            media_type: z.string().optional(),
+            url: z.string(),
+          }),
+          z.object({ type: z.literal("file"), file_id: z.string() }),
+        ]),
+      }),
+      z.object({ type: z.literal("redacted_thinking") }),
+      NeutralHarnessBlockShape.unwrap(),
+    ]),
+    "NeutralContentBlock",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export const NeutralContentBlockSchema = NeutralContentBlockShape;
 export type NeutralContentBlockOutput = z.output<
   typeof NeutralContentBlockShape
 >;
 
-const HarnessNoteShape = declared(
-  z.object({
-    body: z.string(),
-    kind: z.enum(["task-notification", "system-reminder"]),
-    status: z.string(),
-    title: z.string(),
-    toolUseId: z.string().optional(),
-  }),
-  "HarnessNote",
-  "packages/core/src/session-messages.ts"
+const HarnessNoteShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      body: z.string(),
+      kind: z.enum(["task-notification", "system-reminder"]),
+      status: z.string(),
+      title: z.string(),
+      toolUseId: z.string().optional(),
+    }),
+    "HarnessNote",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type HarnessNoteOutput = z.output<typeof HarnessNoteShape>;
 
-const NeutralOriginShape = declared(
-  z.union([
-    z.object({ kind: z.literal("human") }),
-    z.object({
-      kind: z.literal("peer"),
-      from: z.string(),
-      name: z.string().optional(),
-      fromSession: z.string().optional(),
-      body: z.string().optional(),
-    }),
-    z.object({ kind: z.literal("channel"), server: z.string() }),
-    z.object({
-      kind: z.literal("task-notification"),
-      fireReason: z.string().optional(),
-      runId: z.string().optional(),
-      subkind: z
-        .enum([
-          "scheduled-trigger",
-          "peer-send-message",
-          "projects-relay",
-          "session-inbox",
-        ])
-        .optional(),
-    }),
-    z.object({ kind: z.literal("coordinator") }),
-    z.object({ kind: z.literal("unclassified") }),
-    z.object({
-      kind: z.literal("observer"),
-      from: z.string(),
-      senderTaskId: z.string(),
-    }),
-    z.object({ kind: z.literal("auto-continuation") }),
-    z.object({ kind: z.literal("observer-activity") }),
-    z.object({
-      kind: z.literal("system"),
-      line: z.string().optional(),
-      live: z.enum(["running", "ended"]).optional(),
-      name: z.string().optional(),
-    }),
-  ]),
-  "NeutralOrigin",
-  "packages/core/src/session-messages.ts"
+const NeutralOriginShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("human") }),
+      z.object({
+        kind: z.literal("peer"),
+        from: z.string(),
+        name: z.string().optional(),
+        fromSession: z.string().optional(),
+        body: z.string().optional(),
+      }),
+      z.object({ kind: z.literal("channel"), server: z.string() }),
+      z.object({
+        kind: z.literal("task-notification"),
+        fireReason: z.string().optional(),
+        runId: z.string().optional(),
+        subkind: z
+          .enum([
+            "scheduled-trigger",
+            "peer-send-message",
+            "projects-relay",
+            "session-inbox",
+          ])
+          .optional(),
+      }),
+      z.object({ kind: z.literal("coordinator") }),
+      z.object({ kind: z.literal("unclassified") }),
+      z.object({
+        kind: z.literal("observer"),
+        from: z.string(),
+        senderTaskId: z.string(),
+      }),
+      z.object({ kind: z.literal("auto-continuation") }),
+      z.object({ kind: z.literal("observer-activity") }),
+      z.object({
+        kind: z.literal("system"),
+        line: z.string().optional(),
+        live: z.enum(["running", "ended"]).optional(),
+        name: z.string().optional(),
+      }),
+    ]),
+    "NeutralOrigin",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type NeutralOriginOutput = z.output<typeof NeutralOriginShape>;
 
-const NeutralUserMessageShape = declared(
-  z.object({
-    compactSummary: z.literal(true).optional(),
-    keepAlive: z.literal(true).optional(),
-    message: z.object({
-      role: z.enum(["user", "assistant", "system"]),
-      content: z.union([z.string(), z.array(NeutralContentBlockShape)]),
-      harnessNote: HarnessNoteShape.optional(),
+const NeutralUserMessageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      compactSummary: z.literal(true).optional(),
+      keepAlive: z.literal(true).optional(),
+      message: z.object({
+        role: z.enum(["user", "assistant", "system"]),
+        content: z.union([
+          z.string(),
+          z.array(NeutralContentBlockShape.unwrap()),
+        ]),
+        harnessNote: HarnessNoteShape.unwrap().optional(),
+      }),
+      origin: NeutralOriginShape.unwrap().optional(),
+      parent_tool_use_id: z.string().nullable().optional(),
+      raw: z.unknown().optional(),
+      reminder: z.string().optional(),
+      replaces: z.string().optional(),
+      session_id: z.string().optional(),
+      shouldQuery: z.boolean().optional(),
+      timestamp: z.string().optional(),
+      type: z.literal("user"),
+      uuid: z.string().optional(),
     }),
-    origin: NeutralOriginShape.optional(),
-    parent_tool_use_id: z.string().nullable().optional(),
-    raw: z.unknown().optional(),
-    reminder: z.string().optional(),
-    replaces: z.string().optional(),
-    session_id: z.string().optional(),
-    shouldQuery: z.boolean().optional(),
-    timestamp: z.string().optional(),
-    type: z.literal("user"),
-    uuid: z.string().optional(),
-  }),
-  "NeutralUserMessage",
-  "packages/core/src/session-messages.ts"
+    "NeutralUserMessage",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export const NeutralUserMessageSchema = NeutralUserMessageShape;
 export type NeutralUserMessageOutput = z.output<typeof NeutralUserMessageShape>;
 
-const SentMessageShape = declared(
-  NeutralUserMessageShape.extend({
-    origin: NeutralOriginShape,
-    uuid: z.string(),
-  }),
-  "SentMessage",
-  "packages/core/src/session-messages.ts"
+const SentMessageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    NeutralUserMessageShape.unwrap().extend({
+      origin: NeutralOriginShape.unwrap(),
+      uuid: z.string(),
+    }),
+    "SentMessage",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export const SentMessageSchema = SentMessageShape;
 export type SentMessageOutput = z.output<typeof SentMessageShape>;
 
-export const SendPayloadShape = declared(
-  z.object({
-    attachments: z.array(SendAttachmentShape).optional(),
-    delivery: z.string().optional(),
-    from: z.string().optional(),
-    images: z.array(TurnImageShape).optional(),
-    instanceId: z.string(),
-    message: SentMessageShape,
-    provenance: z
-      .object({
-        clientId: z.string().optional(),
-        presenceId: z.string().optional(),
-      })
-      .optional(),
-  }),
-  "SendPayload",
-  "packages/core/src/protocol.ts"
+export const SendPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      attachments: z.array(SendAttachmentShape.unwrap()).optional(),
+      delivery: z.string().optional(),
+      from: z.string().optional(),
+      images: z.array(TurnImageShape.unwrap()).optional(),
+      instanceId: z.string(),
+      message: SentMessageShape.unwrap(),
+      provenance: z
+        .object({
+          clientId: z.string().optional(),
+          presenceId: z.string().optional(),
+        })
+        .optional(),
+    }),
+    "SendPayload",
+    "packages/core/src/protocol.ts"
+  )
 );
 export type SendPayloadOutput = z.output<typeof SendPayloadShape>;
 
-export const EffortLevelShape = declared(
-  z.enum(["low", "medium", "high", "xhigh", "max"]),
-  "EffortLevel",
-  "packages/core/src/harness/kinds.ts"
+export const EffortLevelShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["low", "medium", "high", "xhigh", "max"]),
+    "EffortLevel",
+    "packages/core/src/harness/kinds.ts"
+  )
 );
 export type EffortLevelOutput = z.output<typeof EffortLevelShape>;
 
-export const PermissionModeShape = declared(
-  z.enum(WIRE_PERMISSION_MODES),
-  "PermissionMode",
-  "packages/core/src/harness/modes.ts"
+export const PermissionModeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(WIRE_PERMISSION_MODES),
+    "PermissionMode",
+    "packages/core/src/harness/modes.ts"
+  )
 );
 export type PermissionModeOutput = z.output<typeof PermissionModeShape>;
 
-const ControlPayloadShape = declared(
-  z.object({
-    args: z.array(z.unknown()).optional(),
-    from: z.string().optional(),
-    harness: HarnessKindShape.optional(),
-    instanceId: z.string().optional(),
-    method: z.string(),
-    provenance: z
-      .object({
-        clientId: z.string().optional(),
-        presenceId: z.string().optional(),
-      })
-      .optional(),
-    requestId: z.string(),
-  }),
-  "ControlPayload",
-  "packages/core/src/protocol.ts"
+const ControlPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      args: z.array(z.unknown()).optional(),
+      from: z.string().optional(),
+      harness: HarnessKindShape.unwrap().optional(),
+      instanceId: z.string().optional(),
+      method: z.string(),
+      provenance: z
+        .object({
+          clientId: z.string().optional(),
+          presenceId: z.string().optional(),
+        })
+        .optional(),
+      requestId: z.string(),
+    }),
+    "ControlPayload",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const ControlPayloadSchema = ControlPayloadShape;
 export type ControlPayloadOutput = z.output<typeof ControlPayloadShape>;
 
-const CustodyPresenceShape = declared(
-  z.object({ id: z.string(), present: z.boolean().nullable() }),
-  "CustodyPresence",
-  "packages/core/src/session/controls.ts"
+const CustodyPresenceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ id: z.string(), present: z.boolean().nullable() }),
+    "CustodyPresence",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export const CustodyPresenceSchema = CustodyPresenceShape;
 export type CustodyPresenceOutput = z.output<typeof CustodyPresenceShape>;
 
-const DelegateAskStatusShape = declared(
-  z.enum(["pending", "answered", "denied"]),
-  "DelegateAskStatus",
-  "packages/core/src/protocol.ts"
+const DelegateAskStatusShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["pending", "answered", "denied"]),
+    "DelegateAskStatus",
+    "packages/core/src/protocol.ts"
+  )
 );
-export const DelegateAskStatusSchema: z.ZodType<DelegateAskStatusType> =
-  DelegateAskStatusShape;
+export const DelegateAskStatusSchema: z.ZodLazy<
+  z.ZodType<DelegateAskStatusType>
+> = DelegateAskStatusShape;
 export type DelegateAskStatusOutput = z.output<typeof DelegateAskStatusShape>;
 
-const DelegateEventBaseShape = declared(
-  z.object({
-    createdAt: z.string(),
-    id: z.number(),
-    instanceId: z.string(),
-    parentInstanceId: z.string(),
-    requestId: z.string().nullable(),
-    requestKind: z.enum(["question", "tool"]).nullable(),
-    status: DelegateAskStatusShape.nullable(),
-    toolName: z.string().nullable(),
-  }),
-  "DelegateEventBase",
-  "packages/core/src/protocol.ts"
+const DelegateEventBaseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      createdAt: z.string(),
+      id: z.number(),
+      instanceId: z.string(),
+      parentInstanceId: z.string(),
+      requestId: z.string().nullable(),
+      requestKind: z.enum(["question", "tool"]).nullable(),
+      status: DelegateAskStatusShape.unwrap().nullable(),
+      toolName: z.string().nullable(),
+    }),
+    "DelegateEventBase",
+    "packages/core/src/protocol.ts"
+  )
 );
 
-const DelegateEventShape = declared(
-  z.union([
-    DelegateEventBaseShape.extend({
-      kind: z.literal("ask"),
-      payload: z.object({
-        input: z.record(z.string(), z.unknown()).optional(),
+const DelegateEventShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      DelegateEventBaseShape.unwrap().extend({
+        kind: z.literal("ask"),
+        payload: z.object({
+          input: z.record(z.string(), z.unknown()).optional(),
+        }),
       }),
-    }),
-    DelegateEventBaseShape.extend({
-      kind: z.literal("answer"),
-      payload: z.object({
-        behavior: z.string(),
-        answers: z.record(z.string(), z.unknown()).optional(),
+      DelegateEventBaseShape.unwrap().extend({
+        kind: z.literal("answer"),
+        payload: z.object({
+          behavior: z.string(),
+          answers: z.record(z.string(), z.unknown()).optional(),
+        }),
       }),
-    }),
-    DelegateEventBaseShape.extend({
-      kind: z.literal("report"),
-      payload: z.object({
-        body: z.string(),
-        failed: z.boolean(),
-        headline: z.string().optional(),
-        notice: z.literal(true).optional(),
-        outputs: z.array(z.string()).optional(),
-        resultId: z.string().optional(),
-        completedAt: z.string().optional(),
+      DelegateEventBaseShape.unwrap().extend({
+        kind: z.literal("report"),
+        payload: z.object({
+          body: z.string(),
+          failed: z.boolean(),
+          headline: z.string().optional(),
+          notice: z.literal(true).optional(),
+          outputs: z.array(z.string()).optional(),
+          resultId: z.string().optional(),
+          completedAt: z.string().optional(),
+        }),
       }),
-    }),
-  ]),
-  "DelegateEvent",
-  "packages/core/src/protocol.ts"
+    ]),
+    "DelegateEvent",
+    "packages/core/src/protocol.ts"
+  )
 );
 export type DelegateEventOutput = z.output<typeof DelegateEventShape>;
 
-const DelegateEventPayloadShape = declared(
-  z.union([
-    DelegateEventShape.options[2].shape.payload,
-    DelegateEventShape.options[1].shape.payload,
-    DelegateEventShape.options[0].shape.payload,
-  ]),
-  "DelegateEventPayload",
-  "packages/core/src/protocol.ts"
+const DelegateEventPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      DelegateEventShape.unwrap().options[2].shape.payload,
+      DelegateEventShape.unwrap().options[1].shape.payload,
+      DelegateEventShape.unwrap().options[0].shape.payload,
+    ]),
+    "DelegateEventPayload",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const DelegateEventPayloadSchema = DelegateEventPayloadShape;
 export type DelegateEventPayloadOutput = z.output<
   typeof DelegateEventPayloadShape
 >;
 
-const DesignLinkShape = declared(
-  z.object({ at: z.string().nullable(), file: z.string(), name: z.string() }),
-  "DesignLink",
-  "packages/core/src/stage.ts"
+const DesignLinkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ at: z.string().nullable(), file: z.string(), name: z.string() }),
+    "DesignLink",
+    "packages/core/src/stage.ts"
+  )
 );
 export type DesignLinkOutput = z.output<typeof DesignLinkShape>;
 
-const TokenKindShape = declared(
-  z.enum(["token-color", "token-size", "token-font"]),
-  "TokenKind",
-  "packages/core/src/stage.ts"
+const TokenKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["token-color", "token-size", "token-font"]),
+    "TokenKind",
+    "packages/core/src/stage.ts"
+  )
 );
 export type TokenKindOutput = z.output<typeof TokenKindShape>;
 
-const PropKindShape = declared(
-  z.union([
-    z.literal("string"),
-    z.literal("number"),
-    z.literal("boolean"),
-    z.literal("enum"),
-    TokenKindShape,
-    z.literal("slot"),
-    z.literal("function"),
-    z.literal("object"),
-    z.literal("array"),
-    z.literal("other"),
-  ]),
-  "PropKind",
-  "packages/core/src/stage.ts"
+const PropKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.literal("string"),
+      z.literal("number"),
+      z.literal("boolean"),
+      z.literal("enum"),
+      TokenKindShape.unwrap(),
+      z.literal("slot"),
+      z.literal("function"),
+      z.literal("object"),
+      z.literal("array"),
+      z.literal("other"),
+    ]),
+    "PropKind",
+    "packages/core/src/stage.ts"
+  )
 );
 export type PropKindOutput = z.output<typeof PropKindShape>;
 
-const PropMetaShape = declared(
-  z.object({
-    defaultValue: z.string().nullable(),
-    description: z.string().nullable(),
-    name: z.string(),
-    options: z.array(z.union([z.string(), z.number()])).optional(),
-    required: z.boolean(),
-    type: z.object({ name: PropKindShape, raw: z.string() }),
-  }),
-  "PropMeta",
-  "packages/core/src/stage.ts"
+const PropMetaShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      defaultValue: z.string().nullable(),
+      description: z.string().nullable(),
+      name: z.string(),
+      options: z.array(z.union([z.string(), z.number()])).optional(),
+      required: z.boolean(),
+      type: z.object({ name: PropKindShape.unwrap(), raw: z.string() }),
+    }),
+    "PropMeta",
+    "packages/core/src/stage.ts"
+  )
 );
 export type PropMetaOutput = z.output<typeof PropMetaShape>;
 
-const InteractionShape = declared(
-  z.enum(INTERACTIONS),
-  "Interaction",
-  "packages/core/src/stage.ts"
+const InteractionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(INTERACTIONS), "Interaction", "packages/core/src/stage.ts")
 );
 export type InteractionOutput = z.output<typeof InteractionShape>;
 
-const DesignCardShape = declared(
-  z.object({
-    drawn: z.number(),
-    file: z.string(),
-    madeOf: z.union([z.number(), z.array(DesignLinkShape)]),
-    moves: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
-    name: z.string(),
-    props: z.array(PropMetaShape).optional(),
-    states: z.number(),
-    statesFiles: z.array(z.string()).optional(),
-    stories: z
-      .array(
-        z.object({
-          drawn: z.boolean(),
-          interactions: z.array(InteractionShape),
-          label: z.string().nullable(),
-          name: z.string(),
-        })
-      )
-      .optional(),
-    usedIn: z.union([z.number(), z.array(DesignLinkShape)]),
-  }),
-  "DesignCard",
-  "packages/core/src/stage.ts"
+const DesignCardShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      drawn: z.number(),
+      file: z.string(),
+      madeOf: z.union([z.number(), z.array(DesignLinkShape.unwrap())]),
+      moves: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+      name: z.string(),
+      props: z.array(PropMetaShape.unwrap()).optional(),
+      states: z.number(),
+      statesFiles: z.array(z.string()).optional(),
+      stories: z
+        .array(
+          z.object({
+            drawn: z.boolean(),
+            interactions: z.array(InteractionShape.unwrap()),
+            label: z.string().nullable(),
+            name: z.string(),
+          })
+        )
+        .optional(),
+      usedIn: z.union([z.number(), z.array(DesignLinkShape.unwrap())]),
+    }),
+    "DesignCard",
+    "packages/core/src/stage.ts"
+  )
 );
 export type DesignCardOutput = z.output<typeof DesignCardShape>;
 
-const DesignMapShape = declared(
-  z.object({
-    components: z.array(DesignCardShape),
-    dir: z.string(),
-    has_more: z.boolean(),
-    next_cursor: z.string().nullable(),
-    root: z.string(),
-    steer: z.string().optional(),
-    total: z.number(),
-  }),
-  "DesignMap",
-  "packages/core/src/stage.ts"
+const DesignMapShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      components: z.array(DesignCardShape.unwrap()),
+      dir: z.string(),
+      has_more: z.boolean(),
+      next_cursor: z.string().nullable(),
+      root: z.string(),
+      steer: z.string().optional(),
+      total: z.number(),
+    }),
+    "DesignMap",
+    "packages/core/src/stage.ts"
+  )
 );
 export const DesignMapSchema = DesignMapShape;
 export type DesignMapOutput = z.output<typeof DesignMapShape>;
 
-const StageErrorKindShape = declared(
-  z.enum(["missing", "compile", "page"]),
-  "StageErrorKind",
-  "packages/core/src/stage.ts"
+const StageErrorKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["missing", "compile", "page"]),
+    "StageErrorKind",
+    "packages/core/src/stage.ts"
+  )
 );
 export type StageErrorKindOutput = z.output<typeof StageErrorKindShape>;
 
-const StageErrorShape = declared(
-  z.object({
-    column: z.number().nullable(),
-    file: z.string(),
-    frame: z.string().nullable(),
-    kind: StageErrorKindShape.optional(),
-    line: z.number().nullable(),
-    message: z.string(),
-    sheets: z.array(z.string()),
-  }),
-  "StageError",
-  "packages/core/src/stage.ts"
+const StageErrorShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      column: z.number().nullable(),
+      file: z.string(),
+      frame: z.string().nullable(),
+      kind: StageErrorKindShape.unwrap().optional(),
+      line: z.number().nullable(),
+      message: z.string(),
+      sheets: z.array(z.string()),
+    }),
+    "StageError",
+    "packages/core/src/stage.ts"
+  )
 );
 export const StageErrorSchema = StageErrorShape;
 export type StageErrorOutput = z.output<typeof StageErrorShape>;
 
-const StageStatusShape = declared(
-  z.enum(["starting", "waking", "live", "error", "asleep"]),
-  "StageStatus",
-  "packages/core/src/stage.ts"
+const StageStatusShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["starting", "waking", "live", "error", "asleep"]),
+    "StageStatus",
+    "packages/core/src/stage.ts"
+  )
 );
 export type StageStatusOutput = z.output<typeof StageStatusShape>;
 
-const StageStateOfShape = declared(
-  z.object({
-    at: z.string(),
-    dir: z.string(),
-    errors: z.array(StageErrorShape),
-    message: z.string().optional(),
-    status: StageStatusShape,
-  }),
-  "StageStateOf",
-  "packages/core/src/stage.ts"
+const StageStateOfShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.string(),
+      dir: z.string(),
+      errors: z.array(StageErrorShape.unwrap()),
+      message: z.string().optional(),
+      status: StageStatusShape.unwrap(),
+    }),
+    "StageStateOf",
+    "packages/core/src/stage.ts"
+  )
 );
 
-const StageToolchainShape = declared(
-  z.enum(STAGE_TOOLCHAINS),
-  "StageToolchain",
-  "packages/core/src/stage.ts"
+const StageToolchainShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(STAGE_TOOLCHAINS),
+    "StageToolchain",
+    "packages/core/src/stage.ts"
+  )
 );
 export type StageToolchainOutput = z.output<typeof StageToolchainShape>;
 
-const SheetStageStateShape = declared(
-  StageStateOfShape.extend({
-    runs: z.literal("sheet"),
-    toolchain: StageToolchainShape,
-  }),
-  "SheetStageState",
-  "packages/core/src/stage.ts"
+const SheetStageStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    StageStateOfShape.unwrap().extend({
+      runs: z.literal("sheet"),
+      toolchain: StageToolchainShape.unwrap(),
+    }),
+    "SheetStageState",
+    "packages/core/src/stage.ts"
+  )
 );
 
-const ServerStageStateShape = declared(
-  StageStateOfShape.extend({ runs: z.literal("serve") }),
-  "ServerStageState",
-  "packages/core/src/stage.ts"
+const ServerStageStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    StageStateOfShape.unwrap().extend({ runs: z.literal("serve") }),
+    "ServerStageState",
+    "packages/core/src/stage.ts"
+  )
 );
 
-const StageStateShape = declared(
-  z.union([SheetStageStateShape, ServerStageStateShape]),
-  "StageState",
-  "packages/core/src/stage.ts"
+const StageStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([SheetStageStateShape.unwrap(), ServerStageStateShape.unwrap()]),
+    "StageState",
+    "packages/core/src/stage.ts"
+  )
 );
 export const StageStateSchema = StageStateShape;
 export type StageStateOutput = z.output<typeof StageStateShape>;
 
-const DesignOpenedShape = declared(
-  z.object({ dir: z.string(), port: z.number(), state: StageStateShape }),
-  "DesignOpened",
-  "packages/core/src/stage.ts"
+const DesignOpenedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      dir: z.string(),
+      port: z.number(),
+      state: StageStateShape.unwrap(),
+    }),
+    "DesignOpened",
+    "packages/core/src/stage.ts"
+  )
 );
 export const DesignOpenedSchema = DesignOpenedShape;
 export type DesignOpenedOutput = z.output<typeof DesignOpenedShape>;
 
-const DeviceKindShape = declared(
-  z.enum(["browser", "app", "cli"]),
-  "DeviceKind",
-  "packages/core/src/hub-auth.ts"
+const DeviceKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["browser", "app", "cli"]),
+    "DeviceKind",
+    "packages/core/src/hub-auth.ts"
+  )
 );
-export const DeviceKindSchema: z.ZodType<DeviceKindType> = DeviceKindShape;
+export const DeviceKindSchema: z.ZodLazy<z.ZodType<DeviceKindType>> =
+  DeviceKindShape;
 export type DeviceKindOutput = z.output<typeof DeviceKindShape>;
 
-const VerbShape = declared(
-  z.enum([
-    "register",
-    "heartbeat",
-    "spawn",
-    "send",
-    "stop",
-    "control",
-    "frames",
-    "fs",
-    "usage",
-    "launch",
-    "admission",
-  ]),
-  "Verb",
-  "packages/core/src/protocol.ts"
+const VerbShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum([
+      "register",
+      "heartbeat",
+      "spawn",
+      "send",
+      "stop",
+      "control",
+      "frames",
+      "fs",
+      "usage",
+      "launch",
+      "admission",
+    ]),
+    "Verb",
+    "packages/core/src/protocol.ts"
+  )
 );
 export type VerbOutput = z.output<typeof VerbShape>;
 
-export const EnvelopeShape = declared(
-  z.object({
-    instanceId: z.string().optional(),
-    machineId: z.string(),
-    payload: z.unknown(),
-    requestId: z.string().optional(),
-    verb: VerbShape,
-  }),
-  "Envelope",
-  "packages/core/src/protocol.ts"
+export const EnvelopeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      instanceId: z.string().optional(),
+      machineId: z.string(),
+      payload: z.unknown(),
+      requestId: z.string().optional(),
+      verb: VerbShape.unwrap(),
+    }),
+    "Envelope",
+    "packages/core/src/protocol.ts"
+  )
 );
 export type EnvelopeOutput = z.output<typeof EnvelopeShape>;
 
-export const ProviderIdShape = declared(
-  z.enum(PROVIDER_IDS),
-  "ProviderId",
-  "packages/providers/src/provider.ts"
+export const ProviderIdShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(PROVIDER_IDS),
+    "ProviderId",
+    "packages/providers/src/provider.ts"
+  )
 );
 export type ProviderIdOutput = z.output<typeof ProviderIdShape>;
 
-const ExternalActorShape = declared(
-  z.object({
-    avatarUrl: z.string().nullable(),
-    kind: z.enum(["person", "bot", "app"]),
-    login: z.string(),
-    memberId: z.string().nullable(),
-    name: z.string().nullable(),
-    source: ProviderIdShape,
-    url: z.string().nullable(),
-  }),
-  "ExternalActor",
-  "packages/providers/src/provider.ts"
+const ExternalActorShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      avatarUrl: z.string().nullable(),
+      kind: z.enum(["person", "bot", "app"]),
+      login: z.string(),
+      memberId: z.string().nullable(),
+      name: z.string().nullable(),
+      source: ProviderIdShape.unwrap(),
+      url: z.string().nullable(),
+    }),
+    "ExternalActor",
+    "packages/providers/src/provider.ts"
+  )
 );
 export const ExternalActorSchema = ExternalActorShape;
 export type ExternalActorOutput = z.output<typeof ExternalActorShape>;
 
-const FiledRecordsShape = declared(
-  z.object({
-    steps: z.array(z.string()),
-    tasks: z.array(z.string()),
-    todos: z.array(z.string()),
-  }),
-  "FiledRecords",
-  "packages/core/src/context-filing.ts"
+const FiledRecordsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      steps: z.array(z.string()),
+      tasks: z.array(z.string()),
+      todos: z.array(z.string()),
+    }),
+    "FiledRecords",
+    "packages/core/src/context-filing.ts"
+  )
 );
 export const FiledRecordsSchema = FiledRecordsShape;
 export type FiledRecordsOutput = z.output<typeof FiledRecordsShape>;
 
-const FleetAckShape = declared(
-  z.object({ convergedGeneration: z.number(), observedGeneration: z.number() }),
-  "FleetAck",
-  "packages/core/src/fleet.ts"
+const FleetAckShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      convergedGeneration: z.number(),
+      observedGeneration: z.number(),
+    }),
+    "FleetAck",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetAckSchema = FleetAckShape;
 export type FleetAckOutput = z.output<typeof FleetAckShape>;
 
-const FleetPlacementShape = declared(
-  z.object({
-    areaId: z.string().optional(),
-    cwd: z.string().optional(),
-    placeId: z.string().optional(),
-    projectId: z.string().optional(),
-    scope: FleetScopeShape.optional(),
-  }),
-  "FleetPlacement",
-  "packages/core/src/fleet-placement.ts"
+const FleetPlacementShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      areaId: z.string().optional(),
+      cwd: z.string().optional(),
+      placeId: z.string().optional(),
+      projectId: z.string().optional(),
+      scope: FleetScopeShape.unwrap().optional(),
+    }),
+    "FleetPlacement",
+    "packages/core/src/fleet-placement.ts"
+  )
 );
 export type FleetPlacementOutput = z.output<typeof FleetPlacementShape>;
 
-export const HarnessConfigKindShape = declared(
-  z.enum(HARNESS_CONFIG_KINDS),
-  "HarnessConfigKind",
-  "packages/core/src/harness-config.ts"
+export const HarnessConfigKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(HARNESS_CONFIG_KINDS),
+    "HarnessConfigKind",
+    "packages/core/src/harness-config.ts"
+  )
 );
 export type HarnessConfigKindOutput = z.output<typeof HarnessConfigKindShape>;
 
-const FleetHarnessConfigShape = declared(
-  FleetPlacementShape.extend({
-    enabled: z.boolean(),
-    kind: HarnessConfigKindShape,
-    module: z.string().optional(),
-    name: z.string(),
-    package: z.string().optional(),
-    settings: z.record(z.string(), z.unknown()).optional(),
-  }),
-  "FleetHarnessConfig",
-  "packages/core/src/harness-config.ts"
+const FleetHarnessConfigShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    FleetPlacementShape.unwrap().extend({
+      enabled: z.boolean(),
+      kind: HarnessConfigKindShape.unwrap(),
+      module: z.string().optional(),
+      name: z.string(),
+      package: z.string().optional(),
+      settings: z.record(z.string(), z.unknown()).optional(),
+    }),
+    "FleetHarnessConfig",
+    "packages/core/src/harness-config.ts"
+  )
 );
 export const FleetHarnessConfigSchema = FleetHarnessConfigShape;
 export type FleetHarnessConfigOutput = z.output<typeof FleetHarnessConfigShape>;
 
-const HookHandlerBaseShape = declared(
-  z.object({
-    if: z.string().optional(),
-    statusMessage: z.string().optional(),
-    timeout: z.number().optional(),
-  }),
-  "HookHandlerBase",
-  "packages/core/src/hooks.ts"
+const HookHandlerBaseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      if: z.string().optional(),
+      statusMessage: z.string().optional(),
+      timeout: z.number().optional(),
+    }),
+    "HookHandlerBase",
+    "packages/core/src/hooks.ts"
+  )
 );
 
-const HookCommandHandlerShape = declared(
-  HookHandlerBaseShape.extend({
-    args: z.array(z.string()).optional(),
-    async: z.boolean().optional(),
-    asyncRewake: z.boolean().optional(),
-    command: z.string().optional(),
-    shell: z.enum(["bash", "powershell"]).optional(),
-    type: z.literal("command"),
-  }),
-  "HookCommandHandler",
-  "packages/core/src/hooks.ts"
+const HookCommandHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    HookHandlerBaseShape.unwrap().extend({
+      args: z.array(z.string()).optional(),
+      async: z.boolean().optional(),
+      asyncRewake: z.boolean().optional(),
+      command: z.string().optional(),
+      shell: z.enum(["bash", "powershell"]).optional(),
+      type: z.literal("command"),
+    }),
+    "HookCommandHandler",
+    "packages/core/src/hooks.ts"
+  )
 );
 export type HookCommandHandlerOutput = z.output<typeof HookCommandHandlerShape>;
 
-const HookHttpHandlerShape = declared(
-  HookHandlerBaseShape.extend({ type: z.literal("http"), url: z.string() }),
-  "HookHttpHandler",
-  "packages/core/src/hooks.ts"
+const HookHttpHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    HookHandlerBaseShape.unwrap().extend({
+      type: z.literal("http"),
+      url: z.string(),
+    }),
+    "HookHttpHandler",
+    "packages/core/src/hooks.ts"
+  )
 );
 export type HookHttpHandlerOutput = z.output<typeof HookHttpHandlerShape>;
 
-const HookMcpToolHandlerShape = declared(
-  HookHandlerBaseShape.extend({
-    server: z.string(),
-    tool: z.string(),
-    type: z.literal("mcp_tool"),
-  }),
-  "HookMcpToolHandler",
-  "packages/core/src/hooks.ts"
+const HookMcpToolHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    HookHandlerBaseShape.unwrap().extend({
+      server: z.string(),
+      tool: z.string(),
+      type: z.literal("mcp_tool"),
+    }),
+    "HookMcpToolHandler",
+    "packages/core/src/hooks.ts"
+  )
 );
 export type HookMcpToolHandlerOutput = z.output<typeof HookMcpToolHandlerShape>;
 
-const HookPromptHandlerShape = declared(
-  HookHandlerBaseShape.extend({
-    prompt: z.string(),
-    type: z.literal("prompt"),
-  }),
-  "HookPromptHandler",
-  "packages/core/src/hooks.ts"
+const HookPromptHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    HookHandlerBaseShape.unwrap().extend({
+      prompt: z.string(),
+      type: z.literal("prompt"),
+    }),
+    "HookPromptHandler",
+    "packages/core/src/hooks.ts"
+  )
 );
 export type HookPromptHandlerOutput = z.output<typeof HookPromptHandlerShape>;
 
-const HookAgentHandlerShape = declared(
-  HookHandlerBaseShape.extend({ prompt: z.string(), type: z.literal("agent") }),
-  "HookAgentHandler",
-  "packages/core/src/hooks.ts"
+const HookAgentHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    HookHandlerBaseShape.unwrap().extend({
+      prompt: z.string(),
+      type: z.literal("agent"),
+    }),
+    "HookAgentHandler",
+    "packages/core/src/hooks.ts"
+  )
 );
 export type HookAgentHandlerOutput = z.output<typeof HookAgentHandlerShape>;
 
-const HookHandlerShape = declared(
-  z.union([
-    HookCommandHandlerShape,
-    HookHttpHandlerShape,
-    HookMcpToolHandlerShape,
-    HookPromptHandlerShape,
-    HookAgentHandlerShape,
-  ]),
-  "HookHandler",
-  "packages/core/src/hooks.ts"
+const HookHandlerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      HookCommandHandlerShape.unwrap(),
+      HookHttpHandlerShape.unwrap(),
+      HookMcpToolHandlerShape.unwrap(),
+      HookPromptHandlerShape.unwrap(),
+      HookAgentHandlerShape.unwrap(),
+    ]),
+    "HookHandler",
+    "packages/core/src/hooks.ts"
+  )
 );
 export const HookHandlerSchema = HookHandlerShape;
 export type HookHandlerOutput = z.output<typeof HookHandlerShape>;
 
-export const HookMatchTestShape = declared(
-  z.union([
-    z.object({ all: z.literal(true) }),
-    z.object({ exact: z.array(z.string()) }),
-    z.object({ regex: z.string() }),
-  ]),
-  "HookMatchTest",
-  "packages/core/src/hooks.ts"
+export const HookMatchTestShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ all: z.literal(true) }),
+      z.object({ exact: z.array(z.string()) }),
+      z.object({ regex: z.string() }),
+    ]),
+    "HookMatchTest",
+    "packages/core/src/hooks.ts"
+  )
 );
 export type HookMatchTestOutput = z.output<typeof HookMatchTestShape>;
 
-const FleetHeldShape = declared(
-  z.object({
-    items: z.record(z.string(), z.string()),
-    observedGeneration: z.number(),
-  }),
-  "FleetHeld",
-  "packages/core/src/fleet.ts"
+const FleetHeldShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      items: z.record(z.string(), z.string()),
+      observedGeneration: z.number(),
+    }),
+    "FleetHeld",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetHeldSchema = FleetHeldShape;
 export type FleetHeldOutput = z.output<typeof FleetHeldShape>;
 
-const FleetHookShape = declared(
-  FleetPlacementShape.extend({
-    enabled: z.boolean(),
-    event: HookEventShape,
-    force: z.boolean().optional(),
-    handler: HookHandlerShape,
-    hash: z.string(),
-    id: z.string(),
-    matcher: z.string().optional(),
-    name: z.string(),
-    script: z.string().optional(),
-  }),
-  "FleetHook",
-  "packages/core/src/hooks.ts"
+const FleetHookShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    FleetPlacementShape.unwrap().extend({
+      enabled: z.boolean(),
+      event: HookEventShape.unwrap(),
+      force: z.boolean().optional(),
+      handler: HookHandlerShape.unwrap(),
+      hash: z.string(),
+      id: z.string(),
+      matcher: z.string().optional(),
+      name: z.string(),
+      script: z.string().optional(),
+    }),
+    "FleetHook",
+    "packages/core/src/hooks.ts"
+  )
 );
 export const FleetHookSchema = FleetHookShape;
 export type FleetHookOutput = z.output<typeof FleetHookShape>;
 
-const FleetConvergeStateShape = declared(
-  z.enum(["pending", "running", "ok", "failed"]),
-  "FleetConvergeState",
-  "packages/core/src/fleet.ts"
+const FleetConvergeStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["pending", "running", "ok", "failed"]),
+    "FleetConvergeState",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type FleetConvergeStateOutput = z.output<typeof FleetConvergeStateShape>;
 
-const FleetItemStatusShape = declared(
-  z.object({
-    error: z.string().optional(),
-    hash: z.string(),
-    id: z.string(),
-    ms: z.number().optional(),
-    state: FleetConvergeStateShape,
-  }),
-  "FleetItemStatus",
-  "packages/core/src/fleet.ts"
+const FleetItemStatusShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      error: z.string().optional(),
+      hash: z.string(),
+      id: z.string(),
+      ms: z.number().optional(),
+      state: FleetConvergeStateShape.unwrap(),
+    }),
+    "FleetItemStatus",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetItemStatusSchema = FleetItemStatusShape;
 export type FleetItemStatusOutput = z.output<typeof FleetItemStatusShape>;
 
-const FleetMarketplaceShape = declared(
-  FleetPlacementShape.extend({
-    createdAt: z.number().optional(),
-    name: z.string(),
-    source: z.string(),
-  }),
-  "FleetMarketplace",
-  "packages/core/src/fleet.ts"
+const FleetMarketplaceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    FleetPlacementShape.unwrap().extend({
+      createdAt: z.number().optional(),
+      name: z.string(),
+      source: z.string(),
+    }),
+    "FleetMarketplace",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetMarketplaceSchema = FleetMarketplaceShape;
 export type FleetMarketplaceOutput = z.output<typeof FleetMarketplaceShape>;
 
-const McpPlatformShape = declared(
-  z.enum(MCP_PLATFORMS),
-  "McpPlatform",
-  "packages/core/src/fleet.ts"
+const McpPlatformShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(MCP_PLATFORMS), "McpPlatform", "packages/core/src/fleet.ts")
 );
-export const McpPlatformSchema: z.ZodType<McpPlatformType> = McpPlatformShape;
+export const McpPlatformSchema: z.ZodLazy<z.ZodType<McpPlatformType>> =
+  McpPlatformShape;
 export type McpPlatformOutput = z.output<typeof McpPlatformShape>;
 
-const FleetMcpServerShape = declared(
-  FleetPlacementShape.extend({
-    auth: z
-      .object({
-        mode: z.enum(["direct", "oauth"]),
-        state: z.enum(["signed-in", "needs-auth", "failed"]),
-        detail: z.string().optional(),
-        ended: z.object({ at: z.number(), why: z.string() }).optional(),
-        as: z.string().optional(),
-      })
-      .optional(),
-    config: FleetMcpConfigShape,
-    enabled: z.boolean(),
-    name: z.string(),
-    platforms: z.array(McpPlatformShape).optional(),
-    platformsUnread: z.literal(true).optional(),
-    proxied: z.boolean().optional(),
-    shared: z.boolean().optional(),
-  }),
-  "FleetMcpServer",
-  "packages/core/src/fleet.ts"
+const FleetMcpServerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    FleetPlacementShape.unwrap().extend({
+      auth: z
+        .object({
+          mode: z.enum(["direct", "oauth"]),
+          state: z.enum(["signed-in", "needs-auth", "failed"]),
+          detail: z.string().optional(),
+          ended: z.object({ at: z.number(), why: z.string() }).optional(),
+          as: z.string().optional(),
+        })
+        .optional(),
+      config: FleetMcpConfigShape.unwrap(),
+      enabled: z.boolean(),
+      name: z.string(),
+      platforms: z.array(McpPlatformShape.unwrap()).optional(),
+      platformsUnread: z.literal(true).optional(),
+      proxied: z.boolean().optional(),
+      shared: z.boolean().optional(),
+    }),
+    "FleetMcpServer",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetMcpServerSchema = FleetMcpServerShape;
 export type FleetMcpServerOutput = z.output<typeof FleetMcpServerShape>;
 
-const FleetMcpChangeKindShape = declared(
-  z.enum(FLEET_MCP_CHANGE_KINDS),
-  "FleetMcpChangeKind",
-  "packages/core/src/session/controls.ts"
+const FleetMcpChangeKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(FLEET_MCP_CHANGE_KINDS),
+    "FleetMcpChangeKind",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export type FleetMcpChangeKindOutput = z.output<typeof FleetMcpChangeKindShape>;
 
-const FleetMcpTakenShape = declared(
-  z.object({
-    error: z.string().optional(),
-    holds: z.boolean(),
-    kind: FleetMcpChangeKindShape,
-    name: z.string(),
-    status: z.string(),
-    tools: z.number().optional(),
-  }),
-  "FleetMcpTaken",
-  "packages/core/src/session/controls.ts"
+const FleetMcpTakenShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      error: z.string().optional(),
+      holds: z.boolean(),
+      kind: FleetMcpChangeKindShape.unwrap(),
+      name: z.string(),
+      status: z.string(),
+      tools: z.number().optional(),
+    }),
+    "FleetMcpTaken",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export type FleetMcpTakenOutput = z.output<typeof FleetMcpTakenShape>;
 
-const FleetMcpTakeAnswerShape = declared(
-  z.object({ servers: z.array(FleetMcpTakenShape) }),
-  "FleetMcpTakeAnswer",
-  "packages/core/src/session/controls.ts"
+const FleetMcpTakeAnswerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ servers: z.array(FleetMcpTakenShape.unwrap()) }),
+    "FleetMcpTakeAnswer",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export const FleetMcpTakeAnswerSchema = FleetMcpTakeAnswerShape;
 export type FleetMcpTakeAnswerOutput = z.output<typeof FleetMcpTakeAnswerShape>;
 
-const FleetMemoryDocShape = declared(
-  z.object({
-    content: z.string(),
-    force: z.boolean().optional(),
-    hash: z.string(),
-    path: z.string(),
-  }),
-  "FleetMemoryDoc",
-  "packages/core/src/fleet.ts"
+const FleetMemoryDocShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      content: z.string(),
+      force: z.boolean().optional(),
+      hash: z.string(),
+      path: z.string(),
+    }),
+    "FleetMemoryDoc",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetMemoryDocSchema = FleetMemoryDocShape;
 export type FleetMemoryDocOutput = z.output<typeof FleetMemoryDocShape>;
 
-const FleetMemoryShape = declared(
-  z.object({
-    content: z.string(),
-    docs: z.array(FleetMemoryDocShape),
-    force: z.boolean().optional(),
-    hash: z.string(),
-  }),
-  "FleetMemory",
-  "packages/core/src/fleet.ts"
+const FleetMemoryShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      content: z.string(),
+      docs: z.array(FleetMemoryDocShape.unwrap()),
+      force: z.boolean().optional(),
+      hash: z.string(),
+    }),
+    "FleetMemory",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetMemorySchema = FleetMemoryShape;
 export type FleetMemoryOutput = z.output<typeof FleetMemoryShape>;
 
-const FleetPlacedMemoryDocShape = declared(
-  FleetPlacementShape.extend({
-    content: z.string(),
-    hash: z.string(),
-    path: z.string(),
-  }),
-  "FleetPlacedMemoryDoc",
-  "packages/core/src/fleet.ts"
+const FleetPlacedMemoryDocShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    FleetPlacementShape.unwrap().extend({
+      content: z.string(),
+      hash: z.string(),
+      path: z.string(),
+    }),
+    "FleetPlacedMemoryDoc",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetPlacedMemoryDocSchema = FleetPlacedMemoryDocShape;
 export type FleetPlacedMemoryDocOutput = z.output<
   typeof FleetPlacedMemoryDocShape
 >;
 
-const FleetRefreshOutcomeShape = declared(
-  z.enum(["updated", "unchanged", "failed"]),
-  "FleetRefreshOutcome",
-  "packages/core/src/fleet.ts"
+const FleetRefreshOutcomeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["updated", "unchanged", "failed"]),
+    "FleetRefreshOutcome",
+    "packages/core/src/fleet.ts"
+  )
 );
-export const FleetRefreshOutcomeSchema: z.ZodType<FleetRefreshOutcomeType> =
-  FleetRefreshOutcomeShape;
+export const FleetRefreshOutcomeSchema: z.ZodLazy<
+  z.ZodType<FleetRefreshOutcomeType>
+> = FleetRefreshOutcomeShape;
 export type FleetRefreshOutcomeOutput = z.output<
   typeof FleetRefreshOutcomeShape
 >;
 
-const FleetRefreshShape = declared(
-  z.object({
-    at: z.number(),
-    error: z.string().optional(),
-    fromHash: z.string().optional(),
-    fromVersion: z.string().optional(),
-    outcome: FleetRefreshOutcomeShape,
-    toHash: z.string().optional(),
-    toVersion: z.string().optional(),
-  }),
-  "FleetRefresh",
-  "packages/core/src/fleet.ts"
+const FleetRefreshShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      error: z.string().optional(),
+      fromHash: z.string().optional(),
+      fromVersion: z.string().optional(),
+      outcome: FleetRefreshOutcomeShape.unwrap(),
+      toHash: z.string().optional(),
+      toVersion: z.string().optional(),
+    }),
+    "FleetRefresh",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type FleetRefreshOutput = z.output<typeof FleetRefreshShape>;
 
-const FleetVersionedShape = declared(
-  z.object({
-    checkError: z.string().optional(),
-    checkedAt: z.number().optional(),
-    lastRefresh: FleetRefreshShape.optional(),
-    latestHash: z.string().optional(),
-    latestVersion: z.string().optional(),
-    updateAvailable: z.boolean().optional(),
-    version: z.string().optional(),
-  }),
-  "FleetVersioned",
-  "packages/core/src/fleet.ts"
+const FleetVersionedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      checkError: z.string().optional(),
+      checkedAt: z.number().optional(),
+      lastRefresh: FleetRefreshShape.unwrap().optional(),
+      latestHash: z.string().optional(),
+      latestVersion: z.string().optional(),
+      updateAvailable: z.boolean().optional(),
+      version: z.string().optional(),
+    }),
+    "FleetVersioned",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type FleetVersionedOutput = z.output<typeof FleetVersionedShape>;
 
-const FleetPluginShape = declared(
-  FleetPlacementShape.extend(FleetVersionedShape.shape).extend({
-    bytes: z.number().optional(),
-    enabled: z.boolean(),
-    error: z.string().optional(),
-    fetching: z.boolean().optional(),
-    hash: z.string().optional(),
-    id: z.string(),
-  }),
-  "FleetPlugin",
-  "packages/core/src/fleet.ts"
+const FleetPluginShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    FleetPlacementShape.unwrap()
+      .extend(FleetVersionedShape.unwrap().shape)
+      .extend({
+        bytes: z.number().optional(),
+        enabled: z.boolean(),
+        error: z.string().optional(),
+        fetching: z.boolean().optional(),
+        hash: z.string().optional(),
+        id: z.string(),
+      }),
+    "FleetPlugin",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetPluginSchema = FleetPluginShape;
 export type FleetPluginOutput = z.output<typeof FleetPluginShape>;
 
-const SkillFileShape = declared(
-  z.object({
-    contentBase64: z.string(),
-    executable: z.boolean(),
-    path: z.string(),
-  }),
-  "SkillFile",
-  "packages/core/src/fleet.ts"
+const SkillFileShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      contentBase64: z.string(),
+      executable: z.boolean(),
+      path: z.string(),
+    }),
+    "SkillFile",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const SkillFileSchema = SkillFileShape;
 export type SkillFileOutput = z.output<typeof SkillFileShape>;
 
-const FleetPluginPayloadShape = declared(
-  z.object({
-    bytes: z.number(),
-    files: z.array(SkillFileShape).optional(),
-    hash: z.string(),
-    marketplace: z.string(),
-    name: z.string(),
-    version: z.string().optional(),
-  }),
-  "FleetPluginPayload",
-  "packages/core/src/fleet.ts"
+const FleetPluginPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      bytes: z.number(),
+      files: z.array(SkillFileShape.unwrap()).optional(),
+      hash: z.string(),
+      marketplace: z.string(),
+      name: z.string(),
+      version: z.string().optional(),
+    }),
+    "FleetPluginPayload",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetPluginPayloadSchema = FleetPluginPayloadShape;
 export type FleetPluginPayloadOutput = z.output<typeof FleetPluginPayloadShape>;
 
-const FleetSkillPayloadShape = declared(
-  FleetPlacementShape.extend({
-    files: z.array(SkillFileShape).optional(),
-    force: z.boolean().optional(),
-    hash: z.string(),
-    name: z.string(),
-  }),
-  "FleetSkillPayload",
-  "packages/core/src/fleet.ts"
+const FleetSkillPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    FleetPlacementShape.unwrap().extend({
+      files: z.array(SkillFileShape.unwrap()).optional(),
+      force: z.boolean().optional(),
+      hash: z.string(),
+      name: z.string(),
+    }),
+    "FleetSkillPayload",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetSkillPayloadSchema = FleetSkillPayloadShape;
 export type FleetSkillPayloadOutput = z.output<typeof FleetSkillPayloadShape>;
 
-const FleetSyncOutcomeShape = declared(
-  z.union([
-    z.object({
-      state: z.literal("sent"),
-      generation: z.number(),
-      sentAt: z.number(),
-      why: z.string(),
-    }),
-    z.object({
-      state: z.literal("acked"),
-      generation: z.number(),
-      sentAt: z.number(),
-      at: z.number(),
-    }),
-    z.object({
-      state: z.literal("nacked"),
-      generation: z.number(),
-      sentAt: z.number(),
-      at: z.number(),
-      error: z.string(),
-    }),
-    z.object({
-      state: z.literal("unacked"),
-      generation: z.number(),
-      sentAt: z.number(),
-      at: z.number(),
-    }),
-  ]),
-  "FleetSyncOutcome",
-  "packages/core/src/fleet.ts"
+const FleetSyncOutcomeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        state: z.literal("sent"),
+        generation: z.number(),
+        sentAt: z.number(),
+        why: z.string(),
+      }),
+      z.object({
+        state: z.literal("acked"),
+        generation: z.number(),
+        sentAt: z.number(),
+        at: z.number(),
+      }),
+      z.object({
+        state: z.literal("nacked"),
+        generation: z.number(),
+        sentAt: z.number(),
+        at: z.number(),
+        error: z.string(),
+      }),
+      z.object({
+        state: z.literal("unacked"),
+        generation: z.number(),
+        sentAt: z.number(),
+        at: z.number(),
+      }),
+    ]),
+    "FleetSyncOutcome",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetSyncOutcomeSchema = FleetSyncOutcomeShape;
 export type FleetSyncOutcomeOutput = z.output<typeof FleetSyncOutcomeShape>;
 
-const PlacedSectionShape = declared(
-  z.enum(PLACED_SECTIONS),
-  "PlacedSection",
-  "packages/core/src/fleet.ts"
+const PlacedSectionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(PLACED_SECTIONS),
+    "PlacedSection",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type PlacedSectionOutput = z.output<typeof PlacedSectionShape>;
 
-const FleetPlacedStatesShape = declared(
-  z.partialRecord(
-    PlacedSectionShape,
-    z.record(z.string(), z.record(z.string(), FleetItemStateShape))
-  ),
-  "FleetPlacedStates",
-  "packages/core/src/fleet.ts"
+const FleetPlacedStatesShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.partialRecord(
+      PlacedSectionShape.unwrap(),
+      z.record(z.string(), z.record(z.string(), FleetItemStateShape.unwrap()))
+    ),
+    "FleetPlacedStates",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type FleetPlacedStatesOutput = z.output<typeof FleetPlacedStatesShape>;
 
-const CliInstallShape = declared(
-  z.object({
-    path: z.string(),
-    used: z.boolean().optional(),
-    version: z.string().optional(),
-  }),
-  "CliInstall",
-  "packages/core/src/fleet.ts"
+const CliInstallShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      path: z.string(),
+      used: z.boolean().optional(),
+      version: z.string().optional(),
+    }),
+    "CliInstall",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type CliInstallOutput = z.output<typeof CliInstallShape>;
 
-const FleetToolchainShape = declared(
-  z.object({ claude: z.array(CliInstallShape).optional() }),
-  "FleetToolchain",
-  "packages/core/src/fleet.ts"
+const FleetToolchainShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ claude: z.array(CliInstallShape.unwrap()).optional() }),
+    "FleetToolchain",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type FleetToolchainOutput = z.output<typeof FleetToolchainShape>;
 
-const FleetSyncReportShape = declared(
-  z.object({
-    at: z.number(),
-    harnessConfig: z.record(z.string(), FleetItemStateShape).optional(),
-    have: z
-      .object({
-        skills: z.record(z.string(), z.string()).optional(),
-        plugins: z.record(z.string(), z.string()).optional(),
-      })
-      .optional(),
-    hooks: z.record(z.string(), FleetItemStateShape).optional(),
-    marketplaces: z.record(z.string(), FleetItemStateShape),
-    mcp: z.record(z.string(), FleetItemStateShape),
-    mcpByHarness: z
-      .partialRecord(
-        HarnessKindShape,
-        z.record(z.string(), FleetItemStateShape)
-      )
-      .optional(),
-    memory: FleetItemStateShape.optional(),
-    memoryDocs: z.record(z.string(), FleetItemStateShape).optional(),
-    memoryHook: FleetItemStateShape.optional(),
-    placed: FleetPlacedStatesShape.optional(),
-    plugins: z.record(z.string(), FleetItemStateShape),
-    skills: z.record(z.string(), FleetItemStateShape).optional(),
-    toolchain: FleetToolchainShape.optional(),
-  }),
-  "FleetSyncReport",
-  "packages/core/src/fleet.ts"
+const FleetSyncReportShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      harnessConfig: z
+        .record(z.string(), FleetItemStateShape.unwrap())
+        .optional(),
+      have: z
+        .object({
+          skills: z.record(z.string(), z.string()).optional(),
+          plugins: z.record(z.string(), z.string()).optional(),
+        })
+        .optional(),
+      hooks: z.record(z.string(), FleetItemStateShape.unwrap()).optional(),
+      marketplaces: z.record(z.string(), FleetItemStateShape.unwrap()),
+      mcp: z.record(z.string(), FleetItemStateShape.unwrap()),
+      mcpByHarness: z
+        .partialRecord(
+          HarnessKindShape.unwrap(),
+          z.record(z.string(), FleetItemStateShape.unwrap())
+        )
+        .optional(),
+      memory: FleetItemStateShape.unwrap().optional(),
+      memoryDocs: z.record(z.string(), FleetItemStateShape.unwrap()).optional(),
+      memoryHook: FleetItemStateShape.unwrap().optional(),
+      placed: FleetPlacedStatesShape.unwrap().optional(),
+      plugins: z.record(z.string(), FleetItemStateShape.unwrap()),
+      skills: z.record(z.string(), FleetItemStateShape.unwrap()).optional(),
+      toolchain: FleetToolchainShape.unwrap().optional(),
+    }),
+    "FleetSyncReport",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const FleetSyncReportSchema = FleetSyncReportShape;
 export type FleetSyncReportOutput = z.output<typeof FleetSyncReportShape>;
 
-const FolderCarriedShape = declared(
-  z.record(
-    z.string(),
-    z.union([
-      z.object({ carried: z.literal(true) }),
-      z.object({ carried: z.literal(false), why: z.string() }),
-    ])
-  ),
-  "FolderCarried",
-  "packages/core/src/folder-move.ts"
+const FolderCarriedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.record(
+      z.string(),
+      z.union([
+        z.object({ carried: z.literal(true) }),
+        z.object({ carried: z.literal(false), why: z.string() }),
+      ])
+    ),
+    "FolderCarried",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export const FolderCarriedSchema = FolderCarriedShape;
 export type FolderCarriedOutput = z.output<typeof FolderCarriedShape>;
 
-const FolderLookShape = declared(
-  z.object({
-    placed: z.boolean(),
-    sameFolder: z.boolean().nullable(),
-    stands: z.boolean(),
-  }),
-  "FolderLook",
-  "packages/core/src/workspace/controls.ts"
+const FolderLookShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      placed: z.boolean(),
+      sameFolder: z.boolean().nullable(),
+      stands: z.boolean(),
+    }),
+    "FolderLook",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const FolderLookSchema = FolderLookShape;
 export type FolderLookOutput = z.output<typeof FolderLookShape>;
 
-export const FolderMoveCopiedShape = declared(
-  z.object({
-    bytes: z.number(),
-    dirs: z.number(),
-    files: z.number(),
-    head: z.string().nullable(),
-    links: z.number(),
-  }),
-  "FolderMoveCopied",
-  "packages/core/src/folder-move.ts"
+export const FolderMoveCopiedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      bytes: z.number(),
+      dirs: z.number(),
+      files: z.number(),
+      head: z.string().nullable(),
+      links: z.number(),
+    }),
+    "FolderMoveCopied",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export type FolderMoveCopiedOutput = z.output<typeof FolderMoveCopiedShape>;
 
-const FolderMoveBlockShape = declared(
-  z.union([
-    z.object({ kind: z.literal("source-gone") }),
-    z.object({ kind: z.literal("source-not-folder") }),
-    z.object({ kind: z.literal("machine-home") }),
-    z.object({ dir: z.string(), kind: z.literal("machine-cawco") }),
-    z.object({ kind: z.literal("into-itself") }),
-    z.object({ kind: z.literal("destination-holds") }),
-    z.object({ kind: z.literal("destination-not-folder") }),
-    z.object({ dir: z.string(), kind: z.literal("destination-cawco") }),
-    z.object({ kind: z.literal("mounts"), paths: z.array(z.string()) }),
-    z.object({ kind: z.literal("unreadable"), paths: z.array(z.string()) }),
-    z.object({ kind: z.literal("devices"), paths: z.array(z.string()) }),
-    z.object({ kind: z.literal("case-clash"), paths: z.array(z.string()) }),
-    z.object({
-      free: z.number(),
-      kind: z.literal("no-room"),
-      need: z.number(),
-    }),
-  ]),
-  "FolderMoveBlock",
-  "packages/core/src/folder-move.ts"
+const FolderMoveBlockShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("source-gone") }),
+      z.object({ kind: z.literal("source-not-folder") }),
+      z.object({ kind: z.literal("machine-home") }),
+      z.object({ dir: z.string(), kind: z.literal("machine-cawco") }),
+      z.object({ kind: z.literal("into-itself") }),
+      z.object({ kind: z.literal("destination-holds") }),
+      z.object({ kind: z.literal("destination-not-folder") }),
+      z.object({ dir: z.string(), kind: z.literal("destination-cawco") }),
+      z.object({ kind: z.literal("mounts"), paths: z.array(z.string()) }),
+      z.object({ kind: z.literal("unreadable"), paths: z.array(z.string()) }),
+      z.object({ kind: z.literal("devices"), paths: z.array(z.string()) }),
+      z.object({ kind: z.literal("case-clash"), paths: z.array(z.string()) }),
+      z.object({
+        free: z.number(),
+        kind: z.literal("no-room"),
+        need: z.number(),
+      }),
+    ]),
+    "FolderMoveBlock",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export type FolderMoveBlockOutput = z.output<typeof FolderMoveBlockShape>;
 
-const FolderMoveDestinationReadingShape = declared(
-  z.object({
-    block: FolderMoveBlockShape.optional(),
-    caseBlind: z.boolean(),
-    path: z.string(),
-    room: z.number().nullable(),
-  }),
-  "FolderMoveDestinationReading",
-  "packages/core/src/folder-move.ts"
+const FolderMoveDestinationReadingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      block: FolderMoveBlockShape.unwrap().optional(),
+      caseBlind: z.boolean(),
+      path: z.string(),
+      room: z.number().nullable(),
+    }),
+    "FolderMoveDestinationReading",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export type FolderMoveDestinationReadingOutput = z.output<
   typeof FolderMoveDestinationReadingShape
 >;
 
-export const FolderWalkShape = declared(
-  z.object({
-    bytes: z.number(),
-    dirs: z.number(),
-    files: z.number(),
-    links: z.number(),
-    whole: z.boolean(),
-  }),
-  "FolderWalk",
-  "packages/core/src/folder-move.ts"
+export const FolderWalkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      bytes: z.number(),
+      dirs: z.number(),
+      files: z.number(),
+      links: z.number(),
+      whole: z.boolean(),
+    }),
+    "FolderWalk",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export type FolderWalkOutput = z.output<typeof FolderWalkShape>;
 
-const FolderMoveSourceReadingShape = declared(
-  z.object({
-    block: FolderMoveBlockShape.optional(),
-    copyBlock: FolderMoveBlockShape.optional(),
-    head: z.string().nullable(),
-    links: z.number(),
-    namesByCase: z.array(z.string()),
-    path: z.string(),
-    walk: FolderWalkShape.optional(),
-  }),
-  "FolderMoveSourceReading",
-  "packages/core/src/folder-move.ts"
+const FolderMoveSourceReadingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      block: FolderMoveBlockShape.unwrap().optional(),
+      copyBlock: FolderMoveBlockShape.unwrap().optional(),
+      head: z.string().nullable(),
+      links: z.number(),
+      namesByCase: z.array(z.string()),
+      path: z.string(),
+      walk: FolderWalkShape.unwrap().optional(),
+    }),
+    "FolderMoveSourceReading",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export type FolderMoveSourceReadingOutput = z.output<
   typeof FolderMoveSourceReadingShape
 >;
 
-const FolderMoveReadingShape = declared(
-  z.object({
-    destination: FolderMoveDestinationReadingShape.optional(),
-    home: z.string(),
-    sameDisk: z.boolean().optional(),
-    source: FolderMoveSourceReadingShape.optional(),
-  }),
-  "FolderMoveReading",
-  "packages/core/src/folder-move.ts"
+const FolderMoveReadingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      destination: FolderMoveDestinationReadingShape.unwrap().optional(),
+      home: z.string(),
+      sameDisk: z.boolean().optional(),
+      source: FolderMoveSourceReadingShape.unwrap().optional(),
+    }),
+    "FolderMoveReading",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export const FolderMoveReadingSchema = FolderMoveReadingShape;
 export type FolderMoveReadingOutput = z.output<typeof FolderMoveReadingShape>;
 
-export const FolderMoveLeftShape = declared(
-  z.object({
-    path: z.string(),
-    why: z.enum(["changed", "busy", "uncopied"]),
-    words: z.string().optional(),
-  }),
-  "FolderMoveLeft",
-  "packages/core/src/folder-move.ts"
+export const FolderMoveLeftShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      path: z.string(),
+      why: z.enum(["changed", "busy", "uncopied"]),
+      words: z.string().optional(),
+    }),
+    "FolderMoveLeft",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export type FolderMoveLeftOutput = z.output<typeof FolderMoveLeftShape>;
 
-const FolderMoveRemovedShape = declared(
-  z.object({ left: z.array(FolderMoveLeftShape), removed: z.number() }),
-  "FolderMoveRemoved",
-  "packages/core/src/folder-move.ts"
+const FolderMoveRemovedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      left: z.array(FolderMoveLeftShape.unwrap()),
+      removed: z.number(),
+    }),
+    "FolderMoveRemoved",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export const FolderMoveRemovedSchema = FolderMoveRemovedShape;
 export type FolderMoveRemovedOutput = z.output<typeof FolderMoveRemovedShape>;
 
-const FolderMoveRenamedShape = declared(
-  z.object({ renamed: z.boolean() }),
-  "FolderMoveRenamed",
-  "packages/core/src/folder-move.ts"
+const FolderMoveRenamedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ renamed: z.boolean() }),
+    "FolderMoveRenamed",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export const FolderMoveRenamedSchema = FolderMoveRenamedShape;
 export type FolderMoveRenamedOutput = z.output<typeof FolderMoveRenamedShape>;
 
-export const FolderMoveStepShape = declared(
-  z.enum(FOLDER_MOVE_STEPS),
-  "FolderMoveStep",
-  "packages/core/src/folder-move.ts"
+export const FolderMoveStepShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(FOLDER_MOVE_STEPS),
+    "FolderMoveStep",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export type FolderMoveStepOutput = z.output<typeof FolderMoveStepShape>;
 
-const FolderMoveStageShape = declared(
-  z.union([
-    FolderMoveStepShape,
-    z.literal("done"),
-    z.literal("failed"),
-    z.literal("calledOff"),
-  ]),
-  "FolderMoveStage",
-  "packages/core/src/folder-move.ts"
+const FolderMoveStageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      FolderMoveStepShape.unwrap(),
+      z.literal("done"),
+      z.literal("failed"),
+      z.literal("calledOff"),
+    ]),
+    "FolderMoveStage",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export const FolderMoveStageSchema = FolderMoveStageShape;
 export type FolderMoveStageOutput = z.output<typeof FolderMoveStageShape>;
 
-export const MachinePathShape = declared(
-  z.custom<MachinePathType>(
-    (value) => typeof value === "string" && isMachinePath(value),
-    "an absolute, normalised path"
-  ),
-  "MachinePath",
-  "packages/core/src/machine-path.ts"
+export const MachinePathShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.custom<MachinePathType>(
+      (value) => typeof value === "string" && isMachinePath(value),
+      "an absolute, normalised path"
+    ),
+    "MachinePath",
+    "packages/core/src/machine-path.ts"
+  )
 );
 export type MachinePathOutput = z.output<typeof MachinePathShape>;
 
-export const FolderMoveProgressFrameShape = declared(
-  z.object({
-    bytes: z.number(),
-    bytesTotal: z.number(),
-    files: z.number(),
-    filesTotal: z.number(),
-    jobId: z.string(),
-    kind: z.literal("folder_move_progress"),
-    phase: z.enum(["copy", "check", "remove"]),
-  }),
-  "FolderMoveProgressFrame",
-  "packages/core/src/folder-move.ts"
+export const FolderMoveProgressFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      bytes: z.number(),
+      bytesTotal: z.number(),
+      files: z.number(),
+      filesTotal: z.number(),
+      jobId: z.string(),
+      kind: z.literal("folder_move_progress"),
+      phase: z.enum(["copy", "check", "remove"]),
+    }),
+    "FolderMoveProgressFrame",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export type FolderMoveProgressFrameOutput = z.output<
   typeof FolderMoveProgressFrameShape
 >;
 
-const FolderRemovedShape = declared(
-  z.object({ removed: z.boolean() }),
-  "FolderRemoved",
-  "packages/core/src/workspace/controls.ts"
+const FolderRemovedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ removed: z.boolean() }),
+    "FolderRemoved",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const FolderRemovedSchema = FolderRemovedShape;
 export type FolderRemovedOutput = z.output<typeof FolderRemovedShape>;
 
-const ItemKeyShape = declared(
-  z.object({ key: z.string(), kind: z.enum(["issue", "pr"]) }),
-  "ItemKey",
-  "packages/providers/src/provider.ts"
+const ItemKeyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ key: z.string(), kind: z.enum(["issue", "pr"]) }),
+    "ItemKey",
+    "packages/providers/src/provider.ts"
+  )
 );
 export type ItemKeyOutput = z.output<typeof ItemKeyShape>;
 
-const BoardAtShape = declared(
-  z.object({ field: z.string(), id: z.string(), title: z.string() }),
-  "BoardAt",
-  "packages/providers/src/provider.ts"
+const BoardAtShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ field: z.string(), id: z.string(), title: z.string() }),
+    "BoardAt",
+    "packages/providers/src/provider.ts"
+  )
 );
 export type BoardAtOutput = z.output<typeof BoardAtShape>;
 
-const WriteOpShape = declared(
-  z.union([
-    z.object({
-      body: z.string(),
-      labels: z.array(z.string()).readonly().optional(),
-      op: z.literal("issue.create"),
-      stateToken: z.string().optional(),
-      title: z.string(),
-    }),
-    z.object({
-      body: z.string().optional(),
-      key: z.string(),
-      labels: z.array(z.string()).readonly().optional(),
-      op: z.literal("issue.update"),
-      stateToken: z.string().optional(),
-      title: z.string().optional(),
-    }),
-    z.object({
-      body: z.string(),
-      on: ItemKeyShape,
-      op: z.literal("comment.create"),
-      saidBy: z.string().optional(),
-    }),
-    z.object({
-      base: z.string(),
-      body: z.string(),
-      head: z.string(),
-      op: z.literal("change-request.open"),
-      title: z.string(),
-    }),
-    z.object({
-      marker: z.string(),
-      op: z.literal("issue.find-marked"),
-      search: z.string(),
-    }),
-    z.object({
-      board: BoardAtShape,
-      boardItem: z.string().nullable(),
-      key: z.string(),
-      op: z.literal("board.place"),
-      option: z.string(),
-    }),
-    z.object({
-      board: BoardAtShape,
-      names: z.array(z.string()).readonly(),
-      op: z.literal("board.columns"),
-    }),
-    z.object({
-      name: z.string(),
-      op: z.literal("repo.create"),
-      private: z.boolean(),
-    }),
-  ]),
-  "WriteOp",
-  "packages/providers/src/provider.ts"
+const WriteOpShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        body: z.string(),
+        labels: z.array(z.string()).readonly().optional(),
+        op: z.literal("issue.create"),
+        stateToken: z.string().optional(),
+        title: z.string(),
+      }),
+      z.object({
+        body: z.string().optional(),
+        key: z.string(),
+        labels: z.array(z.string()).readonly().optional(),
+        op: z.literal("issue.update"),
+        stateToken: z.string().optional(),
+        title: z.string().optional(),
+      }),
+      z.object({
+        body: z.string(),
+        on: ItemKeyShape.unwrap(),
+        op: z.literal("comment.create"),
+        saidBy: z.string().optional(),
+      }),
+      z.object({
+        base: z.string(),
+        body: z.string(),
+        head: z.string(),
+        op: z.literal("change-request.open"),
+        title: z.string(),
+      }),
+      z.object({
+        marker: z.string(),
+        op: z.literal("issue.find-marked"),
+        search: z.string(),
+      }),
+      z.object({
+        board: BoardAtShape.unwrap(),
+        boardItem: z.string().nullable(),
+        key: z.string(),
+        op: z.literal("board.place"),
+        option: z.string(),
+      }),
+      z.object({
+        board: BoardAtShape.unwrap(),
+        names: z.array(z.string()).readonly(),
+        op: z.literal("board.columns"),
+      }),
+      z.object({
+        name: z.string(),
+        op: z.literal("repo.create"),
+        private: z.boolean(),
+      }),
+    ]),
+    "WriteOp",
+    "packages/providers/src/provider.ts"
+  )
 );
 export type WriteOpOutput = z.output<typeof WriteOpShape>;
 
-const ForgeAskShape = declared(
-  z.object({ op: WriteOpShape, repo: z.string() }),
-  "ForgeAsk",
-  "packages/core/src/forge-post.ts"
+const ForgeAskShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ op: WriteOpShape.unwrap(), repo: z.string() }),
+    "ForgeAsk",
+    "packages/core/src/forge-post.ts"
+  )
 );
 export const ForgeAskSchema = ForgeAskShape;
 export type ForgeAskOutput = z.output<typeof ForgeAskShape>;
 
-const MadeCommentShape = declared(
-  z.object({ at: z.number(), id: z.string(), url: z.string() }),
-  "MadeComment",
-  "packages/providers/src/provider.ts"
+const MadeCommentShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ at: z.number(), id: z.string(), url: z.string() }),
+    "MadeComment",
+    "packages/providers/src/provider.ts"
+  )
 );
 export type MadeCommentOutput = z.output<typeof MadeCommentShape>;
 
-const LinkKindShape = declared(
-  z.enum(LINK_KINDS),
-  "LinkKind",
-  "packages/providers/src/provider.ts"
+const LinkKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(LINK_KINDS), "LinkKind", "packages/providers/src/provider.ts")
 );
 export type LinkKindOutput = z.output<typeof LinkKindShape>;
 
-const UrlItemKindShape = declared(
-  z.union([LinkKindShape, z.literal("run")]),
-  "UrlItemKind",
-  "packages/providers/src/provider.ts"
+const UrlItemKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([LinkKindShape.unwrap(), z.literal("run")]),
+    "UrlItemKind",
+    "packages/providers/src/provider.ts"
+  )
 );
 
-const ItemRefShape = declared(
-  z.object({
-    container: z.string(),
-    host: z.string(),
-    key: z.string(),
-    kind: UrlItemKindShape,
-    provider: ProviderIdShape,
-    ref: z.string(),
-    url: z.string(),
-  }),
-  "ItemRef",
-  "packages/providers/src/provider.ts"
-);
-export type ItemRefOutput = z.output<typeof ItemRefShape>;
-
-const WriteMadeShape = declared(
-  z.object({
-    closedAt: z.number().optional(),
-    comment: MadeCommentShape.optional(),
-    events: z.array(z.string()).readonly().optional(),
-    existing: z.boolean().optional(),
-    item: ItemRefShape.nullable(),
-  }),
-  "WriteMade",
-  "packages/providers/src/provider.ts"
-);
-export type WriteMadeOutput = z.output<typeof WriteMadeShape>;
-
-const ForgeVerdictShape = declared(
-  z.union([
+const ItemRefShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
     z.object({
       container: z.string(),
       host: z.string(),
-      kind: z.literal("written"),
-      made: WriteMadeShape,
-      provider: ProviderIdShape,
+      key: z.string(),
+      kind: UrlItemKindShape.unwrap(),
+      provider: ProviderIdShape.unwrap(),
+      ref: z.string(),
+      url: z.string(),
     }),
-    z.object({ kind: z.literal("refused"), why: z.string() }),
-  ]),
-  "ForgeVerdict",
-  "packages/core/src/forge-post.ts"
+    "ItemRef",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type ItemRefOutput = z.output<typeof ItemRefShape>;
+
+const WriteMadeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      closedAt: z.number().optional(),
+      comment: MadeCommentShape.unwrap().optional(),
+      events: z.array(z.string()).readonly().optional(),
+      existing: z.boolean().optional(),
+      item: ItemRefShape.unwrap().nullable(),
+    }),
+    "WriteMade",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type WriteMadeOutput = z.output<typeof WriteMadeShape>;
+
+const ForgeVerdictShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        container: z.string(),
+        host: z.string(),
+        kind: z.literal("written"),
+        made: WriteMadeShape.unwrap(),
+        provider: ProviderIdShape.unwrap(),
+      }),
+      z.object({ kind: z.literal("refused"), why: z.string() }),
+    ]),
+    "ForgeVerdict",
+    "packages/core/src/forge-post.ts"
+  )
 );
 export const ForgeVerdictSchema = ForgeVerdictShape;
 export type ForgeVerdictOutput = z.output<typeof ForgeVerdictShape>;
 
-const FsMediaShape = declared(
-  z.object({ base64: z.string(), mediaType: z.string() }),
-  "FsMedia",
-  "packages/core/src/protocol.ts"
+const FsMediaShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ base64: z.string(), mediaType: z.string() }),
+    "FsMedia",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const FsMediaSchema = FsMediaShape;
 export type FsMediaOutput = z.output<typeof FsMediaShape>;
 
-const FsPayloadShape = declared(
-  z.object({
-    content: z.string().optional(),
-    op: z.enum(["list", "read", "write", "media"]),
-    path: z.string(),
-    requestId: z.string(),
-    root: z.enum(["claude-home", "fleet-agents"]).optional(),
-  }),
-  "FsPayload",
-  "packages/core/src/protocol.ts"
+const FsPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      content: z.string().optional(),
+      op: z.enum(["list", "read", "write", "media"]),
+      path: z.string(),
+      requestId: z.string(),
+      root: z.enum(["claude-home", "fleet-agents"]).optional(),
+    }),
+    "FsPayload",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const FsPayloadSchema = FsPayloadShape;
 export type FsPayloadOutput = z.output<typeof FsPayloadShape>;
 
-const ImageFormatShape = declared(
-  z.enum(IMAGE_FORMATS),
-  "ImageFormat",
-  "packages/core/src/image-generation.ts"
+const ImageFormatShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(IMAGE_FORMATS),
+    "ImageFormat",
+    "packages/core/src/image-generation.ts"
+  )
 );
 export type ImageFormatOutput = z.output<typeof ImageFormatShape>;
 
-const ImageProviderIdShape = declared(
-  z.enum(IMAGE_PROVIDERS),
-  "ImageProviderId",
-  "packages/core/src/image-generation.ts"
+const ImageProviderIdShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(IMAGE_PROVIDERS),
+    "ImageProviderId",
+    "packages/core/src/image-generation.ts"
+  )
 );
 export type ImageProviderIdOutput = z.output<typeof ImageProviderIdShape>;
 
-const GeneratedImageShape = declared(
-  z.object({
-    asked: z.string().optional(),
-    format: ImageFormatShape,
-    height: z.number(),
-    model: z.string(),
-    notes: z.array(z.string()).optional(),
-    path: z.string(),
-    provider: ImageProviderIdShape,
-    width: z.number(),
-  }),
-  "GeneratedImage",
-  "packages/core/src/image-generation.ts"
+const GeneratedImageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      asked: z.string().optional(),
+      format: ImageFormatShape.unwrap(),
+      height: z.number(),
+      model: z.string(),
+      notes: z.array(z.string()).optional(),
+      path: z.string(),
+      provider: ImageProviderIdShape.unwrap(),
+      width: z.number(),
+    }),
+    "GeneratedImage",
+    "packages/core/src/image-generation.ts"
+  )
 );
 export const GeneratedImageSchema = GeneratedImageShape;
 export type GeneratedImageOutput = z.output<typeof GeneratedImageShape>;
 
-const GhAccountShape = declared(
-  z.object({
-    active: z.boolean(),
-    host: z.string(),
-    login: z.string(),
-    scopes: z.array(z.string()),
-  }),
-  "GhAccount",
-  "packages/core/src/connections.ts"
+const GhAccountShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      active: z.boolean(),
+      host: z.string(),
+      login: z.string(),
+      scopes: z.array(z.string()),
+    }),
+    "GhAccount",
+    "packages/core/src/connections.ts"
+  )
 );
 export const GhAccountSchema = GhAccountShape;
 export type GhAccountOutput = z.output<typeof GhAccountShape>;
 
-const GhRepoOwnerShape = declared(
-  z.object({
-    avatarUrl: z.string(),
-    kind: z.enum(["user", "org"]),
-    login: z.string(),
-  }),
-  "GhRepoOwner",
-  "packages/core/src/connections.ts"
+const GhRepoOwnerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      avatarUrl: z.string(),
+      kind: z.enum(["user", "org"]),
+      login: z.string(),
+    }),
+    "GhRepoOwner",
+    "packages/core/src/connections.ts"
+  )
 );
 export type GhRepoOwnerOutput = z.output<typeof GhRepoOwnerShape>;
 
-const GhRepoShape = declared(
-  z.object({
-    description: z.string().nullable(),
-    isPrivate: z.boolean(),
-    nameWithOwner: z.string(),
-    owner: GhRepoOwnerShape,
-    sshUrl: z.string(),
-    updatedAt: z.string(),
-    url: z.string(),
-  }),
-  "GhRepo",
-  "packages/core/src/connections.ts"
+const GhRepoShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      description: z.string().nullable(),
+      isPrivate: z.boolean(),
+      nameWithOwner: z.string(),
+      owner: GhRepoOwnerShape.unwrap(),
+      sshUrl: z.string(),
+      updatedAt: z.string(),
+      url: z.string(),
+    }),
+    "GhRepo",
+    "packages/core/src/connections.ts"
+  )
 );
 export const GhRepoSchema = GhRepoShape;
 export type GhRepoOutput = z.output<typeof GhRepoShape>;
 
-const GhRepoListShape = declared(
-  z.union([
-    z.object({ kind: z.literal("listed"), repos: z.array(GhRepoShape) }),
-    z.object({ kind: z.literal("no-gh") }),
-    z.object({ kind: z.literal("signed-out") }),
-  ]),
-  "GhRepoList",
-  "packages/core/src/connections.ts"
+const GhRepoListShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.literal("listed"),
+        repos: z.array(GhRepoShape.unwrap()),
+      }),
+      z.object({ kind: z.literal("no-gh") }),
+      z.object({ kind: z.literal("signed-out") }),
+    ]),
+    "GhRepoList",
+    "packages/core/src/connections.ts"
+  )
 );
 export const GhRepoListSchema = GhRepoListShape;
 export type GhRepoListOutput = z.output<typeof GhRepoListShape>;
 
-const GhRepoLookupShape = declared(
-  z.union([
-    z.object({
-      kind: z.literal("found"),
-      repo: GhRepoShape,
-      socialImageUrl: z.string().nullable(),
-    }),
-    z.object({
-      kind: z.literal("other-host"),
-      description: z.string().nullable(),
-      socialImageUrl: z.string().nullable(),
-    }),
-    z.object({ kind: z.literal("not-found") }),
-    z.object({ kind: z.literal("no-gh") }),
-    z.object({ kind: z.literal("signed-out") }),
-  ]),
-  "GhRepoLookup",
-  "packages/core/src/connections.ts"
+const GhRepoLookupShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.literal("found"),
+        repo: GhRepoShape.unwrap(),
+        socialImageUrl: z.string().nullable(),
+      }),
+      z.object({
+        kind: z.literal("other-host"),
+        description: z.string().nullable(),
+        socialImageUrl: z.string().nullable(),
+      }),
+      z.object({ kind: z.literal("not-found") }),
+      z.object({ kind: z.literal("no-gh") }),
+      z.object({ kind: z.literal("signed-out") }),
+    ]),
+    "GhRepoLookup",
+    "packages/core/src/connections.ts"
+  )
 );
 export const GhRepoLookupSchema = GhRepoLookupShape;
 export type GhRepoLookupOutput = z.output<typeof GhRepoLookupShape>;
 
-const GhTokenShape = declared(
-  z.object({ token: z.string() }),
-  "GhToken",
-  "packages/core/src/connections.ts"
+const GhTokenShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ token: z.string() }),
+    "GhToken",
+    "packages/core/src/connections.ts"
+  )
 );
 export const GhTokenSchema = GhTokenShape;
 export type GhTokenOutput = z.output<typeof GhTokenShape>;
 
-const GitChangesShape = declared(
-  z.union([
-    z.object({ repo: z.literal(false) }),
-    z.object({ repo: z.literal(true), status: z.string(), log: z.string() }),
-    z.object({
-      repo: z.literal("unread"),
-      command: z.enum(["status", "log"]),
-      exitCode: z.number(),
-      quiet: z.literal(true).optional(),
-    }),
-  ]),
-  "GitChanges",
-  "packages/core/src/session/controls.ts"
+const GitChangesShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ repo: z.literal(false) }),
+      z.object({ repo: z.literal(true), status: z.string(), log: z.string() }),
+      z.object({
+        repo: z.literal("unread"),
+        command: z.enum(["status", "log"]),
+        exitCode: z.number(),
+        quiet: z.literal(true).optional(),
+      }),
+    ]),
+    "GitChanges",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export const GitChangesSchema = GitChangesShape;
 export type GitChangesOutput = z.output<typeof GitChangesShape>;
 
-const HarnessCapabilitiesShape = declared(
-  z.object({
-    compaction: z.boolean(),
-    contextUsage: z.boolean(),
-    costUsd: z.boolean(),
-    deleteSession: z.boolean(),
-    effort: z.boolean(),
-    fleet: z.boolean(),
-    fork: z.boolean(),
-    getSessionMessages: z.boolean(),
-    handoff: z.boolean(),
-    hooks: z.boolean(),
-    images: z.boolean(),
-    interrupt: z.boolean(),
-    listSessions: z.boolean(),
-    mcpControl: z.boolean(),
-    mcpStatus: z.boolean(),
-    permissionModes: z.array(PermissionModeShape),
-    plugins: z.boolean(),
-    reloadSkills: z.boolean(),
-    renameSession: z.boolean(),
-    rewind: z.boolean(),
-    setModel: z.boolean(),
-    skills: z.boolean(),
-    subagents: z.boolean(),
-    supportedCommands: z.boolean(),
-    supportedModels: z.boolean(),
-    tagSession: z.boolean(),
-    tasks: z.boolean(),
-    thinking: z.boolean(),
-  }),
-  "HarnessCapabilities",
-  "packages/core/src/harness.ts"
+const HarnessCapabilitiesShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      compaction: z.boolean(),
+      contextUsage: z.boolean(),
+      costUsd: z.boolean(),
+      deleteSession: z.boolean(),
+      effort: z.boolean(),
+      fleet: z.boolean(),
+      fork: z.boolean(),
+      getSessionMessages: z.boolean(),
+      handoff: z.boolean(),
+      hooks: z.boolean(),
+      images: z.boolean(),
+      interrupt: z.boolean(),
+      listSessions: z.boolean(),
+      mcpControl: z.boolean(),
+      mcpStatus: z.boolean(),
+      permissionModes: z.array(PermissionModeShape.unwrap()),
+      plugins: z.boolean(),
+      reloadSkills: z.boolean(),
+      renameSession: z.boolean(),
+      rewind: z.boolean(),
+      setModel: z.boolean(),
+      skills: z.boolean(),
+      subagents: z.boolean(),
+      supportedCommands: z.boolean(),
+      supportedModels: z.boolean(),
+      tagSession: z.boolean(),
+      tasks: z.boolean(),
+      thinking: z.boolean(),
+    }),
+    "HarnessCapabilities",
+    "packages/core/src/harness.ts"
+  )
 );
 export type HarnessCapabilitiesOutput = z.output<
   typeof HarnessCapabilitiesShape
 >;
 
-const SignInFaultShape = declared(
-  z.object({ at: z.number(), provider: z.string(), words: z.string() }),
-  "SignInFault",
-  "packages/core/src/harness.ts"
+const SignInFaultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ at: z.number(), provider: z.string(), words: z.string() }),
+    "SignInFault",
+    "packages/core/src/harness.ts"
+  )
 );
 export const SignInFaultSchema = SignInFaultShape;
 export type SignInFaultOutput = z.output<typeof SignInFaultShape>;
 
-const HarnessReportShape = declared(
-  z.object({
-    accounts: z.array(AccountReportShape).optional(),
-    auth: AuthStateShape,
-    authReason: z.string().optional(),
-    capabilities: HarnessCapabilitiesShape,
-    harness: HarnessKindShape,
-    installed: z.boolean(),
-    modelNames: z.record(z.string(), z.string()).optional(),
-    models: z.array(ModelInfoShape).optional(),
-    modelsUnread: z.string().optional(),
-    refused: z.enum(["not-installed", "version"]).optional(),
-    signInFaults: z.array(SignInFaultShape).optional(),
-    unreadAccounts: z.array(z.string()).optional(),
-    version: z.string().optional(),
-  }),
-  "HarnessReport",
-  "packages/core/src/harness.ts"
+const HarnessReportShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      accounts: z.array(AccountReportShape.unwrap()).optional(),
+      auth: AuthStateShape.unwrap(),
+      authReason: z.string().optional(),
+      capabilities: HarnessCapabilitiesShape.unwrap(),
+      harness: HarnessKindShape.unwrap(),
+      installed: z.boolean(),
+      modelNames: z.record(z.string(), z.string()).optional(),
+      models: z.array(ModelInfoShape.unwrap()).optional(),
+      modelsUnread: z.string().optional(),
+      refused: z.enum(["not-installed", "version"]).optional(),
+      signInFaults: z.array(SignInFaultShape.unwrap()).optional(),
+      unreadAccounts: z.array(z.string()).optional(),
+      version: z.string().optional(),
+    }),
+    "HarnessReport",
+    "packages/core/src/harness.ts"
+  )
 );
 export const HarnessReportSchema = HarnessReportShape;
 export type HarnessReportOutput = z.output<typeof HarnessReportShape>;
 
-const DeliveryMarkShape = declared(
-  z.object({ epoch: z.string(), seq: z.number() }),
-  "DeliveryMark",
-  "packages/core/src/protocol.ts"
+const DeliveryMarkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ epoch: z.string(), seq: z.number() }),
+    "DeliveryMark",
+    "packages/core/src/protocol.ts"
+  )
 );
 export type DeliveryMarkOutput = z.output<typeof DeliveryMarkShape>;
 
-const SessionLimitsShape = declared(
-  z.object({
-    cpuPercent: z.number().optional(),
-    memoryPercent: z.number().optional(),
-  }),
-  "SessionLimits",
-  "packages/core/src/protocol.ts"
+const SessionLimitsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      cpuPercent: z.number().optional(),
+      memoryPercent: z.number().optional(),
+    }),
+    "SessionLimits",
+    "packages/core/src/protocol.ts"
+  )
 );
 export type SessionLimitsOutput = z.output<typeof SessionLimitsShape>;
 
-const TailnetServingShape = declared(
-  z.object({ ips: z.array(z.string()), name: z.string() }),
-  "TailnetServing",
-  "packages/core/src/tailnet-https.ts"
+const TailnetServingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ ips: z.array(z.string()), name: z.string() }),
+    "TailnetServing",
+    "packages/core/src/tailnet-https.ts"
+  )
 );
 export type TailnetServingOutput = z.output<typeof TailnetServingShape>;
 
-const HeartbeatAckPayloadShape = declared(
-  z.object({
-    delivered: z.record(z.string(), DeliveryMarkShape),
-    keepAwake: z.array(z.string()),
-    liveWorkspaces: z.array(z.string()),
-    ok: z.literal(true),
-    reportActivity: z.boolean().optional(),
-    sessionLimits: SessionLimitsShape.optional(),
-    tailnetHttps: TailnetServingShape.optional(),
-  }),
-  "HeartbeatAckPayload",
-  "packages/core/src/protocol.ts"
+const HeartbeatAckPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      delivered: z.record(z.string(), DeliveryMarkShape.unwrap()),
+      keepAwake: z.array(z.string()),
+      liveWorkspaces: z.array(z.string()),
+      ok: z.literal(true),
+      reportActivity: z.boolean().optional(),
+      sessionLimits: SessionLimitsShape.unwrap().optional(),
+      tailnetHttps: TailnetServingShape.unwrap().optional(),
+    }),
+    "HeartbeatAckPayload",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const HeartbeatAckPayloadSchema = HeartbeatAckPayloadShape;
 export type HeartbeatAckPayloadOutput = z.output<
   typeof HeartbeatAckPayloadShape
 >;
 
-const CredentialStoreKindShape = declared(
-  z.enum(CREDENTIAL_STORE_HARNESSES),
-  "CredentialStoreKind",
-  "packages/core/src/harness/traits.ts"
+const CredentialStoreKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(CREDENTIAL_STORE_HARNESSES),
+    "CredentialStoreKind",
+    "packages/core/src/harness/traits.ts"
+  )
 );
 export type CredentialStoreKindOutput = z.output<
   typeof CredentialStoreKindShape
 >;
 
-const HomeCredentialShape = declared(
-  z.object({
-    identity: AccountIdentityShape,
-    kind: z.enum(["oauth", "api_key"]),
-    provider: AccountProviderShape,
-    store: CredentialStoreKindShape,
-    storeProvider: z.string(),
-  }),
-  "HomeCredential",
-  "packages/core/src/accounts.ts"
+const HomeCredentialShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      identity: AccountIdentityShape.unwrap(),
+      kind: z.enum(["oauth", "api_key"]),
+      provider: AccountProviderShape.unwrap(),
+      store: CredentialStoreKindShape.unwrap(),
+      storeProvider: z.string(),
+    }),
+    "HomeCredential",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const HomeCredentialSchema = HomeCredentialShape;
 export type HomeCredentialOutput = z.output<typeof HomeCredentialShape>;
 
-const HomeLoginShape = declared(
-  z.object({
-    identity: AccountIdentityShape.optional(),
-    kind: AccountKindShape.optional(),
-    loggedIn: z.boolean(),
-  }),
-  "HomeLogin",
-  "packages/core/src/accounts.ts"
+const HomeLoginShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      identity: AccountIdentityShape.unwrap().optional(),
+      kind: AccountKindShape.unwrap().optional(),
+      loggedIn: z.boolean(),
+    }),
+    "HomeLogin",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const HomeLoginSchema = HomeLoginShape;
 export type HomeLoginOutput = z.output<typeof HomeLoginShape>;
 
-const HomeLoginMovedShape = declared(
-  z.object({ expired: z.string().optional(), store: z.string() }),
-  "HomeLoginMoved",
-  "packages/core/src/accounts.ts"
+const HomeLoginMovedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ expired: z.string().optional(), store: z.string() }),
+    "HomeLoginMoved",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const HomeLoginMovedSchema = HomeLoginMovedShape;
 export type HomeLoginMovedOutput = z.output<typeof HomeLoginMovedShape>;
 
-const HookDraftShape = declared(
-  FleetHookShape.omit({ id: true, hash: true }),
-  "HookDraft",
-  "packages/core/src/hooks.ts"
+const HookDraftShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    FleetHookShape.unwrap().omit({ id: true, hash: true }),
+    "HookDraft",
+    "packages/core/src/hooks.ts"
+  )
 );
 export const HookDraftSchema = HookDraftShape;
 export type HookDraftOutput = z.output<typeof HookDraftShape>;
 
-const WorkspaceOutputsShape = declared(
-  z.object({
-    files: z.array(z.object({ content: z.string(), path: z.string() })),
-  }),
-  "WorkspaceOutputs",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceOutputsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      files: z.array(z.object({ content: z.string(), path: z.string() })),
+    }),
+    "WorkspaceOutputs",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const WorkspaceOutputsSchema = WorkspaceOutputsShape;
 export type WorkspaceOutputsOutput = z.output<typeof WorkspaceOutputsShape>;
 
-const HostOutputListedShape = declared(
-  z.object({ link: z.boolean(), path: z.string(), size: z.number() }),
-  "HostOutputListed",
-  "packages/core/src/workspace/controls.ts"
+const HostOutputListedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ link: z.boolean(), path: z.string(), size: z.number() }),
+    "HostOutputListed",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export type HostOutputListedOutput = z.output<typeof HostOutputListedShape>;
 
-const HostOutputsListedShape = declared(
-  z.object({ listed: z.array(HostOutputListedShape) }),
-  "HostOutputsListed",
-  "packages/core/src/workspace/controls.ts"
+const HostOutputsListedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ listed: z.array(HostOutputListedShape.unwrap()) }),
+    "HostOutputsListed",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export type HostOutputsListedOutput = z.output<typeof HostOutputsListedShape>;
 
-const HostOutputsShape = declared(
-  z.union([WorkspaceOutputsShape, HostOutputsListedShape]),
-  "HostOutputs",
-  "packages/core/src/workspace/controls.ts"
+const HostOutputsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([WorkspaceOutputsShape.unwrap(), HostOutputsListedShape.unwrap()]),
+    "HostOutputs",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const HostOutputsSchema = HostOutputsShape;
 export type HostOutputsOutput = z.output<typeof HostOutputsShape>;
 
-const InputNamedShape = declared(
-  z.object({
-    from: z.string(),
-    mode: z.number(),
-    name: z.string(),
-    size: z.number(),
-  }),
-  "InputNamed",
-  "packages/core/src/workspace/controls.ts"
+const InputNamedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      from: z.string(),
+      mode: z.number(),
+      name: z.string(),
+      size: z.number(),
+    }),
+    "InputNamed",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export type InputNamedOutput = z.output<typeof InputNamedShape>;
 
-const InputsAdmittedShape = declared(
-  z.union([
-    z.object({
-      files: z.array(InputNamedShape),
-      folder: z.string().optional(),
-    }),
-    z.object({ refused: z.string() }),
-  ]),
-  "InputsAdmitted",
-  "packages/core/src/workspace/controls.ts"
+const InputsAdmittedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        files: z.array(InputNamedShape.unwrap()),
+        folder: z.string().optional(),
+      }),
+      z.object({ refused: z.string() }),
+    ]),
+    "InputsAdmitted",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const InputsAdmittedSchema = InputsAdmittedShape;
 export type InputsAdmittedOutput = z.output<typeof InputsAdmittedShape>;
 
-const InputsLandedShape = declared(
-  z.object({ folder: z.string() }),
-  "InputsLanded",
-  "packages/core/src/workspace/controls.ts"
+const InputsLandedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ folder: z.string() }),
+    "InputsLanded",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const InputsLandedSchema = InputsLandedShape;
 export type InputsLandedOutput = z.output<typeof InputsLandedShape>;
 
-const InputsReadShape = declared(
-  z.union([
-    z.object({ contents: z.array(z.string()) }),
-    z.object({ refused: z.string() }),
-  ]),
-  "InputsRead",
-  "packages/core/src/workspace/controls.ts"
+const InputsReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ contents: z.array(z.string()) }),
+      z.object({ refused: z.string() }),
+    ]),
+    "InputsRead",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const InputsReadSchema = InputsReadShape;
 export type InputsReadOutput = z.output<typeof InputsReadShape>;
 
-const InputsRoomShape = declared(
-  InputsLandedShape.extend({ free: z.number() }),
-  "InputsRoom",
-  "packages/core/src/workspace/controls.ts"
+const InputsRoomShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    InputsLandedShape.unwrap().extend({ free: z.number() }),
+    "InputsRoom",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const InputsRoomSchema = InputsRoomShape;
 export type InputsRoomOutput = z.output<typeof InputsRoomShape>;
 
-const InstallRouteShape = declared(
-  z.enum(["ssh", "command"]),
-  "InstallRoute",
-  "packages/core/src/install.ts"
+const InstallRouteShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["ssh", "command"]),
+    "InstallRoute",
+    "packages/core/src/install.ts"
+  )
 );
 export type InstallRouteOutput = z.output<typeof InstallRouteShape>;
 
-const InstallSignInShape = declared(
-  z.enum(["key", "password", "by-hand"]),
-  "InstallSignIn",
-  "packages/core/src/install.ts"
+const InstallSignInShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["key", "password", "by-hand"]),
+    "InstallSignIn",
+    "packages/core/src/install.ts"
+  )
 );
 export type InstallSignInOutput = z.output<typeof InstallSignInShape>;
 
-export const InstallDraftShape = declared(
-  z.object({
-    address: z.string().nullable(),
-    code: z.string().nullable().optional(),
-    port: z.string(),
-    route: InstallRouteShape.nullable(),
-    signIn: InstallSignInShape,
-    target: z.string(),
-  }),
-  "InstallDraft",
-  "packages/core/src/install.ts"
+export const InstallDraftShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      address: z.string().nullable(),
+      code: z.string().nullable().optional(),
+      port: z.string(),
+      route: InstallRouteShape.unwrap().nullable(),
+      signIn: InstallSignInShape.unwrap(),
+      target: z.string(),
+    }),
+    "InstallDraft",
+    "packages/core/src/install.ts"
+  )
 );
 export type InstallDraftOutput = z.output<typeof InstallDraftShape>;
 
-const InstallCheckShape = declared(
-  z.enum(INSTALL_CHECKS),
-  "InstallCheck",
-  "packages/core/src/install.ts"
+const InstallCheckShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(INSTALL_CHECKS),
+    "InstallCheck",
+    "packages/core/src/install.ts"
+  )
 );
 export type InstallCheckOutput = z.output<typeof InstallCheckShape>;
 
-const InstallProblemShape = declared(
-  z.union([
-    z.object({ kind: z.literal("unreachable"), detail: z.string() }),
-    z.object({ kind: z.literal("host-key"), host: z.string() }),
-    z.object({ kind: z.literal("penalized") }),
-    z.object({ kind: z.literal("sign-in"), said: z.string() }),
-    z.object({ kind: z.literal("forwarding") }),
-    z.object({ kind: z.literal("exposed"), bound: z.array(z.string()) }),
-    z.object({ kind: z.literal("port-held"), port: z.number() }),
-    z.object({ kind: z.literal("key"), said: z.string() }),
-    z.object({ kind: z.literal("download") }),
-    z.object({ kind: z.literal("unsigned") }),
-    z.object({ kind: z.literal("offer"), said: z.string() }),
-    z.object({
-      kind: z.literal("check"),
-      check: InstallCheckShape,
-      said: z.string(),
-      user: z.string().nullable(),
-    }),
-    z.object({ kind: z.literal("step"), said: z.string() }),
-    z.object({
-      kind: z.literal("never-online"),
-      mac: z.boolean(),
-      local: z.boolean(),
-      keyRefused: z.boolean(),
-    }),
-    z.object({ kind: z.literal("lost") }),
-  ]),
-  "InstallProblem",
-  "packages/core/src/install.ts"
+const InstallProblemShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("unreachable"), detail: z.string() }),
+      z.object({ kind: z.literal("host-key"), host: z.string() }),
+      z.object({ kind: z.literal("penalized") }),
+      z.object({ kind: z.literal("sign-in"), said: z.string() }),
+      z.object({ kind: z.literal("forwarding") }),
+      z.object({ kind: z.literal("exposed"), bound: z.array(z.string()) }),
+      z.object({ kind: z.literal("port-held"), port: z.number() }),
+      z.object({ kind: z.literal("key"), said: z.string() }),
+      z.object({ kind: z.literal("download") }),
+      z.object({ kind: z.literal("unsigned") }),
+      z.object({ kind: z.literal("offer"), said: z.string() }),
+      z.object({
+        kind: z.literal("check"),
+        check: InstallCheckShape.unwrap(),
+        said: z.string(),
+        user: z.string().nullable(),
+      }),
+      z.object({ kind: z.literal("step"), said: z.string() }),
+      z.object({
+        kind: z.literal("never-online"),
+        mac: z.boolean(),
+        local: z.boolean(),
+        keyRefused: z.boolean(),
+      }),
+      z.object({ kind: z.literal("lost") }),
+    ]),
+    "InstallProblem",
+    "packages/core/src/install.ts"
+  )
 );
 export type InstallProblemOutput = z.output<typeof InstallProblemShape>;
 
-const InstallStepShape = declared(
-  z.union([z.enum(SSH_STEPS), z.enum(COMMAND_STEPS)]),
-  "InstallStep",
-  "packages/core/src/install.ts"
+const InstallStepShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([z.enum(SSH_STEPS), z.enum(COMMAND_STEPS)]),
+    "InstallStep",
+    "packages/core/src/install.ts"
+  )
 );
 export type InstallStepOutput = z.output<typeof InstallStepShape>;
 
-const InstallStateShape = declared(
-  z.enum(["running", "failed", "stopped", "lost", "joined"]),
-  "InstallState",
-  "packages/core/src/install.ts"
+const InstallStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["running", "failed", "stopped", "lost", "joined"]),
+    "InstallState",
+    "packages/core/src/install.ts"
+  )
 );
 export type InstallStateOutput = z.output<typeof InstallStateShape>;
 
-const InstallMarkShape = declared(
-  z.object({
-    endedAt: z.number().nullable(),
-    startedAt: z.number(),
-    step: InstallStepShape,
-  }),
-  "InstallMark",
-  "packages/core/src/install.ts"
+const InstallMarkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      endedAt: z.number().nullable(),
+      startedAt: z.number(),
+      step: InstallStepShape.unwrap(),
+    }),
+    "InstallMark",
+    "packages/core/src/install.ts"
+  )
 );
 export type InstallMarkOutput = z.output<typeof InstallMarkShape>;
 
-export const InstallShape = declared(
-  z.object({
-    address: z.string().nullable(),
-    checks: z.array(
-      z.object({ check: InstallCheckShape, passed: z.boolean() })
-    ),
-    command: z.string().nullable(),
-    endedAt: z.number().nullable(),
-    hostname: z.string().nullable(),
-    id: z.string(),
-    keys: z.object({ hub: z.boolean(), machine: z.boolean() }),
-    machineId: z.string().nullable(),
-    port: z.number().nullable(),
-    problem: InstallProblemShape.nullable(),
-    problemStep: InstallStepShape.nullable(),
-    returning: z.string().nullable(),
-    route: InstallRouteShape,
-    signedIn: z.boolean(),
-    signIn: InstallSignInShape.nullable(),
-    startedAt: z.number(),
-    state: InstallStateShape,
-    steps: z.array(InstallMarkShape),
-    tail: z.array(z.string()),
-    target: z.string(),
-  }),
-  "Install",
-  "packages/core/src/install.ts"
+export const InstallShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      address: z.string().nullable(),
+      checks: z.array(
+        z.object({ check: InstallCheckShape.unwrap(), passed: z.boolean() })
+      ),
+      command: z.string().nullable(),
+      endedAt: z.number().nullable(),
+      hostname: z.string().nullable(),
+      id: z.string(),
+      keys: z.object({ hub: z.boolean(), machine: z.boolean() }),
+      machineId: z.string().nullable(),
+      port: z.number().nullable(),
+      problem: InstallProblemShape.unwrap().nullable(),
+      problemStep: InstallStepShape.unwrap().nullable(),
+      returning: z.string().nullable(),
+      route: InstallRouteShape.unwrap(),
+      signedIn: z.boolean(),
+      signIn: InstallSignInShape.unwrap().nullable(),
+      startedAt: z.number(),
+      state: InstallStateShape.unwrap(),
+      steps: z.array(InstallMarkShape.unwrap()),
+      tail: z.array(z.string()),
+      target: z.string(),
+    }),
+    "Install",
+    "packages/core/src/install.ts"
+  )
 );
 export type InstallOutput = z.output<typeof InstallShape>;
 
-const InstanceStatusShape = declared(
-  z.enum([
-    "moving",
-    "starting",
-    "running",
-    "sleeping",
-    "stopping",
-    "stopped",
-    "discarded",
-    "unknown",
-    "error",
-  ]),
-  "InstanceStatus",
-  "packages/core/src/protocol.ts"
+const InstanceStatusShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum([
+      "moving",
+      "starting",
+      "running",
+      "sleeping",
+      "stopping",
+      "stopped",
+      "discarded",
+      "unknown",
+      "error",
+    ]),
+    "InstanceStatus",
+    "packages/core/src/protocol.ts"
+  )
 );
-export const InstanceStatusSchema: z.ZodType<InstanceStatusType> =
+export const InstanceStatusSchema: z.ZodLazy<z.ZodType<InstanceStatusType>> =
   InstanceStatusShape;
 export type InstanceStatusOutput = z.output<typeof InstanceStatusShape>;
 
-export const ExternalStateShape = declared(
-  z.enum(["open", "draft", "merged", "closed", "canceled"]),
-  "ExternalState",
-  "packages/providers/src/provider.ts"
+export const ExternalStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["open", "draft", "merged", "closed", "canceled"]),
+    "ExternalState",
+    "packages/providers/src/provider.ts"
+  )
 );
 export type ExternalStateOutput = z.output<typeof ExternalStateShape>;
 
-const HarnessToolShape = declared(
-  z.enum(HARNESS_TOOLS),
-  "HarnessTool",
-  "packages/core/src/harness/kinds.ts"
+const HarnessToolShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(HARNESS_TOOLS),
+    "HarnessTool",
+    "packages/core/src/harness/kinds.ts"
+  )
 );
 export type HarnessToolOutput = z.output<typeof HarnessToolShape>;
 
-const WorkspaceToolShape = declared(
-  z.object({
-    command: z.string(),
-    lookedIn: z.string(),
-    need: z.enum(["walls", "checkout"]),
-    package: z.string(),
-  }),
-  "WorkspaceTool",
-  "packages/core/src/capabilities.ts"
+const WorkspaceToolShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      command: z.string(),
+      lookedIn: z.string(),
+      need: z.enum(["walls", "checkout"]),
+      package: z.string(),
+    }),
+    "WorkspaceTool",
+    "packages/core/src/capabilities.ts"
+  )
 );
 export const WorkspaceToolSchema = WorkspaceToolShape;
 export type WorkspaceToolOutput = z.output<typeof WorkspaceToolShape>;
 
-const MachineCapabilityShape = declared(
-  z.object({
-    addresses: z.array(z.string()).optional(),
-    available: z.boolean(),
-    id: z.union([
-      z.literal("git"),
-      HarnessToolShape,
-      z.literal("node"),
-      z.literal("browser"),
-      z.literal("office-tools"),
-      z.literal("container-runtime"),
-      z.literal("passkey-relay"),
-      z.literal("public-address"),
-      z.literal("service-manager"),
-      z.literal("workspace"),
-    ]),
-    installCommand: z.string(),
-    media: MediaPathShape.optional(),
-    missing: z.array(WorkspaceToolShape).optional(),
-    nat: z.object({ address: z.string(), lan: z.string() }).optional(),
-    path: z.string().optional(),
-    reason: z.string().optional(),
-    version: z.string().optional(),
-  }),
-  "MachineCapability",
-  "packages/core/src/capabilities.ts"
+const MachineCapabilityShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      addresses: z.array(z.string()).optional(),
+      available: z.boolean(),
+      id: z.union([
+        z.literal("git"),
+        HarnessToolShape.unwrap(),
+        z.literal("node"),
+        z.literal("browser"),
+        z.literal("office-tools"),
+        z.literal("container-runtime"),
+        z.literal("passkey-relay"),
+        z.literal("public-address"),
+        z.literal("service-manager"),
+        z.literal("workspace"),
+      ]),
+      installCommand: z.string(),
+      media: MediaPathShape.unwrap().optional(),
+      missing: z.array(WorkspaceToolShape.unwrap()).optional(),
+      nat: z.object({ address: z.string(), lan: z.string() }).optional(),
+      path: z.string().optional(),
+      reason: z.string().optional(),
+      version: z.string().optional(),
+    }),
+    "MachineCapability",
+    "packages/core/src/capabilities.ts"
+  )
 );
 export const MachineCapabilitySchema = MachineCapabilityShape;
 export type MachineCapabilityOutput = z.output<typeof MachineCapabilityShape>;
 
-const NamedMachineCapabilitiesShape = declared(
-  z.object({
-    at: z.number(),
-    items: z.array(
-      MachineCapabilityShape.omit({
-        id: true,
-        media: true,
-        missing: true,
-      }).extend({
-        id: z.string(),
-        media: z.string().optional(),
-        missing: z
-          .array(
-            WorkspaceToolShape.omit({ need: true }).extend({ need: z.string() })
-          )
-          .optional(),
-      })
-    ),
-    platform: z.string(),
-  }),
-  "NamedMachineCapabilities",
-  "packages/core/src/capabilities.ts"
+const NamedMachineCapabilitiesShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      items: z.array(
+        MachineCapabilityShape.unwrap()
+          .omit({ id: true, media: true, missing: true })
+          .extend({
+            id: z.string(),
+            media: z.string().optional(),
+            missing: z
+              .array(
+                WorkspaceToolShape.unwrap()
+                  .omit({ need: true })
+                  .extend({ need: z.string() })
+              )
+              .optional(),
+          })
+      ),
+      platform: z.string(),
+    }),
+    "NamedMachineCapabilities",
+    "packages/core/src/capabilities.ts"
+  )
 );
 export const NamedMachineCapabilitiesSchema = NamedMachineCapabilitiesShape;
 export type NamedMachineCapabilitiesOutput = z.output<
   typeof NamedMachineCapabilitiesShape
 >;
 
-const KeptMachineCapabilitiesShape = declared(
-  NamedMachineCapabilitiesShape.omit({ platform: true }),
-  "KeptMachineCapabilities",
-  "packages/core/src/capabilities.ts"
+const KeptMachineCapabilitiesShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    NamedMachineCapabilitiesShape.unwrap().omit({ platform: true }),
+    "KeptMachineCapabilities",
+    "packages/core/src/capabilities.ts"
+  )
 );
 export const KeptMachineCapabilitiesSchema = KeptMachineCapabilitiesShape;
 export type KeptMachineCapabilitiesOutput = z.output<
   typeof KeptMachineCapabilitiesShape
 >;
 
-const LastErrorKindShape = declared(
-  z.enum(["conversation-gone", "restart-lost", "start-refused"]),
-  "LastErrorKind",
-  "packages/core/src/relaunch.ts"
+const LastErrorKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["conversation-gone", "restart-lost", "start-refused"]),
+    "LastErrorKind",
+    "packages/core/src/relaunch.ts"
+  )
 );
-export const LastErrorKindSchema: z.ZodType<LastErrorKindType> =
+export const LastErrorKindSchema: z.ZodLazy<z.ZodType<LastErrorKindType>> =
   LastErrorKindShape;
 export type LastErrorKindOutput = z.output<typeof LastErrorKindShape>;
 
-const IngestMarkShape = declared(
-  z.object({ epoch: z.string(), srcSeq: z.number() }),
-  "IngestMark",
-  "packages/core/src/protocol.ts"
+const IngestMarkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ epoch: z.string(), srcSeq: z.number() }),
+    "IngestMark",
+    "packages/core/src/protocol.ts"
+  )
 );
 export type IngestMarkOutput = z.output<typeof IngestMarkShape>;
 
-const SessionInstructionShape = declared(
-  z.object({ content: z.string(), path: z.string() }),
-  "SessionInstruction",
-  "packages/core/src/fleet.ts"
+const SessionInstructionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ content: z.string(), path: z.string() }),
+    "SessionInstruction",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type SessionInstructionOutput = z.output<typeof SessionInstructionShape>;
 
-const SessionRoleShape = declared(
-  z.enum(SESSION_ROLES),
-  "SessionRole",
-  "packages/core/src/delegate-types.ts"
+const SessionRoleShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(SESSION_ROLES),
+    "SessionRole",
+    "packages/core/src/delegate-types.ts"
+  )
 );
 export type SessionRoleOutput = z.output<typeof SessionRoleShape>;
 
-const ScratchWorktreeShape = declared(
-  z.object({ dir: z.string(), path: z.string(), root: z.string() }),
-  "ScratchWorktree",
-  "packages/core/src/protocol.ts"
+const ScratchWorktreeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ dir: z.string(), path: z.string(), root: z.string() }),
+    "ScratchWorktree",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const ScratchWorktreeSchema = ScratchWorktreeShape;
 export type ScratchWorktreeOutput = z.output<typeof ScratchWorktreeShape>;
 
-const StartingSetShape = declared(
-  z.object({ servers: z.array(z.string()), skills: z.array(z.string()) }),
-  "StartingSet",
-  "packages/core/src/delegate-types.ts"
+const StartingSetShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ servers: z.array(z.string()), skills: z.array(z.string()) }),
+    "StartingSet",
+    "packages/core/src/delegate-types.ts"
+  )
 );
 export type StartingSetOutput = z.output<typeof StartingSetShape>;
 
-const WorkspaceRefShape = declared(
-  z.object({ id: z.string(), path: z.string() }),
-  "WorkspaceRef",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceRefShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ id: z.string(), path: z.string() }),
+    "WorkspaceRef",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const WorkspaceRefSchema = WorkspaceRefShape;
 export type WorkspaceRefOutput = z.output<typeof WorkspaceRefShape>;
 
-const SpawnPayloadShape = declared(
-  z.object({
-    account: z.string().optional(),
-    accountDir: z.object({ accountId: z.string() }).optional(),
-    bootstrap: z.object({ repo: z.string(), baseDir: z.string() }).optional(),
-    clean: z.literal(true).optional(),
-    cwd: z.string(),
-    delegateType: z
-      .object({ name: z.string(), projectId: z.string().optional() })
-      .optional(),
-    denyTools: z.array(z.string()).optional(),
-    effort: EffortLevelShape.optional(),
-    fence: z.literal(true).optional(),
-    harness: HarnessKindShape.optional(),
-    homeLoginMove: z.object({ accountId: z.string() }).optional(),
-    hostScratch: z.string().optional(),
-    ingested: IngestMarkShape.optional(),
-    instanceId: z.string(),
-    instructions: z.array(SessionInstructionShape).optional(),
-    keepAliveTurn: z.string().optional(),
-    mayStart: MayStartShape.optional(),
-    model: z.string().optional(),
-    options: z.unknown().optional(),
-    parent: z
-      .object({ instanceId: z.string(), toolUseId: z.string().optional() })
-      .optional(),
-    permissionMode: PermissionModeShape.optional(),
-    persistSession: z.boolean().optional(),
-    place: z.string().optional(),
-    processGeneration: z.string().optional(),
-    projectId: z.string().optional(),
-    reattachOnly: z
-      .union([z.boolean(), z.literal("busy"), z.literal("inspect")])
-      .optional(),
-    relaunch: z.literal(true).optional(),
-    requestId: z.string().optional(),
-    resume: z
-      .object({
-        sessionKey: z.string(),
-        fork: z.boolean().optional(),
-        atMessage: z.string().optional(),
-      })
-      .optional(),
-    role: SessionRoleShape.optional(),
-    schedulesToParent: z.literal(true).optional(),
-    scratch: z
-      .object({
-        worktree: z.boolean().optional(),
-        baseCwd: z.string().optional(),
-      })
-      .optional(),
-    scratchWorktree: ScratchWorktreeShape.optional(),
-    skills: z.array(z.string()).optional(),
-    spawnedBy: z.object({ instanceId: z.string() }).optional(),
-    startingSet: StartingSetShape.optional(),
-    title: z.string().optional(),
-    workspace: WorkspaceRefShape.optional(),
-  }),
-  "SpawnPayload",
-  "packages/core/src/protocol.ts"
+const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      account: z.string().optional(),
+      accountDir: z.object({ accountId: z.string() }).optional(),
+      bootstrap: z.object({ repo: z.string(), baseDir: z.string() }).optional(),
+      clean: z.literal(true).optional(),
+      cwd: z.string(),
+      delegateType: z
+        .object({ name: z.string(), projectId: z.string().optional() })
+        .optional(),
+      denyTools: z.array(z.string()).optional(),
+      effort: EffortLevelShape.unwrap().optional(),
+      fence: z.literal(true).optional(),
+      harness: HarnessKindShape.unwrap().optional(),
+      homeLoginMove: z.object({ accountId: z.string() }).optional(),
+      hostScratch: z.string().optional(),
+      ingested: IngestMarkShape.unwrap().optional(),
+      instanceId: z.string(),
+      instructions: z.array(SessionInstructionShape.unwrap()).optional(),
+      keepAliveTurn: z.string().optional(),
+      mayStart: MayStartShape.unwrap().optional(),
+      model: z.string().optional(),
+      options: z.unknown().optional(),
+      parent: z
+        .object({ instanceId: z.string(), toolUseId: z.string().optional() })
+        .optional(),
+      permissionMode: PermissionModeShape.unwrap().optional(),
+      persistSession: z.boolean().optional(),
+      place: z.string().optional(),
+      processGeneration: z.string().optional(),
+      projectId: z.string().optional(),
+      reattachOnly: z
+        .union([z.boolean(), z.literal("busy"), z.literal("inspect")])
+        .optional(),
+      relaunch: z.literal(true).optional(),
+      requestId: z.string().optional(),
+      resume: z
+        .object({
+          sessionKey: z.string(),
+          fork: z.boolean().optional(),
+          atMessage: z.string().optional(),
+        })
+        .optional(),
+      role: SessionRoleShape.unwrap().optional(),
+      schedulesToParent: z.literal(true).optional(),
+      scratch: z
+        .object({
+          worktree: z.boolean().optional(),
+          baseCwd: z.string().optional(),
+        })
+        .optional(),
+      scratchWorktree: ScratchWorktreeShape.unwrap().optional(),
+      skills: z.array(z.string()).optional(),
+      spawnedBy: z.object({ instanceId: z.string() }).optional(),
+      startingSet: StartingSetShape.unwrap().optional(),
+      title: z.string().optional(),
+      workspace: WorkspaceRefShape.unwrap().optional(),
+    }),
+    "SpawnPayload",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const SpawnPayloadSchema = SpawnPayloadShape;
 export type SpawnPayloadOutput = z.output<typeof SpawnPayloadShape>;
 
-const LaunchGrantShape = declared(
-  z.union([
-    z.object({ refusal: z.string() }),
-    SpawnPayloadShape.pick({
-      accountDir: true,
-      homeLoginMove: true,
-      instructions: true,
-    }).extend({ sessionCredential: z.string() }),
-  ]),
-  "LaunchGrant",
-  "packages/core/src/protocol.ts"
+const LaunchGrantShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ refusal: z.string() }),
+      SpawnPayloadShape.unwrap()
+        .pick({ accountDir: true, homeLoginMove: true, instructions: true })
+        .extend({ sessionCredential: z.string() }),
+    ]),
+    "LaunchGrant",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const LaunchGrantSchema = LaunchGrantShape;
 export type LaunchGrantOutput = z.output<typeof LaunchGrantShape>;
 
-const LinkModeShape = declared(
-  z.enum(["record", "closes", "refs", "related"]),
-  "LinkMode",
-  "packages/core/src/external-items.ts"
+const LinkModeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["record", "closes", "refs", "related"]),
+    "LinkMode",
+    "packages/core/src/external-items.ts"
+  )
 );
-export const LinkModeSchema: z.ZodType<LinkModeType> = LinkModeShape;
+export const LinkModeSchema: z.ZodLazy<z.ZodType<LinkModeType>> = LinkModeShape;
 export type LinkModeOutput = z.output<typeof LinkModeShape>;
 
-const MachineStateShape = declared(
-  z.enum(["active", "idle", "locked", "asleep"]),
-  "MachineState",
-  "packages/core/src/notifications.ts"
+const MachineStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["active", "idle", "locked", "asleep"]),
+    "MachineState",
+    "packages/core/src/notifications.ts"
+  )
 );
-export const MachineStateSchema: z.ZodType<MachineStateType> =
+export const MachineStateSchema: z.ZodLazy<z.ZodType<MachineStateType>> =
   MachineStateShape;
 export type MachineStateOutput = z.output<typeof MachineStateShape>;
 
-const MachineActivityShape = declared(
-  z.object({
-    idleMs: z.number(),
-    source: z.string(),
-    state: MachineStateShape,
-  }),
-  "MachineActivity",
-  "packages/core/src/notifications.ts"
+const MachineActivityShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      idleMs: z.number(),
+      source: z.string(),
+      state: MachineStateShape.unwrap(),
+    }),
+    "MachineActivity",
+    "packages/core/src/notifications.ts"
+  )
 );
 export const MachineActivitySchema = MachineActivityShape;
 export type MachineActivityOutput = z.output<typeof MachineActivityShape>;
 
-const MachineHookScriptShape = declared(
-  z.object({ content: z.string(), hash: z.string() }),
-  "MachineHookScript",
-  "packages/core/src/fleet.ts"
+const MachineHookScriptShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ content: z.string(), hash: z.string() }),
+    "MachineHookScript",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const MachineHookScriptSchema = MachineHookScriptShape;
 export type MachineHookScriptOutput = z.output<typeof MachineHookScriptShape>;
 
-const MachineMemoryDocShape = declared(
-  z.object({ content: z.string(), hash: z.string(), path: z.string() }),
-  "MachineMemoryDoc",
-  "packages/core/src/fleet.ts"
+const MachineMemoryDocShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ content: z.string(), hash: z.string(), path: z.string() }),
+    "MachineMemoryDoc",
+    "packages/core/src/fleet.ts"
+  )
 );
 export type MachineMemoryDocOutput = z.output<typeof MachineMemoryDocShape>;
 
-const MachineMemorySetShape = declared(
-  z.object({
-    content: z.string(),
-    docs: z.array(MachineMemoryDocShape),
-    hash: z.string(),
-  }),
-  "MachineMemorySet",
-  "packages/core/src/fleet.ts"
+const MachineMemorySetShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      content: z.string(),
+      docs: z.array(MachineMemoryDocShape.unwrap()),
+      hash: z.string(),
+    }),
+    "MachineMemorySet",
+    "packages/core/src/fleet.ts"
+  )
 );
 export const MachineMemorySetSchema = MachineMemorySetShape;
 export type MachineMemorySetOutput = z.output<typeof MachineMemorySetShape>;
 
-const OpencodeProviderShape = declared(
-  z.object({ id: z.string(), name: z.string() }),
-  "OpencodeProvider",
-  "packages/core/src/accounts.ts"
+const OpencodeProviderShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ id: z.string(), name: z.string() }),
+    "OpencodeProvider",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type OpencodeProviderOutput = z.output<typeof OpencodeProviderShape>;
 
-const PiProviderShape = declared(
-  z.object({
-    deviceCode: z.boolean(),
-    id: z.string(),
-    key: z.boolean(),
-    name: z.string(),
-    oauth: z.boolean(),
-  }),
-  "PiProvider",
-  "packages/core/src/accounts.ts"
+const PiProviderShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      deviceCode: z.boolean(),
+      id: z.string(),
+      key: z.boolean(),
+      name: z.string(),
+      oauth: z.boolean(),
+    }),
+    "PiProvider",
+    "packages/core/src/accounts.ts"
+  )
 );
 export type PiProviderOutput = z.output<typeof PiProviderShape>;
 
-const MachineProviderListsShape = declared(
-  z.object({
-    opencode: z.array(OpencodeProviderShape).optional(),
-    pi: z.array(PiProviderShape).optional(),
-  }),
-  "MachineProviderLists",
-  "packages/core/src/accounts.ts"
+const MachineProviderListsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      opencode: z.array(OpencodeProviderShape.unwrap()).optional(),
+      pi: z.array(PiProviderShape.unwrap()).optional(),
+    }),
+    "MachineProviderLists",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const MachineProviderListsSchema = MachineProviderListsShape;
 export type MachineProviderListsOutput = z.output<
   typeof MachineProviderListsShape
 >;
 
-export const MoveLfsResultShape = declared(
-  z.object({ bytes: z.number(), files: z.number() }),
-  "MoveLfsResult",
-  "packages/core/src/move.ts"
+export const MoveLfsResultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ bytes: z.number(), files: z.number() }),
+    "MoveLfsResult",
+    "packages/core/src/move.ts"
+  )
 );
 export type MoveLfsResultOutput = z.output<typeof MoveLfsResultShape>;
 
-const MoveClonedShape = declared(
-  MoveLfsResultShape.extend({ made: z.boolean().optional() }),
-  "MoveCloned",
-  "packages/core/src/move.ts"
+const MoveClonedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    MoveLfsResultShape.unwrap().extend({ made: z.boolean().optional() }),
+    "MoveCloned",
+    "packages/core/src/move.ts"
+  )
 );
 export const MoveClonedSchema = MoveClonedShape;
 export type MoveClonedOutput = z.output<typeof MoveClonedShape>;
 
-export const MoveLargeFileShape = declared(
-  z.object({ bytes: z.number(), path: z.string() }),
-  "MoveLargeFile",
-  "packages/core/src/move.ts"
+export const MoveLargeFileShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ bytes: z.number(), path: z.string() }),
+    "MoveLargeFile",
+    "packages/core/src/move.ts"
+  )
 );
 export type MoveLargeFileOutput = z.output<typeof MoveLargeFileShape>;
 
-const MoveInspectionShape = declared(
-  z.object({
-    bigFiles: z.array(MoveLargeFileShape),
-    branch: z.string().nullable(),
-    bytes: z.number(),
-    empty: z.boolean(),
-    exists: z.boolean(),
-    head: z.string().nullable(),
-    home: z.string(),
-    ignoredSecrets: z.array(z.string()),
-    ignores: z.boolean(),
-    isGit: z.boolean(),
-    lfs: z.object({ bytes: z.number(), files: z.number() }),
-    origin: z.string().nullable(),
-    originCredential: z.boolean(),
-    path: z.string(),
-    pushed: z.boolean(),
-    root: z.string().nullable(),
-    uncommitted: z.number(),
-  }),
-  "MoveInspection",
-  "packages/core/src/move.ts"
+const MoveInspectionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      bigFiles: z.array(MoveLargeFileShape.unwrap()),
+      branch: z.string().nullable(),
+      bytes: z.number(),
+      empty: z.boolean(),
+      exists: z.boolean(),
+      head: z.string().nullable(),
+      home: z.string(),
+      ignoredSecrets: z.array(z.string()),
+      ignores: z.boolean(),
+      isGit: z.boolean(),
+      lfs: z.object({ bytes: z.number(), files: z.number() }),
+      origin: z.string().nullable(),
+      originCredential: z.boolean(),
+      path: z.string(),
+      pushed: z.boolean(),
+      root: z.string().nullable(),
+      uncommitted: z.number(),
+    }),
+    "MoveInspection",
+    "packages/core/src/move.ts"
+  )
 );
 export const MoveInspectionSchema = MoveInspectionShape;
 export type MoveInspectionOutput = z.output<typeof MoveInspectionShape>;
 
-const MoveRemoteAuthShape = declared(
-  z.object({ remoteBasic: z.string().optional() }),
-  "MoveRemoteAuth",
-  "packages/core/src/move.ts"
+const MoveRemoteAuthShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ remoteBasic: z.string().optional() }),
+    "MoveRemoteAuth",
+    "packages/core/src/move.ts"
+  )
 );
 export const MoveRemoteAuthSchema = MoveRemoteAuthShape;
 export type MoveRemoteAuthOutput = z.output<typeof MoveRemoteAuthShape>;
 
-const HubRepoKeyShape = declared(
-  z.object({ projectId: z.string(), root: z.string().optional() }),
-  "HubRepoKey",
-  "packages/core/src/hub-repo.ts"
+const HubRepoKeyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ projectId: z.string(), root: z.string().optional() }),
+    "HubRepoKey",
+    "packages/core/src/hub-repo.ts"
+  )
 );
 export type HubRepoKeyOutput = z.output<typeof HubRepoKeyShape>;
 
-const MoveLfsObjectShape = declared(
-  z.object({ oid: z.string(), path: z.string(), size: z.number() }),
-  "MoveLfsObject",
-  "packages/core/src/move.ts"
+const MoveLfsObjectShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ oid: z.string(), path: z.string(), size: z.number() }),
+    "MoveLfsObject",
+    "packages/core/src/move.ts"
+  )
 );
 export type MoveLfsObjectOutput = z.output<typeof MoveLfsObjectShape>;
 
-export const MoveSnapshotResultShape = declared(
-  z.object({
-    base: z.string().nullable(),
-    branch: z.string(),
-    commit: z.string(),
-    files: z.number(),
-    hub: HubRepoKeyShape.optional(),
-    hubLfs: z.array(MoveLfsObjectShape).optional(),
-    sourceBranch: z.string().nullable(),
-  }),
-  "MoveSnapshotResult",
-  "packages/core/src/move.ts"
+export const MoveSnapshotResultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      base: z.string().nullable(),
+      branch: z.string(),
+      commit: z.string(),
+      files: z.number(),
+      hub: HubRepoKeyShape.unwrap().optional(),
+      hubLfs: z.array(MoveLfsObjectShape.unwrap()).optional(),
+      sourceBranch: z.string().nullable(),
+    }),
+    "MoveSnapshotResult",
+    "packages/core/src/move.ts"
+  )
 );
 export type MoveSnapshotResultOutput = z.output<typeof MoveSnapshotResultShape>;
 
-export const MoveStepShape = declared(
-  z.enum(MOVE_JOB_STEPS),
-  "MoveStep",
-  "packages/core/src/move.ts"
+export const MoveStepShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(MOVE_JOB_STEPS), "MoveStep", "packages/core/src/move.ts")
 );
 export type MoveStepOutput = z.output<typeof MoveStepShape>;
 
-const MoveStageShape = declared(
-  z.union([
-    MoveStepShape,
-    z.literal("started"),
-    z.literal("failed"),
-    z.literal("cancelled"),
-  ]),
-  "MoveStage",
-  "packages/core/src/move.ts"
+const MoveStageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      MoveStepShape.unwrap(),
+      z.literal("started"),
+      z.literal("failed"),
+      z.literal("cancelled"),
+    ]),
+    "MoveStage",
+    "packages/core/src/move.ts"
+  )
 );
 export const MoveStageSchema = MoveStageShape;
 export type MoveStageOutput = z.output<typeof MoveStageShape>;
 
-export const MoveAskShape = declared(
-  z.object({
-    bigFiles: z.array(MoveLargeFileShape),
-    details: z.array(z.string()),
-    gitInit: z.boolean(),
-    key: z.string().optional(),
-    lines: z.array(z.string()),
-    title: z.string(),
-  }),
-  "MoveAsk",
-  "packages/core/src/move.ts"
+export const MoveAskShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      bigFiles: z.array(MoveLargeFileShape.unwrap()),
+      details: z.array(z.string()),
+      gitInit: z.boolean(),
+      key: z.string().optional(),
+      lines: z.array(z.string()),
+      title: z.string(),
+    }),
+    "MoveAsk",
+    "packages/core/src/move.ts"
+  )
 );
 export type MoveAskOutput = z.output<typeof MoveAskShape>;
 
-export const MoveErrorShape = declared(
-  z.object({
-    detail: z.string().optional(),
-    message: z.string(),
-    stage: MoveStepShape,
-  }),
-  "MoveError",
-  "packages/core/src/move.ts"
+export const MoveErrorShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      detail: z.string().optional(),
+      message: z.string(),
+      stage: MoveStepShape.unwrap(),
+    }),
+    "MoveError",
+    "packages/core/src/move.ts"
+  )
 );
 export type MoveErrorOutput = z.output<typeof MoveErrorShape>;
 
-export const MoveJobShape = declared(
-  z.object({
-    ask: MoveAskShape.optional(),
-    askId: z.string().optional(),
-    bytes: z.number(),
-    createdAt: z.string(),
-    error: MoveErrorShape.optional(),
-    from: z.union([
-      z.object({ kind: z.literal("hub") }),
-      z.object({ kind: z.literal("outside"), host: z.string() }),
-    ]),
-    id: z.string(),
-    install: z
-      .object({ argv: z.array(z.string()), command: z.string() })
-      .optional(),
-    kept: z.string().optional(),
-    lfs: z.object({ bytes: z.number(), files: z.number() }).optional(),
-    lfsFile: z
-      .object({ bytes: z.number(), file: z.string(), total: z.number() })
-      .optional(),
-    moved: z.string().optional(),
-    progress: z.object({ bytes: z.number(), total: z.number() }).optional(),
-    projectId: z.string(),
-    projectName: z.string(),
-    snapshot: z.object({ branch: z.string(), files: z.number() }).optional(),
-    sourceMachineId: z.string(),
-    sourcePath: z.string(),
-    stage: MoveStageShape,
-    stayed: z.string().optional(),
-    steps: z.array(MoveStepShape),
-    stoppedAt: MoveStepShape.optional(),
-    targetInstanceId: z.string(),
-    targetMachineId: z.string(),
-    targetPath: z.string(),
-    updatedAt: z.string(),
-  }),
-  "MoveJob",
-  "packages/core/src/move.ts"
+export const MoveJobShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      ask: MoveAskShape.unwrap().optional(),
+      askId: z.string().optional(),
+      bytes: z.number(),
+      createdAt: z.string(),
+      error: MoveErrorShape.unwrap().optional(),
+      from: z.union([
+        z.object({ kind: z.literal("hub") }),
+        z.object({ kind: z.literal("outside"), host: z.string() }),
+      ]),
+      id: z.string(),
+      install: z
+        .object({ argv: z.array(z.string()), command: z.string() })
+        .optional(),
+      kept: z.string().optional(),
+      lfs: z.object({ bytes: z.number(), files: z.number() }).optional(),
+      lfsFile: z
+        .object({ bytes: z.number(), file: z.string(), total: z.number() })
+        .optional(),
+      moved: z.string().optional(),
+      progress: z.object({ bytes: z.number(), total: z.number() }).optional(),
+      projectId: z.string(),
+      projectName: z.string(),
+      snapshot: z.object({ branch: z.string(), files: z.number() }).optional(),
+      sourceMachineId: z.string(),
+      sourcePath: z.string(),
+      stage: MoveStageShape.unwrap(),
+      stayed: z.string().optional(),
+      steps: z.array(MoveStepShape.unwrap()),
+      stoppedAt: MoveStepShape.unwrap().optional(),
+      targetInstanceId: z.string(),
+      targetMachineId: z.string(),
+      targetPath: z.string(),
+      updatedAt: z.string(),
+    }),
+    "MoveJob",
+    "packages/core/src/move.ts"
+  )
 );
 export type MoveJobOutput = z.output<typeof MoveJobShape>;
 
-const NamedHarnessReportShape = declared(
-  HarnessReportShape.omit({
-    accounts: true,
-    auth: true,
-    capabilities: true,
-    harness: true,
-    refused: true,
-  }).extend({
-    accounts: z
-      .array(
-        AccountReportShape.omit({ kind: true }).extend({
-          kind: z.string().optional(),
-        })
-      )
-      .optional(),
-    auth: z.string(),
-    capabilities: HarnessCapabilitiesShape.omit({
-      permissionModes: true,
-    }).extend({ permissionModes: z.array(z.string()) }),
-    harness: z.string(),
-    refused: z.string().optional(),
-  }),
-  "NamedHarnessReport",
-  "packages/core/src/harness.ts"
+const NamedHarnessReportShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    HarnessReportShape.unwrap()
+      .omit({
+        accounts: true,
+        auth: true,
+        capabilities: true,
+        harness: true,
+        refused: true,
+      })
+      .extend({
+        accounts: z
+          .array(
+            AccountReportShape.unwrap()
+              .omit({ kind: true })
+              .extend({ kind: z.string().optional() })
+          )
+          .optional(),
+        auth: z.string(),
+        capabilities: HarnessCapabilitiesShape.unwrap()
+          .omit({ permissionModes: true })
+          .extend({ permissionModes: z.array(z.string()) }),
+        harness: z.string(),
+        refused: z.string().optional(),
+      }),
+    "NamedHarnessReport",
+    "packages/core/src/harness.ts"
+  )
 );
 export const NamedHarnessReportSchema = NamedHarnessReportShape;
 export type NamedHarnessReportOutput = z.output<typeof NamedHarnessReportShape>;
 
-const MoveRequestShape = declared(
-  z.object({
-    approved: z.string().optional(),
-    attachments: z.array(SendAttachmentShape).optional(),
-    from: z.string().optional(),
-    images: z.array(TurnImageShape).optional(),
-    machineId: z.string(),
-    path: z.string().optional(),
-    prompt: z.string().optional(),
-    spawn: z.object({
-      account: z.string().optional(),
-      effort: EffortLevelShape.optional(),
-      harness: HarnessKindShape.optional(),
-      model: z.string().optional(),
-      permissionMode: PermissionModeShape.optional(),
-      title: z.string().optional(),
+const MoveRequestShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      approved: z.string().optional(),
+      attachments: z.array(SendAttachmentShape.unwrap()).optional(),
+      from: z.string().optional(),
+      images: z.array(TurnImageShape.unwrap()).optional(),
+      machineId: z.string(),
+      path: z.string().optional(),
+      prompt: z.string().optional(),
+      spawn: z.object({
+        account: z.string().optional(),
+        effort: EffortLevelShape.unwrap().optional(),
+        harness: HarnessKindShape.unwrap().optional(),
+        model: z.string().optional(),
+        permissionMode: PermissionModeShape.unwrap().optional(),
+        title: z.string().optional(),
+      }),
     }),
-  }),
-  "MoveRequest",
-  "packages/core/src/move.ts"
+    "MoveRequest",
+    "packages/core/src/move.ts"
+  )
 );
 export type MoveRequestOutput = z.output<typeof MoveRequestShape>;
 
-const NamedMoveRequestShape = declared(
-  MoveRequestShape,
-  "NamedMoveRequest",
-  "packages/core/src/move.ts"
+const NamedMoveRequestShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    MoveRequestShape.unwrap(),
+    "NamedMoveRequest",
+    "packages/core/src/move.ts"
+  )
 );
 export const NamedMoveRequestSchema = NamedMoveRequestShape;
 export type NamedMoveRequestOutput = z.output<typeof NamedMoveRequestShape>;
 
-const NeutralSessionInfoShape = declared(
-  z.object({
-    createdAt: z.number().optional(),
-    customTitle: z.string().optional(),
-    cwd: z.string().optional(),
-    fileSize: z.number().optional(),
-    firstPrompt: z.string().optional(),
-    firstTitle: z.string().optional(),
-    gitBranch: z.string().optional(),
-    harness: HarnessKindShape,
-    lastModified: z.number(),
-    sessionId: z.string(),
-    startedBy: z.enum(["person", "program"]).optional(),
-    summary: z.string().optional(),
-    tag: z.string().optional(),
-    wroteAt: z.number().optional(),
-  }),
-  "NeutralSessionInfo",
-  "packages/core/src/session-messages.ts"
+const NeutralSessionInfoShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      createdAt: z.number().optional(),
+      customTitle: z.string().optional(),
+      cwd: z.string().optional(),
+      fileSize: z.number().optional(),
+      firstPrompt: z.string().optional(),
+      firstTitle: z.string().optional(),
+      gitBranch: z.string().optional(),
+      harness: HarnessKindShape.unwrap(),
+      lastModified: z.number(),
+      sessionId: z.string(),
+      startedBy: z.enum(["person", "program"]).optional(),
+      summary: z.string().optional(),
+      tag: z.string().optional(),
+      wroteAt: z.number().optional(),
+    }),
+    "NeutralSessionInfo",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export const NeutralSessionInfoSchema = NeutralSessionInfoShape;
 export type NeutralSessionInfoOutput = z.output<typeof NeutralSessionInfoShape>;
 
-const OnCapShape = declared(
-  z.enum(["pause", "quiet", "both"]),
-  "OnCap",
-  "packages/core/src/areas.ts"
+const OnCapShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["pause", "quiet", "both"]),
+    "OnCap",
+    "packages/core/src/areas.ts"
+  )
 );
-export const OnCapSchema: z.ZodType<OnCapType> = OnCapShape;
+export const OnCapSchema: z.ZodLazy<z.ZodType<OnCapType>> = OnCapShape;
 export type OnCapOutput = z.output<typeof OnCapShape>;
 
-const LimitWindowShape = declared(
-  z.object({
-    group: z.union([
-      z.literal("session"),
-      z.literal("weekly"),
-      z.literal("monthly"),
-      z.string(),
-    ]),
-    isActive: z.boolean(),
-    kind: z.string(),
-    percent: z.number(),
-    resetsAt: z.string().nullable(),
-    scopeLabel: z.string().nullable(),
-    severity: z.union([
-      z.literal("normal"),
-      z.literal("warning"),
-      z.literal("critical"),
-      z.string(),
-    ]),
-  }),
-  "LimitWindow",
-  "packages/core/src/usage/types.ts"
+const LimitWindowShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      group: z.union([
+        z.literal("session"),
+        z.literal("weekly"),
+        z.literal("monthly"),
+        z.string(),
+      ]),
+      isActive: z.boolean(),
+      kind: z.string(),
+      percent: z.number(),
+      resetsAt: z.string().nullable(),
+      scopeLabel: z.string().nullable(),
+      severity: z.union([
+        z.literal("normal"),
+        z.literal("warning"),
+        z.literal("critical"),
+        z.string(),
+      ]),
+    }),
+    "LimitWindow",
+    "packages/core/src/usage/types.ts"
+  )
 );
 export type LimitWindowOutput = z.output<typeof LimitWindowShape>;
 
-const OpenCodeGoLimitsShape = declared(
-  z.object({
-    error: z.string().nullable(),
-    fetchedAt: z.number(),
-    stale: z.boolean().optional(),
-    windows: z.array(LimitWindowShape),
-  }),
-  "OpenCodeGoLimits",
-  "packages/core/src/usage/types.ts"
+const OpenCodeGoLimitsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      error: z.string().nullable(),
+      fetchedAt: z.number(),
+      stale: z.boolean().optional(),
+      windows: z.array(LimitWindowShape.unwrap()),
+    }),
+    "OpenCodeGoLimits",
+    "packages/core/src/usage/types.ts"
+  )
 );
 export const OpenCodeGoLimitsSchema = OpenCodeGoLimitsShape;
 export type OpenCodeGoLimitsOutput = z.output<typeof OpenCodeGoLimitsShape>;
 
-const OwedMoveWaitShape = declared(
-  z.enum(["turn", "work", "machine"]),
-  "OwedMoveWait",
-  "packages/core/src/protocol.ts"
+const OwedMoveWaitShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["turn", "work", "machine"]),
+    "OwedMoveWait",
+    "packages/core/src/protocol.ts"
+  )
 );
-export const OwedMoveWaitSchema: z.ZodType<OwedMoveWaitType> =
+export const OwedMoveWaitSchema: z.ZodLazy<z.ZodType<OwedMoveWaitType>> =
   OwedMoveWaitShape;
 export type OwedMoveWaitOutput = z.output<typeof OwedMoveWaitShape>;
 
-const PagesLookedShape = declared(
-  z.object({ errors: z.array(StageErrorShape) }),
-  "PagesLooked",
-  "packages/core/src/stage.ts"
+const PagesLookedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ errors: z.array(StageErrorShape.unwrap()) }),
+    "PagesLooked",
+    "packages/core/src/stage.ts"
+  )
 );
 export const PagesLookedSchema = PagesLookedShape;
 export type PagesLookedOutput = z.output<typeof PagesLookedShape>;
 
-const PairingOffAnswerShape = declared(
-  z.union([z.object({ ok: z.literal(true) }), z.object({ error: z.string() })]),
-  "PairingOffAnswer",
-  "packages/core/src/paths/hub.ts"
+const PairingOffAnswerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ ok: z.literal(true) }),
+      z.object({ error: z.string() }),
+    ]),
+    "PairingOffAnswer",
+    "packages/core/src/paths/hub.ts"
+  )
 );
 export const PairingOffAnswerSchema = PairingOffAnswerShape;
 export type PairingOffAnswerOutput = z.output<typeof PairingOffAnswerShape>;
 
-const BrowserAskFrameShape = declared(
-  z.object({
-    artifactId: z.string(),
-    key: BrowserKeyShape,
-    machineId: z.string(),
-    origin: z.string(),
-    reason: z.string(),
-  }),
-  "BrowserAskFrame",
-  "packages/core/src/frames.ts"
+const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      artifactId: z.string(),
+      key: BrowserKeyShape.unwrap(),
+      machineId: z.string(),
+      origin: z.string(),
+      reason: z.string(),
+    }),
+    "BrowserAskFrame",
+    "packages/core/src/frames.ts"
+  )
 );
 export type BrowserAskFrameOutput = z.output<typeof BrowserAskFrameShape>;
 
-const ConnectAskFrameShape = declared(
-  z.object({
-    access: ConnectAccessShape.nullable(),
-    again: z.boolean(),
-    reason: z.string(),
-    server: z.string(),
-    url: z.string(),
-  }),
-  "ConnectAskFrame",
-  "packages/core/src/frames.ts"
+const ConnectAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      access: ConnectAccessShape.unwrap().nullable(),
+      again: z.boolean(),
+      reason: z.string(),
+      server: z.string(),
+      url: z.string(),
+    }),
+    "ConnectAskFrame",
+    "packages/core/src/frames.ts"
+  )
 );
 export type ConnectAskFrameOutput = z.output<typeof ConnectAskFrameShape>;
 
-const PermissionChangeShape = declared(
-  z.object({
-    added: z.number(),
-    after: z.string(),
-    before: z.string(),
-    path: z.string(),
-    removed: z.number(),
-  }),
-  "PermissionChange",
-  "packages/core/src/permission-presentation.ts"
+const PermissionChangeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      added: z.number(),
+      after: z.string(),
+      before: z.string(),
+      path: z.string(),
+      removed: z.number(),
+    }),
+    "PermissionChange",
+    "packages/core/src/permission-presentation.ts"
+  )
 );
 
-const PermissionFieldKindShape = declared(
-  z.enum(["code", "words"]),
-  "PermissionFieldKind",
-  "packages/core/src/permission-presentation.ts"
+const PermissionFieldKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["code", "words"]),
+    "PermissionFieldKind",
+    "packages/core/src/permission-presentation.ts"
+  )
 );
 
-const PermissionFieldShape = declared(
-  z.object({
-    key: z.string(),
-    kind: PermissionFieldKindShape.optional(),
-    value: z.string(),
-  }),
-  "PermissionField",
-  "packages/core/src/permission-presentation.ts"
+const PermissionFieldShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      key: z.string(),
+      kind: PermissionFieldKindShape.unwrap().optional(),
+      value: z.string(),
+    }),
+    "PermissionField",
+    "packages/core/src/permission-presentation.ts"
+  )
 );
 
-const SetItemRowShape = declared(
-  z.object({
-    kind: z.enum(["skill", "server"]),
-    lastAt: z.number().nullable(),
-    name: z.string(),
-    sessions: z.number(),
-  }),
-  "SetItemRow",
-  "packages/core/src/permission-presentation.ts"
+const SetItemRowShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      kind: z.enum(["skill", "server"]),
+      lastAt: z.number().nullable(),
+      name: z.string(),
+      sessions: z.number(),
+    }),
+    "SetItemRow",
+    "packages/core/src/permission-presentation.ts"
+  )
 );
 
-const SetChangeTableShape = declared(
-  z.object({
-    change: z.enum(["joins", "leaves"]),
-    days: z.number(),
-    rows: z.array(SetItemRowShape),
-    set: z.string(),
-  }),
-  "SetChangeTable",
-  "packages/core/src/permission-presentation.ts"
+const SetChangeTableShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      change: z.enum(["joins", "leaves"]),
+      days: z.number(),
+      rows: z.array(SetItemRowShape.unwrap()),
+      set: z.string(),
+    }),
+    "SetChangeTable",
+    "packages/core/src/permission-presentation.ts"
+  )
 );
 export type SetChangeTableOutput = z.output<typeof SetChangeTableShape>;
 
-const PermissionSubjectShape = declared(
-  z.union([
-    z.object({
-      kind: z.enum(["url", "path", "query"]),
-      verb: z.string(),
-      text: z.string(),
-    }),
-    z.object({ kind: z.literal("tool"), server: z.string(), tool: z.string() }),
-  ]),
-  "PermissionSubject",
-  "packages/core/src/permission-presentation.ts"
+const PermissionSubjectShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.enum(["url", "path", "query"]),
+        verb: z.string(),
+        text: z.string(),
+      }),
+      z.object({
+        kind: z.literal("tool"),
+        server: z.string(),
+        tool: z.string(),
+      }),
+    ]),
+    "PermissionSubject",
+    "packages/core/src/permission-presentation.ts"
+  )
 );
 export type PermissionSubjectOutput = z.output<typeof PermissionSubjectShape>;
 
-const PermissionPresentationShape = declared(
-  z.object({
-    asker: z.string(),
-    changes: z.array(PermissionChangeShape),
-    command: z.string().optional(),
-    detail: z.string().optional(),
-    fields: z.array(PermissionFieldShape),
-    project: z.string().optional(),
-    setTables: z.array(SetChangeTableShape).optional(),
-    subject: PermissionSubjectShape.optional(),
-    summary: z.string(),
-  }),
-  "PermissionPresentation",
-  "packages/core/src/permission-presentation.ts"
+const PermissionPresentationShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      asker: z.string(),
+      changes: z.array(PermissionChangeShape.unwrap()),
+      command: z.string().optional(),
+      detail: z.string().optional(),
+      fields: z.array(PermissionFieldShape.unwrap()),
+      project: z.string().optional(),
+      setTables: z.array(SetChangeTableShape.unwrap()).optional(),
+      subject: PermissionSubjectShape.unwrap().optional(),
+      summary: z.string(),
+    }),
+    "PermissionPresentation",
+    "packages/core/src/permission-presentation.ts"
+  )
 );
 export type PermissionPresentationOutput = z.output<
   typeof PermissionPresentationShape
 >;
 
-const SourceFactsShape = declared(
-  z.object({
-    at: z.string(),
-    since: z.string().optional(),
-    skill: z
-      .object({
-        description: z.string(),
-        files: z.array(z.object({ hash: z.string(), path: z.string() })),
-        hash: z.string(),
-        name: z.string(),
-      })
-      .optional(),
-    stars: z.number().optional(),
-    unknown: z.string().optional(),
-    weeklyDownloads: z.number().optional(),
-  }),
-  "SourceFacts",
-  "packages/core/src/asks.ts"
+const SourceFactsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.string(),
+      since: z.string().optional(),
+      skill: z
+        .object({
+          description: z.string(),
+          files: z.array(z.object({ hash: z.string(), path: z.string() })),
+          hash: z.string(),
+          name: z.string(),
+        })
+        .optional(),
+      stars: z.number().optional(),
+      unknown: z.string().optional(),
+      weeklyDownloads: z.number().optional(),
+    }),
+    "SourceFacts",
+    "packages/core/src/asks.ts"
+  )
 );
 export type SourceFactsOutput = z.output<typeof SourceFactsShape>;
 
-const PermissionRequestFrameShape = declared(
-  z.object({
-    askId: z.string().optional(),
-    browserAsk: BrowserAskFrameShape.optional(),
-    connectAsk: ConnectAskFrameShape.optional(),
-    harness: HarnessKindShape,
-    input: z.record(z.string(), z.unknown()),
-    instanceId: z.string(),
-    kind: z.literal("permission_request"),
-    originInstanceId: z.string().optional(),
-    presentation: PermissionPresentationShape,
-    processGeneration: z.string().optional(),
-    raisedAt: z.number().optional(),
-    requestId: z.string(),
-    requestKind: z.enum(["tool", "question"]).optional(),
-    routedTo: z.literal("parent").optional(),
-    sourceFacts: SourceFactsShape.optional(),
-    suggestions: z.array(z.unknown()).optional(),
-    toolName: z.string(),
-    toolUseId: z.string().optional(),
-  }),
-  "PermissionRequestFrame",
-  "packages/core/src/frames.ts"
+const PermissionRequestFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      askId: z.string().optional(),
+      browserAsk: BrowserAskFrameShape.unwrap().optional(),
+      connectAsk: ConnectAskFrameShape.unwrap().optional(),
+      harness: HarnessKindShape.unwrap(),
+      input: z.record(z.string(), z.unknown()),
+      instanceId: z.string(),
+      kind: z.literal("permission_request"),
+      originInstanceId: z.string().optional(),
+      presentation: PermissionPresentationShape.unwrap(),
+      processGeneration: z.string().optional(),
+      raisedAt: z.number().optional(),
+      requestId: z.string(),
+      requestKind: z.enum(["tool", "question"]).optional(),
+      routedTo: z.literal("parent").optional(),
+      sourceFacts: SourceFactsShape.unwrap().optional(),
+      suggestions: z.array(z.unknown()).optional(),
+      toolName: z.string(),
+      toolUseId: z.string().optional(),
+    }),
+    "PermissionRequestFrame",
+    "packages/core/src/frames.ts"
+  )
 );
 export const PermissionRequestFrameSchema = PermissionRequestFrameShape;
 export type PermissionRequestFrameOutput = z.output<
   typeof PermissionRequestFrameShape
 >;
 
-const HubAskFieldsShape = declared(
-  z.object({
-    designProposal: z.string().optional(),
-    move: z
-      .object({ details: z.array(z.string()), jobId: z.string() })
-      .optional(),
-    projectId: z.string().optional(),
-    proposer: z.string().optional(),
-    typeProposal: z.string().optional(),
-  }),
-  "HubAskFields",
-  "packages/core/src/frames.ts"
+const HubAskFieldsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      designProposal: z.string().optional(),
+      move: z
+        .object({ details: z.array(z.string()), jobId: z.string() })
+        .optional(),
+      projectId: z.string().optional(),
+      proposer: z.string().optional(),
+      typeProposal: z.string().optional(),
+    }),
+    "HubAskFields",
+    "packages/core/src/frames.ts"
+  )
 );
 
-const ParkedRequestShape = declared(
-  PermissionRequestFrameShape.extend(HubAskFieldsShape.shape).extend({}),
-  "ParkedRequest",
-  "packages/core/src/frames.ts"
+const ParkedRequestShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    PermissionRequestFrameShape.unwrap()
+      .extend(HubAskFieldsShape.unwrap().shape)
+      .extend({}),
+    "ParkedRequest",
+    "packages/core/src/frames.ts"
+  )
 );
 
-export const ParkedAskShape = declared(
-  z.object({
-    instanceId: z.string().optional(),
-    machineId: z.string(),
-    payload: ParkedRequestShape,
-    requestId: z.string().optional(),
-    verb: VerbShape,
-  }),
-  "ParkedAsk",
-  "packages/core/src/frames.ts"
+export const ParkedAskShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      instanceId: z.string().optional(),
+      machineId: z.string(),
+      payload: ParkedRequestShape.unwrap(),
+      requestId: z.string().optional(),
+      verb: VerbShape.unwrap(),
+    }),
+    "ParkedAsk",
+    "packages/core/src/frames.ts"
+  )
 );
 export type ParkedAskOutput = z.output<typeof ParkedAskShape>;
 
-const BrowserPasskeyAdvertArgsShape = declared(
-  z.object({
-    capturedAt: z.number(),
-    rssi: z.number(),
-    serviceData: z.string(),
-  }),
-  "BrowserPasskeyAdvertArgs",
-  "packages/core/src/browser.ts"
+const BrowserPasskeyAdvertArgsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      capturedAt: z.number(),
+      rssi: z.number(),
+      serviceData: z.string(),
+    }),
+    "BrowserPasskeyAdvertArgs",
+    "packages/core/src/browser.ts"
+  )
 );
 export type BrowserPasskeyAdvertArgsOutput = z.output<
   typeof BrowserPasskeyAdvertArgsShape
 >;
 
-const PasskeyAdvertFrameShape = declared(
-  BrowserPasskeyAdvertArgsShape.extend({
-    instanceId: z.undefined().optional(),
-    kind: z.literal("passkey_advert"),
-  }),
-  "PasskeyAdvertFrame",
-  "packages/core/src/browser.ts"
+const PasskeyAdvertFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    BrowserPasskeyAdvertArgsShape.unwrap().extend({
+      instanceId: z.undefined().optional(),
+      kind: z.literal("passkey_advert"),
+    }),
+    "PasskeyAdvertFrame",
+    "packages/core/src/browser.ts"
+  )
 );
 export const PasskeyAdvertFrameSchema = PasskeyAdvertFrameShape;
 export type PasskeyAdvertFrameOutput = z.output<typeof PasskeyAdvertFrameShape>;
 
-const PausedForMoveShape = declared(
-  z.union([
-    z.object({ ended: MoveEndedShape.optional(), paused: z.literal(true) }),
-    z.object({
-      paused: z.literal(false),
-      replying: z.boolean(),
-      why: z.string(),
-    }),
-  ]),
-  "PausedForMove",
-  "packages/core/src/folder-move.ts"
+const PausedForMoveShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        ended: MoveEndedShape.unwrap().optional(),
+        paused: z.literal(true),
+      }),
+      z.object({
+        paused: z.literal(false),
+        replying: z.boolean(),
+        why: z.string(),
+      }),
+    ]),
+    "PausedForMove",
+    "packages/core/src/folder-move.ts"
+  )
 );
 export const PausedForMoveSchema = PausedForMoveShape;
 export type PausedForMoveOutput = z.output<typeof PausedForMoveShape>;
 
-const PermissionModeSetShape = declared(
-  z.object({ permissionMode: z.string() }),
-  "PermissionModeSet",
-  "packages/core/src/session/controls.ts"
+const PermissionModeSetShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ permissionMode: z.string() }),
+    "PermissionModeSet",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export const PermissionModeSetSchema = PermissionModeSetShape;
 export type PermissionModeSetOutput = z.output<typeof PermissionModeSetShape>;
 
-const PermissionResultShape = declared(
-  z.union([
-    z.object({
-      behavior: z.literal("allow"),
-      updatedInput: z.unknown().optional(),
-      updatedPermissions: z.array(z.unknown()).optional(),
-      remember: z.boolean().optional(),
-      toolUseID: z.string().optional(),
-    }),
-    z.object({
-      behavior: z.literal("deny"),
-      message: z.string(),
-      interrupt: z.boolean().optional(),
-      toolUseID: z.string().optional(),
-    }),
-  ]),
-  "PermissionResult",
-  "packages/core/src/session-messages.ts"
+const PermissionResultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        behavior: z.literal("allow"),
+        updatedInput: z.unknown().optional(),
+        updatedPermissions: z.array(z.unknown()).optional(),
+        remember: z.boolean().optional(),
+        toolUseID: z.string().optional(),
+      }),
+      z.object({
+        behavior: z.literal("deny"),
+        message: z.string(),
+        interrupt: z.boolean().optional(),
+        toolUseID: z.string().optional(),
+      }),
+    ]),
+    "PermissionResult",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export const PermissionResultSchema = PermissionResultShape;
 export type PermissionResultOutput = z.output<typeof PermissionResultShape>;
 
-const PictureCutShape = declared(
-  z.object({ drawn: z.number(), of: z.number() }),
-  "PictureCut",
-  "packages/core/src/artifact-picture.ts"
+const PictureCutShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ drawn: z.number(), of: z.number() }),
+    "PictureCut",
+    "packages/core/src/artifact-picture.ts"
+  )
 );
 export type PictureCutOutput = z.output<typeof PictureCutShape>;
 
-const PictureTakenShape = declared(
-  z.object({ cut: PictureCutShape.optional(), png: z.string() }),
-  "PictureTaken",
-  "packages/core/src/artifact-picture.ts"
+const PictureTakenShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ cut: PictureCutShape.unwrap().optional(), png: z.string() }),
+    "PictureTaken",
+    "packages/core/src/artifact-picture.ts"
+  )
 );
 export const PictureTakenSchema = PictureTakenShape;
 export type PictureTakenOutput = z.output<typeof PictureTakenShape>;
 
-const PlaceLeftOutShape = declared(
-  z.object({ path: z.string(), why: z.string() }),
-  "PlaceLeftOut",
-  "packages/core/src/workspace/controls.ts"
+const PlaceLeftOutShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ path: z.string(), why: z.string() }),
+    "PlaceLeftOut",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export type PlaceLeftOutOutput = z.output<typeof PlaceLeftOutShape>;
 
-const PlacePushShape = declared(
-  z.object({
-    branch: z.string(),
-    bytes: z.number(),
-    commit: z.string(),
-    files: z.number(),
-    hub: HubRepoKeyShape.optional(),
-    leftOut: z.array(PlaceLeftOutShape),
-    pushed: z.boolean(),
-    root: z.string(),
-  }),
-  "PlacePush",
-  "packages/core/src/workspace/controls.ts"
+const PlacePushShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      branch: z.string(),
+      bytes: z.number(),
+      commit: z.string(),
+      files: z.number(),
+      hub: HubRepoKeyShape.unwrap().optional(),
+      leftOut: z.array(PlaceLeftOutShape.unwrap()),
+      pushed: z.boolean(),
+      root: z.string(),
+    }),
+    "PlacePush",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const PlacePushSchema = PlacePushShape;
 export type PlacePushOutput = z.output<typeof PlacePushShape>;
 
-const PlaceLargeFileShape = declared(
-  z.object({ bytes: z.number(), path: z.string() }),
-  "PlaceLargeFile",
-  "packages/core/src/workspace/controls.ts"
+const PlaceLargeFileShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ bytes: z.number(), path: z.string() }),
+    "PlaceLargeFile",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export type PlaceLargeFileOutput = z.output<typeof PlaceLargeFileShape>;
 
-const PlaceRepoShape = declared(
-  z.union([
-    z.object({ state: z.literal("checkout"), root: z.string() }),
-    z.object({
-      state: z.literal("made"),
-      root: z.string(),
-      commit: z.string(),
-      files: z.number(),
-      bytes: z.number(),
-      staged: z.array(z.string()),
-      leftOut: z.array(PlaceLeftOutShape),
-      large: z.array(PlaceLargeFileShape),
-    }),
-  ]),
-  "PlaceRepo",
-  "packages/core/src/workspace/controls.ts"
+const PlaceRepoShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ state: z.literal("checkout"), root: z.string() }),
+      z.object({
+        state: z.literal("made"),
+        root: z.string(),
+        commit: z.string(),
+        files: z.number(),
+        bytes: z.number(),
+        staged: z.array(z.string()),
+        leftOut: z.array(PlaceLeftOutShape.unwrap()),
+        large: z.array(PlaceLargeFileShape.unwrap()),
+      }),
+    ]),
+    "PlaceRepo",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const PlaceRepoSchema = PlaceRepoShape;
 export type PlaceRepoOutput = z.output<typeof PlaceRepoShape>;
 
-const PolicyShape = declared(
-  z.object({
-    allowRead: z.array(z.string()).readonly(),
-    allowWrite: z.array(z.string()).readonly(),
-    clone: z.string(),
-    denyRead: z.array(z.string()).readonly(),
-    denyWrite: z.array(z.string()).readonly(),
-    home: z.string(),
-    protectConfig: z.array(z.string()).readonly().optional(),
-    scratch: z.string(),
-  }),
-  "Policy",
-  "packages/core/src/workspace-judge.ts"
+const PolicyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      allowRead: z.array(z.string()).readonly(),
+      allowWrite: z.array(z.string()).readonly(),
+      clone: z.string(),
+      denyRead: z.array(z.string()).readonly(),
+      denyWrite: z.array(z.string()).readonly(),
+      home: z.string(),
+      protectConfig: z.array(z.string()).readonly().optional(),
+      scratch: z.string(),
+    }),
+    "Policy",
+    "packages/core/src/workspace-judge.ts"
+  )
 );
 export const PolicySchema = PolicyShape;
 export type PolicyOutput = z.output<typeof PolicyShape>;
 
-const RenderedByShape = declared(
-  z.literal("stage"),
-  "RenderedBy",
-  "packages/core/src/stage.ts"
+const RenderedByShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.literal("stage"), "RenderedBy", "packages/core/src/stage.ts")
 );
 export type RenderedByOutput = z.output<typeof RenderedByShape>;
 
-const PageErrorShape = declared(
-  z.object({
-    column: z.number().nullable(),
-    file: z.string().nullable(),
-    line: z.number().nullable(),
-    message: z.string(),
-  }),
-  "PageError",
-  "packages/core/src/stage.ts"
+const PageErrorShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      column: z.number().nullable(),
+      file: z.string().nullable(),
+      line: z.number().nullable(),
+      message: z.string(),
+    }),
+    "PageError",
+    "packages/core/src/stage.ts"
+  )
 );
 export type PageErrorOutput = z.output<typeof PageErrorShape>;
 
-const AnimationReadShape = declared(
-  z.object({
-    delay: z.number(),
-    duration: z.number(),
-    easing: z.string(),
-    kind: z.enum(["transition", "animation", "web"]),
-    property: z.string(),
-    start: z.number(),
-    target: z.string(),
-  }),
-  "AnimationRead",
-  "packages/core/src/stage.ts"
+const AnimationReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      delay: z.number(),
+      duration: z.number(),
+      easing: z.string(),
+      kind: z.enum(["transition", "animation", "web"]),
+      property: z.string(),
+      start: z.number(),
+      target: z.string(),
+    }),
+    "AnimationRead",
+    "packages/core/src/stage.ts"
+  )
 );
 export type AnimationReadOutput = z.output<typeof AnimationReadShape>;
 
-const StyleDeltaShape = declared(
-  z.object({
-    changed: z.record(z.string(), z.tuple([z.string(), z.string()])),
-    selector: z.string(),
-    source: z.string().nullable(),
-  }),
-  "StyleDelta",
-  "packages/core/src/stage.ts"
+const StyleDeltaShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      changed: z.record(z.string(), z.tuple([z.string(), z.string()])),
+      selector: z.string(),
+      source: z.string().nullable(),
+    }),
+    "StyleDelta",
+    "packages/core/src/stage.ts"
+  )
 );
 export type StyleDeltaOutput = z.output<typeof StyleDeltaShape>;
 
-const PartUseShape = declared(
-  z.object({ at: z.string().nullable(), file: z.string(), name: z.string() }),
-  "PartUse",
-  "packages/core/src/stage.ts"
+const PartUseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ at: z.string().nullable(), file: z.string(), name: z.string() }),
+    "PartUse",
+    "packages/core/src/stage.ts"
+  )
 );
 export type PartUseOutput = z.output<typeof PartUseShape>;
 
-const SchemeShape = declared(
-  z.enum(["light", "dark"]),
-  "Scheme",
-  "packages/core/src/stage.ts"
+const SchemeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(["light", "dark"]), "Scheme", "packages/core/src/stage.ts")
 );
 export type SchemeOutput = z.output<typeof SchemeShape>;
 
-const FrameStateShape = declared(
-  z.enum(["drawn", "empty", "failed", "unseen"]),
-  "FrameState",
-  "packages/core/src/stage.ts"
+const FrameStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["drawn", "empty", "failed", "unseen"]),
+    "FrameState",
+    "packages/core/src/stage.ts"
+  )
 );
 
-const FrameRenderShape = declared(
-  z.object({
-    box: z.object({
-      h: z.number(),
-      w: z.number(),
-      x: z.number(),
-      y: z.number(),
+const FrameRenderShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      box: z.object({
+        h: z.number(),
+        w: z.number(),
+        x: z.number(),
+        y: z.number(),
+      }),
+      delta: z
+        .object({
+          animations: z.array(AnimationReadShape.unwrap()),
+          changed: z.array(StyleDeltaShape.unwrap()),
+          more: z.number().optional(),
+        })
+        .optional(),
+      elements: z.object({ of: z.number(), read: z.number() }).optional(),
+      error: PageErrorShape.unwrap().optional(),
+      form: z.string(),
+      interaction: InteractionShape.unwrap(),
+      label: z.string().nullable(),
+      look: z.string().optional(),
+      parts: z.array(PartUseShape.unwrap()),
+      scheme: SchemeShape.unwrap(),
+      state: FrameStateShape.unwrap(),
+      story: z.string(),
+      text: z.string(),
+      width: z.number(),
     }),
-    delta: z
-      .object({
-        animations: z.array(AnimationReadShape),
-        changed: z.array(StyleDeltaShape),
-        more: z.number().optional(),
-      })
-      .optional(),
-    elements: z.object({ of: z.number(), read: z.number() }).optional(),
-    error: PageErrorShape.optional(),
-    form: z.string(),
-    interaction: InteractionShape,
-    label: z.string().nullable(),
-    look: z.string().optional(),
-    parts: z.array(PartUseShape),
-    scheme: SchemeShape,
-    state: FrameStateShape,
-    story: z.string(),
-    text: z.string(),
-    width: z.number(),
-  }),
-  "FrameRender",
-  "packages/core/src/stage.ts"
+    "FrameRender",
+    "packages/core/src/stage.ts"
+  )
 );
 export type FrameRenderOutput = z.output<typeof FrameRenderShape>;
 
-const MoveRenderShape = declared(
-  z.object({
-    animations: z.array(AnimationReadShape),
-    error: PageErrorShape.optional(),
-    from: z.string(),
-    stillRunning: z.number().optional(),
-    to: z.string(),
-  }),
-  "MoveRender",
-  "packages/core/src/stage.ts"
+const MoveRenderShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      animations: z.array(AnimationReadShape.unwrap()),
+      error: PageErrorShape.unwrap().optional(),
+      from: z.string(),
+      stillRunning: z.number().optional(),
+      to: z.string(),
+    }),
+    "MoveRender",
+    "packages/core/src/stage.ts"
+  )
 );
 export type MoveRenderOutput = z.output<typeof MoveRenderShape>;
 
-const SectionRenderShape = declared(
-  z.object({
-    drawn: z.object({ at: z.string(), by: RenderedByShape }).optional(),
-    file: z.string(),
-    frames: z.array(FrameRenderShape),
-    hash: z.string(),
-    moves: z.array(MoveRenderShape),
-    notForced: z.array(z.string()),
-    title: z.string(),
-  }),
-  "SectionRender",
-  "packages/core/src/stage.ts"
+const SectionRenderShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      drawn: z
+        .object({ at: z.string(), by: RenderedByShape.unwrap() })
+        .optional(),
+      file: z.string(),
+      frames: z.array(FrameRenderShape.unwrap()),
+      hash: z.string(),
+      moves: z.array(MoveRenderShape.unwrap()),
+      notForced: z.array(z.string()),
+      title: z.string(),
+    }),
+    "SectionRender",
+    "packages/core/src/stage.ts"
+  )
 );
 export type SectionRenderOutput = z.output<typeof SectionRenderShape>;
 
-const RenderReportShape = declared(
-  z.object({
-    at: z.string(),
-    by: RenderedByShape,
-    codeNamed: z
-      .array(z.object({ story: z.string(), word: z.string() }))
-      .optional(),
-    drawing: z.array(z.string()).optional(),
-    froms: z.record(z.string(), z.string().nullable()).optional(),
-    page: z.object({ errors: z.array(PageErrorShape) }),
-    sections: z.array(SectionRenderShape),
-    unnamed: z.array(z.string()),
-    widthOnly: z.array(z.array(z.string())).optional(),
-  }),
-  "RenderReport",
-  "packages/core/src/stage.ts"
+const RenderReportShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.string(),
+      by: RenderedByShape.unwrap(),
+      codeNamed: z
+        .array(z.object({ story: z.string(), word: z.string() }))
+        .optional(),
+      drawing: z.array(z.string()).optional(),
+      froms: z.record(z.string(), z.string().nullable()).optional(),
+      page: z.object({ errors: z.array(PageErrorShape.unwrap()) }),
+      sections: z.array(SectionRenderShape.unwrap()),
+      unnamed: z.array(z.string()),
+      widthOnly: z.array(z.array(z.string())).optional(),
+    }),
+    "RenderReport",
+    "packages/core/src/stage.ts"
+  )
 );
 export type RenderReportOutput = z.output<typeof RenderReportShape>;
 
-const PageSectionShape = declared(
-  SectionRenderShape.omit({ drawn: true, hash: true }),
-  "PageSection",
-  "packages/core/src/stage.ts"
+const PageSectionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    SectionRenderShape.unwrap().omit({ drawn: true, hash: true }),
+    "PageSection",
+    "packages/core/src/stage.ts"
+  )
 );
 export type PageSectionOutput = z.output<typeof PageSectionShape>;
 
-const PageReportShape = declared(
-  RenderReportShape.omit({
-    sections: true,
-    widthOnly: true,
-    codeNamed: true,
-    froms: true,
-  }).extend({ sections: z.array(PageSectionShape) }),
-  "PageReport",
-  "packages/core/src/stage.ts"
+const PageReportShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    RenderReportShape.unwrap()
+      .omit({ sections: true, widthOnly: true, codeNamed: true, froms: true })
+      .extend({ sections: z.array(PageSectionShape.unwrap()) }),
+    "PageReport",
+    "packages/core/src/stage.ts"
+  )
 );
 export type PageReportOutput = z.output<typeof PageReportShape>;
 
-const StoryThrewShape = declared(
-  z.object({ error: PageErrorShape, file: z.string(), story: z.string() }),
-  "StoryThrew",
-  "packages/core/src/stage.ts"
+const StoryThrewShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      error: PageErrorShape.unwrap(),
+      file: z.string(),
+      story: z.string(),
+    }),
+    "StoryThrew",
+    "packages/core/src/stage.ts"
+  )
 );
 export type StoryThrewOutput = z.output<typeof StoryThrewShape>;
 
-const SectionUnloadedShape = declared(
-  z.object({ error: PageErrorShape, file: z.string() }),
-  "SectionUnloaded",
-  "packages/core/src/stage.ts"
+const SectionUnloadedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ error: PageErrorShape.unwrap(), file: z.string() }),
+    "SectionUnloaded",
+    "packages/core/src/stage.ts"
+  )
 );
 export type SectionUnloadedOutput = z.output<typeof SectionUnloadedShape>;
 
-const PostedReportShape = declared(
-  PageReportShape.extend({
-    drawing: z.array(z.string()),
-    readFrom: z.record(z.string(), z.number()),
-    threw: z.array(StoryThrewShape),
-    unloaded: z.array(SectionUnloadedShape),
-  }),
-  "PostedReport",
-  "packages/core/src/stage.ts"
+const PostedReportShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    PageReportShape.unwrap().extend({
+      drawing: z.array(z.string()),
+      readFrom: z.record(z.string(), z.number()),
+      threw: z.array(StoryThrewShape.unwrap()),
+      unloaded: z.array(SectionUnloadedShape.unwrap()),
+    }),
+    "PostedReport",
+    "packages/core/src/stage.ts"
+  )
 );
 export const PostedReportSchema = PostedReportShape;
 export type PostedReportOutput = z.output<typeof PostedReportShape>;
 
-export const PresenceClientShape = declared(
-  z.enum(["web", "ios", "mac"]),
-  "PresenceClient",
-  "packages/core/src/notifications.ts"
+export const PresenceClientShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["web", "ios", "mac"]),
+    "PresenceClient",
+    "packages/core/src/notifications.ts"
+  )
 );
 export type PresenceClientOutput = z.output<typeof PresenceClientShape>;
 
-const PreviewStartedShape = declared(
-  z.object({ port: z.number() }),
-  "PreviewStarted",
-  "packages/core/src/preview/protocol.ts"
+const PreviewStartedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ port: z.number() }),
+    "PreviewStarted",
+    "packages/core/src/preview/protocol.ts"
+  )
 );
 export const PreviewStartedSchema = PreviewStartedShape;
 export type PreviewStartedOutput = z.output<typeof PreviewStartedShape>;
 
-const WorkItemStateShape = declared(
-  z.enum(WORK_ITEM_STATES),
-  "WorkItemState",
-  "packages/core/src/work-items.ts"
+const WorkItemStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(WORK_ITEM_STATES),
+    "WorkItemState",
+    "packages/core/src/work-items.ts"
+  )
 );
 export type WorkItemStateOutput = z.output<typeof WorkItemStateShape>;
 
-const ItemEndShape = declared(
-  WorkItemStateShape.extract(["done", "failed", "cancelled"]),
-  "ItemEnd",
-  "packages/core/src/work-items.ts"
+const ItemEndShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    WorkItemStateShape.unwrap().extract(["done", "failed", "cancelled"]),
+    "ItemEnd",
+    "packages/core/src/work-items.ts"
+  )
 );
 export type ItemEndOutput = z.output<typeof ItemEndShape>;
 
-const ProjectNoteEventShape = declared(
-  z.union([
-    z.object({
-      instanceId: z.string(),
-      kind: z.literal("attempt"),
-      phase: z.enum(["ended", "judge"]),
-      state: ItemEndShape.nullable(),
-      taskId: z.string(),
-      title: z.string(),
-      try: z.number(),
-      workItemId: z.string(),
-    }),
-    z.object({
-      instanceId: z.string(),
-      kind: z.literal("delegate"),
-      state: ItemEndShape,
-      title: z.string(),
-      workItemId: z.string(),
-    }),
-    z.object({
-      kind: z.literal("task"),
-      stage: z.string(),
-      taskId: z.string(),
-      title: z.string(),
-    }),
-    z.object({ kind: z.literal("view"), name: z.string() }),
-    z.object({ kind: z.literal("agents"), sha: z.string() }),
-    z.object({
-      instanceId: z.string(),
-      kind: z.literal("fleet"),
-      name: z.string(),
-    }),
-    z.object({
-      kind: z.literal("phone"),
-      task: z.object({ id: z.string(), title: z.string() }).nullable(),
-    }),
-    z.object({
-      kind: z.literal("project"),
-      from: z.string().optional(),
-      name: z.string(),
-      what: z.enum([
-        "made",
-        "settings-changed",
-        "settings-approved",
-        "settings-declined",
-      ]),
-    }),
-    z.object({
-      kind: z.literal("file"),
-      path: z.string(),
-      sha: z.string().nullable(),
-      what: z.enum(["wrote", "approved", "declined"]),
-    }),
-  ]),
-  "ProjectNoteEvent",
-  "packages/core/src/project-conversation.ts"
+const ProjectNoteEventShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        instanceId: z.string(),
+        kind: z.literal("attempt"),
+        phase: z.enum(["ended", "judge"]),
+        state: ItemEndShape.unwrap().nullable(),
+        taskId: z.string(),
+        title: z.string(),
+        try: z.number(),
+        workItemId: z.string(),
+      }),
+      z.object({
+        instanceId: z.string(),
+        kind: z.literal("delegate"),
+        state: ItemEndShape.unwrap(),
+        title: z.string(),
+        workItemId: z.string(),
+      }),
+      z.object({
+        kind: z.literal("task"),
+        stage: z.string(),
+        taskId: z.string(),
+        title: z.string(),
+      }),
+      z.object({ kind: z.literal("view"), name: z.string() }),
+      z.object({ kind: z.literal("agents"), sha: z.string() }),
+      z.object({
+        instanceId: z.string(),
+        kind: z.literal("fleet"),
+        name: z.string(),
+      }),
+      z.object({
+        kind: z.literal("phone"),
+        task: z.object({ id: z.string(), title: z.string() }).nullable(),
+      }),
+      z.object({
+        kind: z.literal("project"),
+        from: z.string().optional(),
+        name: z.string(),
+        what: z.enum([
+          "made",
+          "settings-changed",
+          "settings-approved",
+          "settings-declined",
+        ]),
+      }),
+      z.object({
+        kind: z.literal("file"),
+        path: z.string(),
+        sha: z.string().nullable(),
+        what: z.enum(["wrote", "approved", "declined"]),
+      }),
+    ]),
+    "ProjectNoteEvent",
+    "packages/core/src/project-conversation.ts"
+  )
 );
 export type ProjectNoteEventOutput = z.output<typeof ProjectNoteEventShape>;
 
-const ProjectNoteShape = declared(
-  z.object({
-    body: z.string().optional(),
-    event: ProjectNoteEventShape,
-    title: z.string(),
-  }),
-  "ProjectNote",
-  "packages/core/src/project-conversation.ts"
+const ProjectNoteShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      body: z.string().optional(),
+      event: ProjectNoteEventShape.unwrap(),
+      title: z.string(),
+    }),
+    "ProjectNote",
+    "packages/core/src/project-conversation.ts"
+  )
 );
 export const ProjectNoteSchema = ProjectNoteShape;
 export type ProjectNoteOutput = z.output<typeof ProjectNoteShape>;
 
-const ProjectOfferReasonShape = declared(
-  z.enum(["delegates", "days", "plan", "repo", "caw"]),
-  "ProjectOfferReason",
-  "packages/core/src/frames.ts"
+const ProjectOfferReasonShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["delegates", "days", "plan", "repo", "caw"]),
+    "ProjectOfferReason",
+    "packages/core/src/frames.ts"
+  )
 );
-export const ProjectOfferReasonSchema: z.ZodType<ProjectOfferReasonType> =
-  ProjectOfferReasonShape;
+export const ProjectOfferReasonSchema: z.ZodLazy<
+  z.ZodType<ProjectOfferReasonType>
+> = ProjectOfferReasonShape;
 export type ProjectOfferReasonOutput = z.output<typeof ProjectOfferReasonShape>;
 
-const ProviderAccountReadingShape = declared(
-  z.object({
-    accountId: z.string(),
-    error: z.string().nullable(),
-    plan: z.string().nullable(),
-    readAt: z.number(),
-    windows: z.array(LimitWindowShape),
-  }),
-  "ProviderAccountReading",
-  "packages/core/src/accounts.ts"
+const ProviderAccountReadingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      accountId: z.string(),
+      error: z.string().nullable(),
+      plan: z.string().nullable(),
+      readAt: z.number(),
+      windows: z.array(LimitWindowShape.unwrap()),
+    }),
+    "ProviderAccountReading",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const ProviderAccountReadingSchema = ProviderAccountReadingShape;
 export type ProviderAccountReadingOutput = z.output<
   typeof ProviderAccountReadingShape
 >;
 
-const ProviderSigninChallengeShape = declared(
-  z.union([
-    z.object({
-      expiresAt: z.number(),
-      userCode: z.string(),
-      verificationUrl: z.string(),
-    }),
-    z.object({ url: z.string() }),
-  ]),
-  "ProviderSigninChallenge",
-  "packages/core/src/accounts.ts"
+const ProviderSigninChallengeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        expiresAt: z.number(),
+        userCode: z.string(),
+        verificationUrl: z.string(),
+      }),
+      z.object({ url: z.string() }),
+    ]),
+    "ProviderSigninChallenge",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const ProviderSigninChallengeSchema = ProviderSigninChallengeShape;
 export type ProviderSigninChallengeOutput = z.output<
   typeof ProviderSigninChallengeShape
 >;
 
-const ProviderSigninResultShape = declared(
-  z.union([
-    z.object({
-      state: z.literal("signed-in"),
-      email: z.string().nullable(),
-      identity: AccountIdentityShape.nullable(),
-      joined: AccountJoinedShape.optional(),
-      plan: z.string().nullable(),
-    }),
-    z.object({ state: z.literal("mismatch"), email: z.string().nullable() }),
-    z.object({ state: z.literal("expired") }),
-    z.object({ state: z.literal("pending") }),
-  ]),
-  "ProviderSigninResult",
-  "packages/core/src/accounts.ts"
+const ProviderSigninResultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        state: z.literal("signed-in"),
+        email: z.string().nullable(),
+        identity: AccountIdentityShape.unwrap().nullable(),
+        joined: AccountJoinedShape.unwrap().optional(),
+        plan: z.string().nullable(),
+      }),
+      z.object({ state: z.literal("mismatch"), email: z.string().nullable() }),
+      z.object({ state: z.literal("expired") }),
+      z.object({ state: z.literal("pending") }),
+    ]),
+    "ProviderSigninResult",
+    "packages/core/src/accounts.ts"
+  )
 );
 export const ProviderSigninResultSchema = ProviderSigninResultShape;
 export type ProviderSigninResultOutput = z.output<
   typeof ProviderSigninResultShape
 >;
 
-const ChatRoomShape = declared(
-  z.object({
-    composerPx: z.number().optional(),
-    fullPx: z.number(),
-    measurePx: z.number(),
-    sessionId: z.string(),
-  }),
-  "ChatRoom",
-  "packages/core/src/notifications.ts"
+const ChatRoomShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      composerPx: z.number().optional(),
+      fullPx: z.number(),
+      measurePx: z.number(),
+      sessionId: z.string(),
+    }),
+    "ChatRoom",
+    "packages/core/src/notifications.ts"
+  )
 );
 export type ChatRoomOutput = z.output<typeof ChatRoomShape>;
 
-const DeviceFormShape = declared(
-  z.enum(["phone", "tablet", "desk"]),
-  "DeviceForm",
-  "packages/core/src/notifications.ts"
+const DeviceFormShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["phone", "tablet", "desk"]),
+    "DeviceForm",
+    "packages/core/src/notifications.ts"
+  )
 );
 export type DeviceFormOutput = z.output<typeof DeviceFormShape>;
 
-const ReadingRoomShape = declared(
-  z.object({ chats: z.array(ChatRoomShape).readonly(), form: DeviceFormShape }),
-  "ReadingRoom",
-  "packages/core/src/notifications.ts"
+const ReadingRoomShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      chats: z.array(ChatRoomShape.unwrap()).readonly(),
+      form: DeviceFormShape.unwrap(),
+    }),
+    "ReadingRoom",
+    "packages/core/src/notifications.ts"
+  )
 );
 export const ReadingRoomSchema = ReadingRoomShape;
 export type ReadingRoomOutput = z.output<typeof ReadingRoomShape>;
 
-const RefusalReachShape = declared(
-  z.enum(["machine", "account"]),
-  "RefusalReach",
-  "packages/core/src/accounts.ts"
+const RefusalReachShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["machine", "account"]),
+    "RefusalReach",
+    "packages/core/src/accounts.ts"
+  )
 );
-export const RefusalReachSchema: z.ZodType<RefusalReachType> =
+export const RefusalReachSchema: z.ZodLazy<z.ZodType<RefusalReachType>> =
   RefusalReachShape;
 export type RefusalReachOutput = z.output<typeof RefusalReachShape>;
 
-const HubPreviewOriginsShape = declared(
-  z.object({
-    domain: z.object({ name: z.string(), port: z.number() }).nullable(),
-    names: z.array(z.string()),
-    ports: z.object({ first: z.number(), last: z.number() }),
-  }),
-  "HubPreviewOrigins",
-  "packages/core/src/preview/hub-previews.ts"
+const HubPreviewOriginsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      domain: z.object({ name: z.string(), port: z.number() }).nullable(),
+      names: z.array(z.string()),
+      ports: z.object({ first: z.number(), last: z.number() }),
+    }),
+    "HubPreviewOrigins",
+    "packages/core/src/preview/hub-previews.ts"
+  )
 );
 export type HubPreviewOriginsOutput = z.output<typeof HubPreviewOriginsShape>;
 
-const CarrySessionRequestShape = declared(
-  z.object({
-    accountId: z.string().nullable(),
-    endLater: z.literal(true).optional(),
-    instanceId: z.string(),
-    sessionId: z.string(),
-    stop: z.boolean().optional(),
-  }),
-  "CarrySessionRequest",
-  "packages/core/src/session/controls.ts"
+const CarrySessionRequestShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      accountId: z.string().nullable(),
+      endLater: z.literal(true).optional(),
+      instanceId: z.string(),
+      sessionId: z.string(),
+      stop: z.boolean().optional(),
+    }),
+    "CarrySessionRequest",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export type CarrySessionRequestOutput = z.output<
   typeof CarrySessionRequestShape
 >;
 
-const RegisterAckPayloadShape = declared(
-  z.object({
-    dashboardPorts: z.object({ hub: z.number(), local: z.number() }),
-    delivered: z.record(z.string(), DeliveryMarkShape).optional(),
-    gitOrigins: z.array(z.string()),
-    hostsHub: z.boolean(),
-    hubEpoch: z.string(),
-    ingested: z.record(z.string(), IngestMarkShape),
-    instances: z.array(z.string()),
-    machineCredential: z.string(),
-    ok: z.literal(true),
-    previewOrigins: HubPreviewOriginsShape.optional(),
-    previewPorts: z.object({ first: z.number(), last: z.number() }),
-    revokedCredentials: z.array(z.string()).optional(),
-    sessionLimits: SessionLimitsShape.optional(),
-    sessions: z.array(CarrySessionRequestShape).optional(),
-    sshForward: z.literal(true).optional(),
-    tailnetHttps: TailnetServingShape.optional(),
-    unknownAccounts: z.array(z.string()).optional(),
-  }),
-  "RegisterAckPayload",
-  "packages/core/src/stream.ts"
+const RegisterAckPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      dashboardPorts: z.object({ hub: z.number(), local: z.number() }),
+      delivered: z.record(z.string(), DeliveryMarkShape.unwrap()).optional(),
+      gitOrigins: z.array(z.string()),
+      hostsHub: z.boolean(),
+      hubEpoch: z.string(),
+      ingested: z.record(z.string(), IngestMarkShape.unwrap()),
+      instances: z.array(z.string()),
+      machineCredential: z.string(),
+      ok: z.literal(true),
+      previewOrigins: HubPreviewOriginsShape.unwrap().optional(),
+      previewPorts: z.object({ first: z.number(), last: z.number() }),
+      revokedCredentials: z.array(z.string()).optional(),
+      sessionLimits: SessionLimitsShape.unwrap().optional(),
+      sessions: z.array(CarrySessionRequestShape.unwrap()).optional(),
+      sshForward: z.literal(true).optional(),
+      tailnetHttps: TailnetServingShape.unwrap().optional(),
+      unknownAccounts: z.array(z.string()).optional(),
+    }),
+    "RegisterAckPayload",
+    "packages/core/src/stream.ts"
+  )
 );
 export const RegisterAckPayloadSchema = RegisterAckPayloadShape;
 export type RegisterAckPayloadOutput = z.output<typeof RegisterAckPayloadShape>;
 
-const RelayCertifiedShape = declared(
-  z.object({ expiresAt: z.number() }),
-  "RelayCertified",
-  "packages/core/src/stream-relay.ts"
+const RelayCertifiedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ expiresAt: z.number() }),
+    "RelayCertified",
+    "packages/core/src/stream-relay.ts"
+  )
 );
 export const RelayCertifiedSchema = RelayCertifiedShape;
 export type RelayCertifiedOutput = z.output<typeof RelayCertifiedShape>;
 
-const RelayPortsShape = declared(
-  z.object({ tcp: z.boolean(), tls: z.boolean(), udp: z.boolean() }),
-  "RelayPorts",
-  "packages/core/src/stream-relay.ts"
+const RelayPortsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ tcp: z.boolean(), tls: z.boolean(), udp: z.boolean() }),
+    "RelayPorts",
+    "packages/core/src/stream-relay.ts"
+  )
 );
 export const RelayPortsSchema = RelayPortsShape;
 export type RelayPortsOutput = z.output<typeof RelayPortsShape>;
 
-const RelayReachShape = declared(
-  z.object({ lan: z.array(z.string()), tailnet: z.array(z.string()) }),
-  "RelayReach",
-  "packages/core/src/stream-relay.ts"
+const RelayReachShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ lan: z.array(z.string()), tailnet: z.array(z.string()) }),
+    "RelayReach",
+    "packages/core/src/stream-relay.ts"
+  )
 );
 export const RelayReachSchema = RelayReachShape;
 export type RelayReachOutput = z.output<typeof RelayReachShape>;
 
-const StreamRelayStateShape = declared(
-  z.union([
-    BrowserStateShape.extract(["pulling", "starting", "live", "failed"]),
-    z.literal("stopped"),
-  ]),
-  "StreamRelayState",
-  "packages/core/src/stream-relay.ts"
+const StreamRelayStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      BrowserStateShape.unwrap().extract([
+        "pulling",
+        "starting",
+        "live",
+        "failed",
+      ]),
+      z.literal("stopped"),
+    ]),
+    "StreamRelayState",
+    "packages/core/src/stream-relay.ts"
+  )
 );
 export const StreamRelayStateSchema = StreamRelayStateShape;
 export type StreamRelayStateOutput = z.output<typeof StreamRelayStateShape>;
 
-const RelayFrameShape = declared(
-  z.object({
-    command: z.string().optional(),
-    hostname: z.string().optional(),
-    kind: z.literal("stream_relay"),
-    machineId: z.string(),
-    ports: RelayPortsShape,
-    progress: z.object({ done: z.number(), total: z.number() }).optional(),
-    reach: RelayReachShape.optional(),
-    state: StreamRelayStateShape,
-    why: z.string().optional(),
-  }),
-  "RelayFrame",
-  "packages/core/src/stream-relay.ts"
+const RelayFrameShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      command: z.string().optional(),
+      hostname: z.string().optional(),
+      kind: z.literal("stream_relay"),
+      machineId: z.string(),
+      ports: RelayPortsShape.unwrap(),
+      progress: z.object({ done: z.number(), total: z.number() }).optional(),
+      reach: RelayReachShape.unwrap().optional(),
+      state: StreamRelayStateShape.unwrap(),
+      why: z.string().optional(),
+    }),
+    "RelayFrame",
+    "packages/core/src/stream-relay.ts"
+  )
 );
 export const RelayFrameSchema = RelayFrameShape;
 export type RelayFrameOutput = z.output<typeof RelayFrameShape>;
 
-const RelayRenewedShape = declared(
-  z.object({ expiresAt: z.number(), renewed: z.boolean() }),
-  "RelayRenewed",
-  "packages/core/src/stream-relay.ts"
+const RelayRenewedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ expiresAt: z.number(), renewed: z.boolean() }),
+    "RelayRenewed",
+    "packages/core/src/stream-relay.ts"
+  )
 );
 export const RelayRenewedSchema = RelayRenewedShape;
 export type RelayRenewedOutput = z.output<typeof RelayRenewedShape>;
 
-const RelayRuntimeNeedShape = declared(
-  z.object({ command: z.string(), why: z.string() }),
-  "RelayRuntimeNeed",
-  "packages/core/src/stream-relay.ts"
+const RelayRuntimeNeedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ command: z.string(), why: z.string() }),
+    "RelayRuntimeNeed",
+    "packages/core/src/stream-relay.ts"
+  )
 );
 export type RelayRuntimeNeedOutput = z.output<typeof RelayRuntimeNeedShape>;
 
-const RelayRuntimeReadShape = declared(
-  z.object({
-    need: RelayRuntimeNeedShape.nullable(),
-    stepApplies: z.boolean(),
-  }),
-  "RelayRuntimeRead",
-  "packages/core/src/stream-relay.ts"
+const RelayRuntimeReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      need: RelayRuntimeNeedShape.unwrap().nullable(),
+      stepApplies: z.boolean(),
+    }),
+    "RelayRuntimeRead",
+    "packages/core/src/stream-relay.ts"
+  )
 );
 export const RelayRuntimeReadSchema = RelayRuntimeReadShape;
 export type RelayRuntimeReadOutput = z.output<typeof RelayRuntimeReadShape>;
 
-const RelayProviderShape = declared(
-  z.enum(RELAY_PROVIDERS),
-  "RelayProvider",
-  "packages/core/src/relays.ts"
+const RelayProviderShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(RELAY_PROVIDERS),
+    "RelayProvider",
+    "packages/core/src/relays.ts"
+  )
 );
 export type RelayProviderOutput = z.output<typeof RelayProviderShape>;
 
-const RelayStateShape = declared(
-  z.enum(RELAY_STATES),
-  "RelayState",
-  "packages/core/src/relays.ts"
+const RelayStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(RELAY_STATES), "RelayState", "packages/core/src/relays.ts")
 );
 export type RelayStateOutput = z.output<typeof RelayStateShape>;
 
-const RelayViewShape = declared(
-  z.object({
-    connection: z.string().nullable(),
-    createdAt: z.number(),
-    createdBy: z.string(),
-    hasSecret: z.boolean(),
-    host: z.string(),
-    id: z.string(),
-    inbound: z.string(),
-    lastDeliveryAt: z.number().nullable(),
-    projectId: z.string(),
-    provider: RelayProviderShape,
-    publicUrl: z.string().nullable(),
-    reason: z.string().nullable(),
-    registered: z.boolean(),
-    repo: z.string().nullable(),
-    state: RelayStateShape,
-    testedAt: z.number().nullable(),
-  }),
-  "RelayView",
-  "packages/core/src/relays.ts"
+const RelayViewShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      connection: z.string().nullable(),
+      createdAt: z.number(),
+      createdBy: z.string(),
+      hasSecret: z.boolean(),
+      host: z.string(),
+      id: z.string(),
+      inbound: z.string(),
+      lastDeliveryAt: z.number().nullable(),
+      projectId: z.string(),
+      provider: RelayProviderShape.unwrap(),
+      publicUrl: z.string().nullable(),
+      reason: z.string().nullable(),
+      registered: z.boolean(),
+      repo: z.string().nullable(),
+      state: RelayStateShape.unwrap(),
+      testedAt: z.number().nullable(),
+    }),
+    "RelayView",
+    "packages/core/src/relays.ts"
+  )
 );
 export const RelayViewSchema = RelayViewShape;
 export type RelayViewOutput = z.output<typeof RelayViewShape>;
 
-const ReleaseManifestShape = declared(
-  z.object({
-    artifacts: z.array(
-      z.object({
-        target: z.string(),
-        archive: z.string(),
-        sha256: z.string(),
-        size: z.number(),
-        binarySha256: z.string(),
-        binarySize: z.number(),
-      })
-    ),
-    channel: z.enum(["stable", "nightly"]),
-    commit: z.string(),
-    notes: z.string(),
-    protocol: z.object({ min: z.number(), max: z.number() }),
-    schemaVersion: z.number(),
-    sequence: z.number(),
-    sessiondProtocol: z.string(),
-    testSigned: z.boolean(),
-    version: z.string(),
-  }),
-  "ReleaseManifest",
-  "packages/core/src/release-manifest.ts"
+const ReleaseManifestShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      artifacts: z.array(
+        z.object({
+          target: z.string(),
+          archive: z.string(),
+          sha256: z.string(),
+          size: z.number(),
+          binarySha256: z.string(),
+          binarySize: z.number(),
+        })
+      ),
+      channel: z.enum(["stable", "nightly"]),
+      commit: z.string(),
+      notes: z.string(),
+      protocol: z.object({ min: z.number(), max: z.number() }),
+      schemaVersion: z.number(),
+      sequence: z.number(),
+      sessiondProtocol: z.string(),
+      testSigned: z.boolean(),
+      version: z.string(),
+    }),
+    "ReleaseManifest",
+    "packages/core/src/release-manifest.ts"
+  )
 );
 export const ReleaseManifestSchema = ReleaseManifestShape;
 export type ReleaseManifestOutput = z.output<typeof ReleaseManifestShape>;
 
-const ReportAnswerShape = declared(
-  RenderReportShape.extend({ errors: z.array(StageErrorShape) }),
-  "ReportAnswer",
-  "packages/core/src/stage.ts"
+const ReportAnswerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    RenderReportShape.unwrap().extend({
+      errors: z.array(StageErrorShape.unwrap()),
+    }),
+    "ReportAnswer",
+    "packages/core/src/stage.ts"
+  )
 );
 export const ReportAnswerSchema = ReportAnswerShape;
 export type ReportAnswerOutput = z.output<typeof ReportAnswerShape>;
 
-const UsageTokensShape = declared(
-  z.object({
-    cacheCreation: z.number(),
-    cacheCreation1h: z.number().optional(),
-    cacheRead: z.number(),
-    input: z.number(),
-    output: z.number(),
-    reasoning: z.number(),
-  }),
-  "UsageTokens",
-  "packages/core/src/usage/types.ts"
+const UsageTokensShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      cacheCreation: z.number(),
+      cacheCreation1h: z.number().optional(),
+      cacheRead: z.number(),
+      input: z.number(),
+      output: z.number(),
+      reasoning: z.number(),
+    }),
+    "UsageTokens",
+    "packages/core/src/usage/types.ts"
+  )
 );
 export type UsageTokensOutput = z.output<typeof UsageTokensShape>;
 
-const UsageBucketFieldsShape = declared(
-  z.object({
-    costUsd: z.number(),
-    firstTs: z.number(),
-    lastTs: z.number(),
-    messages: z.number(),
-    model: z.string(),
-    project: z.string(),
-    projectPath: z.string().nullable(),
-    provider: z.string().nullable(),
-    sessionId: z.string(),
-    spanMs: z.number(),
-    start: z.number(),
-    tokens: UsageTokensShape,
-  }),
-  "UsageBucketFields",
-  "packages/core/src/usage/types.ts"
+const UsageBucketFieldsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      costUsd: z.number(),
+      firstTs: z.number(),
+      lastTs: z.number(),
+      messages: z.number(),
+      model: z.string(),
+      project: z.string(),
+      projectPath: z.string().nullable(),
+      provider: z.string().nullable(),
+      sessionId: z.string(),
+      spanMs: z.number(),
+      start: z.number(),
+      tokens: UsageTokensShape.unwrap(),
+    }),
+    "UsageBucketFields",
+    "packages/core/src/usage/types.ts"
+  )
 );
 
-const ReportedUsageBucketShape = declared(
-  UsageBucketFieldsShape.extend({ harness: z.string() }),
-  "ReportedUsageBucket",
-  "packages/core/src/usage/types.ts"
+const ReportedUsageBucketShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    UsageBucketFieldsShape.unwrap().extend({ harness: z.string() }),
+    "ReportedUsageBucket",
+    "packages/core/src/usage/types.ts"
+  )
 );
 export const ReportedUsageBucketSchema = ReportedUsageBucketShape;
 export type ReportedUsageBucketOutput = z.output<
   typeof ReportedUsageBucketShape
 >;
 
-const ReturnRecapShape = declared(
-  z.object({
-    back: z.number(),
-    landed: z.array(
-      z.object({
-        commit: z.string().nullable(),
-        headline: z.string().nullable(),
-        work: z.string(),
-      })
-    ),
-    moved: z.array(
-      z.object({ from: z.string(), task: z.string(), to: z.string() })
-    ),
-    since: z.number(),
-    waiting: z.array(z.string()),
-  }),
-  "ReturnRecap",
-  "packages/core/src/return-recap.ts"
+const ReturnRecapShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      back: z.number(),
+      landed: z.array(
+        z.object({
+          commit: z.string().nullable(),
+          headline: z.string().nullable(),
+          work: z.string(),
+        })
+      ),
+      moved: z.array(
+        z.object({ from: z.string(), task: z.string(), to: z.string() })
+      ),
+      since: z.number(),
+      waiting: z.array(z.string()),
+    }),
+    "ReturnRecap",
+    "packages/core/src/return-recap.ts"
+  )
 );
 export const ReturnRecapSchema = ReturnRecapShape;
 export type ReturnRecapOutput = z.output<typeof ReturnRecapShape>;
 
-const RoutineMadeByShape = declared(
-  z.enum(["delegate", "session"]),
-  "RoutineMadeBy",
-  "packages/core/src/project-conversation.ts"
+const RoutineMadeByShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["delegate", "session"]),
+    "RoutineMadeBy",
+    "packages/core/src/project-conversation.ts"
+  )
 );
-export const RoutineMadeBySchema: z.ZodType<RoutineMadeByType> =
+export const RoutineMadeBySchema: z.ZodLazy<z.ZodType<RoutineMadeByType>> =
   RoutineMadeByShape;
 export type RoutineMadeByOutput = z.output<typeof RoutineMadeByShape>;
 
-const RuleMatchKindShape = declared(
-  z.enum(["phrase", "regex", "meaning"]),
-  "RuleMatchKind",
-  "packages/core/src/rules.ts"
+const RuleMatchKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["phrase", "regex", "meaning"]),
+    "RuleMatchKind",
+    "packages/core/src/rules.ts"
+  )
 );
-export const RuleMatchKindSchema: z.ZodType<RuleMatchKindType> =
+export const RuleMatchKindSchema: z.ZodLazy<z.ZodType<RuleMatchKindType>> =
   RuleMatchKindShape;
 export type RuleMatchKindOutput = z.output<typeof RuleMatchKindShape>;
 
-const RuleTimingShape = declared(
-  z.enum(["turn", "message", "immediate"]),
-  "RuleTiming",
-  "packages/core/src/rules.ts"
+const RuleTimingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["turn", "message", "immediate"]),
+    "RuleTiming",
+    "packages/core/src/rules.ts"
+  )
 );
-export const RuleTimingSchema: z.ZodType<RuleTimingType> = RuleTimingShape;
+export const RuleTimingSchema: z.ZodLazy<z.ZodType<RuleTimingType>> =
+  RuleTimingShape;
 export type RuleTimingOutput = z.output<typeof RuleTimingShape>;
 
-const RuleWatchShape = declared(
-  z.enum(["text", "thinking", "both"]),
-  "RuleWatch",
-  "packages/core/src/rules.ts"
+const RuleWatchShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["text", "thinking", "both"]),
+    "RuleWatch",
+    "packages/core/src/rules.ts"
+  )
 );
-export const RuleWatchSchema: z.ZodType<RuleWatchType> = RuleWatchShape;
+export const RuleWatchSchema: z.ZodLazy<z.ZodType<RuleWatchType>> =
+  RuleWatchShape;
 export type RuleWatchOutput = z.output<typeof RuleWatchShape>;
 
-const SendModeShape = declared(
-  z.enum(["turn", "note"]),
-  "SendMode",
-  "packages/core/src/session-messages.ts"
+const SendModeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["turn", "note"]),
+    "SendMode",
+    "packages/core/src/session-messages.ts"
+  )
 );
-export const SendModeSchema: z.ZodType<SendModeType> = SendModeShape;
+export const SendModeSchema: z.ZodLazy<z.ZodType<SendModeType>> = SendModeShape;
 export type SendModeOutput = z.output<typeof SendModeShape>;
 
-const SendWithdrawalShape = declared(
-  z.enum(["withdrawn", "started"]),
-  "SendWithdrawal",
-  "packages/core/src/session/controls.ts"
+const SendWithdrawalShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["withdrawn", "started"]),
+    "SendWithdrawal",
+    "packages/core/src/session/controls.ts"
+  )
 );
-export const SendWithdrawalSchema: z.ZodType<SendWithdrawalType> =
+export const SendWithdrawalSchema: z.ZodLazy<z.ZodType<SendWithdrawalType>> =
   SendWithdrawalShape;
 export type SendWithdrawalOutput = z.output<typeof SendWithdrawalShape>;
 
-const SessionCommandsShape = declared(
-  z.object({ names: z.array(z.string()), skills: z.array(z.string()) }),
-  "SessionCommands",
-  "packages/core/src/protocol.ts"
+const SessionCommandsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ names: z.array(z.string()), skills: z.array(z.string()) }),
+    "SessionCommands",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const SessionCommandsSchema = SessionCommandsShape;
 export type SessionCommandsOutput = z.output<typeof SessionCommandsShape>;
 
-const SessionContextReadShape = declared(
-  z.union([
-    z.object({ readAt: z.number(), tokens: z.number() }),
-    z.object({ reason: z.string() }),
-  ]),
-  "SessionContextRead",
-  "packages/core/src/session/controls.ts"
+const SessionContextReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ readAt: z.number(), tokens: z.number() }),
+      z.object({ reason: z.string() }),
+    ]),
+    "SessionContextRead",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export const SessionContextReadSchema = SessionContextReadShape;
 export type SessionContextReadOutput = z.output<typeof SessionContextReadShape>;
 
-const SessionCredentialInstallShape = declared(
-  z.object({
-    changedServers: z
-      .array(
-        z.object({ name: z.string(), before: z.string(), after: z.string() })
-      )
-      .optional(),
-    harness: HarnessKindShape,
-    installed: z.literal(true),
-    instanceId: z.string(),
-  }),
-  "SessionCredentialInstall",
-  "packages/core/src/harness.ts"
+const SessionCredentialInstallShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      changedServers: z
+        .array(
+          z.object({ name: z.string(), before: z.string(), after: z.string() })
+        )
+        .optional(),
+      harness: HarnessKindShape.unwrap(),
+      installed: z.literal(true),
+      instanceId: z.string(),
+    }),
+    "SessionCredentialInstall",
+    "packages/core/src/harness.ts"
+  )
 );
 export const SessionCredentialInstallSchema = SessionCredentialInstallShape;
 export type SessionCredentialInstallOutput = z.output<
   typeof SessionCredentialInstallShape
 >;
 
-const SessionCustodyShape = declared(
-  z.union([
-    z.object({
-      state: z.literal("available"),
-      instances: z.array(z.string()),
-      opencode: z.boolean(),
-      readStartedAt: z.number().optional(),
-      stopSequence: z.number().optional(),
-      pending: z.array(z.string()).optional(),
-    }),
-    z.object({ state: z.literal("unavailable"), error: z.string() }),
-  ]),
-  "SessionCustody",
-  "packages/core/src/protocol.ts"
+const SessionCustodyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        state: z.literal("available"),
+        instances: z.array(z.string()),
+        opencode: z.boolean(),
+        readStartedAt: z.number().optional(),
+        stopSequence: z.number().optional(),
+        pending: z.array(z.string()).optional(),
+      }),
+      z.object({ state: z.literal("unavailable"), error: z.string() }),
+    ]),
+    "SessionCustody",
+    "packages/core/src/protocol.ts"
+  )
 );
 export type SessionCustodyOutput = z.output<typeof SessionCustodyShape>;
 
-const SessionCustodyReadShape = declared(
-  z.object({ attached: z.array(z.string()), custody: SessionCustodyShape }),
-  "SessionCustodyRead",
-  "packages/core/src/session/controls.ts"
+const SessionCustodyReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      attached: z.array(z.string()),
+      custody: SessionCustodyShape.unwrap(),
+    }),
+    "SessionCustodyRead",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export const SessionCustodyReadSchema = SessionCustodyReadShape;
 export type SessionCustodyReadOutput = z.output<typeof SessionCustodyReadShape>;
 
-const SessionEndIntentShape = declared(
-  z.enum(["stop", "discard", "delete", "delete-transcript"]),
-  "SessionEndIntent",
-  "packages/core/src/protocol.ts"
+const SessionEndIntentShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["stop", "discard", "delete", "delete-transcript"]),
+    "SessionEndIntent",
+    "packages/core/src/protocol.ts"
+  )
 );
-export const SessionEndIntentSchema: z.ZodType<SessionEndIntentType> =
-  SessionEndIntentShape;
+export const SessionEndIntentSchema: z.ZodLazy<
+  z.ZodType<SessionEndIntentType>
+> = SessionEndIntentShape;
 export type SessionEndIntentOutput = z.output<typeof SessionEndIntentShape>;
 
-const SessionMessageShape = declared(
-  z.object({
-    compactSummary: z.literal(true).optional(),
-    error: z.string().optional(),
-    failedSends: z.array(z.string()).optional(),
-    joined: z.number().optional(),
-    keepAlive: z.literal(true).optional(),
-    keptFrom: z.string().optional(),
-    message: z.unknown(),
-    parent_agent_id: z.string().nullable(),
-    parent_tool_use_id: z.string().nullable(),
-    queued: z.literal(true).optional(),
-    sends: z.array(z.string()).optional(),
-    session_id: z.string(),
-    sourceUuid: z.string().optional(),
-    timestamp: z.string().optional(),
-    turnEnd: z.literal(true).optional(),
-    type: z.enum(["user", "assistant", "system"]),
-    uuid: z.string(),
-  }),
-  "SessionMessage",
-  "packages/core/src/session-messages.ts"
+const SessionMessageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      compactSummary: z.literal(true).optional(),
+      error: z.string().optional(),
+      failedSends: z.array(z.string()).optional(),
+      joined: z.number().optional(),
+      keepAlive: z.literal(true).optional(),
+      keptFrom: z.string().optional(),
+      message: z.unknown(),
+      parent_agent_id: z.string().nullable(),
+      parent_tool_use_id: z.string().nullable(),
+      queued: z.literal(true).optional(),
+      sends: z.array(z.string()).optional(),
+      session_id: z.string(),
+      sourceUuid: z.string().optional(),
+      timestamp: z.string().optional(),
+      turnEnd: z.literal(true).optional(),
+      type: z.enum(["user", "assistant", "system"]),
+      uuid: z.string(),
+    }),
+    "SessionMessage",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export const SessionMessageSchema = SessionMessageShape;
 export type SessionMessageOutput = z.output<typeof SessionMessageShape>;
 
-const SessionOriginShape = declared(
-  z.enum(["person", "delegate", "project", "check"]),
-  "SessionOrigin",
-  "packages/core/src/protocol.ts"
+const SessionOriginShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["person", "delegate", "project", "check"]),
+    "SessionOrigin",
+    "packages/core/src/protocol.ts"
+  )
 );
-export const SessionOriginSchema: z.ZodType<SessionOriginType> =
+export const SessionOriginSchema: z.ZodLazy<z.ZodType<SessionOriginType>> =
   SessionOriginShape;
 export type SessionOriginOutput = z.output<typeof SessionOriginShape>;
 
-const SessionToolingShape = declared(
-  z.object({
-    servers: z.array(z.object({ name: z.string(), status: z.string() })),
-    tools: z.array(z.string()),
-  }),
-  "SessionTooling",
-  "packages/core/src/protocol.ts"
+const SessionToolingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      servers: z.array(z.object({ name: z.string(), status: z.string() })),
+      tools: z.array(z.string()),
+    }),
+    "SessionTooling",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const SessionToolingSchema = SessionToolingShape;
 export type SessionToolingOutput = z.output<typeof SessionToolingShape>;
 
-const SessiondProcInfoShape = declared(
-  z.object({
-    alive: z.boolean(),
-    cwd: z.string().optional(),
-    exitCode: z.number().optional(),
-    head: z.number(),
-    pid: z.number(),
-    procId: z.string(),
-    signal: z.string().optional(),
-    stderr: z.string().optional(),
-  }),
-  "SessiondProcInfo",
-  "packages/core/src/sessiond.ts"
+const SessiondProcInfoShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      alive: z.boolean(),
+      cwd: z.string().optional(),
+      exitCode: z.number().optional(),
+      head: z.number(),
+      pid: z.number(),
+      procId: z.string(),
+      signal: z.string().optional(),
+      stderr: z.string().optional(),
+    }),
+    "SessiondProcInfo",
+    "packages/core/src/sessiond.ts"
+  )
 );
 export type SessiondProcInfoOutput = z.output<typeof SessiondProcInfoShape>;
 
-const SessiondWelcomeShape = declared(
-  z.object({
-    build: BuildInfoShape,
-    capabilities: z.array(z.string()).readonly(),
-    cgroup: z.string().optional(),
-    epoch: z.string(),
-    procs: z.array(SessiondProcInfoShape),
-    type: z.literal("welcome"),
-  }),
-  "SessiondWelcome",
-  "packages/core/src/sessiond.ts"
+const SessiondWelcomeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      build: BuildInfoShape.unwrap(),
+      capabilities: z.array(z.string()).readonly(),
+      cgroup: z.string().optional(),
+      epoch: z.string(),
+      procs: z.array(SessiondProcInfoShape.unwrap()),
+      type: z.literal("welcome"),
+    }),
+    "SessiondWelcome",
+    "packages/core/src/sessiond.ts"
+  )
 );
 export type SessiondWelcomeOutput = z.output<typeof SessiondWelcomeShape>;
 
-const SessiondLineShape = declared(
-  z.object({ data: z.string(), procId: z.string(), seq: z.number() }),
-  "SessiondLine",
-  "packages/core/src/sessiond.ts"
+const SessiondLineShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ data: z.string(), procId: z.string(), seq: z.number() }),
+    "SessiondLine",
+    "packages/core/src/sessiond.ts"
+  )
 );
 export type SessiondLineOutput = z.output<typeof SessiondLineShape>;
 
-const SessiondDeltaShape = declared(
-  z.object({ event: SessiondLineShape, type: z.literal("proc.line") }),
-  "SessiondDelta",
-  "packages/core/src/sessiond.ts"
+const SessiondDeltaShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      event: SessiondLineShape.unwrap(),
+      type: z.literal("proc.line"),
+    }),
+    "SessiondDelta",
+    "packages/core/src/sessiond.ts"
+  )
 );
 
-const SessiondBacklogShape = declared(
-  z.object({
-    events: z.array(SessiondLineShape),
-    procId: z.string(),
-    type: z.literal("proc.backlog"),
-  }),
-  "SessiondBacklog",
-  "packages/core/src/sessiond.ts"
+const SessiondBacklogShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      events: z.array(SessiondLineShape.unwrap()),
+      procId: z.string(),
+      type: z.literal("proc.backlog"),
+    }),
+    "SessiondBacklog",
+    "packages/core/src/sessiond.ts"
+  )
 );
 
-const SessiondResetShape = declared(
-  z.object({
-    nextSeq: z.number(),
-    oldest: z.number().optional(),
-    procId: z.string(),
-    type: z.literal("proc.reset"),
-  }),
-  "SessiondReset",
-  "packages/core/src/sessiond.ts"
+const SessiondResetShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      nextSeq: z.number(),
+      oldest: z.number().optional(),
+      procId: z.string(),
+      type: z.literal("proc.reset"),
+    }),
+    "SessiondReset",
+    "packages/core/src/sessiond.ts"
+  )
 );
 
-const SessiondExitShape = declared(
-  z.object({
-    exitCode: z.number().nullable(),
-    pid: z.number().optional(),
-    procId: z.string(),
-    signal: z.string().nullable(),
-    stderr: z.string().optional(),
-    type: z.literal("proc.exit"),
-  }),
-  "SessiondExit",
-  "packages/core/src/sessiond.ts"
+const SessiondExitShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      exitCode: z.number().nullable(),
+      pid: z.number().optional(),
+      procId: z.string(),
+      signal: z.string().nullable(),
+      stderr: z.string().optional(),
+      type: z.literal("proc.exit"),
+    }),
+    "SessiondExit",
+    "packages/core/src/sessiond.ts"
+  )
 );
 
-const ChildLimitShape = declared(
-  z.enum(["tasks", "memory"]),
-  "ChildLimit",
-  "packages/core/src/harness.ts"
+const ChildLimitShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["tasks", "memory"]),
+    "ChildLimit",
+    "packages/core/src/harness.ts"
+  )
 );
 export type ChildLimitOutput = z.output<typeof ChildLimitShape>;
 
-const SessiondLimitShape = declared(
-  z.object({
-    count: z.number(),
-    group: z.string(),
-    limit: ChildLimitShape,
-    max: z.number(),
-    pid: z.number(),
-    procId: z.string(),
-    type: z.literal("proc.limit"),
-  }),
-  "SessiondLimit",
-  "packages/core/src/sessiond.ts"
+const SessiondLimitShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      count: z.number(),
+      group: z.string(),
+      limit: ChildLimitShape.unwrap(),
+      max: z.number(),
+      pid: z.number(),
+      procId: z.string(),
+      type: z.literal("proc.limit"),
+    }),
+    "SessiondLimit",
+    "packages/core/src/sessiond.ts"
+  )
 );
 export type SessiondLimitOutput = z.output<typeof SessiondLimitShape>;
 
-const CommandAckStageShape = declared(
-  z.enum(COMMAND_ACK_STAGES),
-  "CommandAckStage",
-  "packages/core/src/stream.ts"
+const CommandAckStageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(COMMAND_ACK_STAGES),
+    "CommandAckStage",
+    "packages/core/src/stream.ts"
+  )
 );
 export type CommandAckStageOutput = z.output<typeof CommandAckStageShape>;
 
-const SessiondAckShape = declared(
-  z.object({
-    commandId: z.string(),
-    reason: z.string().optional(),
-    stage: CommandAckStageShape,
-    type: z.literal("ack"),
-  }),
-  "SessiondAck",
-  "packages/core/src/sessiond.ts"
+const SessiondAckShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      commandId: z.string(),
+      reason: z.string().optional(),
+      stage: CommandAckStageShape.unwrap(),
+      type: z.literal("ack"),
+    }),
+    "SessiondAck",
+    "packages/core/src/sessiond.ts"
+  )
 );
 export type SessiondAckOutput = z.output<typeof SessiondAckShape>;
 
-const SessiondDrainingShape = declared(
-  z.object({ type: z.literal("draining") }),
-  "SessiondDraining",
-  "packages/core/src/sessiond.ts"
+const SessiondDrainingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ type: z.literal("draining") }),
+    "SessiondDraining",
+    "packages/core/src/sessiond.ts"
+  )
 );
 
-const SessiondServerMessageShape = declared(
-  z.union([
-    SessiondWelcomeShape,
-    SessiondDeltaShape,
-    SessiondBacklogShape,
-    SessiondResetShape,
-    SessiondExitShape,
-    SessiondLimitShape,
-    SessiondAckShape,
-    SessiondDrainingShape,
-  ]),
-  "SessiondServerMessage",
-  "packages/core/src/sessiond.ts"
+const SessiondServerMessageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      SessiondWelcomeShape.unwrap(),
+      SessiondDeltaShape.unwrap(),
+      SessiondBacklogShape.unwrap(),
+      SessiondResetShape.unwrap(),
+      SessiondExitShape.unwrap(),
+      SessiondLimitShape.unwrap(),
+      SessiondAckShape.unwrap(),
+      SessiondDrainingShape.unwrap(),
+    ]),
+    "SessiondServerMessage",
+    "packages/core/src/sessiond.ts"
+  )
 );
 export const SessiondServerMessageSchema = SessiondServerMessageShape;
 export type SessiondServerMessageOutput = z.output<
   typeof SessiondServerMessageShape
 >;
 
-const ComponentDocShape = declared(
-  z.object({
-    file: z.string(),
-    name: z.string(),
-    note: z.string().optional(),
-    props: z.array(PropMetaShape),
-    types: z.enum(["checked", "jsdoc", "unknown"]),
-  }),
-  "ComponentDoc",
-  "packages/core/src/stage.ts"
+const ComponentDocShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      file: z.string(),
+      name: z.string(),
+      note: z.string().optional(),
+      props: z.array(PropMetaShape.unwrap()),
+      types: z.enum(["checked", "jsdoc", "unknown"]),
+    }),
+    "ComponentDoc",
+    "packages/core/src/stage.ts"
+  )
 );
 export type ComponentDocOutput = z.output<typeof ComponentDocShape>;
 
-const SheetMetaShape = declared(
-  z.object({
-    args: z.record(z.string(), z.unknown()),
-    code: z.record(z.string(), z.string()),
-    component: z.string().nullable(),
-    title: z.string().nullable(),
-  }),
-  "SheetMeta",
-  "packages/core/src/stage.ts"
+const SheetMetaShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      args: z.record(z.string(), z.unknown()),
+      code: z.record(z.string(), z.string()),
+      component: z.string().nullable(),
+      title: z.string().nullable(),
+    }),
+    "SheetMeta",
+    "packages/core/src/stage.ts"
+  )
 );
 
-const FormNameShape = declared(
-  z.enum(["phone", "tablet", "desk"]),
-  "FormName",
-  "packages/core/src/stage.ts"
+const FormNameShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["phone", "tablet", "desk"]),
+    "FormName",
+    "packages/core/src/stage.ts"
+  )
 );
 export type FormNameOutput = z.output<typeof FormNameShape>;
 
-const FormShape = declared(
-  z.object({
-    name: z.union([FormNameShape, z.literal("custom")]),
-    width: z.number(),
-  }),
-  "Form",
-  "packages/core/src/stage.ts"
+const FormShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      name: z.union([FormNameShape.unwrap(), z.literal("custom")]),
+      width: z.number(),
+    }),
+    "Form",
+    "packages/core/src/stage.ts"
+  )
 );
 export type FormOutput = z.output<typeof FormShape>;
 
-const StoryShape = declared(
-  z.object({
-    args: z.record(z.string(), z.unknown()),
-    code: z.record(z.string(), z.string()),
-    column: z.number(),
-    component: z.string().nullable(),
-    display: z.string().nullable(),
-    form: FormShape.nullable(),
-    formUnread: z.string().nullable(),
-    from: z.string().nullable(),
-    label: z.string().nullable(),
-    line: z.number(),
-    name: z.string(),
-    play: z.boolean(),
-    readOnly: z.object({ read: z.boolean(), reason: z.string() }).nullable(),
-    records: z.string().nullable(),
-    tags: z.array(z.string()),
-  }),
-  "Story",
-  "packages/core/src/stage.ts"
+const StoryShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      args: z.record(z.string(), z.unknown()),
+      code: z.record(z.string(), z.string()),
+      column: z.number(),
+      component: z.string().nullable(),
+      display: z.string().nullable(),
+      form: FormShape.unwrap().nullable(),
+      formUnread: z.string().nullable(),
+      from: z.string().nullable(),
+      label: z.string().nullable(),
+      line: z.number(),
+      name: z.string(),
+      play: z.boolean(),
+      readOnly: z.object({ read: z.boolean(), reason: z.string() }).nullable(),
+      records: z.string().nullable(),
+      tags: z.array(z.string()),
+    }),
+    "Story",
+    "packages/core/src/stage.ts"
+  )
 );
 export type StoryOutput = z.output<typeof StoryShape>;
 
-const SheetReadShape = declared(
-  z.object({
-    components: z.array(ComponentDocShape),
-    meta: SheetMetaShape,
-    stories: z.array(StoryShape),
-  }),
-  "SheetRead",
-  "packages/core/src/stage.ts"
+const SheetReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      components: z.array(ComponentDocShape.unwrap()),
+      meta: SheetMetaShape.unwrap(),
+      stories: z.array(StoryShape.unwrap()),
+    }),
+    "SheetRead",
+    "packages/core/src/stage.ts"
+  )
 );
 export const SheetReadSchema = SheetReadShape;
 export type SheetReadOutput = z.output<typeof SheetReadShape>;
 
-const SheetImportShape = declared(
-  z.object({
-    brings: z.array(
-      z.object({ bytes: z.number(), file: z.string(), modules: z.number() })
-    ),
-    bytes: z.number(),
-    file: z.string(),
-    modules: z.number(),
-    specifier: z.string(),
-    via: z.array(z.string()),
-  }),
-  "SheetImport",
-  "packages/core/src/stage.ts"
+const SheetImportShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      brings: z.array(
+        z.object({ bytes: z.number(), file: z.string(), modules: z.number() })
+      ),
+      bytes: z.number(),
+      file: z.string(),
+      modules: z.number(),
+      specifier: z.string(),
+      via: z.array(z.string()),
+    }),
+    "SheetImport",
+    "packages/core/src/stage.ts"
+  )
 );
 export type SheetImportOutput = z.output<typeof SheetImportShape>;
 
-const SheetWeightShape = declared(
-  z.object({
-    bytes: z.number(),
-    deps: z.object({ bytes: z.number(), modules: z.number() }),
-    heaviest: z.array(SheetImportShape),
-    measuredAt: z.string(),
-    modules: z.number(),
-  }),
-  "SheetWeight",
-  "packages/core/src/stage.ts"
+const SheetWeightShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      bytes: z.number(),
+      deps: z.object({ bytes: z.number(), modules: z.number() }),
+      heaviest: z.array(SheetImportShape.unwrap()),
+      measuredAt: z.string(),
+      modules: z.number(),
+    }),
+    "SheetWeight",
+    "packages/core/src/stage.ts"
+  )
 );
 export const SheetWeightSchema = SheetWeightShape;
 export type SheetWeightOutput = z.output<typeof SheetWeightShape>;
 
-const StoryOpShape = declared(
-  z.union([
-    z.object({ as: z.string(), duplicate: z.string() }),
-    z.object({ before: z.string().nullable(), move: z.string() }),
-    z.object({
-      add: z.string(),
-      args: z.record(z.string(), z.unknown()).optional(),
-    }),
-    z.object({ remove: z.string() }),
-  ]),
-  "StoryOp",
-  "packages/core/src/stage.ts"
+const StoryOpShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ as: z.string(), duplicate: z.string() }),
+      z.object({ before: z.string().nullable(), move: z.string() }),
+      z.object({
+        add: z.string(),
+        args: z.record(z.string(), z.unknown()).optional(),
+      }),
+      z.object({ remove: z.string() }),
+    ]),
+    "StoryOp",
+    "packages/core/src/stage.ts"
+  )
 );
 export type StoryOpOutput = z.output<typeof StoryOpShape>;
 
-const TuneKeepShape = declared(
-  z.object({
-    changes: z.array(z.object({ plan: z.string(), step: z.string() })),
-  }),
-  "TuneKeep",
-  "packages/core/src/stage-tune.ts"
+const TuneKeepShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      changes: z.array(z.object({ plan: z.string(), step: z.string() })),
+    }),
+    "TuneKeep",
+    "packages/core/src/stage-tune.ts"
+  )
 );
 export type TuneKeepOutput = z.output<typeof TuneKeepShape>;
 
-const SheetWriteShape = declared(
-  z.union([
-    z.object({
-      args: z.object({
-        story: z.string(),
-        unset: z.array(z.string()).optional(),
-        values: z.record(z.string(), z.unknown()),
+const SheetWriteShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        args: z.object({
+          story: z.string(),
+          unset: z.array(z.string()).optional(),
+          values: z.record(z.string(), z.unknown()),
+        }),
+        files: z.array(z.string()),
       }),
-      files: z.array(z.string()),
-    }),
-    z.object({ files: z.array(z.string()), story: StoryOpShape }),
-    z.object({ dir: z.string(), tune: TuneKeepShape }),
-  ]),
-  "SheetWrite",
-  "packages/core/src/stage.ts"
+      z.object({ files: z.array(z.string()), story: StoryOpShape.unwrap() }),
+      z.object({ dir: z.string(), tune: TuneKeepShape.unwrap() }),
+    ]),
+    "SheetWrite",
+    "packages/core/src/stage.ts"
+  )
 );
 export const SheetWriteSchema = SheetWriteShape;
 export type SheetWriteOutput = z.output<typeof SheetWriteShape>;
 
-const SheetWrittenShape = declared(
-  z.object({
-    file: z.string(),
-    formatted: z.string().nullable(),
-    lines: z.object({ from: z.number(), to: z.number() }),
-    sheet: SheetReadShape,
-  }),
-  "SheetWritten",
-  "packages/core/src/stage.ts"
+const SheetWrittenShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      file: z.string(),
+      formatted: z.string().nullable(),
+      lines: z.object({ from: z.number(), to: z.number() }),
+      sheet: SheetReadShape.unwrap(),
+    }),
+    "SheetWritten",
+    "packages/core/src/stage.ts"
+  )
 );
 export const SheetWrittenSchema = SheetWrittenShape;
 export type SheetWrittenOutput = z.output<typeof SheetWrittenShape>;
 
-const StageOpenedShape = declared(
-  z.object({
-    dir: z.string(),
-    file: z.string(),
-    port: z.number(),
-    report: RenderReportShape,
-    sheet: SheetReadShape,
-    state: StageStateShape,
-    weight: SheetWeightShape.nullable(),
-  }),
-  "StageOpened",
-  "packages/core/src/stage.ts"
+const StageOpenedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      dir: z.string(),
+      file: z.string(),
+      port: z.number(),
+      report: RenderReportShape.unwrap(),
+      sheet: SheetReadShape.unwrap(),
+      state: StageStateShape.unwrap(),
+      weight: SheetWeightShape.unwrap().nullable(),
+    }),
+    "StageOpened",
+    "packages/core/src/stage.ts"
+  )
 );
 export const StageOpenedSchema = StageOpenedShape;
 export type StageOpenedOutput = z.output<typeof StageOpenedShape>;
 
-const LayoutPlaceShape = declared(
-  z.object({ el: z.string(), source: z.string().nullable() }),
-  "LayoutPlace",
-  "packages/core/src/layout-guides.ts"
+const LayoutPlaceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ el: z.string(), source: z.string().nullable() }),
+    "LayoutPlace",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type LayoutPlaceOutput = z.output<typeof LayoutPlaceShape>;
 
-const LayoutBoxShape = declared(
-  z.object({ h: z.number(), w: z.number(), x: z.number(), y: z.number() }),
-  "LayoutBox",
-  "packages/core/src/layout-guides.ts"
+const LayoutBoxShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ h: z.number(), w: z.number(), x: z.number(), y: z.number() }),
+    "LayoutBox",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type LayoutBoxOutput = z.output<typeof LayoutBoxShape>;
 
-const EdgePartShape = declared(
-  z.enum(["ring", "shadow", "outline"]),
-  "EdgePart",
-  "packages/core/src/layout-guides.ts"
+const EdgePartShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["ring", "shadow", "outline"]),
+    "EdgePart",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type EdgePartOutput = z.output<typeof EdgePartShape>;
 
-const PastShape = declared(
-  z.object({
-    bottom: z.number(),
-    left: z.number(),
-    right: z.number(),
-    top: z.number(),
-  }),
-  "Past",
-  "packages/core/src/layout-guides.ts"
+const PastShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      bottom: z.number(),
+      left: z.number(),
+      right: z.number(),
+      top: z.number(),
+    }),
+    "Past",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type PastOutput = z.output<typeof PastShape>;
 
-const ClippedEdgeShape = declared(
-  LayoutPlaceShape.extend({
-    box: LayoutBoxShape,
-    by: z.array(EdgePartShape),
-    clip: LayoutPlaceShape.extend({ box: LayoutBoxShape }),
-    padded: LayoutPlaceShape.nullable(),
-    past: PastShape,
-  }),
-  "ClippedEdge",
-  "packages/core/src/layout-guides.ts"
+const ClippedEdgeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    LayoutPlaceShape.unwrap().extend({
+      box: LayoutBoxShape.unwrap(),
+      by: z.array(EdgePartShape.unwrap()),
+      clip: LayoutPlaceShape.unwrap().extend({ box: LayoutBoxShape.unwrap() }),
+      padded: LayoutPlaceShape.unwrap().nullable(),
+      past: PastShape.unwrap(),
+    }),
+    "ClippedEdge",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type ClippedEdgeOutput = z.output<typeof ClippedEdgeShape>;
 
-const EdgeKindShape = declared(
-  z.enum(EDGE_KINDS),
-  "EdgeKind",
-  "packages/core/src/layout-guides.ts"
+const EdgeKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(EDGE_KINDS), "EdgeKind", "packages/core/src/layout-guides.ts")
 );
 export type EdgeKindOutput = z.output<typeof EdgeKindShape>;
 
-const GuideLineShape = declared(
-  z.object({
-    at: z.number(),
-    from: z.number(),
-    kind: EdgeKindShape.exclude(["surface"]),
-    to: z.number(),
-  }),
-  "GuideLine",
-  "packages/core/src/layout-guides.ts"
+const GuideLineShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      from: z.number(),
+      kind: EdgeKindShape.unwrap().exclude(["surface"]),
+      to: z.number(),
+    }),
+    "GuideLine",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type GuideLineOutput = z.output<typeof GuideLineShape>;
 
-const LayoutGroupShape = declared(
-  LayoutPlaceShape.extend({
-    box: LayoutBoxShape,
-    id: z.number(),
-    lines: z.array(GuideLineShape),
-    parent: z.number().nullable(),
-    text: z.object({
-      baselines: z.array(z.number()),
-      centres: z.array(z.number()),
-      ends: z.array(z.number()),
-      stacked: z.array(z.number()),
-      starts: z.array(z.number()),
+const LayoutGroupShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    LayoutPlaceShape.unwrap().extend({
+      box: LayoutBoxShape.unwrap(),
+      id: z.number(),
+      lines: z.array(GuideLineShape.unwrap()),
+      parent: z.number().nullable(),
+      text: z.object({
+        baselines: z.array(z.number()),
+        centres: z.array(z.number()),
+        ends: z.array(z.number()),
+        stacked: z.array(z.number()),
+        starts: z.array(z.number()),
+      }),
     }),
-  }),
-  "LayoutGroup",
-  "packages/core/src/layout-guides.ts"
+    "LayoutGroup",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type LayoutGroupOutput = z.output<typeof LayoutGroupShape>;
 
-const MissSideShape = declared(
-  LayoutPlaceShape.extend({ at: z.number(), box: LayoutBoxShape }),
-  "MissSide",
-  "packages/core/src/layout-guides.ts"
+const MissSideShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    LayoutPlaceShape.unwrap().extend({
+      at: z.number(),
+      box: LayoutBoxShape.unwrap(),
+    }),
+    "MissSide",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type MissSideOutput = z.output<typeof MissSideShape>;
 
-const NearMissShape = declared(
-  z.object({
-    a: MissSideShape,
-    apart: z.number(),
-    b: MissSideShape,
-    group: z.number(),
-    kind: EdgeKindShape,
-    within: z.enum(["group", "siblings"]),
-  }),
-  "NearMiss",
-  "packages/core/src/layout-guides.ts"
+const NearMissShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      a: MissSideShape.unwrap(),
+      apart: z.number(),
+      b: MissSideShape.unwrap(),
+      group: z.number(),
+      kind: EdgeKindShape.unwrap(),
+      within: z.enum(["group", "siblings"]),
+    }),
+    "NearMiss",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type NearMissOutput = z.output<typeof NearMissShape>;
 
-const SpacingReadShape = declared(
-  LayoutPlaceShape.extend({
-    box: LayoutBoxShape,
-    count: z.number(),
-    free: z.literal(true).optional(),
-    kind: z.enum(["padding", "gap"]),
-    px: z.number(),
-    side: z.enum(["top", "right", "bottom", "left", "x", "y"]),
-    token: z.string().nullable(),
-  }),
-  "SpacingRead",
-  "packages/core/src/layout-guides.ts"
+const SpacingReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    LayoutPlaceShape.unwrap().extend({
+      box: LayoutBoxShape.unwrap(),
+      count: z.number(),
+      free: z.literal(true).optional(),
+      kind: z.enum(["padding", "gap"]),
+      px: z.number(),
+      side: z.enum(["top", "right", "bottom", "left", "x", "y"]),
+      token: z.string().nullable(),
+    }),
+    "SpacingRead",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type SpacingReadOutput = z.output<typeof SpacingReadShape>;
 
-const LayoutReadShape = declared(
-  z.object({
-    clipped: z.array(ClippedEdgeShape),
-    groups: z.array(LayoutGroupShape),
-    height: z.number(),
-    leftOut: z
-      .object({ clipped: z.number().optional(), sheets: z.number().optional() })
-      .optional(),
-    nearMisses: z.array(NearMissShape),
-    spacing: z.array(SpacingReadShape),
-    tokens: z.record(z.string(), z.number()),
-    width: z.number(),
-  }),
-  "LayoutRead",
-  "packages/core/src/layout-guides.ts"
+const LayoutReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      clipped: z.array(ClippedEdgeShape.unwrap()),
+      groups: z.array(LayoutGroupShape.unwrap()),
+      height: z.number(),
+      leftOut: z
+        .object({
+          clipped: z.number().optional(),
+          sheets: z.number().optional(),
+        })
+        .optional(),
+      nearMisses: z.array(NearMissShape.unwrap()),
+      spacing: z.array(SpacingReadShape.unwrap()),
+      tokens: z.record(z.string(), z.number()),
+      width: z.number(),
+    }),
+    "LayoutRead",
+    "packages/core/src/layout-guides.ts"
+  )
 );
 export type LayoutReadOutput = z.output<typeof LayoutReadShape>;
 
-const MeasureSpeedShape = declared(
-  z.enum(MEASURE_SPEEDS),
-  "MeasureSpeed",
-  "packages/core/src/stage-measure.ts"
+const MeasureSpeedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(MEASURE_SPEEDS),
+    "MeasureSpeed",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type MeasureSpeedOutput = z.output<typeof MeasureSpeedShape>;
 
-const MeasureFaultKindShape = declared(
-  z.enum(MEASURE_FAULTS),
-  "MeasureFaultKind",
-  "packages/core/src/stage-measure.ts"
+const MeasureFaultKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(MEASURE_FAULTS),
+    "MeasureFaultKind",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type MeasureFaultKindOutput = z.output<typeof MeasureFaultKindShape>;
 
-const MeasureFaultShape = declared(
-  z.object({ kind: MeasureFaultKindShape, says: z.string() }),
-  "MeasureFault",
-  "packages/core/src/stage-measure.ts"
+const MeasureFaultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ kind: MeasureFaultKindShape.unwrap(), says: z.string() }),
+    "MeasureFault",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type MeasureFaultOutput = z.output<typeof MeasureFaultShape>;
 
-const FrameCallShape = declared(
-  z.object({
-    at: z.string(),
-    library: z.literal(true).optional(),
-    ms: z.number(),
-    name: z.string(),
-    path: z.array(z.string()).optional(),
-  }),
-  "FrameCall",
-  "packages/core/src/stage-measure.ts"
+const FrameCallShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.string(),
+      library: z.literal(true).optional(),
+      ms: z.number(),
+      name: z.string(),
+      path: z.array(z.string()).optional(),
+    }),
+    "FrameCall",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type FrameCallOutput = z.output<typeof FrameCallShape>;
 
-const FrameTaskShape = declared(
-  z.object({
-    calls: z.array(FrameCallShape).optional(),
-    for: z.string(),
-    ms: z.number(),
-  }),
-  "FrameTask",
-  "packages/core/src/stage-measure.ts"
+const FrameTaskShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      calls: z.array(FrameCallShape.unwrap()).optional(),
+      for: z.string(),
+      ms: z.number(),
+    }),
+    "FrameTask",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type FrameTaskOutput = z.output<typeof FrameTaskShape>;
 
-const FrameRestyleShape = declared(
-  z.object({
-    elements: z.number(),
-    forcedAt: z.string().optional(),
-    ms: z.number(),
-  }),
-  "FrameRestyle",
-  "packages/core/src/stage-measure.ts"
+const FrameRestyleShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      elements: z.number(),
+      forcedAt: z.string().optional(),
+      ms: z.number(),
+    }),
+    "FrameRestyle",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type FrameRestyleOutput = z.output<typeof FrameRestyleShape>;
 
-const FrameScriptShape = declared(
-  z.object({
-    at: z.string(),
-    library: z.literal(true).optional(),
-    ms: z.number(),
-    name: z.string(),
-  }),
-  "FrameScript",
-  "packages/core/src/stage-measure.ts"
+const FrameScriptShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.string(),
+      library: z.literal(true).optional(),
+      ms: z.number(),
+      name: z.string(),
+    }),
+    "FrameScript",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type FrameScriptOutput = z.output<typeof FrameScriptShape>;
 
-const FrameWorkShape = declared(
-  z.object({
-    at: z.number(),
-    frame: z.enum(["longest", "dropped"]),
-    ms: z.number(),
-    restyles: z.array(FrameRestyleShape),
-    script: z.array(FrameScriptShape),
-    tasks: z.array(FrameTaskShape),
-  }),
-  "FrameWork",
-  "packages/core/src/stage-measure.ts"
+const FrameWorkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      frame: z.enum(["longest", "dropped"]),
+      ms: z.number(),
+      restyles: z.array(FrameRestyleShape.unwrap()),
+      script: z.array(FrameScriptShape.unwrap()),
+      tasks: z.array(FrameTaskShape.unwrap()),
+    }),
+    "FrameWork",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type FrameWorkOutput = z.output<typeof FrameWorkShape>;
 
-const ForcedLayoutShape = declared(
-  z.object({
-    at: z.string(),
-    cause: z.object({ at: z.string(), what: z.string() }).optional(),
-    count: z.number(),
-    library: z.literal(true).optional(),
-    ms: z.number(),
-  }),
-  "ForcedLayout",
-  "packages/core/src/stage-measure.ts"
+const ForcedLayoutShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.string(),
+      cause: z.object({ at: z.string(), what: z.string() }).optional(),
+      count: z.number(),
+      library: z.literal(true).optional(),
+      ms: z.number(),
+    }),
+    "ForcedLayout",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type ForcedLayoutOutput = z.output<typeof ForcedLayoutShape>;
 
-const MeasureTrendShape = declared(
-  z.object({
-    end: z.number(),
-    fit: z.number().optional(),
-    perRepeat: z.number(),
-    start: z.number(),
-  }),
-  "MeasureTrend",
-  "packages/core/src/stage-measure.ts"
+const MeasureTrendShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      end: z.number(),
+      fit: z.number().optional(),
+      perRepeat: z.number(),
+      start: z.number(),
+    }),
+    "MeasureTrend",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type MeasureTrendOutput = z.output<typeof MeasureTrendShape>;
 
-const MeasurePressShape = declared(
-  z.enum(MEASURE_PRESSES),
-  "MeasurePress",
-  "packages/core/src/stage-measure.ts"
+const MeasurePressShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(MEASURE_PRESSES),
+    "MeasurePress",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type MeasurePressOutput = z.output<typeof MeasurePressShape>;
 
-const NonCompositedShape = declared(
-  z.object({
-    animation: z.string(),
-    element: z.string(),
-    properties: z.array(z.string()),
-    reasons: z.array(z.string()),
-    source: z.string().optional(),
-  }),
-  "NonComposited",
-  "packages/core/src/stage-measure.ts"
+const NonCompositedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      animation: z.string(),
+      element: z.string(),
+      properties: z.array(z.string()),
+      reasons: z.array(z.string()),
+      source: z.string().optional(),
+    }),
+    "NonComposited",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type NonCompositedOutput = z.output<typeof NonCompositedShape>;
 
-const MeasureReadShape = declared(
-  z.object({
-    at: z.object({
-      hz: z.number().optional(),
-      scheme: z.enum(["light", "dark"]),
-      speed: MeasureSpeedShape,
-      width: z.number(),
-      window: z.tuple([z.number(), z.number()]),
-    }),
-    cut: z.literal(true).optional(),
-    faults: z.array(MeasureFaultShape),
-    frames: z.object({
-      count: z.number(),
-      dropped: z.number(),
-      input: z.array(FrameTaskShape.extend({ at: z.number() })),
-      longest: z.number(),
-      longestWork: z.object({
-        layout: z.number(),
-        paint: z.number(),
-        script: z.number(),
-        style: z.number(),
+const MeasureReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.object({
+        hz: z.number().optional(),
+        scheme: z.enum(["light", "dark"]),
+        speed: MeasureSpeedShape.unwrap(),
+        width: z.number(),
+        window: z.tuple([z.number(), z.number()]),
       }),
-      work: z.array(FrameWorkShape).optional(),
+      cut: z.literal(true).optional(),
+      faults: z.array(MeasureFaultShape.unwrap()),
+      frames: z.object({
+        count: z.number(),
+        dropped: z.number(),
+        input: z.array(FrameTaskShape.unwrap().extend({ at: z.number() })),
+        longest: z.number(),
+        longestWork: z.object({
+          layout: z.number(),
+          paint: z.number(),
+          script: z.number(),
+          style: z.number(),
+        }),
+        work: z.array(FrameWorkShape.unwrap()).optional(),
+      }),
+      layout: z.object({
+        count: z.number(),
+        everyFrame: z.boolean(),
+        forced: z.array(ForcedLayoutShape.unwrap()),
+        ms: z.number(),
+      }),
+      length: z.number(),
+      memory: z
+        .object({
+          documents: MeasureTrendShape.unwrap(),
+          heap: MeasureTrendShape.unwrap(),
+          listeners: MeasureTrendShape.unwrap(),
+          nodes: MeasureTrendShape.unwrap(),
+          objects: MeasureTrendShape.unwrap(),
+        })
+        .optional(),
+      move: z.object({
+        by: z.union([z.literal("play"), MeasurePressShape.unwrap()]),
+        from: z.string(),
+        on: z.string().optional(),
+        to: z.string().optional(),
+      }),
+      nonComposited: z.array(NonCompositedShape.unwrap()),
+      runs: z.object({
+        attributed: z.number(),
+        repeats: z.number(),
+        traced: z.number(),
+        warm: z.number(),
+      }),
+      style: z.object({
+        count: z.number(),
+        elements: z.number(),
+        ms: z.number(),
+      }),
+      took: z.number(),
     }),
-    layout: z.object({
-      count: z.number(),
-      everyFrame: z.boolean(),
-      forced: z.array(ForcedLayoutShape),
-      ms: z.number(),
-    }),
-    length: z.number(),
-    memory: z
-      .object({
-        documents: MeasureTrendShape,
-        heap: MeasureTrendShape,
-        listeners: MeasureTrendShape,
-        nodes: MeasureTrendShape,
-        objects: MeasureTrendShape,
-      })
-      .optional(),
-    move: z.object({
-      by: z.union([z.literal("play"), MeasurePressShape]),
-      from: z.string(),
-      on: z.string().optional(),
-      to: z.string().optional(),
-    }),
-    nonComposited: z.array(NonCompositedShape),
-    runs: z.object({
-      attributed: z.number(),
-      repeats: z.number(),
-      traced: z.number(),
-      warm: z.number(),
-    }),
-    style: z.object({
-      count: z.number(),
-      elements: z.number(),
-      ms: z.number(),
-    }),
-    took: z.number(),
-  }),
-  "MeasureRead",
-  "packages/core/src/stage-measure.ts"
+    "MeasureRead",
+    "packages/core/src/stage-measure.ts"
+  )
 );
 export type MeasureReadOutput = z.output<typeof MeasureReadShape>;
 
-const DrawingBoxShape = declared(
-  z.object({ h: z.number(), w: z.number(), x: z.number(), y: z.number() }),
-  "DrawingBox",
-  "packages/core/src/stage-graph.ts"
+const DrawingBoxShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ h: z.number(), w: z.number(), x: z.number(), y: z.number() }),
+    "DrawingBox",
+    "packages/core/src/stage-graph.ts"
+  )
 );
 export type DrawingBoxOutput = z.output<typeof DrawingBoxShape>;
 
-const PartReadShape = declared(
-  z.object({
-    box: DrawingBoxShape,
-    disabled: z.boolean(),
-    holders: z.array(z.number()),
-    ident: z.string(),
-    key: z.string(),
-    name: z.string(),
-    partName: z.string(),
-    radius: z.string(),
-    text: z.string(),
-    value: z.string(),
-  }),
-  "PartRead",
-  "packages/core/src/stage-graph.ts"
+const PartReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      box: DrawingBoxShape.unwrap(),
+      disabled: z.boolean(),
+      holders: z.array(z.number()),
+      ident: z.string(),
+      key: z.string(),
+      name: z.string(),
+      partName: z.string(),
+      radius: z.string(),
+      text: z.string(),
+      value: z.string(),
+    }),
+    "PartRead",
+    "packages/core/src/stage-graph.ts"
+  )
 );
 export type PartReadOutput = z.output<typeof PartReadShape>;
 
-const SweepStepShape = declared(
-  z.enum(["load", "draw", "probe", "move", "post"]),
-  "SweepStep",
-  "packages/core/src/stage.ts"
+const SweepStepShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["load", "draw", "probe", "move", "post"]),
+    "SweepStep",
+    "packages/core/src/stage.ts"
+  )
 );
 export type SweepStepOutput = z.output<typeof SweepStepShape>;
 
-const SweepAtShape = declared(
-  z.object({
-    file: z.string(),
-    step: SweepStepShape,
-    story: z.string().optional(),
-  }),
-  "SweepAt",
-  "packages/core/src/stage.ts"
+const SweepAtShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      file: z.string(),
+      step: SweepStepShape.unwrap(),
+      story: z.string().optional(),
+    }),
+    "SweepAt",
+    "packages/core/src/stage.ts"
+  )
 );
 export type SweepAtOutput = z.output<typeof SweepAtShape>;
 
-const SectionUndrawnShape = declared(
-  z.object({
-    asked: z.boolean(),
-    at: SweepAtShape.nullable(),
-    file: z.string(),
-    first: z.string().nullable(),
-  }),
-  "SectionUndrawn",
-  "packages/core/src/stage.ts"
+const SectionUndrawnShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      asked: z.boolean(),
+      at: SweepAtShape.unwrap().nullable(),
+      file: z.string(),
+      first: z.string().nullable(),
+    }),
+    "SectionUndrawn",
+    "packages/core/src/stage.ts"
+  )
 );
 export type SectionUndrawnOutput = z.output<typeof SectionUndrawnShape>;
 
-const StageRenderedShape = declared(
-  z.object({
-    layout: LayoutReadShape.optional(),
-    measured: MeasureReadShape.optional(),
-    parts: z.array(PartReadShape).optional(),
-    pictured: z.object({ h: z.number(), w: z.number() }).optional(),
-    plansUnread: z.literal(true).optional(),
-    png: z.string().optional(),
-    report: RenderReportShape,
-    undrawn: z.array(SectionUndrawnShape),
-  }),
-  "StageRendered",
-  "packages/core/src/stage.ts"
+const StageRenderedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      layout: LayoutReadShape.unwrap().optional(),
+      measured: MeasureReadShape.unwrap().optional(),
+      parts: z.array(PartReadShape.unwrap()).optional(),
+      pictured: z.object({ h: z.number(), w: z.number() }).optional(),
+      plansUnread: z.literal(true).optional(),
+      png: z.string().optional(),
+      report: RenderReportShape.unwrap(),
+      undrawn: z.array(SectionUndrawnShape.unwrap()),
+    }),
+    "StageRendered",
+    "packages/core/src/stage.ts"
+  )
 );
 export const StageRenderedSchema = StageRenderedShape;
 export type StageRenderedOutput = z.output<typeof StageRenderedShape>;
 
-const StarterOutcomeShape = declared(
-  z.enum(["picked", "edited", "ignored"]),
-  "StarterOutcome",
-  "packages/core/src/starters.ts"
+const StarterOutcomeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["picked", "edited", "ignored"]),
+    "StarterOutcome",
+    "packages/core/src/starters.ts"
+  )
 );
-export const StarterOutcomeSchema: z.ZodType<StarterOutcomeType> =
+export const StarterOutcomeSchema: z.ZodLazy<z.ZodType<StarterOutcomeType>> =
   StarterOutcomeShape;
 export type StarterOutcomeOutput = z.output<typeof StarterOutcomeShape>;
 
-const StopPayloadShape = declared(
-  z.object({
-    claimedSessionIds: z.array(z.string()).optional(),
-    cwd: z.string().optional(),
-    discard: z.boolean().optional(),
-    forget: z.literal(true).optional(),
-    from: z.string().optional(),
-    harness: HarnessKindShape.optional(),
-    instanceId: z.string(),
-    processGeneration: z.string().optional(),
-    requestId: z.string().optional(),
-    scratchWorktree: ScratchWorktreeShape.optional(),
-    sessionId: z.string().optional(),
-    stopSequence: z.number().optional(),
-  }),
-  "StopPayload",
-  "packages/core/src/protocol.ts"
+const StopPayloadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      claimedSessionIds: z.array(z.string()).optional(),
+      cwd: z.string().optional(),
+      discard: z.boolean().optional(),
+      forget: z.literal(true).optional(),
+      from: z.string().optional(),
+      harness: HarnessKindShape.unwrap().optional(),
+      instanceId: z.string(),
+      processGeneration: z.string().optional(),
+      requestId: z.string().optional(),
+      scratchWorktree: ScratchWorktreeShape.unwrap().optional(),
+      sessionId: z.string().optional(),
+      stopSequence: z.number().optional(),
+    }),
+    "StopPayload",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const StopPayloadSchema = StopPayloadShape;
 export type StopPayloadOutput = z.output<typeof StopPayloadShape>;
 
-const StopRequestShape = declared(
-  StopPayloadShape.pick({
-    discard: true,
-    from: true,
-    instanceId: true,
-    requestId: true,
-  }),
-  "StopRequest",
-  "packages/core/src/protocol.ts"
+const StopRequestShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    StopPayloadShape.unwrap().pick({
+      discard: true,
+      from: true,
+      instanceId: true,
+      requestId: true,
+    }),
+    "StopRequest",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const StopRequestSchema = StopRequestShape;
 export type StopRequestOutput = z.output<typeof StopRequestShape>;
 
-export const SendRefusalShape = declared(
-  z.union([
-    z.object({
-      kind: z.literal("account-signed-out"),
-      accountId: z.string(),
-      machineId: z.string(),
-    }),
-    z.object({ kind: z.literal("no-account"), machineId: z.string() }),
-    z.object({ kind: z.literal("machine-away"), machineId: z.string() }),
-    z.object({ kind: z.literal("item-closed"), itemId: z.string() }),
-    z.object({
-      kind: z.literal("item-superseded"),
-      itemId: z.string(),
-      latest: z.object({
-        id: z.string(),
-        title: z.string(),
-        instanceId: z.string().nullable(),
+export const SendRefusalShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.literal("account-signed-out"),
+        accountId: z.string(),
+        machineId: z.string(),
       }),
-    }),
-    z.object({
-      kind: z.literal("workspace-archived"),
-      itemId: z.string(),
-      workspaceId: z.string(),
-    }),
-  ]),
-  "SendRefusal",
-  "packages/core/src/session-messages.ts"
+      z.object({ kind: z.literal("no-account"), machineId: z.string() }),
+      z.object({ kind: z.literal("machine-away"), machineId: z.string() }),
+      z.object({ kind: z.literal("item-closed"), itemId: z.string() }),
+      z.object({
+        kind: z.literal("item-superseded"),
+        itemId: z.string(),
+        latest: z.object({
+          id: z.string(),
+          title: z.string(),
+          instanceId: z.string().nullable(),
+        }),
+      }),
+      z.object({
+        kind: z.literal("workspace-archived"),
+        itemId: z.string(),
+        workspaceId: z.string(),
+      }),
+    ]),
+    "SendRefusal",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type SendRefusalOutput = z.output<typeof SendRefusalShape>;
 
-export const ModeAskShape = declared(
-  z.object({
-    harness: HarnessKindShape,
-    machineId: z.string(),
-    refused: PermissionModeShape.optional(),
-  }),
-  "ModeAsk",
-  "packages/core/src/session-messages.ts"
+export const ModeAskShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      harness: HarnessKindShape.unwrap(),
+      machineId: z.string(),
+      refused: PermissionModeShape.unwrap().optional(),
+    }),
+    "ModeAsk",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type ModeAskOutput = z.output<typeof ModeAskShape>;
 
-const SlashCommandShape = declared(
-  z.object({
-    aliases: z.array(z.string()).optional(),
-    argumentHint: z.string(),
-    builtin: z.boolean().optional(),
-    description: z.string(),
-    kind: z.enum(["builtin", "custom", "skill", "mcp"]).optional(),
-    name: z.string(),
-  }),
-  "SlashCommand",
-  "packages/core/src/session-messages.ts"
+const SlashCommandShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      aliases: z.array(z.string()).optional(),
+      argumentHint: z.string(),
+      builtin: z.boolean().optional(),
+      description: z.string(),
+      kind: z.enum(["builtin", "custom", "skill", "mcp"]).optional(),
+      name: z.string(),
+    }),
+    "SlashCommand",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export type SlashCommandOutput = z.output<typeof SlashCommandShape>;
 
-const SupportedCommandsShape = declared(
-  z.array(SlashCommandShape),
-  "SupportedCommands",
-  "packages/core/src/session-messages.ts"
+const SupportedCommandsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.array(SlashCommandShape.unwrap()),
+    "SupportedCommands",
+    "packages/core/src/session-messages.ts"
+  )
 );
 export const SupportedCommandsSchema = SupportedCommandsShape;
 export type SupportedCommandsOutput = z.output<typeof SupportedCommandsShape>;
 
-const TaskOutputShape = declared(
-  z.object({ output: z.string().optional() }),
-  "TaskOutput",
-  "packages/core/src/session/controls.ts"
+const TaskOutputShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ output: z.string().optional() }),
+    "TaskOutput",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export const TaskOutputSchema = TaskOutputShape;
 export type TaskOutputOutput = z.output<typeof TaskOutputShape>;
 
-const ToolCopyShape = declared(
-  z.union([
-    z.object({
-      at: z.number().optional(),
-      by: z.literal("cawco"),
-      takenOver: z.boolean().optional(),
-    }),
-    z.object({ by: z.literal("person") }),
-  ]),
-  "ToolCopy",
-  "packages/core/src/tools.ts"
+const ToolCopyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        at: z.number().optional(),
+        by: z.literal("cawco"),
+        takenOver: z.boolean().optional(),
+      }),
+      z.object({ by: z.literal("person") }),
+    ]),
+    "ToolCopy",
+    "packages/core/src/tools.ts"
+  )
 );
 export const ToolCopySchema = ToolCopyShape;
 export type ToolCopyOutput = z.output<typeof ToolCopyShape>;
 
-const ToolWantsShape = declared(
-  z.object({ orNewer: z.boolean(), version: z.string() }),
-  "ToolWants",
-  "packages/core/src/tools.ts"
+const ToolWantsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ orNewer: z.boolean(), version: z.string() }),
+    "ToolWants",
+    "packages/core/src/tools.ts"
+  )
 );
 export const ToolWantsSchema = ToolWantsShape;
 export type ToolWantsOutput = z.output<typeof ToolWantsShape>;
 
-const TrackerSyncStateShape = declared(
-  z.enum(["syncing", "synced", "refused"]),
-  "TrackerSyncState",
-  "packages/core/src/trackers.ts"
+const TrackerSyncStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["syncing", "synced", "refused"]),
+    "TrackerSyncState",
+    "packages/core/src/trackers.ts"
+  )
 );
-export const TrackerSyncStateSchema: z.ZodType<TrackerSyncStateType> =
-  TrackerSyncStateShape;
+export const TrackerSyncStateSchema: z.ZodLazy<
+  z.ZodType<TrackerSyncStateType>
+> = TrackerSyncStateShape;
 export type TrackerSyncStateOutput = z.output<typeof TrackerSyncStateShape>;
 
-const DocAuthorShape = declared(
-  z.enum(["owner", "agent", "report", "injected"]),
-  "DocAuthor",
-  "packages/jsonl-parser/src/text.ts"
+const DocAuthorShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["owner", "agent", "report", "injected"]),
+    "DocAuthor",
+    "packages/jsonl-parser/src/text.ts"
+  )
 );
 export type DocAuthorOutput = z.output<typeof DocAuthorShape>;
 
-const TranscriptAuthorShape = declared(
-  DocAuthorShape,
-  "TranscriptAuthor",
-  "packages/core/src/find.ts"
+const TranscriptAuthorShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    DocAuthorShape.unwrap(),
+    "TranscriptAuthor",
+    "packages/core/src/find.ts"
+  )
 );
 
-const TranscriptMomentShape = declared(
-  z.object({
-    author: TranscriptAuthorShape,
-    context: z.string().optional(),
-    docId: z.string(),
-    role: z.string(),
-    score: z.number(),
-    snippet: z.string(),
-    timestamp: z.string().nullable(),
-  }),
-  "TranscriptMoment",
-  "packages/core/src/find.ts"
+const TranscriptMomentShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      author: TranscriptAuthorShape.unwrap(),
+      context: z.string().optional(),
+      docId: z.string(),
+      role: z.string(),
+      score: z.number(),
+      snippet: z.string(),
+      timestamp: z.string().nullable(),
+    }),
+    "TranscriptMoment",
+    "packages/core/src/find.ts"
+  )
 );
 
-const TranscriptConversationShape = declared(
-  z.object({
-    cwd: z.string().nullable(),
-    harness: z.string(),
-    model: z.string().nullable(),
-    moments: z.array(TranscriptMomentShape),
-    score: z.number(),
-    sessionId: z.string(),
-    sidechain: z.boolean(),
-  }),
-  "TranscriptConversation",
-  "packages/core/src/find.ts"
+const TranscriptConversationShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      cwd: z.string().nullable(),
+      harness: z.string(),
+      model: z.string().nullable(),
+      moments: z.array(TranscriptMomentShape.unwrap()),
+      score: z.number(),
+      sessionId: z.string(),
+      sidechain: z.boolean(),
+    }),
+    "TranscriptConversation",
+    "packages/core/src/find.ts"
+  )
 );
 
-const TranscriptAnswerShape = declared(
-  z.object({
-    catchingUp: z.boolean(),
-    conversations: z.array(TranscriptConversationShape),
-    dropped: z.string().optional(),
-    indexedThrough: z.number(),
-    matched: z.number().optional(),
-    queryMs: z.number(),
-    syncMs: z.number(),
-    unreadTranscripts: z.number().optional(),
-  }),
-  "TranscriptAnswer",
-  "packages/core/src/find.ts"
+const TranscriptAnswerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      catchingUp: z.boolean(),
+      conversations: z.array(TranscriptConversationShape.unwrap()),
+      dropped: z.string().optional(),
+      indexedThrough: z.number(),
+      matched: z.number().optional(),
+      queryMs: z.number(),
+      syncMs: z.number(),
+      unreadTranscripts: z.number().optional(),
+    }),
+    "TranscriptAnswer",
+    "packages/core/src/find.ts"
+  )
 );
 export const TranscriptAnswerSchema = TranscriptAnswerShape;
 export type TranscriptAnswerOutput = z.output<typeof TranscriptAnswerShape>;
 
-const LogCellShape = declared(
-  z.union([z.string(), z.number()]).nullable(),
-  "LogCell",
-  "packages/jsonl-parser/src/log-query.ts"
+const LogCellShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([z.string(), z.number()]).nullable(),
+    "LogCell",
+    "packages/jsonl-parser/src/log-query.ts"
+  )
 );
 export type LogCellOutput = z.output<typeof LogCellShape>;
 
-const LogWordsShape = declared(
-  z.object({
-    author: z.string(),
-    context: z.string().optional(),
-    output: z.string().nullable(),
-    role: z.string(),
-    text: z.string(),
-    thinking: z.string().nullable(),
-    tools: z.string().nullable(),
-  }),
-  "LogWords",
-  "packages/jsonl-parser/src/log-query.ts"
+const LogWordsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      author: z.string(),
+      context: z.string().optional(),
+      output: z.string().nullable(),
+      role: z.string(),
+      text: z.string(),
+      thinking: z.string().nullable(),
+      tools: z.string().nullable(),
+    }),
+    "LogWords",
+    "packages/jsonl-parser/src/log-query.ts"
+  )
 );
 export type LogWordsOutput = z.output<typeof LogWordsShape>;
 
-const LogRowsShape = declared(
-  z.object({
-    columns: z.array(z.string()),
-    hasMore: z.boolean(),
-    rows: z.array(z.array(LogCellShape)),
-    words: z.array(LogWordsShape.nullable()).optional(),
-  }),
-  "LogRows",
-  "packages/jsonl-parser/src/log-query.ts"
+const LogRowsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      columns: z.array(z.string()),
+      hasMore: z.boolean(),
+      rows: z.array(z.array(LogCellShape.unwrap())),
+      words: z.array(LogWordsShape.unwrap().nullable()).optional(),
+    }),
+    "LogRows",
+    "packages/jsonl-parser/src/log-query.ts"
+  )
 );
 export type LogRowsOutput = z.output<typeof LogRowsShape>;
 
-const LogHeldShape = declared(
-  z.object({
-    last: z.string().nullable(),
-    first: z.string().nullable(),
-    records: z.number(),
-    sample: z.number(),
-    toolsMore: z.number(),
-    values: z.record(
-      z.enum(["author", "harness", "model", "tool"]),
-      z.array(z.tuple([z.string(), z.number()]))
-    ),
-  }),
-  "LogHeld",
-  "packages/jsonl-parser/src/log-query.ts"
+const LogHeldShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      last: z.string().nullable(),
+      first: z.string().nullable(),
+      records: z.number(),
+      sample: z.number(),
+      toolsMore: z.number(),
+      values: z.record(
+        z.enum(["author", "harness", "model", "tool"]),
+        z.array(z.tuple([z.string(), z.number()]))
+      ),
+    }),
+    "LogHeld",
+    "packages/jsonl-parser/src/log-query.ts"
+  )
 );
 export type LogHeldOutput = z.output<typeof LogHeldShape>;
 
-const TranscriptLogResultShape = declared(
-  z.union([
-    z.object({ kind: z.literal("failed"), message: z.string() }),
-    z.intersection(z.object({ kind: z.literal("rows") }), LogRowsShape),
-    z.intersection(z.object({ kind: z.literal("held") }), LogHeldShape),
-  ]),
-  "TranscriptLogResult",
-  "packages/core/src/find.ts"
+const TranscriptLogResultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("failed"), message: z.string() }),
+      z.intersection(
+        z.object({ kind: z.literal("rows") }),
+        LogRowsShape.unwrap()
+      ),
+      z.intersection(
+        z.object({ kind: z.literal("held") }),
+        LogHeldShape.unwrap()
+      ),
+    ]),
+    "TranscriptLogResult",
+    "packages/core/src/find.ts"
+  )
 );
 export type TranscriptLogResultOutput = z.output<
   typeof TranscriptLogResultShape
 >;
 
-const TranscriptLogAnswerShape = declared(
-  z.object({
-    catchingUp: z.boolean(),
-    indexedThrough: z.number(),
-    queryMs: z.number(),
-    result: TranscriptLogResultShape,
-    syncMs: z.number(),
-    unreadTranscripts: z.number(),
-  }),
-  "TranscriptLogAnswer",
-  "packages/core/src/find.ts"
+const TranscriptLogAnswerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      catchingUp: z.boolean(),
+      indexedThrough: z.number(),
+      queryMs: z.number(),
+      result: TranscriptLogResultShape.unwrap(),
+      syncMs: z.number(),
+      unreadTranscripts: z.number(),
+    }),
+    "TranscriptLogAnswer",
+    "packages/core/src/find.ts"
+  )
 );
 export const TranscriptLogAnswerSchema = TranscriptLogAnswerShape;
 export type TranscriptLogAnswerOutput = z.output<
   typeof TranscriptLogAnswerShape
 >;
 
-const PlaceKindShape = declared(
-  z.union([DocAuthorShape.exclude(["injected"]), z.literal("output")]),
-  "PlaceKind",
-  "packages/jsonl-parser/src/text.ts"
+const PlaceKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      DocAuthorShape.unwrap().exclude(["injected"]),
+      z.literal("output"),
+    ]),
+    "PlaceKind",
+    "packages/jsonl-parser/src/text.ts"
+  )
 );
 export type PlaceKindOutput = z.output<typeof PlaceKindShape>;
 
-const TranscriptPlaceKindShape = declared(
-  PlaceKindShape,
-  "TranscriptPlaceKind",
-  "packages/core/src/find.ts"
+const TranscriptPlaceKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    PlaceKindShape.unwrap(),
+    "TranscriptPlaceKind",
+    "packages/core/src/find.ts"
+  )
 );
 
-const TranscriptPlaceShape = declared(
-  z.object({
-    column: z.enum(["output", "text", "thinking"]),
-    docId: z.string(),
-    excerpt: z.string(),
-    kind: TranscriptPlaceKindShape,
-    n: z.number(),
-    timestamp: z.string().nullable(),
-  }),
-  "TranscriptPlace",
-  "packages/core/src/find.ts"
+const TranscriptPlaceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      column: z.enum(["output", "text", "thinking"]),
+      docId: z.string(),
+      excerpt: z.string(),
+      kind: TranscriptPlaceKindShape.unwrap(),
+      n: z.number(),
+      timestamp: z.string().nullable(),
+    }),
+    "TranscriptPlace",
+    "packages/core/src/find.ts"
+  )
 );
 export type TranscriptPlaceOutput = z.output<typeof TranscriptPlaceShape>;
 
-const TranscriptPlacesShape = declared(
-  z.object({
-    counts: z.record(TranscriptPlaceKindShape, z.number()),
-    offset: z.number(),
-    places: z.array(TranscriptPlaceShape),
-    through: z.string().nullable(),
-  }),
-  "TranscriptPlaces",
-  "packages/core/src/find.ts"
+const TranscriptPlacesShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      counts: z.record(TranscriptPlaceKindShape.unwrap(), z.number()),
+      offset: z.number(),
+      places: z.array(TranscriptPlaceShape.unwrap()),
+      through: z.string().nullable(),
+    }),
+    "TranscriptPlaces",
+    "packages/core/src/find.ts"
+  )
 );
 export const TranscriptPlacesSchema = TranscriptPlacesShape;
 export type TranscriptPlacesOutput = z.output<typeof TranscriptPlacesShape>;
 
-const TranscriptTurnShape = declared(
-  z.object({
-    author: TranscriptAuthorShape,
-    docId: z.string(),
-    output: z.string().nullable(),
-    role: z.string(),
-    sidechain: z.boolean(),
-    text: z.string(),
-    thinking: z.string().nullable(),
-    timestamp: z.string().nullable(),
-    tools: z.string().nullable(),
-  }),
-  "TranscriptTurn",
-  "packages/core/src/find.ts"
+const TranscriptTurnShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      author: TranscriptAuthorShape.unwrap(),
+      docId: z.string(),
+      output: z.string().nullable(),
+      role: z.string(),
+      sidechain: z.boolean(),
+      text: z.string(),
+      thinking: z.string().nullable(),
+      timestamp: z.string().nullable(),
+      tools: z.string().nullable(),
+    }),
+    "TranscriptTurn",
+    "packages/core/src/find.ts"
+  )
 );
 export type TranscriptTurnOutput = z.output<typeof TranscriptTurnShape>;
 
-const TranscriptTurnsShape = declared(
-  z.union([
-    z.object({
-      centre: z.number(),
-      earlier: z.boolean(),
-      later: z.boolean(),
-      turns: z.array(TranscriptTurnShape),
-    }),
-    z.object({ missing: z.string() }),
-  ]),
-  "TranscriptTurns",
-  "packages/core/src/find.ts"
+const TranscriptTurnsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        centre: z.number(),
+        earlier: z.boolean(),
+        later: z.boolean(),
+        turns: z.array(TranscriptTurnShape.unwrap()),
+      }),
+      z.object({ missing: z.string() }),
+    ]),
+    "TranscriptTurns",
+    "packages/core/src/find.ts"
+  )
 );
 export const TranscriptTurnsSchema = TranscriptTurnsShape;
 export type TranscriptTurnsOutput = z.output<typeof TranscriptTurnsShape>;
 
-const TranscriptWindowShape = declared(
-  z.object({
-    entries: z.array(SessionMessageShape),
-    newer: z.string().nullable(),
-    older: z.string().nullable(),
-  }),
-  "TranscriptWindow",
-  "packages/core/src/transcript-types.ts"
+const TranscriptWindowShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      entries: z.array(SessionMessageShape.unwrap()),
+      newer: z.string().nullable(),
+      older: z.string().nullable(),
+    }),
+    "TranscriptWindow",
+    "packages/core/src/transcript-types.ts"
+  )
 );
 export const TranscriptWindowSchema = TranscriptWindowShape;
 export type TranscriptWindowOutput = z.output<typeof TranscriptWindowShape>;
 
-const UpdateReportShape = declared(
-  z.object({
-    built: z.boolean(),
-    changed: z.array(z.string()),
-    from: z.string().optional(),
-    installed: z.boolean(),
-    pulled: z.string(),
-    restarted: z.array(z.string()),
-    skipped: z.string().optional(),
-    to: z.string().optional(),
-  }),
-  "UpdateReport",
-  "packages/core/src/protocol.ts"
+const UpdateReportShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      built: z.boolean(),
+      changed: z.array(z.string()),
+      from: z.string().optional(),
+      installed: z.boolean(),
+      pulled: z.string(),
+      restarted: z.array(z.string()),
+      skipped: z.string().optional(),
+      to: z.string().optional(),
+    }),
+    "UpdateReport",
+    "packages/core/src/protocol.ts"
+  )
 );
 export const UpdateReportSchema = UpdateReportShape;
 export type UpdateReportOutput = z.output<typeof UpdateReportShape>;
 
-const StatusOptionShape = declared(
-  z.object({ id: z.string(), name: z.string() }),
-  "StatusOption",
-  "packages/core/src/trackers.ts"
+const StatusOptionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ id: z.string(), name: z.string() }),
+    "StatusOption",
+    "packages/core/src/trackers.ts"
+  )
 );
 export type StatusOptionOutput = z.output<typeof StatusOptionShape>;
 
-export const GithubProjectShape = declared(
-  z.object({
-    fieldId: z.string().nullable(),
-    id: z.string(),
-    number: z.number(),
-    options: z.array(StatusOptionShape),
-    title: z.string(),
-    url: z.string(),
-  }),
-  "GithubProject",
-  "packages/core/src/trackers.ts"
+export const GithubProjectShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      fieldId: z.string().nullable(),
+      id: z.string(),
+      number: z.number(),
+      options: z.array(StatusOptionShape.unwrap()),
+      title: z.string(),
+      url: z.string(),
+    }),
+    "GithubProject",
+    "packages/core/src/trackers.ts"
+  )
 );
 export type GithubProjectOutput = z.output<typeof GithubProjectShape>;
 
-export const GithubStatusesAddedShape = declared(
-  z.object({
-    at: z.number(),
-    options: z.array(z.string()),
-    projectId: z.string(),
-  }),
-  "GithubStatusesAdded",
-  "packages/core/src/trackers.ts"
+export const GithubStatusesAddedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      options: z.array(z.string()),
+      projectId: z.string(),
+    }),
+    "GithubStatusesAdded",
+    "packages/core/src/trackers.ts"
+  )
 );
 export type GithubStatusesAddedOutput = z.output<
   typeof GithubStatusesAddedShape
 >;
 
-export const GithubStatusStagesShape = declared(
-  z.object({ projectId: z.string(), stages: z.array(z.string()) }),
-  "GithubStatusStages",
-  "packages/core/src/trackers.ts"
+export const GithubStatusStagesShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ projectId: z.string(), stages: z.array(z.string()) }),
+    "GithubStatusStages",
+    "packages/core/src/trackers.ts"
+  )
 );
 export type GithubStatusStagesOutput = z.output<typeof GithubStatusStagesShape>;
 
-export const HookSchemeShape = declared(
-  z.enum(HOOK_SCHEMES),
-  "HookScheme",
-  "packages/providers/src/connection/descriptor.ts"
+export const HookSchemeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(HOOK_SCHEMES),
+    "HookScheme",
+    "packages/providers/src/connection/descriptor.ts"
+  )
 );
 export type HookSchemeOutput = z.output<typeof HookSchemeShape>;
 
-export const WatchSyncModeShape = declared(
-  z.enum(["off", "inbound", "both"]),
-  "WatchSyncMode",
-  "packages/providers/src/provider.ts"
+export const WatchSyncModeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["off", "inbound", "both"]),
+    "WatchSyncMode",
+    "packages/providers/src/provider.ts"
+  )
 );
 export type WatchSyncModeOutput = z.output<typeof WatchSyncModeShape>;
 
-const WorkInFlightShape = declared(
-  z.object({ since: z.number().nullable(), why: z.string() }),
-  "WorkInFlight",
-  "packages/core/src/session/controls.ts"
+const WorkInFlightShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ since: z.number().nullable(), why: z.string() }),
+    "WorkInFlight",
+    "packages/core/src/session/controls.ts"
+  )
 );
 export const WorkInFlightSchema = WorkInFlightShape;
 export type WorkInFlightOutput = z.output<typeof WorkInFlightShape>;
 
-const ChangeVersionShape = declared(
-  z.union([
-    z.object({ kind: z.literal("text"), text: z.string() }),
-    z.object({ kind: z.enum(["binary", "large"]), bytes: z.number() }),
-    z.object({ kind: z.literal("link"), target: z.string() }),
-    z.object({ kind: z.enum(["folder", "gone"]) }),
-  ]),
-  "ChangeVersion",
-  "packages/core/src/workspace/controls.ts"
+const ChangeVersionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("text"), text: z.string() }),
+      z.object({ kind: z.enum(["binary", "large"]), bytes: z.number() }),
+      z.object({ kind: z.literal("link"), target: z.string() }),
+      z.object({ kind: z.enum(["folder", "gone"]) }),
+    ]),
+    "ChangeVersion",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export type ChangeVersionOutput = z.output<typeof ChangeVersionShape>;
 
-const WorkspaceConflictShape = declared(
-  z.object({
-    delegate: ChangeVersionShape,
-    path: z.string(),
-    yours: ChangeVersionShape,
-  }),
-  "WorkspaceConflict",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceConflictShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      delegate: ChangeVersionShape.unwrap(),
+      path: z.string(),
+      yours: ChangeVersionShape.unwrap(),
+    }),
+    "WorkspaceConflict",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export type WorkspaceConflictOutput = z.output<typeof WorkspaceConflictShape>;
 
-const WorkspaceAppliedShape = declared(
-  z.object({ applied: z.number(), conflicts: z.array(WorkspaceConflictShape) }),
-  "WorkspaceApplied",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceAppliedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      applied: z.number(),
+      conflicts: z.array(WorkspaceConflictShape.unwrap()),
+    }),
+    "WorkspaceApplied",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const WorkspaceAppliedSchema = WorkspaceAppliedShape;
 export type WorkspaceAppliedOutput = z.output<typeof WorkspaceAppliedShape>;
 
-const WorkspaceCutShape = declared(
-  z.object({
-    branch: z.string(),
-    carry: z.string().optional(),
-    commit: z.string(),
-  }),
-  "WorkspaceCut",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceCutShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      branch: z.string(),
+      carry: z.string().optional(),
+      commit: z.string(),
+    }),
+    "WorkspaceCut",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const WorkspaceCutSchema = WorkspaceCutShape;
 export type WorkspaceCutOutput = z.output<typeof WorkspaceCutShape>;
 
-const WorkspaceHoldingShape = declared(
-  z.object({
-    ahead: z.number(),
-    bytes: z.number(),
-    dirty: z.number(),
-    excluded: z.array(z.string()).optional(),
-    refused: z.string().optional(),
-    stashes: z.number(),
-    strays: z.number().optional(),
-  }),
-  "WorkspaceHolding",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceHoldingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      ahead: z.number(),
+      bytes: z.number(),
+      dirty: z.number(),
+      excluded: z.array(z.string()).optional(),
+      refused: z.string().optional(),
+      stashes: z.number(),
+      strays: z.number().optional(),
+    }),
+    "WorkspaceHolding",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const WorkspaceHoldingSchema = WorkspaceHoldingShape;
 export type WorkspaceHoldingOutput = z.output<typeof WorkspaceHoldingShape>;
 
-const WorkspaceArchivedShape = declared(
-  z.object({
-    carry: z.string().nullable(),
-    head: WorkspaceCutShape.optional(),
-    held: WorkspaceHoldingShape.optional(),
-  }),
-  "WorkspaceArchived",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceArchivedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      carry: z.string().nullable(),
+      head: WorkspaceCutShape.unwrap().optional(),
+      held: WorkspaceHoldingShape.unwrap().optional(),
+    }),
+    "WorkspaceArchived",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const WorkspaceArchivedSchema = WorkspaceArchivedShape;
 export type WorkspaceArchivedOutput = z.output<typeof WorkspaceArchivedShape>;
 
-const ChangedPathShape = declared(
-  z.object({ change: z.enum(["write", "delete"]), path: z.string() }),
-  "ChangedPath",
-  "packages/core/src/workspace/controls.ts"
+const ChangedPathShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ change: z.enum(["write", "delete"]), path: z.string() }),
+    "ChangedPath",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export type ChangedPathOutput = z.output<typeof ChangedPathShape>;
 
-const WorkspaceChangesShape = declared(
-  z.object({
-    changed: z.array(ChangedPathShape),
-    conflicts: z.array(WorkspaceConflictShape),
-    folder: z.string(),
-  }),
-  "WorkspaceChanges",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceChangesShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      changed: z.array(ChangedPathShape.unwrap()),
+      conflicts: z.array(WorkspaceConflictShape.unwrap()),
+      folder: z.string(),
+    }),
+    "WorkspaceChanges",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const WorkspaceChangesSchema = WorkspaceChangesShape;
 export type WorkspaceChangesOutput = z.output<typeof WorkspaceChangesShape>;
 
-const WorkspaceKindShape = declared(
-  z.enum(["repo", "folder"]),
-  "WorkspaceKind",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["repo", "folder"]),
+    "WorkspaceKind",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
-export const WorkspaceKindSchema: z.ZodType<WorkspaceKindType> =
+export const WorkspaceKindSchema: z.ZodLazy<z.ZodType<WorkspaceKindType>> =
   WorkspaceKindShape;
 export type WorkspaceKindOutput = z.output<typeof WorkspaceKindShape>;
 
-const WorkspaceCheckoutShape = declared(
-  z.object({
-    base: z.string(),
-    boundaryPid: z.number(),
-    branch: z.string(),
-    kind: WorkspaceKindShape,
-    path: z.string(),
-    repoRoot: z.string(),
-    restored: CarryRestoredShape.optional(),
-    tmp: z.string(),
-  }),
-  "WorkspaceCheckout",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceCheckoutShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      base: z.string(),
+      boundaryPid: z.number(),
+      branch: z.string(),
+      kind: WorkspaceKindShape.unwrap(),
+      path: z.string(),
+      repoRoot: z.string(),
+      restored: CarryRestoredShape.unwrap().optional(),
+      tmp: z.string(),
+    }),
+    "WorkspaceCheckout",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const WorkspaceCheckoutSchema = WorkspaceCheckoutShape;
 export type WorkspaceCheckoutOutput = z.output<typeof WorkspaceCheckoutShape>;
 
-const WorkspaceCommitShape = declared(
-  z.object({ bundle: z.string().nullable(), head: z.string() }),
-  "WorkspaceCommit",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceCommitShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ bundle: z.string().nullable(), head: z.string() }),
+    "WorkspaceCommit",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const WorkspaceCommitSchema = WorkspaceCommitShape;
 export type WorkspaceCommitOutput = z.output<typeof WorkspaceCommitShape>;
 
-const WorkspaceSavedShape = declared(
-  z.union([z.object({ path: z.string() }), z.object({ refused: z.string() })]),
-  "WorkspaceSaved",
-  "packages/core/src/workspace/controls.ts"
+const WorkspaceSavedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ path: z.string() }),
+      z.object({ refused: z.string() }),
+    ]),
+    "WorkspaceSaved",
+    "packages/core/src/workspace/controls.ts"
+  )
 );
 export const WorkspaceSavedSchema = WorkspaceSavedShape;
 export type WorkspaceSavedOutput = z.output<typeof WorkspaceSavedShape>;
