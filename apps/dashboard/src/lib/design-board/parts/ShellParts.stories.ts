@@ -13,7 +13,6 @@ import CardsPart from "./cards-part.svelte";
 import CawPanelPart from "./caw-panel-part.svelte";
 import HomeEmptyPart from "./home-empty-part.svelte";
 import HomePart from "./home-part.svelte";
-import SidebarFloatingPart from "./sidebar-floating-part.svelte";
 import SidebarPart from "./sidebar-part.svelte";
 import TopBarPart from "./top-bar-part.svelte";
 
@@ -24,12 +23,6 @@ export default {
 
 /** The sidebar on a desk, put away behind its toggle, and as the phone's sheet. */
 export const Sidebar = {};
-
-/** The desk's sidebar floating as a card with rounded corners, held in from the screen's edges. */
-export const SidebarFloating = {
-  component: SidebarFloatingPart,
-  parameters: { viewport: 1440 },
-};
 
 /** The bar across the top of the screen, a conversation open under it. */
 export const TopBar = {
