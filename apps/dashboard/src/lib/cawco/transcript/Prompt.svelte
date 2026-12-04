@@ -609,6 +609,13 @@
   });
 
   let card = $state<HTMLElement | null>(null);
+  /**
+   * The card's inline inset, on each of its parts (its title, its body and
+   * its foot) rather than on the card, so a body that scrolls clips at the
+   * card's edge and the lifted rows in it draw their whole edge inside that
+   * inset. Seated in a thread, the thread's own pad is the inset.
+   */
+  const partInset = $derived(seated ? "" : "px-space-3");
 
   /** Focus leaving a question: the rail stays only while it goes on to another of the card's. */
   function leaveQuestion(event: FocusEvent): void {
@@ -715,7 +722,10 @@
      (2.01px, 0.39px), then none. -->
 {#snippet title(text: string)}
   <h2
-    class="mark-line flex items-center gap-space-2 mb-space-2 type-label text-tx opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+    class={[
+      partInset,
+      "mark-line flex items-center gap-space-2 mb-space-2 type-label text-tx opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+    ]}
     style:--part="0"
     style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
   >
@@ -777,9 +787,7 @@
   aria-label={cardLabel}
   class={[
     "group/hitl flex flex-col",
-    seated
-      ? "pt-space-2"
-      : "max-h-(--ask-max) pt-space-3 pb-space-2 px-space-3",
+    seated ? "pt-space-2" : "max-h-(--ask-max) pt-space-3 pb-space-2",
   ]}
   ontouchcancel={() => {
     swipe = null;
@@ -795,7 +803,10 @@
          typing before they take over. -->
     <div
       data-slot="body"
-      class="relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        "relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       style:--part="1"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
@@ -861,7 +872,10 @@
     </div>
     <div
       data-slot="foot"
-      class="flex-none pt-space-1 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        "flex-none pt-space-1 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       style:--part="2"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
@@ -922,7 +936,10 @@
          past the box and drew a scrollbar beside the options. -->
     <div
       data-slot="body"
-      class="group/body kit-edge-fade-block relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain coarse:pb-(--hit-reach) opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        "group/body kit-edge-fade-block relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain coarse:pb-(--hit-reach) opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       data-railed={questions.length > 1 || undefined}
       style:--hit-reach={"calc((var(--spacing-control-lg) - var(--spacing-control-sm)) / 2)"}
       style:--part="1"
@@ -933,7 +950,9 @@
         <span
           data-slot="rail"
           aria-hidden="true"
-          class="absolute top-0 start-0 w-px bg-accent pointer-events-none motion-safe:transition-[translate,block-size] motion-safe:duration-(--duration-fast) motion-safe:ease-drawer"
+          class="absolute top-0 {seated
+            ? 'start-0'
+            : 'start-space-3'} w-px bg-accent pointer-events-none motion-safe:transition-[translate,block-size] motion-safe:duration-(--duration-fast) motion-safe:ease-drawer"
           style:block-size="{rail.height}px"
           style:translate="0 {rail.top}px"
         ></span>
@@ -1074,7 +1093,10 @@
          option's lower edge (DESIGN.md, The 44 Touch Rule). -->
     <div
       data-slot="foot"
-      class="flex-none pt-space-1 coarse:pt-space-2 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        "flex-none pt-space-1 coarse:pt-space-2 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       style:--part="2"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
@@ -1109,7 +1131,10 @@
          inside the clip, whole, and the words do not move. -->
     <div
       data-slot="body"
-      class="relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain coarse:-mx-space-3 coarse:px-space-3 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        "relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       style:--part="1"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
@@ -1130,16 +1155,22 @@
           {presentation.detail}
         </p>
       {/if}
-      <!-- The command under the reason, in the transcript's command rule:
-           one line, cut with an ellipsis, until its chevron opens it whole. -->
+      <!-- The command under the reason, in the kit's code well, sunk a step
+           into the card as every command and code block is: one line, cut
+           with an ellipsis, until its chevron, inside the well, opens it
+           whole. -->
       {#if command}
         <div
-          class="group/cmd flex items-start gap-space-2 border-s-2 border-s-ui py-space-1 ps-space-3 mb-space-2"
+          class={wellVariants({
+            look: "code",
+            pad: "line",
+            class: "group/cmd mb-space-2 flex items-start gap-space-2",
+          })}
           data-open={commandOpen || undefined}
         >
           <code
             data-slot="cmd-text"
-            class="flex-auto min-w-0 type-body font-mono text-tx-2 overflow-hidden text-ellipsis whitespace-pre group-data-open/cmd:text-tx group-data-open/cmd:whitespace-pre-wrap group-data-open/cmd:wrap-anywhere"
+            class="flex-auto min-w-0 type-code text-tx-2 overflow-hidden text-ellipsis whitespace-pre group-data-open/cmd:text-tx group-data-open/cmd:whitespace-pre-wrap group-data-open/cmd:wrap-anywhere"
             bind:this={commandLine}
             >{commandOpen ? command : command.trim().split("\n")[0]}</code
           >
@@ -1218,7 +1249,10 @@
     </div>
     <div
       data-slot="foot"
-      class="flex-none pt-space-1 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        "flex-none pt-space-1 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       style:--part="2"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
