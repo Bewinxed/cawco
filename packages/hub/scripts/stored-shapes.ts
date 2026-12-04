@@ -942,6 +942,17 @@ interface Made {
 const made = new Map<string, Made[]>(OUTS.map((out) => [out, []]));
 /** Records each machine-side schema's declared type (core stored-types.ts `declared`), which a refused write names. */
 const DECLARED = join(CORE_SRC, "stored-types.ts");
+/** Makes each schema the first time it is read (core built-on-use.ts `builtOnUse`). */
+const BUILT_ON_USE = join(CORE_SRC, "built-on-use.ts");
+/**
+ * A generated schema another one is made from. Read through `.unwrap()`,
+ * the schema it makes: a schema is made of the ones it reads as made
+ * schemas, never lazy ones, so its fields, options and combinators
+ * (`.extend`, `.shape`, `.options[0].shape.because`) are what they were
+ * before schemas were made on first use, and only the schemas the generated
+ * files export, and their uses outside, are lazy.
+ */
+const MADE_FROM = /\b\w+(?:Shape|Schema)\b/gu;
 /**
  * Where a declaration is, as a refused write names it: the MCP SDK's module,
  * a package's file by its path within node_modules, or its path from the
@@ -985,7 +996,8 @@ for (const declaration of order) {
   let schema = declarationSchema(declaration);
   if (target !== CORE_OUT) {
     // A core schema used whole is read by the typed name core already
-    // exports, if it does; its shape only for its combinators.
+    // exports, if it does; its shape only for its combinators. Either is
+    // read made (`.unwrap()`, {@link MADE_FROM}).
     schema = schema.replace(SHAPE_NAME, (used, at: number) =>
       coreNames.has(used) &&
       schema[at + used.length] !== "." &&
@@ -1019,6 +1031,7 @@ for (const declaration of order) {
   if (!DASHBOARD) {
     add("values", DECLARED, "declared");
   }
+  add("values", BUILT_ON_USE, "builtOnUse");
   made.get(target)?.push({
     name,
     schema,
@@ -1027,9 +1040,9 @@ for (const declaration of order) {
 }
 
 /**
- * One schema's lines. The shape is the schema as made, whose combinators
- * (`.extend`, `.shape`, `.partial`) other schemas use; `XSchema` is the same
- * schema. Each is exported only when a file outside this one imports it by
+ * One schema's lines. The shape is the schema, made the first time it is
+ * read (core built-on-use.ts); other schemas use its combinators (`.extend`,
+ * `.shape`, `.partial`) through `.unwrap()`; `XSchema` is the same schema. Each is exported only when a file outside this one imports it by
  * that name. In the hub's file `XSchema` is typed as `X`, so a column of it
  * is typed by the declared name, which the OpenAPI document reads; so is a
  * closed set of core's (`SessionOriginSchema` as `SessionOrigin`), a column's
@@ -1043,15 +1056,22 @@ for (const declaration of order) {
 const linesOf =
   (out: string) =>
   ({ name, schema, declaredIn }: Made): string => {
+    const unwrapped = schema.replace(MADE_FROM, (used) =>
+      used.endsWith("Shape") ||
+      coreNames.has(used.replace(SCHEMA_SUFFIX, "Shape"))
+        ? `${used}.unwrap()`
+        : used
+    );
     const expression = DASHBOARD
-      ? schema
-      : `declared(${schema}, ${JSON.stringify(name)}, ${JSON.stringify(declaredIn)})`;
+      ? unwrapped
+      : `declared(${unwrapped}, ${JSON.stringify(name)}, ${JSON.stringify(declaredIn)})`;
+    // Pure: a bundle drops a schema nothing reads.
     const lines = [
-      `${imported.has(`${name}Shape`) ? "export " : ""}const ${name}Shape = ${expression};`,
+      `${imported.has(`${name}Shape`) ? "export " : ""}const ${name}Shape = /* @__PURE__ */ builtOnUse(() => ${expression});`,
     ];
     if (imported.has(`${name}Schema`)) {
       lines.push(
-        `export const ${name}Schema${out === HUB_OUT || (out === CORE_OUT && namedSets.has(name)) ? `: z.ZodType<${alias(name)}>` : ""} = ${name}Shape;`
+        `export const ${name}Schema${out === HUB_OUT || (out === CORE_OUT && namedSets.has(name)) ? `: z.ZodLazy<z.ZodType<${alias(name)}>>` : ""} = ${name}Shape;`
       );
     }
     if ((proved.get(out) ?? []).includes(name)) {
@@ -1225,9 +1245,18 @@ const outputs = await Promise.all(
     { path: out, text: textOf(out) },
     { path: proofPath(out), text: proofTextOf(out) },
   ]).map(async ({ path, text }) => {
-    const formatted: unknown = await formatText(path, text);
-    if (typeof formatted !== "string") {
-      throw new Error("stored-shapes: formatText answered no text");
+    // Formatted until it holds: a long member chain is broken on the first
+    // pass and joined on the next (`X.unwrap().omit(…).extend(…)`), and
+    // `bun fmt --check` reads the file as the last pass leaves it.
+    let formatted = text;
+    let last = "";
+    while (formatted !== last) {
+      last = formatted;
+      const pass: unknown = await formatText(path, last);
+      if (typeof pass !== "string") {
+        throw new Error("stored-shapes: formatText answered no text");
+      }
+      formatted = pass;
     }
     return { out: path, formatted };
   })

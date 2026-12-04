@@ -338,10 +338,10 @@ const sealedJson = <S extends z.ZodType>(schema: S) =>
  * reads it back as one).
  */
 const SendEnvelopeSchema: z.ZodType<Envelope<SendPayload>> =
-  EnvelopeShape.extend({ payload: SendPayloadShape });
+  EnvelopeShape.unwrap().extend({ payload: SendPayloadShape });
 /** A session's start as its machine is handed it, as its column keeps it (db instances.ts reads it back as one). */
 const SpawnEnvelopeSchema: z.ZodType<Envelope<SpawnPayload>> =
-  EnvelopeShape.extend({ payload: SpawnPayloadSchema });
+  EnvelopeShape.unwrap().extend({ payload: SpawnPayloadSchema });
 
 /**
  * One harness conversation a session had before the one it runs now
@@ -4861,7 +4861,9 @@ export const continuations = sqliteTable(
     summary: text("summary"),
     /** The source's Open items section (open-items.ts), read from its records once before the opening goes. */
     openItems: text("open_items"),
-    stage: storedEnum(ContinuationJobSchema.shape.stage)("stage").notNull(),
+    stage: storedEnum(ContinuationJobSchema.unwrap().shape.stage)(
+      "stage"
+    ).notNull(),
     error: text("error"),
     /**
      * Who asked for it (stored-types.ts `ContinuationAsker`), by kind: a
@@ -5066,7 +5068,7 @@ export const moves = sqliteTable(
      * did not read whole (`state_unread`).
      */
     learned: storedJson(
-      MoveStateShape.omit({
+      MoveStateShape.unwrap().omit({
         sourceMachineId: true,
         targetMachineId: true,
         stopOn: true,

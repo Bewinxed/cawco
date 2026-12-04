@@ -711,7 +711,7 @@ const CAWRIER_REFUSAL = z.object({
  * and the project an ask no session row stands behind names itself (a
  * memory proposal, memory.ts).
  */
-const PUSHED_ASK = PermissionRequestFrameSchema.partial().extend({
+const PUSHED_ASK = PermissionRequestFrameSchema.unwrap().partial().extend({
   projectId: z.string().optional(),
 });
 

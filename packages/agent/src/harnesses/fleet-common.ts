@@ -63,7 +63,7 @@ export interface FleetSidecar {
 export const readSidecar = async (path: string): Promise<FleetSidecar> => {
   const stored = await readOwnJson(
     path,
-    (value) => FleetSidecarSchema.partial().safeParse(value).data
+    (value) => FleetSidecarSchema.unwrap().partial().safeParse(value).data
   );
   const mcp = stored?.mcp ?? [];
   const planAgentDisabled = stored?.planAgentDisabled

@@ -67,7 +67,8 @@ export const moveLegacyFleetSidecar = Effect.fn("moveLegacyFleetSidecar")(
       (yield* fromPromise(() =>
         readOwnJson(
           path,
-          (value) => ClaudeFleetSidecarSchema.partial().safeParse(value).data
+          (value) =>
+            ClaudeFleetSidecarSchema.unwrap().partial().safeParse(value).data
         )
       )) ?? {};
     yield* fromPromise(() =>
