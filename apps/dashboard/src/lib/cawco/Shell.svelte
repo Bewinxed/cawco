@@ -1684,16 +1684,14 @@
         {#if railed && railHidden}
           <!-- The sidebar is put away on a desk: the bar keeps the room
                its toggle stands over at the page's leading edge, in the
-               shell's corner (`rail-toggle`), as wide as the corner's glass
-               (its four items in its pad), past the bar's own leading pad
+               shell's corner (`rail-toggle`), as wide as the toggle's glass
+               (one bar item in its pad), past the bar's own leading pad
                wherever the bar has one. Hosted tabs start past it
                (followPanes). -->
           <div
             data-slot="rail-show"
             aria-hidden="true"
-            class="box-content flex-none w-(--corner-w) h-control-md ps-space-2 coarse:w-(--corner-w-coarse) coarse:portrait:desk:-ms-space-6"
-            style:--corner-w={"calc(4 * var(--spacing-row-compact) + 5 * var(--spacing-glass-pad))"}
-            style:--corner-w-coarse={"calc(4 * var(--spacing-row-compact) + 3 * var(--spacing-space-4) + 2 * var(--spacing-glass-pad))"}
+            class="box-content flex-none w-control-md h-control-md ps-space-2 coarse:portrait:desk:-ms-space-6"
           ></div>
         {/if}
         <!-- The one "where am I" label, now visible at every width — the brand
