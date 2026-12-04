@@ -7,13 +7,20 @@
   as the pane, to measure its rows (SkeletonOf `mounted`, `fill`), and they
   hand their place to it once it reports its rows drawn (`loading` false).
   With no transcript yet (no session in hand, the fleet's first snapshot
-  not in), it is the bones alone.
+  not in), it is the bones alone. Under the Real Wait Rule, as the preview's
+  cover and the comment rail wait: nothing but the pane's own surface for
+  the wait's grace (`graceWhile`, --duration-loop), then the bones. A
+  conversation switched to whose history is in hand draws its rows inside
+  the grace and builds no bones at all: built at once, they were 2,000 of
+  the 4,561 elements a switch styled (shown 1.5-1.8s at 4x CPU, 1.0-1.2s
+  without them).
 -->
 <script lang="ts">
   import { waitWords } from "@cawco/core/words/waits";
   import type { Snippet } from "svelte";
   import transcriptTurnsBones from "#lib/components/ui/skeleton/bones/transcript-turns.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { graceWhile } from "#lib/platform/grace-while.svelte.js";
 
   let {
     loading = true,
@@ -42,6 +49,9 @@
    * follows the calls two.
    */
   const TYPICAL_LINES = [1, 1, 1, 3, 1, 1, 2];
+
+  /** The wait has outlasted its grace: the bones stand in. */
+  const long = graceWhile(() => loading);
 </script>
 
 <span class="sr-only" role="status">{loading ? "Reading transcript…" : ""}</span
@@ -54,7 +64,7 @@
     column
     fill
     inset="0 0 var(--composer-clearance, calc(var(--spacing-space-8) * 3))"
-    {loading}
+    loading={long.current}
     mounted
     place="transcript:turns"
     typical={{ lines: TYPICAL_LINES }}
