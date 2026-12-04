@@ -1,7 +1,7 @@
 /**
  * A decision page's dials as agents write them (a program's `Dials` piece,
  * an HTML page's `cawcoDials(name, config)`), read into the design graph's
- * dials (stage.ts `CanvasDial`): a number as `[default, min, max, step?]` or
+ * dials (canvas-dial.ts `CanvasDial`): a number as `[default, min, max, step?]` or
  * bare, a colour as a CSS colour, a boolean, a string, `{ type: "select" |
  * "color" | "text" | "action" | "pad", … }`, a nested object as a folder
  * (its controls under its name), each dial by its path (`shadow.blur`).
@@ -10,7 +10,7 @@
  * rest, and the hub refuses a program that writes one (hub
  * decision-program.ts).
  */
-import type { CanvasDial } from "./stage";
+import type { CanvasDial } from "./canvas-dial";
 
 /** A dial's value as written: a number dial's figure, a colour, words or an option, a toggle's state. */
 type WrittenValue = number | string | boolean;

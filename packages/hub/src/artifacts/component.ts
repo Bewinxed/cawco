@@ -8,11 +8,11 @@
  * alone. Refusals name the valid shape and one example.
  */
 
+import type { CanvasDial } from "@cawco/core/canvas-dial";
 import type { DrawnKept } from "@cawco/core/doc-meta";
 import { nameSlug } from "@cawco/core/name-slug";
 import { answerShare } from "@cawco/core/prompt-budget";
 import {
-  type CanvasDial,
   type CanvasDirection,
   type CanvasEdge,
   type CanvasSpec,

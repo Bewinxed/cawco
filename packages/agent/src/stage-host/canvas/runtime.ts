@@ -39,6 +39,7 @@
  * itself before its module loads.
  */
 
+import type { CanvasDial } from "@cawco/core/canvas-dial";
 import { awaySaid } from "@cawco/core/page-wire";
 import {
   CANVAS_PLAN_ID,
@@ -66,7 +67,7 @@ import {
   sectionPlansOf,
   sweptFiles,
 } from "@cawco/core/stage";
-import { dialSetOf } from "@cawco/core/stage-graph";
+import { dialSetOf, type StageDials } from "@cawco/core/stage-graph";
 import { graphWords } from "@cawco/core/words/graph";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { holdFocus } from "./held-focus";
@@ -1125,14 +1126,23 @@ export function bootPage(
   /* --- Dials: args through update ----------------------------------------- */
 
   /**
+   * The agent's dials the page sets: its address's spec's until the panel
+   * says its own with their values, then the panel's. A new revision of
+   * the artifact gives the panel a new spec but leaves this page loaded,
+   * so the set travels with its values and the address's spec draws only
+   * the first paint.
+   */
+  let dials: readonly CanvasDial[] = spec.dials ?? [];
+  /**
    * The agent's dials as the panel turned them (core `StageDials`), the
    * whole set each time, each through every body's `update` of its arg; a
    * dial the set no longer holds goes back to as written (the story's own
    * arg).
    */
   let dialArgs: Record<string, unknown> = {};
-  const applyDials = (values: Record<string, unknown>) => {
-    const args = dialSetOf(spec.dials ?? [], values);
+  const applyDials = (turned: StageDials) => {
+    dials = turned.dials ?? dials;
+    const args = dialSetOf(dials, turned.values);
     const back = Object.keys(dialArgs).filter((name) => !(name in args));
     // The set the page draws already: nothing to set.
     if (JSON.stringify(args) === JSON.stringify(dialArgs)) {
@@ -1430,6 +1440,7 @@ export function bootPage(
   };
   const page: Page = {
     applyDials,
+    dials: () => dials,
     base,
     by,
     files,

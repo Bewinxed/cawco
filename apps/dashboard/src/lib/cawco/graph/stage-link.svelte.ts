@@ -8,6 +8,7 @@
  * press), held as state the graph reads. One per component artifact's pane (PreviewPane), which hears the
  * page and hands each word here.
  */
+import type { CanvasDial } from "@cawco/core/canvas-dial";
 import type { MadeView } from "@cawco/core/comments/made-view";
 import type { FrameSays, ViewScreen } from "@cawco/core/page-wire";
 import type { SheetOnPage } from "@cawco/core/stage";
@@ -272,9 +273,9 @@ export class StageLink {
     this.#post({ type: STAGE_ROOM, px });
   }
 
-  /** The dials as set on the drawing, the whole set by name. */
-  turn(values: StageDials["values"]): void {
-    this.#post({ type: STAGE_DIALS, values });
+  /** The dials the graph shows (its revision's spec, which the page may not have loaded with) and their values as set on the drawing, the whole set by name. */
+  turn(dials: CanvasDial[], values: StageDials["values"]): void {
+    this.#post({ type: STAGE_DIALS, dials, values });
   }
 
   /** The move the page last read, played from `from` ms as `tuning` times it (`written`: as the agent wrote it); round again from `loopFrom` on `repeat`. */

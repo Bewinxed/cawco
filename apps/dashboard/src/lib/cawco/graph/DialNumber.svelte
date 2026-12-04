@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   /**
-   * A number control (core stage.ts `CanvasDial`, kind `number`): one field
+   * A number control (core canvas-dial.ts `CanvasDial`, kind `number`): one field
    * a control high, as every other control is, its fill running from its
    * leading edge to where the value stands in its range and its figure and
    * unit at its trailing end (the owner's pick, graph-dials-questions
