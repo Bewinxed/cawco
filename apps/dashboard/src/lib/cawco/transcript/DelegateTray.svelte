@@ -1886,6 +1886,7 @@
       <!-- The house hover panel; its mousedown is swallowed so a phone's
            keyboard stays up (its controls are links and buttons). -->
       <HoverPanel
+        fit
         {gliding}
         id={panelId}
         key={openKey}
@@ -1907,7 +1908,9 @@
                  panel's (HoverPanel); what is in it is drawn here. Its head:
                  the mark, the title, and at the end the time it has taken
                  and its state as a glyph. -->
-            <div class="mark-line flex items-center gap-space-2 mb-space-2">
+            <div
+              class="mark-line flex flex-none items-center gap-space-2 mb-space-2"
+            >
               {@render mark(item, false)}
               <span
                 class="flex-auto min-w-0 type-label text-tx overflow-clip text-ellipsis whitespace-nowrap"
@@ -1930,7 +1933,10 @@
               note={noteOf(openChip)}
             />
             {#if tone === "needs"}
-              <div data-slot="acts" class="mt-space-3 flex gap-space-2">
+              <div
+                data-slot="acts"
+                class="mt-space-3 flex flex-none gap-space-2"
+              >
                 <Button href={hrefOf(item)} size="sm" variant="primary"
                   >Open question</Button
                 >
@@ -1939,7 +1945,7 @@
             <!-- A ChatGPT delegate stopped on its plan: its way on, as its
                  transcript line offers it (ChatgptOffer). -->
             {#if stopped?.stalled?.offer}
-              <div data-slot="acts" class="mt-space-3">
+              <div data-slot="acts" class="mt-space-3 flex-none">
                 <ChatgptOffer
                   instance={stopped}
                   offer={stopped.stalled.offer}
