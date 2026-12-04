@@ -30,7 +30,7 @@
   import { DRAWER_QUERY, NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconChevronLeft, IconSearch, IconSidebar } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { IdleBuild } from "#lib/platform/idle-build.svelte.js";
+  import { IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import {
     crossOut,
@@ -89,7 +89,6 @@
   import SessionSurface from "./SessionSurface.svelte";
   import Sidebar from "./Sidebar.svelte";
   import { runShellShortcut, shellShortcutsAre } from "./shell-shortcut";
-  import NewSessionPopover from "./spawn/NewSessionPopover.svelte";
   import { newSession, spawning } from "./spawn/new-session.svelte";
   import { projectsStore } from "./stores/projects.svelte";
   import { composerBindings } from "./workspace/composer-dock.svelte";
@@ -1069,6 +1068,26 @@
   // file let go off a composer never opens in the tab (internal-drag.ts).
   onMount(guardDrops);
 
+  /**
+   * The New Session form's module, loaded where it is first opened, and
+   * fetched once the page is idle so that open finds it at hand: its
+   * pickers, chips and virtual lists were 35 modules every page ran before
+   * its first frame, for a form most loads never open. Once opened it
+   * stays, as it always did, so every later open and close plays as before.
+   */
+  const newSessionModule = () => import("./spawn/NewSessionPopover.svelte");
+  let spawnKept = $state(false);
+  $effect.pre(() => {
+    if (spawning.open || continuing.source !== null) {
+      spawnKept = true;
+    }
+  });
+  onMount(() =>
+    whenIdle(() => {
+      newSessionModule().catch(() => undefined);
+    })
+  );
+
   /* ── The bar's slot ──────────────────────────────────────────────────
      The hosted tabs, a page's strip, the crumb and Configure's back link
      take turns in one slot. The one leaving is lifted out of the row where
@@ -1167,8 +1186,7 @@
         col.style.width = w;
       }
     };
-    const place = () => write(measure());
-    // Placed by the effect below as the groups stand; a change is measured
+    // Placed as the groups stand (the effect below); a change is measured
     // inside the delivery, on the layout the frame has just done, and
     // written in the next frame (frameObserver `read`). Measured in the next
     // frame's callbacks instead, it laid the page out there on every frame
@@ -1187,10 +1205,15 @@
         const group = document.querySelector(`[data-leaf="${leaf.id}"]`);
         return group ? [group] : [];
       });
+      // Each group observed reports its size in the next delivery, where
+      // the columns are measured on the layout that frame has done and
+      // written in the frame after: measured here, as the effect ran, it
+      // laid out the page the hydration was still building (4% of a session
+      // page's hydration task).
       for (const group of groups) {
         sizes.observe(group);
       }
-      place();
+      sizes.readNext();
       return () => {
         for (const group of groups) {
           sizes.unobserve(group);
@@ -1992,20 +2015,23 @@
        Spin off) and every session menu's Continue (spawn/new-session,
        continue.svelte.ts): a popover hanging from the trigger pressed on a
        desk, the bottom sheet on a phone. -->
-  <NewSessionPopover
-    anchor={spawning.anchor}
-    continueFrom={continuing.source ?? undefined}
-    onclose={() => {
-      spawning.open = false;
-      spawning.anchor = null;
-      spawning.shown = null;
-      continuing.source = null;
-    }}
-    onexitcontinue={() => {
-      spawning.open = true;
-      continuing.source = null;
-    }}
-    open={spawning.open || continuing.source !== null}
-    prefill={continuing.source ? undefined : spawning.prefill}
-  />
+  {#if spawnKept || spawning.open || continuing.source !== null}
+    {@const NewSessionPopover = (await newSessionModule()).default}
+    <NewSessionPopover
+      anchor={spawning.anchor}
+      continueFrom={continuing.source ?? undefined}
+      onclose={() => {
+        spawning.open = false;
+        spawning.anchor = null;
+        spawning.shown = null;
+        continuing.source = null;
+      }}
+      onexitcontinue={() => {
+        spawning.open = true;
+        continuing.source = null;
+      }}
+      open={spawning.open || continuing.source !== null}
+      prefill={continuing.source ? undefined : spawning.prefill}
+    />
+  {/if}
 </Overlays>

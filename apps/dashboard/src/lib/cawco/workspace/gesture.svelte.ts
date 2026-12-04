@@ -494,14 +494,16 @@ export function createSwipe(
     action(node: HTMLElement, enabled = true) {
       let live = enabled;
       root = node;
-      // Read as it mounts, then taken from each report's own size inside the
-      // delivery (frameObserver `read`): the stack has no padding, border or
-      // scrollbar, so its content box is its client width. Read back off
-      // the node in the next frame's callbacks instead, it laid the page out
-      // there on every frame the stack resized, under whatever those
-      // callbacks had written (a rail drag on nightly 7148: 27ms of style
-      // over 1,240 elements a frame, the most of any one call).
-      width = node.clientWidth;
+      // Taken from each report's own size inside the delivery (frameObserver
+      // `read`), its first in the first delivery after it mounts: the stack
+      // has no padding, border or scrollbar, so its content box is its client
+      // width. Read back off the node in the next frame's callbacks instead,
+      // it laid the page out there on every frame the stack resized, under
+      // whatever those callbacks had written (a rail drag on nightly 7148:
+      // 27ms of style over 1,240 elements a frame, the most of any one
+      // call); read as it mounted, it laid out the page the hydration was
+      // still building (7% of a session page's hydration task). Nothing reads
+      // the width before a touch drags the stack.
       const sizes = frameObserver(null, {
         read: (entries) => {
           const size = entries.at(-1)?.contentBoxSize[0];
