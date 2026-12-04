@@ -94,20 +94,16 @@ function offer(minutes: number): void {
     // The words take the toast's first line whole, the two acts the second
     // at its trailing edge, together: sonner gives each button an auto
     // leading margin, so the second's is taken back. The acts are the kit's
-    // `sm` buttons (the update toast's surface brief, Update toast): Update now its primary, Update
-    // when idle its secondary, on the Toast recipe's 8px radius.
+    // `sm` buttons (the update toast's surface brief, Update toast): Update
+    // now its primary, merged over the toaster's neutral (platform/toasts.ts
+    // `dressToastButtonsWith`), Update when idle the toaster's neutral.
     classes: {
       toast: "flex-wrap",
       content: "basis-full",
       actionButton: buttonVariants({
         variant: "primary",
         size: "sm",
-        class: "rounded-sm [--toast-button-margin-start:0]",
-      }),
-      cancelButton: buttonVariants({
-        variant: "neutral",
-        size: "sm",
-        class: "rounded-sm",
+        class: "[--toast-button-margin-start:0]",
       }),
     },
     cancel: {

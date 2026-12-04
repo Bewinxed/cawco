@@ -11214,6 +11214,54 @@
                   ]
                 }
               },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "url",
+                          "path",
+                          "query"
+                        ]
+                      },
+                      "verb": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "verb",
+                      "text"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "tool"
+                      },
+                      "server": {
+                        "type": "string"
+                      },
+                      "tool": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "server",
+                      "tool"
+                    ]
+                  }
+                ]
+              },
               "summary": {
                 "type": "string"
               }
