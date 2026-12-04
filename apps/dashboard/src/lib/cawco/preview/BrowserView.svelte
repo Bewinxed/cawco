@@ -1573,7 +1573,7 @@
         aria-label={browserWords.keyboardField}
         autocapitalize="off"
         autocomplete="off"
-        class="absolute top-0 left-0 size-px p-0 border-0 opacity-0 resize-none overflow-hidden pointer-events-none"
+        class="absolute top-0 left-0 size-px p-0 border-0 opacity-0 resize-none overflow-hidden pointer-events-none text-input-floor"
         data-slot="browser-keys"
         id={sinkId}
         onbeforeinput={sinkBeforeInput}
