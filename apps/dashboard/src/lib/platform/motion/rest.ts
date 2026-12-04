@@ -125,11 +125,20 @@ function tellFrames(node: Element, away: boolean): void {
   }
 }
 
+/**
+ * The one observer behind {@link restOffscreen}: every element it marks is
+ * one more target of it, as a transcript's rows each are, mounted and let
+ * go as the list scrolls.
+ */
+let seen: IntersectionObserver | undefined;
+
 /** An attachment: marks its element while none of it is in view. */
 export function restOffscreen(node: Element): () => void {
-  const observer = new IntersectionObserver(([entry]) => {
-    node.toggleAttribute("data-offscreen", !entry?.isIntersecting);
+  seen ??= new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
+    }
   });
-  observer.observe(node);
-  return () => observer.disconnect();
+  seen.observe(node);
+  return () => seen?.unobserve(node);
 }
