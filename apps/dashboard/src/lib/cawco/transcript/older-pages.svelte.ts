@@ -36,6 +36,7 @@ export interface OlderPagesHost {
   readonly landed: boolean;
   readonly pin: {
     readonly atBottom: boolean;
+    lastWrite: number | null;
     readonly list: VirtualizerHandle | undefined;
     readonly listing: HTMLElement | undefined;
     readonly pinBottom: () => void;
@@ -142,11 +143,19 @@ export class OlderPages {
   readMs = 0;
 
   /**
+   * Where the view stood when its scroll was last heard, px: kept through
+   * rest (`#last` is let go there), so a change above the list heard after
+   * the browser has clamped the view (`keepPlace`) knows where it stood.
+   */
+  viewTop: number | null = null;
+
+  /**
    * A scroll to `top`: its upward speed, kept for the lead (`lead`). A
    * write of virtua's at rest (its held scroll) moves the view down and
    * reads as no speed up.
    */
   noteScroll(top: number): void {
+    this.viewTop = top;
     const at = performance.now();
     const last = this.#last;
     this.#last = { at, top };
@@ -279,15 +288,30 @@ export class OlderPages {
       if (room === this.olderRoom) {
         return;
       }
+      const shrank = this.olderRoom - room;
+      const stood = this.viewTop;
       this.olderRoom = room;
       flushSync();
-      if (
-        !(this.#host.landed && this.#host.pin.scroller) ||
-        this.#host.jumper.jumping
-      ) {
+      const { scroller } = this.#host.pin;
+      if (!(this.#host.landed && scroller) || this.#host.jumper.jumping) {
         return;
       }
       if (this.#host.pin.atBottom) {
+        // The strip going with the conversation's start, under a view at the
+        // tail: the browser has already clamped the view to the content's
+        // new end, which counts the parked room past the tail (an ask grown
+        // over the foot), and the pin takes a view standing in that room for
+        // the reader's own place (ScrollPin `pinBottom`). So the view is put
+        // back where it stood, less the strip's shrink: the rows on screen,
+        // the last on the foot, stay where they were.
+        if (shrank > 0 && stood !== null) {
+          const back = Math.max(0, stood - shrank);
+          if (scroller.scrollTop !== back) {
+            scroller.scrollTop = back;
+          }
+          this.#host.pin.lastWrite = scroller.scrollTop;
+          return;
+        }
         this.#host.pin.pinBottom();
         return;
       }

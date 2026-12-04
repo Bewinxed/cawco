@@ -12,6 +12,32 @@
   seedParts();
   connectionState.status = "connected";
 
+  /**
+   * The frames a page draws take their turns, one task each: every frame is
+   * a whole conversation pane, about 300ms to mount, and a page drawing a
+   * graph's sixty of them in one task held its main thread for 6.7s after
+   * load, so the panel's hello went unanswered past its 3s and the graph
+   * read as no page (core preview/reach.ts `PAGE_SILENT_MS`).
+   */
+  let turns: Promise<void> = Promise.resolve();
+  function takeTurn(go: () => void): () => void {
+    let live = true;
+    turns = turns.then(
+      () =>
+        new Promise<void>((done) => {
+          setTimeout(() => {
+            if (live) {
+              go();
+            }
+            done();
+          });
+        })
+    );
+    return () => {
+      live = false;
+    };
+  }
+
   /** The asking conversation's history as the fleet seeded it, put back whenever the story holds its rows. */
   const SAID = (() => {
     const held = sessionsState.sessions[SESSIONS.asking];
@@ -46,7 +72,7 @@
    * hub and the machine would have said into the stores the pane reads, so
    * each change of it plays the pane's own move from the state before.
    */
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import HubBand from "#lib/cawco/HubBand.svelte";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
@@ -95,6 +121,14 @@
   const MACHINE = "m-build-box";
 
   let root = $state<HTMLElement>();
+
+  /** This frame's turn to mount has come (`takeTurn`). */
+  let turned = $state(false);
+  onMount(() =>
+    takeTurn(() => {
+      turned = true;
+    })
+  );
 
   // The direction on show says the connection in its place, before the
   // first frame draws it.
@@ -290,43 +324,45 @@
   bind:this={root}
   class="@container/leaf level-pane flex h-dvh w-dvw min-w-0 flex-col overflow-hidden bg-(--ground)"
 >
-  <HubBand />
-  <div
-    class="relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden contain-layout"
-    data-hang-layer={layer.id}
-    data-slot="leaf"
-  >
-    <PaneTabs {leaf} />
+  {#if turned}
+    <HubBand />
     <div
-      class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
-      data-slot="stack"
+      class="relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden contain-layout"
+      data-hang-layer={layer.id}
+      data-slot="leaf"
     >
-      <div class="absolute inset-0 flex" data-slot="pane">
-        {#key again}
-          <SessionPane
-            active
-            browsing={null}
-            browsingCwd=""
-            browsingHarness="claude"
-            focused
-            viewId={ID}
-            visible
+      <PaneTabs {leaf} />
+      <div
+        class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+        data-slot="stack"
+      >
+        <div class="absolute inset-0 flex" data-slot="pane">
+          {#key again}
+            <SessionPane
+              active
+              browsing={null}
+              browsingCwd=""
+              browsingHarness="claude"
+              focused
+              viewId={ID}
+              visible
+            />
+          {/key}
+        </div>
+      </div>
+      {#if lent}
+        <!-- The composer's box, as PaneLeaf docks it over the transcript. -->
+        <div class="pointer-events-none absolute inset-0 z-1" data-slot="dock">
+          <Composer
+            fleet={composerFleet}
+            {...composerOf(lent)}
+            showing={ID}
+            trayRows={[
+              { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
+            ]}
           />
-        {/key}
-      </div>
+        </div>
+      {/if}
     </div>
-    {#if lent}
-      <!-- The composer's box, as PaneLeaf docks it over the transcript. -->
-      <div class="pointer-events-none absolute inset-0 z-1" data-slot="dock">
-        <Composer
-          fleet={composerFleet}
-          {...composerOf(lent)}
-          showing={ID}
-          trayRows={[
-            { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
-          ]}
-        />
-      </div>
-    {/if}
-  </div>
+  {/if}
 </div>

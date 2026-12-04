@@ -78,6 +78,7 @@
   import { minimizedAsks } from "./minimized-asks.svelte";
   import MoveWait from "./move/MoveWait.svelte";
   import { moveOf } from "./move.svelte";
+  import { saidPlace } from "./pane-said.svelte";
   import { ParkedQueue, provideParked } from "./parked/parked-queue.svelte";
   import { planProgress, planShows } from "./plan";
   import PlanPane from "./plan/PlanPane.svelte";
@@ -1935,7 +1936,7 @@
    * room kept for them, over the transcript's last line.
    */
   const composerRoom = $derived(
-    writable
+    writable || (saidPlace.current !== null && (continuedTo || readOnly))
       ? `var(--composer-panel)${trayStands ? " + var(--tray-row)" : ""}`
       : "0px"
   );
@@ -2341,9 +2342,18 @@
     <!-- The group draws the composer; only the server's first paint,
              before any group composer exists, draws one here. -->
     {#if continuedTo}
+      <!-- Where a direction says its states in room already drawn
+           (pane-said.svelte.ts), the line stands in the composer's own
+           room, which the transcript keeps for it (`composerRoom`): the
+           composer going moves no row. -->
       <p
         data-slot="continued"
-        class="mx-auto mt-0 mb-space-4 flex max-w-full justify-center gap-space-1 px-space-3 py-space-2 text-center type-meta text-tx-2"
+        class={[
+          "mx-auto mt-0 flex max-w-full justify-center gap-space-1 px-space-3 py-space-2 text-center type-meta text-tx-2",
+          saidPlace.current === null
+            ? "mb-space-4"
+            : "absolute inset-x-0 bottom-(--float-foot) h-(--composer-panel) items-center",
+        ]}
         in:crossIn
         out:crossOut
       >
@@ -2356,7 +2366,12 @@
       </p>
     {:else if !fault && (unaddressable || readOnly)}
       <p
-        class="mx-auto mt-0 mb-space-4 px-space-3 py-space-2 text-center type-meta text-tx-2"
+        class={[
+          "mx-auto mt-0 px-space-3 py-space-2 text-center type-meta text-tx-2",
+          saidPlace.current === null || unaddressable
+            ? "mb-space-4"
+            : "absolute inset-x-0 bottom-(--float-foot) flex h-(--composer-panel) items-center justify-center",
+        ]}
         in:crossIn
         out:crossOut
       >
