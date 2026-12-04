@@ -19,6 +19,7 @@ export interface ListWholeHost {
     readonly pinned: () => boolean;
     readonly pinNext: () => void;
     readonly scroller: HTMLElement | undefined;
+    readonly touchScroll: boolean;
     readonly writes: number;
   };
   readonly rowDraw: {
@@ -270,7 +271,11 @@ export class ListWhole {
    * laid out. Heard where the list's height is written (`wholeHeight`), as
    * the strip before the list resizes (OlderPages `keepPlace`), never at the
    * tail, which is the pin's, nor under a jump to the latest, which is its
-   * own. On iOS WebKit virtua's write for rows changed above the view comes
+   * own, nor while a finger's scroll moves (ScrollPin `touchScroll`): the
+   * view's offset there is iOS's, ahead of the scroll events this reads
+   * `seen` at, and a write took back the reader's own scroll since the last
+   * one (68-254px a flick, WebKit at iPhone size) and stopped its momentum.
+   * virtua holds its own changes then (`drawnAt`) and writes them at rest. On iOS WebKit virtua's write for rows changed above the view comes
    * when the scroll comes to rest (`drawnAt`), and changes no height; it is
    * heard on the same style all the same, which loses its
    * `pointer-events: none` in that write (virtua's `isScrolling` ends with
@@ -290,6 +295,7 @@ export class ListWhole {
       ) ||
       this.#host.pin.atBottom ||
       this.#host.jumper.jumping ||
+      this.#host.pin.touchScroll ||
       seen.writes !== this.#host.pin.writes
     ) {
       return;

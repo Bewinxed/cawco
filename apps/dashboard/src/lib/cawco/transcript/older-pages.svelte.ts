@@ -6,7 +6,7 @@ import { detach } from "@cawco/core/detach";
  * genuine arrivals — and blocked-on-you — through a dedicated live region
  * beside the log, never through the virtualized container itself.
  */
-import { flushSync, onDestroy } from "svelte";
+import { flushSync, onDestroy, untrack } from "svelte";
 import type { VirtualizerHandle } from "virtua/svelte";
 import {
   type FrameObserver,
@@ -15,6 +15,19 @@ import {
 import { track } from "#lib/platform/track.js";
 import { type SessionState, sessionsStore } from "../stores/sessions.svelte";
 import { readOlderPage } from "../stores/transcript-reads.svelte";
+import type { Row } from "./rows";
+
+/** Viewports of rows kept ahead of the view at rest (`askOlder`). */
+const LEAD_SCREENS = 3;
+
+/**
+ * How far a scroll coasts, in milliseconds of its speed: iOS's normal
+ * deceleration rate, 0.998 a millisecond, as `rate / (1 - rate)`.
+ */
+const COAST_MS = 0.998 / (1 - 0.998);
+
+/** The weight a scroll's speed takes against the ones before it. */
+const SPEED_WEIGHT = 0.5;
 
 export interface OlderPagesHost {
   readonly jumper: {
@@ -29,7 +42,11 @@ export interface OlderPagesHost {
     readonly scroller: HTMLElement | undefined;
   };
   readonly rowBuild: {
+    readonly built: { readonly before: boolean };
     readonly rowCount: number;
+  };
+  readonly rowDraw: {
+    readonly renderedRows: Row[];
   };
   readonly session: SessionState;
   readonly shown: boolean;
@@ -54,18 +71,26 @@ export class OlderPages {
   }
 
   /**
-   * OLDER PAGES COME AS THE READER NEARS THEM, ONE AT A TIME.
+   * OLDER PAGES ARE IN PLACE BEFORE THE READER REACHES THEM.
    *
    * The view holds the newest page and whatever its reader has scrolled up
-   * to. The next older page is asked for when less than ONE VIEWPORT of rows
-   * stands between the top of the view and the first row held: `above`, the
-   * list's own top to the view's top, as virtua has the rows sized. A row it
-   * has not measured counts at `ROW_ESTIMATE`, the smallest a row can be, so
-   * the rows really there are never fewer than counted and the ask is early,
-   * never late; a wheel notch, a key or a flick moves the view by less than
-   * the viewport it is asked across. A list shorter than its viewport is
-   * inside that distance by definition, so it fills, a page at a time, until
-   * it can scroll or the conversation's start is in hand.
+   * to. The next older page is asked for while the rows still standing
+   * between the view's top and the first row held (`ahead`) are more than
+   * the scroll under way can cover: `LEAD_SCREENS` viewports at rest, and
+   * moving up, as far again as the scroll's speed carries it while it slows
+   * to a stop and while a page is read (`lead`). An iOS flick travels
+   * several viewports (2,000-2,500px for a hard one on a 390px phone), and a
+   * reader flicking again before it stops travels as far again each time:
+   * one viewport of lead, as this asked before, was used up by the flick
+   * that crossed it, and the reader met the strip before the rows. A list
+   * shorter than its viewport is inside the lead by definition, so it fills,
+   * a page at a time, until it can scroll or the conversation's start is in
+   * hand.
+   *
+   * `ahead` counts the rows virtua holds in front of the list while a touch
+   * scroll moves (`held`) only as far as the room before the list reaches
+   * (`olderRoom`): past it they stand above the scroller's top, where no
+   * scroll reaches them until virtua writes its held scroll at rest.
    *
    * Asked from the reader's scrolling and again once a page has landed (the
    * rows in front may still be too few), never before the list is drawn,
@@ -74,26 +99,113 @@ export class OlderPages {
    */
   askOlder(above: number): void {
     const store = this.paged();
+    const { list } = this.#host.pin;
     if (
-      !(
-        this.#host.pin.list &&
-        this.#host.shown &&
-        this.#host.visible &&
-        store?.cursor
-      ) ||
+      !(list && this.#host.shown && this.#host.visible && store?.cursor) ||
       store.hydrating ||
       store.loading ||
       store.olderFault
     ) {
       return;
     }
-    // A front shift virtua is holding until a touch scroll comes to rest is
-    // not in the scroll offset yet: it stands in the first row's own offset.
-    if (
-      above - this.#host.pin.list.getItemOffset(0) <
-      this.#host.pin.list.getViewportSize()
-    ) {
-      detach(readOlderPage(store.instanceId), "readOlderPage");
+    this.readHeld();
+    const ahead = above + Math.min(this.held, this.olderRoom);
+    if (ahead < this.lead(list.getViewportSize())) {
+      const asked = performance.now();
+      detach(
+        readOlderPage(store.instanceId).then(() => {
+          this.readMs = performance.now() - asked;
+        }),
+        "readOlderPage"
+      );
+    }
+  }
+
+  /**
+   * How far ahead of the view the first row held must stand, px: the lead
+   * at rest, and the distance the scroll's own speed still carries it, as
+   * iOS projects a scroll's coast (UIScrollView's normal deceleration, 0.998
+   * a millisecond: `speed * 0.998 / (1 - 0.998)`, Apple's "Designing Fluid
+   * Interfaces", WWDC 2018) and while a page is read (`readMs`).
+   */
+  lead(viewport: number): number {
+    return viewport * LEAD_SCREENS + this.speed * (COAST_MS + this.readMs);
+  }
+
+  /** How fast the view moves up, px/ms, smoothed over its scrolls; 0 at rest. */
+  speed = 0;
+
+  /** Where the scroll stood when last heard, and when. */
+  #last: { at: number; top: number } | null = null;
+
+  /** How long the last older page took to be read, ms. */
+  readMs = 0;
+
+  /**
+   * A scroll to `top`: its upward speed, kept for the lead (`lead`). A
+   * write of virtua's at rest (its held scroll) moves the view down and
+   * reads as no speed up.
+   */
+  noteScroll(top: number): void {
+    const at = performance.now();
+    const last = this.#last;
+    this.#last = { at, top };
+    if (this.#host.rowBuild.built.before && !this.roomHeld) {
+      this.roomHeld = true;
+    }
+    if (!last || at <= last.at) {
+      return;
+    }
+    const now = Math.max(0, (last.top - top) / (at - last.at));
+    this.speed = this.speed * (1 - SPEED_WEIGHT) + now * SPEED_WEIGHT;
+  }
+
+  /** The scroll came to rest (virtua's scroll end): no speed, and nothing held in front. */
+  rested(): void {
+    this.speed = 0;
+    this.#last = null;
+    this.roomHeld = false;
+    this.readHeld();
+  }
+
+  /**
+   * THE ROOM BEFORE THE ROWS STAYS UNTIL THE SCROLL OVER IT RESTS. The page
+   * that ends the conversation takes the room with it (`Built.before`); one
+   * landing mid-flick would take the room, and the rows virtua holds in it,
+   * from under the reader, and putting the view back would write the scroll
+   * iOS is moving. So a scroll that began while the room stood keeps it
+   * (the markup) until virtua's scroll end, which never comes while a finger
+   * is down.
+   */
+  roomHeld = $state(false);
+
+  /**
+   * THE ROWS HELD IN FRONT STAND IN THE ROOM BEFORE THE LIST.
+   *
+   * On iOS WebKit virtua does not write the scroll while a touch scroll
+   * moves (iOS stops a momentum scroll that is written, and puts back one
+   * written under a finger; inokawa/virtua#403): a page put in front, and a
+   * row above the view that measures taller than its estimate, are held as
+   * one pending scroll, and every row is drawn that much higher
+   * (`getItemOffset(0)` is less than 0 by as much) until the scroll comes to
+   * rest. Those rows stand above the list's own box, px: in the room before
+   * it (`olderRoom`), which the skeleton there gives up to them from its foot
+   * (the markup's `older-room`), so a row and a bone never share a place.
+   * With no room there, as the strip before the list was one line tall, they
+   * stood over it and over the scroller's top, where the reader's scroll
+   * stopped short of them, at the strip.
+   */
+  held = $state(0);
+
+  /** Reads `held` off virtua's offsets as they stand. */
+  readHeld(): void {
+    const { list } = this.#host.pin;
+    const next =
+      list && this.#host.rowDraw.renderedRows.length > 0
+        ? Math.max(0, -list.getItemOffset(0))
+        : 0;
+    if (next !== this.held) {
+      this.held = next;
     }
   }
 
@@ -189,6 +301,14 @@ export class OlderPages {
     this.#host = host;
 
     onDestroy(() => this.nearStart?.disconnect());
+
+    // Rows put in front or taken from it: virtua has shifted its offsets in
+    // its own pre-update (its `shift`), and what it holds in front is read
+    // before the frame paints them.
+    $effect(() => {
+      track(this.#host.rowDraw.renderedRows.length);
+      untrack(() => this.readHeld());
+    });
 
     // What can bring the first rows near without a scroll: the list drawn, a
     // page landed with few rows in it, the pane coming on screen. Read in the

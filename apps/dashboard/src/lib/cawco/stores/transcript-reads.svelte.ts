@@ -794,13 +794,15 @@ async function olderPage(
 
 /**
  * The one page older than what a view holds, put in front of it. Asked for by
- * whoever is reading near the first rows held — never ahead of a reader. One
- * page is out at a time, and nothing is asked once the conversation's start
- * is in hand or while the newest page is itself being read. An answer that
- * comes back to a transcript read again since, or to a cursor that has moved,
- * is dropped. A page that could not be read leaves the cursor where it was
- * and says why ({@link SessionState.olderFault}): asking again asks for the
- * same page.
+ * whoever is reading toward the first rows held, as far ahead of the reader
+ * as they choose (transcript/older-pages.svelte.ts `askOlder`). One page is
+ * out at a time, and nothing is asked once the conversation's start is in
+ * hand or while the newest page is itself being read. An answer that comes
+ * back to a transcript read again since, or to a cursor that has moved, is
+ * dropped. A page that could not be read leaves the cursor where it was and
+ * says why ({@link SessionState.olderFault}): asking again asks for the same
+ * page. The page before it is read as it lands ({@link olderAhead}), so the
+ * next ask is answered from memory.
  */
 export function readOlderPage(viewId: string): Promise<void> {
   // The page already out answers for any ask that lands meanwhile.
@@ -821,6 +823,27 @@ export function readOlderPage(viewId: string): Promise<void> {
 /** The older-page reads in flight, by view: one page is out at a time. */
 const olderReads = new Map<string, Promise<void>>();
 
+/**
+ * THE NEXT OLDER PAGE IS ALREADY HERE WHEN IT IS ASKED FOR.
+ *
+ * A page is up to {@link TRANSCRIPT_OLDER_PAGE} blocks, a megabyte or more of
+ * tool output in a working session (14 pages of one, 0.6-1.8MB each), and a
+ * phone reads it over its own network: read only once asked, it came a read's
+ * time after the reader's scroll had used up the rows before it. So as each
+ * older page lands, the page before it is read at once and held here, under
+ * the transcript it was read for: the next ask puts it in front from memory.
+ * Held by the session's own state, so a transcript dropped drops it too; an
+ * answer that could not be read is not kept for the ask, which reads again.
+ */
+const olderAhead = new WeakMap<
+  SessionState,
+  {
+    answer: Promise<TranscriptPage | ReadFault>;
+    cursor: string;
+    reads: number;
+  }
+>();
+
 async function readOlderInto(
   target: SessionState,
   cursor: string
@@ -829,7 +852,12 @@ async function readOlderInto(
   const { reads } = target;
   target.hydrating = true;
   target.olderFault = null;
-  const answer = await olderPage(viewId, cursor);
+  const kept = olderAhead.get(target);
+  olderAhead.delete(target);
+  const held =
+    kept?.cursor === cursor && kept.reads === reads ? await kept.answer : null;
+  const answer =
+    held && "blocks" in held ? held : await olderPage(viewId, cursor);
   // The read is over before anything it brought is written. Whoever its page
   // wakes asks for the next one in that same pass — a transcript reading back
   // to its reader's place, an open well reading to its start — and handed
@@ -841,9 +869,16 @@ async function readOlderInto(
   if (target.reads !== reads || target.cursor !== cursor) {
     return;
   }
-  if ("blocks" in answer) {
-    prependTranscriptPage(target, answer);
-  } else {
+  if (!("blocks" in answer)) {
     target.olderFault = answer;
+    return;
+  }
+  prependTranscriptPage(target, answer);
+  if (target.cursor !== null) {
+    olderAhead.set(target, {
+      answer: olderPage(viewId, target.cursor),
+      cursor: target.cursor,
+      reads,
+    });
   }
 }

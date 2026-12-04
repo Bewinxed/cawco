@@ -137,6 +137,7 @@ export interface KeptPlaceHost {
     readonly listing: HTMLElement | undefined;
     readonly listStart: number;
     readonly scroller: HTMLElement | undefined;
+    readonly touchScroll: boolean;
     readonly viewHeight: number;
   };
   readonly rowBuild: {
@@ -518,6 +519,7 @@ export class KeptPlace {
     if (
       !(place && this.#host.landed && this.#host.shown) ||
       this.#host.pin.atBottom ||
+      this.#host.pin.touchScroll ||
       this.#host.jumper.jumping ||
       this.#host.seek.seeking !== null ||
       (this.resume !== null && !this.resume.tail)
@@ -529,8 +531,14 @@ export class KeptPlace {
     const step = (): void => {
       this.keepFrame = requestAnimationFrame(() => {
         this.keepFrame = 0;
-        // The reader moved since, or the view follows the tail again.
-        if (this.#host.pin.atBottom || this.readerMoved !== moved) {
+        // The reader moved since, or the view follows the tail again. A
+        // finger's scroll is iOS's to move (ScrollPin `touchScroll`): virtua
+        // holds the change under it, and a write stopped its momentum.
+        if (
+          this.#host.pin.atBottom ||
+          this.#host.pin.touchScroll ||
+          this.readerMoved !== moved
+        ) {
           return;
         }
         // The row at the view's top first: it is the place's unless the list

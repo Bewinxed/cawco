@@ -1,6 +1,7 @@
 <script lang="ts">
   import { commonWords } from "@cawco/core/words/common";
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import { waitWords } from "@cawco/core/words/waits";
   /**
    * The scrolling transcript: the folded rows, virtualized. The live tail rides
    * as rows of its own (see `buildRowsFrom`), so streaming text, an open reasoning
@@ -19,9 +20,10 @@
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import transcriptTurnsBones from "#lib/components/ui/skeleton/bones/transcript-turns.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { crossIn, rise } from "#lib/platform/motion/curves.svelte.js";
-  import { restOffscreen } from "#lib/platform/motion/rest.js";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
   import { stopWords } from "../accounts/switch.svelte";
   import { askFirst, EMPTY_LINES, firstAskLabel } from "../empty-asks";
@@ -80,6 +82,7 @@
   import Thinking from "./Thinking.svelte";
   import ToolGroup from "./ToolGroup.svelte";
   import TranscriptBlock from "./TranscriptBlock.svelte";
+  import { TYPICAL_LINES } from "./TranscriptWaiting.svelte";
   import { TranscriptFind } from "./transcript-find.svelte";
 
   let {
@@ -349,6 +352,29 @@
   const FOOT_ROOM =
     "var(--composer-clearance, calc(var(--spacing-space-8) * 3))";
   /**
+   * THE ROOM BEFORE THE ROWS, while a page before them is unread: the
+   * transcript's own skeleton (`OLDER_TURNS` turns of it), in the column,
+   * where a reader who outruns the reads finds the turns still coming,
+   * never a line laid over a row.
+   *
+   * On iOS WebKit it stands `OLDER_SCREENS` of the largest viewport tall
+   * (`lvh`, which neither iOS's bars nor its keyboard change), the skeleton
+   * at its foot. There virtua writes no scroll while a touch scroll moves,
+   * and holds every row put in front or measured above the view as rows
+   * drawn above the list (OlderPages `held`): this room is where they stand
+   * and the reader's scroll reaches them, the skeleton giving way to them
+   * from its foot. A scroll that never comes to rest, a hard flick caught
+   * again before it stops, carries 2,000-2,500px a flick on a 390px phone
+   * (WebKit, iPhone 15 Pro), all of it into rows not yet measured; with no
+   * room there, the reader's scroll stopped at the strip before the list,
+   * the held rows over it and over the scroller's top. Elsewhere virtua
+   * writes as it goes, and the room is the skeleton's own height.
+   */
+  const OLDER_SCREENS = 20;
+  const OLDER_ROOM = `${OLDER_SCREENS * 100}lvh`;
+  /** Turns of the skeleton in the room, from its foot up. */
+  const OLDER_TURNS = 3;
+  /**
    * The drawn height of the lines that stand in the dock until something
    * lands (the not-caught-up line, the open-at line), px: added to the foot,
    * so at the tail the last row ends over them, never under them. The dock
@@ -440,6 +466,36 @@
   /** Its step on the surface ladder (ui/elevated). */
   const floatLevel = above("float");
 </script>
+
+<!-- The room before the rows while a page before them is unread
+     (`OLDER_ROOM`): the transcript's own turns, as its skeleton draws them,
+     standing on whatever virtua holds in front of the list (`held`, px), so
+     they end where the first row drawn begins. What rises past the room's
+     top is cut there. Its height on iOS WebKit alone, which the one
+     property only iOS WebKit has picks out (`-webkit-touch-callout`), as
+     virtua picks out iOS by its user agent. Bones only for a pane on
+     screen: a tab put away draws none (TranscriptWaiting `drawn`). -->
+{#snippet olderRoom(held: number)}
+  <div
+    data-slot="older-room"
+    class="relative flex flex-col justify-end overflow-clip supports-[-webkit-touch-callout:none]:h-(--older-room)"
+    style:--older-room={OLDER_ROOM}
+    style:--older-held="{held}px"
+  >
+    {#if visible}
+      <div class="-translate-y-(--older-held)">
+        <SkeletonOf
+          bones={transcriptTurnsBones}
+          grid="grid grid-cols-1"
+          label={waitWords.transcript}
+          loading
+          place="transcript:older"
+          typical={{ count: OLDER_TURNS, lines: TYPICAL_LINES }}
+        />
+      </div>
+    {/if}
+  </div>
+{/snippet}
 
 <!-- One row's content, as the list draws it and as the server's first
      screen stands it in (`servedRows`): `ticket` is the row's arrival or fold
@@ -612,10 +668,10 @@
   {/if}
 
   <!-- What is before the first row, while there is a page before it: the
-       transcript's loading row, or — that page could not be read — why, and
-       the way to ask for it again. The reader sees it only at the very top
-       of the rows held; a page is asked for a viewport before that. -->
-  <!-- The failed line's button stands off the first row by the line's own
+       room the older rows come into (`olderRoom`), or — that page could not
+       be read — why, and the way to ask for it again. A page is asked for
+       well before the reader reaches the first row (OlderPages `askOlder`).
+       The failed line's button stands off the first row by the line's own
        block padding. -->
   <div
     class="isolate pt-(--head-room,0px) has-data-retry:pb-space-4"
@@ -623,7 +679,7 @@
     bind:this={pin.headStrip}
     {@attach older.keepPlace}
   >
-    {#if rowDraw.renderedRows.length > 0 && session.olderFault}
+    {#if rowDraw.renderedRows.length > 0 && session.olderFault && !older.roomHeld}
       <p data-slot="transcript-empty" class="type-meta text-tx-2 py-space-4">
         {#if session.olderFault.reason !== "offline"}
           The turns before these couldn't be read:
@@ -642,24 +698,10 @@
       >
         {commonWords.tryAgain}
       </Button>
-    {:else if rowDraw.renderedRows.length > 0 && rowBuild.built.before}
-      <!-- It stands above the first row for as long as a page before it is
-           unread, which in a long conversation is always, mostly a
-           screenful or more above the view: its dot rests while none of it
-           is in view (motion/rest.ts). Running there, its loop restyled
-           the page every frame (Chromium kept it off the compositor as
-           "no visible change"; WebKit runs a steps() loop on the main
-           thread), and every scroll's layout read paid for that restyle. -->
-      <p
-        data-slot="transcript-empty"
-        class="mark-line flex items-center gap-space-2 type-meta text-tx-2 py-space-4"
-        {@attach restOffscreen}
-      >
-        <LiveDot /><span>Loading transcript…</span>
-      </p>
+    {:else if rowDraw.renderedRows.length > 0 && (rowBuild.built.before || older.roomHeld)}
+      {@render olderRoom(older.held)}
     {/if}
   </div>
-
   <!-- A reply's frame as a turn lays one out, holding nothing and taking no
        height: its width is a reply's column (REPLY_FRAME's measure, never
        past the turn), which the words and a block short of `full` stand in.
@@ -708,9 +750,19 @@
       itemProps={mounted.itemAttrs}
       itemSize={ROW_ESTIMATE}
       keepMounted={mounted.keepMounted}
-      onscroll={pin.onListScroll}
-      onresize={pin.onresize}
-      onscrollend={pin.onscrollend}
+      onscroll={(offset) => {
+        older.noteScroll(offset);
+        older.readHeld();
+        pin.onListScroll(offset);
+      }}
+      onresize={() => {
+        older.readHeld();
+        pin.onresize();
+      }}
+      onscrollend={() => {
+        older.rested();
+        pin.onscrollend();
+      }}
       scrollRef={pin.scroller}
       shift={rowDraw.presentation.shifted}
       startMargin={older.olderRoom + whole.spare}
@@ -903,14 +955,7 @@
   >
     <div>
       {#if rowBuild.built.before}
-        <div class="isolate">
-          <p
-            data-slot="transcript-empty"
-            class="mark-line flex items-center gap-space-2 type-meta text-tx-2 py-space-4"
-          >
-            <LiveDot /><span>Loading transcript…</span>
-          </p>
-        </div>
+        <div class="isolate">{@render olderRoom(0)}</div>
       {/if}
       <div class="isolate">
         {#each rowDraw.renderedRows as row (row.key)}
