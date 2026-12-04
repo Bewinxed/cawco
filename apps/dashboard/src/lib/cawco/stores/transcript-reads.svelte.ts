@@ -5,6 +5,7 @@
  */
 
 import { detach } from "@cawco/core/detach";
+import { LET_GO } from "@cawco/core/let-go";
 import { shortId } from "@cawco/core/short-id";
 import type {
   TranscriptBlock,
@@ -23,7 +24,7 @@ import {
   type Refused,
   refusalClause,
 } from "#lib/platform/hub-read.js";
-import { connectionState, hubRun } from "../hub/socket.svelte";
+import { connectionCount, connectionState, hubRun } from "../hub/socket.svelte";
 import { adoptPage, beginRead, followUnread } from "../stream";
 import {
   boardState,
@@ -311,12 +312,7 @@ export type ReadCause =
    */
   | "deadline"
   /** The last read failed while the hub answered: read again on {@link READ_AGAIN_MS}. */
-  | "backoff"
-  /**
-   * The page landed from another hub run than the socket's board names: its
-   * `seq` counts in a numbering this socket's streams do not.
-   */
-  | "otherRun";
+  | "backoff";
 
 /**
  * A session's transcript, read once: the newest page the hub built, then its
@@ -369,7 +365,7 @@ export function readTranscript(
       pageReads.delete(viewId);
     }
   });
-  pageReads.set(viewId, { read, cancel: () => controller.abort() });
+  pageReads.set(viewId, { read, cancel: () => controller.abort(LET_GO) });
   return read;
 }
 
@@ -667,8 +663,8 @@ function readLanded(viewId: string): void {
  * The newest page into the view, and its stream resumed from the page's
  * `seq` on the socket whose board names the page's hub run; a page that
  * lands before any board keeps its place for the first one
- * (subscriptions.svelte.ts `followHeld`), and one of another run than the open socket's is read
- * again (`otherRun`).
+ * (subscriptions.svelte.ts `followHeld`); one of another run than the open
+ * socket's keeps its place for the next socket the same way.
  *
  * A READ AGAIN KEEPS EVERY ROW THE READER HAS. Over rows already held (a
  * resync, a retry, the socket or the machine back, the hub restarted), the
@@ -696,6 +692,8 @@ async function readNewestPage(
   const viewId = target.instanceId;
   beginRead(streamState, viewId);
   target.loading = true;
+  /** The socket the read was asked over: one reached after it is newer than its page may be. */
+  const asked0 = connectionCount();
   try {
     const asked = await readPage(viewId, {}, cancel);
     const answer:
@@ -720,12 +718,22 @@ async function readNewestPage(
     if (cancel.aborted) {
       return { ok: true, skipped: true };
     }
-    // A page of another hub run than the open socket's (the hub restarted
-    // between the read and the socket's board) resumes nothing here: it is
-    // read again of the hub that answers now.
+    // A page of another hub run than the open socket's. Asked over a
+    // socket that has since reached the hub again, the page is the older:
+    // it is read again of the hub that answers now, once for each such
+    // reach. Asked over the socket open now, the hub that answered
+    // restarted after that socket's board, and the socket, still on the run
+    // before, is about to drop: the page's rows are taken, and its place is
+    // held for the socket that names its run (`adoptPage`, not connected),
+    // which resumes the stream from it (`resumeHeld`), or reads the
+    // transcript again if it names yet another run. Read again at once
+    // instead, the page answered the same run each time: about 80 reads a
+    // second until the socket came back (phone bench, 2026-12-04).
     const run = answer.page.hubRun ?? null;
-    if (connectionState.status === "connected" && run !== hubRun()) {
-      return await readNewestPage(target, "otherRun", cancel);
+    const connected = connectionState.status === "connected";
+    const onSocket = connected && run === hubRun();
+    if (connected && !onSocket && connectionCount() !== asked0) {
+      return await readNewestPage(target, "reconnect", cancel);
     }
     target.readFault = null;
     target.behind = null;
@@ -740,7 +748,7 @@ async function readNewestPage(
     adoptPage(streamState, streamHost, viewId, {
       seq: answer.page.seq ?? 0,
       run,
-      connected: connectionState.status === "connected",
+      connected: onSocket,
     });
     trackWorking(target);
     console.info(
