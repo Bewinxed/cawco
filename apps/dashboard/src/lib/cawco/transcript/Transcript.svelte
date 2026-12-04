@@ -680,9 +680,16 @@
        be read — why, and the way to ask for it again. A page is asked for
        well before the reader reaches the first row (OlderPages `askOlder`).
        The failed line's button stands off the first row by the line's own
-       block padding. -->
+       block padding. It is the list's, and drawn with it (`shown`): laid
+       out and measured from the start, so virtua and the pin count it as
+       the list lands, and painted in the frame the list is. Painted before,
+       it stood in a scroller not yet at its tail, under the server's first
+       screen (`servedRows`), which has no surface of its own: on iOS the
+       room's skeleton, held to the view's foot, drew its bones through every
+       row the reader already had. -->
   <div
-    class="isolate pt-(--head-room,0px) has-data-retry:pb-space-4"
+    data-shown={shown || undefined}
+    class="isolate not-data-shown:invisible pt-(--head-room,0px) has-data-retry:pb-space-4"
     style:--head-room={headRoom}
     bind:this={pin.headStrip}
     {@attach older.keepPlace}
