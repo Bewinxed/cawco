@@ -1400,7 +1400,7 @@
             <FindLine {find} />
           </div>
         {/if}
-        {#if askedBar && ask}
+        {#if askedBar && ask && fleet}
           <!-- The minimized question, the pill's own first row over the
                field: Caw's needs-you face, what it asks, and the chevron it
                comes back up by. It is the composer's shape grown by one
