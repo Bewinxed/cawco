@@ -1047,11 +1047,15 @@
              the next, the one written to fades in over the last as it fades
              out, so neither the slot nor anything standing on it moves.
              Opacity only, so it runs with or without motion; the one leaving
-             is out of reach once it has faded. -->
+             is out of reach once it has faded. Not written to, its chips'
+             loops rest (`data-offscreen`, motion/rest.ts), as its offer's do
+             above: unseen, a delegate at work in another conversation of the
+             group ran its chip's dot every frame. -->
         {#each offerStack.trayed as row (row.id)}
           <div
             data-slot="tray"
             data-composer-away={row.id !== showing || undefined}
+            data-offscreen={row.id !== showing || undefined}
             class="col-start-1 row-start-1 transition-fade-show data-composer-away:invisible data-composer-away:opacity-0 data-composer-away:transition-fade-hide"
           >
             <fleet.DelegateTray {held} parentId={row.delegatesOf} />
