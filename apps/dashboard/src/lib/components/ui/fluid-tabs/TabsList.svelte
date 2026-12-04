@@ -47,7 +47,7 @@
         true: "flex w-full min-w-0 [&>[data-slot=ff-tab]]:min-w-0 [&>[data-slot=ff-tab]]:flex-1 [&_[data-slot=hit]]:justify-center",
       },
       scrollable: {
-        true: "kit-edge-fade no-scrollbar min-w-0 max-w-full flex-[0_1_auto] overflow-x-auto overflow-y-hidden scroll-ps-(--fade-len) scroll-pe-(--fade-len) [&>[data-slot=ff-tab]]:shrink-0",
+        true: "kit-edge-fade no-scrollbar min-w-0 max-w-full flex-[0_1_auto] overflow-x-auto overflow-y-hidden scroll-ps-(--fade-len) scroll-pe-(--fade-len) [&>[data-slot=ff-tab]]:shrink-0 data-landing:snap-x data-landing:snap-mandatory [&[data-landing]_[data-tab-item-selected]]:snap-end",
       },
     },
     compoundVariants: [
@@ -78,6 +78,7 @@
   import { type Snippet, untrack } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import {
     type FoldPose,
@@ -120,8 +121,10 @@
     (order) => tabs.setOrder(order),
     (track) => {
       const read = readTokens(track);
+      const at = track.scrollLeft;
       return () => {
         tokens = read;
+        scrolledAt = at;
       };
     }
   );
@@ -399,6 +402,8 @@
     easing: string;
     flare: number;
     overlap: number;
+    /** The track's inline scroll padding: how far clear of each edge's fade a tab is brought. */
+    room: { start: number; end: number };
   }
   /**
    * The tokens, as last read off the track: each time the track is measured
@@ -415,8 +420,21 @@
       easing: style.getPropertyValue("--choose-ease").trim() || "ease",
       flare: px("--flare"),
       overlap: px("--overlap"),
+      room: {
+        start: Number.parseFloat(style.scrollPaddingInlineStart) || 0,
+        end: Number.parseFloat(style.scrollPaddingInlineEnd) || 0,
+      },
     };
   };
+  /**
+   * Where the track is scrolled, as last read or written: read with its
+   * tokens in the size observer's delivery (the first one included, so a
+   * strip the server's snap scrolled starts where it stands), on each scroll
+   * the track hears, and set with each write. Read in a frame's callbacks
+   * instead, after hydration's writes, it laid the whole page out for it
+   * (42ms at 1x on a session page's first frame).
+   */
+  let scrolledAt = 0;
   /** The come-forward's measures: the tokens as last read (read now only before the track's first frame). */
   function measures(track: HTMLElement): Measures {
     tokens ??= readTokens(track);
@@ -576,7 +594,8 @@
         return;
       }
       const f = on.p0 >= 1 ? 1 : Math.max(0, (p - on.p0) / (1 - on.p0));
-      track.scrollLeft = on.from + (on.to - on.from) * f;
+      scrolledAt = on.from + (on.to - on.from) * f;
+      track.scrollLeft = scrolledAt;
     };
     // Ranked by the tabs themselves, in the strip as it stands each frame:
     // a tab that opens or closes meanwhile moves the others' places.
@@ -872,14 +891,10 @@
       // An instant write, not a smooth one: a smooth scroll is an animation
       // the browser abandons when the track's content changes under it, and
       // the tabs' own motion is the motion here.
-      const at = track.scrollLeft;
-      const style = getComputedStyle(track);
+      const at = scrolledAt;
       // How far clear of each edge's fade a tab is brought: the track's
       // own scroll padding, as a focus move or scrollIntoView reads it.
-      const room = {
-        start: Number.parseFloat(style.scrollPaddingInlineStart) || 0,
-        end: Number.parseFloat(style.scrollPaddingInlineEnd) || 0,
-      };
+      const { flare, room } = measures(track);
       let to: number;
       if (travel && toward) {
         rideFrom ??= at;
@@ -897,7 +912,7 @@
           width,
           room,
           outgoing === null ? undefined : rects.at(outgoing),
-          Number.parseFloat(style.getPropertyValue("--flare")) || 0
+          flare
         );
       }
       if (Math.abs(to - at) > 0.5) {
@@ -912,6 +927,7 @@
         if (riding) {
           riding.ride = { from: at, to, p0: progressOf(riding.clock) };
         } else {
+          scrolledAt = to;
           track.scrollLeft = to;
         }
       }
@@ -1030,12 +1046,16 @@
    */
   function capFades() {
     const track = node;
-    if (!(scrollable && track)) {
+    // Nothing to cap before the track's first measure (its tokens, its
+    // scroll and its tabs' boxes, all read in that delivery): asked before
+    // it, the tokens were read in a frame's callbacks and laid the whole
+    // page out for them (44ms of a session page's first frame at 1x).
+    if (!(scrollable && track && tokens)) {
       return;
     }
-    const at = track.scrollLeft;
+    const at = scrolledAt;
     const { width } = rects.viewport;
-    const feet = measures(track).flare;
+    const feet = tokens.flare;
     let start = Number.POSITIVE_INFINITY;
     let end = Number.POSITIVE_INFINITY;
     for (const i of [list.optimisticIndex, outgoing]) {
@@ -1068,6 +1088,18 @@
    * its end in the wheel's direction leaves the wheel to the page. A
    * sideways trackpad swipe is the browser's own scroll and is left alone.
    */
+  /**
+   * Until the track is first measured (the server's page, and hydration up
+   * to the first delivery), a scrolling track snaps to its chosen tab's end
+   * (`data-landing`, the only snap area): the browser lays the strip out
+   * scrolled as far as the chosen tab needs to stand whole, clear of the
+   * end's fade, which is where `inView` puts it, so the strip stands there
+   * from the first paint. A scroll offset cannot be served; a phone's strip
+   * of two tabs drew its chosen one cut off and scrolled 120pt at
+   * takeover. The first delivery reads where it stands (`scrolledAt`), and
+   * the snap is let go of, which moves nothing.
+   */
+  const landing = $derived(rects.viewport.width === 0);
   /** Whether a tab stands past the track's viewport: there is somewhere to scroll. */
   const overflows = $derived(
     [...rects.rects.values()].some(
@@ -1089,6 +1121,7 @@
     // The fades' caps follow the track as it scrolls, once a frame.
     let capFrame = 0;
     const onscroll = () => {
+      scrolledAt = el.scrollLeft;
       capFrame ||= requestAnimationFrame(() => {
         capFrame = 0;
         capFades();
@@ -1143,6 +1176,7 @@
     scrollable && tabs.strip?.scrolled,
     className
   )}
+  data-landing={landing ? "" : undefined}
   data-overflows={overflows ? "" : undefined}
   data-scrollable={scrollable || undefined}
   data-ride={ride ? "" : undefined}
@@ -1164,6 +1198,7 @@
   })}
   {...rest}
 >
+  <HighlightRoot />
   <!-- The segment and the ring are placed by `transform`, not `left`/`top`:
        moving between tabs is then a compositor-only translate. Only the
        width change lays out, and it lays out one empty absolutely-positioned

@@ -24,6 +24,7 @@
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
   import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
   import { IconToggle } from "#lib/components/ui/icon-toggle/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
@@ -868,6 +869,7 @@
   bind:this={railEl}
   {@attach highlight({ rows: ROWS })}
 >
+  <HighlightRoot />
   <!-- ────────────────────── header ──────────────────────── -->
 
   <Sidebar.Header bar={toggleRoom}>
@@ -1034,6 +1036,7 @@
       <Sidebar.Group pad="rail">
         <!-- The pill's host: a list is a `ul`, which holds no layers of its own. -->
         <div {@attach highlight(PILL)}>
+          <HighlightRoot />
           <Sidebar.Menu aria-label="Places" gap="tight">
             <Sidebar.MenuItem>
               <!-- The board is the place while it is on screen; with a
@@ -1156,6 +1159,7 @@
             </p>
           {:else}
             <div {@attach highlight(PILL)}>
+              <HighlightRoot />
               <!-- One flat tree, every row keyed: grouped, a section's room
                  between the groups at the root; ungrouped, the projects
                  a list's two pixels apart. -->

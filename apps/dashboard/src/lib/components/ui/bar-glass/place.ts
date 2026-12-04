@@ -9,13 +9,16 @@
  * drawn are counted: a wrapper's `hidden`, a breakpoint's `display: none`
  * and an item an `{#if}` took away all move the ends.
  *
- * Which items are drawn is read inside a ResizeObserver delivery
- * (frameObserver `inside`), on the layout the frame has just done, and the
- * places written there, in that frame's paint: at the glass's mount (each
- * item's first report), on any item's change of size (shown or hidden is
- * one), and, asked for, on every change of the glass's markup. Read as it
- * mounted, `checkVisibility` laid the page out in the task that mounted it
- * (the design board's mount: 66ms at 1x, 573ms at 4x).
+ * Which items are drawn is what their size reports say, inside a
+ * ResizeObserver delivery (frameObserver `inside`), and the places are
+ * written there, in that frame's paint: at the glass's mount (each item's
+ * first report), on any item's change of size (shown or hidden is one, a
+ * box `display: none` takes away reporting no size), and, asked for, on
+ * every change of the glass's markup. Nothing is read off the page: read
+ * as it mounted, `checkVisibility` laid the page out in the task that
+ * mounted it (the design board's mount: 66ms at 1x, 573ms at 4x), and read
+ * in the delivery it restyled the page there whenever another site had
+ * written before it (31ms of a session page's load at 1x).
  */
 import { frameObserver } from "#lib/platform/frame-observer.js";
 
@@ -52,9 +55,15 @@ function placeOf(index: number, count: number): GlassAt {
 /** Marks every item of `glass` with its place, and again on each change; the returned function stops it. */
 export function placeItems(glass: HTMLElement): () => void {
   let parts: HTMLElement[] = [];
+  /** Each item drawn, by its last report: a box `display: none` takes away reports no size, and one never drawn never reports. */
+  const shown = new WeakMap<Element, boolean>();
   const sizes = frameObserver(null, {
-    inside: () => {
-      const drawn = parts.filter((el) => el.checkVisibility());
+    inside: (entries) => {
+      for (const { target, borderBoxSize } of entries) {
+        const [box] = borderBoxSize;
+        shown.set(target, box !== undefined && (box.inlineSize > 0 || box.blockSize > 0));
+      }
+      const drawn = parts.filter((el) => shown.get(el) === true);
       const places = parts.map((el): [HTMLElement, GlassAt | null] => [
         el,
         drawn.includes(el) ? placeOf(drawn.indexOf(el), drawn.length) : null,

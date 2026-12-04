@@ -60,8 +60,38 @@
         }
       },
     });
-    trailSizes.observe(node);
-    return () => trailSizes?.unobserve(node);
+    // Watched only while the row is hovered or holds the focus, the only
+    // times what stands left of the column (Peek, Archive) is drawn: watched
+    // from its mount, every row of the rail wrote its width as the page
+    // hydrated, and each write restyled its row (43 rows, the first frame
+    // after a session page's hydration). Its first report comes in the
+    // delivery of the frame the pointer or the focus arrives in, and is
+    // written before that frame paints.
+    const row = node.closest<HTMLElement>('[data-slot="item"]') ?? node;
+    let watching = false;
+    const watch = () => {
+      if (!watching) {
+        watching = true;
+        trailSizes?.observe(node);
+      }
+    };
+    const unwatch = () => {
+      if (watching && !row.matches(":hover, :focus-within")) {
+        watching = false;
+        trailSizes?.unobserve(node);
+      }
+    };
+    row.addEventListener("pointerenter", watch);
+    row.addEventListener("focusin", watch);
+    row.addEventListener("pointerleave", unwatch);
+    row.addEventListener("focusout", unwatch);
+    return () => {
+      row.removeEventListener("pointerenter", watch);
+      row.removeEventListener("focusin", watch);
+      row.removeEventListener("pointerleave", unwatch);
+      row.removeEventListener("focusout", unwatch);
+      trailSizes?.unobserve(node);
+    };
   };
 </script>
 
