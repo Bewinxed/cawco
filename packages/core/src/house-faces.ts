@@ -1,22 +1,26 @@
 /**
- * The house faces every CawCo web surface draws in: Inter for the product
- * and Fragment Mono for code, paths and IDs (the owner's pick on the
- * reference layout, 2026-12-04, moving the house off Geist), and Nunito for
- * the wordmark: the dashboard, the canvas's chrome and every decision page,
- * each from the same files and the same rules. Inter is one variable file,
- * so a page draws every character the font holds, not only a web subset's.
- * Its file is `InterVariable.ttf` from rsms/inter's v4.1 release
- * (`Inter-4.1.zip`, SHA-256
- * 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e), kept as
- * `Inter.ttf` with its licence (`Inter-OFL.txt`) in the repository's
- * `assets/fonts/`; Fragment Mono ships one weight, so its file is the static
- * `FragmentMono-Regular.ttf` from Google Fonts' own repository
- * (google/fonts `ofl/fragmentmono`, commit 8db5a9256b34, SHA-256
- * 0fe011f425873c2e0fc73a189e394e340ad48d2b9a99a576bdeec75cee000460), kept
- * as `FragmentMono.ttf` with its licence (`FragmentMono-OFL.txt`); the
- * Nunito file is Nunito 3.602's latin cut (Fontsource's latin subset, as a
- * TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts). None is
- * patched. The faces are upright only: an italic is the browser's slant.
+ * The house faces every CawCo web surface draws in: Timeless Sans for the
+ * product, its words and its titles alike, Fragment Mono for code, paths
+ * and IDs (the owner's picks on the reference layout, 2026-12-04, moving
+ * the house off Geist), and Nunito for the wordmark: the dashboard, the
+ * canvas's chrome and every decision page, each from the same files and the
+ * same rules.
+ * - Timeless Sans is Timeless Type Family 1.094's variable file, the
+ *   owner's licensed download (2026-11-30), its Grotesk style (the STYL
+ *   axis at its default, 0). Its licence lets an app embed the fonts with
+ *   its LICENSE.pdf beside them and forbids modifying them, so the file is
+ *   kept in the repository's `assets/fonts/timeless/` as the foundry made
+ *   it and served whole ({@link HouseFace.whole}): no piece is cut from it,
+ *   and its licence is served beside it on every surface.
+ * - Fragment Mono ships one weight, so its file is the static
+ *   `FragmentMono-Regular.ttf` from Google Fonts' own repository
+ *   (google/fonts `ofl/fragmentmono`, commit 8db5a9256b34, SHA-256
+ *   0fe011f425873c2e0fc73a189e394e340ad48d2b9a99a576bdeec75cee000460), kept
+ *   as `FragmentMono.ttf` with its licence (`FragmentMono-OFL.txt`).
+ * - Nunito is Nunito 3.602's latin cut (Fontsource's latin subset, as a
+ *   TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts).
+ * None is patched. The faces are upright only: an italic is the browser's
+ * slant.
  *
  * - Each face is served as woff2 pieces cut from its file when a surface is
  *   built ({@link houseFaceSheet}): Google Fonts' latin range, its latin-ext
@@ -94,12 +98,6 @@ interface HouseFace {
    * they reach (the faces script counts them; the sans face may leave none).
    */
   leaves: readonly string[];
-  /**
-   * Axes besides `wght` its pieces are instanced to one value of (Inter's
-   * optical size at its text size, `opsz` 14): no page sets them, and
-   * their variation data would only weigh the pieces down.
-   */
-  pin?: Readonly<Record<string, number>>;
   role: FaceRole;
   /**
    * The `wght` range its pieces keep and its `@font-face` rules declare:
@@ -108,6 +106,12 @@ interface HouseFace {
    * for weights no page sets.
    */
   weight: string;
+  /**
+   * Served as its file stands, one piece, never cut (a licence that forbids
+   * modifying the font): its licence's file, in the same folder, which every
+   * surface serves beside it.
+   */
+  whole?: { licence: string };
 }
 
 /**
@@ -128,18 +132,17 @@ const ARIAL: LocalFallback = {
 const HOUSE_FACES: readonly HouseFace[] = [
   {
     role: "sans",
-    family: "Inter Variable",
-    file: "Inter.ttf",
+    family: "Timeless Sans",
+    file: "timeless/TimelessSansVF.woff2",
     dir: "assets",
     hinting: true,
-    axis: "100 900",
-    // Every weight a house surface sets words in: 400 and 500 from the
-    // weight tokens ("Nothing in product UI goes above 500"), and 700 where
-    // a `strong` stands (Tailwind's preflight sets it `bolder`).
-    weight: "400 700",
-    pin: { opsz: 14 },
+    axis: "300 800",
+    // The file's whole range, as it is served; the weight tokens set 400
+    // and 500, never its 300 (the owner: "not the too thin variant").
+    weight: "300 800",
     leaves: [],
     fallback: ARIAL,
+    whole: { licence: "timeless/LICENSE.pdf" },
   },
   {
     role: "mono",
@@ -329,6 +332,10 @@ export async function cutHouseFaces(
     const file = Buffer.from(face.bytes);
     const font = faceOf(create(file), face.file);
     const held = heldBy(font);
+    if (face.whole) {
+      pieces.push(wholePiece(face, held));
+      continue;
+    }
     const keep = featuresOf(font).filter((tag) => !face.leaves.includes(tag));
     const marks = held.filter(isMark);
     const placed = new Set<number>();
@@ -357,6 +364,15 @@ export async function cutHouseFaces(
   }
   return pieces;
 }
+
+/** A whole face as its one piece: its file's bytes as they stand, every code point it holds. */
+const wholePiece = (face: FaceFile, held: number[]): FacePiece => ({
+  ...face,
+  cut: "whole",
+  range: pairsOf(held),
+  bytes: face.bytes,
+  name: `face-${createHash("sha256").update(face.bytes).digest("hex").slice(0, 16)}.woff2`,
+});
 
 /** `face` cut to `points` as one woff2 piece named for its content. */
 async function cutPiece(
@@ -481,15 +497,14 @@ const faceOf = (font: Font | FontCollection, file: string): Font => {
 
 /**
  * HarfBuzz's subset options for `face`: its wght axis instanced to the
- * range it serves when that is narrower than its file's, its other axes
- * pinned where it pins them ({@link HouseFace.pin}), the layout
+ * range it serves when that is narrower than its file's, the layout
  * features `keep` (subset-font's default keeps every one), its hinting
  * dropped unless it keeps it ({@link HouseFace.hinting}), and each glyph's
  * name when `glyphNames`. `keepFeatures`, `noHinting`, `glyphNames` and
  * `variationAxes` are subset-font's options its types leave out.
  */
 export const subsetOptions = (
-  face: Pick<HouseFace, "axis" | "hinting" | "pin" | "weight">,
+  face: Pick<HouseFace, "axis" | "hinting" | "weight">,
   keep: readonly string[],
   glyphNames: boolean
 ): { targetFormat: "sfnt" } => {
@@ -499,21 +514,15 @@ export const subsetOptions = (
     glyphNames: boolean;
     keepFeatures: string[];
     noHinting: boolean;
-    variationAxes?: Record<string, number | { min: number; max: number }>;
+    variationAxes?: { wght: { min: number; max: number } };
   } = {
     targetFormat: "sfnt",
     glyphNames,
     keepFeatures: [...keep],
     noHinting: !face.hinting,
   };
-  const axes: Record<string, number | { min: number; max: number }> = {
-    ...face.pin,
-  };
   if (face.axis !== null && face.weight !== face.axis) {
-    axes.wght = { min, max };
-  }
-  if (Object.keys(axes).length > 0) {
-    options.variationAxes = axes;
+    options.variationAxes = { wght: { min, max } };
   }
   return options;
 };
@@ -558,10 +567,27 @@ ${Object.entries(fallback.descriptors)
   .join("\n")}
 }`;
 
+/** Each whole face's licence, served beside its file as `<family>-<its name>` (`Timeless-Sans-LICENSE.pdf`). */
+const licencesOf = (
+  sheet: readonly FacePiece[]
+): [string, Uint8Array<ArrayBuffer>][] =>
+  HOUSE_FACES.flatMap((face): [string, Uint8Array<ArrayBuffer>][] =>
+    face.whole && sheet.some((piece) => piece.file === face.file)
+      ? [
+          [
+            `${face.family.replaceAll(" ", "-")}-${face.whole.licence.split("/").pop()}`,
+            new Uint8Array(
+              readFileSync(join(FONTS_DIRS[face.dir], face.whole.licence))
+            ),
+          ],
+        ]
+      : []
+  );
+
 /**
  * The house faces as a surface serves them: a rule per piece, its file at
  * `<at><name>`, then each face's fallback rule; and each piece's file by its
- * name; `pieces` when the surface cuts its own ({@link firstPaintPieces}).
+ * name, with each whole face's licence beside it; `pieces` when the surface cuts its own ({@link firstPaintPieces}).
  */
 export async function houseFaceSheet(
   at: string,
@@ -576,7 +602,13 @@ export async function houseFaceSheet(
       ...sheet.map((piece) => faceRule(piece, `${at}${piece.name}`)),
       ...Object.values(COVERAGE.fallbacks).map(fallbackRule),
     ].join("\n")}\n`,
-    files: sheet.map((piece) => [piece.name, piece.bytes]),
+    files: [
+      ...sheet.map((piece): [string, Uint8Array<ArrayBuffer>] => [
+        piece.name,
+        piece.bytes,
+      ]),
+      ...licencesOf(sheet),
+    ],
   };
 }
 
