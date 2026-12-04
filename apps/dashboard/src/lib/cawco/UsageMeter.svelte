@@ -78,13 +78,13 @@
   import Words from "./usage/Words.svelte";
 
   let {
-    variant = "rail",
+    variant = "lines",
   }: {
     /**
-     * The phone home's strip stands on its own raised card, a size up;
-     * `lines` draws a line per account on the rows' grid.
+     * `lines`, the sidebar's: a line per account on the rows' grid; `home`,
+     * the phone home's strip on its own raised card, a size up.
      */
-    variant?: "rail" | "home" | "lines";
+    variant?: "home" | "lines";
   } = $props();
 
   $effect(() => {

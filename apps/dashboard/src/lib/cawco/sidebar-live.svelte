@@ -36,12 +36,9 @@
 
   let {
     at,
-    flat = false,
   }: {
     /** Where the sidebar stands: the desk's rail, put away, or the phone's sheet. */
     at: "desk" | "away" | "sheet";
-    /** The flat direction (Sidebar `flat`). */
-    flat?: boolean;
   } = $props();
 
   /** The rail is put away: where the story stands it, until the toggle is pressed. */
@@ -76,7 +73,7 @@
         titleHidden
         trapFocus={false}
       >
-        <Sidebar {flat} narrow onsearch={() => undefined} sheet />
+        <Sidebar narrow onsearch={() => undefined} sheet />
       </Sheet.Content>
     </Sheet.Root>
   </div>
@@ -112,7 +109,7 @@
       <div class="level-pane flex-auto bg-(--ground)"></div>
     {:else}
       <aside class="flex w-rail min-w-0 flex-none bg-bg" data-slot="rail">
-        <Sidebar {flat} narrow={false} toggleRoom />
+        <Sidebar narrow={false} toggleRoom />
       </aside>
     {/if}
     <RailToggle

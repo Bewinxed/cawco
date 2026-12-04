@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The home: a status line, and the sessions in the one Recent list
-   * (RecentList). What needs the operator, and every notice, is Caw's
+   * (RecentFlat). What needs the operator, and every notice, is Caw's
    * panel's (NeedsCaw); a session waiting on them keeps its place in Recent
    * too, with its mark. The same list is the phone's home page (`page`) and
    * the wide screen's sidebar (`rail`), where the transcripts take the rest
@@ -33,14 +33,12 @@
   import { firstRunSteps } from "./first-run.svelte";
   import { home } from "./home-state.svelte";
   import RecentFlat from "./RecentFlat.svelte";
-  import RecentList from "./RecentList.svelte";
   import StatusLine from "./StatusLine.svelte";
 
   let {
     variant,
     wide = false,
     active,
-    flat = false,
   }: {
     /** `page` is the phone's home; `rail` is the wide screen's sidebar. */
     variant: "page" | "rail";
@@ -52,8 +50,6 @@
     wide?: boolean;
     /** The conversation in front, for its Recent row's pill; the page reads it itself. */
     active?: string | null;
-    /** Recent drawn flat (RecentFlat), the direction beside the tree. */
-    flat?: boolean;
   } = $props();
 
   /** The conversation in front: the rail's own answer, else the page's. */
@@ -261,11 +257,7 @@
   {#if !(wide || noFleet)}
     <!-- The one Recent list: the rail's section, or the phone's page of it. -->
     <div class={[variant === "page" && "px-space-3 pb-space-6"]}>
-      {#if flat}
-        <RecentFlat active={current} />
-      {:else}
-        <RecentList active={current} {variant} />
-      {/if}
+      <RecentFlat active={current} {variant} />
     </div>
   {/if}
 
