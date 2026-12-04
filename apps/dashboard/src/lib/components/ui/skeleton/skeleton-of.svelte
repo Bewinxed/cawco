@@ -417,7 +417,16 @@
       },
       {
         read: () => {
-          fades = box.getAnimations({ subtree: true });
+          // The fades alone: a loop that runs on without end (a picture
+          // well's breath, `sketch-well`) has a `finished` that never
+          // settles, and waited on with them, the bones never went: they
+          // stood under the content at no opacity for as long as it did,
+          // breathing every frame.
+          fades = box
+            .getAnimations({ subtree: true })
+            .filter((run) =>
+              Number.isFinite(Number(run.effect?.getComputedTiming().endTime))
+            );
           const steps = [
             ...box.querySelectorAll<HTMLElement>("[data-lines] > *"),
           ]

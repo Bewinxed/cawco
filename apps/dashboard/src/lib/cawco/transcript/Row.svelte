@@ -139,6 +139,7 @@
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { restOffscreen } from "#lib/platform/motion/rest.js";
   import {
     type Handoff,
     type Motion,
@@ -604,6 +605,7 @@
   data-row={rowKey}
   bind:this={node}
   {@attach measured}
+  {@attach restOffscreen}
   style:--mark-in={marked
     ? "fade-in var(--duration-slow) var(--ease-out)"
     : undefined}

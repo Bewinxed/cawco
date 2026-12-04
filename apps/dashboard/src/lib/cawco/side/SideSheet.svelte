@@ -25,6 +25,7 @@
    */
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land, waiting } from "#lib/platform/motion/share.svelte.js";
   import { visible as visibleArea } from "#lib/platform/visible-viewport.svelte.js";
   import { closePeeks } from "../HoverPanel.svelte";
@@ -319,6 +320,16 @@
   );
   /** An ask stands on the composer (its `.dock.asking`): the sheet is folded to its tab. */
   let asking = $state(false);
+  /**
+   * What the sheet holds is drawn nowhere: folded to its tab, which is its
+   * grabber alone, or closed unseen (`away`, `settled`). It rests as a pane
+   * put away does (PaneLeaf: `content-visibility: hidden`,
+   * `data-offscreen`, `holdSkipped`), its page kept loaded: a folded
+   * sheet's preview frame ran its canvas's animation-frame loops on, 60 a
+   * second, and its cover's loops restyled the page every frame under an
+   * ask nobody could see past.
+   */
+  const resting = $derived(away || settled || stop === "tab");
   /** The floor stands on the composer: the composer's room is clipped off the host. */
   const onComposer = $derived(
     asking || !covers.current || stop === "lower" || stop === "tab"
@@ -883,7 +894,14 @@
           }}
           preventCycle
         />
-        {@render children()}
+        <div
+          class="relative flex min-h-0 flex-1 flex-col data-rest:content-visibility-hidden"
+          data-offscreen={resting || undefined}
+          data-rest={resting || undefined}
+          {@attach holdSkipped(resting)}
+        >
+          {@render children()}
+        </div>
       </div>
     </Drawer.Content>
   </Drawer.Root>

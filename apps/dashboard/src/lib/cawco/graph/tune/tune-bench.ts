@@ -47,6 +47,7 @@ import {
   ladderOf,
   meantRung,
   nameOf,
+  pickRung,
   stampOf,
 } from "@cawco/preview/overlay/tune-choose";
 import { tuneMarks } from "@cawco/preview/overlay/tune-marks";
@@ -352,25 +353,59 @@ export class TuneBench {
         this.#deps.hear({ type: TUNE_SELECTED, ask: 0, selection: null });
         return;
       }
-      const last = this.#last;
-      const inside = last && event.detail >= 2 ? ladder.indexOf(last.el) : -1;
-      this.choose(ladder, inside > 0 ? inside - 1 : meantRung(ladder), 0);
+      this.choose(ladder, pickRung(ladder, this.#last?.el ?? null, event), 0);
+    };
+    let lastTarget: Element | null = null;
+    let deepSelect = false;
+    const updateHover = (target: Element | null) => {
+      const ladder = target ? ladderOf(target) : [];
+      const rung = deepSelect ? 0 : meantRung(ladder);
+      this.#marks.hover(ladder[rung] ?? null);
     };
     const over = (event: PointerEvent) => {
       if (!this.#pick.on) {
         return;
       }
       const target = event.target instanceof Element ? event.target : null;
-      const ladder = target ? ladderOf(target) : [];
-      this.#marks.hover(ladder[meantRung(ladder)] ?? null);
+      const nextDeep = event.metaKey || event.ctrlKey;
+      if (target === lastTarget && nextDeep === deepSelect) {
+        return;
+      }
+      lastTarget = target;
+      deepSelect = nextDeep;
+      updateHover(target);
     };
-    const out = () => this.#marks.hover(null);
+    const onModifier = (event: KeyboardEvent) => {
+      if (!this.#pick.on || (event.key !== "Meta" && event.key !== "Control")) {
+        return;
+      }
+      const nextDeep = event.metaKey || event.ctrlKey;
+      if (nextDeep !== deepSelect) {
+        deepSelect = nextDeep;
+        updateHover(lastTarget);
+      }
+    };
+    const onBlur = () => {
+      if (deepSelect) {
+        deepSelect = false;
+        if (this.#pick.on) {
+          updateHover(lastTarget);
+        }
+      }
+    };
+    const out = () => {
+      lastTarget = null;
+      this.#marks.hover(null);
+    };
     const presses = ["pointerdown", "mousedown", "click"] as const;
     for (const type of presses) {
       drawing.addEventListener(type, press as EventListener, { capture: true });
     }
     drawing.addEventListener("pointermove", over, { capture: true });
     drawing.addEventListener("pointerleave", out);
+    window.addEventListener("keydown", onModifier, { capture: true });
+    window.addEventListener("keyup", onModifier, { capture: true });
+    window.addEventListener("blur", onBlur);
     return () => {
       for (const type of presses) {
         drawing.removeEventListener(type, press as EventListener, {
@@ -379,6 +414,9 @@ export class TuneBench {
       }
       drawing.removeEventListener("pointermove", over, { capture: true });
       drawing.removeEventListener("pointerleave", out);
+      window.removeEventListener("keydown", onModifier, { capture: true });
+      window.removeEventListener("keyup", onModifier, { capture: true });
+      window.removeEventListener("blur", onBlur);
       this.#marks.mark(null);
       this.#marks.hover(null);
     };

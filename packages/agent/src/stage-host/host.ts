@@ -152,7 +152,12 @@ import {
   writeArgs,
   writeStoryOp,
 } from "./story-file";
-import { tuneMoved, tuneTraced } from "./tune/host-trace";
+import {
+  preloadTune,
+  tuneMoved,
+  tuneTraced,
+  tuneWarmCss,
+} from "./tune/host-trace";
 import { tuneWritten } from "./tune/write";
 
 /** What the stage uses of a module node in Vite's graph. */
@@ -4237,6 +4242,7 @@ function cawcoStage() {
     transform: {
       order: "post" as const,
       handler(_code: string, id: string) {
+        tuneWarmCss(root, id);
         const key = errorKeyOf(id);
         const was = stageErrors.get(key);
         if (stageErrors.delete(key)) {
@@ -5024,6 +5030,7 @@ try {
         ? `node ${process.version}`
         : `bun ${Bun.version}`,
   });
+  preloadTune(root, { resolve: resolved, package: projectPackage });
   setInterval(() => say("beat"), BEAT_MS);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {
