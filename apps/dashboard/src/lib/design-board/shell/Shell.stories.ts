@@ -9,19 +9,8 @@ import ShellLive from "./shell-live.svelte";
 export default {
   title: "App/Screen",
   component: ShellLive,
-  // The sidebar's room, each a step of the spacing ladder: the tokens'
-  // own (theme.css `--spacing-rail-pad-x`, `--spacing-rail-pad-y`). The
-  // faces and Allo's settings (type-faces.ts): the product's own faces,
-  // Allo's defaults where it is put.
-  args: {
-    open: "conversation",
-    railPadX: "space-2",
-    railPadY: "space-1",
-    bodyFace: "Timeless Sans",
-    titleFace: "Timeless Sans",
-    roundness: "Friendly",
-    titleWeight: "SemiBold",
-  },
+  // Every dial's value is the screen's prop default (shell-live.svelte):
+  // the tokens' own sidebar room and the product's faces.
   parameters: { viewport: 1440 },
 };
 
