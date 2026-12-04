@@ -31,10 +31,10 @@
    * and drop: what it handles (`defaultPrevented`) the field leaves. Any
    * other attribute and attachment given lands on the field itself.
    *
-   * The menu is placed against `menuHost` when given (the host's composer,
-   * `position: relative`), else against the nearest positioned box around
-   * this field, so it matches the composer's width (the composer's slash
-   * and @ menu).
+   * The menu is placed against `menuHost` (the host's composer, `position:
+   * relative`), so it matches the composer's width, and grows out of it as
+   * the composer itself (`menuGrow`, the composer's GrownMenu), as the
+   * composer's `/` menu does.
    *
    * Keys while the menu is open: ↑↓ move, ↵ or Tab inserts, Escape leaves
    * the text plain; a whole word that matches nothing closes it.
@@ -51,6 +51,7 @@
   import { copyChips } from "../chip-copy";
   import type SkillChip from "../SkillChip.svelte";
   import type { Skill } from "../skill-chips";
+  import type { GrownMenu } from "../transcript/grown-menu.svelte";
   import FindGlyph from "./FindGlyph.svelte";
   import { type RowGlyph, referenceGlyph, rowOf } from "./find-rows";
   import MentionMenu from "./MentionMenu.svelte";
@@ -80,6 +81,7 @@
     label = "Message the agent",
     onsubmit,
     editor = $bindable(null),
+    menuGrow,
     menuHost,
     class: className,
     onkeydown: hostKeydown,
@@ -110,7 +112,9 @@
     label?: string;
     onsubmit?: (text: string) => void;
     editor?: HTMLDivElement | null;
-    /** The box the menu stands against, when not the field's own. */
+    /** The composer the menu grows out of (transcript/grown-menu.svelte.ts). */
+    menuGrow: GrownMenu;
+    /** The box the menu stands against: the composer's pill. */
     menuHost?: HTMLElement;
     class?: ClassValue;
   } & Handlers &
@@ -966,6 +970,7 @@
 
 {#snippet menu()}
   <MentionMenu
+    grow={menuGrow}
     id={menuId}
     {mention}
     ondismiss={dismissMenu}

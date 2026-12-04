@@ -32,13 +32,9 @@
   import { whileIdle } from "#lib/components/ui/button/pending-content.svelte";
   import * as Command from "#lib/components/ui/command/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
-  import {
-    above,
-    rise as riseSurface,
-  } from "#lib/components/ui/elevated/index.js";
+  import { above } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
-  import { floatingSurface } from "#lib/components/ui/popover/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
@@ -56,7 +52,6 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import type { GrowTarget } from "#lib/platform/motion/grow-cut.js";
-  import { popOut } from "#lib/platform/motion/pop.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import type { ConversationFind } from "../find/conversation-find.svelte";
   import FindLayer from "../find/FindLayer.svelte";
@@ -90,6 +85,7 @@
     type ComposerAsk,
     GrownAsk,
   } from "./grown-ask.svelte";
+  import { GrownMenu } from "./grown-menu.svelte";
   import { HarnessStart } from "./harness-start.svelte";
   import { OfferStack, type TrayRow } from "./offer-stack.svelte";
   import { PressHold } from "./press-hold.svelte";
@@ -797,8 +793,14 @@
 
   /** The shell's step on the surface ladder, a panel's over the pane (ui/dock-shell). */
   const shellLevel = above("panel");
-  /** Its step on the surface ladder (ui/elevated). */
-  const surfaceLevel = riseSurface();
+  /** The `/` and @ menus, grown out of the pill as the composer. */
+  const grownMenu = new GrownMenu({
+    field: () => field,
+    pill: () => pill,
+    shell: () => shell,
+  });
+  const holdMenu = grownMenu.hold;
+  const foldMenu = grownMenu.fold;
 </script>
 
 <!-- The dock is one column from the top of the pane down to the composer's
@@ -1287,7 +1289,11 @@
       <form
         data-slot="cin"
         data-asking={grown.askOpen || undefined}
-        data-grown={!!queued.edit || grown.askOpen || canvas.up || undefined}
+        data-grown={!!queued.edit ||
+          grown.askOpen ||
+          canvas.up ||
+          grownMenu.up ||
+          undefined}
         data-hint-back={!!recalling.hintBack || undefined}
         data-lead={!!lead ||
           !!also ||
@@ -1321,10 +1327,11 @@
            while its next word is being chosen. -->
           <!-- Focus never leaves the field: the menu swallows the mousedown that
            would blur it, so a clicked row lands on the message being written. -->
-          <!-- The `/` and `@` menu, above the pill and matched to its width:
-               a kit floating surface (`floatingSurface`) that rises out of
-               the field below it, growing from its bottom edge, the side the
-               caret is on. The list inside carries its own inset. shadcn's
+          <!-- The `/` menu, the composer grown out of the pill to hold it
+               (grown-menu.svelte.ts, as an ask grows it): one shape with
+               the pill, standing on its top edge and cut to the shape, so
+               it comes up out of the pill and folds back into it. The list
+               inside carries its own inset. shadcn's
                Command parts are addressed by slot from here, so the menu
                wears CawCo's tokens rather than the stock ladder: the
                list is the one thing that scrolls, the shell stays put; each
@@ -1334,19 +1341,18 @@
                the highlighted row standing on the kit's ghost. -->
           <!-- biome-ignore lint/a11y/noStaticElementInteractions: role="presentation" is deliberate — this wrapper is never meant to be announced; the mousedown handler only preventDefaults so focus stays on the field, it is not a user interaction target. -->
           <div
-            data-level={surfaceLevel}
+            data-level={shellLevel}
             data-slot="menu"
-            class={floatingSurface({
-              class:
-                "absolute inset-x-0 bottom-(--menu-foot) max-h-80 overflow-hidden p-0 origin-bottom [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-80 [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:overscroll-contain [&_[data-slot=command-list]]:p-space-1 [&_[data-slot=command-group]]:py-space-1 [&_[data-slot=command-group]]:px-0 [&_[data-slot=command-group]+[data-slot=command-group]]:border-t [&_[data-slot=command-group]+[data-slot=command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-space-2 [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-space-1 [&_[data-slot=command-item]]:px-space-2 [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
-            })}
+            class={[
+              "absolute inset-x-0 bottom-full z-3 max-h-80 overflow-hidden p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-80 [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:overscroll-contain [&_[data-slot=command-list]]:p-space-1 [&_[data-slot=command-group]]:py-space-1 [&_[data-slot=command-group]]:px-0 [&_[data-slot=command-group]+[data-slot=command-group]]:border-t [&_[data-slot=command-group]+[data-slot=command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-space-2 [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-space-1 [&_[data-slot=command-item]]:px-space-2 [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
+            ]}
             data-side="top"
             data-state="open"
             id="composer-menu"
             onmousedown={(event) => event.preventDefault()}
             role="presentation"
-            out:popOut={{ side: "top" }}
-            style:--menu-foot="calc(100% + var(--spacing-space-2))"
+            out:foldMenu
+            {@attach holdMenu}
           >
             <Command.Root loop shouldFilter={false} bind:value={menu.highlight}>
               <Command.List>
@@ -1557,6 +1563,7 @@
               undefined}
             here={mentionsFrom}
             label={fieldHint.label}
+            menuGrow={grownMenu}
             menuHost={pill}
             names={mentionsFrom !== null}
             onblur={() => {
