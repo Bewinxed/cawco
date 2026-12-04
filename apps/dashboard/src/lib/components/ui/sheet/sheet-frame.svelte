@@ -23,6 +23,9 @@
    * at 4x CPU and no sooner in WebKit, and the build's first slices grew
    * to 52-87ms tasks at one tab: built skipped, its first open styles and
    * lays it out once, in the tap.
+   *
+   * `filling`: a kept sheet in the frame it opens in, its content still
+   * skipped so that frame paints its surface alone (sheet-content `filled`).
    */
   import type { Snippet } from "svelte";
   import { pressable } from "#lib/components/ui/floating-presence.js";
@@ -34,6 +37,7 @@
     away,
     room,
     rest = false,
+    filling = false,
     children,
   }: {
     props: Record<string, unknown>;
@@ -41,6 +45,7 @@
     away: string;
     room?: number;
     rest?: boolean;
+    filling?: boolean;
     children: Snippet;
   } = $props();
 </script>
@@ -50,6 +55,7 @@
   aria-hidden={rest || undefined}
   data-offscreen={rest || undefined}
   data-rest={rest || undefined}
+  data-filling={filling || undefined}
   style:pointer-events={pressable(open)}
   style:--sheet-away={away}
   style:--sheet-room={room === undefined ? undefined : `${room}px`}

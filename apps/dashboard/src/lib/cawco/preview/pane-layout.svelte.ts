@@ -4,7 +4,7 @@
 import { MediaQuery } from "svelte/reactivity";
 import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
 import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
-import { floor as visibleFloor } from "#lib/platform/visible-viewport.svelte.js";
+import { visible, visibleFoot } from "#lib/platform/visible-viewport.svelte.js";
 
 export interface PaneLayoutDeps {
   readonly onScreen: () => boolean;
@@ -116,8 +116,8 @@ export class PaneLayout {
      * field being typed in stands over the keyboard while the page under them
      * keeps its box (a phone's preview sheet holds its place for a field of
      * its own: SideSheet). Written on the well as `--keyboard-lift`; 0 with
-     * no keyboard (visible-viewport's `data-keyboard`), and under a pinch
-     * zoom (`floor.bottom` 0). Read as the visible area is published and as
+     * no keyboard (visible-viewport's `data-keyboard`), which a pinch zoom
+     * never sets. Read as the visible area is published and as
      * the well resizes, in the frame after. With no keyboard up it is 0
      * wherever the well stands: read while a phone's sheet stood at its
      * first stop, the well's foot below the screen, it lifted a foot sheet
@@ -126,18 +126,18 @@ export class PaneLayout {
      */
     $effect(() => {
       const node = this.well;
-      const { bottom } = visibleFloor;
+      // biome-ignore lint/complexity/noVoid: read for its dependency, the area as published
+      void [visible.top, visible.height];
       if (!node) {
         return;
       }
       const read = () => {
-        const covered =
-          bottom > 0 && document.documentElement.hasAttribute("data-keyboard")
-            ? Math.max(
-                0,
-                Math.round(node.getBoundingClientRect().bottom - bottom)
-              )
-            : 0;
+        const covered = document.documentElement.hasAttribute("data-keyboard")
+          ? Math.max(
+              0,
+              Math.round(node.getBoundingClientRect().bottom - visibleFoot())
+            )
+          : 0;
         node.style.setProperty("--keyboard-lift", `${covered}px`);
       };
       read();

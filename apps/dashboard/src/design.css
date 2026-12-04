@@ -51,10 +51,11 @@
   initial-value: 0px;
 }
 
-/* How far down the page the app's shell stands while iOS pans the visible
-   area to a field (Shell, platform/visible-viewport `floor.page`): written
-   on the shell each frame of a pan and read by its own `top`, so not
-   inherited, which restyles the shell and none of what is in it. */
+/* How far down the box fixed elements stand in the app's shell stands while
+   iOS pans the visible area to a field (Shell, platform/visible-viewport
+   `visible.top`): written on the shell at each pan and read by its own
+   `top`, so not inherited, which restyles the shell and none of what is in
+   it. */
 @property --shell-top {
   syntax: "<length>";
   inherits: false;

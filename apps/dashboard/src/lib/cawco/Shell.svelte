@@ -61,7 +61,6 @@
   import { hold } from "../platform/page-marks";
   import { store, stored } from "../platform/storage";
   import {
-    floor,
     raisesKeyboard,
     visible as visibleArea,
   } from "../platform/visible-viewport.svelte";
@@ -97,6 +96,7 @@
   import { fullSize } from "./workspace/full-size.svelte";
   import PaneTabs from "./workspace/PaneTabs.svelte";
   import { projectOfTab, tabOfPath } from "./workspace/tabs";
+  import { afterPaint } from "./workspace/warm.svelte";
   import { workspace } from "./workspace/workspace.svelte";
 
   /**
@@ -881,9 +881,16 @@
   );
 
   /* ── One rail ────────────────────────────────────────────────────────
-     The server cannot know the width, so it always draws the rail and the
-     styles hide it under the drawer's line: a wide screen's first paint is
-     the rail, a phone's is without it, and neither waits for a script. In
+     The server cannot know the width, so it draws the rail by the answer
+     this browser kept last (`page.data.narrow`: the narrow query's cookie,
+     else the client hints and the user agent), and so does the first client
+     render, as `narrow` above; the query takes over a frame later. Drawn
+     rail-first everywhere, a phone's first paint carried the desk's header
+     and swapped it for its own as the page took over, the pane moving 44px
+     (the Simulator saw the header move about 100px on a cold launch from
+     the home screen). A screen the answer gets wrong (an iPad standing
+     portrait, coarse but as wide as the rail's line) swaps once, as the
+     query takes over. In
      the browser only the rail that is shown is mounted: the wide screen's
      at the drawer's line and over, the drawer's under it, and neither is
      hydrated, measured or animated while it is not drawn (the drawer's,
@@ -892,16 +899,11 @@
      layout to open it in. What a rail shows is kept outside it (which trees
      are open, the row in front, the dialog it starts a session in), and the
      wide screen's scroll is kept here, so crossing the line either way
-     brings it back as it was left.
-
-     The one part the first client render draws other than the server did,
-     on purpose: under the drawer's line the server's rail (hidden there by
-     its `hidden desk:flex`) is dropped as the page hydrates, through
-     Svelte's block repair, rather than hydrated for a frame. It is stored
-     nowhere, so nothing the reader kept is lost, and it is never seen. The
-     probe kit holds it to that (tabs-region-errors (g)). */
+     brings it back as it was left. */
   const drawerQuery = new MediaQuery(DRAWER_QUERY);
-  const railed = $derived(browser ? !drawerQuery.current : true);
+  const railed = $derived(
+    firstRender.held ? !page.data.narrow : !drawerQuery.current
+  );
 
   /**
    * The drawer's rail is kept, under the drawer's line: closed, it stands
@@ -933,7 +935,10 @@
    * first one drawn. tabbable read every element of the rail first, its
    * style and its boxes, about 1,800 at 29 tabs, in the frame that draws
    * the sheet's first step: 31ms at 4x CPU in Chromium at the first open
-   * (sidebar-lab cprof, one tab).
+   * (sidebar-lab cprof, one tab). It is walked once the sheet's first frame
+   * has painted, after the kit has let its content be drawn (sheet-content
+   * `filled`): walked in that frame, its first `checkVisibility` styled the
+   * whole sheet before the frame could paint.
    *
    * Under a finger it passes over the fields that raise a keyboard (the
    * rail's search): a navigation sheet that opened with the keyboard up
@@ -944,7 +949,7 @@
   const coarseQuery = new MediaQuery("(pointer: coarse)");
   function focusRailFirst(event: Event): void {
     event.preventDefault();
-    requestAnimationFrame(() => {
+    afterPaint(() => {
       const sheet = railSheet;
       if (!sheet || sheet.contains(document.activeElement)) {
         return;
@@ -1477,11 +1482,13 @@
      snap away from on hydration. -->
 <!-- The tooltip provider and the lightbox, shared with an artifact's own tab. -->
 <Overlays>
-  <!-- As tall as the visible area and standing where it starts, so the
-       composer and a page's footer stand on a keyboard and a pan iOS makes
-       to a field keeps the whole app in view (platform/visible-viewport
-       `floor`): a pan moves it by its `top` (`--shell-top`, which inherits
-       nothing), which lays out its place alone, never what is inside it. As wide
+  <!-- A fixed box as tall as the visible area and standing where it starts
+       (platform/visible-viewport `visible`), so the composer and a page's
+       footer stand on a keyboard and a pan iOS makes to a field keeps the
+       whole app in view. Out of the page's flow, it never makes the page
+       taller than the window, so no scroll is left once a keyboard goes. A
+       pan moves it by its `top` (`--shell-top`, which inherits nothing),
+       which lays out its place alone, never what is inside it. As wide
        as the window, it is the `shell` container the bar's glass takes its
        form from (BarGlass `@max-desk/shell`): the bar beside a docked rail
        is narrower than the window, so it could not be. `data-first-paint`
@@ -1493,9 +1500,9 @@
     data-slot="shell"
     data-first-paint={firstRender.held || undefined}
     data-first-render={!firstRender.held || undefined}
-    class="@container/shell relative top-(--shell-top) flex h-dvh w-full bg-bg-2 overflow-hidden"
-    style:height={floor.bottom > 0 ? `${visibleArea.height}px` : null}
-    style:--shell-top={floor.page > 0 ? `${floor.page}px` : null}
+    class="@container/shell fixed inset-x-0 top-(--shell-top) flex h-dvh bg-bg-2 overflow-hidden"
+    style:height={visibleArea.height > 0 ? `${visibleArea.height}px` : null}
+    style:--shell-top={visibleArea.top > 0 ? `${visibleArea.top}px` : null}
   >
     <!-- The rail holds the screen's leading edge, so it keeps a landscape
          notch's inset clear inside its own width, in the sidebar's ground:

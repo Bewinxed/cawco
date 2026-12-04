@@ -10,6 +10,7 @@
   import { untrack } from "svelte";
   import { Drawer, DrawerContent } from "#lib/components/ui/drawer/index.js";
   import type { ContinueSource } from "../continue.svelte";
+  import { afterPaint } from "../workspace/warm.svelte";
   import NewSessionForm from "./NewSessionForm.svelte";
   import type { SpawnPrefill } from "./new-session.svelte";
 
@@ -55,6 +56,27 @@
       });
     }
   });
+  /**
+   * Opening, it stands unseen in its place for the frame its prompt takes
+   * the keys in (app.css `[data-arriving]`), then slides in. WebKit places a
+   * focused field by where it stands in the first frame drawn after the
+   * focus, and centres a contenteditable whenever its keyboard comes up: the
+   * prompt focused as the sheet began to slide stood below the screen, and
+   * the page was panned 396px with the keyboard, the sheet's head and
+   * prompt out of view until the shell had followed (iOS 27.2 Simulator,
+   * 2026-12-04; standing in place, the same focus panned nothing).
+   */
+  let arriving = $state(false);
+  $effect(() => {
+    if (!open) {
+      arriving = false;
+      return;
+    }
+    arriving = true;
+    return afterPaint(() => {
+      arriving = false;
+    });
+  });
   function dismissed(value: boolean) {
     if (!value) {
       form?.close();
@@ -73,9 +95,17 @@
        style attribute is written whole, which wiped the transform vaul writes
        on the node while a finger drags it, and a sheet swiped down jumped
        back up before it slid out. -->
+  <!-- It stands at its cap from its first frame (`height="cap"`), the
+       visible area less the room under the screen's top, so its head and
+       prompt stand where they end while the rest of the form builds in under
+       them (NewSessionForm `whole`) and a keyboard rising lifts its foot
+       alone. Sized by what it held, it rose with its head and prompt alone,
+       then grew up the screen as the rest came, the head moving twice. -->
   <DrawerContent
+    data-arriving={arriving || undefined}
     data-session-card
     data-ns-dialog
+    height="cap"
     look="new-session"
     onCloseAutoFocus={(event) => {
       event.preventDefault();

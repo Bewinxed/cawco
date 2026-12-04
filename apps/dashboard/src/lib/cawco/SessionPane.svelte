@@ -301,8 +301,15 @@
         : []
     )
   );
-  /** How far what stands on the composer rises past it: the transcript keeps that much room past its end. */
+  /** How far what stands on the composer rises past its rows (the grown ask, find's places): the transcript keeps that much room past its end. */
   let parkedRoom = $state(0);
+  /**
+   * The composer's rows over this conversation's foot as last drawn while it
+   * was in front (Composer's `rows`: its panel, a minimized question's bar
+   * and a longer draft included, and the offers over the tray row); 0 until
+   * then.
+   */
+  let composerRows = $state(0);
   /** The session's plan has something to show: its ring opens it (SideSplit). */
   const plan = $derived(plansStore.planOf(viewId));
   const planProgressNow = $derived(
@@ -1907,25 +1914,29 @@
   );
   /**
    * The room this pane's transcript keeps clear at its foot for the
-   * composer standing over it: the composer's one-line box, and the tray
-   * row on it while something stands in that row (`trayStands`; app.css
-   * `--composer-panel`, `--tray-row`). An empty row's room kept was a
-   * blank band under the last row (42px in Caw's column), as the
-   * suggestion row's was (59px). Everything else the composer holds — a
-   * longer draft, attachments, the suggestion chips while one is typed, a
-   * failed send's line, the ask it grows into — stands over the
-   * transcript's foot and moves no row. A chip arriving or leaving changes
-   * only the foot: a reader scrolled up keeps the rows where they stand,
-   * and a tail pinned at the end is made whole for it in the same delivery
-   * (Transcript `rooms`). A conversation that cannot be written to has no
-   * composer.
+   * composer standing over it: the composer's rows as last drawn over this
+   * conversation (Composer's `rows`: its panel with a minimized question's
+   * bar, a longer draft and its attachments, and the offers over the tray
+   * row), and the tray row while something stands in it (`trayStands`;
+   * app.css `--tray-row`). Kept from the one-line box alone (`--composer-panel`),
+   * the transcript's last rows scrolled under the question's bar and the
+   * tray's chips (the owner's phone, 2026-12-04). An empty row's room kept
+   * was a blank band under the last row (42px in Caw's column), as the
+   * suggestion row's was (59px), so neither is counted: the suggestion chips
+   * while a word is typed, a failed send's line and the ask it grows into
+   * stand over the transcript's foot and move no row. A row arriving or
+   * leaving changes only the foot: a reader scrolled up keeps the rows where
+   * they stand, and a tail pinned at the end is made whole for it in the
+   * same delivery (Transcript `rooms`). A conversation that cannot be
+   * written to has no composer.
    *
-   * CSS, from this conversation's own state, not a measurement: it holds
-   * while the pane is off screen and is the same when it comes on screen.
-   * Measured off the group's one composer and copied down, the room was the
-   * showing conversation's in every pane, and changed under the arriving
-   * one after it had started to draw (the rows under a pinned tail moved
-   * 35px as a switch's glide ended, when two tabs' trays differed).
+   * Each pane keeps the rows the composer last drew over it, so the room
+   * holds while the pane is off screen and is the same when it comes on
+   * screen; before its first, the one-line box. Measured off the group's one
+   * composer and copied down to every pane, the room was the showing
+   * conversation's in all of them, and changed under the arriving one after
+   * it had started to draw (the rows under a pinned tail moved 35px as a
+   * switch's glide ended, when two tabs' trays differed).
    *
    * The composer stands on the screen's bottom inset (Composer `--dock-foot`:
    * `space-4` and `--safe-bottom`), so the room under it counts the same
@@ -1936,7 +1947,7 @@
    */
   const composerRoom = $derived(
     writable
-      ? `var(--composer-panel)${trayStands ? " + var(--tray-row)" : ""}`
+      ? `${composerRows > 0 ? `${composerRows}px` : "var(--composer-panel)"}${trayStands ? " + var(--tray-row)" : ""}`
       : "0px"
   );
   /**
@@ -2011,7 +2022,8 @@
       return composerAsk;
     },
     onfoot: (next) => {
-      parkedRoom = next.parked;
+      parkedRoom = next.rises;
+      composerRows = next.rows;
     },
     get planRing() {
       return planProgressNow || waitList.rows.length > 0 ? planRing : undefined;
@@ -2237,7 +2249,8 @@
     {find}
     mentionsFrom={viewId}
     onfoot={(foot) => {
-      parkedRoom = foot.parked;
+      parkedRoom = foot.rises;
+      composerRows = foot.rows;
     }}
     onmenu={refreshMenu}
     {onstop}

@@ -44,7 +44,7 @@
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconArrowUpRight } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
-  import { floor } from "#lib/platform/visible-viewport.svelte.js";
+  import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import { ARTIFACT_GLYPH } from "./artifact-glyph";
   import {
     artifactNamed,
@@ -417,9 +417,7 @@
   }
 
   /** The keyboard covers the screen's foot: the sheet stands on it. */
-  const lift = $derived(
-    floor.bottom > 0 ? Math.max(0, Math.round(innerHeight - floor.bottom)) : 0
-  );
+  const lift = $derived(Math.round(visible.covered));
 </script>
 
 {#snippet thread(shown: Pin, sheet = false)}
