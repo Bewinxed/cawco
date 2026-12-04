@@ -186,7 +186,7 @@
         data-slot="att-meta"
         class={[
           "flex-none whitespace-nowrap type-meta tabular-nums",
-          chip.failed ? "text-red" : "text-tx-2",
+          chip.failed ? "text-danger" : "text-tx-2",
         ]}>{chip.meta}</span
       >
     {/if}
@@ -197,12 +197,13 @@
   <!-- In the composer's dock the row takes the pointer the composer does not;
        while the canvas stands, it stands in the grown shape over the field,
        above its surface; while an ask holds the composer it steps aside with
-       the rest. Its chips' removes stand inline, so the row pads only above
-       and below, room in its scroll clip for their touch areas, and the
-       negative margin gives the layout that room back. -->
+       the rest. It pads its own four sides, the composer's block inset
+       inline and a step above and below: its scroll clip stands at that
+       padding's edge, so its chips' rings and their removes' touch areas
+       stand whole inside it. -->
   <div
     data-atts
-    class="flex flex-wrap gap-space-2 max-h-45 overflow-y-auto py-space-2 -my-space-2 edge-room-x pointer-events-auto transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 group-data-asking/dock:opacity-0 group-data-asking/dock:invisible group-data-asking/dock:transition-fade-hide"
+    class="flex flex-wrap gap-space-2 max-h-45 overflow-y-auto px-space-3 py-space-2 pointer-events-auto transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 group-data-asking/dock:opacity-0 group-data-asking/dock:invisible group-data-asking/dock:transition-fade-hide"
     transition:unfold
     {@attach reflow()}
   >

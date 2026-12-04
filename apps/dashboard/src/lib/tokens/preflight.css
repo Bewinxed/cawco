@@ -264,7 +264,7 @@
 :where(.data-marked\:before\:-inset-space-2[data-marked])::before,
 :where(.data-marked\:before\:-inset-x-space-2[data-marked])::before,
 :where(.data-marked\:before\:absolute[data-marked])::before,
-:where(.data-marked\:before\:bg-accent\/20[data-marked])::before,
+:where(.data-marked\:before\:bg-highlight[data-marked])::before,
 :where(.data-marked\:before\:inset-y-0[data-marked])::before,
 :where(.data-marked\:before\:pointer-events-none[data-marked])::before,
 :where(.data-marked\:before\:rounded-sm[data-marked])::before,

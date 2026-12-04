@@ -64,13 +64,13 @@
 
 {#snippet words()}
   <span
-    class="flex w-full min-w-0 flex-wrap items-baseline justify-between gap-x-space-2 gap-y-tile-gap justify-self-stretch"
+    class="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-space-2 gap-y-tile-gap justify-self-stretch"
   >
+    <!-- The label's line and the badge are one 20px step tall, so standing
+         from the top they share the first line. -->
     <span class="min-w-0 text-pretty wrap-anywhere type-label">{label}</span>
     {#if recommended}
-      <Badge class="-my-px" variant="brand"
-        ><span>{decisionsWords.recommended}</span></Badge
-      >
+      <Badge variant="brand"><span>{decisionsWords.recommended}</span></Badge>
     {/if}
   </span>
   <span

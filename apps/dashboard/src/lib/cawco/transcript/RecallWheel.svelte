@@ -954,7 +954,7 @@
         {:else if entry.parts}
           {#each entry.parts as part, p (p)}
             {#if part.mark}
-              <mark class="bg-accent/20 text-inherit rounded-xs"
+              <mark class="bg-highlight text-inherit rounded-xs"
                 >{part.text}</mark
               >
             {:else}

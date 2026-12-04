@@ -2472,9 +2472,7 @@
             bind:element={editor}
             bind:value={firstMessage.text}
           />
-          <div class="px-space-2 not-empty:pb-space-2">
-            <AttachmentChips draft={firstMessage} />
-          </div>
+          <AttachmentChips draft={firstMessage} />
         </div>
         <div
           data-slot="chips"
