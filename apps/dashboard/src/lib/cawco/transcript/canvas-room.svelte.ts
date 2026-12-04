@@ -395,40 +395,6 @@ export class CanvasRoom {
     return shape;
   }
 
-  /**
-   * The shape follows a run's clock: its outline is painted each frame at
-   * the run's progress (its curve applied), so its edge, the pill's border,
-   * is drawn whole while it grows and folds, as the wheel's is. The run
-   * itself changes nothing drawn (a custom property): it is the clock, so it
-   * is held, scrubbed and turned back like any other, and the shape with it.
-   */
-  #paintAlong(
-    shape: GrownShape,
-    ms: number,
-    easing: string,
-    from: number,
-    to: number
-  ): Animation {
-    const run = shape.layers.halo.animate(
-      [{ "--canvas-morph": "0" }, { "--canvas-morph": "1" }],
-      { duration: ms, easing }
-    );
-    const paint = () => {
-      if (run.playState === "idle" || this.#shape !== shape) {
-        return;
-      }
-      const progress = run.effect?.getComputedTiming().progress;
-      const t = typeof progress === "number" ? progress : 1;
-      shape.open = from + (to - from) * t;
-      shape.paint();
-      if (run.playState !== "finished") {
-        requestAnimationFrame(paint);
-      }
-    };
-    paint();
-    return run;
-  }
-
   #stop(): void {
     for (const run of this.#runs) {
       run.cancel();
@@ -538,7 +504,8 @@ export class CanvasRoom {
           )
         : null;
       runs = [
-        this.#paintAlong(shape, ms, "linear", 0, 1),
+        // Its outline's keyframes, one a frame (GrownShape `openAlong`).
+        ...shape.openAlong(0, 1, ms, "linear"),
         chip
           ? stage.el.animate([{ clipPath: chip }, { clipPath: rest }], {
               duration: ms,
@@ -633,7 +600,7 @@ export class CanvasRoom {
           )
         : null;
       runs = [
-        this.#paintAlong(shape, ms, "linear", 1, 0),
+        ...shape.openAlong(1, 0, ms, "linear"),
         into
           ? stage.el.animate(
               [{ clipPath: shape.cutAt(1, sizes.stage) }, { clipPath: into }],
@@ -807,19 +774,23 @@ export class CanvasRoom {
       const to = atRest(() => boxOf(slot));
       const { halo } = shape.layers;
       const room = motionOk.current
-        ? this.#paintAlong(shape, dur("--duration-fast"), CURVE.out, 1, 0)
-        : halo.animate([{ opacity: 1 }, { opacity: 0 }], {
-            duration: dur("--duration-base"),
-            easing: CURVE.out,
-            fill: "forwards",
-          });
-      room.id = "canvas-room";
+        ? shape.openAlong(1, 0, dur("--duration-fast"), CURVE.out)
+        : [
+            halo.animate([{ opacity: 1 }, { opacity: 0 }], {
+              duration: dur("--duration-base"),
+              easing: CURVE.out,
+              fill: "forwards",
+            }),
+          ];
+      for (const run of room) {
+        run.id = "canvas-room";
+      }
       stage.el.style.clipPath = "";
       stage.pinned = to;
       stage.standAt("panel");
       const flight = fly(stage.el, from, to);
-      this.#runs = [room, flight];
-      await Promise.all([room.finished, flight.finished]).catch(
+      this.#runs = [...room, flight];
+      await Promise.all(this.#runs.map((run) => run.finished)).catch(
         () => undefined
       );
       stage.pinned = null;
@@ -909,18 +880,23 @@ export class CanvasRoom {
     const to = atRest(() => boxOf(slot));
     const { halo } = shape.layers;
     const room = motionOk.current
-      ? this.#paintAlong(shape, dur("--duration-fast"), CURVE.out, 0, 1)
-      : halo.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: dur("--duration-base"),
-          easing: CURVE.out,
-        });
-    room.id = "canvas-room";
+      ? shape.openAlong(0, 1, dur("--duration-fast"), CURVE.out)
+      : [
+          halo.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: dur("--duration-base"),
+            easing: CURVE.out,
+          }),
+        ];
+    for (const run of room) {
+      run.id = "canvas-room";
+    }
     stage.pinned = to;
     stage.standAt("composer");
     this.#tellStage();
     const flight = fly(stage.el, from, to);
-    this.#runs = [room, flight];
-    const landed = await Promise.all([room.finished, flight.finished]).then(
+    const runs = [...room, flight];
+    this.#runs = runs;
+    const landed = await Promise.all(runs.map((run) => run.finished)).then(
       () => true,
       () => false
     );
