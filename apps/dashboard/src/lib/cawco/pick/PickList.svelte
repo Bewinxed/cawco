@@ -1,3 +1,16 @@
+<script lang="ts" module>
+  /**
+   * Shared column tracks for every PickRow: leading inset, lead icon,
+   * gutter, body, optional force action, trailing check/dot, trailing inset.
+   * Owned by the list once (`rows-grid`) and inherited via `row-cells`; a
+   * list that lays its rows out itself (the session card's model list,
+   * ModelSection) gives each row's box these tracks, since a PickRow spans
+   * whatever grid stands around it and lays out in one column with none.
+   */
+  export const PICK_ROW_COLS =
+    "var(--spacing-space-3) var(--spacing-icon-md) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-icon-md) var(--spacing-space-3)";
+</script>
+
 <script lang="ts">
   /**
    * A picker's list of PickRows, in either of the two places a pick is
@@ -34,13 +47,6 @@
 
   const glide = provideGlide();
   providePickHost(() => (menu ? "menu" : "list"));
-  /**
-   * Shared column tracks for every PickRow in the list: leading inset, lead
-   * icon, gutter, body, optional force action, trailing check/dot, trailing
-   * inset. Owned by the list once (`rows-grid`) and inherited via `row-cells`.
-   */
-  const ROW_COLS =
-    "var(--spacing-space-3) var(--spacing-icon-md) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-icon-md) var(--spacing-space-3)";
 </script>
 
 {#if menu}
@@ -48,7 +54,7 @@
     <div
       data-slot="list"
       class="rows-grid gap-x-0 gap-y-space-1"
-      style:--row-cols={ROW_COLS}
+      style:--row-cols={PICK_ROW_COLS}
     >
       {@render children()}
     </div>
@@ -59,7 +65,7 @@
     aria-label={label}
     class="rows-grid gap-x-0 gap-y-space-1"
     role="listbox"
-    style:--row-cols={ROW_COLS}
+    style:--row-cols={PICK_ROW_COLS}
   >
     {@render children()}
   </div>

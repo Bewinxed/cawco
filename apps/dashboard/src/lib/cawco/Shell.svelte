@@ -1552,9 +1552,13 @@
       }
     >
       <!-- Closed by its search field, the focus stays in the Jump palette
-           it opened, which hangs from the bar's glass. Its brand row names
-           it on screen, so no header row stands and the row draws the kit's
-           Close as its last control, after Start session (Sidebar). -->
+           it opened, which hangs from the bar's glass; closed by New
+           Session rising from it, the focus is the form's, which puts it in
+           the prompt in the same press. Given back to the burger first, a
+           field's keyboard was put away and raised again under the sheet
+           as it opened. Its brand row names it on screen, so no header row
+           stands and the row draws the kit's Close as its last control,
+           after Start session (Sidebar). -->
       <Sheet.Content
         data-rail-sheet
         class="w-rail-sheet"
@@ -1564,7 +1568,11 @@
         bind:ref={railSheet}
         onOpenAutoFocus={focusRailFirst}
         onCloseAutoFocus={(event) => {
-          if (barGlass.open === "jump") {
+          if (
+            barGlass.open === "jump" ||
+            spawning.open ||
+            continuing.source !== null
+          ) {
             event.preventDefault();
           }
         }}

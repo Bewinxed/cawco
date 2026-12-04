@@ -90,7 +90,7 @@
     <button
       data-slot="row"
       aria-pressed={on}
-      class="select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx transition-[background-color,border-radius] duration-(--duration-base) ease-out aria-pressed:bg-ui aria-pressed:[&_:is([data-slot=name],[data-slot=meta])]:text-accent disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[background-color,border-radius,transform]"
+      class="select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx transition-[background-color,border-radius] duration-(--duration-base) ease-out aria-pressed:bg-ui disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[background-color,border-radius,transform]"
       data-fh="1"
       data-machine-id={row.id}
       disabled={!row.online}
@@ -118,9 +118,13 @@
       {spawnWords.machines.noneCheckedIn}
     </div>
   {/if}
+  <!-- It comes in in its place among the rows, never ahead of the rows
+       above it: drawn at once, it stood under the first rows with the
+       space of the rows still coming in between. -->
   <div
     data-slot="divider"
-    class="mx-space-1 my-space-1 border-t border-ui"
+    class="ns-in mx-space-1 my-space-1 border-t border-ui"
+    style:--delay={staggered(machines.length + 1)}
   ></div>
   <button
     data-slot="row"

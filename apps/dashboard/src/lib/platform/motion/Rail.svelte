@@ -140,9 +140,14 @@
       : box;
   });
 
-  /** Which item the pointer is over, gaps counting toward the one before. */
-  function railMove(event: MouseEvent) {
-    if (!root) {
+  /**
+   * Which item the pointer is over, gaps counting toward the one before. A
+   * finger rests on nothing, so it names none: heard as mouse moves, every
+   * tap on a touch screen sent one (and never the leave), and the tip
+   * opened over the list beside the rail and stayed.
+   */
+  function railMove(event: PointerEvent) {
+    if (!root || event.pointerType === "touch") {
       return;
     }
     const box = root.getBoundingClientRect();
@@ -205,10 +210,10 @@
     tip = -1;
   }}
   onkeydown={tabKey}
-  onmouseleave={() => {
+  onpointerleave={() => {
     tip = -1;
   }}
-  onmousemove={railMove}
+  onpointermove={railMove}
   role="radiogroup"
   tabindex="-1"
   bind:this={root}

@@ -212,7 +212,7 @@
         aria-pressed={on}
         class={menuItemVariants({
           class:
-            "select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx aria-pressed:text-accent",
+            "select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx",
         })}
         data-fh="1"
         data-menu-item
@@ -227,9 +227,7 @@
         >
         <span data-slot="text" class="min-w-0 flex-1">
           <span data-slot="name" class="type-label block">{row.name}</span>
-          <span
-            data-slot="meta"
-            class="type-meta block truncate text-tx-2 in-aria-pressed:text-accent"
+          <span data-slot="meta" class="type-meta block truncate text-tx-2"
             >{row.machine ? `${row.machine} · ${row.path}` : row.path}</span
           >
         </span>
@@ -238,9 +236,13 @@
         {/if}
       </button>
     {/each}
+    <!-- It comes in in its place among the rows, never ahead of the rows
+         above it: drawn at once, it stood under the first rows with the
+         space of the rows still coming in between. -->
     <div
       data-slot="divider"
-      class="mx-space-1 my-space-1 border-t border-ui"
+      class="ns-in mx-space-1 my-space-1 border-t border-ui"
+      style:--delay={staggered(projects.length)}
     ></div>
     <button
       data-slot="row"

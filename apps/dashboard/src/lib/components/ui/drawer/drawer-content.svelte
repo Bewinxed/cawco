@@ -240,8 +240,11 @@
    * scroller takes as its top padding (`scroller` in the kit's index), so its first
    * line clears the head at rest, and names the scroll timeline the head's
    * scroll edge effect plays on (`scroll-timeline-transcript-head`,
-   * HeadFade under the stack), so scrolled it blurs and fades beneath it.
-   * Content that keeps a band still over its scroller (a search field, a
+   * HeadFade under the stack), so scrolled it blurs and fades in the band
+   * under the head, the surface whole beneath the head itself (HeadFade
+   * `solid`): what scrolls never stands under the title's words. Its scroll
+   * padding is the room too, so what is scrolled into view stops clear of
+   * the head. Content that keeps a band still over its scroller (a search field, a
    * figure) starts under the room instead (`pt-(--sheet-room)`). A sheet
    * whose host or content draws its head (`hosted`, `ownHead`) draws none
    * of this.
@@ -350,14 +353,25 @@
   {#if floats}
     <!-- The scroll edge effect under the head (HeadFade, as SideSurface
          draws it): what scrolls beneath the stack blurs and fades into the
-         surface, from the first scroll, clear at rest. Held inside the
-         surface's edge and corners, which the box around it overhangs. -->
+         surface in the band under the head, and the surface stands whole
+         under the head itself, so nothing scrolled runs under the title's
+         words (the owner's phone: the prompt's placeholder drawn across
+         "New session"). Its ground is the sheet's own, its level's
+         (`--ground`, which the surface under it is drawn in). From the
+         first scroll, clear at rest. Held inside
+         the surface's edge and corners, which the box around it
+         overhangs. -->
     <div
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-space-2 top-space-2 z-1 h-(--sheet-room) overflow-clip rounded-t-lg group-data-[vaul-drawer-direction=bottom]/drawer-content:inset-x-0"
+      class="pointer-events-none absolute inset-x-space-2 top-space-2 z-1 h-(--fade-band) overflow-clip rounded-t-lg group-data-[vaul-drawer-direction=bottom]/drawer-content:inset-x-0"
       data-slot="drawer-head-fade"
+      style:--fade-band="calc(var(--sheet-room) + var(--spacing-space-6))"
     >
-      <HeadFade band="var(--sheet-room)" tint="bg-bg" />
+      <HeadFade
+        band="var(--fade-band)"
+        solid="var(--sheet-room)"
+        tint="bg-(--ground)"
+      />
     </div>
     <!-- The grabber and the header, one stack over
          the content (`absolute z-2`), its height the sheet's room. It

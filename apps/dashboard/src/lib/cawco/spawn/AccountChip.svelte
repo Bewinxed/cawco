@@ -79,7 +79,11 @@
   {onchange}
   {open}
   rows="[data-account-option]"
-  triggerClass={chipVariants({ variant: "setting" })}
+  triggerClass={chipVariants({
+    variant: "setting",
+    // Never wider than the heading's line: a long address ends in its ellipsis.
+    class: "min-w-0",
+  })}
   triggerData={{ "data-tool": true }}
   width={360}
 >
