@@ -172,6 +172,12 @@
     ...plans.map((plan) => ({ ring: plan.ring, name: plan.name })),
   ]);
   /** The strip trigger's look in each variant. */
+  /** The ground each variant stands on, which its dials' reserve notch is cut in: the rail's, the sidebar's, the phone home's raised card. */
+  const STRIP_GROUNDS = {
+    rail: undefined,
+    home: "var(--color-bg)",
+    lines: "var(--color-bg-2)",
+  } as const;
   const LOOKS = {
     rail: "strip",
     home: "strip-home",
@@ -1201,7 +1207,8 @@
 {/snippet}
 
 <!-- Its ground is the surface it stands on: the rail's by default, the phone
-     home's raised card. A reserve notch is cut in the same paint. One
+     home's raised card; the sidebar's lines stand on the sidebar's own ground
+     as its rows do, no card under them. A reserve notch is cut in the same paint. One
      control, one height whatever it says (`data-strip-hit`, which the
      usage-relay bench finds it by); under the pointer or open it paints its
      own ground, and the dials' reserve notch takes it (`ring-ground-*`). -->
@@ -1211,7 +1218,7 @@
     class="group/strip relative w-full min-w-0 rounded-sm bg-(--ring-ground) variant-home:rounded-sm"
     data-variant={variant}
     style:--ring-ground="var(--strip-ground, var(--color-bg))"
-    style:--strip-ground={variant === "home" ? "var(--color-bg)" : undefined}
+    style:--strip-ground={STRIP_GROUNDS[variant]}
   >
     {#if touch.current}
       <!-- On touch every account rises in the house sheet, as a tab's details

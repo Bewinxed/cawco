@@ -981,69 +981,78 @@
           </button>
         </div>
       {/if}
-      <!-- The app's places, first: one part with no heading. Files for the
-           conversation on screen leads it while one is, its count on the
-           row's badge as Fleet's stands (its drawer, a phone's, or its card,
-           a desk's, is Shell's); then Fleet. -->
-      <SidebarPart>
-        <!-- The pill's host: a list is a `ul`, which holds no layers of its own. -->
-        <div {@attach highlight(PILL)}>
-          <Sidebar.Menu aria-label="Places" gap="tight">
-            {#if onfiles && files.session}
-              {@const count = filesCount(files.session)}
-              <Sidebar.MenuItem>
-                <Sidebar.MenuButton isActive={false} row="nav">
-                  {#snippet child({ props })}
-                    <button
-                      {...props}
-                      class="select-none {props.class} mark-line"
-                      aria-label={count ? `Files, ${count}` : "Files"}
-                      data-sidebar-files
-                      onclick={() => onfiles()}
-                      type="button"
-                    >
-                      <IconFiles class="size-icon-md" data-box /><span
-                        >Files</span
+      <!-- The app's places, first, on the phone's sheet: one part with no
+           heading. Files for the conversation on screen leads it while one
+           is, its count on the row's badge as Fleet's stands (its drawer is
+           Shell's); then Fleet. A desk has both in its bars: the board is
+           the brand's link, Files a word on the top bar (Shell; owner, on
+           the reference layout: "aren't these two buttons redundant here?
+           find another place for them"). -->
+      {#if sheet}
+        <SidebarPart>
+          <!-- The pill's host: a list is a `ul`, which holds no layers of its own. -->
+          <div {@attach highlight(PILL)}>
+            <Sidebar.Menu aria-label="Places" gap="tight">
+              {#if onfiles && files.session}
+                {@const count = filesCount(files.session)}
+                <Sidebar.MenuItem>
+                  <Sidebar.MenuButton isActive={false} row="nav">
+                    {#snippet child({ props })}
+                      <button
+                        {...props}
+                        class="select-none {props.class} mark-line"
+                        aria-label={count ? `Files, ${count}` : "Files"}
+                        data-sidebar-files
+                        onclick={() => onfiles()}
+                        type="button"
                       >
-                    </button>
-                  {/snippet}
-                </Sidebar.MenuButton>
-                {#if count}
-                  <Sidebar.MenuBadge>{count}</Sidebar.MenuBadge>
-                {/if}
-              </Sidebar.MenuItem>
-            {/if}
-            <Sidebar.MenuItem>
-              <!-- The board is the place while it is on screen; with a
+                        <IconFiles class="size-icon-md" data-box /><span
+                          >Files</span
+                        >
+                      </button>
+                    {/snippet}
+                  </Sidebar.MenuButton>
+                  {#if count}
+                    <Sidebar.MenuBadge>{count}</Sidebar.MenuBadge>
+                  {/if}
+                </Sidebar.MenuItem>
+              {/if}
+              <Sidebar.MenuItem>
+                <!-- The board is the place while it is on screen; with a
                    conversation or a project open, its row is the one
                    selection. -->
-              <Sidebar.MenuButton
-                isActive={onWorkspace && workspace.activeTab === null}
-                row="nav"
-              >
-                {#snippet child({ props })}
-                  <a href="/session" {...props} class="{props.class} mark-line">
-                    <IconBox class="size-icon-md" data-box />
-                    <span>Fleet</span>
-                  </a>
-                {/snippet}
-              </Sidebar.MenuButton>
-              {#if fleetCount}
-                <!-- A status count keeps its status pair whatever the row does:
+                <Sidebar.MenuButton
+                  isActive={onWorkspace && workspace.activeTab === null}
+                  row="nav"
+                >
+                  {#snippet child({ props })}
+                    <a
+                      href="/session"
+                      {...props}
+                      class="{props.class} mark-line"
+                    >
+                      <IconBox class="size-icon-md" data-box />
+                      <span>Fleet</span>
+                    </a>
+                  {/snippet}
+                </Sidebar.MenuButton>
+                {#if fleetCount}
+                  <!-- A status count keeps its status pair whatever the row does:
                      the kit's active and hover inks are for a plain count, and
                      on the live fill the active one reads 3.3:1. -->
-                <Sidebar.MenuBadge
-                  data-blocked={asksStore.waitingCount > 0 || undefined}
-                  data-flip="pop box"
-                  tone="live"
-                >
-                  <MorphText steady text={String(fleetCount)} />
-                </Sidebar.MenuBadge>
-              {/if}
-            </Sidebar.MenuItem>
-          </Sidebar.Menu>
-        </div>
-      </SidebarPart>
+                  <Sidebar.MenuBadge
+                    data-blocked={asksStore.waitingCount > 0 || undefined}
+                    data-flip="pop box"
+                    tone="live"
+                  >
+                    <MorphText steady text={String(fleetCount)} />
+                  </Sidebar.MenuBadge>
+                {/if}
+              </Sidebar.MenuItem>
+            </Sidebar.Menu>
+          </div>
+        </SidebarPart>
+      {/if}
     {/if}
     <!-- Recent, the sessions: what the home holds in the rail (its status
          line, the starts under way, the one Recent list). -->
