@@ -112,21 +112,57 @@ export const ladderOf = (target: Element): Element[] => {
   return ladder;
 };
 
+/** Landmarks and scheme panes that frame whole sections rather than list items. */
+const SECTION_WRAPPER = "section, main, [data-scheme]";
+
 /**
  * The rung a click means (the pitch's click on a tile choosing the tile):
  * as a design tool selects the group under the pointer before its layers
  * (Figma's and Framer's click), the click chooses the nearest control it
  * lands in (a button, a link, a field, a tab) or the nearest item of a
- * repeated list (a tile, a row, a card), else the element it landed on.
- * The same rule holds at every width; a double-click goes one step in,
- * and the face steps out to the parent and back.
+ * repeated list in the same component (a tile, a row, a card — never a
+ * section/scheme wrapper or an outer loop outside a nested component),
+ * else the element it landed on.
+ * The same rule holds at every width; Cmd/Ctrl+click selects the deepest
+ * stamped element directly, a double-click goes one step in, and the face
+ * steps out to the parent and back.
  */
 export const meantRung = (ladder: Element[]): number => {
-  const rung = ladder.findIndex(
-    (el) => el.matches(INTERACTIVE) || beginsItem(el)
-  );
-  return rung === -1 ? 0 : rung;
+  let crossedComponent = false;
+  for (let i = 0; i < ladder.length; i += 1) {
+    const el = ladder[i];
+    if (!el) {
+      continue;
+    }
+    if (el.matches(INTERACTIVE)) {
+      return i;
+    }
+    if (!(crossedComponent || el.matches(SECTION_WRAPPER)) && beginsItem(el)) {
+      return i;
+    }
+    if (beginsComponent(el)) {
+      crossedComponent = true;
+    }
+  }
+  return 0;
 };
+
+/**
+ * The rung one click selects: Cmd/Ctrl+click lands directly on the deepest
+ * stamped element, a double-click inside the currently chosen element steps
+ * one rung inward, and a plain click picks {@link meantRung}.
+ */
+export function pickRung(
+  ladder: Element[],
+  lastEl: Element | null,
+  event: Pick<MouseEvent, "ctrlKey" | "detail" | "metaKey">
+): number {
+  if (event.metaKey || event.ctrlKey) {
+    return 0;
+  }
+  const inside = lastEl && event.detail >= 2 ? ladder.indexOf(lastEl) : -1;
+  return inside > 0 ? inside - 1 : meantRung(ladder);
+}
 
 /** What a person calls an element: its component, else its tag. */
 /** The most of an element's own words its name quotes. Ours: a tile's title, a button's label. */
