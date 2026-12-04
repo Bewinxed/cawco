@@ -3779,13 +3779,16 @@
    floor tall under a finger (SessionRow, GroupParent, a project's row). */
 @utility kit-tree-rail {
   --tree-y: calc(var(--spacing-row-compact) / 2);
-  /* A level 20px in, not a whole step: the rail is narrow, and every level
-     its words give up is room the titles lose. The line keeps its air up
-     to the row's own box (its inset before the glyph), so a row's hover
-     and its pill never stand over the line that reaches it. */
-  --tree-arm: calc(
-    var(--spacing) * 5 - var(--mark-size, var(--spacing-icon-lg)) / 2
-  );
+  /* A level in is its parent's mark and the row's gap after it: a child's
+     mark stands where its parent's words start, the same column down the
+     whole tree (owner, on the reference layout: "this is not aligned with
+     the icon above at all"). The line keeps its air up to the row's own
+     box (its inset before the glyph), so a row's hover and its pill never
+     stand over the line that reaches it. Its glyph is the tree mark's box
+     (TreeMark, 16px), so every rail and arm is placed from the box the
+     rows draw. */
+  --tree-glyph: var(--spacing-space-4);
+  --tree-arm: calc(var(--tree-glyph) / 2 + var(--spacing-space-2));
   --tree-air: var(--tree-inset, var(--spacing-space-2));
   @variant coarse {
     --tree-y: calc(var(--spacing-control-lg) / 2);

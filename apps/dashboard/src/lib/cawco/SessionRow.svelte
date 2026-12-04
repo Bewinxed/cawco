@@ -461,7 +461,9 @@
 {#snippet body(trigger: Record<string, unknown>)}
   <!-- Hover and selection are the list's (highlight: the rail's one ghost,
        the list's own pill), so a row never paints a second one under them.
-       Peek and Archive sit at the row's end (--action-size square): at a
+       Peek and Archive sit at the row's end (--action-size square, the xs
+       control, a step inside even the compact row, as a heading's controls
+       are: SidebarHead): at a
        desk they take no room until wanted, rising over the row's words,
        block-centred on the row, a step left of the trailing column (the
        row's end padding, then the column's measured width, --action-end), so
@@ -493,7 +495,7 @@
     data-peek={showPeek || undefined}
     data-stale={stale || undefined}
     data-regroup={regroup}
-    style:--action-size="var(--spacing-control-sm)"
+    style:--action-size="var(--spacing-control-xs)"
     style:--action-end={"calc(var(--spacing-space-3) + var(--trail-w, 0px) + var(--spacing-space-1))"}
     style:--swipe-x="calc(var(--swipe, 0px) * -1)"
     {@attach onarchive ? swipeToArchive(onarchive) : undefined}

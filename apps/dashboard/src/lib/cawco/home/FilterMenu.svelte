@@ -30,7 +30,7 @@
             {...props}
             aria-label={label}
             data-filter-menu
-            size="icon-sm"
+            size="icon-xs"
             variant="ghost"
           >
             <IconFilter />
