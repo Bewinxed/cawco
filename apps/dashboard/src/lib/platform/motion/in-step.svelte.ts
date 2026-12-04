@@ -29,16 +29,25 @@
  * it. Where it starts is the engine's: Chromium starts a loop on the frame
  * after its style is made, WebKit on the timeline's time when it is made,
  * and a mark mounted in a long task stood off by the task's length in one
- * engine or the other, whichever time was read. So once the frame has
- * painted, every mark mounted before it is read, all in one read of the
- * page's loops in a task queued from that frame's callbacks, on the style
- * the frame has just brought up to date: its loop's own start time, and
- * the delay from it, exact. A loop held still from its start (a mark
- * mounted out of sight) has no start time to read, and keeps the delay it
- * mounted with.
+ * engine or the other, whichever time was read. So each mark's own loop is
+ * read in the first frame that lays it out, inside that frame's
+ * ResizeObserver delivery (frameObserver `inside`), where its style is the
+ * one the frame has just made: its loop's own start time, and the delay
+ * from it, exact. Only that mark's loops are read (`Element.getAnimations`):
+ * read as every loop of the page (`document.getAnimations()`) in a task
+ * queued after the frame, the read brought the page's style up to date
+ * first, under whatever that task's neighbours had written (a question
+ * card's growth: 113ms at 4x CPU in Chromium for its one mark). A loop held
+ * still from its start (a mark mounted out of sight) has no start time to
+ * read, and keeps the delay it mounted with; a mark in a pane put away is
+ * read as it is shown (frameObserver `skipObserved`).
  */
 import { HOUR_MS } from "@cawco/core/time";
 import type { Attachment } from "svelte/attachments";
+import {
+  type FrameObserver,
+  frameObserver,
+} from "#lib/platform/frame-observer.js";
 
 /** A mark's delay, as its element's `--loop-at` carries it to its `animation-delay`. */
 interface Step {
@@ -52,43 +61,63 @@ const delayAt = (at: number): string =>
 const now = (): number =>
   Number(document.timeline.currentTime ?? performance.now());
 
-/** The marks mounted since the last frame painted, each with its delay. */
+/** The marks mounted and not yet laid out, each with its delay. */
 const due = new Map<Element, Step>();
-let asked = false;
+
+/** The delay from a loop's own start, once it has one. */
+function take(loop: Animation, step: Step): void {
+  const set = () => {
+    if (loop.startTime !== null) {
+      step.delay = delayAt(Number(loop.startTime));
+    }
+  };
+  // Chromium hands a loop run on the compositor its start time once the
+  // compositor has started it, which can be after the frame that drew it.
+  if (loop.pending) {
+    loop.ready.then(set, () => undefined);
+  } else {
+    set();
+  }
+}
 
 /**
- * Each mark's loop, read from its own start: the frame that started it has
- * painted. One read of the page's loops for every mark of the frame, matched
- * by element: an element's own (`Element.getAnimations()`) is looked for
- * among every loop of the page, a skeleton's veil of hundreds of marks read
- * one by one 551 times in a 29-tab load, 1.1s at 4x CPU.
+ * Each mark's own loop, read in the delivery of the first frame that lays
+ * it out: its style is that frame's, so the read restyles nothing.
  */
-function align(): void {
-  asked = false;
-  const marks = new Map(due);
-  due.clear();
-  for (const loop of document.getAnimations()) {
-    const target =
-      loop instanceof CSSAnimation && loop.effect instanceof KeyframeEffect
-        ? loop.effect.target
-        : null;
-    const step = target ? marks.get(target) : undefined;
-    if (!step) {
-      continue;
-    }
-    const take = () => {
-      if (loop.startTime !== null) {
-        step.delay = delayAt(Number(loop.startTime));
+let marks: FrameObserver | null = null;
+const markObserver = (): FrameObserver => {
+  marks ??= frameObserver(null, {
+    // Every report, not only first ones: a mark whose loop starts again
+    // (`loopInStep`) is observed again to be read again.
+    inside: (entries) => {
+      for (const { target } of entries) {
+        const step = due.get(target);
+        due.delete(target);
+        marks?.unobserve(target);
+        if (!step) {
+          continue;
+        }
+        for (const loop of target.getAnimations()) {
+          if (loop instanceof CSSAnimation) {
+            take(loop, step);
+          }
+        }
       }
-    };
-    // Chromium hands a loop run on the compositor its start time once the
-    // compositor has started it, which can be after the frame that drew it.
-    if (loop.pending) {
-      loop.ready.then(take, () => undefined);
-    } else {
-      take();
+    },
+  });
+  return marks;
+};
+
+/** `node`'s loop read once it is laid out; the returned stop lets go of it. */
+function readWhenLaid(node: Element, step: Step): () => void {
+  due.set(node, step);
+  const observer = markObserver();
+  observer.observe(node);
+  return () => {
+    if (due.delete(node)) {
+      observer.unobserve(node);
     }
-  }
+  };
 }
 
 /**
@@ -110,18 +139,7 @@ export function inStep(): {
     get delay() {
       return step.delay;
     },
-    keep: (node) => {
-      due.set(node, step);
-      if (!asked) {
-        asked = true;
-        // A frame's callbacks run before it paints; a task queued from them
-        // runs after.
-        requestAnimationFrame(() => setTimeout(align));
-      }
-      return () => {
-        due.delete(node);
-      };
-    },
+    keep: (node) => readWhenLaid(node, step),
   };
 }
 
@@ -145,13 +163,11 @@ export function loopInStep(node: HTMLElement | SVGElement): () => void {
       }
     },
   };
+  let stop: (() => void) | null = null;
   const place = () => {
     step.delay = delayAt(now());
-    due.set(node, step);
-    if (!asked) {
-      asked = true;
-      requestAnimationFrame(() => setTimeout(align));
-    }
+    stop?.();
+    stop = readWhenLaid(node, step);
   };
   const started = (event: Event) => {
     if (event.target === node) {
@@ -161,7 +177,7 @@ export function loopInStep(node: HTMLElement | SVGElement): () => void {
   place();
   node.addEventListener("animationstart", started);
   return () => {
-    due.delete(node);
+    stop?.();
     node.removeEventListener("animationstart", started);
   };
 }
