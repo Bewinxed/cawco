@@ -94,6 +94,7 @@
    */
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
+  import { fontsReady } from "#lib/platform/fonts-ready.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { cn } from "#lib/utils.js";
   import {
@@ -465,7 +466,7 @@
             if (document.fonts.status === "loaded") {
               remember(node, walked);
             } else {
-              document.fonts.ready.then(() => site.readNext());
+              fontsReady().then(() => site.readNext());
             }
           },
         }

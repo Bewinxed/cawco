@@ -118,3 +118,4 @@ agent-promise-wraps/packages/agent/src/planted.ts:18:21 agent-promise-wraps
 agent-promise-wraps/packages/agent/src/planted.ts:19:22 agent-promise-wraps
 abort-with-reason/apps/dashboard/src/planted.ts:4:1 abort-with-reason
 abort-with-reason/apps/dashboard/src/planted.ts:5:1 abort-with-reason
+fonts-ready-once/apps/dashboard/src/lib/planted.ts:2:22 fonts-ready-once

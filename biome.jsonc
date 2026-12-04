@@ -8,6 +8,10 @@
   // storedJson(schema), a record readRecord(file, schema), never a cast.
   "plugins": [
     "./scripts/lint/no-raw-deadline.grit",
+    // The page's faces are asked once, at an idle moment: a read of
+    // document.fonts.ready lays the page out at once in Chromium
+    // (apps/dashboard/src/lib/platform/fonts-ready.ts).
+    "./scripts/lint/fonts-ready-once.grit",
     // A dashboard controller is aborted with a reason made once: one made
     // at the abort keeps that stack alive (packages/core/src/let-go.ts).
     "./scripts/lint/abort-with-reason.grit",
