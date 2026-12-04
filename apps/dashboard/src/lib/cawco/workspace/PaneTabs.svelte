@@ -95,8 +95,6 @@
 
   import { continueInNewSession, continueSourceOf } from "../continue.svelte";
   import { conversationHref } from "../links";
-  import { markColour, markHue } from "../mark";
-  import { folderOf } from "../projects";
   import { sessionName } from "../session-name";
   import { newSession } from "../spawn/new-session.svelte";
   import { asksStore } from "../stores/asks.svelte";
@@ -110,12 +108,7 @@
   import SessionDetails from "./SessionDetails.svelte";
   import SessionStatus from "./SessionStatus.svelte";
   import { rebuildScheduler } from "./scheduler.svelte";
-  import {
-    RIM_INK,
-    RIM_STRENGTH,
-    type StatusTone,
-    sessionStatusOf,
-  } from "./session-status";
+  import { RIM_INK, type StatusTone, sessionStatusOf } from "./session-status";
   import { noNativeDrag, pressTab, swallowClick } from "./tab-drag.svelte";
   import { projectHref, projectOfTab } from "./tabs";
   import { warm } from "./warm.svelte";
@@ -1364,7 +1357,7 @@
   {travel}
   value={leaf.active ?? ""}
   values={leaf.tabs}
-  variant="folder"
+  variant="flat"
 >
   <TabsList
     aria-label={transcriptWords.openTabs(groupNumber, workspace.leaves.length)}
@@ -1397,7 +1390,7 @@
         data-drop-after={(dropHint.tabIndexIn(leaf.id) === i + 1 &&
           i === tabs.length - 1) ||
           undefined}
-        class="group/tab pane-tab-pads pane-tab-rims pane-tab-needs relative flex max-w-60 min-w-0 flex-none touch-pan-x data-drop-after:z-(--drop-z) data-drop-before:z-(--drop-z) motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-space-1 data-drop-before:before:-start-space-1 data-drop-before:before:z-4 data-drop-before:before:w-space-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-space-1 data-drop-after:after:-end-space-1 data-drop-after:after:z-4 data-drop-after:after:w-space-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
+        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 min-w-0 flex-none touch-pan-x data-drop-after:z-(--drop-z) data-drop-before:z-(--drop-z) motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-space-1 data-drop-before:before:-start-space-1 data-drop-before:before:z-4 data-drop-before:before:w-space-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-space-1 data-drop-after:after:-end-space-1 data-drop-after:after:z-4 data-drop-after:after:w-space-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
         style:--drop-z="calc(var(--stack-top) + 1)"
         data-chosen={chosen ? "" : undefined}
         data-flush={hungFlush(cardHere, menuHere)}
@@ -1440,16 +1433,6 @@
         }}
         style:--lone-end={Number(i === tabs.length - 1)}
         style:--lone-start={Number(i === 0)}
-        style:--rim-full={RIM_STRENGTH[tab.tone].full}
-        style:--rim-ink="var(--tone)"
-        style:--rim-rest={RIM_STRENGTH[tab.tone].rest}
-        style:--sheet={cardHere || menuHere ? "var(--color-bg-2)" : undefined}
-        style:--tab-fill={cardHere || menuHere
-          ? "var(--color-bg-2)"
-          : undefined}
-        style:--tab-hover={cardHere || menuHere
-          ? "var(--color-bg-2)"
-          : undefined}
         style:--tone={RIM_INK[tab.tone]}
         style:--z-rest={restZ}
         use:tabDropTarget={{ leafId: leaf.id, index: i, sessionId: tab.id }}
@@ -1646,29 +1629,21 @@
               value={tab.id}
             >
               {#snippet lead()}
-                <!-- The status glyph, on the desk beside the rim: the
-                     phone's row draws none (owner: "why does it still have
-                     the icon if the rim is there"; "desktop has icons
-                     mobile not"); the tab's label says the status in words
-                     either way. -->
+                <!-- The status glyph, at every width: the flat tab draws no
+                     rim, so the glyph is the one place its status shows
+                     (the phone hid it only while the rim said it: owner,
+                     "why does it still have the icon if the rim is
+                     there"); the tab's label says it in words too. -->
                 {#if tab.projectId}
                   <!-- A project's tab leads with its mark as the rail draws
-                       it, on every width: it has no status rim to say it. -->
-                  {@const project = projectsStore.project(tab.projectId)}
-                  <TreeMark
-                    faceAlways
-                    fill={markColour(
-                      markHue(project ? folderOf(project) : tab.projectId)
-                    )}
-                  >
+                       it, bare, on every width. -->
+                  <TreeMark faceAlways>
                     {#snippet face()}
                       <IconFolder aria-hidden="true" class="size-icon-sm" />
                     {/snippet}
                   </TreeMark>
                 {:else}
-                  <span class="max-desk:hidden">
-                    <SessionStatus compact sessionId={tab.id} />
-                  </span>
+                  <SessionStatus compact sessionId={tab.id} />
                 {/if}
               {/snippet}
               {#snippet trail()}

@@ -18,25 +18,13 @@ import { boardStore, isFailed, isStale } from "../stores/board.svelte";
 
 export type StatusTone = "working" | "attention" | "failed" | "quiet";
 
-/** Each status's rim ink, on the rail's scale: a pane tab's rim (PaneTabs) and a comment pin's. */
+/** Each status's ink, on the rail's scale: a pane tab's (PaneTabs) and a comment pin's. */
 export const RIM_INK: Record<StatusTone, string> = {
   working: "var(--color-live)",
   attention: "var(--color-needs)",
   failed: "var(--color-danger)",
   quiet: "var(--color-tx-2)",
 };
-/**
- * Each status's rim strength unchosen (`rest`) and chosen (`full`), read
- * under `pane-tab-rims`: an idle tab wears none unchosen, every other
- * status the subtle strength; chosen, idle wears the muted ink's own.
- */
-export const RIM_STRENGTH: Record<StatusTone, { full: string; rest: string }> =
-  {
-    working: { rest: "var(--rim-subtle)", full: "var(--rim-chosen)" },
-    attention: { rest: "var(--rim-subtle)", full: "var(--rim-chosen)" },
-    failed: { rest: "var(--rim-subtle)", full: "var(--rim-chosen)" },
-    quiet: { rest: "0", full: "var(--rim-idle)" },
-  };
 
 export interface SessionStatusOf {
   /** Its harness, whose mark it wears ("caw" for a project's conversation); null: the neutral mark. */

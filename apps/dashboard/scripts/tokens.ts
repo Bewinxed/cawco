@@ -30,9 +30,9 @@
  * - a tinted ring (`lift-tint`): the ink at 0.28 by day and 0.34 by night;
  * - a recess's edge: sunk below the page (level 0 and under), flat from
  *   level 1, where the level it lands on is some surface's own ground;
- * - one split ladder, `pane`: the session pane's bg-2, level -1 by day and
- *   level 1 by night, and each level a surface rises to from it (`pane+1`
- *   up), its day and night each a step higher.
+ * - one split ladder, `pane`: the session pane, a step above the shell's
+ *   bg-2 it stands on in both schemes (level 0 by day, level 2 by night), and each level a surface rises to from it (`pane+1` up), its day
+ *   and night each a step higher.
  *
  *   bun run tokens
  *   bun scripts/tokens.ts --check   (part of `bun run check`: writes nothing,
@@ -54,9 +54,9 @@ const OUT = "src/lib/tokens/tokens.css";
 /** The deepest level a surface opens at: a menu in a popover in a dialog in a sheet, and two more. */
 const TOP = 12;
 /**
- * The lowest: a well in the session pane by day. The pane's ground is bg-2,
- * level -1 by day, so a recess cut into it (`--ground-down`) lands a level
- * under that; by night the pane stands at level 1 and its recess at 0.
+ * The lowest: a well cut into a recess of the shell's bg-2 (level -1) by
+ * day, a level under that; the pane stands at level 0 by day and its
+ * recess at -1, and at level 2 by night with its recess at 1.
  */
 const BOTTOM = -2;
 
@@ -230,8 +230,13 @@ const levelDecls = (place: Place): string[] => {
 const block = (selector: string, decls: string[]) =>
   `${selector} {\n${decls.map((one) => `  ${one}`).join("\n")}\n}`;
 
-/** The session pane's place on the ladder (PaneLeaf), below. */
-const PANE: Place = { day: -1, night: 1 };
+/**
+ * The session pane's place on the ladder (PaneLeaf), below: a step above
+ * the shell's ground in both schemes, so the pane reads as the one raised,
+ * flat surface between the rail and Caw's column, which stand on the
+ * ground.
+ */
+const PANE: Place = { day: 0, night: 2 };
 
 const levels: string[] = [];
 for (let level = BOTTOM; level <= TOP; level += 1) {
@@ -239,25 +244,13 @@ for (let level = BOTTOM; level <= TOP; level += 1) {
   levels.push(
     block(
       level === 0 ? `:root,\n${named}` : named,
-      level === 0
-        ? [
-            ...levelDecls({ day: level, night: level }),
-            // The floor session tabs stand on (Shell `shelf-hairline`,
-            // tab-strips): two steps under the pane, a step below its
-            // unchosen tabs, which sit a step below the chosen one at the
-            // pane's own ground. The ladder ends a step under the pane in
-            // both schemes, so the floor is its own step below it, with no
-            // words on it: by day the next neutral, by night the bottom
-            // ground mixed toward black.
-            `--pane-floor: ${pair("light-dark({neutral-85}, color-mix(in oklab, {base-black} 55%, {neutral-0}))")};`,
-          ]
-        : levelDecls({ day: level, night: level })
+      levelDecls({ day: level, night: level })
     )
   );
 }
 /**
- * The session pane (PaneLeaf): its ground is bg-2, the ladder's level -1 by
- * day and level 1 by night, so what is lifted in it stands a real step
+ * The session pane (PaneLeaf): a step above the shell's bg-2, the ladder's
+ * level 0 by day and level 2 by night, so what is lifted in it stands a real step
  * above it in both schemes; and each level a surface rises to inside it
  * (ui/elevated `rise` from the pane: `pane+1`, `pane+2`, …), the pane's
  * split carried up a step at a time, as far as the ladder's top by night.

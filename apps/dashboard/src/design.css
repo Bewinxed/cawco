@@ -1788,14 +1788,12 @@
     transparent 0
   );
 }
-/* The shelf hosted session tabs stand on (Shell), its hairline one
-   background layer over it: the tabs' floor (`--pane-floor`), a step under
-   the unchosen tabs, which sit a step under the chosen one (tab-strips). */
+/* The bar hosted session tabs stand on (Shell): the shell's own ground,
+   the flat tabs on it (tab-strips), and a hairline in its bottom pixel
+   over the pane under it. */
 @utility shelf-hairline {
-  background:
-    linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100% 1px
-      no-repeat,
-    var(--pane-floor);
+  background: linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100%
+    1px no-repeat;
 }
 /* The bar's glass, a step blurrier than the panel material (Shell). */
 @utility glass-backdrop {
@@ -3730,7 +3728,8 @@
      level steps in from. */
   --line-root: calc(
     var(--tree-inset, var(--spacing-space-2)) +
-      var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2
+      var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2 +
+      var(--line-hang, 0px)
   );
   /* A rail to the edge of the glyph one level in: a tree mark's step less
      half the mark, so a narrower glyph stands closer in. */
@@ -3751,7 +3750,8 @@
   }
   &[data-roots-tall] {
     --line-root: calc(
-      var(--spacing-space-3) + var(--mark-size, var(--spacing-icon-lg)) / 2
+      var(--spacing-space-3) + var(--mark-size, var(--spacing-icon-lg)) / 2 +
+        var(--line-hang, 0px)
     );
   }
 }
@@ -3848,6 +3848,18 @@
     top: calc(-1 * var(--line-gap));
     bottom: 0;
   }
+  /* The heading's rail and a root's elbow from it, drawn only where the
+     roots hang (`kit-tree-hang`); a root's own gap above it is the roots'. */
+  & > [data-line-hang] {
+    display: none;
+  }
+  & > [data-line-hang][data-line-elbow] {
+    top: calc(-1 * var(--line-root-gap));
+    height: round(
+      calc(var(--line-y) + var(--line-root-gap) + var(--tree-line) / 2),
+      var(--dpx, 1px)
+    );
+  }
   /* The elbow: down the rail through the gap above, round the curve, and
      out along the arm to the row's glyph. */
   & > [data-line-elbow] {
@@ -3911,6 +3923,18 @@
       calc(-1 * var(--past-box)) calc(-1 * var(--past-box)) var(--nest-cut-b)
         var(--nest-cut-r)
     );
+  }
+}
+/* A tree whose roots hang from a heading one step out (a rail section's
+   fold glyph, SectionHead): its roots stand a step in, and each draws its
+   elbow from the heading's rail, which runs on past every root but the
+   last (TreeLine's level-0 strokes, `data-line-hang`, drawn only here).
+   The heading stands right over the list and draws the rail's start under
+   its own glyph. */
+@utility kit-tree-hang {
+  --line-hang: var(--line-step);
+  & > [data-line-row] > .kit-tree-line > [data-line-hang] {
+    display: block;
   }
 }
 /* What follows a tree row, said by the row's own `:has()` and handed to the

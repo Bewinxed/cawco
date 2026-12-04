@@ -29,7 +29,12 @@ export interface Line {
   last: boolean;
   /** Its place among its parent's children, 1 first. */
   pos: number;
-  /** The levels above it (1 to depth - 1) whose line runs on past it. */
+  /**
+   * The levels above it whose line runs on past it: 1 to depth - 1, and 0
+   * (its root's, which runs on to the next root) where its root is not the
+   * last; a level-0 rail is drawn only where the roots hang from a heading
+   * (design.css `kit-tree-hang`).
+   */
   rails: number[];
   /** How many children its parent has. */
   size: number;
@@ -57,7 +62,7 @@ export function flatTree<T>(
     nodes.forEach((node, at) => {
       const last = at === nodes.length - 1;
       const rails: number[] = [];
-      for (let level = 1; level < depth; level += 1) {
+      for (let level = 0; level < depth; level += 1) {
         if (runsOn[level]) {
           rails.push(level);
         }

@@ -12,8 +12,12 @@ import type { FoldMeasure } from "./fold-memory";
 import type { TabRects } from "./rects.svelte";
 
 export type TabsSize = "default" | "compact";
-/** A segmented control in a well, or folder tabs standing on a shelf. */
-export type TabsVariant = "segmented" | "folder";
+/**
+ * A segmented control in a well, folder tabs standing on a shelf, or flat
+ * tabs on a bar: words on the bar's own ground, the chosen one on a soft
+ * filled pill.
+ */
+export type TabsVariant = "segmented" | "folder" | "flat";
 /**
  * A host strip the track stands in, its tuning said by the host as classes
  * (cawco/tab-strips.ts): the root's, the track's, and the track's when it

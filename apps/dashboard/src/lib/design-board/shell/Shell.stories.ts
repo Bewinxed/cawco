@@ -1,0 +1,20 @@
+/**
+ * CawCo's screen as it ships (Component Story Format 3, live components):
+ * the real Shell mounted whole over the parts' fleet (fleet.ts), its top
+ * bar, sidebar, pane and Caw's column, at a desk's width. The graph's View
+ * draws it at each width and in either scheme.
+ */
+import ShellLive from "./shell-live.svelte";
+
+export default {
+  title: "App/Screen",
+  component: ShellLive,
+  args: { open: "conversation" },
+  parameters: { viewport: 1440 },
+};
+
+/** A conversation open, three more beside it as tabs. */
+export const Conversation = {};
+
+/** caw-landing's page open in its tab. */
+export const ProjectPage = { args: { open: "project" } };

@@ -22,7 +22,6 @@
   import { IconCalendar, IconLayers } from "#lib/icons.js";
   import { landRegroup } from "../../platform/motion/share.svelte";
   import FolderMenu from "../FolderMenu.svelte";
-  import { markColour, markHue } from "../mark";
   import OsMark from "../OsMark.svelte";
   import ProjectMark from "../ProjectMark.svelte";
   import { inRailSheet, openProjectPress } from "../project-press";
@@ -33,7 +32,7 @@
   import TreeMark from "../TreeMark.svelte";
   import { projectHref } from "../workspace/tabs";
   import { grouping } from "./grouping.svelte";
-  import { machineOs, projectHue } from "./recent.svelte";
+  import { machineOs } from "./recent.svelte";
 
   let {
     by,
@@ -96,7 +95,6 @@
           <ProjectMark
             count={open ? 0 : count}
             holds="sessions"
-            hue={projectHue(groupKey)}
             name={label}
             ontoggle={() => grouping.toggle(path)}
             {open}
@@ -118,7 +116,6 @@
           {#if by === "project"}
             <ProjectMark
               count={open ? 0 : count}
-              hue={projectHue(groupKey)}
               name={label}
               {open}
               rowToggles
@@ -127,13 +124,7 @@
             <!-- A bare glyph while it is open, as the rail's own glyphs
                  stand; folded, its count stands on a tile in its own hue,
                  with the deck behind. -->
-            <TreeMark
-              count={open ? 0 : count}
-              countIsStatus
-              fill={open ? undefined : markColour(markHue(path))}
-              {open}
-              rowToggles
-            >
+            <TreeMark count={open ? 0 : count} countIsStatus {open} rowToggles>
               {#snippet face()}
                 {#if by === "machine"}
                   <OsMark class="size-icon-sm" os={machineOs(groupKey)} />

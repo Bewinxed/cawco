@@ -6,7 +6,7 @@
 
   /** Peek and Archive: the row's end actions, one recipe. */
   const ROW_ACTION =
-    "touch-hit focus-inset inline-grid flex-none place-items-center size-(--action-size) me-space-2 border-none border-current rounded-xs bg-transparent text-tx-2 transition-control can-hover:absolute can-hover:inset-y-0 can-hover:end-(--action-end) can-hover:my-auto can-hover:me-0 can-hover:bg-ui can-hover:opacity-0 can-hover:group-data-current/session-row:bg-ui group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 hover:not-group-data-current/session-row:text-tx group-data-current/session-row:text-accent group-data-swiping/session-row:translate-x-(--swipe-x) light:hover:not-group-data-current/session-row:bg-ui-2 dark:hover:not-group-data-current/session-row:bg-ui group-not-data-swiping/session-row:transition-control-slide";
+    "touch-hit focus-inset inline-grid flex-none place-items-center size-(--action-size) me-space-2 border-none border-current rounded-xs bg-transparent text-tx-2 transition-control can-hover:absolute can-hover:inset-y-0 can-hover:end-(--action-end) can-hover:my-auto can-hover:me-0 can-hover:bg-ui can-hover:opacity-0 can-hover:group-data-current/session-row:bg-ui group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 hover:not-group-data-current/session-row:text-tx group-data-swiping/session-row:translate-x-(--swipe-x) light:hover:not-group-data-current/session-row:bg-ui-2 dark:hover:not-group-data-current/session-row:bg-ui group-not-data-swiping/session-row:transition-control-slide";
 
   /**
    * The selection pill for a list of these rows (highlight): it sits under
@@ -388,7 +388,7 @@
         data-slot="title"
         data-stopped={stopped ? true : undefined}
         class={[
-          "block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-label",
+          "block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-body",
           quiet && "font-normal",
           stopped
             ? "text-danger"
@@ -403,7 +403,7 @@
     {#if !compact}
       <!-- mark-text: a line of text, trimmed by the words. -->
       <span
-        class="mark-text block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2 group-data-current/session-row:text-accent"
+        class="mark-text block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2"
       >
         {#if pending || renaming !== null}
           <!-- What is on its way, in the meta line's place: the spinner, then
@@ -443,7 +443,7 @@
   >
     <span
       data-slot="num"
-      class="num mark-line flex items-center min-h-space-4 whitespace-nowrap type-meta text-tx-2 group-data-current/session-row:text-accent group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3"
+      class="num mark-line flex items-center min-h-space-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3"
       title={pending ?? hint}
     >
       {#if compact && (pending || renaming !== null)}
@@ -483,7 +483,7 @@
        under the row starts where its title does, per size. -->
   <div
     data-slot="item"
-    class="group/session-row relative flex items-center rounded-sm text-tx transition-control data-current:text-accent data-stale:opacity-55 data-archivable:touch-pan-y"
+    class="group/session-row relative flex items-center rounded-sm text-tx transition-control data-stale:opacity-55 data-archivable:touch-pan-y"
     data-archivable={onarchive ? true : undefined}
     data-branch-item
     data-compact={compact || undefined}

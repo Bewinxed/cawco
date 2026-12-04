@@ -159,7 +159,7 @@ export const DeleteHubOnly = {
   args: tray({ kind: "delete", fromDisk: true, places: [] }),
 };
 
-/** Under its row in the rail: the same tray in the rail's 228px. */
+/** Under its row in the rail: the same tray in the rail's 260px. */
 export const DeleteInRail = {
   args: tray({
     kind: "delete",
@@ -168,7 +168,7 @@ export const DeleteInRail = {
     rows: RUNNING,
     at: "rail:office",
   }),
-  parameters: { viewport: 228 },
+  parameters: { viewport: 260 },
 };
 
 /** On a phone: delete with its files and four running, under the head. */
