@@ -1684,14 +1684,13 @@
   );
 }
 /* The shelf hosted session tabs stand on (Shell), its hairline one
-   background layer over it: the pane's ground a step down (`--pane-down`),
-   under the unchosen tabs at the pane's ground and the chosen tab a step
-   above that (tab-strips). */
+   background layer over it: the tabs' floor (`--pane-floor`), a step under
+   the unchosen tabs, which sit a step under the chosen one (tab-strips). */
 @utility shelf-hairline {
   background:
     linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100% 1px
       no-repeat,
-    var(--pane-down);
+    var(--pane-floor);
 }
 /* The bar's glass, a step blurrier than the panel material (Shell). */
 @utility glass-backdrop {

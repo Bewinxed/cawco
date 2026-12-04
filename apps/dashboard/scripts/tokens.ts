@@ -242,10 +242,14 @@ for (let level = BOTTOM; level <= TOP; level += 1) {
       level === 0
         ? [
             ...levelDecls({ day: level, night: level }),
-            // The pane's ground a step down, named where no pane level
-            // stands: the shelf session tabs stand on (Shell
-            // `shelf-hairline`), a step below their unchosen tabs.
-            `--pane-down: ${pair(groundCss(moved(PANE, -1)))};`,
+            // The floor session tabs stand on (Shell `shelf-hairline`,
+            // tab-strips): two steps under the pane, a step below its
+            // unchosen tabs, which sit a step below the chosen one at the
+            // pane's own ground. The ladder ends a step under the pane in
+            // both schemes, so the floor is its own step below it, with no
+            // words on it: by day the next neutral, by night the bottom
+            // ground mixed toward black.
+            `--pane-floor: ${pair("light-dark({neutral-85}, color-mix(in oklab, {base-black} 55%, {neutral-0}))")};`,
           ]
         : levelDecls({ day: level, night: level })
     )
