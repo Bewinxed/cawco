@@ -31,6 +31,8 @@
     }
     return fresh;
   }
+  /** Claude Code's mark of the option it recommends, at the end of its label. */
+  const RECOMMENDED = /\s*\(recommended\)\s*$/iu;
 </script>
 
 <script lang="ts">
@@ -41,6 +43,7 @@
     UserQuestion,
   } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
+  import { decisionsWords } from "@cawco/core/words/decisions";
   import { askerLine } from "@cawco/core/words/permission-lines";
   /**
    * The one human-in-the-loop surface, held in the composer's grown shape
@@ -963,11 +966,21 @@
              a finger there is no key to press, so no keycap: the words take
              the row. -->
         {#snippet face(digit: number, label: string, description?: string)}
+          <!-- An option the agent marks "(Recommended)" (Claude Code's
+               convention, in the label it answers with) shows the kit's
+               Recommended badge after its name instead; its answer is the
+               label as it came. -->
+          {@const recommended = RECOMMENDED.test(label)}
+          {@const name = label.replace(RECOMMENDED, "")}
           {#if list}
             <span class="block min-w-0"
               ><span
                 data-slot="opt-label"
-                class="block min-w-0 wrap-anywhere text-pretty">{label}</span
+                class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 wrap-anywhere text-pretty"
+                ><span class="min-w-0">{name}</span>{#if recommended}<Badge
+                    variant="brand"
+                    ><span>{decisionsWords.recommended}</span></Badge
+                  >{/if}</span
               >{#if description}<span
                   data-slot="opt-desc"
                   class="block type-meta text-tx-2 wrap-anywhere text-pretty"
@@ -979,8 +992,10 @@
           {:else}
             <Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd><span
               data-slot="opt-label"
-              class="min-w-0 wrap-anywhere text-pretty">{label}</span
-            >
+              class="min-w-0 wrap-anywhere text-pretty">{name}</span
+            >{#if recommended}<Badge variant="brand"
+                ><span>{decisionsWords.recommended}</span></Badge
+              >{/if}
           {/if}
         {/snippet}
         {#if own === 0}
