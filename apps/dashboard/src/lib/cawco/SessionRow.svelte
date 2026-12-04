@@ -279,6 +279,8 @@
    * the machine's catalog), and Escape puts the name back. A refusal leaves
    * the field with what was typed and the reason under the row.
    */
+  /** A finger is drawing the row away (home/swipe-archive). */
+  let swiping = $state(false);
   let draft = $state<string | null>(null);
   let renaming = $state<string | null>(null);
   let renameFault = $state<string | null>(null);
@@ -496,12 +498,17 @@
     style:--action-size="var(--spacing-control-sm)"
     style:--action-end={"calc(var(--spacing-space-3) + var(--trail-w, 0px) + var(--spacing-space-1))"}
     style:--swipe-x="calc(var(--swipe, 0px) * -1)"
-    {@attach onarchive ? swipeToArchive(onarchive) : undefined}
+    {@attach onarchive
+      ? swipeToArchive(onarchive, (now) => {
+          swiping = now;
+        })
+      : undefined}
     {@attach regroup ? landRegroup(() => regroup ?? "") : undefined}
   >
-    {#if onarchive}
+    {#if onarchive && swiping}
       <!-- What a finger uncovers as it draws the row away: a step under
-           the row on the ladder (`recess`), cut into the list. -->
+           the row on the ladder (`recess`), cut into the list. Drawn only
+           while a finger draws it: a desk's rows never are. -->
       <span
         aria-hidden="true"
         class="mark-line absolute inset-y-0 end-0 flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none"

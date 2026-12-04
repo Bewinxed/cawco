@@ -50,9 +50,12 @@ export const RAIL_HIDDEN_PREF = "cawco-rail-hidden";
 export const SKELETON_SHAPES_PREF = "cawco-skeleton-shapes";
 /** The layer each kit skeleton's box last fitted (skeleton/shape.ts). */
 export const SKELETON_LAYERS_PREF = "cawco-skeleton-layers";
+/** The rows the desk's sidebar last held, its reach ahead included (rail-build `DeskScreen`). */
+export const RAIL_ROWS_PREF = "cawco-rail-rows";
 export const PREFS = [
   RAIL_PREF,
   RAIL_HIDDEN_PREF,
+  RAIL_ROWS_PREF,
   NARROW_PREF,
   CONFIG_CARDS_PREF,
   WORKSPACE_PREF,

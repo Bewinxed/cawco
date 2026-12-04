@@ -5,13 +5,18 @@
  * Only a finger: a pointer has the Archive button and the menu. A drag that
  * starts mostly up or down is the list scrolling, and is left to it (the
  * host sets `touch-action: pan-y`), as is the long-press that opens the menu.
+ * `onswiping` hears the swipe start and end, so the host draws what the
+ * finger uncovers only while there is a swipe to uncover it.
  */
 import type { Attachment } from "svelte/attachments";
 
 /** How far a finger moves before the drag is read as a swipe or a scroll. */
 const SLOP = 8;
 
-export function swipeToArchive(onarchive: () => void): Attachment<HTMLElement> {
+export function swipeToArchive(
+  onarchive: () => void,
+  onswiping: (swiping: boolean) => void
+): Attachment<HTMLElement> {
   return (node) => {
     let pointer: number | null = null;
     let x0 = 0;
@@ -21,6 +26,9 @@ export function swipeToArchive(onarchive: () => void): Attachment<HTMLElement> {
 
     const reset = () => {
       pointer = null;
+      if (swiping) {
+        onswiping(false);
+      }
       swiping = false;
       dx = 0;
       node.removeAttribute("data-swiping");
@@ -62,6 +70,7 @@ export function swipeToArchive(onarchive: () => void): Attachment<HTMLElement> {
         // A touch is captured by the element it starts on already, so the
         // row keeps the finger however far it strays.
         swiping = true;
+        onswiping(true);
         node.setAttribute("data-swiping", "");
       }
       node.style.setProperty("--swipe", `${-dx}px`);
