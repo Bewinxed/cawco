@@ -233,30 +233,58 @@ const isNestedDeclarations = (rule: CSSRule): rule is CSSNestedDeclarations =>
 const isStartingStyle = (rule: CSSRule): boolean =>
   rule.constructor.name === "CSSStartingStyleRule";
 
-/** Where a walk of the sheets stands: the sheet, the selector its rules nest in, whether an `@scope` reaches the element, the group rules and nesting round it, and the outermost style rule it is inside. */
+/** Where a walk of the sheets stands: the sheet, the selector its rules nest in, active `@scope` rules, the group rules and nesting round it, and the outermost style rule it is inside. */
 interface Where {
   conditions: string[];
   nested: string[];
   parent: string | null;
   path: string[];
-  scoped: boolean;
+  scopes: CSSScopeRule[];
   sheet: CSSStyleSheet;
   top: { container: RuleList; index: number; rule: CSSStyleRule } | null;
 }
 
-/** A walk of every sheet for the rules that match one element and declare one of some names. */
-class CascadeWalk {
-  readonly candidates: Candidate[] = [];
+/** One indexed rule in document order, precomputed once per stylesheet version. */
+interface IndexedRule {
+  conditions: string[];
+  container: RuleList;
+  index: number;
+  kind: "style" | "nested";
+  nested: string[];
+  order: number;
+  rule: Declaring;
+  scopes: CSSScopeRule[];
+  selector: string;
+  sheet: string | null;
+  top: {
+    container: RuleList;
+    index: number;
+    path: string[];
+    rule: CSSStyleRule;
+  };
+  whole: string;
+}
+
+/** Per-document property-to-rules index built once until stylesheets change. */
+interface SheetIndex {
+  byProperty: Map<string, IndexedRule[]>;
+  sheetCount: number;
+  unread: string[];
+}
+
+const sheetCache = new WeakMap<Document, SheetIndex>();
+
+/** Drops the cached rule index after a stylesheet mutation or Vite CSS update. */
+export function invalidateCascade(doc: Document = document): void {
+  sheetCache.delete(doc);
+}
+
+/** Builds a property-keyed index of every non-Tune CSS rule in `doc` in one pass. */
+class IndexWalk {
+  readonly byProperty = new Map<string, IndexedRule[]>();
   readonly unread: string[] = [];
-  private readonly el: Element;
-  private readonly names: readonly string[];
+  private order = 0;
 
-  constructor(el: Element, names: readonly string[]) {
-    this.el = el;
-    this.names = names;
-  }
-
-  /** Each rule of a list, by its kind. */
   visit(container: RuleList, at: Where): void {
     const rules = container.cssRules;
     for (let index = 0; index < rules.length; index += 1) {
@@ -265,9 +293,9 @@ class CascadeWalk {
         continue;
       }
       if (isNestedDeclarations(rule)) {
-        this.nestedDeclarations(rule, container, index, at);
+        this.indexNested(rule, container, index, at);
       } else if (rule instanceof CSSStyleRule) {
-        this.styleRule(rule, container, index, at);
+        this.indexStyle(rule, container, index, at);
       } else if (rule instanceof CSSImportRule) {
         this.imported(rule, at);
       } else if (rule instanceof CSSGroupingRule) {
@@ -276,56 +304,51 @@ class CascadeWalk {
     }
   }
 
-  /** A candidate of a block that declares one of the names, as the cascade orders it. */
-  private candidate(
-    style: CSSStyleDeclaration,
-    hit: string,
-    rest: Omit<Candidate, "declared" | "value" | "important">
-  ): Candidate {
-    const declared = writtenName(style, hit);
-    return {
-      ...rest,
-      declared,
-      value: style.getPropertyValue(declared),
-      important: style.getPropertyPriority(hit) === "important",
-    };
+  private record(style: CSSStyleDeclaration, entry: IndexedRule): void {
+    const { length } = style;
+    if (length === 0) {
+      return;
+    }
+    for (let at = 0; at < length; at += 1) {
+      const prop = style.item(at);
+      let bucket = this.byProperty.get(prop);
+      if (!bucket) {
+        bucket = [];
+        this.byProperty.set(prop, bucket);
+      }
+      if (bucket.at(-1) !== entry) {
+        bucket.push(entry);
+      }
+    }
   }
 
-  /** A style rule's bare declarations after a nested rule: its rule's selector's, in its list. */
-  private nestedDeclarations(
+  private indexNested(
     rule: CSSNestedDeclarations,
     container: RuleList,
     index: number,
     at: Where
   ): void {
-    const hit = lastDeclared(rule.style, this.names);
-    if (!(
-      hit &&
-      at.parent &&
-      at.scoped &&
-      at.top &&
-      safeMatch(this.el, at.parent)
-    )) {
+    if (!(at.parent && at.top)) {
       return;
     }
-    this.candidates.push(
-      this.candidate(rule.style, hit, {
-        conditions: at.conditions,
-        container,
-        index,
-        kind: "nested",
-        nested: at.nested.slice(0, -1),
-        rule,
-        selector: at.nested.at(-1) ?? at.parent,
-        whole: at.parent,
-        sheet: sheetName(at.sheet),
-        top: { ...at.top, path: at.path },
-      })
-    );
+    this.order += 1;
+    this.record(rule.style, {
+      conditions: at.conditions,
+      container,
+      index,
+      kind: "nested",
+      nested: at.nested.slice(0, -1),
+      order: this.order,
+      rule,
+      scopes: at.scopes,
+      selector: at.nested.at(-1) ?? at.parent,
+      sheet: sheetName(at.sheet),
+      top: { ...at.top, path: at.path },
+      whole: at.parent,
+    });
   }
 
-  /** A style rule: a candidate where it matches and declares, then its nested rules under its selector. */
-  private styleRule(
+  private indexStyle(
     rule: CSSStyleRule,
     container: RuleList,
     index: number,
@@ -334,23 +357,21 @@ class CascadeWalk {
     const whole = composed(rule.selectorText, at.parent);
     const top = at.top ?? { container, index, rule };
     const path = at.top ? [...at.path, rule.selectorText] : [];
-    const hit = lastDeclared(rule.style, this.names);
-    if (hit && at.scoped && safeMatch(this.el, whole)) {
-      this.candidates.push(
-        this.candidate(rule.style, hit, {
-          conditions: at.conditions,
-          container,
-          index,
-          kind: "style",
-          nested: at.nested,
-          rule,
-          selector: rule.selectorText,
-          whole,
-          sheet: sheetName(at.sheet),
-          top: { ...top, path },
-        })
-      );
-    }
+    this.order += 1;
+    this.record(rule.style, {
+      conditions: at.conditions,
+      container,
+      index,
+      kind: "style",
+      nested: at.nested,
+      order: this.order,
+      rule,
+      scopes: at.scopes,
+      selector: rule.selectorText,
+      sheet: sheetName(at.sheet),
+      top: { ...top, path },
+      whole,
+    });
     if (rule.cssRules.length > 0) {
       this.visit(rule, {
         ...at,
@@ -362,7 +383,6 @@ class CascadeWalk {
     }
   }
 
-  /** An imported sheet, read where it is imported; one of another origin is said unread. */
   private imported(rule: CSSImportRule, at: Where): void {
     const sheet = rule.styleSheet;
     if (!sheet) {
@@ -375,20 +395,118 @@ class CascadeWalk {
     }
   }
 
-  /** A group rule (`@media`, `@layer`, `@container`, `@supports`, `@scope`): its rules under its condition; an `@scope` that doesn't reach the element reaches none of them. */
   private group(rule: CSSGroupingRule, at: Where): void {
     const prelude = preludeOf(rule);
-    const scope =
+    const scopes =
       typeof CSSScopeRule !== "undefined" && rule instanceof CSSScopeRule
-        ? inScope(this.el, rule)
-        : true;
+        ? [...at.scopes, rule]
+        : at.scopes;
     this.visit(rule, {
       ...at,
-      scoped: at.scoped && scope,
+      scopes,
       conditions: [...at.conditions, prelude],
       path: at.top ? [...at.path, prelude] : at.path,
     });
   }
+}
+
+function indexFor(el: Element): SheetIndex {
+  const doc = el.ownerDocument;
+  const sheets = sheetsOf(el);
+  const cached = sheetCache.get(doc);
+  if (cached && cached.sheetCount === sheets.length) {
+    return cached;
+  }
+  const walk = new IndexWalk();
+  for (const sheet of sheets) {
+    if (own(sheet)) {
+      continue;
+    }
+    try {
+      walk.visit(sheet, {
+        sheet,
+        parent: null,
+        scopes: [],
+        conditions: [],
+        nested: [],
+        top: null,
+        path: [],
+      });
+    } catch {
+      walk.unread.push(sheet.href ?? "a sheet");
+    }
+  }
+  const built: SheetIndex = {
+    byProperty: walk.byProperty,
+    sheetCount: sheets.length,
+    unread: walk.unread,
+  };
+  sheetCache.set(doc, built);
+  return built;
+}
+
+/** Collects deduplicated indexed rules declaring any of `names` in document order. */
+function rulesForNames(
+  index: SheetIndex,
+  names: readonly string[]
+): IndexedRule[] {
+  if (names.length === 1) {
+    return index.byProperty.get(names[0] ?? "") ?? [];
+  }
+  const seen = new Set<IndexedRule>();
+  const entries: IndexedRule[] = [];
+  for (const name of names) {
+    const bucket = index.byProperty.get(name);
+    if (!bucket) {
+      continue;
+    }
+    for (const entry of bucket) {
+      if (!seen.has(entry)) {
+        seen.add(entry);
+        entries.push(entry);
+      }
+    }
+  }
+  if (entries.length > 1) {
+    entries.sort((a, b) => a.order - b.order);
+  }
+  return entries;
+}
+
+/** Builds a Candidate from an indexed rule if it matches `el` and its `@scope` rules. */
+function candidateForEntry(
+  el: Element,
+  entry: IndexedRule,
+  names: readonly string[]
+): Candidate | null {
+  const scoped =
+    entry.scopes.length === 0 ||
+    entry.scopes.every((scope) => inScope(el, scope));
+  if (!(scoped && safeMatch(el, entry.whole))) {
+    return null;
+  }
+  const { style } = entry.rule;
+  const hit =
+    names.length === 1 ? (names[0] ?? null) : lastDeclared(style, names);
+  if (!hit) {
+    return null;
+  }
+  const declared = writtenName(style, hit);
+  return {
+    conditions: entry.conditions,
+    container: entry.container,
+    declared,
+    important: style.getPropertyPriority(hit) === "important",
+    index: entry.index,
+    kind: entry.kind,
+    nested: entry.nested,
+    rule: entry.rule,
+    selector: entry.selector,
+    sheet: entry.sheet,
+    top: entry.top,
+    value: style.getPropertyValue(declared),
+    whole: entry.whole,
+  };
 }
 
 /**
@@ -400,86 +518,171 @@ export function candidatesOf(
   el: Element,
   names: readonly string[]
 ): { candidates: Candidate[]; unread: string[] } {
-  const walk = new CascadeWalk(el, names);
-  for (const sheet of sheetsOf(el)) {
-    if (own(sheet)) {
-      continue;
-    }
-    try {
-      walk.visit(sheet, {
-        sheet,
-        parent: null,
-        scoped: true,
-        conditions: [],
-        nested: [],
-        top: null,
-        path: [],
-      });
-    } catch {
-      walk.unread.push(sheet.href ?? "a sheet");
+  const index = indexFor(el);
+  const candidates: Candidate[] = [];
+  for (const entry of rulesForNames(index, names)) {
+    const candidate = candidateForEntry(el, entry, names);
+    if (candidate) {
+      candidates.push(candidate);
     }
   }
-  return { candidates: walk.candidates, unread: walk.unread };
+  return { candidates, unread: index.unread };
 }
 
-/**
- * The candidate that wins `el`'s value among `candidates`, by the cascade
- * itself: a probe beside each in its own list (inside a style rule with
- * nested rules, first in its list: condition 2), read off the element, then
- * taken out. The element's inline style wins over every rule but an
- * `!important` one.
- */
-export function winnerOf(
-  el: Element,
-  names: readonly string[],
-  candidates: Candidate[]
-): Won {
-  const undo: [RuleList | CSSStyleRule, number][] = [];
-  for (let at = candidates.length - 1; at >= 0; at -= 1) {
-    const one = candidates[at];
-    if (!one) {
+/** One query resolved in a batched cascade probe. */
+export interface WinnerQuery {
+  candidates: Candidate[];
+  el: Element;
+  names: readonly string[];
+}
+
+interface ProbeInsert {
+  insertAt: number;
+  list: RuleList | CSSStyleRule;
+  listId: number;
+  order: number;
+  text: string;
+}
+
+const listIds = new WeakMap<object, number>();
+let nextListId = 0;
+const listIdOf = (list: object): number => {
+  let id = listIds.get(list);
+  if (id === undefined) {
+    nextListId += 1;
+    id = nextListId;
+    listIds.set(list, id);
+  }
+  return id;
+};
+
+/** Builds one CSSOM probe insertion for candidate `one` of query `probe`. */
+function probeInsertFor(
+  one: Candidate,
+  probe: string,
+  at: number,
+  order: number
+): ProbeInsert {
+  const declaration = `${probe}: ${at + 1}${one.important ? " !important" : ""}`;
+  if (one.kind === "nested") {
+    return {
+      list: one.container,
+      listId: listIdOf(one.container),
+      insertAt: one.index + 1,
+      order,
+      text: declaration,
+    };
+  }
+  if (one.rule instanceof CSSStyleRule && one.rule.cssRules.length > 0) {
+    return {
+      list: one.rule,
+      listId: listIdOf(one.rule),
+      insertAt: 0,
+      order,
+      text: declaration,
+    };
+  }
+  return {
+    list: one.container,
+    listId: listIdOf(one.container),
+    insertAt: one.index + 1,
+    order,
+    text: `${(one.rule as CSSStyleRule).selectorText} { ${declaration} }`,
+  };
+}
+
+/** Collects and sorts all probe insertions for a batch of queries. */
+function buildProbeInserts(queries: readonly WinnerQuery[]): ProbeInsert[] {
+  const inserts: ProbeInsert[] = [];
+  let order = 0;
+  for (let q = 0; q < queries.length; q += 1) {
+    const query = queries[q];
+    if (!query || query.candidates.length === 0) {
       continue;
     }
-    const declaration = `${PROBE}: ${at + 1}${one.important ? " !important" : ""}`;
-    try {
-      if (one.kind === "nested") {
-        one.container.insertRule(declaration, one.index + 1);
-        undo.push([one.container, one.index + 1]);
-      } else if (
-        one.rule instanceof CSSStyleRule &&
-        one.rule.cssRules.length > 0
-      ) {
-        one.rule.insertRule(declaration, 0);
-        undo.push([one.rule, 0]);
-      } else {
-        one.container.insertRule(
-          `${(one.rule as CSSStyleRule).selectorText} { ${declaration} }`,
-          one.index + 1
-        );
-        undo.push([one.container, one.index + 1]);
+    const probe = `${PROBE}-${q}`;
+    for (let at = 0; at < query.candidates.length; at += 1) {
+      const one = query.candidates[at];
+      if (!one) {
+        continue;
       }
+      order += 1;
+      inserts.push(probeInsertFor(one, probe, at, order));
+    }
+  }
+  // Insert highest rule index first per list so lower indices in the same list never shift.
+  inserts.sort(
+    (a, b) =>
+      a.listId - b.listId || b.insertAt - a.insertAt || b.order - a.order
+  );
+  return inserts;
+}
+
+/** Applies probe insertions and returns the undo stack. */
+function applyProbes(
+  inserts: readonly ProbeInsert[]
+): [RuleList | CSSStyleRule, number][] {
+  const undo: [RuleList | CSSStyleRule, number][] = [];
+  for (const item of inserts) {
+    try {
+      item.list.insertRule(item.text, item.insertAt);
+      undo.push([item.list, item.insertAt]);
     } catch {
       // An engine that takes no probe here: the candidate can't win by it.
     }
   }
-  const raw = getComputedStyle(el).getPropertyValue(PROBE).trim();
-  for (const [list, index] of undo.reverse()) {
+  return undo;
+}
+
+/** Removes applied probes in reverse order to restore every sheet identically. */
+function removeProbes(undo: [RuleList | CSSStyleRule, number][]): void {
+  for (let i = undo.length - 1; i >= 0; i -= 1) {
+    const entry = undo[i];
+    if (!entry) {
+      continue;
+    }
     try {
-      list.deleteRule(index);
+      entry[0].deleteRule(entry[1]);
     } catch {
       // Already gone with its sheet.
     }
   }
-  // The deletions ran in reverse of the insertions, each index still standing.
-  const n = Number.parseInt(raw, 10);
-  const won = Number.isFinite(n) && n > 0 ? (candidates[n - 1] ?? null) : null;
-  if (won?.important) {
-    return { candidates, winner: won };
-  }
-  if (inlineOf(el, names)) {
-    return { candidates, winner: "inline" };
-  }
-  return { candidates, winner: won };
+}
+
+/**
+ * Resolves a batch of `(el, names, candidates)` queries in ONE single CSSOM
+ * probe pass and ONE style recalculation per distinct element, restoring all
+ * sheets identically in reverse order.
+ */
+export function winnersBatch(queries: readonly WinnerQuery[]): Won[] {
+  const undo = applyProbes(buildProbeInserts(queries));
+  const styles = new Map<Element, CSSStyleDeclaration>();
+  const styleFor = (el: Element): CSSStyleDeclaration => {
+    let style = styles.get(el);
+    if (!style) {
+      style = getComputedStyle(el);
+      styles.set(el, style);
+    }
+    return style;
+  };
+  const raws = queries.map((query, q) =>
+    query.candidates.length > 0
+      ? styleFor(query.el).getPropertyValue(`${PROBE}-${q}`).trim()
+      : ""
+  );
+  removeProbes(undo);
+  return queries.map((query, q) => {
+    const n = Number.parseInt(raws[q] ?? "", 10);
+    const won =
+      Number.isFinite(n) && n > 0 ? (query.candidates[n - 1] ?? null) : null;
+    if (won?.important) {
+      return { candidates: query.candidates, winner: won };
+    }
+    if (inlineOf(query.el, query.names)) {
+      return { candidates: query.candidates, winner: "inline" };
+    }
+    return { candidates: query.candidates, winner: won };
+  });
 }
 
 /** The opposite of each physical side. */

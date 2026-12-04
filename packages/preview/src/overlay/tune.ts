@@ -61,10 +61,11 @@ import {
   candidatesOf,
   type Declaring,
   declaredOf,
+  invalidateCascade,
   namesOf,
   type RuleList,
   widthCondition,
-  winnerOf,
+  winnersBatch,
 } from "./tune-cascade";
 import { callsOf, ladderOf, meantRung, nameOf, stampOf } from "./tune-choose";
 import { tuneMarks } from "./tune-marks";
@@ -172,40 +173,91 @@ const inherits = (property: string): boolean =>
   property === "font-size" || property === "color" || property.startsWith("--");
 
 /** The declaration that gives `el` longhand `longhand`, following inheritance up where nothing on it sets an inherited property. */
-function wonFor(el: Element, longhand: string): SideWon {
-  let widths = false;
-  const unread = new Set<string>();
-  for (let at: Element | null = el; at; at = at.parentElement) {
-    const names = namesOf(at, longhand);
-    const found = candidatesOf(at, names);
-    for (const one of found.unread) {
-      unread.add(one);
-    }
-    widths ||= found.candidates.some((one) =>
-      one.conditions.some(widthCondition)
-    );
-    const won = winnerOf(at, names, found.candidates);
-    const keyword =
-      won.winner && won.winner !== "inline" ? won.winner.value.trim() : "";
-    const handed =
-      keyword === "inherit" || (keyword === "unset" && inherits(longhand));
-    if ((won.winner && !handed) || !inherits(longhand)) {
-      return {
-        at,
-        names,
-        unread: [...unread],
-        winner: handed ? null : won.winner,
-        widths,
-      };
-    }
+interface WonState {
+  at: Element;
+  index: number;
+  longhand: string;
+  unread: Set<string>;
+  widths: boolean;
+}
+
+/** Advances one active longhand state after its cascade wave; returns true if it finished. */
+function settleWonState(
+  el: Element,
+  st: WonState,
+  names: string[],
+  winner: SideWon["winner"],
+  results: (SideWon | null)[]
+): boolean {
+  const keyword = winner && winner !== "inline" ? winner.value.trim() : "";
+  const handed =
+    keyword === "inherit" || (keyword === "unset" && inherits(st.longhand));
+  if ((winner && !handed) || !inherits(st.longhand)) {
+    results[st.index] = {
+      at: st.at,
+      names,
+      unread: [...st.unread],
+      winner: handed ? null : winner,
+      widths: st.widths,
+    };
+    return true;
   }
-  return {
+  if (st.at.parentElement) {
+    st.at = st.at.parentElement;
+    return false;
+  }
+  results[st.index] = {
     at: el,
-    names: namesOf(el, longhand),
-    unread: [...unread],
+    names: namesOf(el, st.longhand),
+    unread: [...st.unread],
     winner: null,
-    widths,
+    widths: st.widths,
   };
+  return true;
+}
+
+/** Resolves many `(el, longhand)` cascade winners in batched CSSOM passes instead of one full recalc per property. */
+function wonForBatch(el: Element, longhands: readonly string[]): SideWon[] {
+  const results: (SideWon | null)[] = longhands.map(() => null);
+  let active: WonState[] = longhands.map((longhand, index) => ({
+    index,
+    longhand,
+    at: el,
+    widths: false,
+    unread: new Set<string>(),
+  }));
+  while (active.length > 0) {
+    const queries = active.map((st) => {
+      const names = namesOf(st.at, st.longhand);
+      const found = candidatesOf(st.at, names);
+      for (const one of found.unread) {
+        st.unread.add(one);
+      }
+      st.widths ||= found.candidates.some((one) =>
+        one.conditions.some(widthCondition)
+      );
+      return { el: st.at, names, candidates: found.candidates };
+    });
+    const wonList = winnersBatch(queries);
+    active = active.filter((st, i) => {
+      const query = queries[i];
+      const won = wonList[i];
+      return (
+        Boolean(query && won) &&
+        !settleWonState(el, st, query.names, won.winner, results)
+      );
+    });
+  }
+  return results.map(
+    (one, i) =>
+      one ?? {
+        at: el,
+        names: namesOf(el, longhands[i] ?? ""),
+        unread: [],
+        winner: null,
+        widths: false,
+      }
+  );
 }
 
 /**
@@ -231,37 +283,79 @@ function animated(el: Element, longhand: string): boolean {
   });
 }
 
-/** A side's winner as one chain link, its variables followed: the winning declaration, then each variable's own. */
-function chainOf(
+interface ChainCursor {
+  index: number;
+  side: SideWon;
+  variable: string | null;
+}
+
+/** Resolves one batch of custom property tokens into a token -> SideWon map. */
+function resolveTokenMap(
   el: Element,
-  first: SideWon
-): { chain: TuneLink[]; won: SideWon[] } {
-  const chain: TuneLink[] = [];
-  const won: SideWon[] = [];
-  let side: SideWon = first;
-  let variable: string | null = null;
-  for (let hop = 0; hop <= HOPS; hop += 1) {
-    const set = declaredOf(side.at, side.names, side.winner);
-    const text = set.kind === "default" ? "" : set.text;
-    const token = varOf(text);
-    chain.push({
-      variable,
-      set,
-      token,
-      holder: side.at === el ? null : holderOf(side.at),
-    });
-    won.push(side);
-    if (!token) {
-      break;
+  tokens: readonly string[]
+): Map<string, SideWon> {
+  const unique = [...new Set(tokens)];
+  const resolved = wonForBatch(el, unique);
+  const byToken = new Map<string, SideWon>();
+  for (let i = 0; i < unique.length; i += 1) {
+    const tok = unique[i];
+    const won = resolved[i];
+    if (tok && won) {
+      byToken.set(tok, won);
     }
-    const next = wonFor(el, token);
-    if (!next.winner) {
-      break;
-    }
-    variable = token;
-    side = next;
   }
-  return { chain, won };
+  return byToken;
+}
+
+/** Follows variable chains for many parts together, running one batched cascade pass per hop depth. */
+function chainsOfBatch(
+  el: Element,
+  firsts: readonly SideWon[]
+): { chain: TuneLink[]; won: SideWon[] }[] {
+  const out = firsts.map(() => ({
+    chain: [] as TuneLink[],
+    won: [] as SideWon[],
+  }));
+  let active: ChainCursor[] = firsts.map((side, index) => ({
+    index,
+    side,
+    variable: null,
+  }));
+  for (let hop = 0; hop <= HOPS && active.length > 0; hop += 1) {
+    const needNext: { index: number; token: string }[] = [];
+    for (const item of active) {
+      const target = out[item.index];
+      if (!target) {
+        continue;
+      }
+      const set = declaredOf(item.side.at, item.side.names, item.side.winner);
+      const token = varOf(set.kind === "default" ? "" : set.text);
+      target.chain.push({
+        variable: item.variable,
+        set,
+        token,
+        holder: item.side.at === el ? null : holderOf(item.side.at),
+      });
+      target.won.push(item.side);
+      if (token && hop < HOPS) {
+        needNext.push({ index: item.index, token });
+      }
+    }
+    if (needNext.length === 0) {
+      break;
+    }
+    const byToken = resolveTokenMap(
+      el,
+      needNext.map((one) => one.token)
+    );
+    active = needNext.flatMap((item) => {
+      const next = byToken.get(item.token);
+      return next?.winner
+        ? [{ index: item.index, side: next, variable: item.token }]
+        : [];
+    });
+  }
+  return out;
 }
 
 /** A part's identity: the declaration that sets it (one rule's one name, the inline style, or nothing), on the element it stands on. */
@@ -296,42 +390,116 @@ interface ReadPart {
   winner: TuneWinner;
 }
 
-/** Every part of an element's six values: each field's sides grouped by the declaration that sets them. */
-function readParts(el: Element): ReadPart[] {
-  const parts: ReadPart[] = [];
-  const computed = getComputedStyle(el);
+interface GroupedPart {
+  field: string;
+  first: SideWon;
+  property: TuneProperty;
+  sides: TuneSide[];
+}
+
+/** Collects every `(property, field, side)` longhand slot in canonical order. */
+function collectPartSlots(): {
+  field: string;
+  longhand: string;
+  property: TuneProperty;
+  side: TuneSide;
+}[] {
+  const slots: {
+    field: string;
+    longhand: string;
+    property: TuneProperty;
+    side: TuneSide;
+  }[] = [];
   for (const property of TUNE_PROPERTIES) {
     for (const { field, sides } of TUNE_FIELDS[property]) {
-      const groups = new Map<string, { first: SideWon; sides: TuneSide[] }>();
       for (const side of sides as readonly TuneSide[]) {
-        const won = wonFor(el, longhandOf(property, side));
-        const key = sameSet(won);
-        const had = groups.get(key);
-        if (had) {
-          had.sides.push(side);
-        } else {
-          groups.set(key, { first: won, sides: [side] });
-        }
-      }
-      for (const { first, sides: grouped } of groups.values()) {
-        const { chain, won } = chainOf(el, first);
-        parts.push({
+        slots.push({
+          property,
           field,
-          links: won,
-          winner: {
-            property,
-            sides: grouped,
-            value: computed.getPropertyValue(
-              longhandOf(property, grouped[0] ?? "all")
-            ),
-            chain,
-            widths: first.widths,
-          },
+          side,
+          longhand: longhandOf(property, side),
         });
       }
     }
   }
-  return parts;
+  return slots;
+}
+
+/** Groups one field's resolved sides by their winning setter. */
+function groupFieldSides(
+  property: TuneProperty,
+  field: string,
+  sides: readonly TuneSide[],
+  wonSlots: readonly SideWon[],
+  start: number
+): GroupedPart[] {
+  const groups = new Map<string, { first: SideWon; sides: TuneSide[] }>();
+  for (let i = 0; i < sides.length; i += 1) {
+    const side = sides[i];
+    const won = wonSlots[start + i];
+    if (!(side && won)) {
+      continue;
+    }
+    const key = sameSet(won);
+    const had = groups.get(key);
+    if (had) {
+      had.sides.push(side);
+    } else {
+      groups.set(key, { first: won, sides: [side] });
+    }
+  }
+  return [...groups.values()].map(({ first, sides: partSides }) => ({
+    property,
+    field,
+    first,
+    sides: partSides,
+  }));
+}
+
+/** Every part of an element's tunable values: resolved in batched cascade passes, then grouped by setter. */
+function readParts(el: Element): ReadPart[] {
+  const slots = collectPartSlots();
+  const wonSlots = wonForBatch(
+    el,
+    slots.map((one) => one.longhand)
+  );
+  const grouped: GroupedPart[] = [];
+  let cursor = 0;
+  for (const property of TUNE_PROPERTIES) {
+    for (const { field, sides } of TUNE_FIELDS[property]) {
+      grouped.push(
+        ...groupFieldSides(
+          property,
+          field,
+          sides as readonly TuneSide[],
+          wonSlots,
+          cursor
+        )
+      );
+      cursor += sides.length;
+    }
+  }
+  const chains = chainsOfBatch(
+    el,
+    grouped.map((one) => one.first)
+  );
+  const computed = getComputedStyle(el);
+  return grouped.map((item, i) => {
+    const chainEntry = chains[i] ?? { chain: [], won: [item.first] };
+    return {
+      field: item.field,
+      links: chainEntry.won,
+      winner: {
+        property: item.property,
+        sides: item.sides,
+        value: computed.getPropertyValue(
+          longhandOf(item.property, item.sides[0] ?? "all")
+        ),
+        chain: chainEntry.chain,
+        widths: item.first.widths,
+      },
+    };
+  });
 }
 
 /** The custom properties one block declares. */
@@ -426,45 +594,167 @@ const MEASURED: Partial<Record<TuneProperty, string>> = {
 /** A sentinel no token's value is: a child that computes it read the token as invalid. */
 const SENTINEL = { "font-size": "1.234px", color: "rgb(1, 2, 3)" } as const;
 
-/**
- * Each step's value where `el` resolves it: a measuring child of `el`
- * (custom properties inherit to it as to `el`'s own children) with the step
- * set, read, and taken away. A card on the 4px grid gives space-3 as 12px
- * where the theme declares it 11px.
- */
-function resolved(
-  el: Element,
+type MeasureKind = "color" | "font" | "length" | "shadow";
+
+interface ProbeNode {
+  child: HTMLElement;
+  fallback?: HTMLElement;
+  kind: MeasureKind;
+  longhand: string;
+}
+
+const measureKindOf = (property: TuneProperty): MeasureKind => {
+  if (isColorProperty(property)) {
+    return "color";
+  }
+  if (property === "font-size") {
+    return "font";
+  }
+  return property === "box-shadow" ? "shadow" : "length";
+};
+
+const measureLonghandOf = (
   property: TuneProperty,
-  steps: { name: string; token: string }[]
-): TuneStep[] {
-  const wrap = document.createElement("cawco-tune-measure");
+  kind: MeasureKind
+): string => {
+  if (kind === "color") {
+    return "color";
+  }
+  if (kind === "font") {
+    return "font-size";
+  }
+  return MEASURED[property] ?? `${property}-left`;
+};
+
+const measureKeyOf = (
+  kind: MeasureKind,
+  longhand: string,
+  token: string
+): string => `${kind}:${kind === "length" ? longhand : ""}:${token}`;
+
+function createMeasureProbe(
+  wrap: HTMLElement,
+  property: TuneProperty,
+  kind: MeasureKind,
+  longhand: string,
+  token: string
+): ProbeNode {
   const child = document.createElement("cawco-tune-measure");
+  child.style.cssText =
+    "display:block!important;transition:none!important;animation:none!important";
+  if (kind === "color") {
+    const holder = document.createElement("cawco-tune-measure");
+    holder.style.setProperty("color", SENTINEL.color, "important");
+    child.style.setProperty("color", `var(${token})`);
+    holder.append(child);
+    wrap.append(holder);
+    return { child, kind, longhand };
+  }
+  if (kind === "font") {
+    const holder = document.createElement("cawco-tune-measure");
+    holder.style.setProperty("font-size", SENTINEL["font-size"], "important");
+    child.style.setProperty("font", `var(${token})`);
+    const fallback = document.createElement("cawco-tune-measure");
+    fallback.style.cssText =
+      "display:block!important;transition:none!important;animation:none!important";
+    fallback.style.setProperty("font-size", `var(${token})`);
+    holder.append(child, fallback);
+    wrap.append(holder);
+    return { child, fallback, kind, longhand };
+  }
+  if (property === "border-width") {
+    child.style.setProperty("border-top-style", "solid", "important");
+  } else if (property === "outline-width") {
+    child.style.setProperty("outline-style", "solid", "important");
+  } else if (property === "gap") {
+    child.style.setProperty("display", "flex", "important");
+  }
+  child.style.setProperty(longhand, `var(${token})`);
+  wrap.append(child);
+  return { child, kind, longhand };
+}
+
+function readMeasureProbe(probe: ProbeNode): string {
+  if (probe.kind === "color") {
+    const got = getComputedStyle(probe.child).getPropertyValue("color");
+    return got === SENTINEL.color ? "" : got;
+  }
+  if (probe.kind === "font") {
+    const byFont = getComputedStyle(probe.child).getPropertyValue("font-size");
+    if (byFont !== SENTINEL["font-size"]) {
+      return byFont;
+    }
+    const bySize = probe.fallback
+      ? getComputedStyle(probe.fallback).getPropertyValue("font-size")
+      : SENTINEL["font-size"];
+    return bySize === SENTINEL["font-size"] ? "" : bySize;
+  }
+  const got = getComputedStyle(probe.child).getPropertyValue(probe.longhand);
+  return probe.kind === "shadow" && got === "none" ? "" : got;
+}
+
+/**
+ * Resolves all properties' scales where `el` resolves them in ONE single DOM
+ * append and ONE style recalculation, deduplicating tokens shared by sibling
+ * properties (e.g. padding/margin/gap, color/background/border/outline).
+ */
+function resolvedAll(
+  el: Element,
+  scales: Partial<Record<TuneProperty, { name: string; token: string }[]>>
+): Map<TuneProperty, TuneStep[]> {
+  const wrap = document.createElement("cawco-tune-measure");
   wrap.setAttribute("aria-hidden", "true");
   wrap.style.cssText =
     "position:absolute!important;inset-block-start:0!important;inset-inline-start:0!important;inline-size:0!important;block-size:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none!important;contain:strict!important;transition:none!important;animation:none!important";
-  child.style.cssText =
-    "display:block!important;transition:none!important;animation:none!important";
-  wrap.append(child);
-  el.append(wrap);
-  const out: TuneStep[] = [];
-  try {
-    for (const step of steps) {
-      out.push({
-        ...step,
-        value: stepValue(wrap, child, property, step.token),
-      });
+
+  const probes = new Map<string, ProbeNode>();
+  for (const property of TUNE_PROPERTIES) {
+    const kind = measureKindOf(property);
+    const longhand = measureLonghandOf(property, kind);
+    for (const step of scales[property] ?? []) {
+      const key = measureKeyOf(kind, longhand, step.token);
+      if (!probes.has(key)) {
+        probes.set(
+          key,
+          createMeasureProbe(wrap, property, kind, longhand, step.token)
+        );
+      }
     }
-  } finally {
-    wrap.remove();
   }
-  const numeric = !isColorProperty(property) && property !== "box-shadow";
-  return numeric
-    ? [...out].sort(
-        (a, b) =>
-          (Number.parseFloat(a.value) || Number.POSITIVE_INFINITY) -
-          (Number.parseFloat(b.value) || Number.POSITIVE_INFINITY)
-      )
-    : out;
+
+  const values = new Map<string, string>();
+  if (probes.size > 0) {
+    el.append(wrap);
+    try {
+      for (const [key, probe] of probes) {
+        values.set(key, readMeasureProbe(probe));
+      }
+    } finally {
+      wrap.remove();
+    }
+  }
+
+  const out = new Map<TuneProperty, TuneStep[]>();
+  for (const property of TUNE_PROPERTIES) {
+    const kind = measureKindOf(property);
+    const longhand = measureLonghandOf(property, kind);
+    const resolvedSteps: TuneStep[] = (scales[property] ?? []).map((step) => ({
+      ...step,
+      value: values.get(measureKeyOf(kind, longhand, step.token)) ?? "",
+    }));
+    const numeric = !isColorProperty(property) && property !== "box-shadow";
+    out.set(
+      property,
+      numeric
+        ? [...resolvedSteps].sort(
+            (a, b) =>
+              (Number.parseFloat(a.value) || Number.POSITIVE_INFINITY) -
+              (Number.parseFloat(b.value) || Number.POSITIVE_INFINITY)
+          )
+        : resolvedSteps
+    );
+  }
+  return out;
 }
 
 /** Resolves a manual CSS value (e.g. `13px`, `1rem`, `#2b2926`, `none`) on a probe inside `el` to compare after a keep. */
@@ -492,47 +782,6 @@ function measureRaw(
   } finally {
     probe.remove();
   }
-}
-
-/** One step's value in a measuring child: the property set from the token, read; "" where the token is no value of it. */
-function stepValue(
-  wrap: HTMLElement,
-  child: HTMLElement,
-  property: TuneProperty,
-  token: string
-): string {
-  const read = (name: string) => getComputedStyle(child).getPropertyValue(name);
-  child.removeAttribute("style");
-  child.style.cssText = "display:block!important";
-  if (property === "font-size" || isColorProperty(property)) {
-    const probeProp = isColorProperty(property) ? "color" : "font-size";
-    const sentinel = SENTINEL[probeProp];
-    wrap.style.setProperty(probeProp, sentinel, "important");
-    // A type role is a whole `font`; a size is a `font-size`.
-    const tries = probeProp === "color" ? ["color"] : ["font", "font-size"];
-    for (const name of tries) {
-      child.style.setProperty(name, `var(${token})`);
-      if (read(probeProp) !== sentinel) {
-        wrap.style.removeProperty(probeProp);
-        return read(probeProp);
-      }
-      child.style.removeProperty(name);
-    }
-    wrap.style.removeProperty(probeProp);
-    return "";
-  }
-  const longhand = MEASURED[property] ?? `${property}-left`;
-  if (property === "border-width") {
-    child.style.setProperty("border-top-style", "solid", "important");
-  } else if (property === "outline-width") {
-    child.style.setProperty("outline-style", "solid", "important");
-  }
-  child.style.setProperty(longhand, `var(${token})`);
-  if (property === "gap") {
-    child.style.setProperty("display", "flex", "important");
-  }
-  const got = read(longhand);
-  return property === "box-shadow" && got === "none" ? "" : got;
 }
 
 /* --- Reach ------------------------------------------------------------- */
@@ -817,13 +1066,7 @@ export function startTune(deps: TuneDeps) {
     }
     const id = crypto.randomUUID().slice(0, 8);
     const index = indexOf(traced.root);
-    const steps = new Map<TuneProperty, TuneStep[]>();
-    for (const property of TUNE_PROPERTIES) {
-      steps.set(
-        property,
-        resolved(el, property, traced.scales[property] ?? [])
-      );
-    }
+    const steps = resolvedAll(el, traced.scales);
     const picked: Chosen = {
       ask: tuneAsk,
       el,
@@ -843,6 +1086,7 @@ export function startTune(deps: TuneDeps) {
     };
     chosen.set(id, picked);
     last = picked;
+    const proofs = proveAll(picked);
     const selection: TuneSelection = {
       id,
       ladder: { parent: rung < ladder.length - 1, child: rung > 0 },
@@ -853,7 +1097,7 @@ export function startTune(deps: TuneDeps) {
         steps: steps.get(property) ?? [],
         parts: picked.parts
           .filter((part) => part.read.winner.property === property)
-          .map((part) => partOf(picked, part, index)),
+          .map((part) => partOf(picked, part, index, proofs)),
       })),
     };
     deps.post(TUNE_SELECTED, { ask, selection } satisfies TuneSelected);
@@ -886,19 +1130,173 @@ export function startTune(deps: TuneDeps) {
       : null;
   };
 
+  /** Key for one proven source check. */
+  const proofKey = (
+    partIndex: number,
+    scope: TuneScope,
+    sourceIndex: number
+  ): string => `${partIndex}:${scope}:${sourceIndex}`;
+
+  interface ProofJob {
+    before: string;
+    change: TuneChange;
+    key: string;
+    longhand: string;
+    part: ChosenPart;
+  }
+
+  /** Collects every writable source of `one` that needs a live proof check. */
+  const collectProofJobs = (
+    one: Chosen,
+    out: Map<string, true | string>
+  ): ProofJob[] => {
+    const baseline = getComputedStyle(one.el);
+    const pending: ProofJob[] = [];
+    for (let p = 0; p < one.parts.length; p += 1) {
+      const part = one.parts[p];
+      if (!part || blindOf(one, part)) {
+        continue;
+      }
+      const longhand = longhandOf(
+        part.read.winner.property,
+        part.read.winner.sides[0] ?? "all"
+      );
+      const before = baseline.getPropertyValue(longhand);
+      const steps = one.steps.get(part.read.winner.property) ?? [];
+      for (const scope of ["line", "every"] as const) {
+        const said = part.traced.scopes[scope];
+        if (!said.writable) {
+          continue;
+        }
+        said.sources.forEach((at, s) => {
+          const key = proofKey(p, scope, s);
+          const step = steps.find(
+            (each) =>
+              Object.hasOwn(at.preview.steps, each.token) &&
+              each.value !== "" &&
+              each.value !== before
+          );
+          if (!step) {
+            out.set(key, true);
+            return;
+          }
+          pending.push({
+            key,
+            part,
+            longhand,
+            before,
+            change: {
+              property: part.read.winner.property,
+              sides: part.read.winner.sides,
+              scope,
+              source: s,
+              step: step.token,
+            },
+          });
+        });
+      }
+    }
+    return pending;
+  };
+
+  /** Runs one disjoint-longhand proof wave in a single style recalculation. */
+  const runProofWave = (
+    one: Chosen,
+    batch: readonly ProofJob[],
+    wave: number,
+    out: Map<string, true | string>
+  ): void => {
+    const activeDraws: { drew: Drawn; job: ProofJob }[] = [];
+    batch.forEach((job, i) => {
+      const drew = draw(
+        one,
+        job.part,
+        job.change,
+        `${one.id}-proof-${wave}-${i}`,
+        [one.el]
+      );
+      if (typeof drew === "string") {
+        out.set(job.key, drew);
+      } else {
+        activeDraws.push({ job, drew });
+      }
+    });
+    if (activeDraws.length === 0) {
+      return;
+    }
+    const afterStyle = getComputedStyle(one.el);
+    const failedJobs: ProofJob[] = [];
+    for (const { job } of activeDraws) {
+      if (afterStyle.getPropertyValue(job.longhand) === job.before) {
+        failedJobs.push(job);
+      } else {
+        out.set(job.key, true);
+      }
+    }
+    if (failedJobs.length > 0) {
+      const beaters = winnersBatch(
+        failedJobs.map((job) => {
+          const names = namesOf(one.el, job.longhand);
+          return {
+            el: one.el,
+            names,
+            candidates: candidatesOf(one.el, names).candidates,
+          };
+        })
+      );
+      failedJobs.forEach((job, i) => {
+        const won = beaters[i]?.winner ?? null;
+        const beater = won === "inline" ? "style" : (won?.selector ?? null);
+        out.set(job.key, beater ?? job.part.traced.set);
+      });
+    }
+    for (let i = activeDraws.length - 1; i >= 0; i -= 1) {
+      activeDraws[i]?.drew.remove();
+    }
+  };
+
+  /**
+   * Proves all writable sources of `one` in batched CSSOM passes (grouping
+   * disjoint longhands per batch so 24+ sources prove in ~2 style recalcs).
+   */
+  const proveAll = (one: Chosen): Map<string, true | string> => {
+    const out = new Map<string, true | string>();
+    let queue = collectProofJobs(one, out);
+    let wave = 0;
+    while (queue.length > 0) {
+      wave += 1;
+      const used = new Set<string>();
+      const batch: ProofJob[] = [];
+      const rest: ProofJob[] = [];
+      for (const job of queue) {
+        if (used.has(job.longhand)) {
+          rest.push(job);
+        } else {
+          used.add(job.longhand);
+          batch.push(job);
+        }
+      }
+      runProofWave(one, batch, wave, out);
+      queue = rest;
+    }
+    return out;
+  };
+
   /** A writable scope's sources, each proven to move the element and its reach counted; refused naming what beats them where none moves it. */
   const sourcesOf = (
     one: Chosen,
     part: ChosenPart,
+    partIndex: number,
     name: TuneScope,
     said: TuneSource[],
-    index: Index
+    index: Index,
+    proofs: Map<string, true | string>
   ): TuneReach => {
     const sources: TuneReached[] = [];
     let beaten: string | null = null;
     const frame = frameOf(one.el);
     for (const [at, source] of said.entries()) {
-      const moved = proven(one, part, name, at, source);
+      const moved = proofs.get(proofKey(partIndex, name, at)) ?? true;
       if (moved !== true) {
         beaten = moved;
         continue;
@@ -933,8 +1331,14 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** A part as the panel reads it, each scope's sources counted and proven. */
-  const partOf = (one: Chosen, part: ChosenPart, index: Index): TunePart => {
+  const partOf = (
+    one: Chosen,
+    part: ChosenPart,
+    index: Index,
+    proofs: Map<string, true | string>
+  ): TunePart => {
     const { read, traced } = part;
+    const partIndex = one.parts.indexOf(part);
     const blind = blindOf(one, part);
     const scope = (name: TuneScope): TuneReach => {
       const said = traced.scopes[name];
@@ -942,7 +1346,7 @@ export function startTune(deps: TuneDeps) {
         return { writable: false, refusal: blind };
       }
       return said.writable
-        ? sourcesOf(one, part, name, said.sources, index)
+        ? sourcesOf(one, part, partIndex, name, said.sources, index, proofs)
         : said;
     };
     return {
@@ -956,60 +1360,6 @@ export function startTune(deps: TuneDeps) {
       covers: traced.covers,
       scopes: { line: scope("line"), every: scope("every") },
     };
-  };
-
-  /**
-   * A scope's source proven to move the element (the spec's story 14): a
-   * step other than the value now drawn on the element alone, read, and
-   * taken away. Its answer: true, or what beats it.
-   */
-  const proven = (
-    one: Chosen,
-    part: ChosenPart,
-    scope: TuneScope,
-    source: number,
-    at: TuneSource
-  ): true | string => {
-    const longhand = longhandOf(
-      part.read.winner.property,
-      part.read.winner.sides[0] ?? "all"
-    );
-    const before = getComputedStyle(one.el).getPropertyValue(longhand);
-    const steps = one.steps.get(part.read.winner.property) ?? [];
-    const step = steps.find(
-      (each) =>
-        Object.hasOwn(at.preview.steps, each.token) &&
-        each.value !== "" &&
-        each.value !== before
-    );
-    if (!step) {
-      return true;
-    }
-    const change: TuneChange = {
-      property: part.read.winner.property,
-      sides: part.read.winner.sides,
-      scope,
-      source,
-      step: step.token,
-    };
-    const marker = `${one.id}-proof`;
-    const drew = draw(one, part, change, marker, [one.el]);
-    if (typeof drew === "string") {
-      return drew;
-    }
-    const after = getComputedStyle(one.el).getPropertyValue(longhand);
-    let beater: string | null = null;
-    if (after === before) {
-      const names = namesOf(one.el, longhand);
-      const won = winnerOf(
-        one.el,
-        names,
-        candidatesOf(one.el, names).candidates
-      ).winner;
-      beater = won === "inline" ? "style" : (won?.selector ?? null);
-    }
-    drew.remove();
-    return after === before ? (beater ?? part.traced.set) : true;
   };
 
   /* Drawing ------------------------------------------------------------- */
@@ -1525,6 +1875,7 @@ export function startTune(deps: TuneDeps) {
   /** Every drawn change put back where a sheet's update took its rule: each element read again (its winner may be a new rule), then drawn. */
   const redraw = () => {
     declaredKept = null;
+    invalidateCascade();
     for (const [id, held] of [...drawn]) {
       if (held.drawn.every((each) => each.stands())) {
         continue;
@@ -1788,6 +2139,7 @@ export function startTune(deps: TuneDeps) {
     }
   });
   // While a click chooses, the element it would choose is edged.
+  let lastHoverTarget: Element | null = null;
   addEventListener(
     "pointermove",
     (event) => {
@@ -1795,6 +2147,10 @@ export function startTune(deps: TuneDeps) {
         return;
       }
       const target = event.target instanceof Element ? event.target : null;
+      if (target === lastHoverTarget) {
+        return;
+      }
+      lastHoverTarget = target;
       // What a click here would choose.
       const ladder = target && !deps.own(target) ? ladderOf(target) : [];
       marks.hover(ladder[meantRung(ladder)] ?? null);
@@ -1802,6 +2158,7 @@ export function startTune(deps: TuneDeps) {
     { capture: true, passive: true }
   );
   document.documentElement.addEventListener("pointerleave", () => {
+    lastHoverTarget = null;
     marks.hover(null);
   });
 
@@ -1886,6 +2243,7 @@ export function startTune(deps: TuneDeps) {
     pick: (on: boolean) => {
       picking = on;
       if (!on) {
+        lastHoverTarget = null;
         marks.hover(null);
       }
     },
