@@ -180,6 +180,23 @@ export class ScrollPin {
    */
   inputOn: boolean;
 
+  /**
+   * The reader's input under way is a finger's (`readerInput`): the last
+   * input to begin was a touch, not a wheel, a key or a mouse press.
+   */
+  fingerInput: boolean;
+
+  /**
+   * A finger is scrolling the view, or the momentum it set going has not
+   * come to rest (virtua's scroll end, which never comes while a finger is
+   * down): from the first scroll of the reader's that a finger makes. Taken
+   * from the first scroll, not the touch, so a tap that scrolls nothing
+   * leaves it unset. Nothing writes the scroll offset while it holds
+   * (ListWhole `holdView`): iOS stops a momentum scroll that is written, and
+   * puts back an offset written under a finger (inokawa/virtua#403).
+   */
+  touchScroll: boolean;
+
   /** The timer that ends `inputOn` once the input has ended. */
   inputOff: ReturnType<typeof setTimeout> | undefined;
 
@@ -202,10 +219,14 @@ export class ScrollPin {
   readerInput = (node: HTMLElement): (() => void) => {
     const options = { passive: true } as const;
     const wheel = (): void => {
+      this.fingerInput = false;
       this.inputBegins();
       this.inputEnds();
     };
-    const touch = (): void => this.inputBegins();
+    const touch = (): void => {
+      this.fingerInput = true;
+      this.inputBegins();
+    };
     const lift = (event: TouchEvent): void => {
       if (event.touches.length === 0) {
         this.inputEnds();
@@ -215,6 +236,7 @@ export class ScrollPin {
     // scroll takes it over, ahead of the scroll it makes.
     const press = (event: PointerEvent): void => {
       if (event.pointerType === "mouse") {
+        this.fingerInput = false;
         this.inputBegins();
       }
     };
@@ -229,6 +251,7 @@ export class ScrollPin {
         movesView(event.key) &&
         (target === document.body || node.contains(target))
       ) {
+        this.fingerInput = false;
         this.inputBegins();
       }
     };
@@ -357,6 +380,9 @@ export class ScrollPin {
     if (this.inputOff !== undefined) {
       this.inputEnds();
     }
+    if (this.fingerInput) {
+      this.touchScroll = true;
+    }
     // Each scroll taken for the reader's, for a probe to count (dev only).
     if (import.meta.env.DEV) {
       devNote("readerScrolls", {
@@ -448,6 +474,7 @@ export class ScrollPin {
    * they stay where they are.
    */
   onscrollend = (): void => {
+    this.touchScroll = false;
     if (this.restsAtTail === null || this.#host.jumper.jumping) {
       return;
     }
@@ -835,6 +862,8 @@ export class ScrollPin {
   constructor(host: ScrollPinHost) {
     this.#host = host;
     this.inputOn = false;
+    this.fingerInput = false;
+    this.touchScroll = false;
     this.showing = false;
     this.pinAsked = false;
 

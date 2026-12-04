@@ -15,6 +15,17 @@
   the 4,561 elements a switch styled (shown 1.5-1.8s at 4x CPU, 1.0-1.2s
   without them).
 -->
+<script lang="ts" module>
+  /**
+   * The turns' runs in reading order (the reader's name and ask, the
+   * agent's name and its two paragraphs, its name again and what it said
+   * after its calls): typically the answer runs three lines and what
+   * follows the calls two. The room before a transcript's rows draws the
+   * same turns (Transcript, `older-room`).
+   */
+  export const TYPICAL_LINES = [1, 1, 1, 3, 1, 1, 2];
+</script>
+
 <script lang="ts">
   import { waitWords } from "@cawco/core/words/waits";
   import type { Snippet } from "svelte";
@@ -41,14 +52,6 @@
     /** The transcript, mounted from the start. */
     children?: Snippet;
   } = $props();
-
-  /**
-   * The turns' runs in reading order (the reader's name and ask, the
-   * agent's name and its two paragraphs, its name again and what it said
-   * after its calls): typically the answer runs three lines and what
-   * follows the calls two.
-   */
-  const TYPICAL_LINES = [1, 1, 1, 3, 1, 1, 2];
 
   /** The wait has outlasted its grace: the bones stand in. */
   const long = graceWhile(() => loading);
