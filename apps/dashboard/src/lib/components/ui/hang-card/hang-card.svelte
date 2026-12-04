@@ -402,7 +402,11 @@
       span = null;
       return;
     }
-    read(at);
+    // A new anchor's span is read in its observer's first delivery, or at
+    // the card's first placement, whichever comes first: read here, as the
+    // effect ran, it laid the page out in the middle of a mount (43ms of a
+    // switch to a conversation, at 4x CPU, one read per hang card mounted).
+    moved = true;
     // The span is read again in the delivery of the frame the anchor moved
     // in (its size, the window's, a scroll), on the layout that frame has
     // just done, and the neck drawn again from it there: a card that keeps

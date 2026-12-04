@@ -94,13 +94,25 @@ function settleAway(node: Element): () => void {
   let task: ReturnType<typeof setTimeout> | undefined;
   const frame = requestAnimationFrame(() => {
     task = setTimeout(() => {
-      for (const loop of node.querySelectorAll(".loops")) {
-        getComputedStyle(loop).getPropertyValue("animation-name");
-      }
+      // The runs still going under the skip, read once: a loop's style asked
+      // for (the rest takes it off), a run that ends finished. Asked of
+      // every `.loops` element instead, a long transcript's pane put away
+      // restyled each of them whether it ran or not (about 120ms at 4x CPU
+      // in a switch away from it).
       for (const run of node.getAnimations({ subtree: true })) {
+        if (run.playState !== "running") {
+          continue;
+        }
         const end = Number(run.effect?.getComputedTiming().endTime);
-        if (run.playState === "running" && Number.isFinite(end)) {
+        if (Number.isFinite(end)) {
           run.finish();
+        } else if (
+          run.effect instanceof KeyframeEffect &&
+          run.effect.target?.classList.contains("loops")
+        ) {
+          getComputedStyle(run.effect.target).getPropertyValue(
+            "animation-name"
+          );
         }
       }
     });
