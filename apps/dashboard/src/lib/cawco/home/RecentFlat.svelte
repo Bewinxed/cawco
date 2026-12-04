@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The sidebar's Recent list drawn flat (a direction beside RecentList, for
+   * The sidebar's Recent list, drawn flat (for
    * the owner's pick): the same sessions, newest first, grouped by the same
    * levels the reader picks in its menu (grouping.svelte.ts), with no tree
    * under them. A section is parted from the one above it by room and its
@@ -30,7 +30,7 @@
   import { olderOut } from "../OlderRows.svelte";
   import { type Reading, runningIds } from "../older";
   import { openTrees, type TreeList } from "../open-trees.svelte";
-  import { railHeld } from "../rail-build.svelte";
+  import { RAIL_STAGE, railHeld, railKept } from "../rail-build.svelte";
   import SessionRow, { ROW_PILL } from "../SessionRow.svelte";
   import { isFailed } from "../stores/board.svelte";
   import { type FlatRow, flatTree } from "../tree-lines";
@@ -60,12 +60,17 @@
 
   let {
     active,
+    variant,
   }: {
     /** The conversation in front: its row takes the selection pill. */
     active: string | null;
+    /** The rail's, or the phone home's: each keeps its own unfolded trees. */
+    variant: "rail" | "page";
   } = $props();
 
   const levels = $derived(inForce(grouping.recent));
+  /** The phone's sheet built before its first open: its rows come a few a slice (rail-build). */
+  const build = railKept()?.build;
   /** Held while the phone's sheet is closed (rail-build `railHeld`). */
   const heldEntries = railHeld(recentEntries);
   const entries = $derived(heldEntries());
@@ -188,7 +193,9 @@
 
   const PICKERS_RECENT_LIST_SLOT = "pickers:recent-list";
   /** Its unfolded sessions are the rail's Recent's: one set with the tree list. */
-  const LIST: TreeList = "rail-recent";
+  const LIST: TreeList = $derived(
+    variant === "rail" ? "rail-recent" : "home-recent"
+  );
 </script>
 
 <!-- A row under a heading, indented a step for each level it hangs at (a
@@ -356,11 +363,11 @@
       <div {@attach highlight(ROW_PILL)}>
         <ul class="m-0 flex list-none flex-col gap-space-2 p-0">
           {#if levels.length === 0}
-            {#each rowsOf(entries) as item (item.key)}
+            {#each build ? build.rows(rowsOf(entries), RAIL_STAGE.recent) : rowsOf(entries) as item (item.key)}
               {@render entry(item)}
             {/each}
           {:else}
-            {#each groups as one (one.path)}
+            {#each build ? build.rows(groups, RAIL_STAGE.recent) : groups as one (one.path)}
               {@render group(one)}
             {/each}
           {/if}

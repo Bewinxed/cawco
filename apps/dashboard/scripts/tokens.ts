@@ -230,13 +230,24 @@ const levelDecls = (place: Place): string[] => {
 const block = (selector: string, decls: string[]) =>
   `${selector} {\n${decls.map((one) => `  ${one}`).join("\n")}\n}`;
 
+/** The session pane's place on the ladder (PaneLeaf), below. */
+const PANE: Place = { day: -1, night: 1 };
+
 const levels: string[] = [];
 for (let level = BOTTOM; level <= TOP; level += 1) {
   const named = `[data-level="${level}"], .level-${level}`;
   levels.push(
     block(
       level === 0 ? `:root,\n${named}` : named,
-      levelDecls({ day: level, night: level })
+      level === 0
+        ? [
+            ...levelDecls({ day: level, night: level }),
+            // The pane's ground a step down, named where no pane level
+            // stands: the shelf session tabs stand on (Shell
+            // `shelf-hairline`), a step below their unchosen tabs.
+            `--pane-down: ${pair(groundCss(moved(PANE, -1)))};`,
+          ]
+        : levelDecls({ day: level, night: level })
     )
   );
 }
@@ -247,7 +258,6 @@ for (let level = BOTTOM; level <= TOP; level += 1) {
  * (ui/elevated `rise` from the pane: `pane+1`, `pane+2`, …), the pane's
  * split carried up a step at a time, as far as the ladder's top by night.
  */
-const PANE: Place = { day: -1, night: 1 };
 for (let by = 0; PANE.night + by <= TOP; by += 1) {
   levels.push(
     block(
