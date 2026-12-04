@@ -46,6 +46,7 @@
   import { type Reading, runningIds } from "../older";
   import { openTrees, type TreeList } from "../open-trees.svelte";
   import { RAIL_STAGE, railHeld, railKept } from "../rail-build.svelte";
+  import SectionHead from "../SectionHead.svelte";
   import SessionRow, { ROW_PILL } from "../SessionRow.svelte";
   import { isFailed } from "../stores/board.svelte";
   import TreeLine from "../TreeLine.svelte";
@@ -53,7 +54,12 @@
   import FilterMenu from "./FilterMenu.svelte";
   import GroupMenu from "./GroupMenu.svelte";
   import GroupParent from "./GroupParent.svelte";
-  import { grouping, inForce, RECENT_OPTIONS } from "./grouping.svelte";
+  import {
+    grouping,
+    inForce,
+    RECENT_OPTIONS,
+    sectionPath,
+  } from "./grouping.svelte";
   import {
     archive,
     clock,
@@ -91,6 +97,8 @@
     variant === "rail" ? "rail-recent" : "home-recent"
   );
   const levels = $derived(inForce(grouping.recent));
+  /** The section's rows are out (its head's fold). */
+  const sectionOpen = $derived(!grouping.folded(sectionPath("recent")));
   /** Held while the phone's sheet is closed (rail-build `railHeld`). */
   const heldEntries = railHeld(recentEntries);
   const entries = $derived(heldEntries());
@@ -362,8 +370,9 @@
   </li>
 {/snippet}
 
-<!-- A section of the rail: a hairline seam and room above it, its name in
-     strong ink, its controls (the groupings, the filter) at its end. -->
+<!-- A section of the rail: its head the fold, its name in the muted ink,
+     its controls (the groupings, the filter) at its end; its rows hang
+     from the head's glyph (`kit-tree-hang`). -->
 <Sidebar.Group
   bind:ref={section}
   aria-label={sidebarWords.recent}
@@ -371,50 +380,54 @@
   data-slot="recent"
   pad="rail"
 >
-  <Sidebar.GroupLabel seam="room" end="action" pad="rail">
-    <span
-      class="min-w-0 flex-auto overflow-hidden text-ellipsis whitespace-nowrap"
-      >{sidebarWords.recent}</span
-    >
-    <GroupMenu
-      label={sidebarWords.groupSessions}
-      levels={grouping.recent}
-      onopenchange={prime}
-      onpick={pick}
-      options={RECENT_OPTIONS}
-    />
-    <FilterMenu />
-  </Sidebar.GroupLabel>
-  <SkeletonOf
-    label={waitWords.recentSessions}
-    count={entries.length}
-    loading={!home.ready}
-    bones={pickersRecentListBones}
-    empty={pickersRecentListEmptyBones}
-    place={PICKERS_RECENT_LIST_SLOT}
-    typical={{ count: 3 }}
+  <SectionHead
+    label={sidebarWords.recent}
+    ontoggle={() => grouping.toggle(sectionPath("recent"))}
+    open={sectionOpen}
   >
-    {#if entries.length === 0}
-      <p class="m-0 px-space-3 py-space-2 type-meta text-tx-2" data-flip>
-        {sidebarWords.recentNone}
-      </p>
-    {:else}
-      <!-- The open conversation's row takes the list's pill (highlight). -->
-      <div {@attach highlight(ROW_PILL)}>
-        <!-- One flat tree, every row keyed (`rows`); between the groups at
+    {#snippet actions()}
+      <GroupMenu
+        label={sidebarWords.groupSessions}
+        levels={grouping.recent}
+        onopenchange={prime}
+        onpick={pick}
+        options={RECENT_OPTIONS}
+      />
+      <FilterMenu />
+    {/snippet}
+  </SectionHead>
+  {#if sectionOpen}
+    <SkeletonOf
+      label={waitWords.recentSessions}
+      count={entries.length}
+      loading={!home.ready}
+      bones={pickersRecentListBones}
+      empty={pickersRecentListEmptyBones}
+      place={PICKERS_RECENT_LIST_SLOT}
+      typical={{ count: 3 }}
+    >
+      {#if entries.length === 0}
+        <p class="m-0 px-space-3 py-space-2 type-meta text-tx-2" data-flip>
+          {sidebarWords.recentNone}
+        </p>
+      {:else}
+        <!-- The open conversation's row takes the list's pill (highlight). -->
+        <div {@attach highlight(ROW_PILL)}>
+          <!-- One flat tree, every row keyed (`rows`); between the groups at
            the root, a section's room. -->
-        <ul
-          class="kit-tree kit-tree-rail flex flex-col"
-          data-roots-tall={levels.length === 0 || undefined}
-          style:--line-root-gap={levels.length > 0
-            ? "var(--spacing-space-3)"
-            : undefined}
-        >
-          {#each build ? build.rows(rows, RAIL_STAGE.recent) : rows as item (item.key)}
-            {@render treeRow(item)}
-          {/each}
-        </ul>
-      </div>
-    {/if}
-  </SkeletonOf>
+          <ul
+            class="kit-tree kit-tree-rail kit-tree-hang flex flex-col"
+            data-roots-tall={levels.length === 0 || undefined}
+            style:--line-root-gap={levels.length > 0
+              ? "var(--spacing-space-3)"
+              : undefined}
+          >
+            {#each build ? build.rows(rows, RAIL_STAGE.recent) : rows as item (item.key)}
+              {@render treeRow(item)}
+            {/each}
+          </ul>
+        </div>
+      {/if}
+    </SkeletonOf>
+  {/if}
 </Sidebar.Group>

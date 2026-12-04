@@ -19,6 +19,11 @@
    *   in by the slopes; a choice travels over `--choose-dur` on
    *   `--choose-ease`, every part of it together (the owner's "Slow ·
    *   400ms").
+   * - `flat`: no well and no shelf. The items stand on the bar's own
+   *   ground as words in the muted ink, the chosen one in the strong ink on
+   *   a soft filled pill (the segment, flat: the interface grey, no lift),
+   *   which glides to the next one chosen; a resting pointer lights the
+   *   kit's hover ghost.
    * - `fill`: the track spans its row and its segments share it evenly (a
    *   sheet's or a pane's lists under its bar, HIG Segmented controls),
    *   each label giving way inside its own ellipsis.
@@ -40,6 +45,7 @@
            glass the switch is BarSegments); the chosen segment lifted
            (theme.css `lift`). */
         segmented: SEGMENTED_TRACK,
+        flat: "rounded-none bg-transparent [--flare:0px] [--item:var(--spacing-control-sm)] [--overlap:0px] [--pad:0px] [--radius:var(--radius-sm)] [--shape:var(--radius)]",
         folder:
           "isolate gap-0 rounded-none bg-transparent [--item:calc(var(--spacing)_*_7)] [--pad:var(--spacing-space-1)] [--radius:var(--radius-sm)] [--sheet:var(--color-bg)] ps-[calc(var(--flare)_+_var(--overlap))] pe-(--flare) pb-0 [--choose-dur:var(--duration-slow)] [--choose-ease:var(--ease-in-out)] [--flare:var(--radius)] [--overlap:var(--flare)] [--shape:var(--radius)_var(--radius)_0_0] [--slope-end:calc(var(--spacing)_*_0)] [--slope-start:calc(var(--spacing)_*_0.25)] [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:relative [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:isolate [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:z-(--z,var(--z-rest,1)) [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:-ms-(--overlap)",
       },
@@ -1177,7 +1183,7 @@
     <div
       data-slot="segment"
       aria-hidden="true"
-      class="pointer-events-none absolute start-0 top-0 z-1 rounded-(--shape) lift [--lift-ground:var(--ground)] in-variant-folder:hidden hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
+      class="pointer-events-none absolute start-0 top-0 z-1 rounded-(--shape) lift [--lift-ground:var(--ground)] in-variant-flat:bg-ui in-variant-flat:shadow-none in-variant-folder:hidden hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
       style:transform="translate({at.left}px,{at.top}px)"
       style:width="{at.width}px"
       style:height="{at.height}px"

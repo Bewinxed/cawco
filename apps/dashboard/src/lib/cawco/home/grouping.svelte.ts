@@ -113,12 +113,25 @@ export const grouping = {
     );
   },
   toggle(path: string): void {
-    const folded = !grouping.folded(path);
-    if (folded === foldedAtFirst(path)) {
-      delete state.folds[path];
-    } else {
-      state.folds[path] = folded;
+    grouping.fold([path], !grouping.folded(path));
+  },
+  /** Folds every parent at `paths`, or unfolds them (the rail's Expand all and Collapse all). */
+  fold(paths: readonly string[], folded: boolean): void {
+    for (const path of paths) {
+      if (folded === foldedAtFirst(path)) {
+        delete state.folds[path];
+      } else {
+        state.folds[path] = folded;
+      }
     }
     writeJson(FOLDS_KEY, state.folds);
   },
 };
+
+/** A rail section's fold, by its path among the folds (SectionHead). */
+export const sectionPath = (section: RailSection): string =>
+  `section:${section}`;
+
+/** The rail's sections, each folded on its head. */
+export const RAIL_SECTIONS = ["recent", "projects", "machines"] as const;
+export type RailSection = (typeof RAIL_SECTIONS)[number];

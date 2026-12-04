@@ -5,6 +5,7 @@
     shellShortcutOf,
   } from "@cawco/core/shell-shortcuts";
   import { configureWords } from "@cawco/core/words/configure";
+  import { projectWords } from "@cawco/core/words/project";
   import { shellWords } from "@cawco/core/words/shell";
   import { sidebarWords } from "@cawco/core/words/sidebar";
   /**
@@ -22,7 +23,6 @@
   import { gridView } from "#lib/cawco/workspace/grid-view.svelte.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
-  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -66,19 +66,19 @@
     visible as visibleArea,
   } from "../platform/visible-viewport.svelte";
   import { barGlass, type GlassCard as GlassFace } from "./bar-glass.svelte";
+  import CawColumn from "./CawColumn.svelte";
   import { SECTIONS } from "./config/sections";
   import ConnectWindow from "./connect/ConnectWindow.svelte";
   import { connect } from "./connect/installs.svelte";
   import { continuing } from "./continue.svelte";
   import EdgePull from "./EdgePull.svelte";
-  import FilesItem from "./files/FilesItem.svelte";
   import FilesSheet from "./files/FilesSheet.svelte";
-  import { files, filesCount, followFiles } from "./files/files.svelte";
+  import { files, followFiles } from "./files/files.svelte";
   import { findIn } from "./find/conversation-find.svelte";
   import GlassCard from "./GlassCard.svelte";
   import HubBand from "./HubBand.svelte";
   import { deviceRatio } from "./home/device-ratio.svelte";
-  import { sessionName } from "./home/home-state.svelte";
+  import { askCount, home, sessionName } from "./home/home-state.svelte";
   import { peekBeside } from "./home/peek.svelte";
   import { guardDrops } from "./internal-drag";
   import MachinesButton from "./MachinesButton.svelte";
@@ -107,13 +107,13 @@
   const hangLayerOf = provideHangLayer("shell");
 
   /**
-   * The default width is the `--spacing-rail` token, 57 steps (DESIGN.md:
-   * "228px by default, the reader's own width wins"); the stylesheet draws
+   * The default width is the `--spacing-rail` token, 65 steps (the reader's
+   * own width wins); the stylesheet draws
    * it, and this reads its step back for the handle's arithmetic (an
    * unregistered custom property reads back as its calc, not a length).
    */
   const tokenWidth = () =>
-    57 *
+    65 *
     Number.parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue(
         "--spacing-space-1"
@@ -347,6 +347,8 @@
    * leading corner whether the sidebar stands or is away.
    */
   let railHidden = $state(untrack(() => initialRailHidden));
+  /** Caw's column stands beside the pane on a desk (the bar's Ask Caw). */
+  let cawOpen = $state(true);
   /** The rail on its way out: drawn over the page, out of its layout, as it slides. */
   let railLeaving = $state(false);
   /** The page beside the rail: it slides as the rail does. */
@@ -1338,9 +1340,6 @@
       });
     }
   });
-  // Read off the conversation on screen, not the store the effect above
-  // writes: the server draws the bar's Files item with the conversation.
-  const filesCounted = $derived(filesSession ? filesCount(filesSession) : null);
   /**
    * Add machine's window, opened from the machines in the phone's sheet (a
    * way in, an install's row): the sheet goes as its drawer rises, and the
@@ -1505,7 +1504,7 @@
       data-full={full || undefined}
       data-away={(railHidden && !railLeaving) || undefined}
       data-leaving={railLeaving || undefined}
-      class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-inset) py-bar-inset"
+      class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-inset) pt-top-bar pb-bar-inset"
       style="--sidebar-width: var(--rail-w, {firstWidth === null
         ? 'var(--spacing-rail)'
         : `${firstWidth}px`})"
@@ -1514,11 +1513,16 @@
     >
       {#if railed}
         <RegionBoundary face="line" part="sidebar">
-          <!-- The rail floats: a panel a step above the page, the kit's large
-               corner, held in from the screen's edges by the bar's inset. -->
-          <Elevated as="div" class="min-w-0 flex-1" flush look="panel">
-            <Sidebar {narrow} scroller={keepScroll} toggleRoom />
-          </Elevated>
+          <!-- The rail stands on the page's ground, no card of its own,
+               under the top bar's corner glass: the pane beside it is the
+               surface one step up. Jump and Files open from its tools, as
+               cards hanging from the bar's glass. -->
+          <Sidebar
+            {narrow}
+            onfiles={() => barGlass.toggle("files")}
+            onsearch={() => barGlass.toggle("jump")}
+            scroller={keepScroll}
+          />
         </RegionBoundary>
       {/if}
       <!-- Drawn a grip's width on the rail's edge; under a fine pointer it
@@ -1680,14 +1684,16 @@
         {#if railed && railHidden}
           <!-- The sidebar is put away on a desk: the bar keeps the room
                its toggle stands over at the page's leading edge, in the
-               shell's corner (`rail-toggle`), as wide as the toggle's glass
-               (one bar item in its pad), past the bar's own leading pad
+               shell's corner (`rail-toggle`), as wide as the corner's glass
+               (its four items in its pad), past the bar's own leading pad
                wherever the bar has one. Hosted tabs start past it
                (followPanes). -->
           <div
             data-slot="rail-show"
             aria-hidden="true"
-            class="box-content flex-none w-control-md h-control-md ps-space-2 coarse:portrait:desk:-ms-space-6"
+            class="box-content flex-none w-(--corner-w) h-control-md ps-space-2 coarse:w-(--corner-w-coarse) coarse:portrait:desk:-ms-space-6"
+            style:--corner-w={"calc(4 * var(--spacing-row-compact) + 5 * var(--spacing-glass-pad))"}
+            style:--corner-w-coarse={"calc(4 * var(--spacing-row-compact) + 3 * var(--spacing-space-4) + 2 * var(--spacing-glass-pad))"}
           ></div>
         {/if}
         <!-- The one "where am I" label, now visible at every width — the brand
@@ -1806,38 +1812,50 @@
           class="relative ms-auto flex min-w-0 items-center group-data-hosting/top:flex-none group-data-hosting/top:ps-space-3 max-desk:self-stretch max-desk:group-data-hosting/top:flex-initial max-desk:group-data-hosting/top:ps-0 coarse:portrait:group-data-hosting/top:flex-initial coarse:portrait:group-data-hosting/top:ps-0 max-desk:group-data-floating/top:[&>*]:pointer-events-auto group-data-under/top:[&>*]:pointer-events-auto"
         >
           <!-- The glass (kit BarGlass), as one shape with the card hanging
-               from it while one does (bar-glass: Caw's panel, the machines,
-               Jump, Files). -->
-          <BarGlass joined={barGlass.joined}>
-            {#snippet head()}
-              <!-- Caw's head: what needs you, and its drawer. -->
-              <NeedsCaw />
-            {/snippet}
-            {#if railed && filesSession}
-              <!-- Files: the conversation on screen's artifacts and
-                   attachments. -->
-              <FilesItem count={filesCounted} />
-            {/if}
-            <!-- Drawn on every screen and hidden on the phone's glass by its
-                 layout (`desk`: the shell container's desk line,
-                 `@max-desk/shell`), as Machines is, so the first client
-                 render keeps the bar the server drew. -->
-            <BarItem
-              aria-haspopup="dialog"
-              data-glass-opens="jump"
-              data-share="jump"
-              expanded={barGlass.open === "jump"}
-              keys="⌘K"
-              label={shellWords.jumpToSession}
-              layout="desk"
-              onclick={() => {
-                barGlass.toggle("jump");
-              }}
-            >
-              <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
-            </BarItem>
-            <MachinesButton />
-          </BarGlass>
+               from it while one does (bar-glass: Jump and Files on a desk;
+               Caw's panel, the machines, Jump and Files on a phone). On a
+               desk it holds one quiet word, Ask Caw, which opens and closes
+               his column (CawColumn), what waits on you counted on it; Jump,
+               Files and the machines are the sidebar's. A phone keeps his
+               head, his panel hanging from it. -->
+          {#if railed}
+            <BarGlass joined={barGlass.joined}>
+              <BarItem
+                aria-controls="caw-column"
+                count={askCount(home.needs)}
+                countLook="attn"
+                expanded={cawOpen}
+                form="words"
+                label={projectWords.askCaw}
+                onclick={() => {
+                  cawOpen = !cawOpen;
+                }}
+                tip={false}>{projectWords.askCaw}</BarItem
+              >
+            </BarGlass>
+          {:else}
+            <BarGlass joined={barGlass.joined}>
+              {#snippet head()}
+                <!-- Caw's head: what needs you, and its drawer. -->
+                <NeedsCaw />
+              {/snippet}
+              <BarItem
+                aria-haspopup="dialog"
+                data-glass-opens="jump"
+                data-share="jump"
+                expanded={barGlass.open === "jump"}
+                keys="⌘K"
+                label={shellWords.jumpToSession}
+                layout="desk"
+                onclick={() => {
+                  barGlass.toggle("jump");
+                }}
+              >
+                <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
+              </BarItem>
+              <MachinesButton />
+            </BarGlass>
+          {/if}
           <!-- No always-on hub dot: a green light that is green 99% of the time
              says nothing. Connection health is the band below (HubBand), which
              is shown only when the hub is NOT connected. The theme toggle
@@ -1890,58 +1908,69 @@
            the floating bar the session's tab row is the screen's top row:
            the insets beside it are its shelf, the rest the shell's ground
            the transcript stands on. -->
-      <main
-        data-slot="shell-content"
-        data-floating={floating || undefined}
-        data-under={under || undefined}
-        class="flex-auto min-h-0 flex flex-col overflow-x-hidden overflow-y-auto data-under:pt-top-bar data-under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-bg-2 max-desk:data-floating:to-bg-2 max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
-        data-safe={!onSession || undefined}
-        data-safe-bottom
-        id="main-content"
-        bind:this={content}
-        style:--content-end="env(safe-area-inset-right, 0px)"
-        style:--content-start="env(safe-area-inset-left, 0px)"
-        style:--shelf-band-size="100% var(--spacing-top-bar)"
-      >
-        <!-- The page is keyed on its route, so a navigation swaps one page for
+      <!-- The pane and, on a desk, Caw's column beside it (CawColumn),
+           both under the bar. -->
+      <div class="flex min-h-0 flex-auto" data-slot="shell-body">
+        <main
+          data-slot="shell-content"
+          data-floating={floating || undefined}
+          data-under={under || undefined}
+          class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line data-under:pt-top-bar data-under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-bg-2 max-desk:data-floating:to-bg-2 max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
+          data-safe={!onSession || undefined}
+          data-safe-bottom
+          id="main-content"
+          bind:this={content}
+          style:--content-end="env(safe-area-inset-right, 0px)"
+          style:--content-start="env(safe-area-inset-left, 0px)"
+          style:--shelf-band-size="100% var(--spacing-top-bar)"
+        >
+          <!-- The page is keyed on its route, so a navigation swaps one page for
            the next through their own transitions (motion/route.svelte.ts):
            both stand in this one grid cell while they overlap. Every
            conversation is one key, and so is Configure, which keys its own
            pane so its rail holds still. A page taller than the screen
            overflows the cell into the content's scroll exactly as it did as
            a flex child of the content. -->
-        <div
-          data-slot="swap"
-          class="grid grid-rows-1 grid-cols-1 flex-auto min-h-0"
-        >
-          {#key pageKey}
-            <div
-              class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 data-parked:invisible"
-              in:pageIn
-              out:pageOut
-            >
-              <RegionBoundary face="page" part="page"
-                >{@render children()}</RegionBoundary
+          <div
+            data-slot="swap"
+            class="grid grid-rows-1 grid-cols-1 flex-auto min-h-0"
+          >
+            {#key pageKey}
+              <div
+                class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 data-parked:invisible"
+                in:pageIn
+                out:pageOut
               >
-            </div>
-          {/key}
-          <!-- After the keyed page, so it is drawn over the empty one a
+                <RegionBoundary face="page" part="page"
+                  >{@render children()}</RegionBoundary
+                >
+              </div>
+            {/key}
+            <!-- After the keyed page, so it is drawn over the empty one a
              `/session` route renders. Under another spoke it is parked
              (`data-parked`): laid out, so its virtualisers keep their
              measurements and its scroll offsets stand, but not drawn. -->
-          {#if surfaceMounted}
-            <div
-              class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 data-parked:invisible"
-              in:pageIn
-              {@attach park(() => onSession)}
-            >
-              <RegionBoundary face="page" part="workspace">
-                <SessionSurface shown={onSession} />
-              </RegionBoundary>
-            </div>
-          {/if}
-        </div>
-      </main>
+            {#if surfaceMounted}
+              <div
+                class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 data-parked:invisible"
+                in:pageIn
+                {@attach park(() => onSession)}
+              >
+                <RegionBoundary face="page" part="workspace">
+                  <SessionSurface shown={onSession} />
+                </RegionBoundary>
+              </div>
+            {/if}
+          </div>
+        </main>
+        {#if railed && cawOpen && !full}
+          <div class="contents" id="caw-column">
+            <RegionBoundary face="line" part="caw">
+              <CawColumn />
+            </RegionBoundary>
+          </div>
+        {/if}
+      </div>
     </div>
     <!-- The desk's one sidebar toggle (RailToggle), over the rail and the
          page in the shell's top leading corner. -->

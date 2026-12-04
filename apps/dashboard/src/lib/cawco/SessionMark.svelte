@@ -40,12 +40,13 @@
   } = $props();
 </script>
 
-<!-- The deck's cards are the mark's own tile (`lift`'s ground one step up,
-     theme.css), so a delegate rides out of a card the colour of its own. -->
-<TreeMark {count} faceAlways fill="var(--ground-up)" {ontoggle} {open}>
+<!-- Bare: the harness's mark flat in the row's icon slot, no tile behind
+     it, as every glyph on the rail stands. -->
+<TreeMark {count} faceAlways {ontoggle} {open}>
   {#snippet face()}
     <AgentMark
       agent={caw ? "caw" : (agent ?? "")}
+      bare
       size="dot"
       state={caw ? cawState(caw) : agentState(status)}
     />
