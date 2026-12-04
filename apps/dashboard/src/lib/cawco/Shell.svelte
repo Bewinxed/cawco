@@ -22,6 +22,7 @@
   import { gridView } from "#lib/cawco/workspace/grid-view.svelte.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -1485,16 +1486,21 @@
       data-full={full || undefined}
       data-away={(railHidden && !railLeaving) || undefined}
       data-leaving={railLeaving || undefined}
-      class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 ps-(--rail-inset) bg-bg"
+      class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-inset) py-bar-inset"
       style="--sidebar-width: var(--rail-w, {firstWidth === null
         ? 'var(--spacing-rail)'
         : `${firstWidth}px`})"
-      style:--rail-inset="env(safe-area-inset-left, 0px)"
+      style:--rail-inset="max(env(safe-area-inset-left, 0px),
+      var(--spacing-bar-inset))"
       bind:this={railBox}
     >
       {#if railed}
         <RegionBoundary face="line" part="sidebar">
-          <Sidebar {narrow} scroller={keepScroll} toggleRoom />
+          <!-- The rail floats: a panel a step above the page, the kit's large
+               corner, held in from the screen's edges by the bar's inset. -->
+          <Elevated as="div" class="flex min-w-0 flex-1" flush look="panel">
+            <Sidebar {narrow} scroller={keepScroll} toggleRoom />
+          </Elevated>
         </RegionBoundary>
       {/if}
       <!-- Drawn a grip's width on the rail's edge; under a fine pointer it

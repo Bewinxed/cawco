@@ -27,6 +27,7 @@
    * stubbed.
    */
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import RailToggle from "./RailToggle.svelte";
   import Sidebar from "./Sidebar.svelte";
@@ -108,8 +109,13 @@
       </header>
       <div class="level-pane flex-auto bg-(--ground)"></div>
     {:else}
-      <aside class="flex w-rail min-w-0 flex-none bg-bg" data-slot="rail">
-        <Sidebar narrow={false} toggleRoom />
+      <aside
+        class="box-content flex w-rail min-w-0 flex-none p-bar-inset pe-0"
+        data-slot="rail"
+      >
+        <Elevated as="div" class="flex min-w-0 flex-1" flush look="panel">
+          <Sidebar narrow={false} toggleRoom />
+        </Elevated>
       </aside>
     {/if}
     <RailToggle
