@@ -61,7 +61,6 @@
   import {
     IconAddLine,
     IconArrowRight,
-    IconChevronDown,
     IconClose,
     IconCloseOthers,
     IconCloseTab,
@@ -659,6 +658,24 @@
       closeDetails();
     }
   });
+
+  /** A press on a session tab's mark: its card, the tab brought in front first. */
+  function markPress(id: string, chosen: boolean, event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    const anchor = anchorOf(id);
+    if (!anchor) {
+      return;
+    }
+    if (!chosen) {
+      workspace.activate(id, leaf.id);
+    }
+    if (detailsOpen && pinned && detailId === id) {
+      closeDetails();
+    } else {
+      showDetails(id, anchor, true);
+    }
+  }
 
   /**
    * A middle click on a tab (its link, which spans it, or its close)
@@ -1643,57 +1660,24 @@
                     {/snippet}
                   </TreeMark>
                 {:else}
-                  <SessionStatus compact sessionId={tab.id} />
+                  <!-- The session's mark is its details' switch: a press
+                       on it brings the tab in front and opens its card,
+                       and a press on the open card's tab's mark shuts it
+                       (owner: "make it clicking on the avatar of the
+                       session"). A pointer's alone, as the close is: the
+                       keyboard opens the card from the tab (ArrowDown). -->
+                  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the keyboard reaches the card from the tab itself (ArrowDown), and a button cannot nest in the tab's link -->
+                  <span
+                    aria-hidden="true"
+                    class="flex flex-none cursor-pointer"
+                    data-slot="tmark"
+                    onclick={(event) => markPress(tab.id, chosen, event)}
+                  >
+                    <SessionStatus compact sessionId={tab.id} />
+                  </span>
                 {/if}
               {/snippet}
               {#snippet trail()}
-                <!-- Every tab keeps the details slot, so choosing one never
-                     changes its width; the chevron shows on the chosen tab
-                     only. The empty slot on another tab is part of that
-                     tab, and a click there chooses it. A phone draws no
-                     slot at all: the tab's menu is its long press. It is a
-                     pointer's alone, as the close is: a tablist holds tabs
-                     (axe, aria-required-children), and the tab itself opens
-                     its details (ArrowDown or Space, and its name says so). -->
-                <!-- The trailing controls sit 4px after the title and 4px
-                       apart, on every pointer (owner: "a lot of wasted space
-                       until the x button"); where the chevron stands beside
-                       the close, their hit areas meet between them. Its 12px
-                       glyph 4px clear of the title's end, as the close's is.
-                       Another tab's slot: kept, empty, and part of that tab;
-                       it comes and goes with the choice. A phone's tabs have
-                       no chevron: a long press opens the tab's menu (Session
-                       details first), and a tap on the chosen tab its
-                       details. -->
-                {#if !tab.projectId}
-                  <span
-                    class="group/tdetails flex flex-none data-idle:scale-(--pop-scale) data-idle:opacity-0 max-desk:hidden motion-safe:transition-[opacity,scale] motion-safe:duration-(--choose-dur) motion-safe:ease-(--choose-ease) motion-safe:in-data-ride:transition-off motion-reduce:in-data-ride:transition-off"
-                    data-idle={!chosen || undefined}
-                    data-open={chosen && detailsOpen && detailId === tab.id
-                      ? ""
-                      : undefined}
-                  >
-                    <Button
-                      data-slot="tdetails"
-                      aria-hidden="true"
-                      onclick={(event) => {
-                        if (chosen) {
-                          clickTab(tab.id, event);
-                        } else {
-                          workspace.activate(tab.id, leaf.id);
-                        }
-                      }}
-                      size="icon-xs"
-                      tabindex={-1}
-                      tone="muted"
-                      variant="ghost"
-                    >
-                      <IconChevronDown
-                        class="group-data-open/tdetails:rotate-180 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-                      />
-                    </Button>
-                  </span>
-                {/if}
                 <!-- A mouse's close. A finger's is in the tab's options,
                      held or pulled down from the tab, and the phone's row
                      draws none. The keyboard's and a screen reader's is the
@@ -1703,9 +1687,12 @@
                      end; at 24px it is the fine pointer's floor itself (The
                      24 Pointer Rule). A finger closes a tab from its options
                      (owner: "remove the x make it close on hold menu then
-                     close"). -->
+                     close"). It shows only while the pointer rests on its
+                     tab or the focus is in it (owner, on the reference
+                     layout: "make this only appear on hover"), keeping its
+                     room so the tab's width never moves. -->
                 <span
-                  class="ms-space-1 flex flex-none max-desk:hidden coarse:hidden"
+                  class="ms-space-1 flex flex-none opacity-0 group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 max-desk:hidden coarse:hidden motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
                 >
                   <Button
                     data-slot="tclose"
@@ -1773,7 +1760,7 @@
        its flared foot's room at its end), centred on the tabs' row. -->
   <div
     data-slot="strip-new"
-    class="ms-(--new-ms) flex h-(--strip-item) flex-none items-center self-end"
+    class="ms-(--new-ms) flex h-(--strip-item) flex-none items-center"
     style:--new-ms="calc(var(--strip-px) - var(--strip-flare))"
   >
     <Tooltip.Root>

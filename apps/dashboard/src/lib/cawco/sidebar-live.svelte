@@ -114,7 +114,7 @@
         data-slot="rail"
       >
         <Elevated as="div" class="min-w-0 flex-1" flush look="panel">
-          <Sidebar narrow={false} toggleRoom />
+          <Sidebar narrow={false} />
         </Elevated>
       </aside>
     {/if}

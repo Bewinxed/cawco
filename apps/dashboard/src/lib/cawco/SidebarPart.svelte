@@ -1,0 +1,45 @@
+<script lang="ts">
+  /**
+   * One part of the sidebar: every slot of it (its places, Recent,
+   * Projects, Machines) stands in one, on the rail's padding and gap, so
+   * the parts share one left edge and one rhythm. A part with a name heads
+   * itself with it (SidebarHead), never a row of the tree under it, its
+   * controls (`actions`) at the head's end; a part that folds
+   * (`ontoggle`) is folded from its name, and folded holds nothing.
+   */
+  import type { Snippet } from "svelte";
+  import type { HTMLAttributes } from "svelte/elements";
+  import * as Sidebar from "#lib/components/ui/sidebar/index.js";
+  import SidebarHead from "./SidebarHead.svelte";
+
+  let {
+    ref = $bindable(null),
+    label,
+    open = true,
+    ontoggle,
+    actions,
+    children,
+    ...rest
+  }: {
+    /** Its box (the rail's regroup reads Recent's). */
+    ref?: HTMLElement | null;
+    /** Its name, heading it; none for a part that needs none (the places). */
+    label?: string;
+    /** Its rows are out. */
+    open?: boolean;
+    /** Folds or unfolds it from its name. */
+    ontoggle?: () => void;
+    /** Its own controls, at the header's end (a grouping, a filter). */
+    actions?: Snippet;
+    children: Snippet;
+  } & Omit<HTMLAttributes<HTMLElement>, "children"> = $props();
+</script>
+
+<Sidebar.Group aria-label={label} pad="part" {...rest} bind:ref>
+  {#if label}
+    <SidebarHead {actions} {label} {ontoggle} {open} />
+  {/if}
+  {#if open}
+    {@render children()}
+  {/if}
+</Sidebar.Group>

@@ -3677,9 +3677,10 @@
    ui/icon-card. */
 
 /* Nesting: children hang off their parent on a hairline rail that leaves
-   the bottom edge of the parent's glyph, under its centre; each child joins
-   it with an elbow that curves (--radius-sm) from the rail into an arm
-   ending at the child's glyph, and the last child's elbow ends the rail. One
+   a little air (--line-air) under the parent's glyph, under its centre;
+   each child joins it with a square turn into a straight tick that ends the
+   same air short of the child's glyph, and the last child's turn ends the
+   rail. One
    primitive for every tree (a group → its projects or sessions, session →
    delegates, delegate → its own, run → steps), each level --tree-step in,
    mark to mark, and its rows --line-gap apart.
@@ -3728,14 +3729,18 @@
      level steps in from. */
   --line-root: calc(
     var(--tree-inset, var(--spacing-space-2)) +
-      var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2 +
-      var(--line-hang, 0px)
+      var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2
   );
   /* A rail to the edge of the glyph one level in: a tree mark's step less
      half the mark, so a narrower glyph stands closer in. */
-  --line-arm: calc(
-    var(--spacing-space-6) - var(--mark-size, var(--spacing-icon-lg)) / 2
+  --line-arm: var(
+    --tree-arm,
+    calc(var(--spacing-space-6) - var(--mark-size, var(--spacing-icon-lg)) / 2)
   );
+  /* The air the line keeps from every glyph it leaves or reaches: under a
+     parent's glyph before its rail starts, and before a child's glyph where
+     its tick ends. */
+  --line-air: var(--tree-air, var(--spacing-space-1));
   /* Glyph centre to glyph centre, one level in. */
   --line-step: calc(
     var(--line-arm) +
@@ -3750,8 +3755,7 @@
   }
   &[data-roots-tall] {
     --line-root: calc(
-      var(--spacing-space-3) + var(--mark-size, var(--spacing-icon-lg)) / 2 +
-        var(--line-hang, 0px)
+      var(--spacing-space-3) + var(--mark-size, var(--spacing-icon-lg)) / 2
     );
   }
 }
@@ -3777,6 +3781,14 @@
    floor tall under a finger (SessionRow, GroupParent, a project's row). */
 @utility kit-tree-rail {
   --tree-y: calc(var(--spacing-row-compact) / 2);
+  /* A level 20px in, not a whole step: the rail is narrow, and every level
+     its words give up is room the titles lose. The line keeps its air up
+     to the row's own box (its inset before the glyph), so a row's hover
+     and its pill never stand over the line that reaches it. */
+  --tree-arm: calc(
+    var(--spacing) * 5 - var(--mark-size, var(--spacing-icon-lg)) / 2
+  );
+  --tree-air: var(--tree-inset, var(--spacing-space-2));
   @variant coarse {
     --tree-y: calc(var(--spacing-control-lg) / 2);
   }
@@ -3848,34 +3860,23 @@
     top: calc(-1 * var(--line-gap));
     bottom: 0;
   }
-  /* The heading's rail and a root's elbow from it, drawn only where the
-     roots hang (`kit-tree-hang`); a root's own gap above it is the roots'. */
-  & > [data-line-hang] {
-    display: none;
-  }
-  & > [data-line-hang][data-line-elbow] {
-    top: calc(-1 * var(--line-root-gap));
-    height: round(
-      calc(var(--line-y) + var(--line-root-gap) + var(--tree-line) / 2),
-      var(--dpx, 1px)
-    );
-  }
-  /* The elbow: down the rail through the gap above, round the curve, and
-     out along the arm to the row's glyph. */
+  /* The elbow: down the rail through the gap above, a square turn, and a
+     straight tick toward the row's glyph, ending the line's air short of it. */
   & > [data-line-elbow] {
     top: calc(-1 * var(--line-gap));
-    width: round(calc(var(--line-arm) + var(--tree-line) / 2), var(--dpx, 1px));
+    width: round(
+      calc(var(--line-arm) - var(--line-air) + var(--tree-line) / 2),
+      var(--dpx, 1px)
+    );
     height: round(
       calc(var(--line-y) + var(--line-gap) + var(--tree-line) / 2),
       var(--dpx, 1px)
     );
     border-bottom-width: var(--tree-line);
-    border-end-start-radius: var(--radius-sm);
   }
-  /* The rail on past the row to its next sibling, from where the elbow
-     starts to curve away. */
+  /* The rail on past the row to its next sibling, from the turn. */
   & > [data-line-on] {
-    top: calc(var(--line-y) - var(--radius-sm));
+    top: round(calc(var(--line-y) - var(--tree-line) / 2), var(--dpx, 1px));
     bottom: 0;
   }
   /* The line's start, from the glyph's foot to the row's own, while its
@@ -3890,7 +3891,10 @@
      group's own rules after these. */
   & > [data-line-down] {
     display: var(--line-start-shown, none);
-    top: calc(var(--line-y) + var(--line-foot));
+    top: round(
+      calc(var(--line-y) + var(--line-foot) + var(--line-air)),
+      var(--dpx, 1px)
+    );
     bottom: 0;
     --nest-cut-b: var(--line-start-held) var(--past-box);
   }
@@ -3923,18 +3927,6 @@
       calc(-1 * var(--past-box)) calc(-1 * var(--past-box)) var(--nest-cut-b)
         var(--nest-cut-r)
     );
-  }
-}
-/* A tree whose roots hang from a heading one step out (a rail section's
-   fold glyph, SectionHead): its roots stand a step in, and each draws its
-   elbow from the heading's rail, which runs on past every root but the
-   last (TreeLine's level-0 strokes, `data-line-hang`, drawn only here).
-   The heading stands right over the list and draws the rail's start under
-   its own glyph. */
-@utility kit-tree-hang {
-  --line-hang: var(--line-step);
-  & > [data-line-row] > .kit-tree-line > [data-line-hang] {
-    display: block;
   }
 }
 /* What follows a tree row, said by the row's own `:has()` and handed to the

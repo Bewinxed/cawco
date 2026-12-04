@@ -14,7 +14,11 @@
  *
  * The tabs are words on the strip's own ground: an unchosen tab's name in
  * the muted ink, the chosen one's in the strong ink on the soft grey pill,
- * and the kit's hover ghost under a resting pointer (fluid-tabs `flat`).
+ * a resting pointer's tab lit in place, nothing gliding but the chosen
+ * pill, and the tabs standing edge to edge (fluid-tabs `flat`).
+ * A tab rounds its top corners alone and stands square on the bar's floor;
+ * the first stands square at the strip's start too, where the pane's edge
+ * is: its own box, the pill on it and the ghost that takes its corners.
  */
 import type { TabsStrip } from "#lib/components/ui/fluid-tabs/index.js";
 
@@ -30,18 +34,19 @@ import type { TabsStrip } from "#lib/components/ui/fluid-tabs/index.js";
  * bar's height, its two ends left to the sidebar toggle and Caw's glass.
  */
 export const SESSION_STRIP: TabsStrip = {
-  root: "flex min-w-0 flex-none items-end level-pane bg-transparent pe-space-4 pb-0 [--strip-fade:calc(var(--spacing)_*_4)] [--strip-flare:var(--radius-sm)] [--strip-item-rest:var(--spacing-space-8)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-ps:var(--spacing-space-6)] desk:@max-phone/leaf:[--strip-ps:var(--spacing-space-4)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:calc(var(--spacing-space-3)_+_calc(var(--spacing)_*_4.5))] max-desk:pe-[calc(calc(var(--spacing)_*_2)_+_var(--spacing-control-sm)_+_var(--spacing-space-3)_+_env(safe-area-inset-right,0px))] max-desk:[--strip-flare:var(--radius-lg)] max-desk:fine:[--strip-item:var(--spacing-control-md)]",
-  list: "[--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)]",
+  root: "flex min-w-0 flex-none items-end level-pane bg-transparent pe-space-4 pb-0 [--strip-fade:calc(var(--spacing)_*_4)] [--strip-flare:var(--radius-sm)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-ps:var(--spacing-space-6)] desk:@max-phone/leaf:[--strip-ps:var(--spacing-space-4)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:calc(var(--spacing-space-3)_+_calc(var(--spacing)_*_4.5))] max-desk:pe-[calc(calc(var(--spacing)_*_2)_+_var(--spacing-control-sm)_+_var(--spacing-space-3)_+_env(safe-area-inset-right,0px))] max-desk:[--strip-flare:var(--radius-lg)] max-desk:fine:[--strip-item:var(--spacing-control-md)]",
+  list: "[--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)] gap-0 [&_[data-slot=ff-tab]]:rounded-b-none [&>[data-slot=segment]]:rounded-b-none [&_[data-slot=ff-tab][data-tab-index='0']]:rounded-s-none [&>[data-slot=segment][data-first]]:rounded-s-none",
   scrolled:
     "ps-[calc(var(--strip-ps)_+_var(--flare)_+_var(--overlap))] pt-[calc(var(--pad)_+_var(--spacing-space-1))] scroll-ps-[calc(var(--strip-ps)_+_var(--fade-len))] max-desk:strip-edge-mask max-desk:pt-[calc(var(--spacing-control-lg)_-_var(--strip-item))] max-desk:scroll-ps-[calc(var(--strip-ps)_+_var(--fade-len)_*_1.5)] max-desk:[--fade-len:var(--strip-fade)] max-desk:[--overlap:var(--radius-sm)] max-desk:not-glass-item:[--pad:0px] max-desk:[--radius:var(--radius-lg)]",
 };
 
 /**
- * The same tabs in a host's row (PaneTabs, hosted): the same ladder and
- * fills at the same level, filling the host's row and drawing no ground of
- * its own (the host's shelf is the strip's ground, Shell `shelf-hairline`).
+ * The same tabs in a host's row (PaneTabs, hosted): filling the host's
+ * row, standing on its floor at the top bar's one item height (TopBarItem
+ * stands so too), and drawing no ground of their own (the bar's is
+ * theirs, Shell `shelf-hairline`).
  */
 export const HOSTED_STRIP: TabsStrip = {
-  root: "flex min-w-0 flex-[1_1_0] items-end self-stretch level-pane bg-transparent p-0 [--strip-fade:calc(var(--spacing)_*_4)] [--strip-flare:var(--radius-sm)] [--strip-item-rest:var(--spacing-space-8)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-uncapped:100vw]",
-  list: "[--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)]",
+  root: "flex min-w-0 flex-[1_1_0] items-end self-stretch level-pane bg-transparent p-0 [--strip-fade:calc(var(--spacing)_*_4)] [--strip-flare:var(--radius-sm)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-uncapped:100vw]",
+  list: "[--item:var(--strip-item)] [--px:var(--strip-px)] coarse:[--item:var(--strip-item)] gap-0 [&_[data-slot=ff-tab]]:rounded-b-none [&>[data-slot=segment]]:rounded-b-none [&_[data-slot=ff-tab][data-tab-index='0']]:rounded-s-none [&>[data-slot=segment][data-first]]:rounded-s-none",
 };

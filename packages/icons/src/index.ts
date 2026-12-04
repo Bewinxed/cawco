@@ -191,8 +191,6 @@ export {
 export { default as IconArtifactPageLinear } from "~icons/solar/document-text-linear";
 export { default as IconDocuments } from "~icons/solar/documents-bold-duotone";
 export { default as IconDollar } from "~icons/solar/dollar-bold-duotone";
-/** Every section of a list unfolded at once: Collapse others' twin, pointing down. */
-export { default as IconExpandAll } from "~icons/solar/double-alt-arrow-down-bold-duotone";
 export { default as IconCollapseOthers } from "~icons/solar/double-alt-arrow-up-bold-duotone";
 export { default as IconDownload } from "~icons/solar/download-bold-duotone";
 /**

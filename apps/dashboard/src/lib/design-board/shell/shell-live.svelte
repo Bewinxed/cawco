@@ -20,9 +20,15 @@
 
   let {
     open,
+    railPadX,
+    railPadY,
   }: {
     /** What the pane shows: a conversation in front, or caw-landing's page. */
     open: "conversation" | "project";
+    /** The room beside each part of the sidebar's rows, in px; none: the token's. */
+    railPadX?: number;
+    /** The room above and below each part of the sidebar, in px; none: the token's. */
+    railPadY?: number;
   } = $props();
 
   $effect.pre(() => {
@@ -41,7 +47,15 @@
 </script>
 
 <!-- A desk's screen: the shell a desk window tall. -->
-<div class="relative h-225 w-full overflow-clip contain-strict">
+<div
+  class="relative h-225 w-full overflow-clip contain-strict"
+  style:--spacing-rail-pad-x={railPadX === undefined
+    ? undefined
+    : `${railPadX}px`}
+  style:--spacing-rail-pad-y={railPadY === undefined
+    ? undefined
+    : `${railPadY}px`}
+>
   <div class="absolute inset-0 [&_[data-slot=shell]]:h-full!">
     <Shell>
       {#snippet children()}{/snippet}

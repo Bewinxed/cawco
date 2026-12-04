@@ -5,7 +5,13 @@
   /** Its callers' looks: the rail's sections, whose own label separates
       them, pad a step on each side and a hairline above and below. */
   const sidebarGroupVariants = tv({
-    variants: { pad: { rail: "px-2 py-space-1" } },
+    variants: {
+      pad: {
+        rail: "px-2 py-space-1",
+        /* A sidebar part's (SidebarPart): the rail's room, its tokens. */
+        part: "gap-space-1 px-rail-pad-x py-rail-pad-y",
+      },
+    },
   });
 
   type SidebarGroupLooks = VariantProps<typeof sidebarGroupVariants>;

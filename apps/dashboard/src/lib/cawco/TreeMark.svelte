@@ -158,8 +158,9 @@
   style:--size="var(--mark-size, var(--spacing-space-4))"
   style:--mark-z="var(--mark-level, 2)"
 >
-  {#if has}
-    <!-- The deck: the tile's copies behind it. Card i stands i places back
+  {#if has && fill}
+    <!-- The deck: the tile's copies behind it (a bare mark has no tile to
+         copy, so none). Card i stands i places back
          (1 nearest), the tile scaled by 1 - --deck-shrink x its place about
          a point under the tile (the deck's vanishing point), so it shows
          --deck-step below the one in front; a card with no row to stand for
