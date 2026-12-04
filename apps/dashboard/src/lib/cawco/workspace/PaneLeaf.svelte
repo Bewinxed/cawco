@@ -28,12 +28,13 @@
    * keyboard stay, and the same box then shows the new conversation's draft
    * and sends to its session.
    */
-  import { getAllContexts, untrack } from "svelte";
+  import { flushSync, getAllContexts, untrack } from "svelte";
   import type { TransitionConfig } from "svelte/transition";
   import {
     edgeVariants,
     standOnPane,
   } from "#lib/components/ui/elevated/index.js";
+  import { firstRender } from "#lib/platform/first-render.svelte.js";
   import {
     dur,
     ease,
@@ -46,6 +47,7 @@
   import {
     claimIn,
     servedPrefix,
+    type TakenRoot,
     takeRoot,
   } from "#lib/platform/served-root/served-root.js";
   import { browser } from "$app/env";
@@ -397,16 +399,37 @@
             className: "contents",
           })
         );
-      const root = takeRoot(DockComposer, {
-        about: "Group composer",
-        box,
-        context: composerContext,
-        failed: regionFailed,
-        props: dockProps(() => lent as ComposerBinding),
-        served: claimed !== null,
-      });
+      let root: TakenRoot | null = null;
+      const take = () => {
+        root = takeRoot(DockComposer, {
+          about: "Group composer",
+          box,
+          context: composerContext,
+          failed: regionFailed,
+          props: dockProps(() => lent as ComposerBinding),
+          served: claimed !== null,
+        });
+      };
+      // The server's composer is hydrated in a task of its own after its
+      // pane's (PaneHost), with the page still drawing the server's
+      // answers: in the pane's task, its tray's chips and their fit took
+      // that task past 50ms.
+      let task: ReturnType<typeof setTimeout> | undefined;
+      let release = (): void => undefined;
+      if (claimed) {
+        release = firstRender.keep();
+        task = setTimeout(() => {
+          take();
+          flushSync();
+          release();
+        });
+      } else {
+        take();
+      }
       return () => {
-        root.destroy();
+        clearTimeout(task);
+        release();
+        root?.destroy();
         box.remove();
       };
     });
