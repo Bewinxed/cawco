@@ -47,6 +47,8 @@ export { default as IconAdd } from "~icons/solar/add-bold-duotone";
 export { default as IconAddLine } from "~icons/solar/add-line-duotone";
 /** Add machine, in Solar's linear cut among the popover's linear rows. */
 export { default as IconAddLinear } from "~icons/solar/add-linear";
+/** A folded section heading's fold: IconSectionFold's twin. */
+export { default as IconSectionUnfold } from "~icons/solar/add-square-bold-duotone";
 export { default as IconGapAcross } from "~icons/solar/align-horizontal-spacing-bold-duotone";
 export { default as IconAlignLeft } from "~icons/solar/align-left-bold-duotone";
 export { default as IconTextRightToLeftLinear } from "~icons/solar/align-right-linear";
@@ -189,6 +191,8 @@ export {
 export { default as IconArtifactPageLinear } from "~icons/solar/document-text-linear";
 export { default as IconDocuments } from "~icons/solar/documents-bold-duotone";
 export { default as IconDollar } from "~icons/solar/dollar-bold-duotone";
+/** Every section of a list unfolded at once: Collapse others' twin, pointing down. */
+export { default as IconExpandAll } from "~icons/solar/double-alt-arrow-down-bold-duotone";
 export { default as IconCollapseOthers } from "~icons/solar/double-alt-arrow-up-bold-duotone";
 export { default as IconDownload } from "~icons/solar/download-bold-duotone";
 /**
@@ -246,6 +250,8 @@ export {
 /** A person is asked for: the Needs-you glyph (DESIGN.md, Session status). */
 export { default as IconNeedsYou } from "~icons/solar/hand-shake-bold-duotone";
 export { default as IconHistory } from "~icons/solar/history-bold-duotone";
+/** Home, the place a list of places starts from. */
+export { default as IconHome } from "~icons/solar/home-2-bold-duotone";
 /** A routine turning itself off soon unless kept. */
 export { default as IconHourglass } from "~icons/solar/hourglass-bold-duotone";
 export { default as IconHandoff } from "~icons/solar/inbox-in-bold-duotone";
@@ -297,6 +303,11 @@ export {
   default as IconMinusLinear,
   default as IconNeutral,
 } from "~icons/solar/minus-linear";
+/**
+ * A section heading's fold, on the square: minus while its rows are out
+ * (its twin, add, IconSectionUnfold, while they are folded).
+ */
+export { default as IconSectionFold } from "~icons/solar/minus-square-bold-duotone";
 export { default as IconMonitor } from "~icons/solar/monitor-bold-duotone";
 export { default as IconMonitorLinear } from "~icons/solar/monitor-linear";
 export { default as IconMoon } from "~icons/solar/moon-bold-duotone";
