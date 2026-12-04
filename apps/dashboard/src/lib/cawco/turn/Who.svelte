@@ -14,6 +14,7 @@
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconUser } from "#lib/icons.js";
   import { formatAgeShort } from "#lib/utils/time.js";
+  import { speakerAgent } from "../transcript/speaker";
   import { TURN_CLOCK } from "./clock";
   import { useVoice } from "./voice";
 
@@ -145,7 +146,7 @@
            work playing its own motion; it replaces the solid mark and the
            ring of dots round its corners. Its name is said beside it. -->
       <AgentMark
-        agent={name.toLowerCase()}
+        agent={speakerAgent(name)}
         data-slot="dot"
         size="dot"
         state={working ? "working" : "idle"}

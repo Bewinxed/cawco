@@ -34,7 +34,7 @@
   import RowFault from "../RowFault.svelte";
   import SessionMark from "../SessionMark.svelte";
   import StartedByMark from "../StartedByMark.svelte";
-  import { sessionPlace, sessionTitle } from "../session-names.svelte";
+  import { sessionHarness, sessionTitle } from "../session-names.svelte";
   import type { MarkStatus } from "../TreeMark.svelte";
   import { openBeside } from "./beside.svelte";
   import TaskActivity from "./TaskActivity.svelte";
@@ -259,8 +259,7 @@
               }}
             >
               <SessionMark
-                id={attempt.instanceId}
-                place={sessionPlace(attempt.instanceId)}
+                agent={sessionHarness(attempt.instanceId)}
                 status={TONE[word] ?? "idle"}
               />
               <span

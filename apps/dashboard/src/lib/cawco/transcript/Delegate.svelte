@@ -5,6 +5,7 @@
   import type { DelegateAskStatus } from "@cawco/core/protocol";
   import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
   import { delegateReachWords } from "@cawco/core/words/delegates";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
@@ -35,13 +36,9 @@
   import ErrorText from "../ErrorText.svelte";
   import { conversationHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
-  import { markColour, markHue, sessionSprite } from "../mark";
   import { modelLabel } from "../models.svelte";
-  import {
-    sessionAnswer,
-    sessionPlace,
-    sessionTitle,
-  } from "../session-names.svelte";
+  import { agentState } from "../session-mark";
+  import { sessionAnswer, sessionTitle } from "../session-names.svelte";
   import { asksStore } from "../stores/asks.svelte";
   import { boardStore } from "../stores/board.svelte";
   import {
@@ -481,10 +478,6 @@
   };
 
   const agentName = $derived(harness || "delegate");
-  const seed = $derived(id ?? meta.toolId);
-  /** Its mark's hue, seeded where it works as every mark of it is (session-names.svelte.ts). */
-  const hueSeed = $derived(id ? sessionPlace(id) : meta.toolId);
-  const Sprite = $derived(sessionSprite(seed));
 </script>
 
 <!-- The same rail row every branch block sits on (app.css `.rail-row`) — the
@@ -508,15 +501,18 @@
       <Collapsible.Trigger data-bhead class="group/bhead flex-auto" look="head">
         <!-- The mark the delegate tray's chip flies out of, the first time
              this card leaves the view (tray.svelte.ts): the delegate's
-             sprite on its hue, filling the glyph cell. -->
+             harness's live mark, as its chip draws it, playing its tone. -->
         <span
           data-rail-cell
           data-slot="mark"
           aria-hidden="true"
-          class="rail-cell rounded-xs bg-mark-overlay bg-(--mark-bg)"
-          style:--mark-bg={markColour(markHue(hueSeed))}
+          class="rail-cell"
           {@attach trayCard(() => (elsewhere ? null : id))}
-          ><Sprite class="size-space-3 block text-bg" /></span
+          ><AgentMark
+            agent={harness}
+            size="dot"
+            state={elsewhere ? "away" : agentState(tone)}
+          /></span
         >
         <span
           class="font-(family-name:--font-mono) text-tx group-hover/bhead:text-accent flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap transition-[color] duration-(--duration-fast) ease-out"

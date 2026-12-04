@@ -15,7 +15,7 @@
   import { needsRowWords } from "@cawco/core/words/needs-rows";
   import { rowHref } from "../links";
   import SessionMark from "../SessionMark.svelte";
-  import { cawOf } from "../session-status";
+  import { sessionMarkOf } from "../session-status";
   import { span } from "../span";
   import { type ConversationItem, clock } from "./home-state.svelte";
   import NeedsMeta from "./NeedsMeta.svelte";
@@ -76,12 +76,7 @@
   wait={span(clock.now - item.raisedAt)}
 >
   {#snippet lead()}
-    <SessionMark
-      caw={cawOf(item.instanceId)}
-      id={item.instanceId}
-      place={item.cwd || item.machineId}
-      status="idle"
-    />
+    <SessionMark {...sessionMarkOf(item.instanceId)} />
   {/snippet}
   {#snippet below()}
     {#if meta}

@@ -70,8 +70,8 @@
    * One session, as every list that names sessions draws it: the rail's
    * project tree (a project's sessions, their delegates, its older ones),
    * the home's Working and Finished, Recent, and the drawer, which is the
-   * home. It leads with the session's mark (SessionMark, a TreeMark), its
-   * echo or dot saying what it is doing; the status word is read out with
+   * home. It leads with the session's mark (SessionMark: its harness's
+   * live mark, playing what it is doing); the status word is read out with
    * the title, so colour is never the only signal. A list owns its
    * container, its order and how its rows nest; it owns nothing inside a
    * row.
@@ -219,10 +219,8 @@
   const status = $derived(mark ?? sessionStatus(instance, done));
   /** Stopped at its account's limit: the error its meta line says (switch.svelte.ts `stopWords`). */
   const stopped = $derived(instance ? stopWords(instance) : undefined);
-  /** Where it runs, for its mark's hue: the same seed in every list. */
-  const place = $derived(
-    instance?.cwd || info?.cwd || instance?.machineId || machineId
-  );
+  /** The harness it runs on, whose mark leads the row. */
+  const agent = $derived(instance?.harness ?? info?.harness ?? null);
   /**
    * Peek rises at the row's end: a live session's, and only in the wide
    * layout (peek.svelte.ts).
@@ -341,12 +339,11 @@
   <!-- On a parent, its mark says how many rows are under it and opens
        them. -->
   <SessionMark
+    {agent}
     caw={cawOf(sessionId)}
     count={fold?.count ?? 0}
-    id={sessionId}
     ontoggle={fold?.ontoggle}
     open={fold?.open ?? false}
-    {place}
     {status}
   />
   <!-- The words (the title and, on two lines, what it is doing under

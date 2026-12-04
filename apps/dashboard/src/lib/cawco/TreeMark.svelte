@@ -1,8 +1,11 @@
 <script lang="ts" module>
   import type { StatusPair } from "@cawco/core/views";
 
-  /** What a row is doing, as its mark says it. */
-  export type MarkStatus = StatusPair | "idle";
+  /**
+   * What a row is doing, as its mark says it. `away`: its machine is not
+   * there to answer (the board's `unknown`), so nothing it says is current.
+   */
+  export type MarkStatus = StatusPair | "idle" | "away";
 </script>
 
 <script lang="ts">
