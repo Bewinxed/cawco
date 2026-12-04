@@ -57,13 +57,11 @@
     </BarItem>
     <BarItem
       icon={IconChevronLeft}
-      keys="⌘["
       label="Back"
       onclick={() => history.back()}
     />
     <BarItem
       icon={IconChevronRight}
-      keys="⌘]"
       label="Forward"
       onclick={() => history.forward()}
     />
