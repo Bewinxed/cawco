@@ -165,6 +165,9 @@
     "h-control-md w-full min-w-0",
     "px-space-3 text-tx",
     "type-body file:inline-flex file:h-7",
+    // Under a coarse pointer its words are 16px or more, the size iOS
+    // takes a field's focus at without zooming the page; a title's are.
+    text === "title" ? "" : "coarse:text-input-floor",
     "file:border-0 file:bg-transparent file:font-medium",
     "file:text-tx file:type-label",
     "placeholder:text-tx-2",

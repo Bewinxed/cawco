@@ -123,6 +123,8 @@
       "flex min-h-16 w-full resize-none mark-h-control-md py-(--mark-py)",
       "px-space-3 text-tx",
       "type-body placeholder:text-tx-2",
+      // Under a coarse pointer, 16px: iOS zooms the page into a smaller field.
+      "coarse:text-input-floor",
       "disabled:cursor-not-allowed",
       textareaVariants({ face, text, height, resize, fill, look, measure }),
       placement

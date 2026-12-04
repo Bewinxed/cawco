@@ -998,7 +998,7 @@
   bind:this={editor}
   data-phone={phone || undefined}
   class={cn(
-    "type-body wrap-anywhere no-scrollbar relative max-h-50 min-h-control-md overflow-x-hidden overflow-y-auto whitespace-pre-wrap py-space-2 text-tx leading-lg caret-accent data-mention-field-empty:before:pointer-events-none data-mention-field-empty:before:absolute data-mention-field-empty:before:text-tx-2 data-mention-field-empty:before:content-placeholder",
+    "type-body coarse:text-input-floor wrap-anywhere no-scrollbar relative max-h-50 min-h-control-md overflow-x-hidden overflow-y-auto whitespace-pre-wrap py-space-2 text-tx leading-lg caret-accent data-mention-field-empty:before:pointer-events-none data-mention-field-empty:before:absolute data-mention-field-empty:before:text-tx-2 data-mention-field-empty:before:content-placeholder",
     className
   )}
   aria-activedescendant={mention.open && mention.active

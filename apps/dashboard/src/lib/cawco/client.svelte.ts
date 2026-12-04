@@ -251,6 +251,7 @@ async function refresh(): Promise<boolean> {
   if (pending) {
     adoptPending(pending, readFrom);
   }
+  boardState.asksRead = true;
   if (projects) {
     boardState.fleetRead = true;
     return true;

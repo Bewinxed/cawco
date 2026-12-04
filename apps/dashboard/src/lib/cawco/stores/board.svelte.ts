@@ -360,11 +360,18 @@ export const boardState = $state<{
    * be believed. The REST read alone cannot say what is mid-turn.
    */
   liveRead: boolean;
+
+  /**
+   * The connect-time read of what waits on the person (`/api/pending`)
+   * has answered, or failed: the asks parked before the page came are in.
+   */
+  asksRead: boolean;
 }>({
   fleetRead: false,
   machines: [],
   hubBuild: undefined,
   liveRead: false,
+  asksRead: false,
 });
 
 /** Mainline sessions the rail lists for one machine: live work and what stopped. */
@@ -482,6 +489,10 @@ export const boardStore = {
   /** The socket's first full snapshot, pulses included, is in. */
   get liveRead() {
     return boardState.liveRead;
+  },
+  /** The asks parked before the page came are in: the connect-time read of them answered or failed. */
+  get asksRead() {
+    return boardState.asksRead;
   },
   /**
    * The board is in hand: the rows, machines and projects as the server

@@ -113,16 +113,24 @@ function land(from: number): void {
   const wait = dur("--duration-slow");
   const longest = dur("--duration-loop");
   for (const animation of document.getAnimations()) {
-    const timing = animation.effect?.getComputedTiming();
     const started = animation.startTime;
+    // What is cheap to ask first: a page's loops and its runs from before
+    // the key are most of what it holds, and each one's computed timing,
+    // asked of every animation on every frame of the beat, was the most
+    // of New Session's opening after a key.
     if (
       animation.timeline !== document.timeline ||
-      !timing ||
-      Number(timing.endTime) > longest ||
-      Number(timing.delay) > wait ||
       animation.playState !== "running" ||
       animation.playbackRate === 0 ||
       (started !== null && Number(started) < from)
+    ) {
+      continue;
+    }
+    const timing = animation.effect?.getComputedTiming();
+    if (
+      !timing ||
+      Number(timing.endTime) > longest ||
+      Number(timing.delay) > wait
     ) {
       continue;
     }

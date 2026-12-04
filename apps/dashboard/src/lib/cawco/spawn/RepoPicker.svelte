@@ -941,7 +941,7 @@
       autocapitalize="off"
       autocomplete="off"
       autocorrect="off"
-      class="h-full min-w-0 flex-1 p-0 text-tx type-body placeholder:text-tx-2"
+      class="h-full min-w-0 flex-1 p-0 text-tx type-body coarse:text-input-floor placeholder:text-tx-2"
       data-autofocus={focus || undefined}
       oninput={(event) => search(event.currentTarget.value)}
       {onkeydown}

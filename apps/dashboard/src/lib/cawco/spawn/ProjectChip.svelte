@@ -146,7 +146,7 @@
         <input
           aria-label={spawnWords.project.name}
           autocapitalize="off"
-          class="type-body min-w-0 flex-1 p-0 text-tx placeholder:text-tx-2"
+          class="type-body coarse:text-input-floor min-w-0 flex-1 p-0 text-tx placeholder:text-tx-2"
           oninput={(event) => onName(event.currentTarget.value)}
           placeholder={spawnWords.project.name}
           spellcheck="false"
@@ -161,7 +161,7 @@
         <input
           aria-label={spawnWords.project.path}
           autocapitalize="off"
-          class="min-w-0 flex-1 p-0 font-(family-name:--font-mono) type-body text-tx placeholder:text-tx-2"
+          class="min-w-0 flex-1 p-0 font-(family-name:--font-mono) type-body coarse:text-input-floor text-tx placeholder:text-tx-2"
           oninput={(event) => {
             if (draft) {
               draft = { ...draft, path: event.currentTarget.value };

@@ -75,9 +75,8 @@
    * (motion/share.svelte.ts, clipped open from the card's box over
    * --duration-slow on --ease-drawer) standing still at that snap: vaul's own
    * rise is skipped for that one open, so the two never move the sheet at
-   * once. Opened any other way (an agent showing a preview, or a preview
-   * already open when the page loads), it rises from the bottom edge on
-   * vaul's own curve.
+   * once. Opened any other way (an agent showing a preview, or an address
+   * followed to one), it rises from the bottom edge on vaul's own curve.
    */
   /**
    * The composer's top as drawn: the highest of what it shows. The pill,
