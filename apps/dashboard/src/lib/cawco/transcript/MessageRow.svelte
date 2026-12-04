@@ -1,11 +1,8 @@
 <script lang="ts" module>
   import { traitsOf } from "@cawco/core/harness/traits";
-  import { MediaQuery } from "svelte/reactivity";
   import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
   import { accountMark, markColour } from "../mark";
 
-  /** No pointer hovers: the handle stands on the speaker line instead of the strip. One for every row. */
-  const coarse = new MediaQuery("(pointer: coarse)");
   /** A strip button's box before the strip is built (`stripBuilt`): the kit's ghost `icon-sm`, as the Button draws it. */
   const STRIP_BUTTON = buttonVariants({ size: "icon-sm", variant: "ghost" });
 </script>
@@ -746,7 +743,7 @@
     data-message-actions
     data-slot="strip"
     data-pending={forkPending || copying || undefined}
-    class="flex items-center gap-space-1 -my-space-1 opacity-0 pointer-events-none motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-hover/turn:opacity-100 group-hover/turn:pointer-events-auto can-hover:group-focus-within/turn:opacity-100 can-hover:group-focus-within/turn:pointer-events-auto has-focus-visible:opacity-100 has-focus-visible:pointer-events-auto data-pending:opacity-100 data-pending:pointer-events-auto"
+    class="coarse:hidden flex items-center gap-space-1 -my-space-1 opacity-0 pointer-events-none motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-hover/turn:opacity-100 group-hover/turn:pointer-events-auto can-hover:group-focus-within/turn:opacity-100 can-hover:group-focus-within/turn:pointer-events-auto has-focus-visible:opacity-100 has-focus-visible:pointer-events-auto data-pending:opacity-100 data-pending:pointer-events-auto"
     onfocusin={stripFocus}
     onfocusout={stripBlur}
   >
@@ -863,12 +860,17 @@
 <!-- Where nothing hovers: one handle on the speaker line, at rest, to the
      same actions in the kit's bottom sheet. -->
 {#snippet handle()}
-  <MessageSheet
-    copy={canCopy ? copyWords : undefined}
-    edit={canEdit ? startEditing : undefined}
-    fork={canFork ? branch : undefined}
-    bind:open={sheetOpen}
-  />
+  <!-- Where nothing hovers the handle stands, the strip where a pointer
+       does (`coarse`): both drawn, chosen by the media query, so the server's
+       rows hold whichever the device shows. -->
+  <span class="hidden coarse:contents">
+    <MessageSheet
+      copy={canCopy ? copyWords : undefined}
+      edit={canEdit ? startEditing : undefined}
+      fork={canFork ? branch : undefined}
+      bind:open={sheetOpen}
+    />
+  </span>
 {/snippet}
 
 {#if hidden}
@@ -904,8 +906,8 @@
   >
     {#if !grouped}
       <Who
-        actions={strip && !coarse.current ? actions : undefined}
-        end={strip && coarse.current ? handle : undefined}
+        actions={strip ? actions : undefined}
+        end={strip ? handle : undefined}
         name="You"
         note={whoNote}
         noteLive={whoNote === SENDING}
@@ -939,8 +941,8 @@
                time and each part its own actions. -->
           <div data-slot="part-line" class="flex justify-end mb-space-2">
             <Who
-              actions={strip && !coarse.current ? actions : undefined}
-              end={strip && coarse.current ? handle : undefined}
+              actions={strip ? actions : undefined}
+              end={strip ? handle : undefined}
               grouped
               name="You"
               note={whoNote}
