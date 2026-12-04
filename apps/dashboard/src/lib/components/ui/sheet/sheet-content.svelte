@@ -149,6 +149,34 @@
     }
   });
 
+  /**
+   * A kept sheet opens its surface first and its content once that frame
+   * has painted: through the frame the tap opens it in, its content stays
+   * skipped as at rest (`content-visibility: hidden`, SheetFrame
+   * `filling`), so the frame lays out and paints the sheet's own box and it
+   * starts to move; the content is styled and laid out in a task after,
+   * while it moves. Shown in the tap's frame, the phone's sidebar held that
+   * frame back while it was styled whole: 674 elements, 477ms of the tap's
+   * 826ms task at 4x CPU in Chromium on the live fleet (2026-12-04).
+   */
+  let filled = $state(false);
+  $effect(() => {
+    if (!(keep && root.present)) {
+      filled = false;
+      return;
+    }
+    let task: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      task = setTimeout(() => {
+        filled = true;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(task);
+    };
+  });
+
   /** Its step on the surface ladder (ui/elevated). */
   const surfaceLevel = rise();
 </script>
@@ -173,7 +201,7 @@
       "motion-safe:state-closed:not-data-rest:animate-sheet-out motion-safe:state-open:animate-sheet-in motion-reduce:state-closed:not-data-rest:animate-fade-out motion-reduce:state-closed:not-data-rest:anim-dur-fast motion-reduce:state-open:animate-fade-in motion-reduce:state-open:anim-dur-fast",
       /* Kept and at rest it stands away, its leave not run again, so it is
          never seen leaving at the page's first paint (SheetFrame `rest`). */
-      "data-rest:transform-(--sheet-away) data-rest:content-visibility-hidden",
+      "data-rest:transform-(--sheet-away) data-rest:content-visibility-hidden data-filling:content-visibility-hidden",
       sheetContentVariants({ pad, narrow }),
       className
     )}
@@ -190,6 +218,7 @@
         away={AWAY[side]}
         {open}
         {props}
+        filling={keep && root.present && !filled}
         rest={keep && !root.present}
         room={titleHidden ? undefined : room}
       >
