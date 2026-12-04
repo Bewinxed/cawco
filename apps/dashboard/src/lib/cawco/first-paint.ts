@@ -16,6 +16,7 @@ import type {
   InstanceRow,
   SessionPulse,
   StoredRecent,
+  StoredTranscript,
 } from "@cawco/core/protocol";
 import { fleetFaults } from "./convergence";
 import { machineVerdict } from "./machine-verdict";
@@ -25,6 +26,7 @@ import {
   MACHINE_KEYS,
   ROW_KEYS,
   type ServedBoard,
+  STORED_INFO_KEYS,
 } from "./served-board";
 
 /** `row` with only `keys`, each one it has. */
@@ -42,6 +44,25 @@ function cut<T extends object, K extends keyof T>(
 }
 
 const firstPaintRow = (row: InstanceRow): FirstPaintRow => cut(row, ROW_KEYS);
+
+/** {@link STORED_INFO_KEYS} but the first prompt, for a transcript its machine titled. */
+const TITLED_INFO_KEYS = STORED_INFO_KEYS.filter(
+  (key) => key !== "firstPrompt"
+);
+
+/**
+ * A stored transcript as Recent draws it: its info's fields a row reads
+ * (`STORED_INFO_KEYS`), its first prompt only where the machine gave no
+ * title of it (`firstTitle`, links.ts `sessionTitle`): a prompt is the
+ * whole brief it was, where its title is a line.
+ */
+const firstPaintTranscript = (one: StoredTranscript): StoredTranscript => ({
+  ...one,
+  info: cut(
+    one.info,
+    one.info.firstTitle ? TITLED_INFO_KEYS : STORED_INFO_KEYS
+  ),
+});
 
 /** The board the first paint draws, from the hub's whole reads of it. */
 export function servedBoardOf<Project>(read: {
@@ -63,6 +84,9 @@ export function servedBoardOf<Project>(read: {
     })),
     projects: read.projects,
     pulses: read.pulses,
-    stored: { ...read.stored, rows: read.stored.rows.map(firstPaintRow) },
+    stored: {
+      rows: read.stored.rows.map(firstPaintRow),
+      transcripts: read.stored.transcripts.map(firstPaintTranscript),
+    },
   };
 }

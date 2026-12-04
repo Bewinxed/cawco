@@ -123,7 +123,13 @@
   import { folderOf } from "./projects";
   import RailProjectEnd from "./RailProjectEnd.svelte";
   import { rail } from "./rail.svelte";
-  import { RAIL_STAGE, railHeld, setKeptRail } from "./rail-build.svelte";
+  import {
+    deskRows,
+    RAIL_STAGE,
+    railHeld,
+    setDeskRail,
+    setKeptRail,
+  } from "./rail-build.svelte";
   import SessionHover from "./SessionHover.svelte";
   import SessionRow, { ROW_PILL } from "./SessionRow.svelte";
   import { newSession } from "./spawn/new-session.svelte";
@@ -221,6 +227,14 @@
   // Rows drawn in this rail (Projects', Recent's project groups) follow
   // their link in the phone's sheet (project-press.ts).
   setRailSheet(() => sheet);
+  /**
+   * The wide rail's lists draw a screen of rows at a time (rail-build
+   * `DeskRows`); the phone's sheet is built by `build` instead.
+   */
+  if (!build) {
+    setDeskRail(true);
+  }
+  const deskProjects = deskRows();
   if (build) {
     setKeptRail({
       build,
@@ -649,6 +663,12 @@
       projectKids,
       projectKey
     )
+  );
+  /** The rows the list draws now: a slice at a time in the phone's sheet, a screen at a time in the wide rail. */
+  const projectRowsDrawn = $derived(
+    build
+      ? build.rows(projectRows, RAIL_STAGE.projects)
+      : (deskProjects?.of(projectRows) ?? projectRows)
   );
   /** A box of older delegates' trees: their rows, flat, under the box. */
   const olderProjectRows = (trees: Branch[]): FlatRow<ProjectNode>[] =>
@@ -1143,10 +1163,13 @@
                   ? "var(--spacing-space-3)"
                   : "var(--spacing-space-1)"}
               >
-                {#each build ? build.rows(projectRows, RAIL_STAGE.projects) : projectRows as item (item.key)}
+                {#each projectRowsDrawn as item (item.key)}
                   {@render projectTreeRow(item)}
                 {/each}
               </ul>
+              {#if deskProjects && projectRows.length > deskProjects.shown}
+                <div aria-hidden="true" {@attach deskProjects.more}></div>
+              {/if}
             </div>
           {/if}
         </SkeletonOf>

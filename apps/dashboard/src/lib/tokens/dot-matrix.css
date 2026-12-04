@@ -163,155 +163,11 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    2.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    7.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    10% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    15% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    17.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    20% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    27.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    30% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    32.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    35% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    40% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    42.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    45% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    47.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    52.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    55% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    57.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    60% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     62.5% {
       transform: translateY(-14px);
       animation-timing-function: steps(1, end);
     }
     65% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    67.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    70% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    72.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    77.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    80% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    85% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    90% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    92.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    95% {
       transform: translateY(-28px);
       animation-timing-function: steps(1, end);
     }
@@ -678,31 +534,7 @@
       transform: translateY(-28px);
       animation-timing-function: steps(1, end);
     }
-    26.9565% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    29.6739% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    32.3913% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
     35.1087% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    37.8261% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    40.5435% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    43.2609% {
       transform: translateY(-42px);
       animation-timing-function: steps(1, end);
     }
@@ -718,31 +550,7 @@
       transform: translateY(-28px);
       animation-timing-function: steps(1, end);
     }
-    76.9565% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    79.6739% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    82.3913% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
     85.1087% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    87.8261% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    90.5435% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    93.2609% {
       transform: translateY(-42px);
       animation-timing-function: steps(1, end);
     }
@@ -765,155 +573,11 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    2.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    7.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    10% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    15% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    17.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    20% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    27.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    30% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    32.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    35% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    40% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    42.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    45% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    47.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    52.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    55% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    57.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    60% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     62.5% {
       transform: translateY(-14px);
       animation-timing-function: steps(1, end);
     }
     65% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    67.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    70% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    72.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    77.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    80% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    85% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    90% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    92.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    95% {
       transform: translateY(-28px);
       animation-timing-function: steps(1, end);
     }
@@ -1036,18 +700,6 @@
       transform: translateY(-336px);
       animation-timing-function: steps(1, end);
     }
-    88.7889% {
-      transform: translateY(-336px);
-      animation-timing-function: steps(1, end);
-    }
-    89.8118% {
-      transform: translateY(-336px);
-      animation-timing-function: steps(1, end);
-    }
-    90.8347% {
-      transform: translateY(-336px);
-      animation-timing-function: steps(1, end);
-    }
     91.8576% {
       transform: translateY(-350px);
       animation-timing-function: steps(1, end);
@@ -1083,31 +735,11 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    19.8718% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5427% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     25.2137% {
       transform: translateY(-14px);
       animation-timing-function: steps(1, end);
     }
     27.8846% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    30.5556% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    33.2265% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    35.8974% {
       transform: translateY(-28px);
       animation-timing-function: steps(1, end);
     }
@@ -1138,19 +770,11 @@
       transform: translateY(-28px);
       animation-timing-function: steps(1, end);
     }
-    25.2137% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
     27.8846% {
       transform: translateY(-42px);
       animation-timing-function: steps(1, end);
     }
     30.5556% {
-      transform: translateY(-56px);
-      animation-timing-function: steps(1, end);
-    }
-    33.2265% {
       transform: translateY(-56px);
       animation-timing-function: steps(1, end);
     }
@@ -1177,155 +801,11 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    2.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    7.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    10% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    15% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    17.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    20% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    27.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    30% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    32.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    35% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    40% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    42.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    45% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    47.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    52.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    55% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    57.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    60% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     62.5% {
       transform: translateY(-19px);
       animation-timing-function: steps(1, end);
     }
     65% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    67.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    70% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    72.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    77.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    80% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    85% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    90% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    92.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    95% {
       transform: translateY(-38px);
       animation-timing-function: steps(1, end);
     }
@@ -1692,31 +1172,7 @@
       transform: translateY(-38px);
       animation-timing-function: steps(1, end);
     }
-    26.9565% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    29.6739% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    32.3913% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
     35.1087% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    37.8261% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    40.5435% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    43.2609% {
       transform: translateY(-57px);
       animation-timing-function: steps(1, end);
     }
@@ -1732,31 +1188,7 @@
       transform: translateY(-38px);
       animation-timing-function: steps(1, end);
     }
-    76.9565% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    79.6739% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    82.3913% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
     85.1087% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    87.8261% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    90.5435% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    93.2609% {
       transform: translateY(-57px);
       animation-timing-function: steps(1, end);
     }
@@ -1779,155 +1211,11 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    2.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    7.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    10% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    15% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    17.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    20% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    27.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    30% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    32.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    35% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    40% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    42.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    45% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    47.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    52.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    55% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    57.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    60% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     62.5% {
       transform: translateY(-19px);
       animation-timing-function: steps(1, end);
     }
     65% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    67.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    70% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    72.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    77.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    80% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    85% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    90% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    92.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    95% {
       transform: translateY(-38px);
       animation-timing-function: steps(1, end);
     }
@@ -2050,18 +1338,6 @@
       transform: translateY(-456px);
       animation-timing-function: steps(1, end);
     }
-    88.7889% {
-      transform: translateY(-456px);
-      animation-timing-function: steps(1, end);
-    }
-    89.8118% {
-      transform: translateY(-456px);
-      animation-timing-function: steps(1, end);
-    }
-    90.8347% {
-      transform: translateY(-456px);
-      animation-timing-function: steps(1, end);
-    }
     91.8576% {
       transform: translateY(-475px);
       animation-timing-function: steps(1, end);
@@ -2097,31 +1373,11 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    19.8718% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5427% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     25.2137% {
       transform: translateY(-19px);
       animation-timing-function: steps(1, end);
     }
     27.8846% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    30.5556% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    33.2265% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    35.8974% {
       transform: translateY(-38px);
       animation-timing-function: steps(1, end);
     }
@@ -2152,19 +1408,11 @@
       transform: translateY(-38px);
       animation-timing-function: steps(1, end);
     }
-    25.2137% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
     27.8846% {
       transform: translateY(-57px);
       animation-timing-function: steps(1, end);
     }
     30.5556% {
-      transform: translateY(-76px);
-      animation-timing-function: steps(1, end);
-    }
-    33.2265% {
       transform: translateY(-76px);
       animation-timing-function: steps(1, end);
     }
@@ -2232,155 +1480,11 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    2.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    7.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    10% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    15% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    17.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    20% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    27.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    30% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    32.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    35% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    40% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    42.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    45% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    47.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    52.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    55% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    57.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    60% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     62.5% {
       transform: translateY(-7px);
       animation-timing-function: steps(1, end);
     }
     65% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    67.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    70% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    72.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    77.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    80% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    85% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    90% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    92.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    95% {
       transform: translateY(-14px);
       animation-timing-function: steps(1, end);
     }

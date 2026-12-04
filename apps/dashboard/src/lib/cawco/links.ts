@@ -137,17 +137,21 @@ export function resolveSessionTitle(input: {
  * The same title, for a stored session the machine's catalog described. The
  * hub row behind it, when there is one, names it first if it has been given a
  * name: the owner's rename, else the session's own `set_title`. Then the
- * harness's custom title or summary, then the first prompt.
+ * harness's custom title or summary, then the first prompt's title.
  */
 export function sessionTitle(
   info: NeutralSessionInfo,
   row?: Pick<InstanceRow, "title" | "titleSource"> | null
 ): string {
+  // The first prompt's title as the machine derived it from the prompt
+  // (core NeutralSessionInfo `firstTitle`, `deriveTitleFromFirstMessage`),
+  // else derived here from the prompt itself (a machine on an older build).
   return resolveSessionTitle({
     title:
       (row?.titleSource ? row.title : undefined) ||
       info.customTitle ||
-      info.summary,
+      info.summary ||
+      info.firstTitle,
     firstMessage: info.firstPrompt,
     cwd: info.cwd,
     id: info.sessionId,
