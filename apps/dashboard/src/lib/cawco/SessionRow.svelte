@@ -501,10 +501,12 @@
   >
     {#if onarchive}
       <!-- What a finger uncovers as it draws the row away: a step under
-           the row on the ladder (`recess`), cut into the list. -->
+           the row on the ladder (`recess`), cut into the list. Drawn only
+           while the row is drawn away (`data-swiping`): at rest its edge
+           stood as a sliver at the row's end, and its words past it. -->
       <span
         aria-hidden="true"
-        class="mark-line absolute inset-y-0 end-0 flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none"
+        class="mark-line absolute inset-y-0 end-0 hidden group-data-swiping/session-row:flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none"
         style:--reveal-w="var(--swipe, 0px)"
         ><IconArchive class="flex-none size-icon-md" /><span>Archive</span
         ></span

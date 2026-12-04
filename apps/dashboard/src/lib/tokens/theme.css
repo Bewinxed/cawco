@@ -238,6 +238,9 @@
      clears; and the room over its glass, centred in it on a desk (its
      phone tabs' centre line, off the grid, is `--top-bar-tabs` below). */
   --spacing-top-bar: var(--spacing-control-lg);
+  /* Every item the desk's top bar holds outside a glass, the session tabs
+     and its word actions (TopBarItem), one height, centred on the bar. */
+  --spacing-top-bar-item: var(--spacing-control-sm);
   --spacing-top-bar-glass: calc(
     (var(--spacing-top-bar) - var(--spacing-control-md)) / 2
   );
@@ -320,6 +323,10 @@
      drawer's line. */
   --spacing-rail: calc(var(--spacing) * 65);
   --spacing-rail-sheet: calc(var(--spacing) * 71);
+  /* The room round each part of the sidebar (SidebarPart): beside its
+     rows and between one part and the next. */
+  --spacing-rail-pad-x: var(--spacing-space-2);
+  --spacing-rail-pad-y: var(--spacing-space-1);
   /* Caw's column on a desk (CawColumn): what needs you over his composer. */
   --spacing-caw-column: calc(var(--spacing) * 80);
   /* The label column of a task's fields and its relations, one width so

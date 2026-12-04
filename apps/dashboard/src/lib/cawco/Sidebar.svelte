@@ -4,9 +4,8 @@
    * on the page's ground with no card of its own:
    *
    *   • Header: the CawCo icon and wordmark, Start session
-   *   • Content: the lists' tools (Expand all, Collapse all, Jump), Files for
-   *     the conversation on screen, Fleet, then three sections, each headed
-   *     by its fold (SectionHead), its rows hung from the head's glyph:
+   *   • Content: Files for the conversation on screen, Fleet, then three
+   *     parts (SidebarPart), each headed by its name, which folds it:
    *     Recent (home/RecentList: every session the person started or wrote
    *     in, grouped by up to three levels), Projects (every project, one
    *     row each, its running count on its mark the switch that unfolds
@@ -40,8 +39,6 @@
   import {
     IconArchive,
     IconBox,
-    IconCollapseOthers,
-    IconExpandAll,
     IconFiles,
     IconMoon,
     IconPause,
@@ -88,7 +85,6 @@
     inForce,
     PROJECT_OPTIONS,
     type ProjectGroupBy,
-    RAIL_SECTIONS,
     runningPath,
     sectionPath,
   } from "./home/grouping.svelte";
@@ -132,15 +128,16 @@
   import RailProjectEnd from "./RailProjectEnd.svelte";
   import { rail } from "./rail.svelte";
   import { RAIL_STAGE, railHeld, setKeptRail } from "./rail-build.svelte";
-  import SectionHead from "./SectionHead.svelte";
   import SessionHover from "./SessionHover.svelte";
   import SessionRow, { ROW_PILL } from "./SessionRow.svelte";
+  import SidebarHead from "./SidebarHead.svelte";
+  import SidebarPart from "./SidebarPart.svelte";
   import { newSession } from "./spawn/new-session.svelte";
   import { asksStore } from "./stores/asks.svelte";
   import { boardStore } from "./stores/board.svelte";
   import { projectsStore } from "./stores/projects.svelte";
   import TreeLine from "./TreeLine.svelte";
-  import { type FlatRow, flatTree, lineAttrs } from "./tree-lines";
+  import { type FlatRow, flatTree, headedTree, lineAttrs } from "./tree-lines";
   import UsageMeter from "./UsageMeter.svelte";
   import { projectTab, tabOfPath } from "./workspace/tabs";
   import { workspace } from "./workspace/workspace.svelte";
@@ -150,7 +147,6 @@
     held = false,
     onsearch,
     onfiles,
-    toggleRoom = false,
     narrow,
     sheet = false,
     scroller,
@@ -163,18 +159,10 @@
     build?: IdleBuild;
     /** The phone's sheet is closed: what the rail reads stands as it was (rail-build `railHeld`). */
     held?: boolean;
-    /** Opens Jump, from the phone's Search field or the desk's tools (Shell owns the palette). */
+    /** Opens Jump, from the phone's Search field (Shell owns the palette). */
     onsearch?: () => void;
     /** Opens Files for the conversation on screen, from its row (Shell owns its drawer and its card). */
     onfiles?: () => void;
-    /**
-     * The desk's: its sidebar toggle stands over the header's leading
-     * corner, drawn by the Shell outside the rail (Shell `rail-toggle`), so
-     * the brand row is the top bar's height from the rail's top, centred on
-     * the bar's centre line as the toggle is, and leads with the toggle's
-     * room. The phone's sheet has its own Close and none.
-     */
-    toggleRoom?: boolean;
     /** The Shell's live narrow answer: a phone opens Configure on its list. */
     narrow: boolean;
     /**
@@ -298,9 +286,6 @@
   /** Each section's rows are out (its head's fold). */
   const projectsOpen = $derived(!grouping.folded(sectionPath("projects")));
   const machinesOpen = $derived(!grouping.folded(sectionPath("machines")));
-  /** Expand all and Collapse all: every section's fold at once. */
-  const foldSections = (folded: boolean) =>
-    grouping.fold(RAIL_SECTIONS.map(sectionPath), folded);
 
   /** The rail itself: its session rows open the session card (SessionHover). */
   let railEl = $state<HTMLElement>();
@@ -657,14 +642,23 @@
         return node satisfies never;
     }
   };
+  /**
+   * The one flat list: ungrouped, the projects; grouped, the first level's
+   * groups as the list's headings (SidebarHead, `headedTree`), taking no
+   * level of their own.
+   */
   const projectRows = $derived(
-    flatTree(
-      projectLevels.length === 0
-        ? orderedProjects.map(projectNode)
-        : groupedProjects.map(projectGroupNode),
-      projectKids,
-      projectKey
-    )
+    projectLevels.length === 0
+      ? flatTree(orderedProjects.map(projectNode), projectKids, projectKey).map(
+          (row) => ({ ...row, head: false })
+        )
+      : headedTree(
+          flatTree(
+            groupedProjects.map(projectGroupNode),
+            projectKids,
+            projectKey
+          )
+        )
   );
   /** A box of older delegates' trees: their rows, flat, under the box. */
   const olderProjectRows = (trees: Branch[]): FlatRow<ProjectNode>[] =>
@@ -774,85 +768,96 @@
 <!-- A row of Projects' tree: a group parent, a project, one of its running
      sessions (or a delegate under one) or a session's "N older" row, keyed
      in the one list, its share of the lines its own (TreeLine). -->
-{#snippet projectTreeRow(item: FlatRow<ProjectNode>)}
+{#snippet projectTreeRow(item: FlatRow<ProjectNode> & { head?: boolean })}
   {@const node = item.node}
   {@const sub = node.kind !== "group" && node.kind !== "project"}
-  <li
-    class={[
-      "kit-tree-row",
-      sub ? "group/menu-sub-item" : "group/menu-item",
-      (node.kind === "older" || node.kind === "unattended-older") &&
-        "kit-tree-compact",
-    ]}
-    {...lineAttrs(item.line)}
-    data-bones-row
-    data-flip="box"
-    data-line-open={projectOpen(node) || undefined}
-    data-session-row={node.kind === "session" ? node.row.id : undefined}
-    data-sidebar={sub ? "menu-sub-item" : "menu-item"}
-    data-slot={sub ? "sidebar-menu-sub-item" : "sidebar-menu-item"}
-    style:--line-depth={item.line.depth}
-    in:branch={PROJECT_TREE}
-    out:branch={PROJECT_TREE}
-  >
-    <TreeLine line={item.line} />
-    {#if node.kind === "group"}
-      <GroupParent
-        by={node.group.by}
-        count={node.group.projects.length}
-        groupKey={node.group.key}
+  {#if item.head && node.kind === "group"}
+    <!-- A first-level group: the list's heading, no row of the tree. -->
+    <li class="not-first:mt-space-3" data-flip="box">
+      <SidebarHead
         label={node.group.label}
-        path={node.group.path}
+        ontoggle={() => grouping.toggle(node.group.path)}
+        open={!grouping.folded(node.group.path)}
       />
-    {:else if node.kind === "project"}
-      {@render projectRow(node.project)}
-    {:else if node.kind === "session"}
-      {@const { row, count } = node}
-      <SessionRow
-        active={activeSession === row.id}
-        compact
-        fold={count > 0
-          ? {
-              count,
-              open: projectOpen(node),
-              ontoggle: () => openTrees.toggle(row.id, PROJECTS_LIST),
-            }
-          : null}
-        hint={ageHint(row)}
-        href={rowHref(row.id)}
-        instance={row}
-        machineId={row.machineId}
-        peek={false}
-        stale={home.stale}
-        title={instanceTitle(row)}
-        trail={ageOf(row)}
-      />
-    {:else if node.kind === "unattended-older"}
-      <!-- A project's older unattended sessions, in a box of their own. -->
-      <OlderRows
-        count={rowsIn(node.trees)}
-        failed={failedIn(
-          node.trees.flatMap((held) => [held.row, ...held.under])
-        )}
-        flatten={olderProjectRows}
-        front={inFront(node.trees, activeSession)}
-        id={unattendedOlderId(node.projectId)}
-        list={PROJECTS_LIST}
-        row={projectTreeRow}
-        trees={projectOpen(node) ? node.trees : []}
-      />
-    {:else}
-      <!-- Its older delegates, in a box of their own under the row. -->
-      <OlderDelegates
-        active={activeSession}
-        flatten={olderProjectRows}
-        list={PROJECTS_LIST}
-        out={projectOpen(node)}
-        own={node.node}
-        row={projectTreeRow}
-      />
-    {/if}
-  </li>
+    </li>
+  {:else}
+    <li
+      class={[
+        "kit-tree-row",
+        sub ? "group/menu-sub-item" : "group/menu-item",
+        (node.kind === "older" || node.kind === "unattended-older") &&
+          "kit-tree-compact",
+      ]}
+      {...lineAttrs(item.line)}
+      data-bones-row
+      data-flip="box"
+      data-line-open={projectOpen(node) || undefined}
+      data-session-row={node.kind === "session" ? node.row.id : undefined}
+      data-sidebar={sub ? "menu-sub-item" : "menu-item"}
+      data-slot={sub ? "sidebar-menu-sub-item" : "sidebar-menu-item"}
+      style:--line-depth={item.line.depth}
+      in:branch={PROJECT_TREE}
+      out:branch={PROJECT_TREE}
+    >
+      <TreeLine line={item.line} />
+      {#if node.kind === "group"}
+        <GroupParent
+          by={node.group.by}
+          count={node.group.projects.length}
+          groupKey={node.group.key}
+          label={node.group.label}
+          path={node.group.path}
+        />
+      {:else if node.kind === "project"}
+        {@render projectRow(node.project)}
+      {:else if node.kind === "session"}
+        {@const { row, count } = node}
+        <SessionRow
+          active={activeSession === row.id}
+          compact
+          fold={count > 0
+            ? {
+                count,
+                open: projectOpen(node),
+                ontoggle: () => openTrees.toggle(row.id, PROJECTS_LIST),
+              }
+            : null}
+          hint={ageHint(row)}
+          href={rowHref(row.id)}
+          instance={row}
+          machineId={row.machineId}
+          peek={false}
+          stale={home.stale}
+          title={instanceTitle(row)}
+          trail={ageOf(row)}
+        />
+      {:else if node.kind === "unattended-older"}
+        <!-- A project's older unattended sessions, in a box of their own. -->
+        <OlderRows
+          count={rowsIn(node.trees)}
+          failed={failedIn(
+            node.trees.flatMap((held) => [held.row, ...held.under])
+          )}
+          flatten={olderProjectRows}
+          front={inFront(node.trees, activeSession)}
+          id={unattendedOlderId(node.projectId)}
+          list={PROJECTS_LIST}
+          row={projectTreeRow}
+          trees={projectOpen(node) ? node.trees : []}
+        />
+      {:else}
+        <!-- Its older delegates, in a box of their own under the row. -->
+        <OlderDelegates
+          active={activeSession}
+          flatten={olderProjectRows}
+          list={PROJECTS_LIST}
+          out={projectOpen(node)}
+          own={node.node}
+          row={projectTreeRow}
+        />
+      {/if}
+    </li>
+  {/if}
 {/snippet}
 
 <div
@@ -862,88 +867,79 @@
 >
   <!-- ────────────────────── header ──────────────────────── -->
 
-  <Sidebar.Header bar={toggleRoom}>
-    <!-- At the leading edge on a desk, the sidebar toggle's room; the
+  {#if sheet}
+    <Sidebar.Header>
+      <!-- At the leading edge on a desk, the sidebar toggle's room; the
          wordmark; and in the header's corner what is started from anywhere:
          a session (⇧⌘N). Jump lives on the tab row (Shell), beside the
          conversations it jumps between. -->
-    <div
-      data-slot="sidebar-brand-row"
-      data-toggled={toggleRoom || undefined}
-      class="flex items-center gap-space-1 data-toggled:h-control-lg"
-    >
-      {#if toggleRoom}
-        <!-- The room the desk's sidebar toggle stands over (Shell
-             `rail-toggle`): as wide as its glass, one bar item in its pad. -->
-        <span aria-hidden="true" class="flex-none w-control-md"></span>
-      {/if}
-      <Sidebar.Menu aria-label="Workspace" class="flex-1">
-        <Sidebar.MenuItem>
-          <Sidebar.MenuButton isActive={false} row="nav">
-            {#snippet child({ props })}
-              <a
-                href="/session"
-                {...props}
-                class="{props.class} mark-line no-underline"
-              >
-                <!-- The app's own icon (the crow on spark), in the row's
+      <div data-slot="sidebar-brand-row" class="flex items-center gap-space-1">
+        <Sidebar.Menu aria-label="Workspace" class="flex-1">
+          <Sidebar.MenuItem>
+            <Sidebar.MenuButton isActive={false} row="nav">
+              {#snippet child({ props })}
+                <a
+                  href="/session"
+                  {...props}
+                  class="{props.class} mark-line no-underline"
+                >
+                  <!-- The app's own icon (the crow on spark), in the row's
                      lead column every row's mark stands in: the column's 18px
                      tile, on the tile's radius. Its edge is drawn inside it
                      (a negative offset), so the box stays 18px and the icon
                      keeps its shape on the rail in either theme. -->
-                <img
-                  alt=""
-                  class="flex-none size-space-4 rounded-xs outline outline-image-edge -outline-offset-1"
-                  height="18"
-                  src={cawcoIcon}
-                  width="18"
-                />
-                <!-- The wordmark is the logotype, set as a lockup with the
+                  <img
+                    alt=""
+                    class="flex-none size-space-4 rounded-xs outline outline-image-edge -outline-offset-1"
+                    height="18"
+                    src={cawcoIcon}
+                    width="18"
+                  />
+                  <!-- The wordmark is the logotype, set as a lockup with the
                      icon in its own box (its face is Nunito, not a label's),
                      a body line tall. -->
-                <span
-                  class="inline-flex items-center h-(--wordmark-h) wordmark text-base min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx"
-                  data-box
-                  style:--wordmark-h={"var(--leading-base)"}>Caw&amp;Co</span
-                >
-              </a>
-            {/snippet}
-          </Sidebar.MenuButton>
-        </Sidebar.MenuItem>
-      </Sidebar.Menu>
-      <Tip keys="⇧⌘N" label="Start session">
-        {#snippet children(tip)}
-          <!-- The header's corner action: the kit's glyph button, as tall as
+                  <span
+                    class="inline-flex items-center h-(--wordmark-h) wordmark text-base min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx"
+                    data-box
+                    style:--wordmark-h={"var(--leading-base)"}>Caw&amp;Co</span
+                  >
+                </a>
+              {/snippet}
+            </Sidebar.MenuButton>
+          </Sidebar.MenuItem>
+        </Sidebar.Menu>
+        <Tip keys="⇧⌘N" label="Start session">
+          {#snippet children(tip)}
+            <!-- The header's corner action: the kit's glyph button, as tall as
                the nav row it ends (`icon-row`). The form hangs from it, and
                from it too when its opener had no trigger of its own
                (`data-start-session`, NewSessionPopover). -->
-          <Button
-            {...tip}
-            aria-label="Start session"
-            class="flex-none"
-            data-start-session
-            icon={IconPlus}
-            onclick={(event: MouseEvent) =>
-              newSession(
-                undefined,
-                event.currentTarget instanceof HTMLElement
-                  ? event.currentTarget
-                  : null
-              )}
-            size="icon-row"
-            tone="quiet"
-            variant="ghost"
-          />
-        {/snippet}
-      </Tip>
-      {#if sheet}
+            <Button
+              {...tip}
+              aria-label="Start session"
+              class="flex-none"
+              data-start-session
+              icon={IconPlus}
+              onclick={(event: MouseEvent) =>
+                newSession(
+                  undefined,
+                  event.currentTarget instanceof HTMLElement
+                    ? event.currentTarget
+                    : null
+                )}
+              size="icon-row"
+              tone="quiet"
+              variant="ghost"
+            />
+          {/snippet}
+        </Tip>
         <!-- The phone's sheet names itself by this row, so its Close is the
-             row's last control (Sheet `titleHidden`), Start session's twin:
-             the same box and glyph size, the row's gap between them. -->
+           row's last control (Sheet `titleHidden`), Start session's twin:
+           the same box and glyph size, the row's gap between them. -->
         <Sheet.Close />
-      {/if}
-    </div>
-  </Sidebar.Header>
+      </div>
+    </Sidebar.Header>
+  {/if}
 
   <!-- ────────────────────── content ──────────────────────── -->
 
@@ -960,57 +956,6 @@
     {@attach scroller}
   >
     {#if stands(RAIL_STAGE.places)}
-      <!-- The lists' tools: every section out, every section folded, and
-           Jump. Quiet glyphs on the rail's ground, the row's own glyph
-           column at their start. -->
-      <div
-        class="flex items-center gap-space-1 px-space-2 pb-space-2"
-        data-slot="rail-tools"
-      >
-        <Tip label="Expand all">
-          {#snippet children(tip)}
-            <Button
-              {...tip}
-              aria-label="Expand all"
-              icon={IconExpandAll}
-              onclick={() => foldSections(false)}
-              size="icon-sm"
-              tone="quiet"
-              variant="ghost"
-            />
-          {/snippet}
-        </Tip>
-        <Tip label="Collapse all">
-          {#snippet children(tip)}
-            <Button
-              {...tip}
-              aria-label="Collapse all"
-              icon={IconCollapseOthers}
-              onclick={() => foldSections(true)}
-              size="icon-sm"
-              tone="quiet"
-              variant="ghost"
-            />
-          {/snippet}
-        </Tip>
-        {#if !sheet && onsearch}
-          <Tip keys="⌘K" label={shellWords.jumpToSession}>
-            {#snippet children(tip)}
-              <Button
-                {...tip}
-                aria-haspopup="dialog"
-                aria-label={shellWords.jumpToSession}
-                data-share="jump"
-                icon={IconSearch}
-                onclick={() => onsearch()}
-                size="icon-sm"
-                tone="quiet"
-                variant="ghost"
-              />
-            {/snippet}
-          </Tip>
-        {/if}
-      </div>
       {#if sheet && onsearch}
         <!-- The phone's search: the Jump palette's field, which opens Jump
              hanging from the bar's glass, standing where the sheet starts; a
@@ -1123,128 +1068,113 @@
     {:else}
       <!-- Projects, the index of every project: one row each, its running
            count on its mark, which unfolds those sessions under it, grouped
-           by the same kind of menu as Recent (area first). A seam and room
-           above it, as above Recent. -->
-      <Sidebar.Group data-flip="box" pad="rail">
-        <!-- Its head is the section's fold, its controls at its end. The
-             word gives way first (DESIGN.md, The Truncate Inside Rule). It
-             travels as Recent above it regroups. -->
-        <div
-          data-regroup="regroup:heading:projects"
-          {@attach landRegroup(() => "regroup:heading:projects")}
-        >
-          <SectionHead
-            label="Projects"
-            ontoggle={() => grouping.toggle(sectionPath("projects"))}
-            open={projectsOpen}
-          >
-            {#snippet actions()}
-              <GroupMenu
-                label={sidebarWords.groupProjects}
-                levels={grouping.projects}
-                onopenchange={primeProjects}
-                onpick={pickProjects}
-                options={PROJECT_OPTIONS}
-              />
-              <!-- Where a forgotten project waits, from the list it left
-                   (Forgotten projects, /project/forgotten). -->
-              <Tip label={projectEndWords.forgottenTitle}>
-                {#snippet children(tip)}
-                  <Button
-                    {...tip}
-                    aria-current={path === "/project/forgotten"
-                      ? "page"
-                      : undefined}
-                    aria-label={projectEndWords.forgottenTitle}
-                    href="/project/forgotten"
-                    size="icon-sm"
-                    variant="ghost"
-                  >
-                    <IconArchive />
-                  </Button>
-                {/snippet}
-              </Tip>
-              <Tip label="New project">
-                {#snippet children(tip)}
-                  <Button
-                    {...tip}
-                    aria-label="New project"
-                    href="/project/new"
-                    size="icon-sm"
-                    variant="ghost"
-                  >
-                    <IconPlus />
-                  </Button>
-                {/snippet}
-              </Tip>
+           by the same kind of menu as Recent (area first). A part of the
+           rail, its name the header folding it, its controls at its end. It
+           travels as Recent above it regroups. -->
+      <SidebarPart
+        data-flip="box"
+        data-regroup="regroup:heading:projects"
+        label="Projects"
+        ontoggle={() => grouping.toggle(sectionPath("projects"))}
+        open={projectsOpen}
+        {@attach landRegroup(() => "regroup:heading:projects")}
+      >
+        {#snippet actions()}
+          <GroupMenu
+            label={sidebarWords.groupProjects}
+            levels={grouping.projects}
+            onopenchange={primeProjects}
+            onpick={pickProjects}
+            options={PROJECT_OPTIONS}
+          />
+          <!-- Where a forgotten project waits, from the list it left
+               (Forgotten projects, /project/forgotten). -->
+          <Tip label={projectEndWords.forgottenTitle}>
+            {#snippet children(tip)}
+              <Button
+                {...tip}
+                aria-current={path === "/project/forgotten"
+                  ? "page"
+                  : undefined}
+                aria-label={projectEndWords.forgottenTitle}
+                href="/project/forgotten"
+                size="icon-sm"
+                variant="ghost"
+              >
+                <IconArchive />
+              </Button>
             {/snippet}
-          </SectionHead>
-        </div>
-        {#if projectsOpen}
-          <SkeletonOf
-            label={waitWords.projects}
-            count={orderedProjects.length}
-            loading={!home.ready}
-            bones={pickersSidebarProjectsBones}
-            empty={pickersSidebarProjectsEmptyBones}
-            place={PICKERS_SIDEBAR_PROJECTS_SLOT}
-            typical={{ count: 6 }}
-          >
-            {#if orderedProjects.length === 0}
-              <p class="px-space-3 type-meta text-tx-2" data-flip>
-                {boardStore.machines.length === 0
-                  ? sidebarWords.noProjectsNoMachines
-                  : sidebarWords.noProjects}
-              </p>
-            {:else}
-              <div {@attach highlight(PILL)}>
-                <!-- One flat tree, every row keyed: grouped, a section's room
-                 between the groups at the root; ungrouped, the projects
-                 a list's two pixels apart. -->
-                <ul
-                  class="kit-tree kit-tree-rail kit-tree-hang flex w-full flex-col"
-                  data-sidebar="menu"
-                  data-slot="sidebar-menu"
-                  style:--line-root-gap={projectLevels.length > 0
-                    ? "var(--spacing-space-3)"
-                    : "var(--spacing-space-1)"}
-                >
-                  {#each build ? build.rows(projectRows, RAIL_STAGE.projects) : projectRows as item (item.key)}
-                    {@render projectTreeRow(item)}
-                  {/each}
-                </ul>
-              </div>
-            {/if}
-          </SkeletonOf>
-        {/if}
-      </Sidebar.Group>
+          </Tip>
+          <Tip label="New project">
+            {#snippet children(tip)}
+              <Button
+                {...tip}
+                aria-label="New project"
+                href="/project/new"
+                size="icon-sm"
+                variant="ghost"
+              >
+                <IconPlus />
+              </Button>
+            {/snippet}
+          </Tip>
+        {/snippet}
+        <SkeletonOf
+          label={waitWords.projects}
+          count={orderedProjects.length}
+          loading={!home.ready}
+          bones={pickersSidebarProjectsBones}
+          empty={pickersSidebarProjectsEmptyBones}
+          place={PICKERS_SIDEBAR_PROJECTS_SLOT}
+          typical={{ count: 6 }}
+        >
+          {#if orderedProjects.length === 0}
+            <p class="px-space-3 type-meta text-tx-2" data-flip>
+              {boardStore.machines.length === 0
+                ? sidebarWords.noProjectsNoMachines
+                : sidebarWords.noProjects}
+            </p>
+          {:else}
+            <div {@attach highlight(PILL)}>
+              <!-- One flat tree, every row keyed: a heading keeps a
+                 section's room above it, the rows a list's gap apart. -->
+              <ul
+                class="kit-tree kit-tree-rail flex w-full flex-col"
+                data-sidebar="menu"
+                data-slot="sidebar-menu"
+              >
+                {#each build ? build.rows(projectRows, RAIL_STAGE.projects) : projectRows as item (item.key)}
+                  {@render projectTreeRow(item)}
+                {/each}
+              </ul>
+            </div>
+          {/if}
+        </SkeletonOf>
+      </SidebarPart>
     {/if}
     {#if stands(RAIL_STAGE.machines)}
       <!-- The machines: each with its status and its menu (a right-click, a
            long press), then Add machine; how many are online at the head's
            end. -->
-      <Sidebar.Group data-flip pad="rail">
-        <SectionHead
-          label="Machines"
-          ontoggle={() => grouping.toggle(sectionPath("machines"))}
-          open={machinesOpen}
-        >
-          {#snippet actions()}
-            <span class="num pe-space-2 type-meta text-tx-2"
-              >{machinesOnline()} online</span
-            >
-          {/snippet}
-        </SectionHead>
-        {#if machinesOpen}
-          <MachinesList rail />
-        {/if}
-      </Sidebar.Group>
+      <SidebarPart
+        data-flip
+        label="Machines"
+        ontoggle={() => grouping.toggle(sectionPath("machines"))}
+        open={machinesOpen}
+      >
+        {#snippet actions()}
+          <span class="num type-meta text-tx-2">{machinesOnline()} online</span>
+        {/snippet}
+        <MachinesList rail />
+      </SidebarPart>
     {/if}
   </Sidebar.Content>
 
   <!-- ────────────────────── footer ──────────────────────── -->
 
-  <Sidebar.Footer {@attach reflow()}>
+  <!-- The rail's foot, a part as every slot of it is, standing at the
+       rail's bottom under the content that scrolls. -->
+  <SidebarPart data-slot="sidebar-foot" {@attach reflow()}>
     {#if stands(RAIL_STAGE.footer)}
       <!-- Limits are read on machines: with none online the strip would only
          repeat the empty fleet (home `limitsShown`). -->
@@ -1312,7 +1242,7 @@
         </div>
       </div>
     {/if}
-  </Sidebar.Footer>
+  </SidebarPart>
   <SessionHover within={railEl} />
 </div>
 

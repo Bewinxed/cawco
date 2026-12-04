@@ -1163,8 +1163,9 @@
   {@attach highlight({
     rows: '[data-slot="ff-tab"]',
     axis: "x",
-    // Folder tabs draw their own hover off the row the ghost marks.
-    ghost: tabs.variant === "folder" ? "unseen" : true,
+    // Folder and flat tabs draw their own hover off the row the ghost
+    // marks, in place: only the chosen tab's pill travels.
+    ghost: tabs.variant === "segmented" ? true : "unseen",
     covered: '[data-slot="ff-tab"][data-tab-item-selected]',
     laidOut: () => rects.rects,
   })}
@@ -1182,6 +1183,7 @@
     {@const at = segmentRect ?? selectedRect}
     <div
       data-slot="segment"
+      data-first={list.optimisticIndex === 0 || undefined}
       aria-hidden="true"
       class="pointer-events-none absolute start-0 top-0 z-1 rounded-(--shape) lift [--lift-ground:var(--ground)] in-variant-flat:bg-ui in-variant-flat:shadow-none in-variant-folder:hidden hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
       style:transform="translate({at.left}px,{at.top}px)"

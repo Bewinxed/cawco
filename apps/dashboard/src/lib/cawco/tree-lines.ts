@@ -29,12 +29,7 @@ export interface Line {
   last: boolean;
   /** Its place among its parent's children, 1 first. */
   pos: number;
-  /**
-   * The levels above it whose line runs on past it: 1 to depth - 1, and 0
-   * (its root's, which runs on to the next root) where its root is not the
-   * last; a level-0 rail is drawn only where the roots hang from a heading
-   * (design.css `kit-tree-hang`).
-   */
+  /** The levels above it (1 to depth - 1) whose line runs on past it. */
   rails: number[];
   /** How many children its parent has. */
   size: number;
@@ -62,7 +57,7 @@ export function flatTree<T>(
     nodes.forEach((node, at) => {
       const last = at === nodes.length - 1;
       const rails: number[] = [];
-      for (let level = 0; level < depth; level += 1) {
+      for (let level = 1; level < depth; level += 1) {
         if (runsOn[level]) {
           rails.push(level);
         }
@@ -96,3 +91,31 @@ export const lineAttrs = (line: Line) => ({
   "aria-posinset": line.pos,
   "aria-setsize": line.size,
 });
+
+/**
+ * A tree whose roots are its list's headings (a sidebar list's first
+ * level, its days or its areas: SidebarHead): each root is marked `head`,
+ * and every other row stands a level up, so the heads take no level of
+ * their own and their rows start on the list's own edge. A level's rail
+ * comes up with it; the heads' own (level 1, from one head's rows to the
+ * next) is not drawn.
+ */
+export function headedTree<T>(
+  rows: readonly FlatRow<T>[]
+): (FlatRow<T> & { head: boolean })[] {
+  return rows.map((row) =>
+    row.line.depth === 0
+      ? { ...row, head: true }
+      : {
+          ...row,
+          head: false,
+          line: {
+            ...row.line,
+            depth: row.line.depth - 1,
+            rails: row.line.rails
+              .filter((level) => level > 1)
+              .map((level) => level - 1),
+          },
+        }
+  );
+}

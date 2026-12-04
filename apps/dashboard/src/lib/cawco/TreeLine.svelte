@@ -8,8 +8,7 @@
    * box, placed by layout alone, so it stands, moves and leaves with the
    * row. A stroke's level (`--k`) places it: a level's rail stands under
    * the glyphs of the rows one level up. The fold draws them in and out
-   * (motion/branch). A root draws its share of the rail of the heading
-   * its tree hangs from too, shown only where the roots hang.
+   * (motion/branch).
    */
   import type { Line } from "./tree-lines";
 
@@ -18,23 +17,9 @@
 
 <span aria-hidden="true" class="kit-tree-line" data-tree-line>
   {#each line.rails as level (level)}
-    <span
-      data-line-hang={level === 0 || undefined}
-      data-line-level={level}
-      data-line-rail
-      style:--k={level}
-    ></span>
+    <span data-line-level={level} data-line-rail style:--k={level}></span>
   {/each}
-  {#if line.depth === 0}
-    <!-- A root's share of the heading's rail it hangs from (design.css
-         `kit-tree-hang`): its elbow, and the rail on to the next root. -->
-    <span data-line-elbow data-line-hang data-line-level={0} style:--k={0}
-    ></span>
-    {#if !line.last}
-      <span data-line-hang data-line-level={0} data-line-on style:--k={0}
-      ></span>
-    {/if}
-  {:else}
+  {#if line.depth > 0}
     <span data-line-elbow data-line-level={line.depth} style:--k={line.depth}
     ></span>
     {#if !line.last}

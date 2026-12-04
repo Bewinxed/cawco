@@ -1,5 +1,4 @@
 export { default as Content } from "./sidebar-content.svelte";
-export { default as Footer } from "./sidebar-footer.svelte";
 export { default as Group } from "./sidebar-group.svelte";
 export { default as GroupLabel } from "./sidebar-group-label.svelte";
 export { default as Header } from "./sidebar-header.svelte";
