@@ -5,8 +5,10 @@
  * own and the app's web view. Its code is the dashboard's
  * `lib/cawco/decisions/host/`: the one OpenUI renderer (OpenUiRenderer.svelte)
  * with the decision library's Svelte components drawn in the house's
- * utilities, its JS bundled by Bun with Svelte's compiler (bun-plugin-svelte),
- * and its sheet (`host.css`, beside them) compiled by Tailwind through PostCSS
+ * utilities, its JS bundled by Bun with Svelte's compiler (bun-plugin-svelte)
+ * and the Vite constructs the kit is written in (`?raw` and `?url` imports,
+ * eager `import.meta.glob`), and its sheet (`host.css`, beside them)
+ * compiled by Tailwind through PostCSS
  * (tailwindcss.com/docs/installation/using-postcss) over the dashboard's
  * design layer, then minified and lowered by Lightning CSS (page-css.ts), as
  * the canvas host is built (canvas-host.ts): the standalone binary carries it
@@ -28,7 +30,7 @@
  * for no `/favicon.ico` it doesn't serve.
  */
 import { readFile } from "node:fs/promises";
-import { dirname, join, normalize, resolve } from "node:path";
+import { dirname, join, normalize, relative, resolve, sep } from "node:path";
 import { readBuildInfo } from "@cawco/core/build-info";
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
@@ -37,6 +39,7 @@ import { DIALS_REM, DIALS_ROOT } from "@cawco/core/dials-root";
 import { houseFaceSheet } from "@cawco/core/house-faces";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { SveltePlugin } from "bun-plugin-svelte";
+import type { Argument, CallExpression, ObjectPropertyKind } from "oxc-parser";
 import { agentReact } from "./agent-react";
 import { hostFiles, writeHostFiles } from "./host-build";
 import { compileSheets, pageFiles, shadowSheet } from "./page-css";
@@ -55,27 +58,263 @@ const ICON = new URL(
 /** Where the page loads the bundle's chunks and files from, on any preview origin. */
 const PUBLIC_PATH = "/__cawco/decision/";
 
-const RAW = /\?raw$/u;
 const ANY = /.*/u;
 
 /**
- * Vite's `?raw` import, which the kit's class merging reads the token theme
- * by (lib/utils.ts): the file's text as its default export, as Bun's text
- * loader gives one.
+ * Vite's import queries the kit writes, each with the loader that gives its
+ * default export as Vite does: `?raw`, the file's text (the kit's class
+ * merging reads the token theme so, lib/utils.ts); `?url`, the file's
+ * address, Bun's file loader writing it beside the bundle at its hashed
+ * name under {@link PUBLIC_PATH}. Bun's bundler resolves no query of its
+ * own (bun.com/docs/runtime/module-resolution, "Import suffixes").
  */
-const rawImports: Bun.BunPlugin = {
-  name: "raw imports",
+const QUERY_LOADERS = { raw: "text", url: "file" } as const satisfies Record<
+  string,
+  Bun.Loader
+>;
+type Query = keyof typeof QUERY_LOADERS;
+const QUERY = /\?(raw|url)$/u;
+const isQuery = (value: string | undefined): value is Query =>
+  value !== undefined && Object.hasOwn(QUERY_LOADERS, value);
+
+const queryImports: Bun.BunPlugin = {
+  name: "query imports",
   setup(build) {
-    build.onResolve({ filter: RAW }, ({ path, importer }) => ({
-      path: resolve(dirname(importer), path.replace(RAW, "")),
-      namespace: "raw",
+    build.onResolve({ filter: QUERY }, ({ path, importer }) => ({
+      path: Bun.resolveSync(path.replace(QUERY, ""), dirname(importer)),
+      namespace: QUERY.exec(path)?.[1],
     }));
-    build.onLoad({ filter: ANY, namespace: "raw" }, async ({ path }) => ({
-      contents: await readFile(path, "utf8"),
-      loader: "text",
-    }));
+    for (const [namespace, loader] of Object.entries(QUERY_LOADERS)) {
+      build.onLoad({ filter: ANY, namespace }, async ({ path }) => ({
+        contents: await readFile(path),
+        loader,
+      }));
+    }
   },
 };
+
+/** oxc-parser, which reads a module's `import.meta.glob` calls: loaded on the first build only. */
+type Oxc = typeof import("oxc-parser");
+
+/** One eager `import.meta.glob` as the kit writes it: its call's span, its patterns, the export each match gives (null: the module whole) and its query. */
+interface EagerGlob {
+  end: number;
+  name: string | null;
+  patterns: string[];
+  query: Query | null;
+  start: number;
+}
+
+/** A path segment that matches by pattern: a glob from it on is matched in the folder its segments before it name. */
+const PATTERN_SEGMENT = /[*?[{]/u;
+/** An export name an `import { name as … }` can take. */
+const EXPORT_NAME = /^[A-Za-z_$][\w$]*$/u;
+const RELATIVE = /^\.\.?\//u;
+/** A glob's `query` option: one of {@link QUERY_LOADERS}'s, as Vite writes it. */
+const QUERY_OPTION = /^\?(raw|url)$/u;
+const NODE_MODULES = /[\\/]node_modules[\\/]/u;
+
+/** A literal's value; undefined for any other node. */
+const literalOf = (
+  node: { type: string; value?: unknown } | null | undefined
+): unknown => (node?.type === "Literal" ? node.value : undefined);
+
+/** A glob's first argument as the literal strings it is, one or an array of them. */
+const patternsOf = (first: Argument | undefined): unknown[] => {
+  if (first?.type === "ArrayExpression") {
+    return first.elements.map(literalOf);
+  }
+  return first ? [literalOf(first)] : [];
+};
+
+/** An options object's property as its name and literal value; no name for a computed, spread or method one. */
+const optionOf = (property: ObjectPropertyKind): [unknown, unknown] => {
+  if (property.type !== "Property" || property.computed) {
+    return [undefined, undefined];
+  }
+  const { key, value } = property;
+  return [
+    key.type === "Identifier" ? key.name : literalOf(key),
+    literalOf(value),
+  ];
+};
+
+/**
+ * `call`'s patterns and options, the forms the kit writes alone: an eager
+ * glob of literal patterns relative to the module, its `import` an export's
+ * name and its `query` "?raw" or "?url". Any other form is refused by
+ * `where` (file and line), so the build fails on it instead of the page.
+ */
+function eagerGlob(call: CallExpression, where: string): EagerGlob {
+  const refused = (what: string) =>
+    new Error(
+      `${where}: import.meta.glob ${what}; the decision host's build (hub decision-host.ts \`globImports\`) expands an eager glob of literal "./" or "../" patterns, its \`import\` an export's name and its \`query\` "?raw" or "?url"`
+    );
+  const [first, options, ...rest] = call.arguments;
+  const patterns = patternsOf(first);
+  if (
+    patterns.length === 0 ||
+    !patterns.every(
+      (one): one is string => typeof one === "string" && RELATIVE.test(one)
+    )
+  ) {
+    throw refused('is given a pattern that is no literal "./" or "../" path');
+  }
+  if (options?.type !== "ObjectExpression" || rest.length > 0) {
+    throw refused("is given no options object, or more than one");
+  }
+  const glob: EagerGlob = {
+    start: call.start,
+    end: call.end,
+    patterns,
+    name: null,
+    query: null,
+  };
+  let eager = false;
+  for (const [key, value] of options.properties.map(optionOf)) {
+    const query = QUERY_OPTION.exec(String(value))?.[1];
+    if (key === "eager" && value === true) {
+      eager = true;
+    } else if (
+      key === "import" &&
+      typeof value === "string" &&
+      EXPORT_NAME.test(value)
+    ) {
+      glob.name = value;
+    } else if (key === "query" && isQuery(query)) {
+      glob.query = query;
+    } else {
+      throw refused(`is given an option it reads no way: ${String(key)}`);
+    }
+  }
+  if (!eager) {
+    throw refused("is lazy (no `eager: true`)");
+  }
+  return glob;
+}
+
+/**
+ * The files `patterns` match from `file`'s folder, by the key Vite gives
+ * each (its path from that folder, "./" before one inside it), in Vite's
+ * order: `file` itself, dotfiles and node_modules left out, as Vite leaves
+ * them.
+ */
+function globbed(file: string, patterns: string[]): Map<string, string> {
+  const dir = dirname(file);
+  const found = new Map<string, string>();
+  for (const pattern of patterns) {
+    const segments = pattern.split("/");
+    const at = segments.findIndex((segment) => PATTERN_SEGMENT.test(segment));
+    const split = at === -1 ? segments.length - 1 : at;
+    const base = resolve(dir, segments.slice(0, split).join("/"));
+    const rest = segments.slice(split).join("/");
+    for (const match of new Bun.Glob(rest).scanSync({
+      cwd: base,
+      onlyFiles: true,
+    })) {
+      const path = join(base, match);
+      if (path === file || NODE_MODULES.test(path)) {
+        continue;
+      }
+      const key = relative(dir, path).split(sep).join("/");
+      found.set(key.startsWith("../") ? key : `./${key}`, path);
+    }
+  }
+  // Vite's order: by the file's path, code point by code point.
+  return new Map([...found].sort(([, a], [, b]) => (a < b ? -1 : 1)));
+}
+
+/**
+ * `code` (the module `file`, or what Svelte compiled it to) with each eager
+ * `import.meta.glob` call written out as Vite writes it: an import of each
+ * file it matches, ahead of the module's own, and the call an object of
+ * them by key. Undefined when it calls none. Bun 1.4.5's bundler leaves the
+ * call as written, which throws in the browser ("(intermediate
+ * value).glob is not a function") and stops the whole page; Bun's own
+ * expansion (oven-sh/bun#6060) is on its main branch and in no release yet.
+ */
+function expandGlobs(oxc: Oxc, code: string, file: string): string | undefined {
+  if (!code.includes("import.meta.glob")) {
+    return undefined;
+  }
+  const parsed = oxc.parseSync(file, code, {
+    lang: "ts",
+    sourceType: "module",
+  });
+  const [error] = parsed.errors;
+  if (error) {
+    throw new Error(`${file}: ${error.message}`);
+  }
+  const globs: EagerGlob[] = [];
+  new oxc.Visitor({
+    CallExpression(call) {
+      const { callee } = call;
+      if (
+        callee.type === "MemberExpression" &&
+        !callee.computed &&
+        callee.property.type === "Identifier" &&
+        callee.property.name === "glob" &&
+        callee.object.type === "MetaProperty" &&
+        callee.object.meta.name === "import" &&
+        callee.object.property.name === "meta"
+      ) {
+        const line = code.slice(0, call.start).split("\n").length;
+        globs.push(eagerGlob(call, `${file}:${line}`));
+      }
+    },
+  }).visit(parsed.program);
+  if (globs.length === 0) {
+    return undefined;
+  }
+  const imports: string[] = [];
+  let expanded = code;
+  // From the last call back, so each span still stands where the parser read it.
+  for (const [index, glob] of [...globs.entries()].reverse()) {
+    const entries = [...globbed(file, glob.patterns)].map(([key, path], at) => {
+      const local = `__cawcoGlob${index}_${at}`;
+      const from = JSON.stringify(glob.query ? `${path}?${glob.query}` : path);
+      imports.push(
+        glob.name === null
+          ? `import * as ${local} from ${from};`
+          : `import { ${glob.name} as ${local} } from ${from};`
+      );
+      return `${JSON.stringify(key)}: ${local}`;
+    });
+    expanded = `${expanded.slice(0, glob.start)}({${entries.join(", ")}})${expanded.slice(glob.end)}`;
+  }
+  return `${imports.reverse().join("\n")}\n${expanded}`;
+}
+
+/** A script, by the loader Bun gives its extension. */
+const SCRIPT = /\.[cm]?([jt]sx?)$/u;
+const SCRIPT_LOADERS: Record<string, Bun.Loader> = {
+  js: "js",
+  jsx: "jsx",
+  ts: "ts",
+  tsx: "tsx",
+};
+/** A Svelte module: bun-plugin-svelte compiles it, and {@link svelteForHost} expands its output. */
+const SVELTE_MODULE = /\.svelte\.[cm]?[jt]s$/u;
+
+/**
+ * Vite's eager `import.meta.glob` ({@link expandGlobs}) in each of the
+ * kit's scripts; one that calls none, and every installed package's, the
+ * bundler loads as ever.
+ */
+const globImports = (oxc: Oxc): Bun.BunPlugin => ({
+  name: "glob imports",
+  setup(build) {
+    build.onLoad({ filter: SCRIPT }, async ({ path }) => {
+      if (NODE_MODULES.test(path) || SVELTE_MODULE.test(path)) {
+        return;
+      }
+      const contents = expandGlobs(oxc, await readFile(path, "utf8"), path);
+      return contents === undefined
+        ? undefined
+        : { contents, loader: SCRIPT_LOADERS[SCRIPT.exec(path)?.[1] ?? "js"] };
+    });
+  },
+});
 
 /** SvelteKit's `$app/env`, which the kit's menus and popovers read `browser` from. */
 const APP_ENV = /^\$app\/env$/u;
@@ -98,6 +337,9 @@ const SVELTE_IMPORT = /(\bfrom |\bimport )["'](svelte(?:\/[^"']+)?)["']/gu;
 /** The hub package's own folder: unplugin-icons finds its icon sets (`@iconify-json/*`) from it. */
 const HUB_DIR = new URL("../", import.meta.url).pathname;
 
+/** The package conditions the host's bundle resolves by, beside the ESM `import`. */
+const CONDITIONS = ["browser", "production"];
+
 /**
  * The house's icons as the dashboard names them (`~icons/<set>/<name>`,
  * unplugin-icons with the house's compiler, vite.config.ts), for the kit parts
@@ -109,12 +351,42 @@ const HUB_DIR = new URL("../", import.meta.url).pathname;
  * writes. Loaded on the first build only.
  */
 async function iconsPlugin(): Promise<Bun.BunPlugin> {
-  const [{ default: icons }, { compile }, { placedIconComponent }] =
-    await Promise.all([
-      import("unplugin-icons"),
-      import("svelte/compiler"),
-      import("@cawco/icons/compiler"),
-    ]);
+  const [
+    { default: icons },
+    { compile },
+    { placedIconComponent },
+    { exports: exportsOf },
+    svelte,
+  ] = await Promise.all([
+    import("unplugin-icons"),
+    import("svelte/compiler"),
+    import("@cawco/icons/compiler"),
+    import("resolve.exports"),
+    readFile(Bun.resolveSync("svelte/package.json", HOST_DIR), "utf8"),
+  ]);
+  const svelteDir = dirname(Bun.resolveSync("svelte/package.json", HOST_DIR));
+  const manifest: unknown = JSON.parse(svelte);
+  /**
+   * The Svelte module `specifier` names in the bundle, by the package's
+   * exports under the bundle's conditions, as Bun resolves the host's own
+   * components' imports. `Bun.resolveSync` resolves by the server's
+   * (`svelte` itself to index-server.js), whose `getContext` reads a
+   * component context the browser's runtime never sets: every icon threw
+   * `lifecycle_outside_component` and stopped the page.
+   */
+  const svelteModule = (specifier: string): string => {
+    const [entry] =
+      exportsOf(manifest, specifier, {
+        browser: true,
+        conditions: CONDITIONS,
+      }) ?? [];
+    if (entry === undefined) {
+      throw new Error(
+        `svelte's package exports no ${specifier} to the browser`
+      );
+    }
+    return join(svelteDir, entry);
+  };
   return iconIdsOnly(
     icons.bun({
       collectionsNodeResolvePath: HUB_DIR,
@@ -130,7 +402,7 @@ async function iconsPlugin(): Promise<Bun.BunPlugin> {
           }).js.code.replace(
             SVELTE_IMPORT,
             (_, lead: string, specifier: string) =>
-              `${lead}"${Bun.resolveSync(specifier, HOST_DIR)}"`
+              `${lead}"${svelteModule(specifier)}"`
           );
         },
       },
@@ -142,7 +414,9 @@ async function iconsPlugin(): Promise<Bun.BunPlugin> {
 const SVELTE_STYLES = "bun-svelte";
 
 /**
- * bun-plugin-svelte, with each component's styles kept out of Bun's CSS
+ * bun-plugin-svelte, each component's and module's compiled JS with its
+ * eager globs expanded ({@link expandGlobs}: Bun hands a plugin's module to
+ * no other plugin's loader), and each component's styles kept out of Bun's CSS
  * bundler and put in `styles` instead, Bun getting an empty module in their
  * place. The host's components and the kit's draw in utilities and carry
  * none (the cutover's style checks hold them to it); what arrives is a
@@ -152,10 +426,10 @@ const SVELTE_STYLES = "bun-svelte";
  * version it was read in (0.0.6, src/index.ts); one that loads them
  * otherwise fails the build here.
  */
-function svelteStylesApart(styles: string[]): Bun.BunPlugin {
+function svelteForHost(oxc: Oxc, styles: string[]): Bun.BunPlugin {
   const plugin = SveltePlugin({ development: false });
   return {
-    name: `${plugin.name}, styles apart`,
+    name: `${plugin.name}, for the decision host`,
     setup(build) {
       let taken = false;
       const builder: Bun.PluginBuilder = new Proxy(build, {
@@ -166,7 +440,18 @@ function svelteStylesApart(styles: string[]): Bun.BunPlugin {
               load: Parameters<Bun.PluginBuilder["onLoad"]>[1]
             ) => {
               if (options.namespace !== SVELTE_STYLES) {
-                target.onLoad(options, load);
+                target.onLoad(options, async (args) => {
+                  const loaded = await load(args);
+                  const expanded =
+                    loaded &&
+                    "contents" in loaded &&
+                    typeof loaded.contents === "string"
+                      ? expandGlobs(oxc, loaded.contents, args.path)
+                      : undefined;
+                  return expanded === undefined
+                    ? loaded
+                    : { ...loaded, contents: expanded };
+                });
                 return builder;
               }
               taken = true;
@@ -276,8 +561,9 @@ async function tailwindHostSheet(): Promise<string> {
  * sheet, then the libraries' component styles in their layer. Every style
  * rule in it stands in a layer, or the build fails.
  */
-export async function buildDecisionHost(): Promise<Map<string, Blob>> {
+async function buildDecisionHost(): Promise<Map<string, Blob>> {
   const vendor: string[] = [];
+  const oxc = await import("oxc-parser");
   // The commit the host is built from, which its error reports name
   // (host.ts `CAWCO_HOST_BUILD`), as the dashboard's name its own.
   const { commit } = await readBuildInfo(async () => "");
@@ -287,12 +573,13 @@ export async function buildDecisionHost(): Promise<Map<string, Blob>> {
     format: "esm",
     splitting: true,
     minify: true,
-    conditions: ["browser", "production"],
+    conditions: CONDITIONS,
     plugins: [
       appEnv,
-      rawImports,
+      queryImports,
+      globImports(oxc),
       await iconsPlugin(),
-      svelteStylesApart(vendor),
+      svelteForHost(oxc, vendor),
       agentReact,
     ],
     define: {
