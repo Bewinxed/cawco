@@ -72,7 +72,7 @@
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import {
     dur,
     easeOut,
@@ -103,17 +103,17 @@
    */
   let measured = $state<number | null>(null);
   const head = $derived(measured ?? (page.data.narrow ? 24 : 16));
-  const faceSide: Attachment<HTMLElement> = (node) => {
-    // Read now, and a change in the next frame (frameObserver): his face is
-    // drawn at the side its box lays out at (a border box, unscaled).
-    const read = () => {
-      measured = node.offsetWidth;
-    };
-    read();
-    const sizes = frameObserver(read);
-    sizes.observe(node);
-    return () => sizes.disconnect();
-  };
+  // Read in the frame deliveries (frameSize), on the layout each frame has
+  // done, never as it mounts: read in the mount, and again in a frame's
+  // callbacks after other writes, each read laid the page out on its own
+  // (48 ms of a 209 ms task on a session page's load at 4x). His face is
+  // drawn at the side its box lays out at (a border box, unscaled).
+  const faceSide: Attachment<HTMLElement> = frameSize(
+    (node: HTMLElement) => node.offsetWidth,
+    (side) => {
+      measured = side;
+    }
+  );
 
   const needs = $derived(home.needs);
   const count = $derived(askCount(needs));

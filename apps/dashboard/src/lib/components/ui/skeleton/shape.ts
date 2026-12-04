@@ -20,6 +20,7 @@ import {
   keepPrefs,
   newestThatFit,
   prefCookie,
+  SKELETON_LAYERS_PREF,
   SKELETON_SHAPES_PREF,
 } from "#lib/platform/prefs.js";
 import { store, stored } from "#lib/platform/storage.js";
@@ -138,4 +139,88 @@ export function setSkeletonShapes(shapes: () => SkeletonShapes): void {
 /** The remembered shapes above this component, read at its start; none where no page set them. */
 export function skeletonShapes(): () => SkeletonShapes {
   return hasShapes() ? getShapes() : () => ({});
+}
+
+/**
+ * The layer each place's box last fitted, by place: its capture set and its
+ * first captured width (`set:from`, SkeletonOf `keyOf`). A piece is
+ * captured at every width where its layout changes, and the sheet shows the
+ * one that fits; drawn whole, the transcript's turns were 42 layers in each
+ * of a grid's copies, 2 MB of the server's HTML for one skeleton. Kept as
+ * the shapes are, in localStorage and in a pref the server reads, so the
+ * server draws the one layer this place fitted last time, and the page
+ * hydrates the same one.
+ */
+type SkeletonLayers = Record<string, string>;
+
+const LAYER_KEY = /^\d+:\d+$/u;
+
+const layerEntriesOf = (raw: string | null | undefined): [string, string][] => {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object"
+      ? Object.entries(parsed).filter(
+          (entry): entry is [string, string] =>
+            PLACE_KEY.test(entry[0]) &&
+            typeof entry[1] === "string" &&
+            LAYER_KEY.test(entry[1])
+        )
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+/** The layers each place last fitted, read on the server from the request's pref. */
+export function readSkeletonLayers(
+  cookies: Pick<Cookies, "get">,
+  url: { hostname: string; protocol: string }
+): SkeletonLayers {
+  return Object.fromEntries(
+    layerEntriesOf(cookies.get(prefCookie(SKELETON_LAYERS_PREF, url)))
+  );
+}
+
+/** The layers kept in this browser, read once as the module loads (client only). */
+const fittedHere = new Map<string, string>(
+  typeof document === "undefined"
+    ? []
+    : layerEntriesOf(stored("local", SKELETON_LAYERS_PREF))
+);
+
+/** The layer this place last fitted in this browser (client only). */
+export const fittedLayer = (place: string): string | undefined =>
+  fittedHere.get(place);
+
+let sendingLayers: ReturnType<typeof setTimeout> | undefined;
+
+/** Keeps the layer the place's box fits now, the newest last, for this browser and the server's next render. */
+export function rememberSkeletonLayer(place: string, layer: string): void {
+  if (fittedHere.get(place) === layer) {
+    return;
+  }
+  fittedHere.delete(place);
+  fittedHere.set(place, layer);
+  const fit = newestThatFit([...fittedHere]);
+  store("local", SKELETON_LAYERS_PREF, fit);
+  clearTimeout(sendingLayers);
+  sendingLayers = setTimeout(
+    () => keepPrefs({ [SKELETON_LAYERS_PREF]: fit }),
+    SEND_AFTER
+  );
+}
+
+const [getLayers, setLayers, hasLayers] = createContext<() => SkeletonLayers>();
+
+/** Hands the layers the server read to every SkeletonOf under it: a getter, as the shapes are. */
+export function setSkeletonLayers(layers: () => SkeletonLayers): void {
+  setLayers(layers);
+}
+
+/** The layers the server read, above this component; none where no page set them. */
+export function skeletonLayers(): () => SkeletonLayers {
+  return hasLayers() ? getLayers() : () => ({});
 }
