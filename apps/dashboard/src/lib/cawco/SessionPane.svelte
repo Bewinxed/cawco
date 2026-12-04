@@ -2357,8 +2357,9 @@
     <div class="flex min-h-0 flex-auto flex-col">{@render missingState()}</div>
   {:else}
     <!-- No session in the store yet: the same placeholder the transcript
-         area shows, so the two loading moments look like one. -->
-    <TranscriptWaiting />
+         area shows, so the two loading moments look like one, drawn only
+         where it can be seen, as there (`drawn`). -->
+    <TranscriptWaiting drawn={visible} />
   {/if}
   <!-- The move's wait: the whole pane until the session starts, then over
        its transcript until that has drawn, fading from over it (design
