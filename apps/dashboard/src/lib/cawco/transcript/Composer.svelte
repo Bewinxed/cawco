@@ -2,6 +2,7 @@
   import { detach } from "@cawco/core/detach";
   import type { AvailableCommand } from "@cawco/core/fleet";
   import { commonWords } from "@cawco/core/words/common";
+  import { paneSaidWords } from "@cawco/core/words/pane-said";
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
   /**
@@ -59,6 +60,7 @@
   import FindLine from "../find/FindLine.svelte";
   import MentionField from "../find/MentionField.svelte";
   import { carriesFiles } from "../internal-drag";
+  import { paneSaid, saidPlace } from "../pane-said.svelte";
   import { measureRoom } from "../presence";
   import type { SendExtras } from "../send-store";
   import { skillsOf } from "../skill-chips";
@@ -326,9 +328,19 @@
   const phone = new MediaQuery(NARROW_QUERY);
 
   /** The field's hint: the full words where its own width holds them, else their first part. */
+  /**
+   * The composer direction (pane-said.svelte.ts): what the conversation says
+   * of its connection stands in the field's hint, the room the hint already
+   * has, and says what becomes of what is sent.
+   */
+  const said = $derived(
+    saidPlace.current === "composer"
+      ? paneSaid(fleet?.sessionsStore.session(showing) ?? undefined)
+      : null
+  );
   const fieldHint = new FieldHint({
     label: () => label,
-    placeholder: () => placeholder,
+    placeholder: () => (said ? paneSaidWords.waits(said.words) : placeholder),
   });
   /** The suggestion row, for Tab and Shift+Tab. */
   let chips = $state<ReturnType<ComposerFleet["SuggestionChips"]>>();
@@ -1269,6 +1281,7 @@
             {:else}
               <fleet.Prompt
                 asker={drawn.asker}
+                pane={showing}
                 onanswer={drawn.onanswer}
                 onminimize={grown.askParks
                   ? () => grown.minimizeAsk()

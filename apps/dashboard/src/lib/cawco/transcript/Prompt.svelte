@@ -82,18 +82,24 @@
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { hubSeam } from "../hub-live";
   import OriginText from "../OriginText.svelte";
+  import PaneSaidOver from "../PaneSaidOver.svelte";
+  import { paneSaid, saidPlace } from "../pane-said.svelte";
   import { suggestedRule } from "../permission-summary";
   import { sessionAgentMark } from "../session-status";
   import { permissionAnswer } from "../stores/asks.svelte";
   import { boardStore, isStale } from "../stores/board.svelte";
   import { takeOverBrowser } from "../stores/browsers.svelte";
   import { commandRecord } from "../stores/ledger.svelte";
-  import type { PendingPermission } from "../stores/sessions.svelte";
+  import {
+    type PendingPermission,
+    sessionsStore,
+  } from "../stores/sessions.svelte";
   import AskSubject from "./AskSubject.svelte";
   import SetChangeTable from "./SetChangeTable.svelte";
 
   let {
     request,
+    pane = "",
     onanswer,
     asker = "the agent",
     place = null,
@@ -102,6 +108,8 @@
     ontaken,
     seated = null,
   }: {
+    /** The conversation whose composer it grew in: what it says of its connection stands in the title (pane-said.svelte.ts). */
+    pane?: string;
     /**
      * The card stands under the reply that asks it, in a pin's thread
      * (shaping tsk-521), which already says who asks: no title and no
@@ -741,6 +749,9 @@
     >
       {takeRefused ?? refused}
     </p>
+  {:else if saidPlace.current !== null}
+    <!-- Said once, where the conversation says it (pane-said.svelte.ts):
+         the buttons wait, and the card keeps its height. -->
   {:else if !out && offline}
     <p data-slot="wait" class="basis-full type-meta text-tx-2" role="status">
       Machine offline — can't answer yet.
@@ -774,18 +785,33 @@
   >
     <!-- The asking session's own mark, as every session is drawn: the
          title's words say what kind of ask it is. -->
-    <AgentMark
-      agent={askingMark.agent ?? ""}
-      class="flex-none"
-      data-slot="glyph"
-      size="dot"
-      state={askingMark.state}
-    />
-    <span
-      data-slot="title"
-      class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
-      >{text}</span
-    >
+    {#snippet head()}
+      <AgentMark
+        agent={askingMark.agent ?? ""}
+        class="flex-none"
+        data-slot="glyph"
+        size="dot"
+        state={askingMark.state}
+      />
+      <span
+        data-slot="title"
+        class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
+        >{text}</span
+      >
+    {/snippet}
+    {#if saidPlace.current === "composer"}
+      <!-- The composer direction: what the conversation says of its
+           connection stands in the ask's title, where the reader acts. -->
+      <span class="min-w-0 shrink-100">
+        <PaneSaidOver said={paneSaid(sessionsStore.session(pane) ?? undefined)}>
+          <span class="flex min-w-0 items-center gap-space-2">
+            {@render head()}
+          </span>
+        </PaneSaidOver>
+      </span>
+    {:else}
+      {@render head()}
+    {/if}
     {#if place && place.of > 1}
       <Badge
         data-num
