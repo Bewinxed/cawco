@@ -241,6 +241,12 @@
   /* Every item the desk's top bar holds outside a glass, the session tabs
      and its word actions (TopBarItem), one height, centred on the bar. */
   --spacing-top-bar-item: var(--spacing-control-sm);
+  /* The desk bar's room over its items: the tabs stand on its floor, and
+     everything else on the bar (the sidebar toggle, the brand, Start
+     session) centres on the tabs' line, this far down. */
+  --spacing-top-bar-drop: calc(
+    var(--spacing-top-bar) - var(--spacing-top-bar-item)
+  );
   --spacing-top-bar-glass: calc(
     (var(--spacing-top-bar) - var(--spacing-control-md)) / 2
   );

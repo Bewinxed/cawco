@@ -1644,10 +1644,12 @@
              columns over the panes: from past the toggle's room to the
              rail's edge (`--brand-rail` while a drag moves it), Start
              session ending the rows' own inset short of it. With the rail
-             away it stands in the row before the tabs. The phone's sheet
-             carries its own (Sidebar). -->
+             away it stands in the row before the tabs. Its items centre on
+             the tabs' line, as the toggle's do (`top-bar-drop`; owner: "this
+             icon is misaligned with the rest of the tab bar"). The phone's
+             sheet carries its own (Sidebar). -->
         <div
-          class="flex flex-none items-center gap-space-1 data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:w-(--brand-w) data-railed:pe-rail-pad-x"
+          class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:w-(--brand-w) data-railed:pe-rail-pad-x"
           data-railed={!railHidden || undefined}
           data-slot="brand"
           style:--brand-start={"calc(var(--spacing-control-md) + 2 * var(--spacing-space-2))"}
