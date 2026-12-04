@@ -1341,3 +1341,13 @@
     max-inline-size: none;
   }
 }
+
+@layer overrides {
+  /* A home-screen launch on iOS before WebKit has sized its window
+     (app.html `data-unsized`): the page is laid out at the whole screen's
+     height until then, so nothing of it is shown; html's background, the
+     launch's colour, stands in for it. */
+  :root[data-unsized] body {
+    opacity: 0;
+  }
+}
