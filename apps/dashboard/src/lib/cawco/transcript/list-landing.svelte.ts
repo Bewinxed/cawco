@@ -58,6 +58,13 @@ export interface ListLandingHost {
   shown: boolean;
 }
 
+/**
+ * How long the reveal waits for the list to stand where the server's rows
+ * stand (`standsAsServed`) before it draws the list as it is, ms: a list
+ * settles in a few frames, and one that cannot is not held off screen.
+ */
+const SETTLE_MS = 4000;
+
 export class ListLanding {
   readonly #host: ListLandingHost;
 
@@ -305,15 +312,81 @@ export class ListLanding {
         ) {
           return false;
         }
-        return boxes.every(
-          (box, i) => i === 0 || box.top <= boxes[i - 1].bottom + 1
+        return (
+          boxes.every(
+            (box, i) => i === 0 || box.top <= boxes[i - 1].bottom + 1
+          ) && standsAsServed()
         );
       };
+      /**
+       * THE LIST IS DRAWN WHERE THE SERVER'S ROWS STAND. A cold load's rows
+       * stand in the server's first screen (Transcript `servedRows`) until
+       * the list takes their place in one frame, so that frame must find
+       * each row the server drew in view at the very place the list has
+       * it. Measured is not enough: virtua sizes a row it has not drawn by
+       * its estimate (`ROW_ESTIMATE`), and with only the tail's rows drawn
+       * and measured the list stood shorter than it was (457px of 716 on an
+       * iPhone), its last rows at the view's top and its lower half bare,
+       * until the rows above it were drawn a few frames later and every row
+       * moved down at once.
+       *
+       * A row the server drew in view the list has not drawn yet, or draws
+       * elsewhere, is a list still settling, waited for again in the next
+       * frame (`wait`) up to `SETTLE_MS`: a list that never stands as served
+       * (a row the reader's own state draws otherwise) is drawn as it is.
+       */
+      const standsAsServed = (): boolean => {
+        const served = node.parentElement?.querySelector<HTMLElement>(
+          ':scope > [data-slot="first-screen"]'
+        );
+        if (!served || performance.now() > settleBy) {
+          return true;
+        }
+        const view = served.getBoundingClientRect();
+        for (const row of served.querySelectorAll<HTMLElement>(
+          "[data-served-row]"
+        )) {
+          const box = row.getBoundingClientRect();
+          if (box.bottom <= view.top || box.top >= view.bottom) {
+            continue;
+          }
+          const drawn = container.querySelector<HTMLElement>(
+            `:scope > * > [data-row="${CSS.escape(row.dataset.servedRow ?? "")}"]`
+          );
+          if (
+            !drawn ||
+            Math.abs(drawn.getBoundingClientRect().top - box.top) > 1
+          ) {
+            again = true;
+            return false;
+          }
+        }
+        return true;
+      };
+      /** When the list is drawn as it stands, served or not (`standsAsServed`). */
+      const settleBy = performance.now() + SETTLE_MS;
+      /** The last read found the list not yet where the server's rows stand: read again next frame. */
+      let again = false;
       // Measured in the next frame's callbacks, never in the task that
       // changed the rows (a tab switch landing a pane among them): reading
       // the rows there lays the page out mid-task. The callbacks run before
       // that frame's layout, so the rows are shown in the frame they are
       // found measured, as before.
+      /**
+       * Measured, and standing where the server's rows stand: a list still
+       * settling with nothing left of its own to write (no style or row
+       * changed since) is read again in the next frame (`again`).
+       */
+      const ready = (): boolean => {
+        again = false;
+        if (measured()) {
+          return true;
+        }
+        if (again) {
+          wait();
+        }
+        return false;
+      };
       const wait = (): void => {
         if (frame !== null) {
           cancelAnimationFrame(frame);
@@ -324,7 +397,7 @@ export class ListLanding {
             wait();
             return;
           }
-          if (!measured()) {
+          if (!ready()) {
             return;
           }
           // A list that opens on a compaction is shown with Caw beside the

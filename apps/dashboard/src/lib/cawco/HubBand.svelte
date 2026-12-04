@@ -51,10 +51,11 @@
    *
    * The first connection is not a fault: `status` starts `disconnected`, a
    * socket not made yet reads like one that failed, so the band waits for
-   * evidence. Disconnected or errored, it shows once an attempt has failed
-   * or the grace has run out, and on a page that has never had the hub it
-   * holds through every try after; merely connecting on a page that has
-   * had the hub, once the grace has run out.
+   * evidence. On a page that has had the hub, disconnected or errored, it
+   * shows once an attempt has failed or the grace has run out; merely
+   * connecting, once the grace has run out. On a page that has never had
+   * the hub, it shows once an attempt has failed or the first connection's
+   * longer grace has run out, and holds through every try after.
    */
   import { connectionWords } from "@cawco/core/words/connection";
   import { shellWords } from "@cawco/core/words/shell";
@@ -82,12 +83,28 @@
   });
 
   const CONNECT_GRACE = 4000;
+  /**
+   * A first connection's grace, ms: a page loading on a slow device (a
+   * phone, the CPU at a quarter) is still loading its scripts when 4s are
+   * up, and its socket, still connecting and never refused, read as a hub
+   * that couldn't be reached: the band opened and shut under a page that
+   * was only loading, moving it down and back up (CLS 0.86 at 4x). A try
+   * that fails says so at once (`connectFailed`), whatever the grace.
+   */
+  const FIRST_CONNECT_GRACE = 15_000;
   let graceOver = $state(false);
+  let firstGraceOver = $state(false);
   onMount(() => {
     const timer = setTimeout(() => {
       graceOver = true;
     }, CONNECT_GRACE);
-    return () => clearTimeout(timer);
+    const first = setTimeout(() => {
+      firstGraceOver = true;
+    }, FIRST_CONNECT_GRACE);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(first);
+    };
   });
 
   /** The socket's fault, once there is evidence of one; null while none. */
@@ -99,10 +116,10 @@
     // A page that has never had the hub reads every state the same way, so
     // its band stays open through each try (`connectFailed` holds until the
     // hub answers) instead of shutting each time a try goes out.
-    const shown =
-      s === "disconnected" || s === "error" || !everConnected
-        ? connectionStore.connectFailed || graceOver
-        : graceOver;
+    const failed = connectionStore.connectFailed;
+    const shown = everConnected
+      ? graceOver || ((s === "disconnected" || s === "error") && failed)
+      : failed || firstGraceOver;
     if (!shown) {
       return null;
     }

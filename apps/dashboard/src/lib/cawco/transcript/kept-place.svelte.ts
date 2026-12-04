@@ -117,6 +117,8 @@ export interface KeptPlaceHost {
   readonly finder: {
     readonly findHere: ConversationFind;
   };
+  /** The server drew this transcript's newest rows in the page (Transcript `firstScreen`). */
+  readonly firstScreen: boolean;
   readonly jumper: {
     readonly jumping: boolean;
   };
@@ -165,8 +167,17 @@ export class KeptPlace {
 
   /**
    * The place this pane returns to, until a landing has used it. A place at
-   * a row the rows do not hold yet — a reload, whose first rows are the
-   * newest page — is read back to, a page at a time (see the reveal).
+   * a row the rows do not hold yet is read back to, a page at a time (see
+   * the reveal).
+   *
+   * A page the server drew this transcript in (`firstScreen`: a cold load, a
+   * reload) lands where the server's rows stand, at the tail, whatever
+   * place the reader left: those rows are on screen from the HTML's first
+   * paint, and the list takes their place in one frame, moving nothing,
+   * the turns before them filling in above. Returned to instead, the page
+   * stood under a skeleton while the pages back to the place were read,
+   * one by one, and then showed all of it at once (CLS 0.25-0.52); and the
+   * server, which cannot know the place, had drawn the tail all the same.
    */
   resume: Landing | null;
 
@@ -583,6 +594,9 @@ export class KeptPlace {
       null,
       "session"
     );
+    if (untrack(() => this.#host.firstScreen) && this.resume?.tail === false) {
+      this.resume = null;
+    }
     this.standsAtTail = $state(this.resume === null || this.resume.tail);
     this.landingFor = untrack(() => this.#host.session.instanceId);
     this.wordsAwaited = false;
