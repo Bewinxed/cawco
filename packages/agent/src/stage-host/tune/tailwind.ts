@@ -15,6 +15,86 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+/** Per-design-system caches so repeated candidate parses and CSS compilations stay O(1) across clicks. */
+interface TailwindCache {
+  breakpointsSet: Set<string>;
+  css: Map<string, string | null>;
+  order: Map<string, bigint | null>;
+  parsed: Map<string, readonly Candidate[]>;
+  step: Map<string, string | null>;
+  written: Map<string, Written[] | null>;
+}
+
+const caches = new WeakMap<DesignSystem, TailwindCache>();
+
+function cacheOf(tw: Tailwind): TailwindCache {
+  let kept = caches.get(tw.system);
+  if (!kept) {
+    kept = {
+      breakpointsSet: new Set(tw.breakpoints.map((one) => one.name)),
+      css: new Map(),
+      order: new Map(),
+      parsed: new Map(),
+      step: new Map(),
+      written: new Map(),
+    };
+    caches.set(tw.system, kept);
+  }
+  return kept;
+}
+
+const parseCandidate = (
+  tw: Tailwind,
+  candidate: string
+): readonly Candidate[] => {
+  const { parsed } = cacheOf(tw);
+  let had = parsed.get(candidate);
+  if (!had) {
+    had = tw.system.parseCandidate(candidate);
+    parsed.set(candidate, had);
+  }
+  return had;
+};
+
+/** The CSS Tailwind writes for one class, cached per design system; null when Tailwind makes none. */
+const cssOf = (tw: Tailwind, candidate: string): string | null => {
+  const { css } = cacheOf(tw);
+  if (css.has(candidate)) {
+    return css.get(candidate) ?? null;
+  }
+  const [out] = tw.system.candidatesToCss([candidate]);
+  const value = out ?? null;
+  css.set(candidate, value);
+  return value;
+};
+
+/** Pre-compiles any uncached candidates in one batch call to Tailwind and returns each candidate's CSS. */
+export function cssOfMany(
+  tw: Tailwind,
+  candidates: readonly string[]
+): Map<string, string | null> {
+  const { css } = cacheOf(tw);
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (const candidate of candidates) {
+    if (!(css.has(candidate) || seen.has(candidate))) {
+      seen.add(candidate);
+      missing.push(candidate);
+    }
+  }
+  if (missing.length > 0) {
+    const compiled = tw.system.candidatesToCss(missing);
+    for (const [index, candidate] of missing.entries()) {
+      css.set(candidate, compiled[index] ?? null);
+    }
+  }
+  const out = new Map<string, string | null>();
+  for (const candidate of candidates) {
+    out.set(candidate, css.get(candidate) ?? null);
+  }
+  return out;
+}
+
 /** What Tune uses of a parsed candidate (Tailwind v4 `Candidate`). */
 interface Candidate {
   important: boolean;
@@ -130,8 +210,14 @@ export const writtenBy = (
   tw: Tailwind,
   candidate: string
 ): Written[] | null => {
-  const [css] = tw.system.candidatesToCss([candidate]);
-  return css ? declarationsOf(css) : null;
+  const { written } = cacheOf(tw);
+  if (written.has(candidate)) {
+    return written.get(candidate) ?? null;
+  }
+  const css = cssOf(tw, candidate);
+  const out = css ? declarationsOf(css) : null;
+  written.set(candidate, out);
+  return out;
 };
 
 /**
@@ -192,24 +278,50 @@ export function tailwindAt(
   return had;
 }
 
-async function load(root: string, entry: string): Promise<Tailwind | null> {
+type LoadDesignSystem = (
+  css: string,
+  options: { base: string }
+) => Promise<DesignSystem>;
+
+/** Cached dynamic imports of `@tailwindcss/node` by resolved module path. */
+const loaders = new Map<string, Promise<LoadDesignSystem | null>>();
+
+function tailwindLoader(root: string): Promise<LoadDesignSystem | null> {
   const node = tailwindNode(root);
   if (!node) {
-    return null;
+    return Promise.resolve(null);
   }
-  const module = (await import(pathToFileURL(node).href)) as {
-    __unstable__loadDesignSystem?: (
-      css: string,
-      options: { base: string }
-    ) => Promise<DesignSystem>;
-  };
-  if (!module.__unstable__loadDesignSystem) {
-    return null;
+  let had = loaders.get(node);
+  if (!had) {
+    had = import(pathToFileURL(node).href)
+      .then(
+        (module: { __unstable__loadDesignSystem?: LoadDesignSystem }) =>
+          module.__unstable__loadDesignSystem ?? null
+      )
+      .catch((error: unknown) => {
+        loaders.delete(node);
+        throw error;
+      });
+    loaders.set(node, had);
   }
-  const system = await module.__unstable__loadDesignSystem(
-    readFileSync(entry, "utf8"),
-    { base: dirname(entry) }
+  return had;
+}
+
+/** Warms the project's `@tailwindcss/node` import ahead of the first trace. */
+export const preloadTailwindModule = (root: string): Promise<void> =>
+  tailwindLoader(root).then(
+    () => undefined,
+    () => undefined
   );
+
+async function load(root: string, entry: string): Promise<Tailwind | null> {
+  const loadDesignSystem = await tailwindLoader(root);
+  if (!loadDesignSystem) {
+    return null;
+  }
+  const system = await loadDesignSystem(readFileSync(entry, "utf8"), {
+    base: dirname(entry),
+  });
   const breakpoints = [...system.theme.namespace("--breakpoint")]
     .flatMap(([name, value]) => {
       const px = name === null ? null : pxOf(value);
@@ -243,8 +355,8 @@ export const baseOf = (
 
 /** The width variants a class carries, by name: the breakpoints among its variants. */
 export const widthVariantsOf = (tw: Tailwind, candidate: string): string[] => {
-  const [parsed] = tw.system.parseCandidate(candidate);
-  const names = new Set(tw.breakpoints.map((one) => one.name));
+  const [parsed] = parseCandidate(tw, candidate);
+  const names = cacheOf(tw).breakpointsSet;
   return (parsed?.variants ?? [])
     .map((one) => one.root ?? "")
     .filter((one) => names.has(one));
@@ -267,14 +379,32 @@ export function stepClass(
   /** Whether a utility may read the token by an arbitrary value (`p-(--space-3)`) where no theme key names it: never for a type size, whose roles are classes of their own. */
   arbitrary = true
 ): string | null {
+  const { step } = cacheOf(tw);
+  const key = `${candidate}\0${token}\0${property}\0${arbitrary ? "1" : "0"}`;
+  if (step.has(key)) {
+    return step.get(key) ?? null;
+  }
+  const computed = computeStepClass(tw, candidate, token, property, arbitrary);
+  step.set(key, computed);
+  return computed;
+}
+
+function computeStepClass(
+  tw: Tailwind,
+  candidate: string,
+  token: string,
+  property: string,
+  arbitrary: boolean
+): string | null {
   const { base, variants } = baseOf(candidate);
-  const [parsed] = tw.system.parseCandidate(base);
+  const [parsed] = parseCandidate(tw, base);
   if (!parsed) {
     return null;
   }
   const bang = parsed.important ? "!" : "";
+  const wholeOf = (one: string): string => `${variants}${one}${bang}`;
   const made = (one: string): string | null => {
-    const whole = `${variants}${one}${bang}`;
+    const whole = wholeOf(one);
     return readsToken(tw, whole, token, property) ? whole : null;
   };
   if (parsed.kind === "arbitrary") {
@@ -283,18 +413,18 @@ export function stepClass(
   if (parsed.kind === "functional" && parsed.root) {
     const { root } = parsed;
     const modifier = modifierOf(base);
-    const keyed = keysOf(token)
-      .map((key) => made(`${root}-${key}${modifier}`))
-      .find((one) => one !== null);
-    return keyed ?? (arbitrary ? made(`${root}-(${token})${modifier}`) : null);
+    const tries = keysOf(token).map((one) => `${root}-${one}${modifier}`);
+    if (arbitrary) {
+      tries.push(`${root}-(${token})${modifier}`);
+    }
+    cssOfMany(tw, tries.map(wholeOf));
+    return tries.map(made).find((one) => one !== null) ?? null;
   }
   // A utility with no value: one of its family (the classes that share its name up to its last dash) that reads the token.
   const family = familyOf(parsed.root ?? base.replace(BANG, ""));
-  return (
-    familyClasses(tw, family)
-      .map(made)
-      .find((one) => one !== null) ?? null
-  );
+  const siblings = familyClasses(tw, family);
+  cssOfMany(tw, siblings.map(wholeOf));
+  return siblings.map(made).find((one) => one !== null) ?? null;
 }
 
 /** A class's modifier as written (`/50`), or nothing. */
@@ -359,7 +489,7 @@ export const isThemeShadowClass = (
     return false;
   }
   const { base } = baseOf(candidate);
-  const [parsed] = tw.system.parseCandidate(base);
+  const [parsed] = parseCandidate(tw, base);
   return (
     parsed?.kind === "functional" &&
     parsed.root === "shadow" &&
@@ -492,7 +622,19 @@ export const writtenAfter = (
   next: string,
   before: string
 ): boolean => {
-  const order = new Map(tw.system.getClassOrder([next, before]));
+  const { order } = cacheOf(tw);
+  const missing: string[] = [];
+  if (!order.has(next)) {
+    missing.push(next);
+  }
+  if (before !== next && !order.has(before)) {
+    missing.push(before);
+  }
+  if (missing.length > 0) {
+    for (const [name, rank] of tw.system.getClassOrder(missing)) {
+      order.set(name, rank);
+    }
+  }
   const a = order.get(next);
   const b = order.get(before);
   return (
