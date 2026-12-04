@@ -13,8 +13,9 @@
    *
    * Each session is the one session row (SessionRow), as Recent draws it:
    * its mark says its status, its age stands in the rail's column, Done
-   * archives it. Its delegates stay on its mark's count; they unfold in the
-   * tree list alone.
+   * archives it, and its mark unfolds its delegates under it a step in,
+   * the older ones behind their "N older" row, as every list hangs them
+   * (OlderDelegates), open in the same set as the tree list's.
    */
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { waitWords } from "@cawco/core/words/waits";
@@ -26,10 +27,14 @@
   import { formatAgeShort, formatDistanceToNow } from "#lib/utils/time.js";
   import { echoBeat } from "../../platform/motion/echo.svelte";
   import { regroup, regroupPrimer } from "../../platform/motion/share.svelte";
-  import { rowHref, sessionTitle } from "../links";
+  import { type BoardRow, rowHref, sessionTitle } from "../links";
+  import { olderOut } from "../OlderRows.svelte";
+  import { type Reading, runningIds } from "../older";
+  import { openTrees, type TreeList } from "../open-trees.svelte";
   import { railHeld } from "../rail-build.svelte";
   import SessionRow, { ROW_PILL } from "../SessionRow.svelte";
   import { isFailed } from "../stores/board.svelte";
+  import { type FlatRow, flatTree } from "../tree-lines";
   import { projectHref } from "../workspace/tabs";
   import FilterMenu from "./FilterMenu.svelte";
   import GroupMenu from "./GroupMenu.svelte";
@@ -42,13 +47,17 @@
     lastAt,
     projectOfRow,
   } from "./home-state.svelte";
+  import OlderDelegates from "./OlderDelegates.svelte";
   import {
     groupEntries,
     type RecentEntry,
     type RecentGroup,
     type RecentStatus,
     recentEntries,
+    type SessionEntry,
+    type StoredEntry,
   } from "./recent.svelte";
+  import { type Branch, branchOf, inFront } from "./session-branches";
 
   let {
     active,
@@ -93,16 +102,108 @@
       ? "No activity recorded"
       : `${sidebarWords.lastActivity} ${formatDistanceToNow(new Date(at))}`;
 
+  /* ── A session's delegates, unfolded under it as every list hangs them ── */
+
+  /** What the older rule reads of the fleet. */
+  const heldReading = railHeld<Reading>(() => ({
+    lastAt,
+    now: clock.now,
+    running: runningIds(),
+  }));
+  const reading = $derived(heldReading());
+
+  /** A row under a heading: a session (one of the list's, or a delegate under one), its "N older" row, or a stored transcript. */
+  type Node =
+    | ({ kind: "session"; count: number; row: BoardRow } & (
+        { entry: SessionEntry; node: null } | { entry: null; node: Branch }
+      ))
+    | { kind: "older"; node: Branch }
+    | { kind: "stored"; entry: StoredEntry };
+
+  const entryNode = (entry: RecentEntry): Node =>
+    entry.kind === "stored"
+      ? { kind: "stored", entry }
+      : {
+          kind: "session",
+          row: entry.row,
+          count: entry.under.length,
+          entry,
+          node: null,
+        };
+  const branchNode = (node: Branch): Node => ({
+    kind: "session",
+    row: node.row,
+    count: node.count,
+    entry: null,
+    node,
+  });
+
+  /** Whether a row's own rows are out under it. */
+  function isOpen(node: Node): boolean {
+    if (node.kind === "stored") {
+      return false;
+    }
+    if (node.kind === "session") {
+      return node.count > 0 && openTrees.has(node.row.id, LIST);
+    }
+    return olderOut(node.node.row.id, inFront(node.node.older, active), LIST);
+  }
+
+  /** What hangs under a session while it is open: its recent delegates, then its "N older" row. */
+  function kidsOf(node: Node): Node[] {
+    if (node.kind !== "session" || !isOpen(node)) {
+      return [];
+    }
+    const own =
+      node.node === null
+        ? branchOf(node.entry.row, node.entry.under, reading)
+        : node.node;
+    return [
+      ...own.recent.map(branchNode),
+      ...(own.older.length > 0 ? [{ kind: "older" as const, node: own }] : []),
+    ];
+  }
+
+  const keyOf = (node: Node): string => {
+    switch (node.kind) {
+      case "session":
+        return `session:${node.row.id}`;
+      case "stored":
+        return `stored:${node.entry.key}`;
+      case "older":
+        return `older:${node.node.row.id}`;
+      default:
+        return node satisfies never;
+    }
+  };
+
+  /** A heading's sessions, each followed by what it has unfolded. */
+  const rowsOf = (list: RecentEntry[]): FlatRow<Node>[] =>
+    flatTree(list.map(entryNode), kidsOf, keyOf);
+  /** A box of older delegates' trees: their rows, flat. */
+  const olderRows = (trees: Branch[]): FlatRow<Node>[] =>
+    flatTree(trees.map(branchNode), kidsOf, keyOf);
+
   /** A heading's look by what it groups: a day the small label, any other the quiet heading. */
   const isDay = (group: RecentGroup): boolean => group.by === "day";
 
   const PICKERS_RECENT_LIST_SLOT = "pickers:recent-list";
+  /** Its unfolded sessions are the rail's Recent's: one set with the tree list. */
+  const LIST: TreeList = "rail-recent";
 </script>
 
-{#snippet entry(one: RecentEntry)}
-  <li class="group/menu-sub-item" data-bones-row data-flip="box">
-    {#if one.kind === "stored"}
-      {@const { info, machineId, project } = one}
+<!-- A row under a heading, indented a step for each level it hangs at (a
+     delegate under its session), with no nesting line. -->
+{#snippet entry(item: FlatRow<Node>)}
+  {@const node = item.node}
+  <li
+    class="group/menu-sub-item ps-(--flat-indent)"
+    data-bones-row
+    data-flip="box"
+    style:--flat-indent="calc({item.line.depth} * var(--spacing-space-3))"
+  >
+    {#if node.kind === "stored"}
+      {@const { info, machineId, project } = node.entry}
       <SessionRow
         active={active !== null && active === info.sessionId}
         compact={!tall}
@@ -111,37 +212,55 @@
         {info}
         line={tall ? project.name : ""}
         {machineId}
-        mark={one.mark}
+        mark={node.entry.mark}
         peek={false}
         quiet
-        regroup="regroup:stored:{one.key}"
+        regroup="regroup:stored:{node.entry.key}"
         {stale}
         title={sessionTitle(info)}
         trail={ageAt(info.lastModified)}
-        word={WORD[one.status]}
+        word={WORD[node.entry.status]}
       />
-    {:else}
-      {@const row = one.row}
+    {:else if node.kind === "session"}
+      {@const { row, count, entry } = node}
       <SessionRow
         active={active === row.id}
-        compact={!tall}
+        compact={entry === null || !tall}
+        fold={count > 0
+          ? {
+              count,
+              open: isOpen(node),
+              ontoggle: () => openTrees.toggle(row.id, LIST),
+            }
+          : null}
         hint={hintAt(lastAt(row))}
         href={rowHref(row.id)}
         instance={row}
-        line={tall ? projectOfRow(row) : ""}
+        line={entry && tall ? projectOfRow(row) : ""}
         machineId={row.machineId}
-        mark={one.mark}
-        onarchive={(one.status === "yours" || isFailed(row)) &&
+        mark={entry?.mark}
+        onarchive={entry &&
+        (entry.status === "yours" || isFailed(row)) &&
         home.archivable(row)
           ? () => archive(home.treeOf(row.id))
           : undefined}
         peek={false}
-        quiet={!(one.status === "needs" || one.unread)}
+        quiet={!(entry?.status === "needs" || entry?.unread)}
         regroup="regroup:session:{row.id}"
         {stale}
         title={instanceTitle(row)}
         trail={ageAt(lastAt(row))}
-        word={WORD[one.status]}
+        word={entry ? WORD[entry.status] : undefined}
+      />
+    {:else}
+      <!-- Its older delegates, in a box of their own under the row. -->
+      <OlderDelegates
+        {active}
+        flatten={olderRows}
+        list={LIST}
+        out={isOpen(node)}
+        own={node.node}
+        row={entry}
       />
     {/if}
   </li>
@@ -189,8 +308,8 @@
             {@render group(inner)}
           {/each}
         {:else}
-          {#each one.entries as each (each.kind === "stored" ? `stored:${each.key}` : `session:${each.row.id}`)}
-            {@render entry(each)}
+          {#each rowsOf(one.entries) as item (item.key)}
+            {@render entry(item)}
           {/each}
         {/if}
       </ul>
@@ -238,8 +357,8 @@
       <div {@attach highlight(ROW_PILL)} {@attach echoBeat()}>
         <ul class="m-0 flex list-none flex-col gap-space-2 p-0">
           {#if levels.length === 0}
-            {#each entries as each (each.kind === "stored" ? `stored:${each.key}` : `session:${each.row.id}`)}
-              {@render entry(each)}
+            {#each rowsOf(entries) as item (item.key)}
+              {@render entry(item)}
             {/each}
           {:else}
             {#each groups as one (one.path)}

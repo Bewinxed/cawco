@@ -613,9 +613,19 @@
    * The card's inline inset, on each of its parts (its title, its body and
    * its foot) rather than on the card, so a body that scrolls clips at the
    * card's edge and the lifted rows in it draw their whole edge inside that
-   * inset. Seated in a thread, the thread's own pad is the inset.
+   * inset. Seated in a thread, the thread's own pad is the inset (and the
+   * body does not scroll, `bodyScroll`).
    */
   const partInset = $derived(seated ? "" : "px-space-3");
+  /**
+   * The body scrolls in the grown card alone, which stands as tall as the
+   * room over the pill allows; seated in a thread it is as tall as it says,
+   * so it clips nothing and its rows draw their whole edge on the thread's
+   * keyline.
+   */
+  const bodyScroll = $derived(
+    seated ? "" : "overflow-y-auto overscroll-contain"
+  );
 
   /** Focus leaving a question: the rail stays only while it goes on to another of the card's. */
   function leaveQuestion(event: FocusEvent): void {
@@ -805,7 +815,8 @@
       data-slot="body"
       class={[
         partInset,
-        "relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        bodyScroll,
+        "relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       style:--part="1"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
@@ -938,7 +949,8 @@
       data-slot="body"
       class={[
         partInset,
-        "group/body kit-edge-fade-block relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain coarse:pb-(--hit-reach) opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        bodyScroll,
+        "group/body kit-edge-fade-block relative flex-auto min-h-0 min-w-0 coarse:pb-(--hit-reach) opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       data-railed={questions.length > 1 || undefined}
       style:--hit-reach={"calc((var(--spacing-control-lg) - var(--spacing-control-sm)) / 2)"}
@@ -1133,7 +1145,8 @@
       data-slot="body"
       class={[
         partInset,
-        "relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        bodyScroll,
+        "relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       style:--part="1"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
