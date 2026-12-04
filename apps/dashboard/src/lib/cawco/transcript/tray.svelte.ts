@@ -16,7 +16,9 @@
  */
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { departBox } from "#lib/platform/motion/share.svelte.js";
+import { browser } from "$app/env";
 import { delegatesStore, type TrayChild } from "../stores/delegates.svelte";
+import type { ServedTray } from "../stores/work-items.svelte";
 
 /** How a chip entered the tray: its mark flew in, it faded in, or it was simply there. */
 export type Entry = "fly" | "fade" | "none";
@@ -37,9 +39,32 @@ export const left = new SvelteSet<string>();
  * its transcript's foot only while one stands (SessionPane `trayStands`).
  */
 export const inTray = (item: TrayChild): boolean =>
-  entered.has(item.instanceId) &&
+  hasEntered(item.instanceId) &&
   !left.has(item.id) &&
   item.dismissedAt === null;
+
+/**
+ * Whether a chip has entered: in the page, `entered`; on the server, which
+ * keeps no chip of its own (the module is shared by every request there),
+ * whether it may enter now, as each one the page loads with does
+ * (`admitServed`).
+ */
+const hasEntered = (instanceId: string): boolean =>
+  browser ? entered.has(instanceId) : admissible(instanceId);
+
+/**
+ * The chips of a tray the server read with the page are simply there, as
+ * the owner's rule has a delegate already running when the page loads:
+ * entered before anything draws the tray, so the tray the server drew and
+ * the one the page hydrates hold the same chips.
+ */
+export function admitServed(tray: ServedTray | null): void {
+  for (const item of tray?.items ?? []) {
+    if (!entered.has(item.instanceId) && admissible(item.instanceId)) {
+      entered.set(item.instanceId, "none");
+    }
+  }
+}
 
 /** Whether any chip stands in this session's tray. */
 export const trayHasChips = (parentId: string): boolean =>

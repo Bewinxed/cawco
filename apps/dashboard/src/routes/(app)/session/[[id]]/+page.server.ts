@@ -1,4 +1,5 @@
 import type { ServerTail } from "#lib/cawco/stores/transcript-reads.svelte.js";
+import type { ServedTray } from "#lib/cawco/stores/work-items.svelte.js";
 import { isSessionTab } from "#lib/cawco/workspace/tabs.js";
 import { focusedIn, type WorkspaceV1 } from "#lib/cawco/workspace/tree.js";
 import { FIRST_SCREEN_PAGE } from "#lib/config.js";
@@ -58,9 +59,9 @@ export const load: PageServerLoad = async ({
   untrack,
   isDataRequest,
   parent,
-}): Promise<{ tail: ServerTail | null }> => {
+}): Promise<{ tail: ServerTail | null; tray: ServedTray | null }> => {
   if (isDataRequest) {
-    return { tail: null };
+    return { tail: null, tray: null };
   }
   // The board's address on a desk shows the conversation the layout landed
   // on ((app)/+layout.server.ts `landOnDesk`), whose page is read as the
@@ -68,22 +69,33 @@ export const load: PageServerLoad = async ({
   const viewId = untrack(() => params.id) ?? (await landedOn(parent));
   // The board has no transcript page to read.
   if (!viewId) {
-    return { tail: null };
+    return { tail: null, tray: null };
   }
-  const asked = await hubAsk(
-    hubThrough(fetch)
-      .api.instances({ id: viewId })
-      .transcript.get({ query: { limit: String(FIRST_SCREEN_PAGE) } })
-  );
+  const [asked, items] = await Promise.all([
+    hubAsk(
+      hubThrough(fetch)
+        .api.instances({ id: viewId })
+        .transcript.get({ query: { limit: String(FIRST_SCREEN_PAGE) } })
+    ),
+    hubRead(
+      hubThrough(fetch).api["work-items"].get({ query: { parent: viewId } })
+    ),
+  ]);
+  // The delegate tray's work items, read with the first screen: a delegate
+  // already running is drawn in the tray by the server
+  // (work-items.svelte.ts `ServedTray`), not read once the page has
+  // hydrated and stood in a moment later, climbing the conversation by the
+  // tray row's height.
+  const tray = items.ok ? { parent: viewId, items: items.value } : null;
   if (asked.ok) {
-    return { tail: { ok: true, viewId, page: asked.value } };
+    return { tail: { ok: true, viewId, page: asked.value }, tray };
   }
   const { response } = asked.refused;
   // No transcript, but an ask the hub holds under this id (a memory
   // proposal): the pane is that ask's card, which the socket brings; nothing
   // is painted for it here, least of all "no such session".
   if (response.status === 404 && (await askHeldFor(fetch, viewId))) {
-    return { tail: null };
+    return { tail: null, tray };
   }
   // A 503 naming a machine is the hub saying that machine is not connected.
   const { away, reconnectingMs } = machineAway(response);
@@ -95,5 +107,6 @@ export const load: PageServerLoad = async ({
       reconnectingMs,
       ...hubFailure(asked.refused),
     },
+    tray,
   };
 };

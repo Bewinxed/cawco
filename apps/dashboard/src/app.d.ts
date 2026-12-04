@@ -123,6 +123,8 @@ declare global {
       tail?:
         | import("#lib/cawco/stores/transcript-reads.svelte.js").ServerTail
         | null;
+      /** A session page's delegate tray read on the server (stores/work-items.svelte.ts `ServedTray`). */
+      tray?: import("#lib/cawco/stores/work-items.svelte.js").ServedTray | null;
       /** The workspace tree the cookie kept. */
       workspace?:
         import("#lib/cawco/workspace/workspace.svelte.js").WorkspaceV1 | null;
