@@ -20,6 +20,7 @@ import type {
 } from "@cawco/core/protocol";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
+import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { readInstalls, takeInstallsFrame } from "./connect/installs.svelte";
 import { devDebug } from "./dev-debug";
 import { heardSince } from "./heard";
@@ -192,17 +193,10 @@ function patchInstances(upserts: InstanceRow[], removed: string[]): void {
 }
 
 /**
- * Registry reads: on connect and again after every reconnect. True once the
- * projects, the one read the board waits on, landed.
- *
- * The machines, sessions, hand-offs and continuations are never read here:
- * the socket's board snapshot carries them, it is the first frame the hub
- * sends every socket, and this runs only once it is applied (`hubReached`).
- * A read of them would be taken after that snapshot and could land after a
- * delta the hub sent later, putting back rows the delta had moved on; the
- * hub sends a row again only when it next changes, so nothing would correct it.
+ * The reads on connect that draw nothing in the first frame (each a card,
+ * a row of Needs you or a setting's page): asked once the page is idle.
  */
-async function refresh(): Promise<boolean> {
+function readAside(): void {
   // Same reason as the limits below: the frames that carry spend come once a
   // minute per machine, and a dashboard opened between them has none yet.
   readSpend();
@@ -230,6 +224,24 @@ async function refresh(): Promise<boolean> {
   readTailnetHttps();
   // The stream relay's journey: Needs you's row and Settings › Browsers.
   readRelayJourney().catch(() => undefined);
+}
+
+/**
+ * Registry reads: on connect and again after every reconnect. True once the
+ * projects, the one read the board waits on, landed.
+ *
+ * The machines, sessions, hand-offs and continuations are never read here:
+ * the socket's board snapshot carries them, it is the first frame the hub
+ * sends every socket, and this runs only once it is applied (`hubReached`).
+ * A read of them would be taken after that snapshot and could land after a
+ * delta the hub sent later, putting back rows the delta had moved on; the
+ * hub sends a row again only when it next changes, so nothing would correct it.
+ */
+async function refresh(): Promise<boolean> {
+  // The reads nothing in the page's first frame draws, once the page is
+  // idle: asked as the socket opened, the ~20 of them landed in the frames
+  // just after the page hydrated, each answer a flush of its own there.
+  whenIdle(readAside);
   // What the socket says about asks from here on is newer than the read.
   const readFrom = asksHeard();
   const asked = projectsLeave();

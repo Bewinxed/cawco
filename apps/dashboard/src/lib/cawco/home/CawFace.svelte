@@ -61,10 +61,18 @@
   let {
     status,
     size = 18,
+    inherit = false,
   }: {
     status: CawFile;
-    /** Side of his still's box in px: the face's layout box. */
+    /** Side of his still's box in px: the face's layout box, and the size his still is drawn at. */
     size?: number;
+    /**
+     * The face's layout box takes its side from where it stands (`--side`
+     * on its parent, where a container query decides it): the box stands
+     * at its size from the first paint, and `size` is only the size his
+     * still is drawn at, the box's as last read.
+     */
+    inherit?: boolean;
   } = $props();
 
   function paint(canvas: HTMLCanvasElement) {
@@ -93,7 +101,7 @@
   class="relative inline-block flex-none size-(--side) pointer-events-none select-none"
   data-box
   style:--bleed="{CAW_STILL_BLEED}px"
-  style:--side="{size}px"
+  style:--side={inherit ? undefined : `${size}px`}
 >
   <!-- A canvas is painted on whole device pixels wherever its row's layout
        puts it: the browser snaps a replaced box's painted rectangle to the

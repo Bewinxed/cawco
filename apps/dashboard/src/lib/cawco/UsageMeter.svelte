@@ -1271,7 +1271,13 @@
     place="usage:lines"
     typical={{ count: 2 }}
   >
-    {@render strip()}
+    <!-- No account and no plan to draw a line for: no strip. Drawn, it was
+         an empty button a line tall that stood up under the rail's last
+         row once the limits were read, where the skeleton of no lines had
+         kept no room. -->
+    {#if lineRings.length > 0}
+      {@render strip()}
+    {/if}
   </SkeletonOf>
 {:else}
   {@render strip()}

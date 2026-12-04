@@ -317,6 +317,14 @@
     if (!pane || untrack(() => resizing) || keyed) {
       return;
     }
+    // Shut and drawn shut (the page's load, a conversation with nothing
+    // beside it): nothing moves, so nothing slides. Played anyway, the
+    // collapse that changed nothing read every animation under the split
+    // in the frame after the page hydrated.
+    if (!opening && pane.isCollapsed()) {
+      sliding = false;
+      return;
+    }
     if (opening) {
       fromRow =
         untrack(() => !mounted) && landKey !== undefined && departing(landKey);

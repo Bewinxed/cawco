@@ -723,7 +723,7 @@
              under it for the frame the clip lands. -->
     <span
       data-needs-caw-covered={covering || undefined}
-      class="group/face relative col-start-1 row-start-1 start-(--face-x) top-(--face-y) grid size-icon-md data-needs-caw-covered:invisible @max-desk/shell:size-space-6"
+      class="group/face relative col-start-1 row-start-1 start-(--face-x) top-(--face-y) grid size-(--side) caw-head-side data-needs-caw-covered:invisible"
       data-caw-phase={phase}
       {@attach faceSide}
       style:--bleed="{CAW_STILL_BLEED}px"
@@ -731,9 +731,14 @@
       style:--dy={0.5 - CAW_HEAD_CENTRE.y}
       style:--face-x="calc(var(--dx) * var(--side))"
       style:--face-y="calc(var(--dy) * var(--side))"
-      style:--side="{head}px"
     >
-      <CawFace size={head} status={face} />
+      <!-- His box, its offsets and his canvas at the side the bar's form
+           gives (`--side`, design.css `caw-head-side`), from the first
+           paint: sized from `head`, the width cookie's guess until the box
+           was read, the desk's 16px face stood at the phone's 24px for a
+           frame and moved (a layout shift on every load). `head` is the
+           size his still is drawn at. -->
+      <CawFace inherit size={head} status={face} />
       <!-- The clip, on his face's own canvas box: his box and its
                bleed. Shown only while a clip's frame is drawn on it: between
                clips it holds the last one's. -->

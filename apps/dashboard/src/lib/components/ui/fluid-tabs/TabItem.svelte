@@ -35,7 +35,10 @@
   /** Tabs whose first report has been drawn: a resize after it is read in `read`. */
   /**
    * Whether something follows the box's hit, as the box's `data-trailed`,
-   * read as its children come and go: the end padding keys on it. Asked as
+   * read as its children come and go: the end padding keys on it. The
+   * server draws it from the tab's `trail`, so the padding stands from the
+   * first paint; set only as the box mounted, every tab with a close
+   * button widened by its end padding as the page hydrated. Asked as
    * `:not(:has([data-slot=hit]:last-child))` in the box's own class, Blink
    * tested that `:has()` for every element it restyled under a tab, 5,285
    * attempts over four tab switches (work item 01a3cc2e).
@@ -442,6 +445,7 @@
   )}
   data-flush={flush}
   data-tab-index={index}
+  data-trailed={trail ? "" : undefined}
   bind:this={node}
   {@attach trailed}
   style:--pick={pick}

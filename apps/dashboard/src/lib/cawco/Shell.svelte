@@ -20,6 +20,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { sendKept } from "#lib/cawco/kept.svelte.js";
   import { gridView } from "#lib/cawco/workspace/grid-view.svelte.js";
+  import { spanCss, topSpans } from "#lib/cawco/workspace/top-spans.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
@@ -1018,11 +1019,17 @@
   const nameOf = (box: HTMLElement) => box.dataset.keepScroll ?? "";
   /** Puts the wide screen's rail back where it was scrolled to, and keeps up with it. */
   const keepScroll: Attachment<HTMLElement> = (node) => {
+    // Only a box that was scrolled before: a box mounting fresh stands at
+    // its top already, and a scroll written as the page hydrated laid the
+    // page out under the hydration (8 ms of it).
     for (const box of [
       node,
       ...node.querySelectorAll<HTMLElement>("[data-keep-scroll]"),
     ]) {
-      box.scrollTop = railScroll.get(nameOf(box)) ?? 0;
+      const kept = railScroll.get(nameOf(box));
+      if (kept) {
+        box.scrollTop = kept;
+      }
     }
     // Scrolls do not bubble; they are heard on their way down.
     const heard = ({ target }: Event) => {
@@ -1051,6 +1058,35 @@
   });
   /** The groups whose tabs the bar carries, once the session has shown, on any route: those along the workspace's top edge. */
   const barLeaves = $derived(surfaceMounted && !narrow ? gridView.tops : []);
+  /**
+   * Where each column stands before its group is measured: the group's span
+   * across the workspace as the tree lays it out (workspace/top-spans.ts),
+   * against the bar's own width, the workspace's (`container-type` on the
+   * bar while it hosts them, its padding added back: `--bar-start`,
+   * `--bar-end`), less what stands before the slot. So the
+   * server's HTML draws each column over its group, and the first
+   * measurement finds it there (followPanes); drawn across the whole slot
+   * until measured, a split's second column moved 772 px into place a frame
+   * after the page hydrated.
+   */
+  const colSpans = $derived(topSpans(gridView.drawn));
+  /**
+   * The bar's whole width, the workspace's: its content box (`100cqi`) and
+   * its end padding while it hosts the tabs on a desk (`--shelf-end`; it has
+   * none at its start there). On a touch screen held upright the bar's
+   * padding differs, and the columns' first measurement places them.
+   */
+  const BAR_WIDTH = "100cqi + var(--shelf-end)";
+  /** A column's start and width from its span, cut to the slot at both ends. */
+  const COL_START = "max(0px, var(--col-from))";
+  const COL_WIDTH =
+    "max(0px, min(var(--col-to), 100%) - max(0px, var(--col-from)))";
+  /** What stands before the slot in the bar: the room its Show sidebar keeps (`rail-show`) and the gap after it. */
+  const slotAt = $derived(
+    railed && railHidden
+      ? "calc(var(--spacing-control-md) + 2 * var(--spacing-space-2))"
+      : "0px"
+  );
   /** Groups to tell apart: the focus rail marks one of two or more. */
   const groupsApart = $derived(barLeaves.length >= 2);
   /** Whether the bar shows them: on a session page. */
@@ -1164,11 +1200,18 @@
           layoutLeft(group) + group.offsetWidth,
           areaRight
         );
-        places.push([
-          col,
-          `${left - areaLeft}px`,
-          `${Math.max(0, right - left)}px`,
-        ]);
+        const width = Math.max(0, right - left);
+        // Where the stylesheet already stands it over its group (colSpans),
+        // to a pixel's rounding: offsets are whole pixels and the group's
+        // own edge may fall on a half. Written over that, it moved by the
+        // rounding, a layout shift of its own.
+        if (
+          Math.abs(col.offsetLeft - (left - areaLeft)) <= 1 &&
+          Math.abs(col.offsetWidth - width) <= 1
+        ) {
+          continue;
+        }
+        places.push([col, `${left - areaLeft}px`, `${width}px`]);
       }
       return places;
     };
@@ -1572,16 +1615,20 @@
 
     <!-- Open only under the drawer's line: widened past it while open, the
          sheet's scrim stood over the whole wide screen with nothing in it.
-         Narrowed again, it is open as it was left. -->
-    <Sheet.Root
-      bind:open={
-        () => railOpen && !railed,
-        (open) => {
-          railOpen = open;
+         Narrowed again, it is open as it was left (`railOpen` is the
+         shell's). Mounted only there too: on a desk its drawer (vaul) read
+         the window's scroll as it mounted, laying the page out under the
+         hydration (29 ms), for a sheet a desk never opens. -->
+    {#if !railed}
+      <Sheet.Root
+        bind:open={
+          () => railOpen && !railed,
+          (open) => {
+            railOpen = open;
+          }
         }
-      }
-    >
-      <!-- Closed by its search field, the focus stays in the Jump palette
+      >
+        <!-- Closed by its search field, the focus stays in the Jump palette
            it opened, which hangs from the bar's glass; closed by New
            Session rising from it, the focus is the form's, which puts it in
            the prompt in the same press. Given back to the burger first, a
@@ -1589,41 +1636,42 @@
            as it opened. Its brand row names it on screen, so no header row
            stands and the row draws the kit's Close as its last control,
            after Start session (Sidebar). -->
-      <Sheet.Content
-        data-rail-sheet
-        class="w-rail-sheet"
-        keep
-        narrow
-        pad="none"
-        bind:ref={railSheet}
-        onOpenAutoFocus={focusRailFirst}
-        onCloseAutoFocus={(event) => {
-          if (
-            barGlass.open === "jump" ||
-            spawning.open ||
-            continuing.source !== null
-          ) {
-            event.preventDefault();
-          }
-        }}
-        side="left"
-        title="Navigation"
-        titleHidden
-      >
-        {#if !railed && railBuild.has(0)}
-          <RegionBoundary face="line" part="sidebar">
-            <Sidebar
-              build={railBuild}
-              held={!railOpen}
-              {narrow}
-              onfiles={openFilesSheet}
-              onsearch={() => fromSheet("jump")}
-              sheet
-            />
-          </RegionBoundary>
-        {/if}
-      </Sheet.Content>
-    </Sheet.Root>
+        <Sheet.Content
+          data-rail-sheet
+          class="w-rail-sheet"
+          keep
+          narrow
+          pad="none"
+          bind:ref={railSheet}
+          onOpenAutoFocus={focusRailFirst}
+          onCloseAutoFocus={(event) => {
+            if (
+              barGlass.open === "jump" ||
+              spawning.open ||
+              continuing.source !== null
+            ) {
+              event.preventDefault();
+            }
+          }}
+          side="left"
+          title="Navigation"
+          titleHidden
+        >
+          {#if !railed && railBuild.has(0)}
+            <RegionBoundary face="line" part="sidebar">
+              <Sidebar
+                build={railBuild}
+                held={!railOpen}
+                {narrow}
+                onfiles={openFilesSheet}
+                onsearch={() => fromSheet("jump")}
+                sheet
+              />
+            </RegionBoundary>
+          {/if}
+        </Sheet.Content>
+      </Sheet.Root>
+    {/if}
 
     <!-- While the peek stands open beside the page (a fine pointer's sheet
          from the right, peek.svelte.ts `peekBeside`) the page, its bar
@@ -1675,7 +1723,7 @@
         data-floating={floating || undefined}
         data-hosting={hosting || undefined}
         data-under={under || undefined}
-        class="group/top peer/top h-top-bar shrink-0 flex data-full:hidden data-under:relative data-under:-mbe-top-bar data-under:z-(--layer-bar) data-under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
+        class="group/top peer/top h-top-bar shrink-0 flex data-full:hidden data-under:relative data-under:-mbe-top-bar data-under:z-(--layer-bar) data-under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 data-hosting:@container max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
         style:--top-end={"calc(var(--spacing-space-6) + env(safe-area-inset-right, 0px))"}
         style:--shelf-end={"calc(var(--radius-sm) + env(safe-area-inset-right, 0px))"}
         style:--top-inset-start="env(safe-area-inset-left, 0px)"
@@ -1757,10 +1805,19 @@
                    their columns, where the grid's own stands (the 1px
                    between the groups): the column's shadow, outside its
                    box. -->
+                {@const span = colSpans.get(leaf.id)}
                 <div
                   data-slot="col"
-                  class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line)"
+                  class="group/col absolute inset-y-0 start-(--col-start) w-(--col-w) flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line)"
                   data-col={leaf.id}
+                  style:--col-from={span
+                    ? `calc(${spanCss(span.from, BAR_WIDTH)} - ${slotAt})`
+                    : "0px"}
+                  style:--col-to={span
+                    ? `calc(${spanCss(span.to, BAR_WIDTH)} - ${slotAt})`
+                    : "100%"}
+                  style:--col-start={COL_START}
+                  style:--col-w={COL_WIDTH}
                   data-focused={(groupsApart &&
                     workspace.focusedLeafId === leaf.id) ||
                     undefined}

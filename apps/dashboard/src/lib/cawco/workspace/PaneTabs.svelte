@@ -133,6 +133,17 @@
   } = $props();
 
   const servedNames = $derived(page.data.names ?? {});
+  /**
+   * Where the conversation the server read for this page works (its served
+   * page's `where`): the folder a tab with no title is named by, as the
+   * page's own read of it names it once it lands (session-name.ts). Without
+   * it the server named such a tab by its id and the page by its folder a
+   * moment later, and the strip moved.
+   */
+  const servedCwd = (id: string): string | undefined => {
+    const { tail } = page.data;
+    return tail?.ok && tail.viewId === id ? tail.page.where.cwd : undefined;
+  };
   /** Each tab's shape as last measured, from the layout's cookie (fluid-tabs/fold-memory.ts). */
   const servedBoxes = $derived(page.data.foldBoxes ?? {});
 
@@ -191,7 +202,7 @@
     }
     const row = boardStore.instanceIndex.byId.get(id);
     const ctx = contextOf(id);
-    const { label, named } = sessionName(id, servedNames);
+    const { label, named } = sessionName(id, servedNames, servedCwd(id));
     const activity = asksStore.activityOf(id);
     const failed = row ? isFailed(row) : false;
     const stale = row ? isStale(row) : false;
