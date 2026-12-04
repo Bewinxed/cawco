@@ -203,12 +203,11 @@
 <Sidebar.Group
   bind:ref={section}
   aria-label={sidebarWords.recent}
-  class="pt-space-4"
   data-flip="box"
   data-slot="recent"
   pad="rail"
 >
-  <Sidebar.GroupLabel class="text-tx" end="action" pad="rail">
+  <Sidebar.GroupLabel end="action" pad="rail" seam="room">
     <span
       class="min-w-0 flex-auto overflow-hidden text-ellipsis whitespace-nowrap"
       >{sidebarWords.recent}</span

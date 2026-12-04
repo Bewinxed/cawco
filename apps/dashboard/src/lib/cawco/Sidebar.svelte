@@ -1073,8 +1073,7 @@
              `end="action"`). The word gives way first (DESIGN.md, The
              Truncate Inside Rule). It travels as Recent above it regroups. -->
         <Sidebar.GroupLabel
-          seam={flat ? undefined : "section"}
-          class={flat ? "mt-space-4 text-tx" : undefined}
+          seam={flat ? "room" : "section"}
           data-regroup="regroup:heading:projects"
           end="action"
           pad="rail"

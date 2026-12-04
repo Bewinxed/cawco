@@ -7,7 +7,7 @@
       (no end pad of its own) and whose height is a finger's under one; and
       a section's head (Recent, Projects): a straight hairline seam (no
       corner rounding to bend its ends) and room above it, its name in
-      strong ink. */
+      strong ink; or (`room`) parted by the room above it alone, no seam. */
   const sidebarGroupLabelVariants = tv({
     variants: {
       pad: { rail: "px-2.5" },
@@ -15,6 +15,7 @@
       seam: {
         section:
           "mt-space-2 h-auto min-h-space-8 rounded-none border-t border-t-ui pt-space-2 text-tx",
+        room: "mt-space-4 text-tx",
       },
     },
   });
