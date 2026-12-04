@@ -6,6 +6,7 @@
  * the viewport: a narrow pane on a wide screen is narrow.
  */
 import { untrack } from "svelte";
+import { fontsReady } from "#lib/platform/fonts-ready.js";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { layoutScale } from "./grown";
 
@@ -117,7 +118,7 @@ export class FieldHint {
     // The body face may land after the first measure, at a new width: read
     // again in the next delivery.
     let live = true;
-    document.fonts.ready.then(() => {
+    fontsReady().then(() => {
       if (live) {
         sizes.readNext();
       }

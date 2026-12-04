@@ -41,6 +41,7 @@
   import { CANVAS_DIAGRAMS } from "@cawco/core/decisions";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { fontsReady } from "#lib/platform/fonts-ready.js";
   import { hubRefusal, refusedOf } from "#lib/platform/hub-read.js";
   import { frameSize } from "../../../platform/frame-observer";
   import { BLOCK_ROOM, blockSize } from "../../views/openui/block-size.js";
@@ -123,7 +124,7 @@
     (async () => {
       const pele = await import("pele/lazy");
       // Pele measures labels in the font it is given: the house face, loaded.
-      await document.fonts.ready;
+      await fontsReady();
       if (gone) {
         return;
       }
