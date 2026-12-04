@@ -443,9 +443,11 @@ export const binaryBundle = (
     // unix sockets alone, never SSH. lightningcss and browserslist: the
     // runtime pages' CSS compiler (hub page-css.ts), which loads them on a
     // compile only; the binary carries every page prebuilt and compiles none.
-    // postcss, @tailwindcss/postcss and unplugin-icons: the decision host's
-    // Tailwind compile and its icons (hub decision-host.ts), loaded the same
-    // way; the binary carries the host prebuilt and never builds it.
+    // postcss, @tailwindcss/postcss, unplugin-icons, resolve.exports and
+    // oxc-parser: the decision host's Tailwind compile, its icons and their
+    // Svelte imports, and its globs' reader (hub decision-host.ts), loaded
+    // the same way; the binary carries the host prebuilt and never builds
+    // it.
     // fontkit, subset-font and woff2-encoder: what cuts the house faces into
     // their woff2 pieces (core house-faces.ts), loaded the same way; the
     // binary carries the decision host's and the stage host's pieces
@@ -457,6 +459,8 @@ export const binaryBundle = (
       "postcss",
       "@tailwindcss/postcss",
       "unplugin-icons",
+      "resolve.exports",
+      "oxc-parser",
       "fontkit",
       "subset-font",
       "woff2-encoder",

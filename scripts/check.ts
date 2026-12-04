@@ -560,6 +560,9 @@ const gated: Gated[] = [
   bun("scripts/css-scope-check.ts"),
   bun("scripts/browser-core-check.ts"),
   bun("scripts/runtime-bundles-check.ts"),
+  // Every decision page renders: the host's bundle built and served as the
+  // hub serves it, and a page with a card drawn in Chromium, throwing nothing.
+  bun("scripts/decision-page-check.ts"),
   // Every binary (the release's and each test build's) through Bun's
   // bundler as its compile runs it: a module a build links in place of
   // another, and the names imported from it, are the bundle's alone.
