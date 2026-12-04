@@ -2245,8 +2245,9 @@
         <!-- The transcript stands mounted under the skeleton of its rows,
              unseen, measuring them, and the skeleton hands its place to them
              once they are drawn; over history still on its way, the
-             skeleton alone. -->
-        <TranscriptWaiting loading={veiled}>
+             skeleton alone, drawn only where it can be seen: a tab put away
+             waiting for its history draws none (`drawn`). -->
+        <TranscriptWaiting drawn={visible || mounted} loading={veiled}>
           {#if mounted}
             <div class="flex h-full min-h-0 flex-auto flex-col">
               <RegionBoundary part="transcript">
