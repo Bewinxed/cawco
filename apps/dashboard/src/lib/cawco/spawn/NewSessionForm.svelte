@@ -161,6 +161,7 @@
   import { TRY_AGAIN } from "../unanswered";
   import { startForecast, usage } from "../usage/forecast.svelte";
   import { fmt, type Part } from "../usage/rings";
+  import { afterPaint } from "../workspace/warm.svelte";
   import type { AccountTool } from "./AccountChip.svelte";
   import ContextChip from "./ContextChip.svelte";
   import LifetimeChip from "./LifetimeChip.svelte";
@@ -301,6 +302,25 @@
     focusPrompt();
     return true;
   }
+  /**
+   * Whether the form past its prompt is built. A tap that opens it builds
+   * its frame, its head, its prompt and its Start, so the sheet starts to
+   * move in the tap's frame and the prompt can take the keys in the tap's
+   * own handler (iOS raises the keyboard only for a focus a gesture made);
+   * its chips and its settings are built once that frame has painted
+   * (workspace `afterPaint`), while it moves. Built in the tap, all of it
+   * held the sheet's first frame back: a 908ms task at 4x CPU in Chromium,
+   * the sheet moving 323ms after the tap in WebKit (phone bench,
+   * 2026-12-04).
+   */
+  let whole = $state(false);
+  $effect(() => {
+    if (open && !whole) {
+      return afterPaint(() => {
+        whole = true;
+      });
+    }
+  });
   /**
    * The prompt, the form's first field, takes the keys, caret after what is
    * already written: a frame opened from a trigger starts the form here.
@@ -2492,115 +2512,117 @@
           class="flex flex-wrap items-center gap-space-2 px-space-3 pt-space-2 pb-space-3 hit-gap-x-space-2 hit-gap-y-space-2 coarse:gap-y-space-4 coarse:hit-gap-y-space-4"
           inert={moveStep}
         >
-          <MachinesChip
-            machines={machineItems}
-            onchange={(value) => {
-              popover = value ? "machines" : null;
-            }}
-            ontoggle={toggleMachine}
-            open={popover === "machines"}
-            selected={machineIds}
-          />
-          {#if sourceProject}
-            <span
-              data-variant="static"
-              class={chipVariants({ variant: "setting" })}
-              title={spawnWords.form.startsInWhy(sourceProject.name)}
-            >
-              <Files class="text-orange" />
-              <span data-slot="chip-label"
-                >{spawnWords.form.startsIn(sourceProject.name)}</span
+          {#if whole}
+            <MachinesChip
+              machines={machineItems}
+              onchange={(value) => {
+                popover = value ? "machines" : null;
+              }}
+              ontoggle={toggleMachine}
+              open={popover === "machines"}
+              selected={machineIds}
+            />
+            {#if sourceProject}
+              <span
+                data-variant="static"
+                class={chipVariants({ variant: "setting" })}
+                title={spawnWords.form.startsInWhy(sourceProject.name)}
               >
-            </span>
-          {:else}
-            <ProjectChip
-              home={boardStore.machines.find(
-                (row) => row.machineId === machineId
-              )?.home}
+                <Files class="text-orange" />
+                <span data-slot="chip-label"
+                  >{spawnWords.form.startsIn(sourceProject.name)}</span
+                >
+              </span>
+            {:else}
+              <ProjectChip
+                home={boardStore.machines.find(
+                  (row) => row.machineId === machineId
+                )?.home}
+                onchange={(value) => {
+                  popover = value ? "project" : null;
+                }}
+                onclear={clearProject}
+                oncreate={createFromChip}
+                onpick={pickProject}
+                open={popover === "project"}
+                {projectId}
+                projects={projectItems}
+              />
+            {/if}
+            <LocationChip
+              dir={moveTo ? moveDestination : cwd}
+              informational={locationInformational}
+              locked={moveTo ? !moveEditing : locked}
+              {machineId}
+              machineName={machine?.hostname ?? ""}
+              mode={repo === undefined ? "dir" : "repo"}
               onchange={(value) => {
-                popover = value ? "project" : null;
+                popover = value ? "location" : null;
               }}
-              onclear={clearProject}
-              oncreate={createFromChip}
-              onpick={pickProject}
-              open={popover === "project"}
-              {projectId}
-              projects={projectItems}
-            />
-          {/if}
-          <LocationChip
-            dir={moveTo ? moveDestination : cwd}
-            informational={locationInformational}
-            locked={moveTo ? !moveEditing : locked}
-            {machineId}
-            machineName={machine?.hostname ?? ""}
-            mode={repo === undefined ? "dir" : "repo"}
-            onchange={(value) => {
-              popover = value ? "location" : null;
-            }}
-            onclosefocus={promptAfterClose}
-            oncommit={backToPrompt}
-            ondir={(value) => {
-              // Moving, the folder typed is where the project goes there.
-              if (moveTo) {
-                moveAt = value.trim() || undefined;
-                return;
-              }
-              cwd = value;
-              editing = true;
-              projectId = undefined;
-            }}
-            onmode={(value) => {
-              repo = value === "repo" ? (repo ?? "") : undefined;
-              if (value === "repo") {
+              onclosefocus={promptAfterClose}
+              oncommit={backToPrompt}
+              ondir={(value) => {
+                // Moving, the folder typed is where the project goes there.
+                if (moveTo) {
+                  moveAt = value.trim() || undefined;
+                  return;
+                }
+                cwd = value;
+                editing = true;
                 projectId = undefined;
-                editing = true;
-                cwd ||= "~";
-              }
-            }}
-            onoverride={() => {
-              if (moveTo) {
-                moveEditing = true;
-              } else {
-                editing = true;
-              }
-            }}
-            onrepo={(value) => {
-              repo = value;
-            }}
-            open={popover === "location"}
-            {reading}
-            repo={repo ?? ""}
-          />
-          <LifetimeChip
-            ephemeral={spinOff}
-            onchange={(value) => {
-              popover = value ? "lifetime" : null;
-            }}
-            onlifetime={(value) => {
-              spinOff = value;
-            }}
-            open={popover === "lifetime"}
-          />
-          <!-- A fork or a continuation carries its conversation: it starts
-               with that context whatever this says, so it is not offered. -->
-          {#if !(forking || continueFrom)}
-            <ContextChip
-              {clean}
-              onchange={(value) => {
-                popover = value ? "context" : null;
               }}
-              onclean={(value) => {
-                clean = value;
+              onmode={(value) => {
+                repo = value === "repo" ? (repo ?? "") : undefined;
+                if (value === "repo") {
+                  projectId = undefined;
+                  editing = true;
+                  cwd ||= "~";
+                }
               }}
-              open={popover === "context"}
+              onoverride={() => {
+                if (moveTo) {
+                  moveEditing = true;
+                } else {
+                  editing = true;
+                }
+              }}
+              onrepo={(value) => {
+                repo = value;
+              }}
+              open={popover === "location"}
+              {reading}
+              repo={repo ?? ""}
             />
-          {/if}
-          <!-- Attach acts on the prompt, not on where it runs: it stands
+            <LifetimeChip
+              ephemeral={spinOff}
+              onchange={(value) => {
+                popover = value ? "lifetime" : null;
+              }}
+              onlifetime={(value) => {
+                spinOff = value;
+              }}
+              open={popover === "lifetime"}
+            />
+            <!-- A fork or a continuation carries its conversation: it starts
+               with that context whatever this says, so it is not offered. -->
+            {#if !(forking || continueFrom)}
+              <ContextChip
+                {clean}
+                onchange={(value) => {
+                  popover = value ? "context" : null;
+                }}
+                onclean={(value) => {
+                  clean = value;
+                }}
+                open={popover === "context"}
+              />
+            {/if}
+            <!-- Attach acts on the prompt, not on where it runs: it stands
                apart from the setting chips, at the row's end. -->
-          <span class="ms-auto inline-flex">
-            <AttachButton draft={firstMessage} />
-          </span>
+            <span class="ms-auto inline-flex">
+              <AttachButton draft={firstMessage} />
+            </span>
+          {/if}
         </div>
       </div>
       <!-- A move's line may take two lines; its height follows (morph). -->
@@ -2628,135 +2650,140 @@
         </div>
       {/if}
     </section>
-    <!-- The prompt and the settings are two regions, parted by the hairline
+    {#if whole}
+      <!-- The prompt and the settings are two regions, parted by the hairline
          (DESIGN.md, Borders are graded). -->
-    <hr
-      class="mt-space-4 mb-0 mx-0 h-px border-0 bg-ui group-data-stepped:hidden"
-    />
-    <div
-      data-slot="stack"
-      class="mt-space-4 grid gap-space-4 group-data-stepped:hidden"
-    >
-      {#if moveFromChoice.length > 0 && moveFrom}
-        <div in:unfold|global out:unfold>
-          <Choice
-            label={spawnWords.form.moveFrom}
-            onchange={(next) => {
-              moveFromPick = next;
-            }}
-            options={moveFromChoice.map((place) => ({
-              value: place.id,
-              label: spawnWords.form.moveFromFolder(
-                tilde(place.path),
-                boardStore.machines.find(
-                  (row) => row.machineId === place.machineId
-                )?.hostname ?? place.machineId
-              ),
-            }))}
-            value={moveFrom.id}
-          />
-        </div>
-      {/if}
-      {#if continueFrom}
-        <div
-          class="flex flex-wrap items-center gap-x-space-4 gap-y-space-2"
-          in:unfold|global
-          out:unfold
-        >
-          <Choice
-            label={spawnWords.form.opensOn}
-            onchange={(next) => {
-              if (next === "summary" || next === "asks") {
-                chooseCarry(next);
-              }
-            }}
-            options={[
-              { value: "summary", label: spawnWords.form.fromSummary },
-              { value: "asks", label: spawnWords.form.fromAsks },
-            ]}
-            value={carry}
-          />
-          <p aria-live="polite" class="type-meta m-0 text-tx-2 num">
-            {sizing}
-          </p>
-          <MachineAway away={waits.away("estimate")} />
-        </div>
-      {/if}
+      <hr
+        class="mt-space-4 mb-0 mx-0 h-px border-0 bg-ui group-data-stepped:hidden"
+      />
       <div
-        class="data-pair:grid data-pair:grid-cols-2 data-pair:gap-space-4 max-phone:data-pair:grid-cols-1"
-        data-pair={(Boolean(continueFrom) && carry === "summary") || undefined}
+        data-slot="stack"
+        class="mt-space-4 grid gap-space-4 group-data-stepped:hidden"
       >
-        {#if continueFrom && carry === "summary"}
-          <div
-            class="grid gap-space-2 motion-safe:animate-ns-sec"
-            style:--delay={staggered(1)}
-          >
-            <ModelSection
-              harness={summarizerHarness}
-              installed={installedHarnesses}
-              onleave={() => close()}
-              refusal={harnessRefusal}
-              label={spawnWords.form.summariseWith}
-              unsigned={offer.unsigned}
-              {machineIds}
-              machineName={machine?.hostname ?? machineId}
-              model={summarizerModel}
-              onharness={(value) => {
-                summarizerHarness = value;
-                summarizerModel = "";
+        {#if moveFromChoice.length > 0 && moveFrom}
+          <div in:unfold|global out:unfold>
+            <Choice
+              label={spawnWords.form.moveFrom}
+              onchange={(next) => {
+                moveFromPick = next;
               }}
-              onmodel={(id) => {
-                summarizerModel = id;
-              }}
-              unavailable={summarizerRefusal}
+              options={moveFromChoice.map((place) => ({
+                value: place.id,
+                label: spawnWords.form.moveFromFolder(
+                  tilde(place.path),
+                  boardStore.machines.find(
+                    (row) => row.machineId === place.machineId
+                  )?.hostname ?? place.machineId
+                ),
+              }))}
+              value={moveFrom.id}
             />
           </div>
         {/if}
+        {#if continueFrom}
+          <div
+            class="flex flex-wrap items-center gap-x-space-4 gap-y-space-2"
+            in:unfold|global
+            out:unfold
+          >
+            <Choice
+              label={spawnWords.form.opensOn}
+              onchange={(next) => {
+                if (next === "summary" || next === "asks") {
+                  chooseCarry(next);
+                }
+              }}
+              options={[
+                { value: "summary", label: spawnWords.form.fromSummary },
+                { value: "asks", label: spawnWords.form.fromAsks },
+              ]}
+              value={carry}
+            />
+            <p aria-live="polite" class="type-meta m-0 text-tx-2 num">
+              {sizing}
+            </p>
+            <MachineAway away={waits.away("estimate")} />
+          </div>
+        {/if}
         <div
-          class="grid gap-space-2 motion-safe:animate-ns-sec"
-          style:--delay={staggered(continueFrom && carry === "summary" ? 2 : 1)}
+          class="data-pair:grid data-pair:grid-cols-2 data-pair:gap-space-4 max-phone:data-pair:grid-cols-1"
+          data-pair={(Boolean(continueFrom) && carry === "summary") ||
+            undefined}
         >
-          <ModelSection
-            account={accountTool}
-            {harness}
-            installed={installedHarnesses}
-            onleave={() => close()}
-            refusal={harnessRefusal}
-            unsigned={offer.unsigned}
-            label={continueFrom
-              ? spawnWords.form.continueOn
-              : spawnWords.form.model}
-            {machineIds}
-            machineName={machine?.hostname ?? machineId}
-            {model}
-            onharness={chooseHarness}
-            onmodel={(id) => {
-              model = id;
-              effort = null;
-            }}
-            tools={{
-              efforts,
-              effort: effortShown,
-              effortOff:
-                report?.capabilities.effort === false
-                  ? effortNotExposed(harness)
-                  : null,
-              oneffort: (level) => {
-                effort = level;
-              },
-              harness,
-              modes,
-              permission: permissionMode,
-              onpermission: (value) => {
-                modePick = value;
-                pickedHere = true;
-              },
-            }}
-            unavailable={continueFrom ? targetRefusal : undefined}
-          />
+          {#if continueFrom && carry === "summary"}
+            <div
+              class="grid gap-space-2 motion-safe:animate-ns-sec"
+              style:--delay={staggered(1)}
+            >
+              <ModelSection
+                harness={summarizerHarness}
+                installed={installedHarnesses}
+                onleave={() => close()}
+                refusal={harnessRefusal}
+                label={spawnWords.form.summariseWith}
+                unsigned={offer.unsigned}
+                {machineIds}
+                machineName={machine?.hostname ?? machineId}
+                model={summarizerModel}
+                onharness={(value) => {
+                  summarizerHarness = value;
+                  summarizerModel = "";
+                }}
+                onmodel={(id) => {
+                  summarizerModel = id;
+                }}
+                unavailable={summarizerRefusal}
+              />
+            </div>
+          {/if}
+          <div
+            class="grid gap-space-2 motion-safe:animate-ns-sec"
+            style:--delay={staggered(
+              continueFrom && carry === "summary" ? 2 : 1
+            )}
+          >
+            <ModelSection
+              account={accountTool}
+              {harness}
+              installed={installedHarnesses}
+              onleave={() => close()}
+              refusal={harnessRefusal}
+              unsigned={offer.unsigned}
+              label={continueFrom
+                ? spawnWords.form.continueOn
+                : spawnWords.form.model}
+              {machineIds}
+              machineName={machine?.hostname ?? machineId}
+              {model}
+              onharness={chooseHarness}
+              onmodel={(id) => {
+                model = id;
+                effort = null;
+              }}
+              tools={{
+                efforts,
+                effort: effortShown,
+                effortOff:
+                  report?.capabilities.effort === false
+                    ? effortNotExposed(harness)
+                    : null,
+                oneffort: (level) => {
+                  effort = level;
+                },
+                harness,
+                modes,
+                permission: permissionMode,
+                onpermission: (value) => {
+                  modePick = value;
+                  pickedHere = true;
+                },
+              }}
+              unavailable={continueFrom ? targetRefusal : undefined}
+            />
+          </div>
         </div>
       </div>
-    </div>
+    {/if}
   </NsPopoverGroup>
 </div>
 <!-- Placement refuses the start here: why, beside Start, and the page
