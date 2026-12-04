@@ -19,6 +19,7 @@
   } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import transcriptTurnsBones from "#lib/components/ui/skeleton/bones/transcript-turns.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -790,6 +791,7 @@
       ghost: false,
     })}
   >
+    <HighlightRoot />
     <Virtualizer
       bufferSize={mounted.buffer}
       cache={keeper.cache}
