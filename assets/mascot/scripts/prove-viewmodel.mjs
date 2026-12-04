@@ -16,10 +16,11 @@
 // each file runs twice to show the random hold draws are pinned.
 //
 // usage: node prove-viewmodel.mjs [--dir ../caw]
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { chromiumPath } from "./chromium-path.mjs";
 import {
   BEATS,
   enterOf,
@@ -50,7 +51,6 @@ const HOLD_TOLERANCE = 2;
 /** Load plus instancing, steady state, per file. */
 const BUDGET_MS = 100;
 const TIMING_RUNS = 6;
-const CHROMIUM_DIR = /^chromium-\d+$/u;
 /**
  * `pixel` values the rim is proven at: unset, half the kit's rim (held at the kit's), and one
  * device pixel where his box is drawn at 18 px on a 2x and on a 1x screen (512 / 36, 512 / 18).
@@ -406,34 +406,6 @@ window.run = async (b64, job) => {
 };
 window.ready = true;
 `;
-
-function chromiumPath() {
-  // Where Playwright installs its browsers (playwright-core registry): PLAYWRIGHT_BROWSERS_PATH,
-  // else the XDG cache home ($XDG_CACHE_HOME, or ~/.cache when it is unset) and ms-playwright.
-  const root =
-    process.env.PLAYWRIGHT_BROWSERS_PATH ||
-    join(
-      process.env.XDG_CACHE_HOME || join(process.env.HOME, ".cache"),
-      "ms-playwright"
-    );
-  const revs = existsSync(root)
-    ? readdirSync(root)
-        .filter((d) => CHROMIUM_DIR.test(d))
-        .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]))
-    : [];
-  // Newest revision first; newer revisions ship chrome-linux64, older ones chrome-linux.
-  for (const rev of revs) {
-    for (const sub of ["chrome-linux64", "chrome-linux"]) {
-      const exe = join(root, rev, sub, "chrome");
-      if (existsSync(exe)) {
-        return exe;
-      }
-    }
-  }
-  throw new Error(
-    `No cached Chromium under ${root}; run: npx playwright-core install chromium`
-  );
-}
 
 const ORIGIN = "http://caw.local";
 const browser = await chromium.launch({

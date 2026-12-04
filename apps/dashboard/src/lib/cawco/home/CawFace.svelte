@@ -32,6 +32,31 @@
         }
       : undefined;
   }
+
+  /**
+   * The faces a first paint draws, pictured ahead by the mascot's
+   * `faces.mjs` on Rive's own runtime as `cawStill` pictures them: each
+   * file at each side, light and dark, at 1x, 2x and 3x. Files, not inlined:
+   * only the scheme's and the display's are fetched.
+   */
+  const SERVED = import.meta.glob<string>("../../assets/caw-faces/*.png", {
+    query: "?no-inline",
+    import: "default",
+    eager: true,
+  });
+  /** A face's served picture for a scheme, as a CSS image; none where none was pictured. */
+  const servedFace = (
+    file: string,
+    px: number,
+    scheme: "light" | "dark"
+  ): string | undefined => {
+    const at = (ratio: number) =>
+      SERVED[`../../assets/caw-faces/${file}-${px}-${scheme}@${ratio}x.png`];
+    const [one, two, three] = [at(1), at(2), at(3)];
+    return one && two && three
+      ? `image-set(url("${one}") 1x, url("${two}") 2x, url("${three}") 3x)`
+      : undefined;
+  };
 </script>
 
 <script lang="ts">
@@ -80,6 +105,8 @@
     const still = cawStill(file, size);
     const put = (picture: HTMLCanvasElement) => {
       copyStill(canvas, still, picture);
+      // His own copy stands now: the served picture under it goes.
+      canvas.dataset.painted = "";
     };
     const { picture: ready } = still;
     if (ready) {
@@ -108,10 +135,15 @@
        grid, and the picture is copied one to one. So nothing moves it here: a
        sub-pixel translate to "align" it is a transform, which is not snapped,
        and it resamples the picture it was meant to sharpen. -->
+  <!-- Under the canvas until it is painted, his picture served for the
+       scheme (`servedFace`): the server's page draws him, where the canvas
+       stood empty until the runtime had drawn him after takeover. -->
   <canvas
-    class="absolute inset-(--canvas-inset) size-(--canvas-side)"
+    class="absolute inset-(--canvas-inset) size-(--canvas-side) bg-contain bg-no-repeat bg-(image:--face-light) dark:bg-(image:--face-dark) data-painted:bg-none"
     style:--canvas-inset="calc(var(--bleed) * -1)"
     style:--canvas-side="calc(var(--side) + 2 * var(--bleed))"
+    style:--face-light={servedFace(status, size, "light")}
+    style:--face-dark={servedFace(status, size, "dark")}
     {@attach paint}
   ></canvas>
 </span>
