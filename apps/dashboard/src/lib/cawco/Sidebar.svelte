@@ -1089,7 +1089,7 @@
                   : undefined}
                 aria-label={projectEndWords.forgottenTitle}
                 href="/project/forgotten"
-                size="icon-sm"
+                size="icon-xs"
                 variant="ghost"
               >
                 <IconArchive />
@@ -1102,7 +1102,7 @@
                 {...tip}
                 aria-label="New project"
                 href="/project/new"
-                size="icon-sm"
+                size="icon-xs"
                 variant="ghost"
               >
                 <IconPlus />

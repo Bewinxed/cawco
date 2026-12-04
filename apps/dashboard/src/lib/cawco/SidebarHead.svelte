@@ -7,7 +7,8 @@
    * (`ontoggle`) is folded from its name, a small square glyph after it
    * saying which way (minus, shown under the pointer, while its rows are
    * out; plus while they are folded). Its controls (`actions`) stand at its
-   * end.
+   * end, each the xs control (Button `icon-xs`, 24px), so they stand inside
+   * its 28px row as a session row's own controls do.
    */
   import type { Snippet } from "svelte";
   import { IconSectionFold, IconSectionUnfold } from "#lib/icons.js";
@@ -23,7 +24,7 @@
     open?: boolean;
     /** Folds or unfolds what it heads, from its name. */
     ontoggle?: () => void;
-    /** Its controls, at its end (a grouping, a filter). */
+    /** Its controls, at its end (a grouping, a filter): xs buttons. */
     actions?: Snippet;
   } = $props();
 </script>

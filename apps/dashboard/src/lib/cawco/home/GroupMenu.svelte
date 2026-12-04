@@ -52,7 +52,7 @@
             {...props}
             aria-label={label}
             data-group-menu
-            size="icon-sm"
+            size="icon-xs"
             variant="ghost"
           >
             <IconSort />
