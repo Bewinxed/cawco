@@ -62,7 +62,10 @@ window.ready = true;
 `;
 
 const ORIGIN = "http://caw.local";
-const browser = await chromium.launch({ headless: true, executablePath: chromiumPath() });
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: chromiumPath(),
+});
 const context = await browser.newContext();
 await context.route(`${ORIGIN}/**`, (route) => {
   const path = new URL(route.request().url()).pathname;
