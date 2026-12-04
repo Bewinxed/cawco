@@ -61,7 +61,10 @@ export function placeItems(glass: HTMLElement): () => void {
     inside: (entries) => {
       for (const { target, borderBoxSize } of entries) {
         const [box] = borderBoxSize;
-        shown.set(target, box !== undefined && (box.inlineSize > 0 || box.blockSize > 0));
+        shown.set(
+          target,
+          box !== undefined && (box.inlineSize > 0 || box.blockSize > 0)
+        );
       }
       const drawn = parts.filter((el) => shown.get(el) === true);
       const places = parts.map((el): [HTMLElement, GlassAt | null] => [
