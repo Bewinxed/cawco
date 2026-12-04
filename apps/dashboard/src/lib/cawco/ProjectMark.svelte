@@ -1,8 +1,7 @@
 <script lang="ts">
   /**
    * A project's mark: the tree mark (TreeMark) with the folder as its face,
-   * bare, in the muted ink, as every glyph on the rail stands, as large as
-   * a session's tile (`--spacing-mark-tile`). Its count is the sessions running in it: a status
+   * bare, in the muted ink, as every glyph on the rail stands. Its count is the sessions running in it: a status
    * of the project, not the rows listed under it, so it stays on the tile.
    * On the sidebar's Projects a project is one row, the link to its page,
    * and its mark is the switch that unfolds the sessions it counts under
@@ -58,6 +57,6 @@
 
 <TreeMark {count} countIsStatus {ontoggle} {open} {rowToggles} {switchLabel}>
   {#snippet face()}
-    <IconFolder aria-hidden="true" class="size-mark-tile" />
+    <IconFolder aria-hidden="true" class="size-icon-sm" />
   {/snippet}
 </TreeMark>

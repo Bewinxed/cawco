@@ -325,9 +325,6 @@
   --spacing-rail-sheet: calc(var(--spacing) * 71);
   /* The room round each part of the sidebar (SidebarPart): beside its
      rows and between one part and the next. */
-  /* The side of the mark that leads a list's rows: an agent's dot tile
-     (dot-matrix.ts), and a folder's glyph beside it. */
-  --spacing-mark-tile: calc(var(--spacing) * 4);
   --spacing-rail-pad-x: var(--spacing-space-2);
   --spacing-rail-pad-y: var(--spacing-space-1);
   /* Caw's column on a desk (CawColumn): what needs you over his composer. */
