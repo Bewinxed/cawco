@@ -1718,6 +1718,16 @@
     visibility 0s linear var(--duration-base);
 }
 
+/* A live drawing in an option's well (a design's direction, DirectionWell),
+   in its nearest container's width: laid out at least as wide as a picture
+   is read (`--spacing-tile-picture`) and drawn smaller where the well is
+   narrower (a compact option card), as a picture scales to its room, so
+   its content never reflows to a thumbnail's width. tan(atan2(a, b)) is
+   a / b as a number. */
+@utility zoom-to-picture {
+  zoom: min(1, tan(atan2(100cqi, var(--spacing-tile-picture))));
+}
+
 @utility liga-none {
   font-variant-ligatures: none;
 }

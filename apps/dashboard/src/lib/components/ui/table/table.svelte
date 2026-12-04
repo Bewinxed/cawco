@@ -114,6 +114,15 @@
       "drops-empty": "@max-phone/table:not-has-[*]:hidden",
     },
     /**
+     * A column of a `fit` ledger that takes the room the others leave
+     * (`rest`): the others stand at their content's width, and this one
+     * gives way first where the row runs short, its words wrapping whole
+     * (at a name's own breaks, its hyphens, and inside a part only where
+     * one is wider than the column), never cut and never widening the
+     * table.
+     */
+    size: { rest: "w-full whitespace-normal wrap-anywhere" },
+    /**
      * Where a column folds away, by its own table's width
      * (`@container/table`), so a ledger fits its place and never scrolls
      * sideways.
@@ -174,6 +183,13 @@
          * table-head), never running on over the next column's.
          */
         ledger: { table: "table-fixed border-separate border-spacing-0" },
+        /**
+         * A ledger whose columns take their content's width (the table's
+         * auto layout), cells flush and apart as a ledger's: its `rest`
+         * column (`tableColumn.size`) takes what is left, and gives way
+         * first. Nothing in it ends in an ellipsis.
+         */
+        fit: { table: "border-separate border-spacing-0" },
       },
       /**
        * Its band holds at the top while the block around it scrolls: the

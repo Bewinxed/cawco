@@ -21,6 +21,13 @@
           "type-meta num h-control-lg px-space-3 py-space-2 text-tx-2 group-state-open:bg-bg-2",
         /** A ledger's cell: the row's height holds it, no block padding. */
         ledger: "type-meta num h-control-lg px-space-3 py-0 text-tx-2",
+        /**
+         * A ledger's cell whose words wrap (a `fit` ledger's `rest`
+         * column), on the row's spacing, so a row its words make taller
+         * keeps room at its rules.
+         */
+        "ledger-wraps":
+          "type-meta num h-control-lg px-space-3 py-space-2 text-tx-2",
         /*
          * Where its table stacks (table.svelte `tableCards`), a ledger
          * cell drops its box in the card: a block of auto size, no padding
@@ -57,6 +64,7 @@
   type TableCellEdge = VariantProps<typeof tableCellVariants>["edge"];
   type TableCellFold = VariantProps<typeof tableCellVariants>["fold"];
   type TableCellSettle = VariantProps<typeof tableCellVariants>["settle"];
+  type TableCellSize = VariantProps<typeof tableCellVariants>["size"];
   type TableCellCard = VariantProps<typeof tableCellVariants>["card"];
 </script>
 
@@ -73,6 +81,7 @@
     edge,
     fold,
     settle,
+    size,
     inCard,
     children,
     ...restProps
@@ -82,6 +91,7 @@
     edge?: TableCellEdge;
     fold?: TableCellFold;
     settle?: TableCellSettle;
+    size?: TableCellSize;
     /** What it is in the phone card (`tableColumn.card`). */
     inCard?: TableCellCard;
   } = $props();
@@ -97,7 +107,7 @@
      blocks. -->
 <td
   class={cn(
-    tableCellVariants({ variant, rule, edge, settle }),
+    tableCellVariants({ variant, rule, edge, settle, size }),
     card,
     fold && tableColumn.fold[fold],
     inCard && tableColumn.card[inCard],

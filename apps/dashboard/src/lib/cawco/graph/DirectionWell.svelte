@@ -13,6 +13,10 @@
    * transcript/ParkedPrompt.svelte): the recessed ground the stage draws on,
    * its live drawing over it (`children`, the graph's own stage page,
    * DirectionStage), as tall as the drawing and no less than the well's floor.
+   * The drawing is laid out at least as wide as a picture is read
+   * (`zoom-to-picture`): in a well narrower than that (a compact option
+   * card on a phone) it is drawn smaller, as a picture scales to its room,
+   * and never reflows to the thumbnail's width.
    * On its way, the stage's own cover line names what is drawn; failed, the
    * error formula in the drawing's place, with Try again, the rest of the
    * pick still answerable.
@@ -41,7 +45,10 @@
 </script>
 
 <figure
-  class={wellVariants({ flush: true, class: "relative grid min-h-40 min-w-0" })}
+  class={wellVariants({
+    flush: true,
+    class: "@container relative grid min-h-40 min-w-0",
+  })}
   aria-busy={drawing.state === "loading" || undefined}
   aria-label={graphWords.directionWell(name)}
   data-drawing={drawing.state}
@@ -51,7 +58,7 @@
     <!-- The drawing stands from the start, unseen until it is drawn, so its
          page loads while the cover says so. -->
     <div
-      class="col-start-1 row-start-1 min-w-0 opacity-0 transition-fade-show data-drawn:opacity-100"
+      class="zoom-to-picture col-start-1 row-start-1 min-w-0 opacity-0 transition-fade-show data-drawn:opacity-100"
       data-drawn={drawing.state === "drawn" || undefined}
     >
       {@render children?.()}
