@@ -109,17 +109,6 @@
     .in-variant-folder\:aria-selected\:before\:clip-tab-foot[aria-selected="true"]
 )::before,
 :where(
-  .\[\&\>\[data-slot\=tools\]\]\:before\:duration-\(--turn-dur\)
-    > [data-slot="tools"]
-)::before,
-:where(
-  .\[\&\>\[data-slot\=tools\]\]\:before\:ease-drawer > [data-slot="tools"]
-)::before,
-:where(
-  .\[\&\>\[data-slot\=tools\]\]\:before\:transition-\[opacity\]
-    > [data-slot="tools"]
-)::before,
-:where(
   .\[\&\>li\:not\(\:first-child\)\]\:before\:absolute > li:not(:first-child)
 )::before,
 :where(
@@ -351,12 +340,6 @@
 :where(.motion-safe\:data-marked\:before\:ease-out[data-marked])::before,
 :where(
   .motion-safe\:data-marked\:before\:transition-opacity[data-marked]
-)::before,
-:where(
-  .not-data-away\:\[\&\>\[data-slot\=tools\]\]\:before\:opacity-0:not(
-      [data-away]
-    )
-    > [data-slot="tools"]
 )::before,
 :where(.not-first\:before\:absolute:not(:first-child))::before,
 :where(.not-first\:before\:bg-ui-2:not(:first-child))::before,
