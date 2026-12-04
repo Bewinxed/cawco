@@ -1713,8 +1713,8 @@
 /* The shelf hosted session tabs stand on (Shell), its hairline one
    background layer over it: the pane's ground (`bg-2`) carried up under the
    tabs, the ground of the level the hosted strip stands at (tab-strips
-   `HOSTED_STRIP`, `level-pane`), so it stands behind every tab on it and
-   brighter than none. */
+   `HOSTED_STRIP`, `level-pane`), the chosen tab its own ground and each
+   unchosen tab recessed a step below it. */
 @utility shelf-hairline {
   background:
     linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100% 1px

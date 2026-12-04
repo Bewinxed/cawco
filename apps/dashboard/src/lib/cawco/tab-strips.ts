@@ -12,18 +12,19 @@
  * toggle and Caw.
  *
  * The fills: the strip is the pane's ground carried up under the tabs
- * (`level-pane`, its ground the pane's `bg-2`), so nothing behind a tab is
- * brighter than the tab; an unchosen tab stands a step above the strip
- * (`--tab-fill`, the ladder's `--ground-up` there, as theme.css `lift`
- * reads it), its name in the muted ink; the chosen tab is the pane it opens
- * onto (`--sheet`, the pane's `bg-2`), so it reads joined to it; under the
- * pointer an unchosen tab goes halfway toward the chosen one (`--tab-hover`,
- * the sheet's own mix at half its pick).
+ * (`level-pane`, its ground the pane's `bg-2`), so the bar behind the tabs
+ * is never brighter than the chosen one; an unchosen tab is recessed one
+ * step below the strip (`--tab-fill`, the ladder's `--ground-down` there,
+ * as theme.css `recess` reads it: level -2 by day, 0 by night), its name in
+ * the muted ink; the chosen tab is the pane it opens onto (`--sheet`, the
+ * pane's `bg-2`), so it reads joined to it; under the pointer an unchosen
+ * tab goes halfway toward the chosen one (`--tab-hover`, the sheet's own
+ * mix at half its pick).
  */
 import type { TabsStrip } from "#lib/components/ui/fluid-tabs/index.js";
 
 const TAB_FILLS =
-  "[--sheet:var(--color-bg-2)] [--tab-fill:var(--ground-up)] [--tab-hover:color-mix(in_oklab,var(--sheet)_50%,var(--tab-fill))]";
+  "[--sheet:var(--color-bg-2)] [--tab-fill:var(--ground-down)] [--tab-hover:color-mix(in_oklab,var(--sheet)_50%,var(--tab-fill))]";
 
 /**
  * A pane's session tabs (PaneTabs) on their own shelf; only its own shelf
