@@ -141,6 +141,7 @@
     lead,
     after,
     trail,
+    over,
     onclick,
     flush,
     hung = false,
@@ -158,6 +159,12 @@
     after?: Snippet;
     /** Content after the label: a close control, a count. */
     trail?: Snippet;
+    /**
+     * A control over the box's end that takes no room of its own (a close),
+     * shown while a desk's pointer rests on the tab or the focus is in it,
+     * the title fading out under it.
+     */
+    over?: Snippet;
     onclick?: (event: MouseEvent) => void;
     /**
      * A folder tab's side that stands square at its foot, with no flare: a
@@ -417,7 +424,9 @@
      nesting (folder-ride spec), and outranks the folder's own transition
      by its two attributes. Every other child of the box (the trailing
      control a host renders) rises over the overlays at the hit's level;
-     the fold stands behind and the hit is not positioned. The box is
+     the fold stands behind and the hit is not positioned. A control over
+     the box's end (`over`) stands before the hit, so the hit stays last
+     and keeps its end padding. The box is
      `group/ff-tab`, the group its sheet reads its ghost and press from. -->
 <span
   data-tab-item-selected={selected || undefined}
@@ -425,7 +434,7 @@
   data-ff-tab
   class={cn(
     "group/ff-tab relative flex h-(--item) min-w-0 flex-initial items-center rounded-(--shape) text-tx-2",
-    "[&>:where(:not([data-slot=fold],[data-slot=hit]))]:relative [&>:where(:not([data-slot=fold],[data-slot=hit]))]:z-3",
+    "[&>:where(:not([data-slot=fold],[data-slot=hit],[data-slot=over]))]:relative [&>:where(:not([data-slot=fold],[data-slot=hit]))]:z-3",
     "data-trailed:pe-(--end-pad)",
     "in-variant-folder:data-trailed:pe-(--fold-end-pad)",
     "data-tab-item-selected:text-tx hover-hover:data-ghosted:not-data-tab-item-selected:text-tx",
@@ -543,12 +552,28 @@
        takes its own presses. The chosen folder sheet's flared foot is the
        tab's too: the area takes the sheet's outline, square-shouldered, so
        the foot reaches past the box on each side. -->
+  {#if over}
+    <!-- Over the box's end, at the hit's level, taking no room: shown on a
+         desk while the pointer rests on the tab or the focus is in it, as
+         the hit's end fades out under it (`fade-under-end`). A finger's
+         tab has none: it reaches the same act from the tab's options. -->
+    <span
+      data-slot="over"
+      class="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-space-1 opacity-0 group-hover/ff-tab:pointer-events-auto group-hover/ff-tab:opacity-100 group-focus-within/ff-tab:pointer-events-auto group-focus-within/ff-tab:opacity-100 max-desk:hidden coarse:hidden motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+    >
+      {@render over()}
+    </span>
+  {/if}
   <svelte:element
     this={href ? "a" : "button"}
     data-slot="hit"
     data-hit
     aria-selected={selected}
-    class="hitbox pointer-coarse:hitbox:touch-area pick-inherit static z-3 flex min-w-0 flex-auto items-center gap-(--hit-gap) self-stretch rounded-inherit border-none border-current background-transparent py-0 ps-(--hit-ps) text-(length:--text) leading-none whitespace-nowrap text-inherit no-underline outline-off last:pe-(--px-end,var(--px)) before:absolute before:inset-0 before:-z-1 in-variant-folder:aria-selected:before:-inset-x-(--flare) in-variant-folder:aria-selected:before:clip-tab-foot"
+    class={[
+      "hitbox pointer-coarse:hitbox:touch-area pick-inherit static z-3 flex min-w-0 flex-auto items-center gap-(--hit-gap) self-stretch rounded-inherit border-none border-current background-transparent py-0 ps-(--hit-ps) text-(length:--text) leading-none whitespace-nowrap text-inherit no-underline outline-off last:pe-(--px-end,var(--px)) before:absolute before:inset-0 before:-z-1 in-variant-folder:aria-selected:before:-inset-x-(--flare) in-variant-folder:aria-selected:before:clip-tab-foot",
+      over &&
+        "desk:fine:group-hover/ff-tab:fade-under-end desk:fine:group-focus-within/ff-tab:fade-under-end",
+    ]}
     style:--hit-gap="calc(var(--gap) + var(--spacing-space-1))"
     style:--hit-ps="var(--px-start, var(--px))"
     draggable={href ? "false" : undefined}

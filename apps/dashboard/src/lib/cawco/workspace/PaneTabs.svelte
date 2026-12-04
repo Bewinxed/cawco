@@ -1448,8 +1448,6 @@
           warm.leave(leaf.id, tab.id);
           leaveDetails();
         }}
-        style:--lone-end={Number(i === tabs.length - 1)}
-        style:--lone-start={Number(i === 0)}
         style:--tone={RIM_INK[tab.tone]}
         style:--z-rest={restZ}
         use:tabDropTarget={{ leafId: leaf.id, index: i, sessionId: tab.id }}
@@ -1458,43 +1456,6 @@
         {@attach attachmentsOf(tab.id).land}
         {@attach noNativeDrag}
       >
-        <!-- Its shadow on the tab behind it, first so its own card covers
-             what casts it. Where two tabs overlap, the one in front casts
-             its edge on the one behind (`shadow-tab-start`,
-             `shadow-tab-end`, in `tab-shade`), so each reads as its own
-             folder, rimmed or not. Only sideways: not from the strip's first
-             tab's leading side or its last tab's trailing side
-             (`--lone-start`/`--lone-end`) unless it is lifted
-             (`data-lifted`), standing over the strip, and nothing above a
-             tab's top or below the shelf's line. The chosen tab's cast (`data-chosen`)
-             comes and goes with the choice, on its clock. The edge is cast
-             by boxes of their own under the tab's shape, in its stack: the
-             tab's box less its 1px slope, square sides and rounded
-             shoulders at the tab radius, filled opaque in the tab's own
-             fill (the recess unchosen, the sheet chosen), one casting each
-             side's `box-shadow`; painted, never filtered (a `drop-shadow()`
-             on the shape was drawn again offscreen every frame of a switch
-             in WebKit). The cast fades out over the flare above the foot (a
-             mask, so the shade's box is the box the tab's shape is drawn on,
-             one flare wider each side, the casting boxes set back in by the
-             flare). -->
-        <span
-          data-slot="shade"
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-x-(--shade-x) inset-y-0 z-0 mask-(--shade-mask)"
-          style:--shade-mask={"linear-gradient(to bottom, var(--color-tx) calc(100% - 2 * var(--flare)), transparent calc(100% - var(--flare)))"}
-          style:--shade-x="calc(-1 * var(--flare))"
-          style:--cast-start="calc(var(--flare) + var(--slope-start))"
-          style:--cast-end="calc(var(--flare) + var(--slope-end))"
-          style:--cast-r="var(--radius) var(--radius) 0 0"
-          ><span
-            class="absolute inset-y-0 start-(--cast-start) end-(--cast-end) rounded-(--cast-r) bg-(--tab-fill) group-data-chosen/tab:bg-(--sheet) opacity-(--cast-op) shadow-tab-start group-data-chosen/tab:shadow-tab-start-chosen group-data-lifted/tab:opacity-100 motion-safe:transition-[box-shadow] motion-safe:duration-(--choose-dur) motion-safe:ease-(--choose-ease)"
-            style:--cast-op="calc(1 - var(--lone-start, 0))"
-          ></span><span
-            class="absolute inset-y-0 start-(--cast-start) end-(--cast-end) rounded-(--cast-r) bg-(--tab-fill) group-data-chosen/tab:bg-(--sheet) opacity-(--cast-op) shadow-tab-end group-data-chosen/tab:shadow-tab-end-chosen group-data-lifted/tab:opacity-100 motion-safe:transition-[box-shadow] motion-safe:duration-(--choose-dur) motion-safe:ease-(--choose-ease)"
-            style:--cast-op="calc(1 - var(--lone-end, 0))"
-          ></span></span
-        >
         <!-- The tab's options: a finger's hanging menu and a mouse's both. -->
         {#snippet options()}
           <!-- A conversation's own; a project's tab moves, splits and
@@ -1677,7 +1638,7 @@
                   </span>
                 {/if}
               {/snippet}
-              {#snippet trail()}
+              {#snippet over()}
                 <!-- A mouse's close. A finger's is in the tab's options,
                      held or pulled down from the tab, and the phone's row
                      draws none. The keyboard's and a screen reader's is the
@@ -1689,28 +1650,26 @@
                      (owner: "remove the x make it close on hold menu then
                      close"). It shows only while the pointer rests on its
                      tab or the focus is in it (owner, on the reference
-                     layout: "make this only appear on hover"), keeping its
-                     room so the tab's width never moves. -->
-                <span
-                  class="ms-space-1 flex flex-none opacity-0 group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 max-desk:hidden coarse:hidden motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+                     layout: "make this only appear on hover"), and takes no
+                     room of its own (owner: "this part shouldn't be
+                     reserving space when not hovered"): the tab's `over`,
+                     the title fading out under it. -->
+                <Button
+                  data-slot="tclose"
+                  aria-hidden="true"
+                  onauxclick={(event) => middleClose(tab.id, event)}
+                  onclick={() => {
+                    closeDetails();
+                    workspace.close(tab.id);
+                  }}
+                  onmousedown={middleDown}
+                  size="icon-xs"
+                  tabindex={-1}
+                  tone="quiet"
+                  variant="ghost"
                 >
-                  <Button
-                    data-slot="tclose"
-                    aria-hidden="true"
-                    onauxclick={(event) => middleClose(tab.id, event)}
-                    onclick={() => {
-                      closeDetails();
-                      workspace.close(tab.id);
-                    }}
-                    onmousedown={middleDown}
-                    size="icon-xs"
-                    tabindex={-1}
-                    tone="quiet"
-                    variant="ghost"
-                  >
-                    <IconClose />
-                  </Button>
-                </span>
+                  <IconClose />
+                </Button>
               {/snippet}
             </TabItem>
           </ContextMenu.Trigger>
