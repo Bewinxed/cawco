@@ -10,8 +10,8 @@
  * read where the element resolves it, by the page.
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import {
   type TuneScale,
   type TuneScales,
@@ -57,27 +57,89 @@ const FAMILY: Record<TuneScale, RegExp> = {
   shadow: /^--shadow-[\w-]+$/u,
 };
 
-/** The scales the design manifest above the toolchain root lists (the repository's `design/manifest.json`, its `tune`); null where it lists none. */
-function manifestScales(root: string): TuneScales | null {
+interface CachedManifest {
+  file: string | null;
+  mtime: number;
+  scales: TuneScales | null;
+  tailwind: string | null;
+}
+
+const manifests = new Map<string, CachedManifest>();
+const themeStepsCache = new WeakMap<Tailwind["system"], Map<string, Step[]>>();
+
+/** Drops cached design manifest reads (called when `design/manifest.json` changes). */
+export const forgetScales = (): void => manifests.clear();
+
+function parseManifestFile(dir: string, file: string): CachedManifest {
+  try {
+    const mtime = statSync(file).mtimeMs;
+    const read: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const record =
+      typeof read === "object" && read !== null
+        ? (read as Record<string, unknown>)
+        : null;
+    const tune = record && "tune" in record ? tuneScalesOf(record.tune) : null;
+    const scales = tune && "scales" in tune ? tune.scales : null;
+    const raw =
+      record && typeof record.tailwind === "string"
+        ? record.tailwind.trim()
+        : "";
+    const resolved = raw ? resolve(dir, raw) : null;
+    return {
+      file,
+      mtime,
+      scales,
+      tailwind: resolved && existsSync(resolved) ? resolved : null,
+    };
+  } catch {
+    return { file, mtime: -1, scales: null, tailwind: null };
+  }
+}
+
+function isFreshManifest(cached: CachedManifest): boolean {
+  if (cached.file === null) {
+    return true;
+  }
+  try {
+    return statSync(cached.file).mtimeMs === cached.mtime;
+  } catch {
+    return false;
+  }
+}
+
+/** The design manifest above the toolchain root, cached by file mtime. */
+function manifestAt(root: string): CachedManifest {
+  const cached = manifests.get(root);
+  if (cached && isFreshManifest(cached)) {
+    return cached;
+  }
   for (let dir = root; ; dir = dirname(dir)) {
     const file = join(dir, "design", "manifest.json");
     if (existsSync(file)) {
-      try {
-        const read: unknown = JSON.parse(readFileSync(file, "utf8"));
-        const tune =
-          typeof read === "object" && read !== null && "tune" in read
-            ? tuneScalesOf(read.tune)
-            : null;
-        return tune && "scales" in tune ? tune.scales : null;
-      } catch {
-        return null;
-      }
+      const entry = parseManifestFile(dir, file);
+      manifests.set(root, entry);
+      return entry;
     }
     if (existsSync(join(dir, ".git")) || dirname(dir) === dir) {
-      return null;
+      const entry: CachedManifest = {
+        file: null,
+        mtime: 0,
+        scales: null,
+        tailwind: null,
+      };
+      manifests.set(root, entry);
+      return entry;
     }
   }
 }
+
+/** The scales the design manifest above the toolchain root lists (the repository's `design/manifest.json`, its `tune`); null where it lists none. */
+const manifestScales = (root: string): TuneScales | null =>
+  manifestAt(root).scales;
+
+/** The Tailwind stylesheet path declared in `design/manifest.json`, absolute; null where none is declared. */
+export const manifestTailwind = (root: string): string | null =>
+  manifestAt(root).tailwind;
 
 /** A token's name under its namespace (`--spacing-space-3` → `space-3`), else the token without its dashes. */
 const nameOf = (token: string, namespace: string | null): string =>
@@ -86,10 +148,21 @@ const nameOf = (token: string, namespace: string | null): string =>
     : token.replace(DASHES, "");
 
 /** A theme namespace's tokens, as Tailwind lists them, the namespace's own default and nested keys (`--text-body--line-height`) left out. */
-const themeSteps = (tw: Tailwind, namespace: string): Step[] =>
-  [...tw.system.theme.namespace(namespace).keys()]
-    .filter((key): key is string => key !== null && !key.includes("--"))
-    .map((key) => ({ token: `${namespace}-${key}`, name: key }));
+function themeSteps(tw: Tailwind, namespace: string): Step[] {
+  let byNs = themeStepsCache.get(tw.system);
+  if (!byNs) {
+    byNs = new Map();
+    themeStepsCache.set(tw.system, byNs);
+  }
+  let steps = byNs.get(namespace);
+  if (!steps) {
+    steps = [...tw.system.theme.namespace(namespace).keys()]
+      .filter((key): key is string => key !== null && !key.includes("--"))
+      .map((key) => ({ token: `${namespace}-${key}`, name: key }));
+    byNs.set(namespace, steps);
+  }
+  return steps;
+}
 
 /**
  * Scale `scale`'s steps for an element whose value reads `token` (null

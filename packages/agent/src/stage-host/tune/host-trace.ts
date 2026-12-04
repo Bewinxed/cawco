@@ -4,11 +4,19 @@
  * a stylesheet or the design manifest changes.
  */
 
+import { readFileSync } from "node:fs";
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
 import { forgetCallers } from "./callers";
-import { type CssParse, projectPostcss } from "./css-source";
-import type { SvelteParse } from "./source";
-import { forgetTailwind } from "./tailwind";
+import {
+  type CssParse,
+  forgetCss,
+  projectPostcss,
+  sheetOrder,
+  warmCssSheet,
+} from "./css-source";
+import { forgetScales, manifestTailwind } from "./scale";
+import { forgetCode, type SvelteParse } from "./source";
+import { forgetTailwind, preloadTailwindModule, tailwindAt } from "./tailwind";
 import { traced } from "./trace";
 
 /** What the host hands a trace: Vite's resolver, and where the project's own packages are. */
@@ -19,6 +27,7 @@ export interface HostParts {
 
 let svelteKept: Promise<SvelteParse | null> | undefined;
 let postcssKept: Promise<CssParse | null> | undefined;
+const warmedCss = new Set<string>();
 
 /** The project's own Svelte compiler's `parse`; null where it has none. */
 const svelteOf = (parts: HostParts): Promise<SvelteParse | null> => {
@@ -34,18 +43,104 @@ const svelteOf = (parts: HostParts): Promise<SvelteParse | null> => {
   return svelteKept;
 };
 
-const CHANGED = /\.(?:css|pcss|postcss)$|[/\\]design[/\\]manifest\.json$/u;
-const SOURCE_CHANGED = /\.(?:svelte|[cm]?[jt]sx?)$/u;
+/** The project's own PostCSS `parse`; null where it has none. */
+const postcssOf = (root: string): Promise<CssParse | null> => {
+  postcssKept ??= projectPostcss(root);
+  return postcssKept;
+};
 
-/** A file the dev server saw change: a stylesheet or manifest drops Tailwind; a source file drops callers. */
+const CHANGED = /\.(?:css|pcss|postcss)$|[/\\]design[/\\]manifest\.json$/u;
+const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
+const RAW_OR_URL_QUERY = /(?:^|&)(?:raw|url|inline)\b/u;
+const SOURCE_CHANGED = /\.(?:svelte|[cm]?[jt]sx?)$/u;
+const TAILWIND_MARK =
+  /@import\s+(?:url\()?\s*["']tailwindcss["']|@theme\b|@plugin\b/u;
+
+/** A file the dev server saw change: drop cached ASTs, PostCSS indexes, scales, Tailwind, and callers as needed. */
 export const tuneMoved = (file: string): void => {
+  forgetCode(file);
   if (CHANGED.test(file)) {
     forgetTailwind();
+    forgetCss(file);
+    forgetScales();
+    warmedCss.clear();
   }
   if (SOURCE_CHANGED.test(file)) {
     forgetCallers(file);
   }
 };
+
+/** Whether a stylesheet or any file it relatively imports appears to load Tailwind 4. */
+function looksLikeTailwind(entry: string): boolean {
+  for (const one of sheetOrder(entry)) {
+    try {
+      if (TAILWIND_MARK.test(readFileSync(one, "utf8"))) {
+        return true;
+      }
+    } catch {
+      // Unreadable import: keep checking the rest.
+    }
+  }
+  return false;
+}
+
+async function warmSheetNow(root: string, file: string): Promise<void> {
+  try {
+    const parse = await postcssOf(root);
+    if (parse) {
+      warmCssSheet(parse, file);
+    }
+    if (looksLikeTailwind(file)) {
+      await tailwindAt(root, file);
+    }
+  } catch {
+    // Warmup failure is silent; the live trace reports real errors.
+  }
+}
+
+/** Pre-warms Tailwind and PostCSS indexes for a project stylesheet once Vite serves it. */
+export function tuneWarmCss(root: string, id: string): void {
+  const q = id.indexOf("?");
+  const file = q === -1 ? id : id.slice(0, q);
+  const query = q === -1 ? "" : id.slice(q + 1);
+  if (
+    !CSS_FILE.test(file) ||
+    RAW_OR_URL_QUERY.test(query) ||
+    file.includes("/node_modules/") ||
+    !file.startsWith(root) ||
+    warmedCss.has(file)
+  ) {
+    return;
+  }
+  warmedCss.add(file);
+  queueMicrotask(() => {
+    warmSheetNow(root, file).catch(() => undefined);
+  });
+}
+
+async function preloadNow(root: string, parts: HostParts): Promise<void> {
+  try {
+    const [, parse] = await Promise.all([
+      svelteOf(parts),
+      postcssOf(root),
+      preloadTailwindModule(root),
+    ]);
+    const entry = manifestTailwind(root);
+    if (entry) {
+      if (parse) {
+        warmCssSheet(parse, entry);
+      }
+      await tailwindAt(root, entry);
+    }
+  } catch {
+    // Warmup failure is silent; the live trace reports real errors.
+  }
+}
+
+/** Preloads parsers, manifest scales, and declared Tailwind entry in the background when the stage boots. */
+export function preloadTune(root: string, parts: HostParts): void {
+  preloadNow(root, parts).catch(() => undefined);
+}
 
 /** The host's trace of one clicked element (core stage-tune `TuneAsk`). */
 export function tuneTraced(
@@ -58,10 +153,7 @@ export function tuneTraced(
       root,
       resolve: parts.resolve,
       svelte: () => svelteOf(parts),
-      postcss: () => {
-        postcssKept ??= projectPostcss(root);
-        return postcssKept;
-      },
+      postcss: () => postcssOf(root),
     },
     ask
   );

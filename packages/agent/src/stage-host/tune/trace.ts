@@ -78,7 +78,7 @@ import {
   propertiesOf,
   propsOf,
   type Reader,
-  readCode,
+  readCodeCached,
   type SvelteParse,
   Tracer,
   tagNameOf,
@@ -87,6 +87,7 @@ import {
 } from "./source";
 import {
   baseOf,
+  cssOfMany,
   reaches,
   stepClass,
   type Tailwind,
@@ -454,6 +455,53 @@ interface ValueSpot {
   whole: { end: number; start: number; text: string };
 }
 
+const FONT_SIZE_TOKEN = /^var\(\s*--(?:text|type|font-size|fs)-[\w-]+/u;
+const FONT_SIZE_LENGTH =
+  /^(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem|em|%|ch|vw|vh|ex|cap|ic|lh|rlh)$|^(?:calc|clamp|min|max)\(/u;
+
+/** The index of the first top-level `/` outside parentheses, or -1. */
+function topSlash(text: string): number {
+  let depth = 0;
+  for (let at = 0; at < text.length; at += 1) {
+    const c = text[at];
+    if (c === "(") {
+      depth += 1;
+    } else if (c === ")") {
+      depth -= 1;
+    } else if (c === "/" && depth === 0) {
+      return at;
+    }
+  }
+  return -1;
+}
+
+/** The `<font-size>` part of a multi-part CSS `font:` shorthand, with its offset; null when the value is a single part or has no recognizable size. */
+function fontSizePart(value: string): { at: number; text: string } | null {
+  const parts = valueParts(value);
+  if (parts.length <= 1) {
+    return null;
+  }
+  for (let index = 0; index < parts.length; index += 1) {
+    const part = parts[index];
+    if (!part) {
+      continue;
+    }
+    if (part.text === "/" && index > 0) {
+      return parts[index - 1] ?? null;
+    }
+    const slash = topSlash(part.text);
+    if (slash > 0) {
+      return { at: part.at, text: part.text.slice(0, slash) };
+    }
+  }
+  return (
+    parts.find(
+      (part) =>
+        FONT_SIZE_TOKEN.test(part.text) || FONT_SIZE_LENGTH.test(part.text)
+    ) ?? null
+  );
+}
+
 /** Each side's part of a box shorthand's value, or refused where its sides can't be told apart. */
 function valueSpot(
   found: {
@@ -466,6 +514,18 @@ function valueSpot(
 ): ValueSpot {
   const whole = found.value;
   const value = whole.text.replace(IMPORTANT_TAIL, "");
+  if (found.property === "font") {
+    const sized = fontSizePart(value);
+    if (sized) {
+      return {
+        start: whole.start + sized.at,
+        end: whole.start + sized.at + sized.text.length,
+        text: sized.text,
+        whole,
+        property: found.property,
+      };
+    }
+  }
   const parts = valueParts(value);
   const done = (place: number | null): ValueSpot => {
     const part = place === null ? null : parts[place];
@@ -691,9 +751,14 @@ function previewCss(
   tw: Tailwind,
   keys: Record<string, string>
 ): Record<string, string> {
+  const entries = Object.entries(keys);
+  const compiled = cssOfMany(
+    tw,
+    entries.map(([, made]) => made)
+  );
   const out: Record<string, string> = {};
-  for (const [token, made] of Object.entries(keys)) {
-    const [css] = tw.system.candidatesToCss([made]);
+  for (const [token, made] of entries) {
+    const css = compiled.get(made);
     if (css) {
       out[token] = css;
     }
@@ -756,7 +821,11 @@ function setterOf(
 /** The token a setter's value reads for the part's sides, read off the source (a page's text may have the token written in place). */
 function tokenSet(setter: Setter, sides: TuneSide[]): string | null {
   if (setter.kind === "class") {
-    return tokenOf(setter.written.value);
+    const raw =
+      setter.written.property === "font"
+        ? (fontSizePart(setter.written.value)?.text ?? setter.written.value)
+        : setter.written.value;
+    return tokenOf(raw);
   }
   if (setter.kind === "rule") {
     try {
@@ -1805,7 +1874,10 @@ async function lineScope(
   const call = callOf(ctx, owner);
   const root = isRootElement(code, element);
   if (call && root) {
-    return [await callSiteSource(part, code, element, call)];
+    const props = propsOf(code);
+    if (props.has("class") || props.has("className")) {
+      return [await callSiteSource(part, code, element, call)];
+    }
   }
   return [await addedSource(part, code, element, owner)];
 }
@@ -2358,7 +2430,7 @@ export async function traced(
     read: (file) => {
       let code = codes.get(file);
       if (!code) {
-        code = readCode(file, svelte);
+        code = readCodeCached(file, svelte);
         codes.set(file, code);
       }
       return code;

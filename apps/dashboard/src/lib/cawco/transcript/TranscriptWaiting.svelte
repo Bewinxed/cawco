@@ -17,10 +17,20 @@
 
   let {
     loading = true,
+    drawn = true,
     children,
   }: {
     /** The transcript has not drawn its rows yet. */
     loading?: boolean;
+    /**
+     * The bones are drawn: false for a tab put away with nothing mounted
+     * under them. Each tab's are two thousand elements (every layout the
+     * turns were captured at), and a phone keeping 29 tabs built them all,
+     * none of them seen: 62,500 elements, 250MB more of heap, and the tab
+     * in front shown 20s later at 4x CPU. Drawn again as the tab is shown,
+     * in the same update, so its first frame has them.
+     */
+    drawn?: boolean;
     /** The transcript, mounted from the start. */
     children?: Snippet;
   } = $props();
@@ -36,17 +46,21 @@
 
 <span class="sr-only" role="status">{loading ? "Reading transcript…" : ""}</span
 >
-<SkeletonOf
-  label={waitWords.transcript}
-  class="flex-auto"
-  bones={transcriptTurnsBones}
-  column
-  fill
-  inset="0 0 var(--composer-clearance, calc(var(--spacing-space-8) * 3))"
-  {loading}
-  mounted
-  place="transcript:turns"
-  typical={{ lines: TYPICAL_LINES }}
->
+{#if drawn}
+  <SkeletonOf
+    label={waitWords.transcript}
+    class="flex-auto"
+    bones={transcriptTurnsBones}
+    column
+    fill
+    inset="0 0 var(--composer-clearance, calc(var(--spacing-space-8) * 3))"
+    {loading}
+    mounted
+    place="transcript:turns"
+    typical={{ lines: TYPICAL_LINES }}
+  >
+    {@render children?.()}
+  </SkeletonOf>
+{:else}
   {@render children?.()}
-</SkeletonOf>
+{/if}
