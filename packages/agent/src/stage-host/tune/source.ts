@@ -17,7 +17,7 @@
  * the file's own text.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { parse as babelParse } from "@babel/parser";
 
 /** A node of a syntax tree, as far as Tune reads it. */
@@ -165,8 +165,32 @@ const styleBlockOf = (text: string): Code["style"] => {
     : { start: styled.index + styled[0].indexOf(">") + 1, text: styled[1] };
 };
 
+const parsedFiles = new Map<string, { code: Code; mtime: number }>();
+const propsCache = new WeakMap<Code, Map<string, string>>();
+
+/** Drops cached parsed ASTs when a file changes on disk. */
+export function forgetCode(file?: string): void {
+  if (file) {
+    parsedFiles.delete(file);
+  } else {
+    parsedFiles.clear();
+  }
+}
+
+/** File `file` (absolute) read and parsed, reusing its cached AST while its mtime holds. */
+export function readCodeCached(file: string, svelte: SvelteParse | null): Code {
+  const mtime = statSync(file).mtimeMs;
+  const cached = parsedFiles.get(file);
+  if (cached?.mtime === mtime) {
+    return cached.code;
+  }
+  const code = readCode(file, svelte);
+  parsedFiles.set(file, { code, mtime });
+  return code;
+}
+
 /** File `file` (absolute) read and parsed: Svelte by `svelte`, a script by Babel, anything else as text alone. */
-export function readCode(file: string, svelte: SvelteParse | null): Code {
+function readCode(file: string, svelte: SvelteParse | null): Code {
   const text = readFileSync(file, "utf8");
   if (!file.endsWith(".svelte")) {
     return {
@@ -1064,6 +1088,10 @@ function exportOf(code: Code, name: string): Node | null {
 
 /** The props a Svelte component file takes, by key, from its `$props()` destructuring: each local name (`...` for the rest). */
 export function propsOf(code: Code): Map<string, string> {
+  const cached = propsCache.get(code);
+  if (cached) {
+    return cached;
+  }
   const out = new Map<string, string>();
   for (const declarator of topDeclarators(code)) {
     const id = nodeAt(declarator, "id");
@@ -1073,5 +1101,6 @@ export function propsOf(code: Code): Map<string, string> {
       }
     }
   }
+  propsCache.set(code, out);
   return out;
 }

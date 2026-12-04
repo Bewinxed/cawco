@@ -110,17 +110,121 @@ const sameSelector = (selector: string): string =>
 const sameCondition = (condition: string): string =>
   condition.replace(FRAME_CONTAINER, "@media ").replace(SPACE, " ").trim();
 
-/** A stylesheet and every file it imports by a relative path, in the order its build inlines them: each import's whole before the importer's own rules. */
-export function sheetOrder(entry: string, seen = new Set<string>()): string[] {
+interface IndexedSheet {
+  byKey: Map<string, { conditions: string[]; node: CssNode }[]>;
+  text: string;
+}
+
+/** Cached `@import` order per CSS entry; cleared whenever any stylesheet changes. */
+const sheetOrders = new Map<string, string[]>();
+/** Cached PostCSS declaration indexes keyed by `file\0offset`, verified against `text`. */
+const indexedSheets = new Map<string, IndexedSheet>();
+
+/** Clears cached sheet import orders and PostCSS AST indexes when CSS changes. */
+export function forgetCss(file?: string): void {
+  sheetOrders.clear();
+  if (!file) {
+    indexedSheets.clear();
+    return;
+  }
+  const prefix = `${file}\0`;
+  for (const key of indexedSheets.keys()) {
+    if (key.startsWith(prefix)) {
+      indexedSheets.delete(key);
+    }
+  }
+}
+
+function computeSheetOrder(entry: string, seen: Set<string>): string[] {
   if (seen.has(entry) || !existsSync(entry)) {
     return [];
   }
   seen.add(entry);
   const text = readFileSync(entry, "utf8").replace(BLOCK_COMMENT, "");
   const imports = [...text.matchAll(RELATIVE_IMPORT)].flatMap(([, path]) =>
-    path ? sheetOrder(resolve(dirname(entry), path), seen) : []
+    path ? computeSheetOrder(resolve(dirname(entry), path), seen) : []
   );
   return [...imports, entry];
+}
+
+/** A stylesheet and every file it imports by a relative path, in the order its build inlines them: each import's whole before the importer's own rules. */
+export function sheetOrder(entry: string): string[] {
+  let cached = sheetOrders.get(entry);
+  if (!cached) {
+    cached = computeSheetOrder(entry, new Set());
+    sheetOrders.set(entry, cached);
+  }
+  return cached;
+}
+
+function recordDecl(
+  byKey: Map<string, { conditions: string[]; node: CssNode }[]>,
+  rules: string[],
+  groups: string[],
+  node: CssNode
+): void {
+  if (!node.prop) {
+    return;
+  }
+  const lookup = `${rules.join("\0")}\0${node.prop}`;
+  let list = byKey.get(lookup);
+  if (!list) {
+    list = [];
+    byKey.set(lookup, list);
+  }
+  list.push({ node, conditions: groups.map(sameCondition) });
+}
+
+function collectDecls(
+  node: CssNode,
+  rules: string[],
+  groups: string[],
+  byKey: Map<string, { conditions: string[]; node: CssNode }[]>
+): void {
+  for (const child of node.nodes ?? []) {
+    if (child.type === "rule" && child.selector !== undefined) {
+      collectDecls(
+        child,
+        [...rules, sameSelector(child.selector)],
+        groups,
+        byKey
+      );
+    } else if (child.type === "atrule") {
+      const prelude = `@${child.name ?? ""}${child.params ? ` ${child.params}` : ""}`;
+      collectDecls(child, rules, [...groups, prelude], byKey);
+    } else if (child.type === "decl") {
+      recordDecl(byKey, rules, groups, child);
+    }
+  }
+}
+
+function indexSheet(
+  parse: CssParse,
+  file: string,
+  text: string,
+  offset: number
+): Map<string, { conditions: string[]; node: CssNode }[]> {
+  const key = `${file}\0${offset}`;
+  const cached = indexedSheets.get(key);
+  if (cached?.text === text) {
+    return cached.byKey;
+  }
+  const byKey = new Map<string, { conditions: string[]; node: CssNode }[]>();
+  collectDecls(parse(text, { from: file }), [], [], byKey);
+  indexedSheets.set(key, { text, byKey });
+  return byKey;
+}
+
+/** Pre-parses and indexes a stylesheet and its relative imports ahead of the first trace. */
+export function warmCssSheet(parse: CssParse, entry: string): void {
+  for (const one of sheetOrder(entry)) {
+    try {
+      const text = readFileSync(one, "utf8");
+      indexSheet(parse, one, text, 0);
+    } catch {
+      // Unreadable file: skipped during warm-up.
+    }
+  }
 }
 
 /** What the page's cascade named: a rule's selector, the selectors it is nested in, its group rules, the declaration's name. */
@@ -145,32 +249,12 @@ export function declarationIn(
   offset: number,
   asked: Asked
 ): Found | null {
-  const root = parse(text, { from: file });
+  const byKey = indexSheet(parse, file, text, offset);
   const chain = [...asked.nested, asked.selector].map(sameSelector);
   const conditions = asked.conditions
     .filter((one) => !one.startsWith("@layer") || one.includes(" "))
     .map(sameCondition);
-  const found: { conditions: string[]; node: CssNode }[] = [];
-  const visit = (node: CssNode, rules: string[], groups: string[]) => {
-    for (const child of node.nodes ?? []) {
-      if (child.type === "rule" && child.selector !== undefined) {
-        visit(child, [...rules, sameSelector(child.selector)], groups);
-      } else if (child.type === "atrule") {
-        visit(child, rules, [
-          ...groups,
-          `@${child.name ?? ""}${child.params ? ` ${child.params}` : ""}`,
-        ]);
-      } else if (
-        child.type === "decl" &&
-        child.prop === asked.property &&
-        rules.length === chain.length &&
-        rules.every((one, at) => one === chain[at])
-      ) {
-        found.push({ node: child, conditions: groups.map(sameCondition) });
-      }
-    }
-  };
-  visit(root, [], []);
+  const found = byKey.get(`${chain.join("\0")}\0${asked.property}`) ?? [];
   const matching = found.filter((one) =>
     conditions.every((condition) => one.conditions.includes(condition))
   );
