@@ -969,7 +969,7 @@
   <div
     data-slot="first-screen"
     style:--foot-room={FOOT_ROOM}
-    class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 tx-columns"
+    class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 tx-columns not-has-data-served-end:invisible"
   >
     <!-- No room before these rows: the turns before them are the list's
          to bring, once it is drawn. The server's copy of the room drew a
@@ -992,5 +992,11 @@
       </div>
       <div aria-hidden="true" class="isolate h-(--foot-room)"></div>
     </div>
+    <!-- Its last element: the first screen is painted once the page's HTML
+         has brought it whole (`not-has-data-served-end:invisible`). Painted
+         as it streamed in, its rows stood on the box's foot and climbed up
+         the screen as each one arrived (0.54 of a cold load's shift, at
+         first paint, on the rig). -->
+    <i data-served-end hidden></i>
   </div>
 {/if}
