@@ -1386,7 +1386,9 @@
         />
       </div>
       {#if waiting}
-        <div class="relative">
+        <!-- Its line on the pane's inset, as the pane's empties stand
+             (EmptyState pad "pane"). -->
+        <div class="relative p-space-6">
           <CoverState {waiting} />
         </div>
       {/if}
@@ -1621,6 +1623,10 @@
         }
       }}
       onmoved={() => pageCover.sayCovered?.()}
+      flush={pinThread.threadPushed &&
+        !!pinThread.cardPin &&
+        !!commentKit.kit &&
+        !!commentKit.replyDraft}
       open={pinThread.railSheetOpen}
       short={pinThread.railShort}
       tall={sheet && !pinThread.railShort}
@@ -1692,6 +1698,7 @@
               }
             }}
             onmoved={() => pageCover.sayCovered?.()}
+            flush
             open={pinThread.openPin !== null}
             short={pinThread.placingThread}
             bind:surface={pinThread.cardFloat}

@@ -1,7 +1,7 @@
 /**
  * CawCo's shell parts as the design system builds them (Component Story
- * Format 3, live components): the sidebar, the top bar, a session's card
- * and Home, each the real component mounted whole, light beside dark
+ * Format 3, live components): the sidebar, the top bar, Caw's panel, a
+ * session's card and Home, each the real component mounted whole, light beside dark
  * (SchemePair; the top bar is the shell's own, and the shell is one to a
  * page, so it stands once, in the View's scheme), over one product-shaped
  * fleet (fleet.ts): four projects,
@@ -10,8 +10,10 @@
  * a phone's.
  */
 import CardsPart from "./cards-part.svelte";
+import CawPanelPart from "./caw-panel-part.svelte";
 import HomeEmptyPart from "./home-empty-part.svelte";
 import HomePart from "./home-part.svelte";
+import NewSessionPart from "./new-session-part.svelte";
 import SidebarPart from "./sidebar-part.svelte";
 import TopBarPart from "./top-bar-part.svelte";
 
@@ -24,7 +26,16 @@ export default {
 export const Sidebar = {};
 
 /** The bar across the top of the screen, a conversation open under it. */
-export const TopBar = { component: TopBarPart };
+export const TopBar = {
+  component: TopBarPart,
+  parameters: { viewport: 1440 },
+};
+
+/** Caw's panel hung from the top bar's glass: an update, a failed update with its error, a page to judge, and this browser's notifications. */
+export const CawPanel = {
+  component: CawPanelPart,
+  parameters: { viewport: 1440 },
+};
 
 /** A session's card when I rest on its row: working, idle, away, needing me, and failed. */
 export const SessionCards = { component: CardsPart };
@@ -52,4 +63,10 @@ export const HomeNoMachines = {
     projects.projectsState.projects = projectRows(Date.now());
     projects.projectsState.projectsRead = true;
   },
+};
+
+/** The New Session dialog on a desk, open over the fleet. */
+export const NewSession = {
+  component: NewSessionPart,
+  parameters: { viewport: 1440 },
 };

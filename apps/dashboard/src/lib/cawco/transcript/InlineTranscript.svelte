@@ -33,6 +33,7 @@
   import NoticeRun from "./NoticeRun.svelte";
   import { foldMessages, newestCompaction, wellRuns } from "./rows";
   import Subagent from "./Subagent.svelte";
+  import { speakerAgent } from "./speaker";
   import Thinking from "./Thinking.svelte";
   import ToolGroup from "./ToolGroup.svelte";
 
@@ -213,7 +214,11 @@
         {:else if r.kind === "notices"}
           <NoticeRun row={r} />
         {:else if r.kind === "subagent"}
-          <Subagent branch={r.branch} spawn={r.spawn} />
+          <Subagent
+            agent={speakerAgent(agentName)}
+            branch={r.branch}
+            spawn={r.spawn}
+          />
         {:else if r.kind === "thinking"}
           <Thinking live={r.live} text={r.text} />
         {:else if r.kind === "stream"}

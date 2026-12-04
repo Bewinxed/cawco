@@ -1,8 +1,11 @@
 <script lang="ts" module>
   import type { StatusPair } from "@cawco/core/views";
 
-  /** What a row is doing, as its mark says it. */
-  export type MarkStatus = StatusPair | "idle";
+  /**
+   * What a row is doing, as its mark says it. `away`: its machine is not
+   * there to answer (the board's `unknown`), so nothing it says is current.
+   */
+  export type MarkStatus = StatusPair | "idle" | "away";
 </script>
 
 <script lang="ts">
@@ -28,16 +31,10 @@
    *   press of its own. A count that
    *   is the parent's own status (`countIsStatus`: a project's running
    *   sessions) stays on the tile while its rows are out.
-   * - Working: the tile echoes. A copy of it grows from under the tile and
-   *   fades, each working row in its list a beat after the one above
-   *   (motion/echo `echoBeat`, on the list), three loops from when it took
-   *   the status; then, and with reduced motion, a still dot in the live
-   *   ink instead.
-   * - Needs you, failed: a dot on the tile's top-right corner in that
-   *   status's ink, the tile cut away round it so it reads on any hue. The
-   *   failed dot is still; the needs-you dot echoes as a working tile does,
-   *   on the same beat, three loops, then stands still. Idle, finished or
-   *   no status: nothing.
+   * - Failed (`status`, a failed row under it): a still dot on the tile's
+   *   top-right corner in the failure ink, the tile cut away round it so it
+   *   reads on any hue. A session's own status is its AgentMark's to say,
+   *   never this mark's. No status: nothing.
    *
    * - `faceAlways`: the tile keeps its face whatever it holds (a project
    *   conversation's mark is Caw): no count and no chevron on it; the deck behind it and
@@ -61,7 +58,6 @@
     noun = "delegate",
     switchLabel,
     faceAlways = false,
-    echoKey,
     face,
   }: {
     /** The rows under it, at every depth. */
@@ -81,7 +77,8 @@
     countIsStatus?: boolean;
     /** The tile's colour; without one the face stands bare, in muted ink. */
     fill?: string;
-    status?: MarkStatus;
+    /** A failed row under it: the failed dot on the tile. */
+    status?: "fail";
     /** What one row under it is, for the switch's name ("3 delegates"). */
     noun?: string;
     /**
@@ -93,19 +90,15 @@
     face: Snippet;
     /** The face stays on the tile with a count; the chevron never takes it. */
     faceAlways?: boolean;
-    /**
-     * Whose mark it is (a session's id): its echo is timed by that and its
-     * status, not by its element (motion/echo), so the same mark drawn again
-     * (a regroup) does not beat again once it has rested.
-     */
-    echoKey?: string;
   } = $props();
 
-  const dot = $derived(
-    status === "live" || status === "attn" || status === "fail"
-      ? status
-      : undefined
-  );
+  /**
+   * Each dot's ink, the status role it says (theme.css): the ink must name a
+   * role that exists, or the dot paints nothing while its hole is still cut
+   * (the Flexoki cutover renamed `--color-status-*-glyph` to these).
+   */
+  const DOT_INK = { fail: "var(--color-danger)" } as const;
+  const dot = $derived(status);
   const has = $derived(count > 0);
   /** Its own hit area opens and folds its rows. */
   const switches = $derived(
@@ -140,8 +133,7 @@
      project: "N older"). The dot's ink is its status's (--dot). What its
      parts take from what happens inside it, the mark hands down from its
      own `:has()` (design.css, beside .kit-tree-line): its hit held down
-     (`--mark-press`, the tile's press) and, live, its echo beating
-     (`--beat-mask`, `--beat-dot`). Asked of the mark
+     (`--mark-press`, the tile's press). Asked of the mark
      from each part instead (`:is([data-tree-mark]:has(…) *)`), the `:has()`
      stood outside the rule's subject, where Blink's one shared invalidation
      set restyles a whole subtree under every anchor on the page
@@ -157,7 +149,7 @@
   data-open={(parent && open) || undefined}
   data-status-count={countIsStatus ? "" : undefined}
   data-switch={switches || rowToggles ? "" : undefined}
-  style:--dot={dot ? `var(--color-status-${dot}-glyph)` : undefined}
+  style:--dot={dot ? DOT_INK[dot] : undefined}
   style:--fill={fill}
   style:--n={Math.min(
     count,
@@ -201,8 +193,7 @@
     </span>
   {/if}
   <!-- What the tile shows: its face, or its count, and the chevron either
-       gives way to. The echo is the bare tile: only what grows past the
-       tile is ever seen of it. Both stay in the tile and give way to one
+       gives way to. Both stay in the tile and give way to one
        another on the house's glyph swap (design.css `swap-move`,
        `swap-gone`, `swap-shown`), by transitions, so a pointer that turns
        back mid-way turns them with it: on the compositor, the slide only
@@ -210,8 +201,7 @@
        The chevron's turn and the tile's press are registered numbers. Open, the chevron stands in the face's
        place, unless the count is the parent's own status (`countIsStatus`):
        then only a pointer brings it. With a dot the face is cut away round
-       it: a hole in its mask, filled while a working mark's echo beats
-       (motion/echo's `data-beating`), when its dot is away too. A tile
+       it: a hole in its mask. A tile
        showing its count is flat, its hue alone: the sheen is for faces, and
        the figures hold 4.5:1 on the flat hue (DESIGN.md, Tree mark). -->
   <span
@@ -224,7 +214,7 @@
     style:--hole={dot
       ? "calc(calc(var(--spacing) * 1.5) / 2 + calc(var(--spacing) * 0.375))"
       : undefined}
-    style:--hole-mask={"var(--beat-mask, radial-gradient(circle at 100% 0, transparent calc(var(--hole) - calc(1px / 4)), var(--color-tx) calc(var(--hole) + calc(1px / 4))))"}
+    style:--hole-mask={"radial-gradient(circle at 100% 0, transparent calc(var(--hole) - calc(1px / 4)), var(--color-tx) calc(var(--hole) + calc(1px / 4)))"}
   >
     <span
       data-slot="tree-mark-rest"
@@ -237,7 +227,7 @@
              is laid out as the figure changes, and 9 to 10 stays centred. -->
         <span
           data-slot="num"
-          class="inline-grid h-lh w-ch-2 place-items-center leading-none contain-layout contain-size type-meta num data-past:scale-75"
+          class="inline-grid h-lh w-ch-2 place-items-center contain-layout contain-size type-meta num data-past:scale-75"
           data-past={count >= 100 || undefined}><MorphText text={shown} /></span
         >
       {:else}
@@ -285,56 +275,6 @@
       data-slot="dot"
       aria-hidden="true"
       class="pointer-events-none absolute top-(--dot-off) right-(--dot-off) z-5 size-1.5 rounded-pill bg-(--dot)"
-      style:--dot-off="calc(calc(var(--spacing) * 1.5) / -2)"
-    ></span>
-  {/if}
-  {#if status === "live"}
-    <!-- Last of what the mark draws, in a box cut to the outside of the
-         tile and its deck. The echo: a copy of the tile that grows from it
-         and fades, on its list's beat (motion/echo), seen only outside the
-         tile and its deck. It is under them by shape, not by order. The
-         browser runs the echo on a layer of its own, and whatever is drawn
-         after a moving layer and might touch it is put on a layer too: drawn
-         first, under the tile, the echo took the tile onto one, every mark
-         down the rail after it into the same one, and the pane behind them.
-         So it is the last thing the mark draws, in a box as large as it ever
-         grows (--echo-scale, to the pixel above), and the box is cut: the
-         tile's own rounded square is a hole in it, and so is the band of
-         each card that shows under the tile (--n of them, none while the
-         deck is away, --deck-away). The hole stands still; only the echo
-         inside moves. Last in order means over the switch too (`hit`,
-         z-index 4), which takes the presses through it. -->
-    <span
-      aria-hidden="true"
-      data-tree-mark-echo-box
-      class="pointer-events-none absolute -inset-(--reach) z-5 clip-path-(--echo-cut)"
-      style:--reach={"round(up, calc(var(--size) * (var(--echo-scale) - 1) / 2), 1px)"}
-      style:--r="var(--radius-xs)"
-      style:--side="calc(var(--size) - 2 * var(--r))"
-      style:--foot="calc(var(--reach) + var(--size))"
-      style:--cards="calc(var(--n, 0) * (1 - var(--deck-away, 0)))"
-      style:--echo-cut={"shape(evenodd from 0 0, hline to 100%, vline to 100%, hline to 0, close, move to calc(var(--reach) + var(--r)) var(--reach), hline by var(--side), arc by var(--r) var(--r) of var(--r) cw, vline by var(--side), arc by calc(-1 * var(--r)) var(--r) of var(--r) cw, hline by calc(-1 * var(--side)), arc by calc(-1 * var(--r)) calc(-1 * var(--r)) of var(--r) cw, vline by calc(-1 * var(--side)), arc by var(--r) calc(-1 * var(--r)) of var(--r) cw, close, move to calc(var(--reach) + var(--size) * var(--deck-shrink) / 2) var(--foot), hline by calc(var(--size) * (1 - var(--deck-shrink))), vline by calc(var(--deck-step) * min(1, var(--cards))), hline by calc(-1 * var(--size) * (1 - var(--deck-shrink))), close, move to calc(var(--reach) + var(--size) * var(--deck-shrink)) calc(var(--foot) + var(--deck-step) * min(1, var(--cards))), hline by calc(var(--size) * (1 - 2 * var(--deck-shrink))), vline by calc(var(--deck-step) * (min(2, var(--cards)) - min(1, var(--cards)))), hline by calc(-1 * var(--size) * (1 - 2 * var(--deck-shrink))), close, move to calc(var(--reach) + var(--size) * var(--deck-shrink) * 1.5) calc(var(--foot) + var(--deck-step) * min(2, var(--cards))), hline by calc(var(--size) * (1 - 3 * var(--deck-shrink))), vline by calc(var(--deck-step) * (min(3, var(--cards)) - min(2, var(--cards)))), hline by calc(-1 * var(--size) * (1 - 3 * var(--deck-shrink))), close)"}
-    >
-      <span
-        data-slot="tile"
-        class="absolute inset-(--reach) grid place-items-center rounded-xs bg-(--fill) bg-mark-overlay opacity-0 group-data-bare/mark:bg-transparent group-data-bare/mark:bg-none"
-        data-echo
-        data-echo-key={echoKey}
-        data-echo-status={status}
-      ></span>
-    </span>
-  {:else if status === "attn"}
-    <!-- The dot's echo, on its list's beat with the working tiles. Over the
-         dot it is the dot's own colour, so it needs no cut. Unseen until its
-         beat (motion/echo). -->
-    <span
-      data-ping
-      data-slot="dot"
-      aria-hidden="true"
-      class="pointer-events-none absolute top-(--dot-off) right-(--dot-off) z-5 size-1.5 rounded-pill bg-(--dot) opacity-0"
-      data-echo
-      data-echo-key={echoKey}
-      data-echo-status={status}
       style:--dot-off="calc(calc(var(--spacing) * 1.5) / -2)"
     ></span>
   {/if}

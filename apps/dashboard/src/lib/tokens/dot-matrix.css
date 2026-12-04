@@ -137,6 +137,10 @@
     left: 4px;
     top: 4px;
   }
+  .dm-fit-dot {
+    inline-size: 14px;
+    block-size: 14px;
+  }
   .dm-fit-row {
     inline-size: 19px;
     block-size: 19px;

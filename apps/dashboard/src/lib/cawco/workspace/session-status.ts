@@ -1,21 +1,18 @@
 /**
- * What a session is doing, on one scale: its word, its glyph and its tone.
- * The rail's glyph (SessionStatus) and the phone tab's rim (PaneTabs) both
- * read it, so the two never disagree. Reads reactive
+ * What a session is doing, on one scale: its word, what its harness's mark
+ * plays and its tone. A tab's mark (SessionStatus) and the phone tab's rim
+ * (PaneTabs) both read it, so the two never disagree. Reads reactive
  * state: call it inside a `$derived` or a template.
  */
-import type { Component } from "svelte";
-import {
-  IconNeedsYou as Attention,
-  IconError as Failed,
-  IconPause as Pause,
-  IconMoonSleep as Sleeping,
-  IconAsk as Unknown,
-  IconRenew as Working,
-} from "#lib/icons.js";
+import type { AgentMarkState } from "#lib/components/ui/agent-mark/index.js";
 import { STOPPED_LABEL, STOPPING_LABEL } from "../activity";
-import { type NamedSession, sessionAnswer } from "../session-names.svelte";
-import { STALLED_LABEL } from "../session-status";
+import { liveMarkState } from "../find/find-rows";
+import {
+  type NamedSession,
+  sessionAnswer,
+  sessionHarness,
+} from "../session-names.svelte";
+import { cawOf, STALLED_LABEL } from "../session-status";
 import { asksStore } from "../stores/asks.svelte";
 import { boardStore, isFailed, isStale } from "../stores/board.svelte";
 
@@ -23,10 +20,9 @@ export type StatusTone = "working" | "attention" | "failed" | "quiet";
 
 /** Each status's rim ink, on the rail's scale: a pane tab's rim (PaneTabs) and a comment pin's. */
 export const RIM_INK: Record<StatusTone, string> = {
-  working: "var(--color-cyan)",
-  // The attention glyph's tone, darker by day, so its rim holds 3:1.
-  attention: "var(--color-orange)",
-  failed: "var(--color-red)",
+  working: "var(--color-live)",
+  attention: "var(--color-needs)",
+  failed: "var(--color-danger)",
   quiet: "var(--color-tx-2)",
 };
 /**
@@ -43,20 +39,24 @@ export const RIM_STRENGTH: Record<StatusTone, { full: string; rest: string }> =
   };
 
 export interface SessionStatusOf {
-  /** None while it is on its way (stopping): the glyph is StopTray's spinner. */
-  icon: Component | null;
+  /** Its harness, whose mark it wears ("caw" for a project's conversation); null: the neutral mark. */
+  agent: string | null;
   label: string;
+  /** What its mark plays; none while it is on its way (stopping): the spinner, as StopTray's. */
+  mark: AgentMarkState | null;
   tone: StatusTone;
 }
 
+type Status = Omit<SessionStatusOf, "agent">;
+
 /** A session the hub's names answered for, on the session's scale (session-names.svelte.ts). */
-const ANSWERED: Record<NamedSession["state"], SessionStatusOf> = {
-  working: { label: "Working", icon: Working, tone: "working" },
-  "needs-you": { label: "Needs you", icon: Attention, tone: "attention" },
-  idle: { label: "Idle", icon: Pause, tone: "quiet" },
-  sleeping: { label: "Sleeping", icon: Sleeping, tone: "quiet" },
-  ended: { label: STOPPED_LABEL, icon: Pause, tone: "quiet" },
-  unknown: { label: "Unreachable", icon: Unknown, tone: "quiet" },
+const ANSWERED: Record<NamedSession["state"], Omit<Status, "mark">> = {
+  working: { label: "Working", tone: "working" },
+  "needs-you": { label: "Needs you", tone: "attention" },
+  idle: { label: "Idle", tone: "quiet" },
+  sleeping: { label: "Sleeping", tone: "quiet" },
+  ended: { label: STOPPED_LABEL, tone: "quiet" },
+  unknown: { label: "Unreachable", tone: "quiet" },
 };
 
 /**
@@ -64,41 +64,49 @@ const ANSWERED: Record<NamedSession["state"], SessionStatusOf> = {
  * `../session-status`'s `sessionStatus`, which is a row's mark status.
  */
 export function sessionStatusOf(sessionId: string): SessionStatusOf {
+  const caw = cawOf(sessionId);
+  return {
+    agent: caw ? "caw" : sessionHarness(sessionId),
+    ...statusOf(sessionId),
+  };
+}
+
+function statusOf(sessionId: string): Status {
   const row = boardStore.instanceIndex.byId.get(sessionId);
   if (row && isFailed(row)) {
-    return { label: "Failed", icon: Failed, tone: "failed" };
+    return { label: "Failed", mark: "failed", tone: "failed" };
   }
   if (row?.stalled) {
-    return { label: STALLED_LABEL, icon: Failed, tone: "failed" };
+    return { label: STALLED_LABEL, mark: "failed", tone: "failed" };
   }
   if (row && isStale(row)) {
-    return { label: "Unreachable", icon: Unknown, tone: "quiet" };
+    return { label: "Unreachable", mark: "away", tone: "quiet" };
   }
   if (row?.status === "sleeping") {
-    return { label: "Sleeping", icon: Sleeping, tone: "quiet" };
+    return { label: "Sleeping", mark: "idle", tone: "quiet" };
   }
   // Its end is asked and its machine has not confirmed the process gone: in
   // flight, as StopTray says it, until the hub files it stopped.
   if (row?.status === "stopping") {
-    return { label: STOPPING_LABEL, icon: null, tone: "quiet" };
+    return { label: STOPPING_LABEL, mark: null, tone: "quiet" };
   }
   if (row?.status === "stopped") {
-    return { label: STOPPED_LABEL, icon: Pause, tone: "quiet" };
+    return { label: STOPPED_LABEL, mark: "done", tone: "quiet" };
   }
   const activity = asksStore.activityOf(sessionId);
   if (activity === "blocked") {
-    return { label: "Needs you", icon: Attention, tone: "attention" };
+    return { label: "Needs you", mark: "needs", tone: "attention" };
   }
   if (activity === "working") {
-    return { label: "Working", icon: Working, tone: "working" };
+    return { label: "Working", mark: "working", tone: "working" };
   }
   if (!row) {
     // A session the board does not hold (moved more than a day ago): in the
     // state the hub's names have it in; one the hub never started is stored.
     const answer = sessionAnswer(sessionId);
     return answer
-      ? ANSWERED[answer.state]
-      : { label: "Stored", icon: Pause, tone: "quiet" };
+      ? { ...ANSWERED[answer.state], mark: liveMarkState(answer.state) }
+      : { label: "Stored", mark: "idle", tone: "quiet" };
   }
-  return { label: "Idle", icon: Pause, tone: "quiet" };
+  return { label: "Idle", mark: "idle", tone: "quiet" };
 }

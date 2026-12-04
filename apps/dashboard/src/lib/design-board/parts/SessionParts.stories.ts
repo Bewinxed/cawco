@@ -9,6 +9,8 @@
  * and a phone's.
  */
 import ComposerPart from "./composer-part.svelte";
+import ComposerRecallPart from "./composer-recall-part.svelte";
+import InlineChipsPart from "./inline-chips-part.svelte";
 import TabsPart from "./tabs-part.svelte";
 import TranscriptPart from "./transcript-part.svelte";
 import TrayPart from "./tray-part.svelte";
@@ -27,5 +29,14 @@ export const Transcript = { component: TranscriptPart };
 /** The composer empty, with a draft, with things attached, sending, and with the @ menu open. */
 export const Composer = { component: ComposerPart };
 
+/** The composer with the recall wheel up over what I sent: its buttons folded under Send, one glyph in the send slot. */
+export const ComposerRecall = { component: ComposerRecallPart };
+
 /** The delegates' chips over the composer: one working, one needing me, one done. */
 export const DelegateTray = { component: TrayPart };
+
+/** Every inline chip a conversation draws, one kind to a line: sessions, machines, a project, a file, a task and its to-do, a plan and its step, artifacts, a pin, a change, a decision, a routine, a workspace and a commit. */
+export const InlineChips = {
+  component: InlineChipsPart,
+  parameters: { viewport: 1440 },
+};

@@ -83,17 +83,6 @@
   [data-branch-draw] [data-tree-mark] {
     pointer-events: none;
   }
-  /* A working row's echo is away while the tree it is in opens (held), and
-     back as the opening lands. Its layer was made as the row was drawn, in
-     the frames the opening builds its own; the compositor put those frames
-     out before the echo's box was painted, each one counted as a frame with
-     content missing: 18 in 12 toggles of a project with two working
-     sessions, none with the echo away. Only while it opens: taken away as a
-     fold began, what is drawn after the echo changed layers in that frame,
-     and that frame went out with content missing instead. */
-  [data-branch-hold] [data-tree-mark] [data-tree-mark-echo-box] {
-    display: none;
-  }
   /* A group folding away is out of the pointer's reach from the press that
      folds it: its rows are still drawn until they have gone, and one of
      them under the pointer took the hover highlight, or a click meant for
@@ -354,15 +343,11 @@
       --tw-prose-bold: var(--color-tx-2);
     }
   }
-  /* A turn in a well: its words run to the well's edge, and a code span
-     lifts to the raised surface, the well being the deepest step. */
+  /* A turn on the reader's run (turn/Well): its words run to the run's
+     edge. A code span in it is the run's recess, flat on its base
+     (ui/elevated `run`). */
   [data-slot="well"] [data-slot="msg"] {
     max-inline-size: none;
-  }
-  /* biome-ignore lint/style/noDescendingSpecificity: a code block's own code
-     (`.prose > pre code`) keeps no background over this one, as it should. */
-  [data-slot="well"] [data-slot="msg"] code {
-    background: var(--color-bg);
   }
   /* A pane's own face (a snippet Who does not render) in the mark's box. */
   [data-slot="dot"][data-face] svg {
@@ -706,6 +691,8 @@
   )[data-vaul-handle] {
     touch-action: none;
     position: absolute;
+    /* Over the content the sheet holds from its top (SideSurface). */
+    z-index: 3;
     top: var(--spacing-space-1);
     left: calc(50% - calc(var(--spacing) * 25) / 2);
     width: calc(var(--spacing) * 25);
@@ -985,26 +972,6 @@
    tone (CawFace, Sprite and the status icons), and a delegate tail's
    streamed words, which render their own markdown. */
 @layer components {
-  [data-nest-host] [data-session-hover-tone] svg {
-    inline-size: var(--spacing-icon-md);
-    block-size: var(--spacing-icon-md);
-  }
-  /* The session hover card's identity tile (its head, beside its tone):
-     the sprite in the mark glyph's ink on the tile's hue. Keyed on that
-     head alone, so another nest host's head mark keeps its own ink. The
-     head and its tile are named by attributes of their own (SessionCard),
-     not found by what the head holds: as `:has()` over `[data-slot]`, every
-     element the hover card's ancestors held was its anchor's to test, and
-     every `data-slot` written restyled the svgs under it (tab-return 1c's
-     press, 22 invalidations). */
-  [data-nest-host]
-    > [data-session-hover-head]
-    > [data-session-hover-mark][data-box]
-    svg {
-    inline-size: var(--spacing-icon-sm);
-    block-size: var(--spacing-icon-sm);
-    color: var(--color-bg);
-  }
   [data-delegate-tail-kind="stream"] [data-slot="text"] * {
     display: inline;
     margin: 0;

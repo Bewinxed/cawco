@@ -2126,8 +2126,13 @@
           }}
           open={rising !== null}
         >
+          <!-- The map's list pads its own inline sides inside its scroll
+               (WholeList), so a card's edge draws inside its clip. -->
           <div
-            class="flex min-h-0 flex-1 flex-col px-space-3 pb-space-3"
+            class={[
+              "flex min-h-0 flex-1 flex-col pb-space-3",
+              rising !== "map" && "px-space-3",
+            ]}
             data-slot="graph-rising-sheet"
           >
             {@render risingBody()}

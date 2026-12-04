@@ -92,7 +92,7 @@
   {#if thread}
     {#key threadKey}
       <div
-        class="flex w-xs min-h-0 flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-contain p-space-3"
+        class="flex w-xs min-h-0 flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-contain py-space-3"
         data-slot="thread-card"
       >
         {@render thread()}

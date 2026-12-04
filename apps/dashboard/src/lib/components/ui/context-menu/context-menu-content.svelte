@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ContextMenu as ContextMenuPrimitive } from "bits-ui";
-  import type { ComponentProps } from "svelte";
+  import { type ComponentProps, untrack } from "svelte";
   import type { LayerPlacement } from "#lib/components/ui/anchored.svelte.js";
   import FloatingBody from "#lib/components/ui/floating-body.svelte";
   import { menuSurface } from "#lib/components/ui/menu-surface.svelte.js";
@@ -57,7 +57,8 @@
       customAnchor,
       fixedSide,
       atPointer: customAnchor === undefined,
-    })
+    }),
+    untrack(() => motion) === "hang"
   );
 </script>
 

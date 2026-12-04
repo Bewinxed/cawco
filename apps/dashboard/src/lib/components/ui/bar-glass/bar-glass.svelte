@@ -50,15 +50,18 @@
    *
    * While a card hangs from it (Caw's panel, the machines, Jump, Files:
    * HangCard `glass`) the glass is one shape with the card (Caw's panel's surface brief, Caw's
-   * panel): its join takes the card's `surface-raised` and `border-control`
-   * edge over its top, down its flanks and up a `radius-lg` flare at its
-   * leading foot, with no edge across the foot, fading in over `--duration-slow`
+   * panel): its join takes the card's ground, solid at the glass's own
+   * level (`above("panel")`, the level every card hung from a glass stands
+   * at, HangCard), and its edge over its top, down its flanks and up a
+   * `radius-lg` flare at its leading foot, with no edge across the foot,
+   * fading in over `--duration-slow`
    * and out over `--duration-base`; a card a key opened or shut changes it at
    * once (motion/keyed lands it). On the phone the join runs on down through the neck, square
    * on its trailing side, which goes straight on down into the card's.
    */
   import { type Snippet, untrack } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
+  import { above } from "#lib/components/ui/elevated/index.js";
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
   import GlideTip from "#lib/components/ui/tooltip/glide-tip.svelte";
   import { placeItems } from "./place.js";
@@ -124,6 +127,12 @@
   const drawnOut = $derived(joined || hanging > 0);
   /** The join stands on its head: a card from one of its menus rises out of its top (the `joined` card, Caw's, hangs). */
   const joinRises = $derived(!joined && risen);
+  /**
+   * The glass's own level, one step above the surface it stands on (its
+   * `glass-ground` is that level's see-through ground): the level its join
+   * is drawn solid at, and every card hung from it stands at (HangCard).
+   */
+  const joinLevel = above("panel");
   /** Its items' one tooltip, gliding between them (glide.ts). */
   const glide = provideGlide();
 </script>
@@ -181,9 +190,10 @@
        flare at its top into the card's foot. -->
   <span
     data-slot="join"
+    data-level={joinLevel}
     aria-hidden="true"
     class={[
-      "absolute pointer-events-none opacity-0 bg-ui-2 clip-path-(--join-edge) transition-[opacity] duration-(--duration-base) ease-out [--r:var(--r-outer)] group-data-joined/tools:opacity-100 group-data-joined/tools:duration-(--duration-slow) before:absolute before:inset-0 before:bg-bg before:clip-join",
+      "absolute pointer-events-none opacity-0 bg-ui-2 clip-path-(--join-edge) transition-[opacity] duration-(--duration-base) ease-out [--r:var(--r-outer)] group-data-joined/tools:opacity-100 group-data-joined/tools:duration-(--duration-slow) before:absolute before:inset-0 before:bg-(--ground) before:clip-join",
       flare === "start"
         ? "-start-(--f) end-0"
         : "start-0 -end-(--f) -scale-x-100",

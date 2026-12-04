@@ -55910,6 +55910,10 @@
             "description": "When it was put to the person, ISO: the queue's order.",
             "type": "string"
           },
+          "askedBy": {
+            "description": "The session that put it to the person, by its id: its artifact's maker,\nor the session whose panel holds it where the artifact was made before\nits maker was kept. Its composer head draws that session's mark.",
+            "type": "string"
+          },
           "card": {
             "$ref": "#/components/schemas/DecisionCard"
           },
@@ -55962,6 +55966,7 @@
         "required": [
           "artifact",
           "askedAt",
+          "askedBy",
           "card",
           "key",
           "kind",
@@ -56017,6 +56022,10 @@
           },
           "askedAt": {
             "description": "When it was put to the person, ISO: the queue's order.",
+            "type": "string"
+          },
+          "askedBy": {
+            "description": "The session that put it to the person, by its id: its artifact's maker,\nor the session whose panel holds it where the artifact was made before\nits maker was kept. Its composer head draws that session's mark.",
             "type": "string"
           },
           "directions": {
@@ -56087,6 +56096,7 @@
           "artifact",
           "ask",
           "askedAt",
+          "askedBy",
           "directions",
           "key",
           "kind",
@@ -56491,11 +56501,15 @@
         ]
       },
       "PermissionField": {
-        "description": "One input field, as shown: its value written out, secrets already hidden.",
+        "description": "One input field, as shown: its value written out, secrets already hidden, and how it reads.",
         "type": "object",
         "properties": {
           "key": {
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PermissionFieldKind",
+            "description": "Left out by a presentation stored before fields had kinds: read as code."
           },
           "value": {
             "type": "string"
@@ -56504,6 +56518,13 @@
         "required": [
           "key",
           "value"
+        ]
+      },
+      "PermissionFieldKind": {
+        "type": "string",
+        "enum": [
+          "code",
+          "words"
         ]
       },
       "PermissionPresentation": {

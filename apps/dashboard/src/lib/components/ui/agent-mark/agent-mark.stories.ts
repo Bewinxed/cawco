@@ -24,5 +24,11 @@ export const Thinking = { args: { state: "thinking" } };
 /** Waiting on the person: the mark waves over to an "!" and back. */
 export const NeedsYou = { args: { state: "needs" } };
 
+/** Finished: the mark waves over to a check and back once, then rests, breathing. */
+export const Done = { args: { state: "done" } };
+
 /** Failed: the mark waves over to a cross and back. */
 export const Failed = { args: { state: "failed" } };
+
+/** Its machine is away: the mark stands dimmed and still. */
+export const Away = { args: { state: "away" } };

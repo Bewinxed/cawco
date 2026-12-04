@@ -5,6 +5,7 @@
   import type { DelegateAskStatus } from "@cawco/core/protocol";
   import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
   import { delegateReachWords } from "@cawco/core/words/delegates";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
@@ -35,13 +36,9 @@
   import ErrorText from "../ErrorText.svelte";
   import { conversationHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
-  import { markColour, markHue, sessionSprite } from "../mark";
   import { modelLabel } from "../models.svelte";
-  import {
-    sessionAnswer,
-    sessionPlace,
-    sessionTitle,
-  } from "../session-names.svelte";
+  import { agentState } from "../session-mark";
+  import { sessionAnswer, sessionTitle } from "../session-names.svelte";
   import { asksStore } from "../stores/asks.svelte";
   import { boardStore } from "../stores/board.svelte";
   import {
@@ -365,34 +362,15 @@
     }
     return phase === "reported" ? "done" : "idle";
   });
-  /** Each tone as the kit's row-state badge says it: its glyph and its look. */
-  const TONE_GLYPH = {
-    fail: "failed",
-    attn: "needs",
-    live: "working",
-    done: "done",
-    idle: undefined,
-  } as const;
-  const TONE_BADGE = {
-    fail: "fail",
-    attn: "attn",
-    live: "live",
-    done: "done",
-    idle: "ghost",
-  } as const;
   const phaseWord = $derived(phase === "blocked" ? "needs an answer" : phase);
-  /** What the pill says before its clock: the phase, and how many reports. */
+  /** The facts after its mark, before its clock: whom it reports to, or how many reports. */
+  const reportsWords = $derived(
+    report?.count
+      ? `${report.count} report${report.count === 1 ? "" : "s"}`
+      : ""
+  );
   const pillWords = $derived(
-    elsewhere
-      ? `reports to ${ownerName}`
-      : [
-          phase === "reported" ? "" : phaseWord,
-          report?.count
-            ? `${report.count} report${report.count === 1 ? "" : "s"}`
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")
+    elsewhere ? `reports to ${ownerName}` : reportsWords
   );
 
   // Elapsed is a clock: while it runs the card re-reads it on its own, and once
@@ -481,10 +459,6 @@
   };
 
   const agentName = $derived(harness || "delegate");
-  const seed = $derived(id ?? meta.toolId);
-  /** Its mark's hue, seeded where it works as every mark of it is (session-names.svelte.ts). */
-  const hueSeed = $derived(id ? sessionPlace(id) : meta.toolId);
-  const Sprite = $derived(sessionSprite(seed));
 </script>
 
 <!-- The same rail row every branch block sits on (app.css `.rail-row`) — the
@@ -508,18 +482,21 @@
       <Collapsible.Trigger data-bhead class="group/bhead flex-auto" look="head">
         <!-- The mark the delegate tray's chip flies out of, the first time
              this card leaves the view (tray.svelte.ts): the delegate's
-             sprite on its hue, filling the glyph cell. -->
+             harness's live mark, as its chip draws it, playing its tone. -->
         <span
           data-rail-cell
           data-slot="mark"
           aria-hidden="true"
-          class="rail-cell rounded-xs bg-mark-overlay bg-(--mark-bg)"
-          style:--mark-bg={markColour(markHue(hueSeed))}
+          class="rail-cell"
           {@attach trayCard(() => (elsewhere ? null : id))}
-          ><Sprite class="size-space-3 block text-bg" /></span
+          ><AgentMark
+            agent={harness}
+            size="dot"
+            state={elsewhere ? "away" : agentState(tone)}
+          /></span
         >
         <span
-          class="font-(family-name:--font-mono) text-tx group-hover/bhead:text-accent flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap transition-[color] duration-(--duration-fast) ease-out"
+          class="type-label text-tx group-hover/bhead:text-accent flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap transition-[color] duration-(--duration-fast) ease-out"
           >{label}</span
         >
         <span
@@ -555,18 +532,17 @@
             >may delegate</span
           >
         {/if}
-        <!-- Its words on their x-height in the box (.mark-text): a row gap
-             past the trim's room given back, so the box keeps its height. A phase
-             change carries its tone across with its words. -->
-        <Badge
-          class="ms-auto"
+        <!-- Its state is the mark's (the AgentMark playing its tone), its
+             word said to a screen reader alone; what follows it on screen
+             are facts: whom it reports to, how many reports, and its clock. -->
+        <span
+          class="ms-auto flex-none type-meta text-tx-2 tabular-nums whitespace-nowrap"
           data-box
-          figures="tabular"
-          data-delegate-tone={tone}
           data-tone={tone}
-          status={TONE_GLYPH[tone]}
-          variant={TONE_BADGE[tone]}
         >
+          {#if phaseWord && !elsewhere && phase !== "reported"}<span
+              class="sr-only">{phaseWord}</span
+            >{/if}
           <MorphText text={pillWords} />
           {#if elapsed}
             {pillWords ? " · " : ""}
@@ -585,7 +561,7 @@
               {@attach clock.watch}>{elapsed}</span
             >
           {/if}
-        </Badge>
+        </span>
       </Collapsible.Trigger>
       <!-- The way out to the delegate's own view — a glyph beside the head,
            in the muted ink until pointed at, so the head stays a disclosure
@@ -654,33 +630,34 @@
     {/if}
 
     <!-- The asks register: each ask still waiting on an answer, on its own
-         line with its state in words — the dot is the second cue, and the
-         card's only warm colour. The register is always there for an ask to
+         line, its state the needs glyph with its word for a screen reader,
+         the card's only warm colour. The register is always there for an ask to
          land in; it takes room only with one in it. -->
     <ul
       class="list-none m-0 p-0 flex flex-col gap-space-1 max-w-measure"
       {@attach reflow()}
     >
       {#each waiting as ask (ask.key)}
+        <!-- Below a phone's width the answers take their own row under
+             the words, from the words' edge, so the words keep the line's
+             room. -->
         <li
           data-slot="ask"
-          class="rail-line items-baseline type-body text-tx min-w-0 first:mt-space-1"
+          class="rail-line items-baseline type-body text-tx min-w-0 first:mt-space-1 max-phone:flex-wrap max-phone:gap-y-space-2"
           data-flip
           title={ask.detail}
         >
           <span data-slot="rail-cell" aria-hidden="true" class="rail-cell h-lh"
             ><LiveDot status="needs" /></span
           >
-          <span class="flex-none type-meta text-caution uppercase tracking-caps"
-            >{ask.status}</span
-          >
+          <span class="sr-only">{ask.status}</span>
           <span class="min-w-0 wrap-anywhere">{ask.short}</span>
           {#if ask.reach}
             {@const request = ask.reach}
             {@const busy = answering?.key === ask.key}
             <span
               data-slot="peers"
-              class="ms-auto flex flex-none items-center gap-space-2 coarse:gap-space-4"
+              class="ms-auto flex flex-none items-center gap-space-2 coarse:gap-space-4 max-phone:ms-0 max-phone:basis-full max-phone:ps-(--x-hang)"
             >
               {#if refusals[ask.key]}
                 <ErrorText
@@ -689,23 +666,8 @@
                 />
               {/if}
               <Button
-                data-deny
-                aria-label={delegateReachWords.denyAsk(ask.short)}
-                answer="deny"
-                hit="always"
-                disabled={busy && answering?.allow === true}
-                icon={IconClose}
-                label={delegateReachWords.deny}
-                onclick={() => answerReach(ask.key, request, false)}
-                pending={busy && answering?.allow === false}
-                pendingLabel={delegateReachWords.denying}
-                size="sm"
-                variant="neutral"
-              />
-              <Button
                 data-approve
                 aria-label={delegateReachWords.allowAsk(ask.short)}
-                answer="approve"
                 hit="always"
                 disabled={busy && answering?.allow === false}
                 icon={IconTick}
@@ -713,6 +675,19 @@
                 onclick={() => answerReach(ask.key, request, true)}
                 pending={busy && answering?.allow === true}
                 pendingLabel={delegateReachWords.allowing}
+                size="sm"
+                variant="primary"
+              />
+              <Button
+                data-deny
+                aria-label={delegateReachWords.denyAsk(ask.short)}
+                hit="always"
+                disabled={busy && answering?.allow === true}
+                icon={IconClose}
+                label={delegateReachWords.deny}
+                onclick={() => answerReach(ask.key, request, false)}
+                pending={busy && answering?.allow === false}
+                pendingLabel={delegateReachWords.denying}
                 size="sm"
                 variant="neutral"
               />

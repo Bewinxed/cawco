@@ -34,15 +34,10 @@
    */
   import { accessLabel } from "@cawco/core/words/connect-lines";
   import { shellWords } from "@cawco/core/words/shell";
-  import {
-    LogoFigma,
-    LogoGithub,
-    LogoGmail,
-    LogoGoogleDrive,
-    LogoLinear,
-    LogoSlack,
-  } from "@cawco/icons/marks";
   import { untrack } from "svelte";
+  import ProviderLogo, {
+    type MarkedProvider,
+  } from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     above,
@@ -276,17 +271,21 @@
     return connect.access === "read" ? askWords.readReach : askWords.writeReach;
   });
 
-  /** The service's own mark, where one is drawn here; else the key glyph. */
-  const MARKS = [
-    ["figma", LogoFigma],
-    ["github", LogoGithub],
-    ["gmail", LogoGmail],
-    ["drive", LogoGoogleDrive],
-    ["linear", LogoLinear],
-    ["slack", LogoSlack],
-  ] as const;
-  const Mark = $derived(
-    MARKS.find(([name]) => connect?.server.toLowerCase().includes(name))?.[1] ??
+  /**
+   * The service's own mark (ProviderLogo, which inks a one-colour mark from
+   * the theme so it reads in both schemes), by the provider its server's
+   * name holds; else the key glyph.
+   */
+  const SERVICES: readonly MarkedProvider[] = [
+    "figma",
+    "github",
+    "gmail",
+    "drive",
+    "linear",
+    "slack",
+  ];
+  const service = $derived(
+    SERVICES.find((name) => connect?.server.toLowerCase().includes(name)) ??
       null
   );
 
@@ -354,10 +353,10 @@
         >
           <CawFace size={20} status="idle" />
           <IconTransfer class="size-icon-md flex-none text-tx-2" />
-          {#if Mark}
-            <Mark class="size-icon-lg flex-none" />
+          {#if service}
+            <ProviderLogo provider={service} size="nav" class="flex-none" />
           {:else}
-            <IconKey class="size-icon-lg flex-none text-orange" />
+            <IconKey class="size-icon-lg flex-none text-tx-2" />
           {/if}
         </div>
         <h3
@@ -404,7 +403,7 @@
                 <p
                   id={detailsId}
                   data-slot="details"
-                  class="m-0 self-stretch text-start type-meta font-mono whitespace-pre-wrap wrap-anywhere text-tx-2"
+                  class="m-0 self-stretch text-start type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
                   transition:unfold
                 >
                   {failed.details}
@@ -449,25 +448,26 @@
         {:else if declineRefused}
           <p
             data-slot="wait"
-            class="m-0 type-meta text-red wrap-anywhere"
+            class="m-0 type-meta text-danger wrap-anywhere"
             role="alert"
             transition:unfold
           >
             {declineRefused}
           </p>
         {/if}
-        <!-- Connect at the start, a worded Not now at the end: a parked call
-             must be answered, so the refusal is a word, not a cross. The
-             yes is the one coral control; it pends while the hub starts the
-             sign-in, reads Sign in again while the provider's page is open
-             (a fresh sign-in), and ends in the kit's done morph once the hub
-             signed in. Not now stays live while that page is open. -->
+        <!-- Connect at the start, a worded Not now at the end, in the kit's
+             button roles as a permission's answers are (Prompt): Connect is
+             the card's primary, Not now the neutral beside it. A parked call
+             must be answered, so the refusal is a word, not a cross.
+             Connect pends while the hub starts the sign-in, reads Sign in
+             again while the provider's page is open (a fresh sign-in), and
+             ends in the kit's done morph once the hub signed in. Not now
+             stays live while that page is open. -->
         <div
           data-slot="choice"
           class="flex flex-wrap justify-between gap-x-space-8 gap-y-space-2 mt-space-1"
         >
           <Button
-            answer="approve-strong"
             class="flex-none"
             fit="prompt"
             width="shrink"
@@ -480,7 +480,7 @@
             pending={starting}
             pendingLabel={askWords.signingIn(connect.server)}
             size="sm"
-            variant="neutral"
+            variant="primary"
           />
           <Button
             class="flex-none"
@@ -493,7 +493,7 @@
             pending={declining}
             pendingLabel={askWords.declining}
             size="sm"
-            variant="ghost"
+            variant="neutral"
           />
         </div>
       </section>

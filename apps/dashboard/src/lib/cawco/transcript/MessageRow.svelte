@@ -872,10 +872,11 @@
   <!-- A successful result has no line; an empty assistant frame carried only a tool call. -->
 {:else if kind === "user"}
   <!-- The reader's own turns are the one thing worth finding on a fast scroll,
-       so they are the one thing that carries a surface: ONE well holding the
-       whole run of them, a step below the pane, with a hairline between its
-       messages. The agent's turns stay bare on the field. The list is
-       virtual, so the well is drawn a row at a time: each row is its part of
+       so they are the one thing that carries a surface: ONE surface holding
+       the whole run of them, a step above the pane (ui/elevated `run`, on
+       the kit's `lift`), with a hairline between its messages. The agent's
+       turns stay bare on the field. The list is virtual, so the surface is
+       drawn a row at a time: each row is its part of
        it — the top edge on the run's first row (under the header, which sits
        on the pane), the bottom edge on its last, a hairline where the next
        message follows. Every part has the same box whatever its place, so a
@@ -918,7 +919,7 @@
       {@attach openWell}
     >
       <!-- Sending and queued: the words and their line at reduced presence,
-           a note instead of a clock. The well stays at full strength, so the
+           a note instead of a clock. The surface stays at full strength, so the
            run reads as one surface. -->
       <div
         data-slot="words"
@@ -1019,7 +1020,7 @@
             {#if editError}
               <p
                 data-slot="reason"
-                class="mt-space-2 type-meta text-red text-pretty"
+                class="mt-space-2 type-meta text-danger text-pretty"
                 role="alert"
               >
                 {editError}
@@ -1127,7 +1128,7 @@
               <p
                 data-slot="reason"
                 data-going={line === SENDING_AGAIN || undefined}
-                class="mark-line flex items-start gap-space-2 type-meta text-red data-going:text-tx-2"
+                class="mark-line flex items-start gap-space-2 type-meta text-danger data-going:text-tx-2"
               >
                 {#if line === SENDING_AGAIN}
                   <span class="mark-cell"><LiveDot /></span>

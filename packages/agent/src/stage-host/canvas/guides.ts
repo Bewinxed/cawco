@@ -32,7 +32,11 @@
  */
 
 import {
+  CLIP_PAST_PX,
+  CLIPPED_MAX,
+  type ClippedEdge,
   type EdgeKind,
+  type EdgePart,
   type GuideLine,
   type LayoutBox,
   type LayoutGroup,
@@ -40,6 +44,7 @@ import {
   type LayoutRead,
   NEAR_MISS_PX,
   type NearMiss,
+  type Past,
   SAME_EDGE,
   type SpacingRead,
 } from "@cawco/core/layout-guides";
@@ -62,6 +67,8 @@ const LEGACY_ALPHA = /^(?:rgba|hsla)\((?:[^,]+,){3}\s*([\d.]+)\s*\)$/u;
 
 /** A number rounded to a hundredth of a px, as the read says it. */
 const px = (value: number): number => Math.round(value * 100) / 100;
+
+const lengthOf = (value: string): number => Number.parseFloat(value) || 0;
 
 /** Whether a computed colour is see-through. */
 function clear(color: string): boolean {
@@ -736,19 +743,315 @@ export function readLayout(
     text: reading.text,
   }));
   const drawn = reader.drawn();
-  const leftOut = sheetsUnread > 0 ? { sheets: sheetsUnread } : undefined;
+  const cut = clippedEdges(elements, drawing, reader);
+  const leftOut =
+    sheetsUnread > 0 || cut.past > 0
+      ? {
+          ...(sheetsUnread > 0 ? { sheets: sheetsUnread } : {}),
+          ...(cut.past > 0 ? { clipped: cut.past } : {}),
+        }
+      : undefined;
   return {
     width: drawn.w,
     height: drawn.h,
     tokens,
     groups,
     nearMisses: misses,
+    clipped: cut.said,
     // Off-token first: what a reader acts on.
     spacing: [...spacing].sort(
       (a, b) => Number(a.token !== null) - Number(b.token !== null)
     ),
     ...(leftOut ? { leftOut } : {}),
   };
+}
+
+/** A box's four sides, as `Past` names them. */
+const PAST_SIDES = ["top", "right", "bottom", "left"] as const;
+
+/** A colour function or name inside a shadow layer: `rgb(…)`, `oklch(…)`, `color(…)`, `transparent`. */
+const COLOUR = /[a-z-]+\([^()]*\)|\btransparent\b|\bcurrentcolor\b/giu;
+/** An inset shadow layer's keyword. */
+const INSET = /\binset\b/u;
+/** A `contain` that clips its paint. */
+const PAINTS = /\b(?:paint|strict|content)\b/u;
+/** A length in a computed shadow layer. */
+const LENGTH = /-?[\d.]+px/gu;
+
+/** How far one layer of a computed `box-shadow` reaches past its box on each side, and what it is; null for an inset or unseen layer. */
+function layerReach(layer: string): { part: EdgePart; past: Past } | null {
+  if (INSET.test(layer)) {
+    return null;
+  }
+  const colour = layer.match(COLOUR)?.[0] ?? "";
+  if (colour && clear(colour)) {
+    return null;
+  }
+  const [x = 0, y = 0, blur = 0, spread = 0] = (
+    layer.replace(COLOUR, " ").match(LENGTH) ?? []
+  ).map(Number.parseFloat);
+  const out = blur + spread;
+  if (out <= 0 && x === 0 && y === 0) {
+    return null;
+  }
+  return {
+    part: blur > 0 ? "shadow" : "ring",
+    past: { top: out - y, right: out + x, bottom: out + y, left: out - x },
+  };
+}
+
+/** A computed `box-shadow`'s layers, split on the commas between them (never those inside a colour). */
+function shadowLayers(shadow: string): string[] {
+  if (shadow === "none") {
+    return [];
+  }
+  const layers: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < shadow.length; at += 1) {
+    const char = shadow[at];
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      depth -= 1;
+    } else if (char === "," && depth === 0) {
+      layers.push(shadow.slice(from, at));
+      from = at + 1;
+    }
+  }
+  layers.push(shadow.slice(from));
+  return layers;
+}
+
+/** How far `style`'s rings, shadows and outline reach past its box on each side, and which of them do; null where none does. */
+function edgeReach(
+  style: CSSStyleDeclaration
+): { by: EdgePart[]; past: Past } | null {
+  const past: Past = { top: 0, right: 0, bottom: 0, left: 0 };
+  const by = new Set<EdgePart>();
+  const take = (part: EdgePart, reach: Past) => {
+    for (const side of PAST_SIDES) {
+      if (reach[side] > past[side]) {
+        past[side] = reach[side];
+        by.add(part);
+      }
+    }
+  };
+  for (const layer of shadowLayers(style.boxShadow)) {
+    const reach = layerReach(layer);
+    if (reach) {
+      take(reach.part, reach.past);
+    }
+  }
+  const outline = lengthOf(style.outlineWidth);
+  if (style.outlineStyle !== "none" && outline > 0) {
+    const out = outline + lengthOf(style.outlineOffset);
+    take("outline", { top: out, right: out, bottom: out, left: out });
+  }
+  return by.size > 0 ? { by: [...by], past } : null;
+}
+
+/** Whether `style` clips what overflows its padding box: across (x) and down (y). */
+function clipsOf(style: CSSStyleDeclaration): { x: boolean; y: boolean } {
+  const paints = PAINTS.test(style.contain);
+  return {
+    x: paints || style.overflowX !== "visible",
+    y: paints || style.overflowY !== "visible",
+  };
+}
+
+/** A box's sides, in the page's px. */
+interface Sides {
+  bottom: number;
+  left: number;
+  right: number;
+  top: number;
+}
+
+/** The nearest ancestor of `el` that clips it, up to the drawing, and the axes it clips; null where none does. */
+function clipOf(
+  el: Element,
+  drawing: HTMLElement,
+  reader: LayoutReader
+): { clip: Element; clips: { x: boolean; y: boolean } } | null {
+  let clip: Element | null = el.parentElement;
+  while (clip) {
+    const clips = clipsOf(reader.styleOf(clip));
+    if (clips.x || clips.y) {
+      return { clip, clips };
+    }
+    clip = clip === drawing ? null : clip.parentElement;
+  }
+  return null;
+}
+
+/** `el`'s padding box, in the page's px: what it clips to. */
+function paddingBox(el: Element, style: CSSStyleDeclaration): Sides {
+  const outer = el.getBoundingClientRect();
+  return {
+    top: outer.top + lengthOf(style.borderTopWidth),
+    right: outer.right - lengthOf(style.borderRightWidth),
+    bottom: outer.bottom - lengthOf(style.borderBottomWidth),
+    left: outer.left + lengthOf(style.borderLeftWidth),
+  };
+}
+
+/** Whether `rect` stands inside `inner`: a box that runs past its clip is scrolled or overflowing. */
+const standsIn = (rect: DOMRect, inner: Sides): boolean =>
+  rect.top >= inner.top - CLIP_PAST_PX &&
+  rect.bottom <= inner.bottom + CLIP_PAST_PX &&
+  rect.left >= inner.left - CLIP_PAST_PX &&
+  rect.right <= inner.right + CLIP_PAST_PX;
+
+/** How far `reach` past `rect` runs past `inner` on each side its clip clips, rounded; 0 where it is cut by no more than core `CLIP_PAST_PX`. */
+function cutOf(
+  rect: DOMRect,
+  reach: Past,
+  inner: Sides,
+  clips: { x: boolean; y: boolean }
+): Past {
+  const past: Past = {
+    top: clips.y ? inner.top - (rect.top - reach.top) : 0,
+    right: clips.x ? rect.right + reach.right - inner.right : 0,
+    bottom: clips.y ? rect.bottom + reach.bottom - inner.bottom : 0,
+    left: clips.x ? inner.left - (rect.left - reach.left) : 0,
+  };
+  for (const side of PAST_SIDES) {
+    past[side] = past[side] > CLIP_PAST_PX ? px(past[side]) : 0;
+  }
+  return past;
+}
+
+/** The clip's nearest ancestor with padding on a side in `cut`, up to the drawing: the padding that, moved onto the clip, holds the edge inside it. */
+function paddedOf(
+  clip: Element,
+  cut: Past,
+  drawing: HTMLElement,
+  reader: LayoutReader
+): Element | null {
+  const sides = PAST_SIDES.filter((side) => cut[side] > 0);
+  let padded: Element | null = clip === drawing ? null : clip.parentElement;
+  while (padded) {
+    const style = reader.styleOf(padded);
+    const of: Record<(typeof PAST_SIDES)[number], string> = {
+      top: style.paddingTop,
+      right: style.paddingRight,
+      bottom: style.paddingBottom,
+      left: style.paddingLeft,
+    };
+    if (sides.some((side) => lengthOf(of[side]) > 0)) {
+      return padded;
+    }
+    padded = padded === drawing ? null : padded.parentElement;
+  }
+  return null;
+}
+
+/**
+ * `reach` past `rect`, cut to the border box of each element from `el` up
+ * to (not including) `clip` that draws under a mask: a mask paints nothing
+ * past its own box (`mask-clip`, the border box unless it says
+ * `no-clip`), so what reaches past it was cut there on purpose, never by
+ * the clip (a folder tab's cast, masked to the tab's own box).
+ */
+function maskedReach(
+  el: Element,
+  clip: Element,
+  rect: DOMRect,
+  reach: Past,
+  reader: LayoutReader
+): Past {
+  const cut: Past = { ...reach };
+  let at: Element | null = el;
+  while (at && at !== clip) {
+    const style = reader.styleOf(at);
+    if (style.maskImage !== "none" && !style.maskClip.includes("no-clip")) {
+      const box = at.getBoundingClientRect();
+      cut.top = Math.min(cut.top, Math.max(0, rect.top - box.top));
+      cut.right = Math.min(cut.right, Math.max(0, box.right - rect.right));
+      cut.bottom = Math.min(cut.bottom, Math.max(0, box.bottom - rect.bottom));
+      cut.left = Math.min(cut.left, Math.max(0, rect.left - box.left));
+    }
+    at = at.parentElement;
+  }
+  return cut;
+}
+
+/** `el`'s cut edge, when a clip cuts its ring, shadow or outline and its own box stands inside that clip; null otherwise. */
+function clippedEdgeOf(
+  el: Element,
+  drawing: HTMLElement,
+  reader: LayoutReader
+): ClippedEdge | null {
+  const style = reader.styleOf(el);
+  const reach = style.display === "none" ? null : edgeReach(style);
+  const rect = el.getBoundingClientRect();
+  const held =
+    reach && rect.width > 0 && rect.height > 0
+      ? clipOf(el, drawing, reader)
+      : null;
+  if (!(reach && held)) {
+    return null;
+  }
+  const inner = paddingBox(held.clip, reader.styleOf(held.clip));
+  if (!standsIn(rect, inner)) {
+    return null;
+  }
+  const past = cutOf(
+    rect,
+    maskedReach(el, held.clip, rect, reach.past, reader),
+    inner,
+    held.clips
+  );
+  if (PAST_SIDES.every((side) => past[side] === 0)) {
+    return null;
+  }
+  const padded = paddedOf(held.clip, past, drawing, reader);
+  return {
+    ...reader.placeOf(el),
+    box: reader.boxIn(rect),
+    by: reach.by,
+    clip: {
+      ...reader.placeOf(held.clip),
+      box: reader.boxIn(held.clip.getBoundingClientRect()),
+    },
+    padded: padded ? reader.placeOf(padded) : null,
+    past,
+  };
+}
+
+/**
+ * Every element in `elements` whose ring, shadow or outline reaches past
+ * the nearest box that clips it by more than core `CLIP_PAST_PX`, its own
+ * box inside that one, once for each element's source and its clip's: the
+ * first core `CLIPPED_MAX` said, the rest counted. Each names its clip and
+ * the clip's nearest ancestor padded on a cut side, the padding to move
+ * onto the clip.
+ */
+function clippedEdges(
+  elements: readonly Element[],
+  drawing: HTMLElement,
+  reader: LayoutReader
+): { past: number; said: ClippedEdge[] } {
+  const said: ClippedEdge[] = [];
+  const seen = new Set<string>();
+  let past = 0;
+  for (const el of elements) {
+    const edge = clippedEdgeOf(el, drawing, reader);
+    const key = edge
+      ? `${edge.source ?? edge.el}|${edge.clip.source ?? edge.clip.el}`
+      : "";
+    if (!edge || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    if (said.length < CLIPPED_MAX) {
+      said.push(edge);
+    } else {
+      past += 1;
+    }
+  }
+  return { past, said };
 }
 
 /** The near-misses among `edges` of `kind` in group `group`: neighbours apart by more than one edge and no more than {@link NEAR_MISS_PX}. */
@@ -873,8 +1176,6 @@ type Keep = (
   box: LayoutBox,
   free?: boolean
 ) => void;
-
-const lengthOf = (value: string): number => Number.parseFloat(value) || 0;
 
 /** `el`'s four paddings, each a strip inside its border. */
 function paddingsOf(
@@ -1196,6 +1497,7 @@ export function drawGuides(svg: SVGSVGElement, read: LayoutRead): void {
   svg.replaceChildren(
     ...read.spacing.map((one) => svgRect(spacingKind(one), one.box)),
     ...read.groups.flatMap(groupGuides),
+    ...read.clipped.map((one) => svgRect("clipped", one.box)),
     ...misses.flatMap((one) => one.lines),
     labels
   );

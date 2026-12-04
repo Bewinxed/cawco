@@ -3,14 +3,13 @@
   import { questionsOf } from "@cawco/core/question";
   import type { UserAnswers, UserQuestion } from "@cawco/core/session-messages";
   import { untrack } from "svelte";
-  import { Badge } from "#lib/components/ui/badge/index.js";
   import {
     chipsVariants,
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
-  import { IconAsk, IconCheck, IconClose } from "#lib/icons.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import {
     CURVE,
     crossIn,
@@ -66,7 +65,23 @@
       (message.metadata.toolResult.startsWith(CLI_REJECTED) ||
         message.metadata.toolResult.startsWith(QUESTION_UNSHOWN))
   );
-  /** The card's state, the badge's key: a change cross-fades one badge into the next. */
+  /** Each state's live glyph: a question set aside shows the failed cross in the muted ink. */
+  const STATE_GLYPH = {
+    done: "done",
+    dismissed: "failed",
+    withdrawn: "failed",
+    failed: "failed",
+    needs: "needs",
+  } as const;
+  /** Each state's word, said to a screen reader beside its glyph. */
+  const STATE_WORD = {
+    done: "answered",
+    dismissed: "dismissed",
+    withdrawn: "withdrawn",
+    failed: "not asked",
+    needs: "needs you",
+  } as const;
+  /** The card's state, the glyph's key: a change cross-fades one glyph into the next. */
   const stateKey = $derived.by(() => {
     if (answered) {
       return "done";
@@ -263,60 +278,31 @@
   bind:this={section}
   style="--hitl-start: calc(var(--x-glyph) - var(--x-rail) - 1px)"
 >
-  <!-- The card's head is a rail line: its state's mark in the glyph cell,
-       the title at the text column, the state in words after it. Each
-       state cell is one grid cell, so the outgoing mark or word and the
+  <!-- The card's head is a rail line: its state's live glyph in the glyph
+       cell, the title at the text column, the state's word said to a screen
+       reader. The glyph cell is one grid cell, so the outgoing glyph and the
        incoming one cross-fade in place. -->
   <h2 class="rail-line type-label text-tx mb-space-2">
     <span data-slot="rail-cell" class="rail-cell inline-grid">
-      {#if answered}
-        <span
-          data-slot="mark"
-          data-question-card-done
-          class="col-start-1 row-start-1 grid place-items-center text-green"
-          in:pillSwap
-          out:pillSwap><IconCheck class="size-(--w-glyph)" /></span
-        >
-      {:else if dismissed || failed}
-        <span
-          data-slot="mark"
-          class="col-start-1 row-start-1 grid place-items-center text-tx-2"
-          in:pillSwap
-          out:pillSwap><IconClose class="size-(--w-glyph)" /></span
-        >
-      {:else}
-        <span
-          data-slot="mark"
-          class="col-start-1 row-start-1 grid place-items-center text-orange"
-          in:pillSwap
-          out:pillSwap><IconAsk class="size-(--w-glyph)" /></span
-        >
-      {/if}
-    </span>
-    <span>Question from {asker}</span>
-    <span class="inline-grid" data-box>
-      <!-- The question's state: the kit's row-state badge, its glyph and word. -->
       {#key stateKey}
         <span
-          data-slot={stateKey === "done" ? "done" : undefined}
-          class="col-start-1 row-start-1 inline-flex"
+          data-slot="mark"
+          data-question-card-done={stateKey === "done" || undefined}
+          class="col-start-1 row-start-1 grid place-items-center"
           in:pillSwap
           out:pillSwap
+          ><LiveDot
+            size="md"
+            status={STATE_GLYPH[stateKey]}
+            tone={stateKey === "done" || stateKey === "needs"
+              ? undefined
+              : "muted"}
+          /></span
         >
-          {#if stateKey === "done"}
-            <Badge status="done" variant="done"><span>answered</span></Badge>
-          {:else if stateKey === "dismissed"}
-            <Badge variant="secondary"><span>dismissed</span></Badge>
-          {:else if stateKey === "withdrawn"}
-            <Badge variant="secondary"><span>withdrawn</span></Badge>
-          {:else if stateKey === "failed"}
-            <Badge variant="secondary"><span>not asked</span></Badge>
-          {:else}
-            <Badge status="needs" variant="attn"><span>needs you</span></Badge>
-          {/if}
-        </span>
       {/key}
     </span>
+    <span>Question from {asker}</span>
+    <span class="sr-only">{STATE_WORD[stateKey]}</span>
   </h2>
 
   <!-- A call's questions and each question's options are a list by their

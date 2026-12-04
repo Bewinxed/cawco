@@ -308,7 +308,7 @@
             src={placement === "sheet" ? pagePhone : pageDesk}
           />
         {:else}
-          <div class="grid size-full place-items-center">
+          <div class="grid size-full place-items-center px-space-6">
             <CoverState waiting={{ line: `Opening ${row.artifact.title}` }} />
           </div>
         {/if}

@@ -123,7 +123,7 @@
    * narrower than the drawer's line): a phone.
    */
   const COMPACT = `${PHONE_QUERY}, (pointer: coarse) and ${DRAWER_QUERY}`;
-  /** How far up the window the shape's top reaches, as a share of its height. */
+  /** How far up its room (the window, or the pane that clips it) the shape's top reaches, as a share of the room's height. */
   const REACH = { compact: 0.5, wide: 0.4 } as const;
   /**
    * The rows the depth ends at, and the fewest that stand above the line:
@@ -813,7 +813,8 @@
     const compact = matchMedia(COMPACT).matches;
     depthRows = compact ? DEPTH_ROWS.compact : DEPTH_ROWS.wide;
     // As many rows over the line as stand under the reach: the shape's top
-    // at that share of the window's height up from its foot.
+    // at that share of its room's height (grown.ts `ViewBox`) up from its
+    // foot.
     const reach = view.height * (1 - (compact ? REACH.compact : REACH.wide));
     const room = view.bottom - reach - size.base - headroom - sill;
     above = Math.max(depthRows, Math.floor(room / row));
@@ -954,7 +955,7 @@
         {:else if entry.parts}
           {#each entry.parts as part, p (p)}
             {#if part.mark}
-              <mark class="bg-accent/20 text-inherit rounded-xs"
+              <mark class="bg-highlight text-inherit rounded-xs"
                 >{part.text}</mark
               >
             {:else}

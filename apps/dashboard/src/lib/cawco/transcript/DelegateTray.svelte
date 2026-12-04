@@ -37,6 +37,10 @@
   import type { Attachment } from "svelte/attachments";
   import { SvelteMap } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
+  import {
+    AgentMark,
+    type AgentMarkState,
+  } from "#lib/components/ui/agent-mark/index.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
@@ -52,7 +56,6 @@
     IconClose,
     IconExternal,
     IconStop,
-    IconWarningTriangle,
   } from "#lib/icons.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -71,10 +74,8 @@
   import { age } from "../find/find-rows";
   import HoverPanel from "../HoverPanel.svelte";
   import { conversationHref } from "../links";
-  import { markColour, markHue, sessionSprite } from "../mark";
   import { pressOutside } from "../press-outside";
   import RowFault from "../RowFault.svelte";
-  import { sessionPlace } from "../session-names.svelte";
   import { boardStore } from "../stores/board.svelte";
   import { delegatesStore, type TrayChild } from "../stores/delegates.svelte";
   import { needsStore } from "../stores/needs.svelte";
@@ -604,7 +605,7 @@
         }
       );
       for (const part of node.querySelectorAll(
-        '[data-slot="mark"], [data-chip-words], [data-slot="note"], [data-chip-slot]'
+        '[data-slot="mark"], [data-chip-words], [data-slot="note"]'
       )) {
         watch.observe(part);
       }
@@ -1246,15 +1247,29 @@
   }
 
   /**
-   * The glyph at the chip's end gives way to the next on the house's glyph
-   * swap (GlyphSwap, design.css `icon-swap`): the dot, the check or the
-   * triangle slide through its cell and fade, and no glyph scales or blurs
-   * (owner, 2026-11-24).
+   * What a chip's mark cell shows: the harness's live mark in the state it
+   * plays, or the check or the stop in its place (`mark`), each giving way
+   * to the next on the house's glyph swap (GlyphSwap, design.css
+   * `icon-swap`): it slides through its cell and fades, and no glyph scales
+   * or blurs (owner, 2026-11-24).
    */
-  /** What the chip's glyph cell shows: the ask's one glyph for both its tones. */
-  type Slot = Exclude<Tone, "asked" | "needs"> | "ask";
-  const slotOf = (tone: Tone): Slot =>
-    tone === "asked" || tone === "needs" ? "ask" : tone;
+  type MarkSlot = AgentMarkState | "done" | "cancelled";
+  const markSlotOf = (tone: Tone): MarkSlot => {
+    switch (tone) {
+      case "starting":
+      case "running":
+        return "working";
+      case "asked":
+      case "needs":
+        return "needs";
+      case "failed":
+        return "failed";
+      case "done":
+        return "done";
+      case "cancelled":
+        return "cancelled";
+    }
+  };
   const openChip = $derived(
     chips.find((chip) => chip.item.id === openKey) ?? null
   );
@@ -1285,17 +1300,38 @@
   const surfaceLevel = rise();
 </script>
 
-{#snippet mark(item: TrayChild, flies: boolean)}
-  {@const Sprite = sessionSprite(item.instanceId)}
+<!-- A delegate's mark: its harness's live mark (ui/agent-mark), playing
+     what it does. Given its chip's tone, the cell is the chip's one state
+     cell: the live mark while it works, waits or fails, and in its place,
+     on the house's glyph swap, the check once it is done or the stop once
+     it was cancelled; never a second glyph beside it. -->
+{#snippet mark(item: TrayChild, flies: boolean, tone?: Tone)}
+  {@const agent =
+    boardStore.instanceIndex.byId.get(item.instanceId)?.harness ?? "other"}
   <span
     data-slot="mark"
     aria-hidden="true"
-    class="flex-none size-4.5 rounded-xs grid place-items-center bg-mark-overlay bg-(--mark-bg)"
+    class="mark-icon grid size-4.5 flex-none place-items-center mark-size-4.5"
     data-box
-    style:--mark-bg={markColour(markHue(sessionPlace(item.instanceId)))}
     {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
-    ><Sprite class="size-icon-sm block text-bg" /></span
   >
+    {#if tone === undefined}
+      <AgentMark {agent} size="dot" state="idle" />
+    {:else}
+      <GlyphSwap shows={markSlotOf(tone)}>
+        {#snippet glyph(key: MarkSlot)}
+          {#if key === "done"}
+            <span class="text-success"><LiveDot size="md" status="done" /></span
+            >
+          {:else if key === "cancelled"}
+            <IconStop class="size-icon-md block text-tx-2" />
+          {:else}
+            <AgentMark {agent} size="dot" state={key} />
+          {/if}
+        {/snippet}
+      </GlyphSwap>
+    {/if}
+  </span>
 {/snippet}
 
 <!-- A state's glyph, in the chip's slot or the panel's state cell: 16px
@@ -1344,7 +1380,7 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-initial min-w-30 max-w-56 data-end:ms-auto status-failed:text-danger status-needs:text-caution status-failed:before:bg-bg-2 status-needs:before:bg-bg-2 motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip touch-hit flex-initial min-w-30 max-w-56 data-end:ms-auto status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
     data-delegate-tray-tone={tone}
@@ -1370,7 +1406,7 @@
     style:min-inline-size="{floorOf(item.id)}px"
     {@attach floorAttachment(item.id, `${item.title}, ${stateWords(chip)}`)}
   >
-    {@render mark(item, flies)}
+    {@render mark(item, flies, tone)}
     <span
       data-chip-words
       aria-hidden="true"
@@ -1412,18 +1448,6 @@
         >
       {/if}
     </span>
-    <span
-      data-chip-slot
-      aria-hidden="true"
-      class="flex-none size-icon-md grid place-items-center group-status-running/chip:text-tx-2 group-status-done/chip:text-success group-status-starting/chip:text-tx-2 group-status-asked/chip:text-tx-2 group-status-cancelled/chip:text-tx-2 motion-safe:group-data-fly/chip:animate-fade-in motion-safe:group-data-fly/chip:anim-dur-fast motion-safe:group-data-fly/chip:anim-delay-fast"
-      data-box
-    >
-      <GlyphSwap shows={slotOf(tone)}>
-        {#snippet glyph(key: Slot)}
-          {@render glyphOf(key === "ask" ? "asked" : key)}
-        {/snippet}
-      </GlyphSwap>
-    </span>
   </button>
 {/snippet}
 
@@ -1434,15 +1458,16 @@
   {@const doing = acting.get(item.id)}
   {@const reason = reasons.get(item.id)}
   {@const later = laterThan(item)}
+  <!-- Two columns: the mark, and what the row says and offers, the reason
+       and the ways out on the title's edge by the grid itself. -->
   <li
     data-slot="srow"
-    class="flex flex-col gap-space-1 py-space-3 px-space-4 not-first:border-t not-first:border-t-ui"
+    class="grid grid-cols-auto-fluid items-center gap-x-space-2 gap-y-space-1 py-space-3 px-space-4"
     data-flip
     data-shelf-row={item.id}
-    style:--sacts-start={"calc(calc(var(--spacing) * 4.5) + var(--spacing-space-2))"}
   >
+    {@render mark(item, false)}
     <div class="mark-line flex items-center gap-space-2 min-w-0">
-      {@render mark(item, false)}
       <span
         class="flex-initial min-w-0 type-label text-tx overflow-clip text-ellipsis whitespace-nowrap"
         >{item.title}</span
@@ -1462,13 +1487,13 @@
       />
     </div>
     <p
-      class="m-0 ps-(--sacts-start) type-meta text-danger overflow-clip text-ellipsis whitespace-nowrap"
+      class="col-start-2 m-0 type-meta text-danger overflow-clip text-ellipsis whitespace-nowrap"
     >
       {item.error || "It failed without saying why."}
     </p>
     {#if reason === undefined}
       <div
-        class="flex flex-wrap items-center gap-space-2 mt-space-1 ps-(--sacts-start)"
+        class="col-start-2 flex flex-wrap items-center gap-space-2 mt-space-1"
         style:--hit-gap-x="var(--spacing-space-2)"
       >
         <Button
@@ -1583,7 +1608,7 @@
   {@const { item, tone } = chip}
   <li
     data-slot="srow"
-    class="flex flex-col gap-space-1 py-space-3 px-space-4 not-first:border-t not-first:border-t-ui"
+    class="flex flex-col gap-space-1 py-space-3 px-space-4"
     data-flip
     data-shelf-row={item.id}
   >
@@ -1668,7 +1693,7 @@
             class={chipVariants({
               variant: "tray",
               class:
-                "touch-hit flex-none min-w-0 w-13 justify-center num data-needs:text-caution data-needs:before:bg-bg-2",
+                "touch-hit flex-none min-w-0 w-13 justify-center num data-needs:text-caution",
             })}
             data-tray-chip
             data-flip="pop"
@@ -1699,7 +1724,7 @@
             class={chipVariants({
               variant: "tray",
               class:
-                "touch-hit flex-none min-w-0 max-w-56 whitespace-nowrap ms-auto text-danger before:bg-bg-2",
+                "touch-hit flex-none min-w-0 max-w-56 whitespace-nowrap ms-auto text-danger",
             })}
             data-tray-chip
             data-flip="pop"
@@ -1718,7 +1743,7 @@
               data-slot="slot"
               aria-hidden="true"
               class="flex-none size-icon-md grid place-items-center"
-              data-box><IconWarningTriangle class="size-icon-md block" /></span
+              data-box><LiveDot size="md" status="failed" /></span
             >
             <span data-slot="num" class="num">{failures.length} failed</span>
           </button>
@@ -1790,7 +1815,7 @@
           </header>
           <ul
             data-slot="slist"
-            class="relative m-0 p-0 list-none overflow-y-auto overscroll-contain"
+            class="relative m-0 grid gap-space-1 p-0 list-none overflow-y-auto overscroll-contain"
             {@attach reflow()}
             {@attach capRows}
           >
@@ -1805,10 +1830,7 @@
             {/if}
           </ul>
           {#if shelf === "failed" && failures.length > 1}
-            <footer
-              data-slot="sfoot"
-              class="py-space-2 px-space-4 border-t border-t-ui"
-            >
+            <footer data-slot="sfoot" class="py-space-2 px-space-4">
               {#if allReason === null}
                 <Button
                   label="Dismiss all {failures.length} with one reason…"
@@ -1864,6 +1886,7 @@
       <!-- The house hover panel; its mousedown is swallowed so a phone's
            keyboard stays up (its controls are links and buttons). -->
       <HoverPanel
+        fit
         {gliding}
         id={panelId}
         key={openKey}
@@ -1885,7 +1908,9 @@
                  panel's (HoverPanel); what is in it is drawn here. Its head:
                  the mark, the title, and at the end the time it has taken
                  and its state as a glyph. -->
-            <div class="mark-line flex items-center gap-space-2 mb-space-2">
+            <div
+              class="mark-line flex flex-none items-center gap-space-2 mb-space-2"
+            >
               {@render mark(item, false)}
               <span
                 class="flex-auto min-w-0 type-label text-tx overflow-clip text-ellipsis whitespace-nowrap"
@@ -1908,7 +1933,10 @@
               note={noteOf(openChip)}
             />
             {#if tone === "needs"}
-              <div data-slot="acts" class="mt-space-3 flex gap-space-2">
+              <div
+                data-slot="acts"
+                class="mt-space-3 flex flex-none gap-space-2"
+              >
                 <Button href={hrefOf(item)} size="sm" variant="primary"
                   >Open question</Button
                 >
@@ -1917,7 +1945,7 @@
             <!-- A ChatGPT delegate stopped on its plan: its way on, as its
                  transcript line offers it (ChatgptOffer). -->
             {#if stopped?.stalled?.offer}
-              <div data-slot="acts" class="mt-space-3">
+              <div data-slot="acts" class="mt-space-3 flex-none">
                 <ChatgptOffer
                   instance={stopped}
                   offer={stopped.stalled.offer}

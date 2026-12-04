@@ -5,6 +5,7 @@
   import type { EndWords } from "@cawco/core/words/project-ends";
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { untrack } from "svelte";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   /**
    * Every turn-off's tray (a forget, a delete for good, Caw turned off):
    * one tray that changes shape as a stop goes,
@@ -77,16 +78,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
-  import {
-    IconNeedsYou as Attention,
-    IconCloudCross as Away,
-    IconError as Failed,
-    IconArchive,
-    IconDeleteForGood,
-    IconMoonSleep,
-    IconPause as Pause,
-    IconRenew as Working,
-  } from "#lib/icons.js";
+  import { IconArchive, IconDeleteForGood, IconMoonSleep } from "#lib/icons.js";
   import { cn } from "#lib/utils.js";
   import {
     appear,
@@ -97,19 +89,18 @@
     dur,
     motionOk,
   } from "../platform/motion/curves.svelte";
-  import { echoBeat } from "../platform/motion/echo.svelte";
   import { fold, refolds, unfold } from "../platform/motion/fold.svelte";
   import { morph } from "../platform/motion/morph.svelte";
   import { departBox, land } from "../platform/motion/share.svelte";
   import { STOPPED_LABEL, STOPPING_LABEL } from "./activity";
   import FromDiskBox from "./FromDiskBox.svelte";
   import { resolveSessionTitle } from "./links";
-  import { sessionSprite } from "./mark";
   import RowFault from "./RowFault.svelte";
+  import SessionMark from "./SessionMark.svelte";
   import StatusGlyph from "./StatusGlyph.svelte";
   import type { StopJob, StopRow } from "./stop-work.svelte";
   import TreeLine from "./TreeLine.svelte";
-  import TreeMark from "./TreeMark.svelte";
+  import type { MarkStatus } from "./TreeMark.svelte";
   import { flatTree, lineAttrs } from "./tree-lines";
 
   let {
@@ -119,7 +110,7 @@
     share,
     activityOf,
     nameOf,
-    fillOf,
+    agentOf,
     trailOf,
     onconfirm,
     oncancel,
@@ -145,8 +136,8 @@
     activityOf: (id: string) => Activity;
     /** A machine's name by its id. */
     nameOf: (machineId: string) => string;
-    /** A row's mark colour, a `var(--mark-N)`. */
-    fillOf: (row: StopRow) => string;
+    /** The harness a row's session runs on, whose mark leads it (null: the neutral mark). */
+    agentOf: (row: StopRow) => string | null;
     /** A row's trailing figure: its turn's age, or how long its stop has waited. */
     trailOf: (row: StopRow) => string;
     /** The confirm, pressed. */
@@ -181,7 +172,7 @@
 
   /** A tile copy in the button's slot, flying in from its row. */
   interface Arrival {
-    fill: string;
+    agent: string | null;
     id: string;
   }
 
@@ -369,7 +360,7 @@
       : 0;
     if (moving) {
       departBox(`${uid}-stop:${row.s.id}`, rowTile, false);
-      arrivals.push({ id: row.s.id, fill: fillOf(row) });
+      arrivals.push({ id: row.s.id, agent: agentOf(row) });
       fold(node, false, {
         ms: dur("--duration-slow"),
         easing: CURVE.inOut,
@@ -616,13 +607,13 @@
   /** What a row says it is doing, before and through its stop. */
   function statusOf(row: StopRow) {
     if (row.state === "stopping") {
-      return { word: STOPPING_LABEL, icon: null, tone: "busy" } as const;
+      return { word: STOPPING_LABEL, dot: null, tone: "busy" } as const;
     }
     if (row.state === "stopped") {
-      return { word: STOPPED_LABEL, icon: Pause, tone: "quiet" } as const;
+      return { word: STOPPED_LABEL, dot: "done", tone: "quiet" } as const;
     }
     if (row.state === "failed") {
-      return { word: "Couldn't stop", icon: Failed, tone: "failed" } as const;
+      return { word: "Couldn't stop", dot: "failed", tone: "failed" } as const;
     }
     if (row.state === "away") {
       const machine = nameOf(row.s.machineId);
@@ -632,33 +623,42 @@
           picks && choosing && !on.has(row.s.id)
             ? cawOffWords.away(machine)
             : `Stops when ${machine} is back`,
-        icon: Away,
+        dot: "away",
         tone: "quiet",
       } as const;
     }
     const activity = activityOf(row.s.id);
     if (activity === "blocked") {
-      return { word: "Needs you", icon: Attention, tone: "attention" } as const;
+      return { word: "Needs you", dot: "needs", tone: "attention" } as const;
     }
     if (activity === "working") {
-      return { word: "Working", icon: Working, tone: "working" } as const;
+      return { word: "Working", dot: "working", tone: "working" } as const;
     }
-    return { word: "Idle", icon: Pause, tone: "quiet" } as const;
+    return { word: "Idle", dot: "idle", tone: "quiet" } as const;
   }
 
-  /** The mark's own status: an echo or a dot while it runs, the fail dot after. */
-  function markOf(row: StopRow) {
-    if (row.state === "failed") {
-      return "fail" as const;
-    }
-    if (row.state !== "running") {
-      return;
+  /** What a row's mark plays: what its session is doing, then how its stop went. */
+  function markOf(row: StopRow): MarkStatus {
+    switch (row.state) {
+      case "failed":
+        return "fail";
+      case "away":
+        return "away";
+      case "stopped":
+        return "done";
+      case "kept":
+      case "stopping":
+        return "idle";
+      case "running":
+        break;
+      default:
+        return row.state satisfies never;
     }
     const activity = activityOf(row.s.id);
     if (activity === "blocked") {
-      return "attn" as const;
+      return "attn";
     }
-    return activity === "working" ? ("live" as const) : undefined;
+    return activity === "working" ? "live" : "idle";
   }
 
   /** The rows' columns: mark and title, status, trailing figure, and Caw off's box. */
@@ -697,7 +697,6 @@
     {@const { line, node: row } = entry}
     {@const status = statusOf(row)}
     {@const kids = shownUnder(row.s.id)}
-    {@const Sprite = sessionSprite(row.s.id)}
     {@const shownAs = row.view}
     {@const title =
       shownAs.title ??
@@ -749,17 +748,11 @@
             class="flex min-w-0 items-center gap-space-2 mark-line"
             data-box
           >
-            <TreeMark
+            <SessionMark
+              agent={agentOf(row)}
               count={kids.length}
-              faceAlways
-              fill={fillOf(row)}
-              noun="delegate"
               status={markOf(row)}
-            >
-              {#snippet face()}
-                <Sprite aria-hidden="true" class="size-icon-sm" />
-              {/snippet}
-            </TreeMark>
+            />
             <span
               data-slot="title"
               class="m-0 min-w-0 flex-auto overflow-clip text-balance text-ellipsis whitespace-nowrap text-tx type-label"
@@ -778,15 +771,14 @@
                own under the title. -->
           <span
             data-slot="status"
-            class="inline-flex items-center gap-space-1 mark-line text-base font-medium whitespace-nowrap text-tx-2 @max-sm/stop-tray:group-data-away:col-span-full @max-sm/stop-tray:group-data-away:row-start-2 @max-sm/stop-tray:group-data-away:ps-(--stat-away-indent) @max-sm/stop-tray:group-data-away:pb-space-1"
+            class="inline-flex items-center gap-space-1 mark-line type-label whitespace-nowrap text-tx-2 @max-sm/stop-tray:group-data-away:col-span-full @max-sm/stop-tray:group-data-away:row-start-2 @max-sm/stop-tray:group-data-away:ps-(--stat-away-indent) @max-sm/stop-tray:group-data-away:pb-space-1"
             data-stop-tray-tone={status.tone}
             data-box
             style:--stat-away-indent={"calc(var(--mark-size, var(--spacing-space-4)) + var(--spacing-space-2))"}
           >
             <span
               class="contents @min-xs/stop-tray:@max-sm/stop-tray:hidden"
-              data-box
-              ><StatusGlyph icon={status.icon} tone={status.tone} /></span
+              data-box><StatusGlyph status={status.dot} /></span
             >
             <!-- In the rail's room the glyph says it alone; the title's
                  hidden words say it to a reader. -->
@@ -799,7 +791,7 @@
             <span
               class={[
                 "relative inline-block @max-xs/stop-tray:hidden",
-                status.tone === "failed" && "text-red",
+                status.tone === "failed" && "text-danger",
               ]}
               data-box
             >
@@ -850,14 +842,11 @@
 
 {#snippet landed()}
   {#each arrivals as arrival (arrival.id)}
-    {@const Sprite = sessionSprite(arrival.id)}
     <span
-      class="absolute inset-0 grid place-items-center rounded-xs bg-(--fill) bg-mark-overlay text-bg"
-      style:--fill={arrival.fill}
-      style:--landed-icon="calc(var(--btn-icon) * 2 / 3)"
+      class="absolute inset-0 grid place-items-center"
       out:intoRing
       {@attach land(() => `${uid}-stop:${arrival.id}`, { uniform: true })}
-      ><Sprite aria-hidden="true" class="size-(--landed-icon)" /></span
+      ><AgentMark agent={arrival.agent ?? ""} size="dot" state="done" /></span
     >
   {/each}
 {/snippet}
@@ -984,7 +973,6 @@
             class="kit-tree grid grid-cols-(--tray-cols) gap-x-space-2 overflow-x-clip clip-margin-space-2"
             data-roots="touch"
             style:--tray-cols={trayCols}
-            {@attach echoBeat()}
           >
             {@render branch()}
           </ul>

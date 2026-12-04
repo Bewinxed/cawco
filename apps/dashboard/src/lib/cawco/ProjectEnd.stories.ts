@@ -10,7 +10,6 @@
 
 import type { Activity } from "@cawco/core/activity";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
-import { markColour, markOfNumber } from "./mark";
 import {
   ACTIVITY,
   CAW_STARTED,
@@ -29,7 +28,8 @@ export default {
   args: {
     ...tray({}),
     share: "stop-tray:story",
-    fillOf: (row: StopRow) => markColour(markOfNumber(row.s.id.length + 1)),
+    agentOf: (row: StopRow) =>
+      ["claude", "codex", "opencode", "pi"][row.s.id.length % 4] ?? null,
     trailOf: () => "",
     onconfirm: () => undefined,
     oncancel: () => undefined,

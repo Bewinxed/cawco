@@ -76,6 +76,7 @@
   import SystemLine from "./SystemLine.svelte";
   import { ScrollPin } from "./scroll-pin.svelte";
   import { SendSlides } from "./send-slides.svelte";
+  import { speakerAgent } from "./speaker";
   import Thinking from "./Thinking.svelte";
   import ToolGroup from "./ToolGroup.svelte";
   import TranscriptBlock from "./TranscriptBlock.svelte";
@@ -491,7 +492,11 @@
   {:else if row.kind === "notices"}
     <NoticeRun {row} />
   {:else if row.kind === "subagent"}
-    <Subagent branch={row.branch} spawn={row.spawn} />
+    <Subagent
+      agent={speakerAgent(agentName)}
+      branch={row.branch}
+      spawn={row.spawn}
+    />
   {:else if row.kind === "delegate"}
     <Delegate message={row.message} />
   {:else if row.kind === "thinking"}
@@ -507,7 +512,7 @@
     <div
       data-tx-rail
       data-slot="livetool"
-      class="min-h-6.5 coarse:min-h-control-lg type-label text-tx rail-row rail-line"
+      class="min-h-row-compact coarse:min-h-control-lg type-label text-tx rail-row rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell {d.color}"
         ><LiveIcon class="size-icon-md" /></span

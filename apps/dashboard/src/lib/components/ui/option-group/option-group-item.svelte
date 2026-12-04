@@ -11,8 +11,10 @@
    * (several), drawn as the kit's option chip (ui/chip `option`, which
    * carries a finger's 44px area), with its ring on its own border box
    * (`focus-inset`), so a clipping scroller round the group never cuts it.
-   * In a `list` group it is a full-width row whose keycap stands on the
-   * label's first line.
+   * In a `list` group it is a full-width row of three columns: its mark,
+   * its words, and at the row's end a part its caller marks
+   * `data-slot="option-end"` (a keycap), standing on the words' first line;
+   * a row with no such part has no third column.
    *
    * `digit` is the keycap it wears, which picks it while focus is in its
    * group. In a `tiles` group it is a tile (`tile`): its words, on the
@@ -66,7 +68,7 @@
     // else an unpicked option's hover is its ring alone.
     group.readonly ? "control-record" : "control-hint",
     group.layout === "list" &&
-      "grid min-w-0 grid-cols-auto-fluid content-center items-box-start",
+      "grid min-w-0 grid-cols-auto-fluid auto-cols-auto content-center items-box-start [&>[data-slot=option-end]]:col-start-3 [&>[data-slot=option-end]]:row-start-1",
     group.layout === "tiles" &&
       (tile === "picture"
         ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"

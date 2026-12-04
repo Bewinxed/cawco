@@ -64,7 +64,7 @@
     <span data-slot="rail-cell" class="rail-cell">
       <span
         data-slot="glyph"
-        class="col-start-1 row-start-1 grid place-items-center text-tx-2 data-[connect=connected]:text-green data-[connect=expired]:text-orange"
+        class="col-start-1 row-start-1 grid place-items-center text-tx-2 data-[connect=connected]:text-success data-[connect=expired]:text-caution"
         data-connect={kind}
         >{#if kind === "declined"}<IconNeutral
             class="size-icon-md block"
@@ -82,17 +82,17 @@
     >
     {#if after}
       <span
-        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap font-normal data-[connect=connected]:flex-none data-[connect=expired]:flex-none data-[connect=expired]:text-orange text-tx-2 flex-1"
+        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-body data-[connect=connected]:flex-none data-[connect=expired]:flex-none data-[connect=expired]:text-caution text-tx-2 flex-1"
         data-connect={kind}
         title={after}>· {after}</span
       >
     {:else}
       <span class="flex-1" data-box></span>
     {/if}
-    <!-- The tool row's tail: the server's name in the muted mono face, and
+    <!-- The tool row's tail: the server's name in the muted ink, and
          the chevron; it opens the MCP page. -->
     <a
-      class="mark-line touch-hit flex-none ms-auto inline-flex items-center gap-space-1 rounded-xs font-(family-name:--font-mono) font-normal text-tx-2 no-underline transition-[color] duration-(--duration-fast) ease-out hover:text-tx"
+      class="mark-line touch-hit flex-none ms-auto inline-flex items-center gap-space-1 rounded-xs type-body text-tx-2 no-underline transition-[color] duration-(--duration-fast) ease-out hover:text-tx"
       data-box
       href={MCP}
       title={askWords.recordOnMcpPage(answer.server)}

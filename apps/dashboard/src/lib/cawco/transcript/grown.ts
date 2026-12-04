@@ -12,8 +12,12 @@
  * to it, so it comes up out of the pill with the shape and folds back into
  * it. The wheel's rows stand inside its sides at their height (`inset`).
  *
- * Its edge is the pill's border (`--color-ui-2`), and stays the border
- * while the field has keyboard focus: the grown composer draws no ring.
+ * It is the pill grown, on the ladder as the pill stands (ui/dock-shell):
+ * its ground the step above the surface it stands over (`--ground-up`,
+ * solid), its edge the edge rule's ring (`--edge-ink`), which stays while
+ * the field has keyboard focus (the grown composer draws no ring), and its
+ * drop the edge rule's in-flow shadows (a contact and a step), never a
+ * float's deeper drop.
  *
  * The room over its top row is where a wheel row rolling past it goes out of
  * sight (RecallWheel). The wheel's shape is solid to its edge (`fade:
@@ -45,7 +49,6 @@ import {
   easeDrawer,
   easingOf,
   motionOk,
-  numberOf,
 } from "#lib/platform/motion/curves.svelte.js";
 import { FRAME } from "#lib/platform/motion/edge-cut.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
@@ -191,22 +194,11 @@ export class GrownShape {
     // filter on the layer: WebKit applies a layer's filter again every frame
     // the layer moves (Playwright WebKit at 390, a fold's slow frames 3.75 a
     // round with it, 0.25 without), and draws no CSS filter on an SVG path.
-    const u = numberOf("--spacing-space-1") || 4;
+    // The edge rule's in-flow shadows (theme.css `edge-flow`): its contact,
+    // 1px down at 2px, and its step, 2px down at 4px, in their own inks.
     const shadows: Shadow[] = [
-      {
-        dx: 0,
-        dy: u * 3.5,
-        blur: u * 7,
-        color:
-          "light-dark(oklch(29.5% 0.01 70 / 0.14), oklch(18.4% 0.004 70 / 0.66))",
-      },
-      {
-        dx: 0,
-        dy: u * 0.5,
-        blur: u,
-        color:
-          "light-dark(oklch(29.5% 0.01 70 / 0.09), oklch(18.4% 0.004 70 / 0.55))",
-      },
+      { dx: 0, dy: 1, blur: 2, color: "var(--edge-contact-ink)" },
+      { dx: 0, dy: 2, blur: 4, color: "var(--edge-step-ink)" },
     ];
     const lay = shadows
       .map(
@@ -244,19 +236,20 @@ export class GrownShape {
     this.#halo.setAttribute("data-slot", "grown-halo");
     this.#halo.setAttribute("aria-hidden", "true");
     // Solid, not the composer's glass: the transcript must not read through
-    // what stands in it. Only the top of the grown part fades.
+    // what stands in it. Only the top of the grown part fades. Its ground is
+    // the step above the surface it stands over, its edge the edge rule's.
     this.#svg = document.createElementNS(SVG_NS, "svg");
     this.#path = document.createElementNS(SVG_NS, "path");
     this.#svg.innerHTML = `<defs>
       <linearGradient id="${fill}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" style="stop-color: var(--color-bg); ${clear}"/>
-        <stop offset="0.2" style="stop-color: var(--color-bg)"/>
-        <stop offset="1" style="stop-color: var(--color-bg)"/>
+        <stop offset="0" style="stop-color: var(--ground-up); ${clear}"/>
+        <stop offset="0.2" style="stop-color: var(--ground-up)"/>
+        <stop offset="1" style="stop-color: var(--ground-up)"/>
       </linearGradient>
       <linearGradient id="${edge}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="${fade ? 0.04 : 0}" style="stop-color: var(--color-ui-2); ${clear}"/>
-        <stop offset="0.32" style="stop-color: var(--color-ui-2)"/>
-        <stop offset="1" style="stop-color: var(--color-ui-2)"/>
+        <stop offset="${fade ? 0.04 : 0}" style="stop-color: var(--edge-ink); ${clear}"/>
+        <stop offset="0.32" style="stop-color: var(--edge-ink)"/>
+        <stop offset="1" style="stop-color: var(--edge-ink)"/>
       </linearGradient>
     </defs>`;
     this.#path.setAttribute("fill", `url(#${fill})`);
@@ -902,11 +895,30 @@ export interface LineBox {
   width: number;
 }
 
-/** Where the shell stands in the window: its foot (viewport px) and the window's height. */
+/**
+ * Where the shell stands in the room it can grow into: its foot, from the
+ * room's top (px), and the room's height. The room is the nearest box that
+ * clips what stands over the shell (a pane, a popover), else the window: a
+ * shape grown past it is cut there, so its reach is a share of it, wherever
+ * that room stands on the page.
+ */
 export interface ViewBox {
   bottom: number;
   height: number;
 }
+
+/** The nearest ancestor of `el` that clips down the page, as a box in viewport px; the window where none does. */
+function roomOf(el: HTMLElement): { top: number; height: number } {
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    const { overflowY, contain } = getComputedStyle(at);
+    if (overflowY !== "visible" || PAINT_CONTAINS.test(contain)) {
+      const { top, height } = at.getBoundingClientRect();
+      return { top, height };
+    }
+  }
+  return { top: 0, height: window.innerHeight };
+}
+const PAINT_CONTAINS = /\b(?:paint|strict|content)\b/u;
 
 /**
  * How much the transforms `el` stands under scale it on the screen now (a
@@ -922,7 +934,7 @@ export function layoutScale(el: HTMLElement): number {
 
 /**
  * The sizes a grown shape stands on, read in one pass: the shell and where
- * it stands in the window, its pill, the field's one-line height (one wheel
+ * it stands in the room it can grow into, its pill, the field's one-line height (one wheel
  * row) and its last line. The room over the top row is a step of the
  * spacing ladder. Read before anything is written, so growing costs the page
  * one layout, in the frame it is drawn.
@@ -943,7 +955,10 @@ export function measureShape(
   const w = shell.offsetWidth;
   const scale = layoutScale(shell);
   return {
-    view: { bottom: box.bottom, height: window.innerHeight },
+    view: (() => {
+      const room = roomOf(shell);
+      return { bottom: box.bottom - room.top, height: room.height };
+    })(),
     size: {
       w,
       base: pill.offsetHeight,

@@ -135,7 +135,10 @@ const STATUS_INKS = ["danger", "caution", "needs", "success", "live"];
 
 /** The surface ladder's ground at each level a badge takes (theme.css `surface-ground`). */
 const LIFT_GROUNDS: [number, string][] = [
-  // A recessed well (`recess`): on the page level -1, in a panel level 0.
+  // A recessed well (`recess`): in the session pane level -2 (by day; by
+  // night the pane's recess is level 0), on the page level -1, in a panel
+  // level 0.
+  [-2, "light-dark({neutral-89}, {base-black})"],
   [-1, "light-dark({neutral-92}, {base-black})"],
   [0, "light-dark({neutral-95}, {base-black})"],
   [1, "light-dark({neutral-98}, {base-950})"],

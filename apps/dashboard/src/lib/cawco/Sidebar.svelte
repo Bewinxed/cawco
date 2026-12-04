@@ -11,8 +11,8 @@
    *     kind of menu)
    *   • Footer: the usage strip, the reader's avatar and the settings
    *
-   * A session says what it is doing on its mark (SessionMark: an echo, or a
-   * dot on its corner) rather than in a text pill.
+   * A session says what it is doing on its mark (SessionMark, its harness's
+   * live AgentMark) rather than in a text pill.
    */
   import { startedByOf } from "@cawco/core/triggers";
   import { projectEndWords } from "@cawco/core/words/project-ends";
@@ -58,7 +58,6 @@
   import { formatAgeShort, formatDistanceToNow } from "#lib/utils/time.js";
   import { page } from "$app/state";
   import { type BranchOptions, branch } from "../platform/motion/branch.svelte";
-  import { echoBeat } from "../platform/motion/echo.svelte";
   import { reflow } from "../platform/motion/rows.svelte";
   import {
     landRegroup,
@@ -879,7 +878,7 @@
                      keeps its shape on the rail in either theme. -->
                 <img
                   alt=""
-                  class="flex-none size-space-4 rounded-xs outline outline-tx/10 -outline-offset-1"
+                  class="flex-none size-space-4 rounded-xs outline outline-image-edge -outline-offset-1"
                   height="18"
                   src={cawcoIcon}
                   width="18"
@@ -1065,7 +1064,7 @@
              `end="action"`). The word gives way first (DESIGN.md, The
              Truncate Inside Rule). It travels as Recent above it regroups. -->
         <Sidebar.GroupLabel
-          seam="section"
+          seam="room"
           data-regroup="regroup:heading:projects"
           end="action"
           pad="rail"
@@ -1132,7 +1131,7 @@
                 : sidebarWords.noProjects}
             </p>
           {:else}
-            <div {@attach highlight(PILL)} {@attach echoBeat()}>
+            <div {@attach highlight(PILL)}>
               <!-- One flat tree, every row keyed: grouped, a section's room
                  between the groups at the root; ungrouped, the projects
                  a list's two pixels apart. -->
@@ -1173,7 +1172,7 @@
       <!-- Limits are read on machines: with none online the strip would only
          repeat the empty fleet (home `limitsShown`). -->
       {#if home.limitsShown}
-        <UsageMeter />
+        <UsageMeter variant="lines" />
       {/if}
       <!-- One row at every rail width: the product holds no name for the
          reader (a single operator, called "you"), so the user chip is its

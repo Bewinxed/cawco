@@ -93,6 +93,27 @@ const queryImports: Bun.BunPlugin = {
   },
 };
 
+/**
+ * The sheets a kit part imports beside its code (the agent mark's strips,
+ * ui/agent-mark): host.css `@import`s each, so it is compiled with the rest
+ * of the page's sheet (page-css.ts), and Bun gets an empty module in its
+ * place, its CSS bundler never reached.
+ */
+const PART_SHEETS = /^#lib\/tokens\/agent-mark\.css$/u;
+const partSheets: Bun.BunPlugin = {
+  name: "part sheets in host.css",
+  setup(build) {
+    build.onResolve({ filter: PART_SHEETS }, ({ path }) => ({
+      path,
+      namespace: "part-sheet",
+    }));
+    build.onLoad({ filter: ANY, namespace: "part-sheet" }, () => ({
+      contents: "",
+      loader: "js",
+    }));
+  },
+};
+
 /** oxc-parser, which reads a module's `import.meta.glob` calls: loaded on the first build only. */
 type Oxc = typeof import("oxc-parser");
 
@@ -576,6 +597,7 @@ async function buildDecisionHost(): Promise<Map<string, Blob>> {
     conditions: CONDITIONS,
     plugins: [
       appEnv,
+      partSheets,
       queryImports,
       globImports(oxc),
       await iconsPlugin(),

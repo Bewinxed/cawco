@@ -8,8 +8,8 @@
    * pairing, a failed install, an offer, a tool to update, or an onboarding
    * step. A session's ask or an artifact's pick is its conversation's
    * (ConversationRow). Each row carries only what the person needs to pick
-   * it: its project only when the lane spans several. Its mark leads, with
-   * no status dot: every row here waits on him.
+   * it: its project only when the lane spans several. Its mark leads; a
+   * session's is its harness's, playing what the session is doing.
    *
    * An approved action is the same row with the call laid out under its
    * reason: when it runs (in this browser's zone), the connection and the
@@ -61,25 +61,22 @@
     stepsHere,
   } from "#lib/cawco/relay/relay.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconCheck,
     IconClose,
     IconDollar,
-    IconError,
     IconExternal,
     IconFolder,
     IconKey,
     IconLock,
     IconMonitor,
-    IconNeedsYou,
     IconPhone,
     IconSend,
     IconServer,
-    IconSuccess,
     IconTailnetHttps,
     IconTick,
-    IconWarningTriangle,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { isTyping } from "#lib/utils/typing.js";
@@ -90,7 +87,7 @@
   import { allowHere, onPhone, person, skipHere } from "../person.svelte";
   import RowFault from "../RowFault.svelte";
   import SessionMark from "../SessionMark.svelte";
-  import { cawOf } from "../session-status";
+  import { sessionMarkOf } from "../session-status";
   import { span } from "../span";
 
   import { decideAction } from "../stores/needs.svelte";
@@ -551,15 +548,10 @@
   >
     {#snippet lead()}
       {#if item.kind === "watch"}
-        <SessionMark
-          caw={cawOf(item.instanceId)}
-          id={item.instanceId}
-          place={item.cwd || item.machineId}
-          status="idle"
-        />
+        <SessionMark {...sessionMarkOf(item.instanceId)} />
       {:else if item.kind === "desk"}
         {#if item.done}
-          <IconSuccess aria-hidden="true" class="size-icon-md text-success" />
+          <LiveDot size="md" status="done" />
         {:else if onPhone()}
           <!-- The device asked about: this phone, or this computer. -->
           <IconPhone aria-hidden="true" class="size-icon-md" />
@@ -568,7 +560,7 @@
         {/if}
       {:else if item.kind === "tailnet"}
         {#if item.done}
-          <IconSuccess aria-hidden="true" class="size-icon-md text-success" />
+          <LiveDot size="md" status="done" />
         {:else}
           <IconTailnetHttps aria-hidden="true" class="size-icon-md" />
         {/if}
@@ -577,28 +569,28 @@
       {:else if item.kind === "admission"}
         <IconServer aria-hidden="true" class="size-icon-md" />
       {:else if item.kind === "install"}
-        <IconError aria-hidden="true" class="size-icon-md" />
+        <LiveDot size="md" status="failed" />
       {:else if item.kind === "mcp"}
         <IconKey aria-hidden="true" class="size-icon-md" />
       {:else if item.kind === "machine"}
         <IconServer aria-hidden="true" class="size-icon-md" />
       {:else if item.kind === "task"}
         {#if item.reason === "failed"}
-          <IconError aria-hidden="true" class="size-icon-md" />
+          <LiveDot size="md" status="failed" />
         {:else}
-          <IconNeedsYou aria-hidden="true" class="size-icon-md" />
+          <LiveDot size="md" status="needs" />
         {/if}
       {:else if item.kind === "offer"}
         {#if item.offer.kind === "lfs-refused"}
-          <IconWarningTriangle aria-hidden="true" class="size-icon-md" />
+          <LiveDot size="md" status="needs" tone="caution" />
         {:else}
-          <IconNeedsYou aria-hidden="true" class="size-icon-md" />
+          <LiveDot size="md" status="needs" />
         {/if}
       {:else if item.kind === "action"}
         {#if item.action.state === "unknown"}
-          <IconWarningTriangle aria-hidden="true" class="size-icon-md" />
+          <LiveDot size="md" status="needs" tone="caution" />
         {:else if item.action.state === "failed"}
-          <IconError aria-hidden="true" class="size-icon-md" />
+          <LiveDot size="md" status="failed" />
         {:else}
           <IconSend aria-hidden="true" class="size-icon-md" />
         {/if}

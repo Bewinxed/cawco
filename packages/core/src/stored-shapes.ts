@@ -4101,8 +4101,18 @@ const PermissionChangeShape = declared(
   "packages/core/src/permission-presentation.ts"
 );
 
+const PermissionFieldKindShape = declared(
+  z.enum(["code", "words"]),
+  "PermissionFieldKind",
+  "packages/core/src/permission-presentation.ts"
+);
+
 const PermissionFieldShape = declared(
-  z.object({ key: z.string(), value: z.string() }),
+  z.object({
+    key: z.string(),
+    kind: PermissionFieldKindShape.optional(),
+    value: z.string(),
+  }),
   "PermissionField",
   "packages/core/src/permission-presentation.ts"
 );
@@ -5548,6 +5558,38 @@ const LayoutBoxShape = declared(
 );
 export type LayoutBoxOutput = z.output<typeof LayoutBoxShape>;
 
+const EdgePartShape = declared(
+  z.enum(["ring", "shadow", "outline"]),
+  "EdgePart",
+  "packages/core/src/layout-guides.ts"
+);
+export type EdgePartOutput = z.output<typeof EdgePartShape>;
+
+const PastShape = declared(
+  z.object({
+    bottom: z.number(),
+    left: z.number(),
+    right: z.number(),
+    top: z.number(),
+  }),
+  "Past",
+  "packages/core/src/layout-guides.ts"
+);
+export type PastOutput = z.output<typeof PastShape>;
+
+const ClippedEdgeShape = declared(
+  LayoutPlaceShape.extend({
+    box: LayoutBoxShape,
+    by: z.array(EdgePartShape),
+    clip: LayoutPlaceShape.extend({ box: LayoutBoxShape }),
+    padded: LayoutPlaceShape.nullable(),
+    past: PastShape,
+  }),
+  "ClippedEdge",
+  "packages/core/src/layout-guides.ts"
+);
+export type ClippedEdgeOutput = z.output<typeof ClippedEdgeShape>;
+
 const EdgeKindShape = declared(
   z.enum(EDGE_KINDS),
   "EdgeKind",
@@ -5624,9 +5666,12 @@ export type SpacingReadOutput = z.output<typeof SpacingReadShape>;
 
 const LayoutReadShape = declared(
   z.object({
+    clipped: z.array(ClippedEdgeShape),
     groups: z.array(LayoutGroupShape),
     height: z.number(),
-    leftOut: z.object({ sheets: z.number().optional() }).optional(),
+    leftOut: z
+      .object({ clipped: z.number().optional(), sheets: z.number().optional() })
+      .optional(),
     nearMisses: z.array(NearMissShape),
     spacing: z.array(SpacingReadShape),
     tokens: z.record(z.string(), z.number()),

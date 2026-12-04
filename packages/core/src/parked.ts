@@ -49,6 +49,12 @@ interface ParkedBase {
   artifact: ParkedArtifact;
   /** When it was put to the person, ISO: the queue's order. */
   askedAt: string;
+  /**
+   * The session that put it to the person, by its id: its artifact's maker,
+   * or the session whose panel holds it where the artifact was made before
+   * its maker was kept. Its composer head draws that session's mark.
+   */
+  askedBy: string;
   /** Put down without a pick (its Dismiss): when, and the words a dismissal recorded before answers in his own words existed holds, empty for none; null while it is not. */
   dismissed: { at: string; note: string } | null;
   /** Its key on its artifact, as `question_close` names it: `judge`, `card:<id>`. */

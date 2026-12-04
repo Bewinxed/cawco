@@ -103,19 +103,6 @@
   syntax: "*";
   inherits: false;
 }
-/* How far clear of each edge's fade a scrolling tab track brings a chosen
-   tab (TabsList `inView`), registered so script reads it as one length
-   whatever expression set it. */
-@property --edge-room-start {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --edge-room-end {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 /* How far a stretch of a nesting line is cut back from its right and from
    its foot while the line draws (.kit-tree-line, motion/branch), registered so the
    fold can move them. At rest neither cuts: well clear of the stretch. */
@@ -407,7 +394,7 @@
     );
     --tray-row: calc(var(--spacing-row-compact) + var(--spacing-space-2));
 
-    /* Shared CSS/JS geometry for TreeMark deck & echo (paired with @property above). */
+    /* Shared CSS/JS geometry for TreeMark's deck and motion/echo (paired with @property above). */
     --deck-step: calc(var(--spacing-space-1) * 0.3125);
     --deck-shrink: 0.11;
     --echo-scale: 1.45;
@@ -1591,10 +1578,11 @@
       2
   );
 }
-/* A well's surface easing its edge and radius as it lands, its opacity on
-   the drawer's curve, and its fill stepping aside for the hover ghost or the
-   selection pill under it on the ghost's own clock. */
-@utility transition-well-surface {
+/* A run's part (ui/elevated `run`, the reader's turns) easing its edge and
+   radius as it lands, its opacity on the drawer's curve, and its fill
+   stepping aside for the hover ghost or the selection pill under it on the
+   ghost's own clock. */
+@utility transition-run-surface {
   transition:
     border-color var(--duration-slow) var(--ease-out),
     border-radius var(--duration-slow) var(--ease-out),
@@ -1641,22 +1629,18 @@
 /* ---- The transcript's columns. Every row kind lays out on these four
    edges, measured from the row's own inline start: the rail, the glyph cell
    a space-3 past it, the cell (tx-w-glyph), and the text column a space-2
-   past the cell. Avatars and prose stand at 0. An inner transcript (a
+   past the cell. The rail stands on the prose's own left edge, where
+   avatars and prose stand (0), at every width. An inner transcript (a
    delegate's, a subagent's) starts at its parent's text column and repeats
-   them, so every level of nesting steps in by exactly one text column. A
-   phone's rows stand the rail on their own edge. */
+   them, so every level of nesting steps in by exactly one text column. */
 @utility tx-columns {
-  --x-rail: var(--spacing-space-2);
+  --x-rail: 0px;
   --x-glyph: calc(var(--x-rail) + var(--spacing-space-3));
   --w-glyph: var(--spacing-icon-md);
   --x-text: calc(var(--x-glyph) + var(--w-glyph) + var(--spacing-space-2));
   /* How far a hung body sits from the rail row's content edge (the glyph
      column): the text column, relative. */
   --x-hang: calc(var(--x-text) - var(--x-glyph));
-
-  @media (width < --theme(--breakpoint-desk)) {
-    --x-rail: 0px;
-  }
 }
 /* A rail-led row: in its place, its 2px rail at --x-rail and its content
    from the glyph column. The head line is the identity mark in the glyph
@@ -1699,12 +1683,15 @@
     transparent 0
   );
 }
-/* The shelf's hairline as one background layer over the shelf (Shell). */
+/* The shelf hosted session tabs stand on (Shell), its hairline one
+   background layer over it: the pane's ground a step down (`--pane-down`),
+   under the unchosen tabs at the pane's ground and the chosen tab a step
+   above that (tab-strips). */
 @utility shelf-hairline {
   background:
     linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100% 1px
       no-repeat,
-    var(--color-bg-2);
+    var(--pane-down);
 }
 /* The bar's glass, a step blurrier than the panel material (Shell). */
 @utility glass-backdrop {
@@ -2975,6 +2962,13 @@
 @utility mark-px-* {
   --mark-px: --value(--spacing-*, [*]);
 }
+/* A mark of its own size in a mark box (a live agent mark's 18px tile in a
+   chip): the size its box's room and its own pull into it are worked from,
+   in place of the box's icon-md. */
+@utility mark-size-* {
+  --mark-size: --value(--spacing-*, [*]);
+  --mark-size: calc(var(--spacing) * --value(number));
+}
 @utility mark-h-* {
   --mark-py: calc((--value(--spacing-*, [*]) - 1lh) / 2 - var(--box-edge, 0px));
   --mark-py: calc(
@@ -3836,9 +3830,7 @@
    anchor's own `:has()` and handed down as custom properties its parts read
    (apps/dashboard/scripts/has-subject-check.ts):
    - a tree mark (TreeMark): its hit held down gives its tile the press
-     scale (`--mark-press`); live, its echo beating takes the tile's hole
-     and its dots away (`--beat-mask`, `--beat-dot`), the dot's beat drawn
-     in their place;
+     scale (`--mark-press`);
    - the composer's dock (Composer): an open layer (the plan, the tray's
      shelf, the list of what waits on the person) shows the layer's ground
      (`--layer-*`), and the list of what waits hides the minimized
@@ -3851,10 +3843,6 @@
   }
   [data-tree-mark]:has([data-slot="hit"]:active) {
     --mark-press: var(--press-scale);
-  }
-  [data-tree-mark][data-dot="live"]:has([data-beating]) {
-    --beat-mask: none;
-    --beat-dot: none;
   }
   [data-composer-dock]:has(
     [data-slot="plan"],
@@ -3878,9 +3866,6 @@
   }
   /* The parts that read them, where a utility cannot take a property's
      value from a variable. Unsaid, the bar's visibility is its parent's. */
-  [data-tree-mark] [data-slot="dot"] {
-    display: var(--beat-dot, block);
-  }
   [data-composer-dock] [data-slot="layer-ground"] {
     visibility: var(--layer-seen, hidden);
     transition: var(

@@ -36,6 +36,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { followTail } from "#lib/hooks/follow-tail.js";
   import {
     IconClose,
@@ -46,7 +47,6 @@
     IconStop,
     IconTick,
   } from "#lib/icons.js";
-  import { echoBeat } from "#lib/platform/motion/echo.svelte.js";
   import { smoothText } from "#lib/utils/smooth-text.svelte.js";
   import { goto } from "$app/navigation";
   import {
@@ -69,7 +69,7 @@
   import { refusals } from "./refusals.svelte";
   import SessionMark from "./SessionMark.svelte";
   import { sessionAct, stopOnRow } from "./session-acts.svelte";
-  import { sessionPlace } from "./session-names.svelte";
+  import { sessionHarness } from "./session-names.svelte";
   import { cawOf, sessionStatus } from "./session-status";
   import { startFork } from "./spawn/new-session.svelte";
   import {
@@ -408,16 +408,10 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 
-  <!-- The mark's echo runs only on a beat (motion/echo): this line is its
-       list of one, so a working session's mark echoes here too. -->
-  <div
-    class="mark-line flex items-center gap-2 px-4 pb-3 type-meta"
-    {@attach echoBeat()}
-  >
+  <div class="mark-line flex items-center gap-2 px-4 pb-3 type-meta">
     <SessionMark
+      agent={sessionHarness(target.viewId)}
       caw={cawOf(target.viewId)}
-      id={target.viewId}
-      place={sessionPlace(target.viewId)}
       status={sessionStatus(row)}
     />
     <!-- The state word in its own status ink: failed in crimson, needs you
@@ -479,11 +473,15 @@
     >
       <p class="type-body">{summary}</p>
       {#if !question && request.presentation.command}
-        <!-- What runs, under why: Approve here is made on the command. -->
+        <!-- What runs, under why, in the kit's code well: Approve here is
+             made on the command. -->
         <code
           data-slot="block"
-          class="block truncate whitespace-pre border-l-2 border-ui ps-2 font-(family-name:--font-mono) type-meta text-tx-2"
-          >{request.presentation.command.trim().split("\n")[0]}</code
+          class={wellVariants({
+            look: "code",
+            pad: "line",
+            class: "block truncate whitespace-pre text-tx-2",
+          })}>{request.presentation.command.trim().split("\n")[0]}</code
         >
       {/if}
       {#if question || request.connectAsk}
@@ -494,15 +492,28 @@
           <Button href={target.href} size="sm" variant="primary">Answer</Button>
         </div>
       {:else}
-        <!-- Equal peers at opposite ends, each outlined in its tint
-             (DESIGN.md, The Peer Rule's apart form). -->
+        <!-- The two answers in the kit's button roles, as a permission's
+             are on its card (Prompt): Approve is the primary, Deny the
+             neutral, apart at the row's two ends. -->
         <div
           data-slot="choice"
           class="flex items-center justify-between gap-space-8"
         >
           <Button
+            data-approve
+            hit="always"
+            aria-label="{request.browserAsk
+              ? 'Take over'
+              : 'Approve'} {summary}"
+            onclick={() => accept(request)}
+            size="sm"
+            variant="primary"
+          >
+            <IconTick />
+            <span>{request.browserAsk ? askWords.takeOver : "Approve"}</span>
+          </Button>
+          <Button
             data-deny
-            answer="deny-edge"
             hit="always"
             aria-label="Deny {summary}"
             onclick={() => answer(request, "deny")}
@@ -511,20 +522,6 @@
           >
             <IconClose />
             <span>Deny</span>
-          </Button>
-          <Button
-            data-approve
-            answer="approve-edge"
-            hit="always"
-            aria-label="{request.browserAsk
-              ? 'Take over'
-              : 'Approve'} {summary}"
-            onclick={() => accept(request)}
-            size="sm"
-            variant="neutral"
-          >
-            <IconTick />
-            <span>{request.browserAsk ? askWords.takeOver : "Approve"}</span>
           </Button>
         </div>
         <!-- A refused take-over, under the buttons that asked: its words

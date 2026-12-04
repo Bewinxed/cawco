@@ -17,6 +17,7 @@ import type { StatusPair } from "@cawco/core/views";
 import { findSecretWords } from "@cawco/core/words/find-secrets";
 import { workWords } from "@cawco/core/words/work";
 import type { Component } from "svelte";
+import type { AgentMarkState } from "#lib/components/ui/agent-mark/index.js";
 import {
   IconGlobe as Browser,
   IconResult as Canvas,
@@ -24,20 +25,16 @@ import {
   IconListCheck as Decision,
   IconError as Failed,
   IconFileCode as File,
-  IconPause as Idle,
-  IconServerAlt as Machine,
-  IconNeedsYou as NeedsYou,
+  IconServer as Machine,
   IconArtifactPage as Page,
   IconWindow as Preview,
   IconFolder as Project,
   IconDocumentAlt as Report,
   IconCalendar as Routine,
   IconArtifactSheet as Sheet,
-  IconMoonSleep as Sleeping,
   IconTaskList as Task,
-  IconAsk as Unreachable,
-  IconRenew as Working,
 } from "#lib/icons.js";
+
 import type {
   FindArtifact,
   FindChange,
@@ -51,6 +48,16 @@ import type {
   FindTask,
   WaitingItem,
 } from "./find-client";
+
+/** A session's mark: its harness's live mark (ui/agent-mark) playing its state. */
+interface AgentGlyph {
+  /** Its harness; null: the neutral mark. */
+  agent: string | null;
+  state: AgentMarkState;
+}
+
+/** What a row leads with: its kind's glyph, or a session's live mark (FindGlyph draws either). */
+export type RowGlyph = Component | AgentGlyph;
 
 /** How a word on line 2 is tinted: only a state that asks something takes a hue. */
 type Tone = Extract<StatusPair, "live" | "attn" | "fail"> | "quiet";
@@ -83,7 +90,7 @@ export interface Piece {
 export interface Row {
   /** When it last moved, ms; null when unknown. */
   at: number | null;
-  /** The glyph breathes (live work, DESIGN.md "Live work breathes"). */
+  /** The glyph breathes (live work, DESIGN.md "Live work breathes"); a session's mark plays its own state instead. */
   breathes: boolean;
   /**
    * When it was said, as the transcript's turns say it (a clock time), in
@@ -91,7 +98,7 @@ export interface Row {
    * reader holds beside the turn it points at.
    */
   clock?: string;
-  glyph: Component;
+  glyph: RowGlyph;
   /** Stable across answers, so a row that stays is the same row. */
   key: string;
   /** Line 2's words, the state word first. */
@@ -109,19 +116,24 @@ export interface Row {
 }
 
 interface Shape {
-  glyph: Component;
+  /** What its harness's mark plays. */
+  mark: AgentMarkState;
   tone: Tone;
   word: string;
 }
 
 const STATE: Record<FindLiveState, Shape> = {
-  working: { glyph: Working, tone: "live", word: "Working" },
-  "needs-you": { glyph: NeedsYou, tone: "attn", word: "Needs you" },
-  idle: { glyph: Idle, tone: "quiet", word: "Idle" },
-  sleeping: { glyph: Sleeping, tone: "quiet", word: "Sleeping" },
-  ended: { glyph: Idle, tone: "quiet", word: "Stopped" },
-  unknown: { glyph: Unreachable, tone: "quiet", word: "Unreachable" },
+  working: { mark: "working", tone: "live", word: "Working" },
+  "needs-you": { mark: "needs", tone: "attn", word: "Needs you" },
+  idle: { mark: "idle", tone: "quiet", word: "Idle" },
+  sleeping: { mark: "idle", tone: "quiet", word: "Sleeping" },
+  ended: { mark: "done", tone: "quiet", word: "Stopped" },
+  unknown: { mark: "away", tone: "quiet", word: "Unreachable" },
 };
+
+/** What a session's mark plays for the state the hub's names give it. */
+export const liveMarkState = (state: FindLiveState): AgentMarkState =>
+  STATE[state].mark;
 
 const WENT_WRONG = /fail|error/iu;
 
@@ -392,7 +404,7 @@ const ARTIFACT: Record<ArtifactKind, { glyph: Component; noun: string }> = {
  * hub says which row it is (a chip put back into the composer while it is
  * asked): a session's, its resting state's; an artifact's, a page's.
  */
-export function referenceGlyph(kind: string): Component {
+export function referenceGlyph(kind: string): RowGlyph {
   switch (kind) {
     case "task":
       return Task;
@@ -409,7 +421,7 @@ export function referenceGlyph(kind: string): Component {
     case "file":
       return File;
     default:
-      return Idle;
+      return { agent: null, state: "idle" };
   }
 }
 
@@ -431,29 +443,20 @@ type Reason = "name" | "moment";
  * session id, machine and folder.
  */
 const TERMINAL: Shape = {
-  glyph: Unreachable,
+  mark: "away",
   tone: "quiet",
   word: "From a terminal",
 };
-
-/** A row of something live: its title, its state's glyph and word, breathing while it works. */
-const live = (
-  title: string,
-  s: Shape,
-  working: boolean
-): Pick<Drawn, "title" | "glyph" | "breathes" | "state"> => ({
-  title,
-  glyph: s.glyph,
-  breathes: working,
-  state: { word: s.word, tone: s.tone },
-});
 
 function conversationRow(r: FindConversation, reason: Reason): Drawn {
   const fromTerminal = r.instanceId === null;
   const s = fromTerminal ? TERMINAL : STATE[r.state];
   const [moment] = r.moments;
   return {
-    ...live(r.title, s, r.state === "working"),
+    title: r.title,
+    glyph: { agent: r.harness, state: s.mark },
+    breathes: false,
+    state: { word: s.word, tone: s.tone },
     meta: words(
       r.project?.name,
       fromTerminal ? null : roleOf(r),
@@ -650,5 +653,5 @@ export function kindNoun(result: FindResult, count: number): string {
 }
 
 /** The glyph a folded Go-to row leads with: its kind's. */
-export const kindGlyph = (result: FindResult): Component =>
+export const kindGlyph = (result: FindResult): RowGlyph =>
   drawnOf(result, "name").glyph;

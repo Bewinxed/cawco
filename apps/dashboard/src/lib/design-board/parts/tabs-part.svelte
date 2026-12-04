@@ -17,6 +17,7 @@
    */
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
+  import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { SESSIONS } from "./fleet";
   import SchemePair from "./SchemePair.svelte";
@@ -55,18 +56,22 @@
     });
     return () => cancelAnimationFrame(frame);
   };
+
+  // The pane the part stands in is the session pane (PaneLeaf).
+  standOnPane();
 </script>
 
 <SchemePair stacked>
   {#snippet children()}
     <div
-      class="@container/leaf relative flex min-w-0 flex-col bg-bg-2"
+      class="@container/leaf level-pane relative flex min-w-0 flex-col bg-(--ground)"
       data-hang-layer={layer.id}
       data-slot="leaf"
       {@attach restOnSecond}
     >
       <PaneTabs {leaf} />
-      <div aria-hidden="true" class="h-space-8 bg-bg"></div>
+      <!-- The top of the transcript under the strip, on the pane's own ground. -->
+      <div aria-hidden="true" class="h-space-8 bg-(--ground)"></div>
     </div>
   {/snippet}
 </SchemePair>

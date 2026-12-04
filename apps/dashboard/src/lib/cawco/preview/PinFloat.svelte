@@ -705,11 +705,11 @@
         !bare &&
           "kit-edge-fade-block gap-space-2 overflow-x-hidden overflow-y-auto overscroll-contain",
         card &&
-          "p-space-3 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-data-[open=true]/pour:opacity-100 group-data-[open=true]/pour:duration-(--duration-base) group-data-[open=true]/pour:delay-(--duration-fast) motion-reduce:transition-none",
+          "py-space-3 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-data-[open=true]/pour:opacity-100 group-data-[open=true]/pour:duration-(--duration-base) group-data-[open=true]/pour:delay-(--duration-fast) motion-reduce:transition-none",
         sheet &&
           elevatedVariants({
             look: "sheet",
-            class: "px-space-3 pt-space-3 pb-(--sheet-pb)",
+            class: "pt-space-3 pb-(--sheet-pb)",
           }),
       ]}
       data-level={sheet ? floatLevel : undefined}
