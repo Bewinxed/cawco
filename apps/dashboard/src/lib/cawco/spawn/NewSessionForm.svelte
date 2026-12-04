@@ -111,6 +111,7 @@
   } from "../continue.svelte";
   import { EFFORT_OPTIONS } from "../effort-levels";
   import { inspectMachine } from "../fleet";
+  import { harnessBlockOf } from "../harness-block.svelte";
   import { answeredOr, didntAnswer } from "../hub/control";
   import { connectionStore } from "../hub/socket.svelte";
   import { conversationHref } from "../links";
@@ -428,6 +429,14 @@
    * again when the machine comes or goes, never because the board moved.
    */
   const machineOnline = $derived(machine?.status === "online");
+  /** A harness not installed on the first machine, as it refuses it: the model rail's pane puts it on. */
+  const harnessRefusal = $derived(
+    machine && {
+      blockOf: (kind: HarnessKind) => harnessBlockOf(machine, kind),
+      machineId: machine.machineId,
+      online: machineOnline,
+    }
+  );
   const offlineMachine = $derived(
     boardStore.machines.find(
       (row) => machineIds.includes(row.machineId) && row.status !== "online"
@@ -2684,6 +2693,8 @@
             <ModelSection
               harness={summarizerHarness}
               installed={installedHarnesses}
+              onleave={() => close()}
+              refusal={harnessRefusal}
               label={spawnWords.form.summariseWith}
               unsigned={offer.unsigned}
               {machineIds}
@@ -2708,6 +2719,8 @@
             account={accountTool}
             {harness}
             installed={installedHarnesses}
+            onleave={() => close()}
+            refusal={harnessRefusal}
             unsigned={offer.unsigned}
             label={continueFrom
               ? spawnWords.form.continueOn

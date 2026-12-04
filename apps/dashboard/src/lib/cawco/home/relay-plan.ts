@@ -2,8 +2,9 @@
  * The relay a grouped list runs when what it shows changes (group-relay,
  * usage's Where it goes), as data: which lines leave and when each is gone, which arrive
  * and the earliest each may start. A new row takes the place of the old
- * row at the same place in its machine, so it waits for that row (its
- * baton); a machine the new list lacks takes its header with it, and a
+ * row at the same place in its machine, starting as that row begins to
+ * leave (its baton, ListSwap `handover`: the two cross over, so the place
+ * never stands empty); a machine the new list lacks takes its header with it, and a
  * machine new to the list brings its header first. The timings are
  * motion/list-swap's.
  */
@@ -56,11 +57,10 @@ function departures<T extends { id: string }>(
   for (const group of old) {
     const id = group.machineId;
     const out = (key: string, row?: T): number => {
-      const end = ListSwap.leaveEnd();
       leave.set(key, lines.length);
       lines.push({ key, machineId: id, row });
-      lastOut.set(id, end);
-      return end;
+      lastOut.set(id, ListSwap.leaveEnd());
+      return ListSwap.handover();
     };
     if (!freshIds.has(id) && drawn(headKey(id))) {
       out(headKey(id));

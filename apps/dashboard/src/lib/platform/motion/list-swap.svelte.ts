@@ -3,7 +3,7 @@
  * session dialog's model list on a harness change, and the home's
  * Working/Finished switch. One mechanism, one set of timings.
  *
- * The timeline:
+ * The timeline, a cross-fade:
  * - The old rows (the first LEAVING) are copied into an inert `leaving`
  *   layer laid over the list's top and leave the other way (`ns-out-*`)
  *   together over --duration-base (DESIGN.md, The Nothing Jumps Rule:
@@ -11,18 +11,17 @@
  *   they are out.
  * - The new rows mount at once, keyed `${gen}:${id}` so even a row in both
  *   lists enters as new, and come in from the side the choice moved toward
- *   (`ns-in-*`, --spacing-space-2 and a fade) over --duration-slow: the first once the old
- *   rows are out, each next --duration-step later, capped at STAGGER_CAP.
- * A relay: each new row arrives no sooner than the old row in its place
- * has gone (`rowAnim`'s `notBefore`, which a caller that knows the places
- * passes), so a row and its replacement are never on screen in the same
- * place in the same frame.
- * - Swapped again while the old rows are still leaving, the new rows of the
- *   last swap have not begun to come in (the first waits for the leave's
- *   end), so the rows on screen are the ones leaving: they go on leaving as
- *   they were, the way they were going, and the next new rows wait for
- *   them. Taken as the rows leaving instead, rows never drawn were drawn at
- *   full ink to leave, and the rows leaving were cut at the ink they had.
+ *   (`ns-in-*`, --spacing-space-2 and a fade) over --duration-slow: the
+ *   first as the old rows begin to leave, each next --duration-step later,
+ *   capped at STAGGER_CAP. The two overlap, so no frame stands with
+ *   neither list in it: as a relay, each new row waiting for the old row in
+ *   its place to be gone, the pane stood empty between them, 50 to 130ms
+ *   at 4x CPU on the model list. A caller that knows the places still says
+ *   when each new row may start (`rowAnim`'s `notBefore`), from
+ *   `handover`.
+ * - Swapped again while the old rows are still leaving, the rows the last
+ *   swap brought in are already coming in, and they are what leaves: the
+ *   rows still leaving from before go at once, faintest by then.
  *
  * The keyframes are global (app.css): the rows name them from an inline
  * style, which a component's scoped <style> cannot rewrite.
@@ -60,8 +59,6 @@ export class ListSwap<T> {
   #idle: ReturnType<typeof setTimeout> | undefined;
   /** The frame the new rows are first drawn in, which starts the entrance's clock. */
   #entered = 0;
-  /** When the leaving rows began to leave, on the page's clock. */
-  #leftSince = Number.NEGATIVE_INFINITY;
 
   /** `enter`: the first list staggers in too, rather than standing there. */
   constructor(enter = false) {
@@ -96,15 +93,6 @@ export class ListSwap<T> {
     this.dir = dir > 0 ? 1 : -1;
     this.gen += 1;
     this.#enter();
-    const now = performance.now();
-    if (
-      motionOk.current &&
-      this.leaving.length > 0 &&
-      now - this.#leftSince < outMs()
-    ) {
-      return;
-    }
-    this.#leftSince = now;
     this.leftAt = scroller?.scrollTop ?? 0;
     if (scroller) {
       scroller.scrollTop = 0;
@@ -167,17 +155,23 @@ export class ListSwap<T> {
   }
 
   /**
-   * When the i-th incoming line starts, from the swap: never before the
-   * leaving lines are out, so a row and the one it replaces are never both
-   * in one place.
+   * When a new row may start, from the swap, in the place of an old row
+   * leaving it: as that row begins to leave, the two crossing over.
+   *
+   * @browser
+   */
+  static handover(): number {
+    return 0;
+  }
+
+  /**
+   * When the i-th incoming line starts, from the swap: its place in the
+   * cascade, and never before `notBefore`.
    *
    * @browser
    */
   static enterAt(i: number, notBefore = 0): number {
-    return Math.max(
-      outMs() + Math.min(i, STAGGER_CAP) * inStagger(),
-      notBefore
-    );
+    return Math.max(Math.min(i, STAGGER_CAP) * inStagger(), notBefore);
   }
 
   /**
@@ -231,7 +225,7 @@ export class ListSwap<T> {
 
   /**
    * The `animation` for the i-th incoming row, starting no sooner than
-   * `notBefore` ms: when the old row in its place is gone.
+   * `notBefore` ms (`handover`, for a row taking an old row's place).
    */
   rowAnim(i: number, notBefore = 0): string {
     if (this.phase !== "in" || !motionOk.current) {
