@@ -1,8 +1,8 @@
 /**
  * A dashboard's first frames, as its socket opens: the board (board.ts
  * `firstFrame`), whole or what moved since the version it named, followed
- * by an update about to restart the hub, when one is, and Recent's stored
- * transcripts. Then the fleet's browsers, whole, to a page on this wire: a
+ * by every project, an update about to restart the hub, when one is, and
+ * Recent's stored transcripts. Then the fleet's browsers, whole, to a page on this wire: a
  * browser view paints from them and follows each `browser_list` frame
  * after, never polling. Then each passkey QR still in time, which the
  * take-over view draws over its stream.
@@ -11,12 +11,16 @@ import type { HubEnvelope } from "@cawco/core/envelopes";
 import { syncSection } from "@cawco/core/loop-watch";
 import { WIRE_PROTOCOL } from "@cawco/core/stream";
 import type { HubContext } from "./hub-context";
+import { projectsListed } from "./routes/projects";
 import type { ClientSocket } from "./wire-socket";
 
 type DashboardGreetingContext = Pick<
   HubContext,
   | "board"
   | "browsers"
+  | "caps"
+  | "db"
+  | "projectOut"
   | "hubBuild"
   | "hubRun"
   | "moves"
@@ -58,6 +62,17 @@ export const createDashboardGreeting =
           pulses: Object.fromEntries(ctx.pulses),
           ...changes,
         },
+      } satisfies HubEnvelope<"frames">);
+    });
+    // Then every project, whole, this once: a page takes its projects from
+    // here and reads them again only on `projects.changed`. Read by the page
+    // after its socket opened instead, a change between the server's read
+    // for its first paint and the socket was heard by nobody.
+    syncSection("dashboard greeted: projects", () => {
+      ctx.sendToClient(ws, {
+        verb: "frames",
+        machineId: "hub",
+        payload: { kind: "projects", projects: projectsListed(ctx) },
       } satisfies HubEnvelope<"frames">);
     });
     syncSection("dashboard greeted: owed frames", () => {

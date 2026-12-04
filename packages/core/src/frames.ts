@@ -40,6 +40,7 @@ import type {
 } from "./preview/protocol";
 import type { PreviewSettings } from "./preview/routes";
 import type { OffersWaitingFrame } from "./project-conversation";
+import type { ProjectRow } from "./project-row";
 import type {
   BuildInfo,
   ContinuationJob,
@@ -800,6 +801,18 @@ export interface HubRestartFrame {
   } | null;
 }
 
+/**
+ * Hub-originated: every project, whole, as `GET /api/projects` answers it,
+ * sent once as a dashboard's socket opens (dashboard-greeting.ts): the page
+ * takes its projects from here and reads them again only on
+ * `projects.changed`.
+ */
+interface ProjectsFrame {
+  instanceId?: undefined;
+  kind: "projects";
+  projects: ProjectRow[];
+}
+
 interface ProjectsChangedFrame {
   instanceId?: undefined;
   /**
@@ -950,6 +963,7 @@ export type FramePayload =
   | BlocksChangedFrame
   | StartersChangedFrame
   | ProjectsChangedFrame
+  | ProjectsFrame
   /** Hub-originated: the hub restarts for an update now, and is back within a deadline. */
   | HubRestartFrame
   | TailnetHttpsFrame
