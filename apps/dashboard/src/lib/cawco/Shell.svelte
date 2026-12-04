@@ -1628,14 +1628,14 @@
       {#if railed}
         <!-- On a desk the bar keeps the room
              its toggle stands over at the page's leading edge, in the
-             shell's corner (`rail-toggle`), as wide as the toggle's glass
-             (one bar item in its pad), past the bar's own leading pad
+             shell's corner (`rail-toggle`), as wide as the toggle (the bar's
+             xs control) in its pad, past the bar's own leading pad
              wherever the bar has one. Hosted tabs start past it
              (followPanes). -->
         <div
           data-slot="rail-show"
           aria-hidden="true"
-          class="box-content flex-none w-control-md h-control-md ps-space-2 coarse:portrait:desk:-ms-space-6"
+          class="box-content flex-none w-control-xs h-control-xs ps-space-2 coarse:portrait:desk:-ms-space-6"
         ></div>
         <!-- The app's mark and wordmark beside the toggle, over the rail,
              and what is started from anywhere at the rail's end: a session
@@ -1652,7 +1652,7 @@
           class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:w-(--brand-w) data-railed:pe-rail-pad-x"
           data-railed={!railHidden || undefined}
           data-slot="brand"
-          style:--brand-start={"calc(var(--spacing-control-md) + 2 * var(--spacing-space-2))"}
+          style:--brand-start={"calc(var(--spacing-control-xs) + 2 * var(--spacing-space-2))"}
           style:--brand-w={"calc(var(--brand-rail, var(--rail-w, var(--spacing-rail))) + env(safe-area-inset-left, 0px) - var(--brand-start))"}
           bind:this={brand}
         >
@@ -1686,7 +1686,7 @@
                       ? event.currentTarget
                       : null
                   )}
-                size="icon-sm"
+                size="icon-xs"
                 tone="quiet"
                 variant="ghost"
               />
