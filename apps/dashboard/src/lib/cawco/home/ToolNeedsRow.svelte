@@ -7,7 +7,7 @@
     machine: string;
     machineId: string;
     online: boolean;
-    /** Its daemon's `platform-arch` fingerprint (OsMark). */
+    /** Its daemon's `platform-arch` fingerprint (ui/machine-row `machineIcon`). */
     os: string;
     /** Its owner paused it: Update all leaves it. */
     pausedUntil: number | null;
@@ -50,12 +50,12 @@
   import { toolUpdateWords as words } from "@cawco/core/words/tool-updates";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { machineIcon } from "#lib/components/ui/machine-row/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { updateAllTakes } from "../blocking";
   import { hasMark } from "../HarnessLogo.svelte";
-  import OsMark from "../OsMark.svelte";
   import RowFault from "../RowFault.svelte";
   import { span } from "../span";
   import { minute } from "../stores/clock.svelte";
@@ -132,13 +132,15 @@
         {@const refused = pressRefused(line.machineId, item.spec.id)}
         {@const why = words.lineWhy[line.state.kind]}
         {@const outputId = `tool-output-${item.spec.id}-${line.machineId}`}
+        {@const Machine = machineIcon(line.os)}
         <li
           class="mark-line col-span-full grid grid-cols-subgrid gap-y-space-1"
         >
-          <OsMark
+          <!-- The machine's mark as its row draws it (ui/machine-row). -->
+          <Machine
+            aria-hidden="true"
             class="mark-line col-start-1 row-start-1 size-icon-md self-center text-tx-2"
             data-box
-            os={line.os}
           />
           <span
             class="col-start-2 row-start-1 min-w-0 truncate text-tx"

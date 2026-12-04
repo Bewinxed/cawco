@@ -184,6 +184,17 @@
       stickyBand: { true: { container: "overflow-x-clip" } },
       /** The sideways scroller fades the edges its content runs past. */
       fadeEdges: { true: { container: "kit-edge-fade" } },
+      /**
+       * Its body's rows parted by a gap, each a band a step under the
+       * surface it stands in, rounded at its ends: drawn while the owner
+       * picks between this and the rule (design-board/parts/PartsCalls.stories.ts).
+       */
+      rows: {
+        parted: {
+          table:
+            "border-spacing-y-space-1 px-space-1 [&_tbody_td]:bg-(--ground-down) [&_tbody_td:first-child]:rounded-s-sm [&_tbody_td:last-child]:rounded-e-sm",
+        },
+      },
     },
   });
 
@@ -204,6 +215,7 @@
     stacks,
     stickyBand,
     fadeEdges,
+    rows,
     ...restProps
   }: WithElementRef<HTMLTableAttributes> & {
     /** The rows that are targets: one hover ghost glides between them. */
@@ -214,6 +226,8 @@
     /** Its band holds while the block around it scrolls; its columns fold to fit. */
     stickyBand?: boolean;
     fadeEdges?: boolean;
+    /** Its rows parted by a gap rather than ruled. */
+    rows?: "parted";
   } = $props();
 
   setTableContext({
@@ -222,7 +236,9 @@
     },
   });
 
-  const slots = $derived(tableVariants({ layout, stickyBand, fadeEdges }));
+  const slots = $derived(
+    tableVariants({ layout, stickyBand, fadeEdges, rows })
+  );
 </script>
 
 <div

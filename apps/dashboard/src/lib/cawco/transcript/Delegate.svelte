@@ -638,9 +638,12 @@
       {@attach reflow()}
     >
       {#each waiting as ask (ask.key)}
+        <!-- Below a phone's width the answers take their own row under
+             the words, from the words' edge, so the words keep the line's
+             room. -->
         <li
           data-slot="ask"
-          class="rail-line items-baseline type-body text-tx min-w-0 first:mt-space-1"
+          class="rail-line items-baseline type-body text-tx min-w-0 first:mt-space-1 max-phone:flex-wrap max-phone:gap-y-space-2"
           data-flip
           title={ask.detail}
         >
@@ -654,7 +657,7 @@
             {@const busy = answering?.key === ask.key}
             <span
               data-slot="peers"
-              class="ms-auto flex flex-none items-center gap-space-2 coarse:gap-space-4"
+              class="ms-auto flex flex-none items-center gap-space-2 coarse:gap-space-4 max-phone:ms-0 max-phone:basis-full max-phone:ps-(--x-hang)"
             >
               {#if refusals[ask.key]}
                 <ErrorText

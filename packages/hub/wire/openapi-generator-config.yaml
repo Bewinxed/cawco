@@ -165,6 +165,7 @@ typeOverrides:
     PageAnchorScheme: OpenEnums.PageAnchorScheme
     ParkedState: OpenEnums.ParkedState
     PasskeyRelayStatus: OpenEnums.PasskeyRelayStatus
+    PermissionFieldKind: OpenEnums.PermissionFieldKind
     PermissionSettledFrameOutcome: OpenEnums.PermissionSettledFrameOutcome
     PersonReadState: OpenEnums.PersonReadState
     PhoneDoneAction: OpenEnums.PhoneDoneAction

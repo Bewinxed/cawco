@@ -500,10 +500,11 @@
     {@attach regroup ? landRegroup(() => regroup ?? "") : undefined}
   >
     {#if onarchive}
-      <!-- What a finger uncovers as it draws the row away. -->
+      <!-- What a finger uncovers as it draws the row away: a step under
+           the row on the ladder (`recess`), cut into the list. -->
       <span
         aria-hidden="true"
-        class="mark-line absolute inset-y-0 end-0 flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm bg-ui text-accent type-meta whitespace-nowrap pointer-events-none"
+        class="mark-line absolute inset-y-0 end-0 flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none"
         style:--reveal-w="var(--swipe, 0px)"
         ><IconArchive class="flex-none size-icon-md" /><span>Archive</span
         ></span

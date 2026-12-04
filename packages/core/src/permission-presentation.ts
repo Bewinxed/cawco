@@ -64,11 +64,62 @@ interface PermissionChange {
   removed: number;
 }
 
-/** One input field, as shown: its value written out, secrets already hidden. */
+/**
+ * How a field's value reads: `words`, a sentence (a plan, a reason, the
+ * product's own line), in the body role; `code`, a value the machine reads
+ * (a path, a name, a URL, JSON), in the code role.
+ */
+type PermissionFieldKind = "code" | "words";
+
+/** One input field, as shown: its value written out, secrets already hidden, and how it reads. */
 interface PermissionField {
   key: string;
+  /** Left out by a presentation stored before fields had kinds: read as code. */
+  kind?: PermissionFieldKind;
   value: string;
 }
+
+/**
+ * The keys whose values are sentences: what a call says in words (its
+ * plan, its reason, a description) and the lines the product writes
+ * itself (where a setting loads, a package's age). Any other value is
+ * code.
+ */
+const WORDS_KEYS = new Set([
+  "affects",
+  "age",
+  "body",
+  "comment",
+  "description",
+  "downloads",
+  "enabled",
+  "explanation",
+  "instructions",
+  "loaded into",
+  "loads in",
+  "machines",
+  "message",
+  "note",
+  "plan",
+  "prompt",
+  "question",
+  "rationale",
+  "reason",
+  "scope",
+  "stars",
+  "summary",
+  "text",
+  "title",
+  "used by",
+  "why",
+]);
+
+/** A field as shown, its kind read off its key. */
+const shownField = (key: string, value: string): PermissionField => ({
+  key,
+  kind: WORDS_KEYS.has(key.toLowerCase()) ? "words" : "code",
+  value,
+});
 
 export interface PermissionPresentation {
   /** The session that asked, by the name the board gives it ("Caw" for a project's conversation). */
@@ -494,7 +545,7 @@ function fieldsOf(
         value !== null &&
         value !== ""
     )
-    .map(([key, value]) => ({ key, value: shown(key, value) }));
+    .map(([key, value]) => shownField(key, shown(key, value)));
 }
 
 // ── the tools ────────────────────────────────────────────────────────────
@@ -582,7 +633,7 @@ function memoryWrite(
             : "Change the fleet's CLAUDE.md",
         detail,
         changes: [made],
-        fields: [{ key: "loads in", value: "every session" }],
+        fields: [shownField("loads in", "every session")],
       };
     }
     case "set_doc": {
@@ -600,13 +651,13 @@ function memoryWrite(
         fields:
           typeof scope === "object" && scope !== null
             ? [
-                {
-                  key: "loaded into",
-                  value: scopeWords(
+                shownField(
+                  "loaded into",
+                  scopeWords(
                     scope,
                     (id) => context.projectName(id) ?? `project ${id}`
-                  ),
-                },
+                  )
+                ),
               ]
             : [],
       };
@@ -616,7 +667,7 @@ function memoryWrite(
       const now = path ? context.memory(path) : undefined;
       if (now === undefined) {
         return only(`Remove ${name}`, [
-          { key: "note", value: "The fleet keeps no document at this path." },
+          shownField("note", "The fleet keeps no document at this path."),
         ]);
       }
       const { change: made, detail } = hunkOf(name, now, "");
@@ -688,35 +739,39 @@ function sourceFields(
   const npm = source.weeklyDownloads !== undefined;
   const fields: PermissionField[] = named
     ? []
-    : [{ key: "from", value: source.at }];
+    : [shownField("from", source.at)];
   if (source.unknown) {
-    fields.push({ key: "age", value: `Unknown: ${source.unknown}` });
+    fields.push(shownField("age", `Unknown: ${source.unknown}`));
   }
   if (source.since) {
-    fields.push({
-      key: "age",
-      value: `${npm ? "First published" : "Created"} ${DAY.format(new Date(source.since))}, ${agoWords(source.since)}`,
-    });
+    fields.push(
+      shownField(
+        "age",
+        `${npm ? "First published" : "Created"} ${DAY.format(new Date(source.since))}, ${agoWords(source.since)}`
+      )
+    );
   }
   if (source.stars !== undefined) {
-    fields.push({ key: "stars", value: COUNT.format(source.stars) });
+    fields.push(shownField("stars", COUNT.format(source.stars)));
   }
   if (source.weeklyDownloads !== undefined) {
-    fields.push({
-      key: "downloads",
-      value: `${COUNT.format(source.weeklyDownloads)} last week`,
-    });
+    fields.push(
+      shownField(
+        "downloads",
+        `${COUNT.format(source.weeklyDownloads)} last week`
+      )
+    );
   }
   if (source.skill) {
     fields.push(
-      { key: "skill", value: source.skill.name },
-      { key: "description", value: source.skill.description },
-      {
-        key: "files",
-        value: `${plural(source.skill.files.length, "file")}: ${source.skill.files.map((file) => file.path).join(", ")}`,
-      },
+      shownField("skill", source.skill.name),
+      shownField("description", source.skill.description),
+      shownField(
+        "files",
+        `${plural(source.skill.files.length, "file")}: ${source.skill.files.map((file) => file.path).join(", ")}`
+      ),
       // @limit measured: 12 hex characters are 48 bits of the skill's SHA-256; a prompt shows the skills of one session, so two collide after about 2^24 names
-      { key: "content", value: source.skill.hash.slice(0, 12) }
+      shownField("content", source.skill.hash.slice(0, 12))
     );
   }
   return fields;
@@ -744,10 +799,7 @@ const loadsInField = (
 ): PermissionField => {
   const now = loadsIn(after, context);
   const was = loadsIn(before, context);
-  return {
-    key: "loads in",
-    value: now === was ? now : `${now} (was: ${was})`,
-  };
+  return shownField("loads in", now === was ? now : `${now} (was: ${was})`);
 };
 
 /** A setting's field as a person reads it: a project binding as its scope, a flag as on or off, a list joined, secrets hidden. */
@@ -805,7 +857,7 @@ function changedFields(
     if (!before) {
       return value === null || value === "" || same(value, [])
         ? []
-        : [{ key: fieldName(key), value: settingWords(key, value, context) }];
+        : [shownField(fieldName(key), settingWords(key, value, context))];
     }
     const was = before[key];
     if (same(was, value)) {
@@ -814,11 +866,11 @@ function changedFields(
     const from = settingWords(key, was, context);
     const to = settingWords(key, value, context);
     return [
-      {
-        key: fieldName(key),
-        // Hidden values (an env's, a header's) moved under the same keys.
-        value: from === to ? `${to}, its values change` : `${from} → ${to}`,
-      },
+      // Hidden values (an env's, a header's) moved under the same keys.
+      shownField(
+        fieldName(key),
+        from === to ? `${to}, its values change` : `${from} → ${to}`
+      ),
     ];
   });
 }
@@ -880,7 +932,7 @@ function skillsWrite(
       const facts = sourceFields(context.source, true);
       if (!before) {
         return only(`Install skill ${name} from ${source}`, [
-          { key: "scope", value: bindingWords(projectId, context) },
+          shownField("scope", bindingWords(projectId, context)),
           loadsInField(projectId, projectId, context),
           ...facts,
         ]);
@@ -919,10 +971,10 @@ function skillsWrite(
     }
     case "remove":
       return only(`Remove skill ${name}`, [
-        {
-          key: "loads in",
-          value: `no session (was: ${loadsIn(before?.projectId, context)})`,
-        },
+        shownField(
+          "loads in",
+          `no session (was: ${loadsIn(before?.projectId, context)})`
+        ),
       ]);
     default:
       return only(`Change skill ${name}`, fieldsOf(input));
@@ -937,10 +989,10 @@ function mcpServersWrite(
   const before = context.current("mcp_servers", name);
   if (input.action === "remove") {
     return only(`Remove MCP server ${name}`, [
-      {
-        key: "loads in",
-        value: `no session (was: ${loadsIn(before?.projectId, context)})`,
-      },
+      shownField(
+        "loads in",
+        `no session (was: ${loadsIn(before?.projectId, context)})`
+      ),
     ]);
   }
   // The write as the server would stand after it, its secrets said as the
@@ -963,8 +1015,8 @@ function mcpServersWrite(
     const whole = target !== undefined && !target.endsWith("…");
     return only(`Add MCP server ${name}${target ? ` (${target})` : ""}`, [
       ...fieldsOf(config, whole ? ["url", "command", "args"] : ["url"]),
-      { key: "scope", value: bindingWords(projectId, context) },
-      ...(enabled === false ? [{ key: "enabled", value: "off" }] : []),
+      shownField("scope", bindingWords(projectId, context)),
+      ...(enabled === false ? [shownField("enabled", "off")] : []),
       loadsInField(projectId, projectId, context),
     ]);
   }
@@ -1034,7 +1086,7 @@ function subagentsWrite(
   if (input.action === "remove") {
     if (now === undefined) {
       return only(`Remove subagent ${name}`, [
-        { key: "note", value: "The fleet keeps no subagent of this name." },
+        shownField("note", "The fleet keeps no subagent of this name."),
       ]);
     }
     const { change: made, detail } = hunkOf(file, now, "");
@@ -1042,12 +1094,7 @@ function subagentsWrite(
       summary: `Remove subagent ${name}`,
       detail,
       changes: [made],
-      fields: [
-        {
-          key: "machines",
-          value: "keep their copy until their next sync",
-        },
-      ],
+      fields: [shownField("machines", "keep their copy until their next sync")],
     };
   }
   const content = typeof input.content === "string" ? input.content : "";
@@ -1057,7 +1104,7 @@ function subagentsWrite(
       now === undefined ? `Add subagent ${name}` : `Change subagent ${name}`,
     detail,
     changes: [made],
-    fields: [{ key: "loads in", value: "every machine's Claude Code" }],
+    fields: [shownField("loads in", "every machine's Claude Code")],
   };
 }
 
@@ -1104,10 +1151,10 @@ function pluginsWrite(
   switch (input.action) {
     case "link":
       return only(`Link marketplace ${text(input.source) ?? "(no source)"}`, [
-        {
-          key: "loads in",
-          value: "nothing yet: a plugin from it loads once installed",
-        },
+        shownField(
+          "loads in",
+          "nothing yet: a plugin from it loads once installed"
+        ),
         ...sourceFields(context.source),
       ]);
     case "unlink":
@@ -1115,9 +1162,9 @@ function pluginsWrite(
     case "install":
       return only(before ? `Reinstall plugin ${id}` : `Install plugin ${id}`, [
         ...(before?.enabled === false
-          ? [{ key: "enabled", value: "off → on" }]
+          ? [shownField("enabled", "off → on")]
           : []),
-        { key: "loads in", value: loadsIn(before?.projectId, context) },
+        shownField("loads in", loadsIn(before?.projectId, context)),
         ...sourceFields(context.source),
       ]);
     case "enable":
@@ -1135,7 +1182,7 @@ function pluginsWrite(
         changes: [],
         fields: [
           ...changed,
-          { key: "loads in", value: loadsIn(before?.projectId, context) },
+          shownField("loads in", loadsIn(before?.projectId, context)),
         ],
       };
     }
@@ -1257,10 +1304,10 @@ function connectionsWrite(
       return only(`Sign connection ${name} in`);
     case "remove":
       return only(`Remove connection ${name}`, [
-        {
-          key: "used by",
-          value: `no session (was: ${settingWords("projects", before?.projects, context)})`,
-        },
+        shownField(
+          "used by",
+          `no session (was: ${settingWords("projects", before?.projects, context)})`
+        ),
       ]);
     default:
       return only(`Change connection ${name}`, fieldsOf(input));
@@ -1281,7 +1328,7 @@ function previewsWrite(
     summary: "Change how previews are reached",
     detail: changeDetail(changed),
     changes: [],
-    fields: [...changed, { key: "affects", value: "every session's previews" }],
+    fields: [...changed, shownField("affects", "every session's previews")],
   };
 }
 
@@ -1302,7 +1349,7 @@ function adminWrite(
   return {
     ...presented,
     fields: [
-      ...(why ? [{ key: "why", value: why }] : []),
+      ...(why ? [shownField("why", why)] : []),
       ...presented.fields.filter((field) => field.key !== "reason"),
     ],
   };
@@ -1948,7 +1995,7 @@ export function presentPermission(
       changes: [],
       fields:
         typeof input.origin === "string"
-          ? [{ key: "origin", value: input.origin }]
+          ? [shownField("origin", input.origin)]
           : [],
     };
   }
@@ -1960,7 +2007,7 @@ export function presentPermission(
       changes: [],
       fields:
         typeof input.server === "string"
-          ? [{ key: "server", value: input.server }]
+          ? [shownField("server", input.server)]
           : [],
     };
   }

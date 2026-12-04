@@ -1458,15 +1458,16 @@
   {@const doing = acting.get(item.id)}
   {@const reason = reasons.get(item.id)}
   {@const later = laterThan(item)}
+  <!-- Two columns: the mark, and what the row says and offers, the reason
+       and the ways out on the title's edge by the grid itself. -->
   <li
     data-slot="srow"
-    class="flex flex-col gap-space-1 py-space-3 px-space-4"
+    class="grid grid-cols-auto-fluid items-center gap-x-space-2 gap-y-space-1 py-space-3 px-space-4"
     data-flip
     data-shelf-row={item.id}
-    style:--sacts-start={"calc(calc(var(--spacing) * 4.5) + var(--spacing-space-2))"}
   >
+    {@render mark(item, false)}
     <div class="mark-line flex items-center gap-space-2 min-w-0">
-      {@render mark(item, false)}
       <span
         class="flex-initial min-w-0 type-label text-tx overflow-clip text-ellipsis whitespace-nowrap"
         >{item.title}</span
@@ -1486,13 +1487,13 @@
       />
     </div>
     <p
-      class="m-0 ps-(--sacts-start) type-meta text-danger overflow-clip text-ellipsis whitespace-nowrap"
+      class="col-start-2 m-0 type-meta text-danger overflow-clip text-ellipsis whitespace-nowrap"
     >
       {item.error || "It failed without saying why."}
     </p>
     {#if reason === undefined}
       <div
-        class="flex flex-wrap items-center gap-space-2 mt-space-1 ps-(--sacts-start)"
+        class="col-start-2 flex flex-wrap items-center gap-space-2 mt-space-1"
         style:--hit-gap-x="var(--spacing-space-2)"
       >
         <Button

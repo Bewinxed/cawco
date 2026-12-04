@@ -19,7 +19,20 @@
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
 
-  let { table }: { table: SetChangeTable } = $props();
+  let {
+    table,
+    rows = "ruled",
+  }: {
+    table: SetChangeTable;
+    /**
+     * How its rows part, while the owner picks on the parts page's calls
+     * (design-board/parts/PartsCalls.stories.ts): a rule between them as
+     * today, or a gap, each row a step under the panel.
+     */
+    rows?: "ruled" | "parted";
+  } = $props();
+
+  const parted = $derived(rows === "parted");
 
   const captionId = $props.id();
 </script>
@@ -36,7 +49,11 @@
       : words.unlistedCaption(table.days)}
   </p>
   <Elevated look="panel" flush>
-    <Table.Root aria-labelledby={captionId} layout="ledger">
+    <Table.Root
+      aria-labelledby={captionId}
+      rows={parted ? "parted" : undefined}
+      layout="ledger"
+    >
       <Table.Header>
         <Table.Row variant="band">
           <Table.Head variant="band">{words.columnItem}</Table.Head>
@@ -56,7 +73,7 @@
       <Table.Body>
         {#each table.rows as row (`${row.kind}:${row.name}`)}
           <Table.Row data-set-row variant="unruled">
-            <Table.Cell rule="top" variant="ledger">
+            <Table.Cell rule={parted ? undefined : "top"} variant="ledger">
               <span class="flex min-w-0 items-baseline gap-space-2">
                 <span
                   class="min-w-0 truncate font-mono text-tx"
@@ -72,7 +89,7 @@
             <Table.Cell
               class="w-(--w)"
               style="--w: calc(var(--spacing) * 24)"
-              rule="top"
+              rule={parted ? undefined : "top"}
               variant="ledger"
             >
               {#if row.lastAt === null}
@@ -89,7 +106,7 @@
               class="w-(--w)"
               style="--w: calc(var(--spacing) * 24)"
               edge="end"
-              rule="top"
+              rule={parted ? undefined : "top"}
               variant="ledger"
             >
               <span class="num">{row.sessions}</span>

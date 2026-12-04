@@ -511,7 +511,7 @@
     <div
       data-tx-rail
       data-slot="livetool"
-      class="min-h-6.5 coarse:min-h-control-lg type-label text-tx rail-row rail-line"
+      class="min-h-row-compact coarse:min-h-control-lg type-label text-tx rail-row rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell {d.color}"
         ><LiveIcon class="size-icon-md" /></span
