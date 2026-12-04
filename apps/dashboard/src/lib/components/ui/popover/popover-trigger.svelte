@@ -19,7 +19,8 @@
    * - `strip`, `strip-home`: the usage strip, one control one height
    *   whatever it says, painting its own ground under the pointer or open
    *   (`ring-ground-*`, the dials' reserve notch); `strip-home` on the phone
-   *   home's raised card.
+   *   home's raised card; `strip-lines` the limits as a line per account,
+   *   as tall as its lines.
    * - `meter`: the composer's context meter, a glyph and its figure;
    *   `warning-9`, `data-critical` and `data-compacting` take their inks.
    * - `mark`: a status mark or badge that opens what it reports
@@ -47,6 +48,8 @@
           "pressable type-meta num h-icon-md min-w-icon-md overflow-visible px-space-1 text-tx leading-none",
         strip:
           "press-tint flex h-control-lg items-center rounded-sm px-space-3 text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
+        "strip-lines":
+          "press-tint flex w-full items-center rounded-sm px-space-2 py-space-1 text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
         "strip-home":
           "press-tint flex h-14 items-center rounded-sm px-space-4 text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
         mark: "pressable inline-flex rounded-xs",

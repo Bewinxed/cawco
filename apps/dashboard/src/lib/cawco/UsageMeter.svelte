@@ -1,8 +1,4 @@
 <script lang="ts">
-  import {
-    LogoClaude as ClaudeIcon,
-    LogoAntigravity,
-  } from "@cawco/icons/marks";
   /**
    * The usage strip, in the rail's footer and, always, under the phone
    * home's status line, drawn as Rings (the owner's double dial): a cell for
@@ -26,9 +22,21 @@
    * strip is 44px in the rail (56px on the phone home) in every state, so
    * nothing around it moves when a reading lands or changes.
    *
+   * `lines`: the same control drawn as one line per account on the rows'
+   * grid (ui/row's lead column, words, figures): its dial, its name, the
+   * share used of the window that binds it, and on a rail wide enough,
+   * when that window resets.
+   * While the limits are on their way it is the kit's skeleton of rows,
+   * never a sentence.
+   *
    * Live: the forecast is read whenever the hub says an account moved
    * (usage/forecast.svelte.ts), and the words move on once a minute.
    */
+  import { waitWords } from "@cawco/core/words/waits";
+  import {
+    LogoClaude as ClaudeIcon,
+    LogoAntigravity,
+  } from "@cawco/icons/marks";
   import { type Component, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { AnchorPair } from "#lib/components/ui/anchored.svelte.js";
@@ -36,6 +44,8 @@
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import rowsBones from "#lib/components/ui/skeleton/bones/kit-rows.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconKey, IconRefresh, IconSubagents } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -57,6 +67,7 @@
     cellTime,
     delegateTip,
     dialTip,
+    fmt,
     orgGroups,
     plain,
     type RingAccount,
@@ -72,8 +83,11 @@
   let {
     variant = "rail",
   }: {
-    /** The phone home's strip stands on its own raised card, a size up. */
-    variant?: "rail" | "home";
+    /**
+     * The phone home's strip stands on its own raised card, a size up;
+     * `lines` draws a line per account on the rows' grid.
+     */
+    variant?: "rail" | "home" | "lines";
   } = $props();
 
   $effect(() => {
@@ -154,6 +168,27 @@
   /** A plan's cell by its ring's id; none for a Claude account. */
   const planOf = (id: string) => plans.find((plan) => plan.ring.id === id);
   const shown = $derived(Boolean(claude || plans.length > 0));
+
+  /** The lines' rows (`lines`): Claude's accounts in carrying order, then each plan. */
+  const lineRings = $derived([
+    ...(claude?.accounts ?? []).map((ring) => ({ ring, name: nameOf(ring) })),
+    ...plans.map((plan) => ({ ring: plan.ring, name: plan.name })),
+  ]);
+  /** The strip trigger's look in each variant. */
+  const LOOKS = {
+    rail: "strip",
+    home: "strip-home",
+    lines: "strip-lines",
+  } as const;
+  /** The share used of the window that binds an account, in whole percent. */
+  const usedOf = (ring: RingAccount): number =>
+    ring.state === "limit" ? 100 : Math.round(100 - (ring.binds?.left ?? 100));
+  /** How long until that window resets; at its limit, until it is back. */
+  const resetOf = (ring: RingAccount): string | null => {
+    const at =
+      ring.state === "limit" ? ring.backAt : (ring.binds?.resetsAt ?? null);
+    return at === null ? null : fmt(Math.max(0, at - now));
+  };
 
   /** Touch, or a phone's width: the limits open in the house bottom sheet. */
   const touch = new MediaQuery(
@@ -534,6 +569,54 @@
     };
   }
 </script>
+
+{#snippet lines()}
+  {#if !shown}
+    <span class="truncate type-meta text-tx-2">{gap?.short ?? empty}</span>
+  {:else}
+    <!-- One line per account on the rows' grid (ui/row): the dial in the
+         lead column, the name on the text keyline, and at the line's end
+         the share used, its figures one column down the lines. The time to
+         its reset stands before it once the rail is a small container wide
+         (`@xs`); narrower, the name keeps the room and the reset is the
+         breakdown's to say. -->
+    <span
+      data-slot="lines"
+      class="@container/rows rows-grid w-full gap-x-space-3 gap-y-space-1"
+      style:--row-cols="var(--spacing-lead) minmax(0, 1fr) auto"
+    >
+      {#each lineRings as line, i (line.ring.id)}
+        {@const reset = resetOf(line.ring)}
+        <span class="row-cells min-h-row-compact" data-account={line.ring.id}>
+          <span class="col-start-1 grid place-items-center"
+            ><Rings index={i} reveal ring={line.ring} size={16} /></span
+          >
+          <span class="col-start-2 min-w-0 truncate type-label"
+            >{line.name}</span
+          >
+          <span
+            class="col-start-3 mark-line flex items-center justify-self-end gap-space-3 num type-meta"
+          >
+            {#if reset}
+              <span
+                class="hidden items-center gap-space-1 text-tx-2 @xs/rows:inline-flex"
+                ><IconRefresh
+                  aria-hidden="true"
+                  class="size-icon-sm"
+                />{reset}</span
+              >
+            {/if}
+            <span
+              class="text-tx data-limit:text-danger"
+              data-limit={line.ring.state === "limit" || undefined}
+              >{usedOf(line.ring)}%</span
+            >
+          </span>
+        </span>
+      {/each}
+    </span>
+  {/if}
+{/snippet}
 
 {#snippet face()}
   {#if !(shown || gap || limitsRead)}
@@ -1182,56 +1265,74 @@
      control, one height whatever it says (`data-strip-hit`, which the
      usage-relay bench finds it by); under the pointer or open it paints its
      own ground, and the dials' reserve notch takes it (`ring-ground-*`). -->
-<div
-  data-slot="strip"
-  class="group/strip relative w-full min-w-0 rounded-sm bg-(--ring-ground) variant-home:rounded-sm"
-  data-variant={variant}
-  style:--ring-ground="var(--strip-ground, var(--color-bg))"
-  style:--strip-ground={variant === "home" ? "var(--color-bg)" : undefined}
->
-  {#if touch.current}
-    <!-- On touch every account rises in the house sheet, as a tab's details
+{#snippet strip()}
+  <div
+    data-slot="strip"
+    class="group/strip relative w-full min-w-0 rounded-sm bg-(--ring-ground) variant-home:rounded-sm"
+    data-variant={variant}
+    style:--ring-ground="var(--strip-ground, var(--color-bg))"
+    style:--strip-ground={variant === "home" ? "var(--color-bg)" : undefined}
+  >
+    {#if touch.current}
+      <!-- On touch every account rises in the house sheet, as a tab's details
          and a peek do; with a fine pointer it is a popover by the strip. -->
-    <Drawer.Root bind:open>
-      <Drawer.Trigger
-        aria-label={triggerLabel}
-        class="touch-hit w-full"
-        data-strip-hit
-        look={variant === "home" ? "strip-home" : "strip"}
-        onkeydown={keyed}
-        onpointerdown={pressed}
-      >
-        {@render face()}
-      </Drawer.Trigger>
-      <Drawer.Content onOpenAutoFocus={keepFocus} title="Usage limits">
-        {@render limits(true)}
-      </Drawer.Content>
-    </Drawer.Root>
-  {:else}
-    <Popover.Root bind:open>
-      <Popover.Trigger
-        aria-label={triggerLabel}
-        class="w-full"
-        data-strip-hit
-        look={variant === "home" ? "strip-home" : "strip"}
-        onkeydown={keyed}
-        onpointerdown={pressed}
-      >
-        {@render face()}
-      </Popover.Trigger>
-      <Popover.Content
-        align="start"
-        class="w-(--usage-pop-w)"
-        collisionPadding={8}
-        gap="none"
-        onOpenAutoFocus={keepFocus}
-        pad="none"
-        side="top"
-        sideOffset={6}
-        style="--usage-pop-w: min(calc(var(--spacing) * 95), calc(100vw - 2 * var(--spacing-space-2)));"
-      >
-        {@render limits(false)}
-      </Popover.Content>
-    </Popover.Root>
-  {/if}
-</div>
+      <Drawer.Root bind:open>
+        <Drawer.Trigger
+          aria-label={triggerLabel}
+          class="touch-hit w-full"
+          data-strip-hit
+          look={LOOKS[variant]}
+          onkeydown={keyed}
+          onpointerdown={pressed}
+        >
+          {@render (variant === "lines" ? lines : face)()}
+        </Drawer.Trigger>
+        <Drawer.Content onOpenAutoFocus={keepFocus} title="Usage limits">
+          {@render limits(true)}
+        </Drawer.Content>
+      </Drawer.Root>
+    {:else}
+      <Popover.Root bind:open>
+        <Popover.Trigger
+          aria-label={triggerLabel}
+          class="w-full"
+          data-strip-hit
+          look={LOOKS[variant]}
+          onkeydown={keyed}
+          onpointerdown={pressed}
+        >
+          {@render (variant === "lines" ? lines : face)()}
+        </Popover.Trigger>
+        <Popover.Content
+          align="start"
+          class="w-(--usage-pop-w)"
+          collisionPadding={8}
+          gap="none"
+          onOpenAutoFocus={keepFocus}
+          pad="none"
+          side="top"
+          sideOffset={6}
+          style="--usage-pop-w: min(calc(var(--spacing) * 95), calc(100vw - 2 * var(--spacing-space-2)));"
+        >
+          {@render limits(false)}
+        </Popover.Content>
+      </Popover.Root>
+    {/if}
+  </div>
+{/snippet}
+
+{#if variant === "lines"}
+  <!-- Its rows' skeleton while the limits are on their way. -->
+  <SkeletonOf
+    bones={rowsBones}
+    count={lineRings.length}
+    label={waitWords.limits}
+    loading={!(shown || gap || limitsRead)}
+    place="usage:lines"
+    typical={{ count: 2 }}
+  >
+    {@render strip()}
+  </SkeletonOf>
+{:else}
+  {@render strip()}
+{/if}

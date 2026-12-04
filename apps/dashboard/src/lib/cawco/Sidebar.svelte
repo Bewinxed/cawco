@@ -146,6 +146,7 @@
     narrow,
     sheet = false,
     scroller,
+    flat = false,
   }: {
     /**
      * The phone's sheet, built before its first open (Shell `railBuild`):
@@ -175,6 +176,13 @@
      * machines have a section of their own in it.
      */
     sheet?: boolean;
+    /**
+     * The flat direction, for the owner's pick beside today's: Recent drawn
+     * flat (RecentFlat), sections parted by room and their heading alone
+     * (no seam over Projects), and the limits as a line per account
+     * (UsageMeter `lines`).
+     */
+    flat?: boolean;
     /**
      * Attached to the box the rail's groups scroll in, once they are drawn.
      * The Shell keeps the wide screen's scroll through it while the rail is
@@ -1047,7 +1055,7 @@
     <!-- Recent, the sessions: what the home holds in the rail (its status
          line, the starts under way, the one Recent list). -->
     {#if stands(RAIL_STAGE.recent)}
-      <Home active={activeSession} variant="rail" />
+      <Home active={activeSession} {flat} variant="rail" />
     {/if}
 
     <!-- Projects stand from the first paint, as the board was read for
@@ -1065,7 +1073,8 @@
              `end="action"`). The word gives way first (DESIGN.md, The
              Truncate Inside Rule). It travels as Recent above it regroups. -->
         <Sidebar.GroupLabel
-          seam="section"
+          seam={flat ? undefined : "section"}
+          class={flat ? "mt-space-4 text-tx" : undefined}
           data-regroup="regroup:heading:projects"
           end="action"
           pad="rail"
@@ -1173,7 +1182,7 @@
       <!-- Limits are read on machines: with none online the strip would only
          repeat the empty fleet (home `limitsShown`). -->
       {#if home.limitsShown}
-        <UsageMeter />
+        <UsageMeter variant={flat ? "lines" : "rail"} />
       {/if}
       <!-- One row at every rail width: the product holds no name for the
          reader (a single operator, called "you"), so the user chip is its

@@ -15,6 +15,14 @@
  * what the stores hold is what the parts show.
  */
 
+import {
+  ACCOUNT_RESERVE,
+  type Account,
+  type AccountForecast,
+  CLAUDE_PROVIDER,
+  type ProviderForecast,
+} from "@cawco/core/accounts";
+import type { AccountHue } from "@cawco/core/accounts/kinds";
 import type {
   FindAnswer,
   FindConversation,
@@ -22,9 +30,10 @@ import type {
 } from "@cawco/core/find";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import type { InstanceRow, WorkItemSummary } from "@cawco/core/protocol";
-import { MINUTE_MS } from "@cawco/core/time";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { hubPath } from "@cawco/hub/client";
 import { idOf, seedSidebar } from "#lib/cawco/sidebar-fixture.js";
+import { accountsState } from "#lib/cawco/stores/accounts.svelte.js";
 import {
   holdActivities,
   takePermissionRequest,
@@ -529,8 +538,119 @@ const CHIP_PLAN = {
   ],
 };
 
+/**
+ * The fleet's Claude accounts and their limits, as `/api/accounts` and the
+ * forecast (`/api/accounts/forecast`) would read: Personal carrying new
+ * sessions with room in both windows, Work deep into its five hours and
+ * taking the delegates, and Studio at its 5-hour limit, back within the
+ * hour and a half. The usage strip and its limits read them.
+ */
+/** A Claude subscription of the fleet's, `order` its place in fill-first order. */
+const subscription = (
+  id: string,
+  label: string,
+  email: string,
+  hue: AccountHue,
+  order: number
+): Account => ({
+  atPlanLimit: "move",
+  createdAt: Date.now() - 40 * DAY_MS,
+  email,
+  hue,
+  id,
+  identity: null,
+  kind: "subscription",
+  label,
+  neverBackup: false,
+  order,
+  provider: CLAUDE_PROVIDER,
+  reservePct: ACCOUNT_RESERVE.weeklyPct,
+  sessionReservePct: ACCOUNT_RESERVE.sessionPct,
+});
+
+/** Each account with the share of its two windows used, and when its 5 hours reset. */
+const ACCOUNTS = [
+  {
+    account: subscription(
+      "acct-personal",
+      "Personal",
+      "you@example.dev",
+      "violet",
+      0
+    ),
+    five: 42,
+    week: 31,
+    resetsIn: 2 * HOUR_MS + 10 * MINUTE_MS,
+  },
+  {
+    account: subscription("acct-work", "Work", "you@northwind.dev", "cyan", 1),
+    five: 88,
+    week: 64,
+    resetsIn: 47 * MINUTE_MS,
+  },
+  {
+    account: subscription(
+      "acct-studio",
+      "Studio",
+      "studio@example.dev",
+      "amber",
+      2
+    ),
+    five: 100,
+    week: 72,
+    resetsIn: HOUR_MS + 20 * MINUTE_MS,
+  },
+];
+
+/** When a window that resets `inMs` from now resets, as the forecast says it. */
+const resetIn = (inMs: number): string =>
+  new Date(Date.now() + inMs).toISOString();
+
+const FORECAST = (): ProviderForecast => {
+  const now = Date.now();
+  const accounts: AccountForecast[] = ACCOUNTS.map(
+    ({ account, five, week, resetsIn }) => ({
+      accountId: account.id,
+      bindingWindow: { kind: "session", scopeLabel: null },
+      lastSeenAt: now - MINUTE_MS,
+      windows: [
+        {
+          group: "session",
+          kind: "session",
+          pace: five >= 100 ? null : 12,
+          resetsAt: resetIn(resetsIn),
+          scopeLabel: null,
+          utilization: five,
+        },
+        {
+          group: "weekly",
+          kind: "weekly_all",
+          pace: 1.5,
+          resetsAt: resetIn(3 * DAY_MS),
+          scopeLabel: null,
+          utilization: week,
+        },
+      ],
+    })
+  );
+  return {
+    accounts,
+    delegates: [{ accountId: "acct-work", from: now, to: now + 5 * HOUR_MS }],
+    provider: CLAUDE_PROVIDER,
+    yours: [
+      { accountId: "acct-personal", from: now, to: now + 4 * HOUR_MS },
+      {
+        accountId: "acct-work",
+        from: now + 4 * HOUR_MS,
+        to: now + 5 * HOUR_MS,
+      },
+    ],
+  };
+};
+
 /** What the stand-in hub answers, by path. */
 const ANSWERS: Record<string, () => unknown> = {
+  [hubPath(hub.api.accounts.forecast)]: FORECAST,
   [hubPath(hub.api.find)]: () => FIND,
   [hubPath(hub.api["work-items"]({ id: CHANGED_IN }))]: () => WORK[0],
   [hubPath(
@@ -606,6 +726,21 @@ export function seedParts(): void {
   seeded = true;
   standInHub();
   seedSidebar();
+  accountsState.accounts = {
+    access: [],
+    accounts: ACCOUNTS.map((one) => one.account),
+    bench: [],
+    catalogFaults: [],
+    catalogs: [],
+    codexLeaving: [],
+    codexSignins: [],
+    credit: [],
+    pending: [],
+    readings: [],
+    rebalances: [],
+    routing: [],
+    signins: [],
+  };
 
   const asking = session(SESSIONS.asking);
   asking.machineId = BUILD;
