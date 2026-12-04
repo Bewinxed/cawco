@@ -1427,6 +1427,20 @@
       0 0 0 3px var(--color-accent-halo);
   }
 }
+/* The same halo on a card a covering button opens (its ::after spans the
+   card): the button holds the focus and draws nothing, the card shows it,
+   its edge in coral and the halo round it. */
+@utility focus-halo-within {
+  &:has(:focus-visible) {
+    outline: var(--focus-ring-w) solid transparent;
+    outline-offset: var(--focus-ring-offset);
+    --ring: var(--color-accent);
+    border-color: var(--focus-border, var(--color-accent));
+    box-shadow:
+      var(--edge, 0 0 #0000),
+      0 0 0 3px var(--color-accent-halo);
+  }
+}
 @utility focus-fill {
   &:focus-visible {
     outline: var(--focus-ring-w) solid transparent;

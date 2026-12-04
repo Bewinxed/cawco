@@ -93,7 +93,7 @@
    * His head's side, px: the compacted still fills it, drawn at that size.
    * The face's box takes it from the glass's form, which follows the shell
    * container (BarGlass `@max-desk/shell`), not the window: in the wide
-   * bar's group a symbol's (`--bar-symbol`), on the phone's glass his own
+   * bar's group the icon its label pairs with (`icon-md`), on the phone's glass his own
    * glass less the same 4px margin (`--spacing-space-6`). The script
    * reads the box back (`faceSide`), since a container query is the
    * stylesheet's alone. Before the box is read (the first paint, both
@@ -102,7 +102,7 @@
    * (GlassCard's `DRAWER_QUERY`): the drawer stands on the screen, not in the bar.
    */
   let measured = $state<number | null>(null);
-  const head = $derived(measured ?? (page.data.narrow ? 24 : 20));
+  const head = $derived(measured ?? (page.data.narrow ? 24 : 16));
   const faceSide: Attachment<HTMLElement> = (node) => {
     // Read now, and a change in the next frame (frameObserver): his face is
     // drawn at the side its box lays out at (a border box, unscaled).
@@ -723,7 +723,7 @@
              under it for the frame the clip lands. -->
     <span
       data-needs-caw-covered={covering || undefined}
-      class="group/face relative col-start-1 row-start-1 start-(--face-x) top-(--face-y) grid size-4.5 data-needs-caw-covered:invisible @max-desk/shell:size-space-6"
+      class="group/face relative col-start-1 row-start-1 start-(--face-x) top-(--face-y) grid size-icon-md data-needs-caw-covered:invisible @max-desk/shell:size-space-6"
       data-caw-phase={phase}
       {@attach faceSide}
       style:--bleed="{CAW_STILL_BLEED}px"

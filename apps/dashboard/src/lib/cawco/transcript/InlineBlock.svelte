@@ -78,7 +78,15 @@
     onkeep,
     onopen,
     onfreeze,
+    phoneActs = "over",
   }: {
+    /**
+     * Where its acts stand on a phone, while the owner picks on the parts
+     * page's calls (design-board/parts/PartsCalls.stories.ts): over its top
+     * trailing corner as today, in the room it keeps beside it as on a desk
+     * (`room`), or on a row of their own above it (`row`).
+     */
+    phoneActs?: "over" | "room" | "row";
     /** The block's name: a later block under it is its newer version, and its accessible name. */
     name: string;
     /** The program as the agent wrote it. */
@@ -220,10 +228,11 @@
   data-state={mode}
   data-marked={marked}
   data-acts={still ? undefined : ""}
+  data-phone-acts={phoneActs}
   style:--mark-in={marked
     ? "fade-in var(--duration-slow) var(--ease-out)"
     : undefined}
-  class="group/block relative my-space-4 data-acts:phone:block-acts-room w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-highlight motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
+  class="group/block relative my-space-4 data-acts:phone:block-acts-room data-[phone-acts=room]:data-acts:block-acts-room data-[phone-acts=row]:max-phone:flex data-[phone-acts=row]:max-phone:flex-col w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-highlight motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
 >
   {#if still}
     <!-- Replaced: one frame on the page's ground (`edge-flat`) holding its
@@ -300,7 +309,7 @@
          under a hover or focus on a desk, always under a finger. -->
     {#if actShown}
       <div
-        class="absolute end-0 top-0 flex flex-col gap-space-2 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100"
+        class="absolute end-0 top-0 flex flex-col gap-space-2 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100 group-data-[phone-acts=row]/block:max-phone:static group-data-[phone-acts=row]/block:max-phone:order-first group-data-[phone-acts=row]/block:max-phone:mb-space-2 group-data-[phone-acts=row]/block:max-phone:flex-row group-data-[phone-acts=row]/block:max-phone:self-end"
       >
         <BarGlass form="group">
           {#if mode === "promoted"}

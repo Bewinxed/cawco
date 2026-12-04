@@ -46,7 +46,7 @@
 <div
   class={wellVariants({
     look: "code",
-    class: "text-base text-(color:--code-syntax-foreground)",
+    class: "text-(color:--code-syntax-foreground)",
   })}
   data-slot="well"
 >

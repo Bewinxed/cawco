@@ -4101,8 +4101,18 @@ const PermissionChangeShape = declared(
   "packages/core/src/permission-presentation.ts"
 );
 
+const PermissionFieldKindShape = declared(
+  z.enum(["code", "words"]),
+  "PermissionFieldKind",
+  "packages/core/src/permission-presentation.ts"
+);
+
 const PermissionFieldShape = declared(
-  z.object({ key: z.string(), value: z.string() }),
+  z.object({
+    key: z.string(),
+    kind: PermissionFieldKindShape.optional(),
+    value: z.string(),
+  }),
   "PermissionField",
   "packages/core/src/permission-presentation.ts"
 );

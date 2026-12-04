@@ -895,11 +895,30 @@ export interface LineBox {
   width: number;
 }
 
-/** Where the shell stands in the window: its foot (viewport px) and the window's height. */
+/**
+ * Where the shell stands in the room it can grow into: its foot, from the
+ * room's top (px), and the room's height. The room is the nearest box that
+ * clips what stands over the shell (a pane, a popover), else the window: a
+ * shape grown past it is cut there, so its reach is a share of it, wherever
+ * that room stands on the page.
+ */
 export interface ViewBox {
   bottom: number;
   height: number;
 }
+
+/** The nearest ancestor of `el` that clips down the page, as a box in viewport px; the window where none does. */
+function roomOf(el: HTMLElement): { top: number; height: number } {
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    const { overflowY, contain } = getComputedStyle(at);
+    if (overflowY !== "visible" || PAINT_CONTAINS.test(contain)) {
+      const { top, height } = at.getBoundingClientRect();
+      return { top, height };
+    }
+  }
+  return { top: 0, height: window.innerHeight };
+}
+const PAINT_CONTAINS = /\b(?:paint|strict|content)\b/u;
 
 /**
  * How much the transforms `el` stands under scale it on the screen now (a
@@ -915,7 +934,7 @@ export function layoutScale(el: HTMLElement): number {
 
 /**
  * The sizes a grown shape stands on, read in one pass: the shell and where
- * it stands in the window, its pill, the field's one-line height (one wheel
+ * it stands in the room it can grow into, its pill, the field's one-line height (one wheel
  * row) and its last line. The room over the top row is a step of the
  * spacing ladder. Read before anything is written, so growing costs the page
  * one layout, in the frame it is drawn.
@@ -936,7 +955,10 @@ export function measureShape(
   const w = shell.offsetWidth;
   const scale = layoutScale(shell);
   return {
-    view: { bottom: box.bottom, height: window.innerHeight },
+    view: (() => {
+      const room = roomOf(shell);
+      return { bottom: box.bottom - room.top, height: room.height };
+    })(),
     size: {
       w,
       base: pill.offsetHeight,

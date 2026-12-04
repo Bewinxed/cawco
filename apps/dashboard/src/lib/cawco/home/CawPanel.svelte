@@ -252,7 +252,6 @@
       <div
         data-slot="head"
         class="mark-line flex items-center gap-space-2 px-space-3 pt-space-2 pb-space-1"
-        style:--clear-hang={"calc(-1 * (1px + 2 * var(--spacing) + calc(1em * 0.07)))"}
       >
         <span
           data-slot="glyph"
@@ -267,18 +266,17 @@
         >
         {#if clearable}
           <!-- Clear all: the kit's xs ghost, always shown, its words ending
-               on the panel's one trailing edge: it hangs past the edge by
-               what stands between its box and its last letter's ink (the
-               kit's 1px transparent border, the xs size's two spacing steps of padding and
-               the l's side bearing in Figtree, 0.07em), so its box and its
-               hover fill keep their size. Hung flush with the list's clip,
-               it rings inside its box (`ring="inset"`, The One Ring Rule).
-               It rides the head's line without making it taller. -->
+               on the panel's one trailing edge (`margin="hang-end"`), so its
+               box and its hover fill keep their size. Hung flush with the
+               list's clip, it rings inside its box (`ring="inset"`, The One
+               Ring Rule). It rides the head's line without making it
+               taller. -->
           <Button
             data-clear
             aria-label="Clear all {noticeCount} notices"
             data-box
-            class="ms-auto me-(--clear-hang) -my-space-1 self-center"
+            class="ms-auto -my-space-1 self-center"
+            margin="hang-end"
             ring="inset"
             onclick={clearAll}
             size="xs"

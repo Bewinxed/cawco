@@ -56491,11 +56491,15 @@
         ]
       },
       "PermissionField": {
-        "description": "One input field, as shown: its value written out, secrets already hidden.",
+        "description": "One input field, as shown: its value written out, secrets already hidden, and how it reads.",
         "type": "object",
         "properties": {
           "key": {
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PermissionFieldKind",
+            "description": "Left out by a presentation stored before fields had kinds: read as code."
           },
           "value": {
             "type": "string"
@@ -56504,6 +56508,13 @@
         "required": [
           "key",
           "value"
+        ]
+      },
+      "PermissionFieldKind": {
+        "type": "string",
+        "enum": [
+          "code",
+          "words"
         ]
       },
       "PermissionPresentation": {

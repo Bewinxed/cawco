@@ -947,6 +947,36 @@ function paddedOf(
   return null;
 }
 
+/**
+ * `reach` past `rect`, cut to the border box of each element from `el` up
+ * to (not including) `clip` that draws under a mask: a mask paints nothing
+ * past its own box (`mask-clip`, the border box unless it says
+ * `no-clip`), so what reaches past it was cut there on purpose, never by
+ * the clip (a folder tab's cast, masked to the tab's own box).
+ */
+function maskedReach(
+  el: Element,
+  clip: Element,
+  rect: DOMRect,
+  reach: Past,
+  reader: LayoutReader
+): Past {
+  const cut: Past = { ...reach };
+  let at: Element | null = el;
+  while (at && at !== clip) {
+    const style = reader.styleOf(at);
+    if (style.maskImage !== "none" && !style.maskClip.includes("no-clip")) {
+      const box = at.getBoundingClientRect();
+      cut.top = Math.min(cut.top, Math.max(0, rect.top - box.top));
+      cut.right = Math.min(cut.right, Math.max(0, box.right - rect.right));
+      cut.bottom = Math.min(cut.bottom, Math.max(0, box.bottom - rect.bottom));
+      cut.left = Math.min(cut.left, Math.max(0, rect.left - box.left));
+    }
+    at = at.parentElement;
+  }
+  return cut;
+}
+
 /** `el`'s cut edge, when a clip cuts its ring, shadow or outline and its own box stands inside that clip; null otherwise. */
 function clippedEdgeOf(
   el: Element,
@@ -967,7 +997,12 @@ function clippedEdgeOf(
   if (!standsIn(rect, inner)) {
     return null;
   }
-  const past = cutOf(rect, reach.past, inner, held.clips);
+  const past = cutOf(
+    rect,
+    maskedReach(el, held.clip, rect, reach.past, reader),
+    inner,
+    held.clips
+  );
   if (PAST_SIDES.every((side) => past[side] === 0)) {
     return null;
   }

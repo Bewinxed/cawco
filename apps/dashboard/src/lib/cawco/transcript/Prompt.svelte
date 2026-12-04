@@ -58,6 +58,7 @@
    */
   import { tick, untrack } from "svelte";
   import DiffView from "#lib/components/features/DiffView.svelte";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -68,10 +69,8 @@
   } from "#lib/components/ui/option-group/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
-    IconAsk,
     IconChevronDown,
     IconClose,
-    IconGlobe,
     IconInteract,
     IconShield,
     IconTick,
@@ -81,6 +80,7 @@
   import { hubSeam } from "../hub-live";
   import OriginText from "../OriginText.svelte";
   import { suggestedRule } from "../permission-summary";
+  import { sessionAgentMark } from "../session-status";
   import { permissionAnswer } from "../stores/asks.svelte";
   import { boardStore, isStale } from "../stores/board.svelte";
   import { takeOverBrowser } from "../stores/browsers.svelte";
@@ -132,10 +132,9 @@
   /**
    * A browser ask (core `BrowserAskFrame`): Take over is `takeOverBrowser`,
    * the one take-over Needs you's row runs too; Deny answers the call,
-   * with the person's own words when its "Other" chip opened the line for
-   * them. That chip and its line are the question card's own (`openOther`,
-   * `writeOther`, `otherKey`): the ask is one question, its reason, with no
-   * options of its own.
+   * with the person's own words from the field standing open under the
+   * origin (`writeOther`, `ownEnter`): the ask is one question, its reason,
+   * with no options of its own.
    */
   const browserAsk = $derived(request.browserAsk ?? null);
   /** What the hub refused the take-over with. */
@@ -156,7 +155,7 @@
     }
   }
 
-  /** Deny, with the words the person wrote on the "Other" line, if any. */
+  /** Deny, with the words the person wrote in the card's field, if any. */
   function denyBrowser(): void {
     if (!(answerable && browserAsk)) {
       return;
@@ -184,8 +183,8 @@
   const input = $derived(request.input);
   const questions = $derived(questionsOf(request.toolName, input));
   /**
-   * The questions the "Other" line answers: a question card's, or a
-   * browser ask's one, its reason, which Deny sends the line's words with.
+   * The questions an own-words field answers: a question card's, or a
+   * browser ask's one, its reason, which Deny sends the field's words with.
    */
   const asked = $derived<UserQuestion[] | null>(
     questions ??
@@ -201,6 +200,8 @@
         : null)
   );
   const presentation = $derived(request.presentation);
+  /** The asking session's mark: its agent, playing what it is doing. */
+  const askingMark = $derived(sessionAgentMark(request.instanceId));
   /** Who asks and where: "Caw · cockpit". */
   const who = $derived(askerLine(presentation));
 
@@ -740,20 +741,15 @@
     style:--part="0"
     style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
   >
-    <span
+    <!-- The asking session's own mark, as every session is drawn: the
+         title's words say what kind of ask it is. -->
+    <AgentMark
+      agent={askingMark.agent ?? ""}
+      class="flex-none"
       data-slot="glyph"
-      aria-hidden="true"
-      class="inline-grid flex-none place-items-center"
-      data-box
-    >
-      {#if browserAsk}
-        <IconGlobe class="size-icon-lg" />
-      {:else if questions}
-        <IconAsk class="size-icon-lg" />
-      {:else}
-        <IconShield class="size-icon-lg" />
-      {/if}
-    </span>
+      size="dot"
+      state={askingMark.state}
+    />
     <span
       data-slot="title"
       class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
@@ -839,43 +835,18 @@
           ><OriginText origin={browserAsk.origin} /></code
         >
       </p>
-      <!-- The question card's "Other": its chip and its line, side by side
-           in one row of a fixed height, so nothing under the thumb moves as
-           the line opens. -->
-      <div
-        data-slot="browser-other"
-        class="mb-space-2 flex h-control-md min-w-0 items-center gap-space-2"
-      >
-        <OptionGroup
-          aria-label={`Other answer to: ${browserAsk.reason}`}
-          class="flex-none"
-          value={otherAt === 0 ? [OTHER] : []}
-        >
-          <OptionGroupItem
-            onclick={(event) => pressOther(event, 0)}
-            value={OTHER}
-          >
-            <span
-              data-slot="opt-label"
-              class="min-w-0 wrap-anywhere text-pretty">Other</span
-            >
-          </OptionGroupItem>
-        </OptionGroup>
-        {#if otherAt === 0}
-          <Input
-            data-other
-            aria-label={askWords.yourAnswerTo(browserAsk.reason)}
-            class="flex-1"
-            disabled={!answerable}
-            oninput={(event) =>
-              writeOther(asked?.[0], event.currentTarget.value)}
-            onkeydown={otherKey}
-            placeholder={askWords.yourAnswer}
-            value={others[browserAsk.reason] ?? ""}
-            bind:ref={otherField}
-          />
-        {/if}
-      </div>
+      <!-- The person's own words for the agent, open under the origin:
+           Deny sends them with the refusal. -->
+      <Input
+        data-other
+        aria-label={askWords.yourAnswerTo(browserAsk.reason)}
+        class="mb-space-2"
+        disabled={!answerable}
+        oninput={(event) => writeOther(asked?.[0], event.currentTarget.value)}
+        onkeydown={ownEnter}
+        placeholder={askWords.yourAnswer}
+        value={others[browserAsk.reason] ?? ""}
+      />
       <!-- What the answer reaches, before the person commits to it: the
            permission card's own line for that. -->
       <p data-slot="detail" class="type-body text-tx-2 mb-space-2">
@@ -1246,8 +1217,13 @@
               <dt class="type-label text-tx-2">
                 {field.key}
               </dt>
+              <!-- A sentence reads in the body's face; only code is mono. -->
               <dd
-                class="max-h-50 overflow-auto type-code text-tx whitespace-pre-wrap break-words"
+                class={[
+                  "max-h-50 overflow-auto text-tx whitespace-pre-wrap break-words",
+                  field.kind === "words" ? "type-body" : "type-code",
+                ]}
+                data-kind={field.kind}
               >
                 {field.value}
               </dd>
