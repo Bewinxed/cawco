@@ -18,7 +18,7 @@ import { type DelegateRecord, delegateRecord } from "../delegate-record";
 import { resolveSessionTitle } from "../links";
 import { activityFor } from "./asks.svelte";
 import { boardStore, rowById } from "./board.svelte";
-import { workItemsState } from "./work-items.svelte";
+import { workItemsNow } from "./work-items.svelte";
 
 /**
  * One child a session's tray lists (DelegateTray): a delegate, by its work
@@ -325,14 +325,14 @@ export const delegatesStore = {
    */
   trayOf: (instanceId: string): TrayChild[] =>
     [
-      ...Object.values(workItemsState.workItems)
+      ...Object.values(workItemsNow())
         .filter((item) => item.parentInstanceId === instanceId)
         .map(itemChild),
       ...(startedBy.get(instanceId) ?? []).map(sessionChild),
     ].sort((a, b) => a.createdAt - b.createdAt),
   /** A delegate's or a started session's tray entry, by its instance id. */
   trayChildFor: (instanceId: string): TrayChild | undefined => {
-    const item = Object.values(workItemsState.workItems).find(
+    const item = Object.values(workItemsNow()).find(
       (each) => each.instanceId === instanceId
     );
     if (item) {

@@ -52,6 +52,8 @@
     readTranscript,
     type ServerTail,
   } from "#lib/cawco/stores/transcript-reads.svelte.js";
+  import { seedWorkItems } from "#lib/cawco/stores/work-items.svelte.js";
+  import { admitServed } from "#lib/cawco/transcript/tray.svelte.js";
   import { fullSize } from "#lib/cawco/workspace/full-size.svelte.js";
   import { layoutPolicy } from "#lib/cawco/workspace/layout-policy.svelte.js";
   import PaneDeck from "#lib/cawco/workspace/PaneDeck.svelte";
@@ -383,6 +385,9 @@
   // tab to claim once (project-seed.ts).
   if (browser) {
     holdProjectSeed(page.data.seed);
+    // The delegate tray the server read and drew, held before any pane
+    // draws it (work-items.svelte.ts `seedWorkItems`).
+    admitServed(seedWorkItems());
   }
   // Only a `/session` page carries a conversation's server answer; a trip to
   // another spoke leaves the one this surface holds alone.
