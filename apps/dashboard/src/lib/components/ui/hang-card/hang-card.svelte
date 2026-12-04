@@ -837,10 +837,15 @@
            browser cannot tell, and everything drawn after one went on a
            layer of its own: the shut glass card's 20 marks, parked above the
            screen, took the desk to 186 layers. -->
+      <!-- Kept and shut (`data-offscreen`), it is not drawn at all: its
+           box, clipped to nothing where it parks, was still placed as the
+           page loaded, from the screen's corner to the glass it hangs
+           from, a layout shift on every load. -->
       <div
         {...cardLayer}
         data-hang={rises ? "rises" : ""}
         data-offscreen={(forceMount && !drawn(props)) || undefined}
+        class="data-offscreen:invisible"
         style:pointer-events={pressable(open)}
       >
         {#if clipped}

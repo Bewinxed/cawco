@@ -40,7 +40,12 @@
   bind:this={ref}
 >
   <BarGlass form="group">
+    <!-- Its glass's one item from the server's HTML on (`data-glass-at`,
+         which the glass's placing writes again once it has read it, bar-glass
+         place.ts): unplaced until then, it stood smaller than its glass and
+         grew to it as the page hydrated. -->
     <BarItem
+      data-glass-at="only"
       label={away ? sidebarWords.showSidebar : sidebarWords.hideSidebar}
       {onclick}
     >

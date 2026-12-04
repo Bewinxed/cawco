@@ -930,6 +930,19 @@
   border-radius: var(--r-inner, --value(--radius-*));
 }
 
+/* Caw's head's side in the bar (NeedsCaw): the icon a wide bar's group
+   pairs with its labels, and on the phone's glass his own glass less its
+   margin, as the glass's form follows the shell container (BarGlass
+   `@max-desk/shell`). Set by the stylesheet, so his box and its offsets
+   stand at their size from the first paint, before the script has read it. */
+@utility caw-head-side {
+  --side: var(--spacing-icon-md);
+  /* `@max-desk/shell`: the shell container under the desk width. */
+  @container shell (width < --theme(--container-desk)) {
+    --side: var(--spacing-space-6);
+  }
+}
+
 /* The Concentric Rule along a row of items in one capsule (a bar's glass
    group, BarGlass): position decides the corners. The row declares its
    outer radius as a length (`--r-outer`, never the pill's 999px, which a

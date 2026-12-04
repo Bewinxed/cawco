@@ -66,19 +66,28 @@
    */
   let overflowing = $state(false);
   function measured(list: HTMLElement) {
-    const read = () => {
-      overflowing = list.scrollHeight > list.clientHeight;
-    };
+    let runs: boolean | undefined;
     // Its own box (the window, its cap) and each section's (rows arriving,
     // notes folding), the sections that come later too, each let go of as
-    // it goes (`observeChildren`).
-    // Read now, and a change in the next frame (frameObserver): the fade
-    // comes and goes on it, and rows arriving in a delivery's own writes
-    // are heard there too.
-    const sized = frameObserver(read);
+    // it goes (`observeChildren`). Read inside each delivery, on the layout
+    // its frame has done, its first as the list mounts, and written in the
+    // next frame (frameObserver `read`): read as it mounted, and again in a
+    // frame's callbacks, each read laid the page out on its own (the panel
+    // is kept mounted, shut, from the page's load).
+    const sized = frameObserver(
+      () => {
+        if (runs !== undefined && runs !== overflowing) {
+          overflowing = runs;
+        }
+      },
+      {
+        read: () => {
+          runs = list.scrollHeight > list.clientHeight;
+        },
+      }
+    );
     sized.observe(list);
     sized.observeChildren(list);
-    read();
     const rows = new MutationObserver(() => sized.request());
     rows.observe(list, { childList: true, subtree: true });
     return () => {
