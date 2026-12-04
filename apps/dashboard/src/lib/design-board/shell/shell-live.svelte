@@ -27,7 +27,7 @@
     open = "conversation",
     railPadX = "space-2",
     railPadY = "space-1",
-    fontSet = "Timeless Sans + Fragment Mono",
+    fontSet = "Timeless Sans + Fragment Mono · today's set",
   }: {
     /** What the pane shows: a conversation in front, or caw-landing's page. */
     open?: "conversation" | "project";

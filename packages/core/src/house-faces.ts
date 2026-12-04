@@ -32,7 +32,11 @@
  *     `assets/fonts/inter/`;
  *   - JetBrains Mono 2.304's release (github.com/JetBrains/JetBrainsMono),
  *     its variable upright and italic (wght 100 to 800), in
- *     `assets/fonts/jetbrains-mono/`.
+ *     `assets/fonts/jetbrains-mono/`;
+ *   - Departure Mono 1.500's release (github.com/rektdeckard/departure-mono),
+ *     its one Regular, in `assets/fonts/departure-mono/`;
+ *   - Commit Mono 1.143's release (github.com/eigilnikolajsen/commit-mono),
+ *     its 400 Regular, in `assets/fonts/commit-mono/`.
  *
  * - Each face is served as woff2 pieces cut from its file when a surface is
  *   built ({@link houseFaceSheet}): Google Fonts' latin range, its latin-ext
@@ -273,6 +277,25 @@ const HOUSE_FACES: readonly HouseFace[] = [
     leaves: PICKER_ONLY,
     fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
     style,
+  })),
+  // Departure Mono and Commit Mono, candidates for the code, each the one
+  // weight the code role sets.
+  ...(
+    [
+      ["Departure Mono", "departure-mono/DepartureMono-Regular.woff2"],
+      ["Commit Mono", "commit-mono/CommitMono-400-Regular.otf"],
+    ] as const
+  ).map(([family, file]): HouseFace => ({
+    role: "candidate",
+    family,
+    file,
+    dir: "assets",
+    hinting: false,
+    axis: null,
+    weight: "400",
+    leaves: PICKER_ONLY,
+    fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
+    style: "normal",
   })),
 ];
 
