@@ -70,6 +70,7 @@
     hubSocketUrl,
     reconnectNow,
   } from "./hub/socket.svelte";
+  import { saidPlace } from "./pane-said.svelte";
   import { reloadedFor } from "./reload.svelte";
   import { newerBuild } from "./served-build.svelte";
 
@@ -142,7 +143,9 @@
   onMount(() => () => clearTimeout(backTimer));
 
   const band = $derived.by((): BandState | null => {
-    if (!browser) {
+    // A design direction says the hub in the conversation itself, in room
+    // already drawn (pane-said.svelte.ts): the band opens no row.
+    if (!browser || saidPlace.current !== null) {
       return null;
     }
     if (connectionStore.olderWire) {

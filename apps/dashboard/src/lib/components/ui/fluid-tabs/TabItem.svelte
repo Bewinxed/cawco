@@ -141,6 +141,7 @@
     lead,
     after,
     trail,
+    labelOver,
     onclick,
     flush,
     hung = false,
@@ -158,6 +159,12 @@
     after?: Snippet;
     /** Content after the label: a close control, a count. */
     trail?: Snippet;
+    /**
+     * What stands in the label's place over it, in its box, given the
+     * label to keep laid out (a conversation's connection said in its
+     * title: PaneSaidOver).
+     */
+    labelOver?: Snippet<[Snippet]>;
     onclick?: (event: MouseEvent) => void;
     /**
      * A folder tab's side that stands square at its foot, with no flare: a
@@ -556,6 +563,31 @@
     type={href ? undefined : "button"}
     {...rest}
   >
+    {#snippet name()}
+      <span
+        data-slot="tab-item-label"
+        class={cn("pick-inherit grid min-w-0", glyphOnly && "sr-only")}
+      >
+        <span
+          data-slot="text"
+          class="pick-inherit col-start-1 row-start-1 min-w-0 truncate leading-(--item) font-medium in-variant-folder:pick-out"
+          >{label}</span
+        >
+        <!-- Its words drawn, not written (`::before`): as a second copy of
+             the name in the link's text, the tab's visible text was the name
+             twice, which its accessible name does not hold (axe,
+             label-content-name-mismatch). The strong ink layer is a folder
+             tab's: a segmented one changes colour under its sliding thumb. It
+             is as strong as the tab is chosen, on the choice's clock
+             (`--pick`). -->
+        <span
+          data-slot="text"
+          aria-hidden="true"
+          class="pick-inherit col-start-1 row-start-1 hidden min-w-0 truncate leading-(--item) font-medium in-variant-folder:block in-variant-folder:text-tx in-variant-folder:opacity-(--pick) before:content-[attr(data-text)]"
+          data-text={label}
+        ></span>
+      </span>
+    {/snippet}
     {#if lead}
       {@render lead()}
     {:else if Icon}
@@ -569,29 +601,11 @@
          the sheet say which one is chosen. Each layer is clipped for the
          ellipsis, so the line box is left whole — a trimmed one would lose
          its descenders to the clip. -->
-    <span
-      data-slot="tab-item-label"
-      class={cn("pick-inherit grid min-w-0", glyphOnly && "sr-only")}
-    >
-      <span
-        data-slot="text"
-        class="pick-inherit col-start-1 row-start-1 min-w-0 truncate leading-(--item) font-medium in-variant-folder:pick-out"
-        >{label}</span
-      >
-      <!-- Its words drawn, not written (`::before`): as a second copy of
-           the name in the link's text, the tab's visible text was the name
-           twice, which its accessible name does not hold (axe,
-           label-content-name-mismatch). The strong ink layer is a folder
-           tab's: a segmented one changes colour under its sliding thumb. It
-           is as strong as the tab is chosen, on the choice's clock
-           (`--pick`). -->
-      <span
-        data-slot="text"
-        aria-hidden="true"
-        class="pick-inherit col-start-1 row-start-1 hidden min-w-0 truncate leading-(--item) font-medium in-variant-folder:block in-variant-folder:text-tx in-variant-folder:opacity-(--pick) before:content-[attr(data-text)]"
-        data-text={label}
-      ></span>
-    </span>
+    {#if labelOver}
+      {@render labelOver(name)}
+    {:else}
+      {@render name()}
+    {/if}
     {#if after}
       {@render after()}
     {/if}
