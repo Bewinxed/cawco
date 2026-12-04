@@ -161,6 +161,14 @@ const sheetOfLayers = (): CSSStyleSheet => {
  * (its options changed) finds its own.
  */
 const rootOf = (container: HTMLElement): ShadowRoot => {
+  // A root the server declared is the parser's already (highlight-root).
+  // One a list made on the page drew as a template of its own, inert, is
+  // let go of: its root is attached here.
+  for (const inert of container.querySelectorAll(
+    ":scope > template[shadowrootmode]"
+  )) {
+    inert.remove();
+  }
   const root = container.shadowRoot ?? container.attachShadow({ mode: "open" });
   if (!root.adoptedStyleSheets.includes(sheetOfLayers())) {
     root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheetOfLayers()];
