@@ -2423,13 +2423,16 @@
        Back. -->
 <!-- A capped body fades the edge it has more to scroll to (the house edge
        fade): where the system hides its scrollbar (macOS), that edge is
-       what says the form runs on past it. -->
+       what says the form runs on past it. In the sheet its scroll padding
+       is the room it rests clear of the kit's head by (the kit's
+       `sheetScroller`, with the form's own space-3 under it): the prompt
+       revealed above a keyboard stops there, never under the title. -->
 <div
   data-slot="body"
   class={[
     "fai-scroll kit-edge-fade-block group min-h-0 flex-initial overflow-auto rounded-lg bg-bg px-space-4 pt-space-4 pb-space-6 max-phone:-mx-space-1 max-phone:touch-pan-y max-phone:overscroll-contain max-phone:rounded-none max-phone:bg-transparent max-phone:px-space-1 max-phone:pb-space-4",
     sheet && !moveStep
-      ? "max-phone:pt-(--body-top) max-phone:scroll-timeline-transcript-head"
+      ? "max-phone:pt-(--body-top) max-phone:scroll-pt-(--body-top) max-phone:scroll-timeline-transcript-head"
       : "max-phone:pt-space-3",
   ]}
   style:--body-top={sheet && !moveStep

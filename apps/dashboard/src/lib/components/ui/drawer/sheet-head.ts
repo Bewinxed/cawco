@@ -28,11 +28,14 @@ export const sheetHeadVariants = tv({
 /**
  * What a kit sheet's scroller says, one under a floating kit head (Drawer
  * and Sheet Content): its top padding is the head's room, so its first line
- * clears the head at rest, and its scroll is the timeline the head's scroll
- * edge effect plays on (HeadFade). The room is the sheet's own
+ * clears the head at rest; its scroll padding is that room too, so what is
+ * scrolled into view (a field taking focus, by the browser or by
+ * platform/visible-viewport's `reveal`) stops clear of the head rather than
+ * under its title; and its scroll is the timeline the head's scroll edge
+ * effect plays on (HeadFade). The room is the sheet's own
  * (`--sheet-room`, written by the kit on the sheet). Only in a kit sheet:
  * a second scroller naming the timeline in a surface whose own scroller
  * names it already leaves that surface's head with no timeline at all.
  */
 export const sheetScroller =
-  "pt-(--sheet-room) scroll-timeline-transcript-head";
+  "pt-(--sheet-room) scroll-pt-(--sheet-room) scroll-timeline-transcript-head";

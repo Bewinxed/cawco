@@ -108,7 +108,7 @@
         : undefined}
       class={menuItemVariants({
         class:
-          "ns-in press-tint relative flex select-none h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx aria-checked:text-accent disabled:cursor-not-allowed disabled:opacity-50",
+          "ns-in press-tint relative flex select-none h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx disabled:cursor-not-allowed disabled:opacity-50",
       })}
       data-fh="1"
       data-menu-item
@@ -124,10 +124,7 @@
       >
       <span data-slot="text" class="min-w-0 flex-1">
         <span data-slot="name" class="type-label block">{row.name}</span>
-        <span
-          class="type-meta block truncate text-tx-2 in-aria-checked:text-accent"
-          >{row.desc}</span
-        >
+        <span class="type-meta block truncate text-tx-2">{row.desc}</span>
       </span>
       <!-- Every row keeps the check's slot, so the rows share one width
            whichever mode is chosen. -->

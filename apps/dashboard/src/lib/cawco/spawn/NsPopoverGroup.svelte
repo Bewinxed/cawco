@@ -163,6 +163,19 @@
     };
   };
 
+  /**
+   * A member's rows, or its chosen row, among the shown member's alone. The
+   * members kept built stand in the same surface, unseen at their own width
+   * at its top-start corner: found by the surface's highlight, the chosen
+   * row of one kept there (the lifetime's Persistent, the machine picked)
+   * held the selection pill for the member shown, at that member's width
+   * and on the surface's inset, short of the shown row's end and over the
+   * surface's edge. The shown one says so in `data-active`, an attribute
+   * the highlight hears change, so the pill moves to the next member's
+   * chosen row as the surface glides there.
+   */
+  const shownOnly = (selector: string | undefined) =>
+    selector && `[data-ns-member][data-active] :is(${selector})`;
   /** A float on the ladder: two steps above what it opens from. */
   const surfaceLevel = glideLevel();
 </script>
@@ -247,8 +260,8 @@
                 id={`${surface?.id}-popover`}
                 role="presentation"
                 style:pointer-events={pressable(open)}
-                {@attach popoverRows(surface?.rows, {
-                  selected: surface?.selected,
+                {@attach popoverRows(shownOnly(surface?.rows), {
+                  selected: shownOnly(surface?.selected),
                 })}
                 {@attach morph({
                   ms: dur("--duration-slow"),
@@ -279,6 +292,8 @@
                        overflow, a scrollbar standing for the entry and going
                        as it landed, the rows shifting with it. -->
                   <div
+                    data-active={on || undefined}
+                    data-ns-member
                     class={on
                       ? "grid grid-cols-1 content-start gap-(--ns-pop-gap,0px) overflow-clip clip-margin-space-2"
                       : "invisible absolute start-0 top-0 grid w-(--kept-w) grid-cols-1 content-start gap-(--ns-pop-gap,0px) content-visibility-hidden"}

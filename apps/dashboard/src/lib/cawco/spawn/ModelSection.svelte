@@ -43,6 +43,7 @@
   import type { LimitRow } from "../accounts/room";
   import HarnessLogo from "../HarnessLogo.svelte";
   import { models, rememberModel } from "../models.svelte";
+  import { PICK_ROW_COLS } from "../pick/PickList.svelte";
   import PickRow from "../pick/PickRow.svelte";
   import { providerOf } from "../provider";
   import AccountChip, { type AccountTool } from "./AccountChip.svelte";
@@ -406,7 +407,7 @@
       <div
         data-slot="list"
         aria-label={spawnWords.model.list(harnessName(listHarness))}
-        class="fai-scroll relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto p-space-1"
+        class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto p-space-1"
         id={`${uid}-models`}
         role="listbox"
         tabindex="-1"
@@ -478,7 +479,7 @@
                    rows after it glide; the chips glide between rows in it. -->
               <div
                 data-slot="tools"
-                class="flex h-control-lg flex-none items-center justify-end ps-space-1 pe-space-2"
+                class="flex h-control-lg flex-none items-center justify-end ps-space-1 pe-space-3"
                 in:line
                 out:line
               >
@@ -508,39 +509,44 @@
   {@const reason = unavailable?.(entry)}
   {@const limit = reason ? undefined : limitOf?.(entry.id)}
   {@const detail = reason ?? limit?.detail ?? entry.id}
-  <PickRow
-    checking={live && Boolean(limit?.checking)}
-    {detail}
-    disabled={Boolean(reason)}
-    force={live && limit?.held && onforce
-      ? {
-          action: limitPickWords.pickAnyway,
-          onforce: () => onforce(entry.id),
+  <!-- The row's own box holds a PickList's tracks: a PickRow spans the grid
+       around it, and with none its lead, words and check stood in one
+       column, one under the next. -->
+  <div class="rows-grid" style:--row-cols={PICK_ROW_COLS}>
+    <PickRow
+      checking={live && Boolean(limit?.checking)}
+      {detail}
+      disabled={Boolean(reason)}
+      force={live && limit?.held && onforce
+        ? {
+            action: limitPickWords.pickAnyway,
+            onforce: () => onforce(entry.id),
+          }
+        : undefined}
+      full={[
+        `${entry.id}${vendor(entry.id) ? ` · ${vendor(entry.id)}` : ""}`,
+        reason || limit ? detail : null,
+        limit?.why,
+      ]
+        .filter(Boolean)
+        .join("\n")}
+      limited={Boolean(limit?.limited)}
+      mono={!(reason || limit)}
+      name={entry.name}
+      onpick={() => {
+        if (live) {
+          pick(entry);
         }
-      : undefined}
-    full={[
-      `${entry.id}${vendor(entry.id) ? ` · ${vendor(entry.id)}` : ""}`,
-      reason || limit ? detail : null,
-      limit?.why,
-    ]
-      .filter(Boolean)
-      .join("\n")}
-    limited={Boolean(limit?.limited)}
-    mono={!(reason || limit)}
-    name={entry.name}
-    onpick={() => {
-      if (live) {
-        pick(entry);
-      }
-    }}
-    picked={live && entry.id === selectedId}
-  >
-    {#snippet lead()}
-      {#if providerOf(entry.id)}
-        <ProviderLogo model={entry.id} size="control" />
-      {:else}
-        <HarnessLogo harness={listHarness} />
-      {/if}
-    {/snippet}
-  </PickRow>
+      }}
+      picked={live && entry.id === selectedId}
+    >
+      {#snippet lead()}
+        {#if providerOf(entry.id)}
+          <ProviderLogo model={entry.id} size="control" />
+        {:else}
+          <HarnessLogo harness={listHarness} />
+        {/if}
+      {/snippet}
+    </PickRow>
+  </div>
 {/snippet}

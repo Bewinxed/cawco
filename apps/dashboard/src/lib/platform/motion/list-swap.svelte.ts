@@ -55,7 +55,11 @@ export class ListSwap<T> {
   /** How far the list the swap took away was scrolled in its box, px: where its rows are held as they leave (`leaveView`). */
   leftAt = $state(0);
   #clear: ReturnType<typeof setTimeout> | undefined;
+  /** The frame the swap is first drawn in, which starts the leaving rows' clock. */
+  #drawn = 0;
   #idle: ReturnType<typeof setTimeout> | undefined;
+  /** The frame the new rows are first drawn in, which starts the entrance's clock. */
+  #entered = 0;
   /** When the leaving rows began to leave, on the page's clock. */
   #leftSince = Number.NEGATIVE_INFINITY;
 
@@ -107,13 +111,29 @@ export class ListSwap<T> {
     }
     this.#leaveDir = this.dir;
     this.leaving = outgoing.slice(0, keep);
+    this.#stopClear();
+    // The leaving rows stand from the frame that first draws them, where
+    // their animation and the new rows' delay both start: on the clock of
+    // the call, a swap whose new list took 200ms to build (the model list's
+    // 180 OpenCode rows at 4x CPU) had its leaving rows cleared before they
+    // were ever drawn, and the pane stood empty until the new rows' delay
+    // ran out after them.
+    this.#drawn = requestAnimationFrame(() => {
+      this.#drawn = 0;
+      this.#clear = setTimeout(
+        () => {
+          this.leaving = [];
+        },
+        motionOk.current ? hold : 0
+      );
+    });
+  }
+
+  /** The leaving rows' clear, waiting or counting, called off. */
+  #stopClear(): void {
+    cancelAnimationFrame(this.#drawn);
+    this.#drawn = 0;
     clearTimeout(this.#clear);
-    this.#clear = setTimeout(
-      () => {
-        this.leaving = [];
-      },
-      motionOk.current ? hold : 0
-    );
   }
 
   /**
@@ -127,7 +147,8 @@ export class ListSwap<T> {
    * jumped back down the box's height and glided up again).
    */
   hold(ms: number): void {
-    clearTimeout(this.#clear);
+    this.#stopClear();
+    cancelAnimationFrame(this.#entered);
     clearTimeout(this.#idle);
     this.#idle = setTimeout(() => {
       this.phase = "idle";
@@ -136,7 +157,7 @@ export class ListSwap<T> {
 
   /** The leaving rows go, in the caller's own settle. */
   release(): void {
-    clearTimeout(this.#clear);
+    this.#stopClear();
     this.leaving = [];
   }
 
@@ -193,12 +214,19 @@ export class ListSwap<T> {
       return;
     }
     clearTimeout(this.#idle);
-    this.#idle = setTimeout(
-      () => {
-        this.phase = "idle";
-      },
-      motionOk.current ? ListSwap.enterAt(STAGGER_CAP) + inMs() : 0
-    );
+    cancelAnimationFrame(this.#entered);
+    // Counted from the frame that draws the new rows, as their animations
+    // are: from the call, a list slow to build went idle with its last rows
+    // still on their way in, and they jumped to their places.
+    this.#entered = requestAnimationFrame(() => {
+      this.#entered = 0;
+      this.#idle = setTimeout(
+        () => {
+          this.phase = "idle";
+        },
+        motionOk.current ? ListSwap.enterAt(STAGGER_CAP) + inMs() : 0
+      );
+    });
   }
 
   /**

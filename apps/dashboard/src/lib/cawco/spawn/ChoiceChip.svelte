@@ -78,7 +78,7 @@
       aria-pressed={on}
       class={menuItemVariants({
         class:
-          "select-none ns-in press-tint relative flex min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx aria-pressed:text-accent",
+          "select-none ns-in press-tint relative flex min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx",
       })}
       data-fh="1"
       data-menu-item
@@ -94,9 +94,7 @@
       >
       <span data-slot="text" class="min-w-0 flex-1">
         <span data-slot="name" class="type-label block">{option.name}</span>
-        <span
-          data-slot="meta"
-          class="type-meta block text-pretty text-tx-2 in-aria-pressed:text-accent"
+        <span data-slot="meta" class="type-meta block text-pretty text-tx-2"
           >{option.desc}</span
         >
       </span>

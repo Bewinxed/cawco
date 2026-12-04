@@ -38,11 +38,19 @@
   let {
     band,
     tint = "bg-bg-2",
+    solid,
   }: {
     /** The band's height, a CSS length: `--spacing-space-6` under a tab strip, a bar's height under a floating bar. */
     band?: string;
     /** The ground the rows dissolve into, a background class: the chosen tab's sheet by default. */
     tint?: string;
+    /**
+     * How much of the band, from its top, the ground covers whole, a CSS
+     * length: a head whose title stands over the rows (a kit sheet's) keeps
+     * them out from under its words, and they blur and fade in the band
+     * below it. Absent, the whole band is the ramp.
+     */
+    solid?: string;
   } = $props();
 </script>
 
@@ -51,14 +59,25 @@
   aria-hidden="true"
   class="absolute inset-x-0 top-0 z-1 h-(--band) pointer-events-none"
   style:--band={band ?? "var(--spacing-space-6)"}
+  style:--solid={solid ?? "0px"}
 >
+  {#if solid}
+    <!-- The ground whole under the head, coming in as the ramp does. -->
+    <div
+      data-slot="layer"
+      class={[
+        "invisible absolute inset-x-0 top-0 h-(--solid) opacity-0 head-fade-scrub",
+        tint,
+      ]}
+    ></div>
+  {/if}
   <!-- Each layer clear while nothing is under it: at rest, and whenever the
        transcript does not scroll (its timeline is inactive). -->
   {#each PROGRESSIVE_BLUR as layer, k (k)}
     <!-- The layer's blur and its slice (progressive-blur.ts). -->
     <div
       data-slot="layer"
-      class="invisible absolute inset-0 opacity-0 head-fade-scrub"
+      class="invisible absolute inset-x-0 top-(--solid) bottom-0 opacity-0 head-fade-scrub"
       style="-webkit-backdrop-filter: {layerBlur(
         layer
       )}; backdrop-filter: {layerBlur(layer)}; mask-image: {layerMask(layer)}"
@@ -68,7 +87,7 @@
   <div
     data-slot="layer"
     class={[
-      "invisible absolute inset-0 opacity-0 mask-head-tint head-fade-scrub",
+      "invisible absolute inset-x-0 top-(--solid) bottom-0 opacity-0 mask-head-tint head-fade-scrub",
       tint,
     ]}
   ></div>
