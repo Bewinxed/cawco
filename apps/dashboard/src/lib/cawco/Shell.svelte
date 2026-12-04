@@ -80,7 +80,7 @@
   import { continuing } from "./continue.svelte";
   import EdgePull from "./EdgePull.svelte";
   import FilesSheet from "./files/FilesSheet.svelte";
-  import { files, followFiles } from "./files/files.svelte";
+  import { files, filesCount, followFiles } from "./files/files.svelte";
   import { findIn } from "./find/conversation-find.svelte";
   import GlassCard from "./GlassCard.svelte";
   import HubBand from "./HubBand.svelte";
@@ -1807,15 +1807,24 @@
         data-slot="right"
         class="relative ms-auto flex min-w-0 items-center desk:self-stretch desk:items-end group-data-hosting/top:flex-none group-data-hosting/top:ps-space-3 max-desk:self-stretch max-desk:group-data-hosting/top:flex-initial max-desk:group-data-hosting/top:ps-0 coarse:portrait:group-data-hosting/top:flex-initial coarse:portrait:group-data-hosting/top:ps-0 max-desk:group-data-floating/top:[&>*]:pointer-events-auto group-data-under/top:[&>*]:pointer-events-auto"
       >
-        <!-- On a desk the bar's end is one quiet word at the tabs' height
-             (TopBarItem), Ask Caw, which opens and closes his column
-             (CawColumn), what waits on you counted after it; Jump, Files and
-             the machines are the sidebar's, their cards hanging from the
-             tab strip's place (bar-glass). A phone keeps the glass (kit
+        <!-- On a desk the bar's end holds quiet words at the tabs' height
+             (TopBarItem): Files, while a conversation is on screen, its
+             card hanging under it (bar-glass, GlassCard), its count after
+             it; then Ask Caw, which opens and closes his column
+             (CawColumn), what waits on you counted after it. Jump and the
+             machines are the sidebar's, their cards hanging from the same
+             place. A phone keeps the glass (kit
              BarGlass), Caw's head on it and his panel hanging from it as one
              shape with it. -->
         {#if railed}
           <!-- On the bar's floor, as the tabs stand, at their height. -->
+          {#if files.session}
+            <TopBarItem
+              count={filesCount(files.session) ?? 0}
+              label="Files"
+              onclick={() => barGlass.toggle("files")}
+            />
+          {/if}
           <TopBarItem
             controls="caw-column"
             count={askCount(home.needs)}
@@ -1878,7 +1887,6 @@
                cards hanging from the bar's glass. -->
             <Sidebar
               {narrow}
-              onfiles={() => barGlass.toggle("files")}
               onsearch={() => barGlass.toggle("jump")}
               scroller={keepScroll}
             />
