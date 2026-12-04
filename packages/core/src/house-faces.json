@@ -29,6 +29,26 @@
         "descent-override": "30.0049%",
         "size-adjust": "99.9837%"
       }
+    },
+    {
+      "family": "Departure Mono Fallback",
+      "descriptors": {
+        "src": "local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('Cousine')",
+        "line-gap-override": "0%",
+        "ascent-override": "94.3011%",
+        "descent-override": "25.7185%",
+        "size-adjust": "106.0433%"
+      }
+    },
+    {
+      "family": "Commit Mono Fallback",
+      "descriptors": {
+        "src": "local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('Cousine')",
+        "line-gap-override": "0%",
+        "ascent-override": "90.0146%",
+        "descent-override": "20.0033%",
+        "size-adjust": "99.9837%"
+      }
     }
   ],
   "faces": {
@@ -283,7 +303,9 @@
     "inter/InterVariable.woff2": "Version 4.001;git-9221beed3",
     "inter/InterVariable-Italic.woff2": "Version 4.001;git-9221beed3",
     "jetbrains-mono/JetBrainsMonoVF.ttf": "Version 2.304",
-    "jetbrains-mono/JetBrainsMonoVF-Italic.ttf": "Version 2.304"
+    "jetbrains-mono/JetBrainsMonoVF-Italic.ttf": "Version 2.304",
+    "departure-mono/DepartureMono-Regular.woff2": "Version 1.500;Glyphs 3.3.1 (3343)",
+    "commit-mono/CommitMono-400-Regular.otf": "Version 1.143"
   },
   "preload": ["face-353b3fbb75b8e9b9.woff2", "face-e4e9eba7cea6cb0b.woff2"]
 }

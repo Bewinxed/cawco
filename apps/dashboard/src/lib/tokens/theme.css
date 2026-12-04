@@ -532,6 +532,11 @@
   --font-jetbrains:
     "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, "SF Mono",
     monospace;
+  --font-departure:
+    "Departure Mono", "Departure Mono Fallback", ui-monospace, "SF Mono",
+    monospace;
+  --font-commit:
+    "Commit Mono", "Commit Mono Fallback", ui-monospace, "SF Mono", monospace;
   --font-mono:
     "Fragment Mono", "Fragment Mono Fallback", ui-monospace, "SF Mono",
     monospace;
@@ -810,9 +815,15 @@
     --type-title-weight: 600;
     --type-title-features: "cv01", "ss03", "case";
   }
-  /* JetBrains Mono for the code, at the code role's own weight. */
+  /* A candidate mono for the code, at the code role's own weight. */
   [data-face-code="jetbrains"] {
     --font-mono: var(--font-jetbrains);
+  }
+  [data-face-code="departure"] {
+    --font-mono: var(--font-departure);
+  }
+  [data-face-code="commit"] {
+    --font-mono: var(--font-commit);
   }
 }
 
