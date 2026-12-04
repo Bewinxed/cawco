@@ -441,11 +441,18 @@ export class TuneSession {
     if (was && was.selection.id !== selection.id) {
       this.#post(TUNE_CLEAR, { ask: this.#next(), id: was.selection.id });
     }
+    const hasLine = selection.properties.some((read) =>
+      read.parts.some((part) => part.scopes.line.writable)
+    );
+    const hasEvery = selection.properties.some((read) =>
+      read.parts.some((part) => part.scopes.every.writable)
+    );
+    const defaultScope: TuneScope = !hasLine && hasEvery ? "every" : "line";
     this.held = {
       ...this.held,
       [at]: {
         selection,
-        scope: was?.scope ?? "line",
+        scope: was?.scope ?? defaultScope,
         fields: was?.fields ?? {},
         sources: was?.sources ?? {},
         failed: {},
