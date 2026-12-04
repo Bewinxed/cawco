@@ -21,6 +21,7 @@
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { crossIn, rise } from "#lib/platform/motion/curves.svelte.js";
+  import { restOffscreen } from "#lib/platform/motion/rest.js";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
   import { stopWords } from "../accounts/switch.svelte";
   import { askFirst, EMPTY_LINES, firstAskLabel } from "../empty-asks";
@@ -637,9 +638,17 @@
         {commonWords.tryAgain}
       </Button>
     {:else if rowDraw.renderedRows.length > 0 && rowBuild.built.before}
+      <!-- It stands above the first row for as long as a page before it is
+           unread, which in a long conversation is always, mostly a
+           screenful or more above the view: its dot rests while none of it
+           is in view (motion/rest.ts). Running there, its loop restyled
+           the page every frame (Chromium kept it off the compositor as
+           "no visible change"; WebKit runs a steps() loop on the main
+           thread), and every scroll's layout read paid for that restyle. -->
       <p
         data-slot="transcript-empty"
         class="mark-line flex items-center gap-space-2 type-meta text-tx-2 py-space-4"
+        {@attach restOffscreen}
       >
         <LiveDot /><span>Loading transcript…</span>
       </p>
