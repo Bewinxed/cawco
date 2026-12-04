@@ -21,6 +21,7 @@ export default {
     titleFace: "Timeless Sans",
     roundness: "Friendly",
     titleWeight: "SemiBold",
+    markTile: "16px",
   },
   parameters: { viewport: 1440 },
 };
