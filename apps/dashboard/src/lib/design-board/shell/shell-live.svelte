@@ -27,29 +27,32 @@
     type TitleWeight,
   } from "./type-faces";
 
+  // Each dial's prop takes the product's own value by default: the stage
+  // can hand a dial's arg over as undefined, and an undefined step wrote
+  // an invalid length into the sidebar's room.
   let {
-    open,
-    railPadX,
-    railPadY,
-    bodyFace,
-    titleFace,
-    roundness,
-    titleWeight,
+    open = "conversation",
+    railPadX = "space-2",
+    railPadY = "space-1",
+    bodyFace = "Timeless Sans",
+    titleFace = "Timeless Sans",
+    roundness = "Friendly",
+    titleWeight = "SemiBold",
   }: {
     /** What the pane shows: a conversation in front, or caw-landing's page. */
-    open: "conversation" | "project";
+    open?: "conversation" | "project";
     /** The room beside each part of the sidebar's rows: a step of the spacing ladder. */
-    railPadX: SpaceStep;
+    railPadX?: SpaceStep;
     /** The room above and below each part of the sidebar: a step of the spacing ladder. */
-    railPadY: SpaceStep;
+    railPadY?: SpaceStep;
     /** The words' face: every role but the titles. */
-    bodyFace: FaceName;
+    bodyFace?: FaceName;
     /** The titles' face: the title and figure roles. */
-    titleFace: FaceName;
+    titleFace?: FaceName;
     /** Allo's roundness, wherever it is put. */
-    roundness: Roundness;
+    roundness?: Roundness;
     /** An Allo title's weight. */
-    titleWeight: TitleWeight;
+    titleWeight?: TitleWeight;
   } = $props();
 
   const titleAllo = $derived(FACES[titleFace] === "allo");
