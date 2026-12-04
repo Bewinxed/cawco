@@ -5,6 +5,8 @@
    * conversation is closed everywhere, whatever happens to the groups in
    * between. Where it is drawn is the slot's business; see `dock.svelte.ts`.
    *
+   * A pane its group let go of (dock.svelte.ts `letGo`) is taken down.
+   *
    * The pen the panes are born in is the surface's full box, hidden rather
    * than collapsed, so a transcript that measures before its first dock
    * measures a real viewport and not a zero one.
@@ -13,7 +15,7 @@
   import RegionBoundary from "../RegionBoundary.svelte";
   import SessionPane from "../SessionPane.svelte";
   import type { ServerTail } from "../stores/transcript-reads.svelte";
-  import { dock, paneFronts, slots } from "./dock.svelte";
+  import { dock, letGo, paneFronts, slots } from "./dock.svelte";
   import { contextOf, workspace } from "./workspace.svelte";
 
   let {
@@ -47,7 +49,7 @@
    */
   $effect.pre(() => {
     const asked = [...slots.keys()];
-    const open = new Set(workspace.openIds);
+    const open = new Set(workspace.openIds.filter((id) => !letGo.has(id)));
     const arriving = untrack(() => {
       const keep = hosted.filter((id) => open.has(id));
       if (

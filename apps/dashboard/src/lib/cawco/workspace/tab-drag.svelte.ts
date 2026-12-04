@@ -30,6 +30,7 @@
  */
 
 import type { Edge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/types";
+import { LET_GO } from "@cawco/core/let-go";
 import { flushSync } from "svelte";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import {
@@ -113,7 +114,7 @@ export function pressTab(
         e.pointerId === pointer &&
         Math.hypot(e.clientX - x0, e.clientY - y0) > START
       ) {
-        armed.abort();
+        armed.abort(LET_GO);
         carry(tab, drag, pointer, x0, e);
       }
     },
@@ -121,7 +122,7 @@ export function pressTab(
   );
   const disarm = (e: PointerEvent) => {
     if (e.pointerId === pointer) {
-      armed.abort();
+      armed.abort(LET_GO);
     }
   };
   window.addEventListener("pointerup", disarm, { signal: armed.signal });
@@ -305,7 +306,7 @@ function carry(
   const listening = new AbortController();
   const { signal } = listening;
   const end = () => {
-    listening.abort();
+    listening.abort(LET_GO);
     cancelAnimationFrame(frame);
     clearHints();
   };

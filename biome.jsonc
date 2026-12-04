@@ -8,6 +8,9 @@
   // storedJson(schema), a record readRecord(file, schema), never a cast.
   "plugins": [
     "./scripts/lint/no-raw-deadline.grit",
+    // A dashboard controller is aborted with a reason made once: one made
+    // at the abort keeps that stack alive (packages/core/src/let-go.ts).
+    "./scripts/lint/abort-with-reason.grit",
     "./scripts/lint/no-system-path.grit",
     // A long-running process that fails ends, so its service manager starts
     // it again (packages/core/src/listeners.ts).
