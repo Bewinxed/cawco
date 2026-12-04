@@ -162,7 +162,14 @@
         };
       case "Read failed":
         return { reason: "failed", message: "The hub took too long to answer" };
-      default:
+      case "Caught up":
+      case "Opening":
+      case "Older turns coming":
+      case "Older turns failed":
+      case "Hub dropped":
+      case "Hub updating":
+      case "Hub back":
+      case "Continued elsewhere":
         return null;
     }
   }
@@ -172,7 +179,7 @@
     ...one,
     id: `${one.id}-older`,
     timestamp: new Date(
-      Date.parse(one.timestamp) - (90 - at) * 60_000
+      Date.parse(one.timestamp ?? "") - (90 - at) * 60_000
     ).toISOString(),
   }));
 
