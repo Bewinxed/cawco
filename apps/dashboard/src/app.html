@@ -77,9 +77,10 @@
     %sveltekit.head%
     <!--
       The faces the first paint sets its text in, decoded before it. The build
-      inlines Inter's, Fragment Mono's and Nunito's first-paint pieces into the
-      stylesheet above (vite.config.ts); each `load` asks for a space, which
-      each first piece holds, so it fetches none of the latin pieces by URL. A
+      inlines Fragment Mono's and Nunito's first-paint pieces into the
+      stylesheet above (vite.config.ts), and serves Timeless Sans whole, as
+      its licence asks, by URL; each `load` asks for a space, which each of
+      those holds, so it fetches none of the cut faces' latin pieces. A
       browser decodes a face only once text asks for
       it, and off to one side: the first frame could still be laid out in the
       fallback and re-set a moment later. This script runs once the stylesheet
@@ -106,7 +107,7 @@
     </script>
     <script>
       "use strict";
-      document.fonts.load('1em "Inter Variable"');
+      document.fonts.load('1em "Timeless Sans"');
       document.fonts.load('1em "Fragment Mono"');
       document.fonts.load('1em "Nunito Variable"');
     </script>

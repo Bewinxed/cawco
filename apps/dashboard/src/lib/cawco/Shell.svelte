@@ -1593,7 +1593,7 @@
       data-floating={floating || undefined}
       data-hosting={hosting || undefined}
       data-under={under || undefined}
-      class="group/top peer/top h-top-bar shrink-0 flex data-peek-beside:me-96 data-full:hidden data-under:relative data-under:-mbe-top-bar data-under:z-(--layer-bar) data-under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
+      class="group/top peer/top relative h-top-bar shrink-0 flex data-peek-beside:me-96 data-full:hidden data-under:relative data-under:-mbe-top-bar data-under:z-(--layer-bar) data-under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
       style:--top-end={"calc(var(--spacing-space-6) + env(safe-area-inset-right, 0px))"}
       style:--shelf-end={"calc(var(--radius-sm) + env(safe-area-inset-right, 0px))"}
       style:--top-inset-start="env(safe-area-inset-left, 0px)"
@@ -1639,15 +1639,19 @@
         ></div>
         <!-- The app's mark and wordmark beside the toggle, over the rail,
              and what is started from anywhere at the rail's end: a session
-             (⇧⌘N). As wide as the rail beyond the toggle's room while the
-             rail stands (`--brand-rail` while a drag moves it), so Start
-             session ends where the rail does. The phone's sheet carries its
-             own (Sidebar). -->
+             (⇧⌘N). While the rail stands it lies over the rail's stretch of
+             the bar, out of the row (absolute), so the tabs keep their
+             columns over the panes: from past the toggle's room to the
+             rail's edge (`--brand-rail` while a drag moves it), Start
+             session ending the rows' own inset short of it. With the rail
+             away it stands in the row before the tabs. The phone's sheet
+             carries its own (Sidebar). -->
         <div
-          class="flex flex-none items-center gap-space-1 pe-space-2 data-railed:w-(--brand-w)"
+          class="flex flex-none items-center gap-space-1 data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:w-(--brand-w) data-railed:pe-rail-pad-x"
           data-railed={!railHidden || undefined}
           data-slot="brand"
-          style:--brand-w={"calc(var(--brand-rail, var(--rail-w, var(--spacing-rail))) + env(safe-area-inset-left, 0px) - var(--spacing-control-md) - var(--spacing-space-2))"}
+          style:--brand-start={"calc(var(--spacing-control-md) + 2 * var(--spacing-space-2))"}
+          style:--brand-w={"calc(var(--brand-rail, var(--rail-w, var(--spacing-rail))) + env(safe-area-inset-left, 0px) - var(--brand-start))"}
           bind:this={brand}
         >
           <a

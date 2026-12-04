@@ -205,7 +205,10 @@ for (const face of readHouseFaces()) {
   faces[face.role] = { family: face.family, ranges: pairsOf(drawn.keys()) };
   fallbacks[face.role] = await fallbackOf(face);
   if (FIRST_PAINT_ROLES.includes(face.role)) {
-    const latin = pieces.find((piece) => piece.cut === "latin");
+    // A whole face is its one piece; a cut face's first paint is its latin piece.
+    const latin = pieces.find(
+      (piece) => piece.cut === (face.whole ? "whole" : "latin")
+    );
     if (!latin) {
       fail(`${face.file} has no latin piece for a decision page to preload.`);
     }

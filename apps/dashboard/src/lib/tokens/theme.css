@@ -501,29 +501,22 @@
   --color-crow-ink: var(--pigment-crow-ink);
 
   /* =========================================================================
-     Typography — 4 faces, 2 weights, 4 sizes, 3 4px-grid leadings, 2 trackings
+     Typography — 3 faces, 2 weights, 4 sizes, 3 4px-grid leadings, 2 trackings
      ========================================================================= */
 
   --font-wordmark:
     "Nunito Variable", "Nunito Variable Fallback", ui-rounded, system-ui,
     sans-serif;
   --font-sans:
-    "Inter Variable", "Inter Variable Fallback", ui-sans-serif, system-ui,
+    "Timeless Sans", "Timeless Sans Fallback", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
   --font-mono:
     "Fragment Mono", "Fragment Mono Fallback", ui-monospace, "SF Mono",
     monospace;
-  /* The titles' face (the title and kpi roles): Timeless Sans, its Grotesk
-     style (the STYL axis at its default, 0), served as its foundry made it
-     (display-face.css); where a surface serves it not (a decision page),
-     the sans face. */
-  --font-display:
-    "Timeless Sans", "Timeless Sans Fallback", "Inter Variable",
-    "Inter Variable Fallback", ui-sans-serif, system-ui, sans-serif;
-  /* The sans face's cap height, of the em (Inter's 1490 of 2048; Fragment
-     Mono's is 699 of 1000): `mono-figure` brings the mono face's capitals
-     to it. */
-  --cap-height-sans: 0.727;
+  /* The sans face's cap height, of the em (Timeless Sans's 695 of 966;
+     Fragment Mono's is 699 of 1000): `mono-figure` brings the mono face's
+     capitals to it. */
+  --cap-height-sans: 0.7195;
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;
@@ -712,14 +705,14 @@
 @utility type-title {
   --tw-sort: vertical-align;
   font: var(--font-weight-medium) var(--text-lg) / var(--leading-lg)
-    var(--font-display);
+    var(--font-sans);
   letter-spacing: var(--tracking-tight);
 }
 
 @utility type-kpi {
   --tw-sort: vertical-align;
   font: var(--font-weight-medium) var(--text-xl) / var(--leading-lg)
-    var(--font-display);
+    var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 
