@@ -12,6 +12,7 @@ import {
   type FrameObserver,
   frameObserver,
 } from "#lib/platform/frame-observer.js";
+import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { track } from "#lib/platform/track.js";
 import { type SessionState, sessionsStore } from "../stores/sessions.svelte";
 import { readOlderPage } from "../stores/transcript-reads.svelte";
@@ -19,6 +20,9 @@ import type { Row } from "./rows";
 
 /** Viewports of rows kept ahead of the view at rest (`askOlder`). */
 const LEAD_SCREENS = 3;
+
+/** Pages read before the view with no scroll of the reader's (`askOlder`): one, in idle time. */
+const UNASKED_PAGES = 1;
 
 /**
  * How far a scroll coasts, in milliseconds of its speed: iOS's normal
@@ -119,15 +123,68 @@ export class OlderPages {
     }
     this.readHeld();
     const ahead = above + Math.min(this.held, this.olderRoom);
-    if (ahead < this.lead(list.getViewportSize())) {
-      const asked = performance.now();
-      detach(
-        readOlderPage(store.instanceId).then(() => {
-          this.readMs = performance.now() - asked;
-        }),
-        "readOlderPage"
-      );
+    const viewport = list.getViewportSize();
+    if (ahead >= this.lead(viewport)) {
+      return;
     }
+    if (this.speed > 0) {
+      this.#movedAt ??= performance.now();
+    }
+    const moved = this.#movedAt !== null;
+    // The room before the rows in view, or the reader on the move: now.
+    if (moved || ahead < viewport) {
+      this.#unidle();
+      this.#read(store);
+      return;
+    }
+    // Neither: one page, once the page is idle, and no more until the
+    // reader scrolls up.
+    if (this.#idleRead || this.#readUnasked >= UNASKED_PAGES) {
+      return;
+    }
+    this.#idleRead = whenIdle(() => {
+      this.#idleRead = null;
+      if (
+        store.cursor &&
+        !(store.hydrating || store.loading || store.olderFault) &&
+        this.paged() === store
+      ) {
+        this.#readUnasked += 1;
+        this.#read(store);
+      }
+    });
+  }
+
+  /**
+   * THE PAGES BEFORE THE VIEW ARE READ AS THE READER SCROLLS TO THEM. A
+   * conversation opened at its tail reads `UNASKED_PAGES` page before the
+   * rows on its own, once the page is idle, and the rest only once the
+   * reader scrolls up (`speed`): a cold load read three pages of 250 rows
+   * at once, among the load's own work (1,145-1,304ms on the rig), for a
+   * reader who may never scroll. The room before the rows on screen is
+   * read for at once, as before: a list shorter than its view fills.
+   */
+  #movedAt: number | null = null;
+
+  /** Pages read before the reader scrolled up. */
+  #readUnasked = 0;
+
+  /** The page waiting for an idle moment, to call off. */
+  #idleRead: (() => void) | null = null;
+
+  #unidle(): void {
+    this.#idleRead?.();
+    this.#idleRead = null;
+  }
+
+  #read(store: SessionState): void {
+    const asked = performance.now();
+    detach(
+      readOlderPage(store.instanceId).then(() => {
+        this.readMs = performance.now() - asked;
+      }),
+      "readOlderPage"
+    );
   }
 
   /**
@@ -309,7 +366,10 @@ export class OlderPages {
   constructor(host: OlderPagesHost) {
     this.#host = host;
 
-    onDestroy(() => this.nearStart?.disconnect());
+    onDestroy(() => {
+      this.nearStart?.disconnect();
+      this.#unidle();
+    });
 
     // Rows put in front or taken from it: virtua has shifted its offsets in
     // its own pre-update (its `shift`), and what it holds in front is read
