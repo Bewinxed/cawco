@@ -363,7 +363,8 @@ export function beginRead(state: StreamState, sessionId: string): void {
  * stream resumes from there when the dashboard follows it. The hub replays
  * what came after out of its ring, or resets honestly when the page took
  * longer than the ring holds. `connected`: the socket's board is in, and
- * names that run. Before it is, the cursor keeps the place, and the socket
+ * names that run. Before it is, or while the open socket names another run
+ * (the hub restarted under it), the cursor keeps the place, and the socket
  * resumes from it when its hub is of the same run ({@link resumeHeld}). One it does not follow keeps no cursor, so it is
  * read again when it is followed (stores/subscriptions.svelte.ts `syncSubscriptions`).
  */
@@ -386,6 +387,11 @@ export function adoptPage(
   cursor.warned = false;
   if (page.connected) {
     subscribeSession(state, host, sessionId, page.seq);
+  } else if (cursor.subscribed) {
+    // Followed on a socket of another run than the page's: what that socket
+    // still sends counts in another numbering than the place now held.
+    cursor.subscribed = false;
+    dispatch(host, { type: "stream.unsubscribe", sessionId });
   }
 }
 
