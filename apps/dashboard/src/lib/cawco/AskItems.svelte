@@ -40,10 +40,9 @@
   >
     {#if item.lead.kind === "session"}
       <SessionMark
+        agent={item.lead.agent}
         caw={item.lead.caw ?? null}
         count={kids}
-        id={item.id}
-        place={item.lead.place}
         status={item.lead.status ?? "idle"}
       />
     {:else if item.lead.kind === "machine"}

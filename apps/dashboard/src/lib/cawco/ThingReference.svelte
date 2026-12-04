@@ -72,8 +72,8 @@
     bind:this={chip}
   >
     <ReferenceFace
+      agent={mark?.agent}
       glyph={mark?.glyph}
-      hue={mark?.hue}
       state={thing?.state}
       stateClass={look.state}
       tone={mark?.tone}

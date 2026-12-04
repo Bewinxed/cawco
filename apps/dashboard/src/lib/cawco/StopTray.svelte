@@ -1,15 +1,14 @@
 <script lang="ts">
   import { machineName } from "./home/home-state.svelte";
-  import { markColour, markHue } from "./mark";
   import StopTrayView from "./StopTrayView.svelte";
-  import { sessionPlace } from "./session-names.svelte";
+  import { sessionHarness } from "./session-names.svelte";
   import { standing, trailOf, trayHere } from "./stop-tray-here.svelte";
   /**
    * Every turn-off's tray (a forget, a delete for good, Caw turned off): a job of
    * stop-work.svelte.ts drawn as StopTrayView, which holds the look and the
    * rows' flights and takes everything as props, so its every state stands
    * in a story. This wires the view to the job: the board's activity and
-   * machine names, each row's colour and trailing figure, the presses into
+   * machine names, each row's harness and trailing figure, the presses into
    * the job, its stopped rows' flights as the hub confirms each stop, and
    * where the tray stands (stop-tray-here). Put away, it hands the focus
    * back to what opened it (`opener`).
@@ -60,7 +59,7 @@
   activityOf={(id) => asksStore.activityOf(id)}
   bind:this={view}
   class={className}
-  fillOf={(row: StopRow) => markColour(markHue(sessionPlace(row.s.id)))}
+  agentOf={(row: StopRow) => sessionHarness(row.s.id)}
   {job}
   {look}
   nameOf={machineName}

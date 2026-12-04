@@ -352,7 +352,7 @@ function startClock(): () => void {
 export interface AskItem {
   /** What it asks, in plain words. */
   ask: string;
-  /** Where the session runs: its mark's hue, the seed every list uses. */
+  /** Where the session runs. */
   cwd: string;
   /** The session that asked; it is answered there. */
   instanceId: string;
@@ -600,7 +600,7 @@ export interface ArtifactItem {
   artifactKind: ArtifactKind;
   /** Its title, as its panel and Files name it. */
   artifactTitle: string;
-  /** Where the session runs: its mark's hue, the seed every list uses. */
+  /** Where the session runs. */
   cwd: string;
   /** Opens its session with the artifact in its panel at `stop`. */
   href: string;

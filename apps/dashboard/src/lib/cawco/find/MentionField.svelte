@@ -41,7 +41,7 @@
    */
   import { parseReference } from "@cawco/core/references";
   import { skillWords } from "@cawco/core/skill-words";
-  import { type Component, mount, unmount, untrack } from "svelte";
+  import { mount, unmount, untrack } from "svelte";
   import type { ClassValue, HTMLAttributes } from "svelte/elements";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
@@ -51,7 +51,8 @@
   import { copyChips } from "../chip-copy";
   import type SkillChip from "../SkillChip.svelte";
   import type { Skill } from "../skill-chips";
-  import { referenceGlyph, rowOf } from "./find-rows";
+  import FindGlyph from "./FindGlyph.svelte";
+  import { type RowGlyph, referenceGlyph, rowOf } from "./find-rows";
   import MentionMenu from "./MentionMenu.svelte";
   import {
     type Chip,
@@ -225,7 +226,7 @@
   // ---- The string put in from outside, drawn with its chips ----
 
   /** The kind's glyph while the hub is asked what a mention names: an old one's says its kind only by a session's handle. */
-  function provisional({ href, handle }: Written): Component {
+  function provisional({ href, handle }: Written): RowGlyph {
     if (href) {
       return referenceGlyph(parseReference(href)?.kind ?? "");
     }
@@ -395,7 +396,10 @@
         return;
       }
       glyph.replaceChildren();
-      const mounted = mount(row.glyph, { target: glyph });
+      const mounted = mount(FindGlyph, {
+        target: glyph,
+        props: { glyph: row.glyph, class: "size-full" },
+      });
       chips.set(span, () => unmount(mounted));
     });
     return span;
@@ -664,7 +668,7 @@
     handle: string;
     tip: string;
     tone: string;
-    glyph: Component;
+    glyph: RowGlyph;
   }): HTMLElement {
     const span = document.createElement("span");
     span.className = chipVariants({
@@ -685,9 +689,10 @@
     span.setAttribute("aria-label", `${chip.label}, ${chip.tip}`);
     const glyph = document.createElement("span");
     // The glyph in its chip's status ink (the chip's own `data-tone`), at
-    // the 16px icon size; its hook is its own attribute, as the chip's is.
+    // the chip's mark size (ui/chip `--chip-mark`), or a session's live
+    // mark in its own; its hook is its own attribute, as the chip's is.
     glyph.className =
-      "inline-grid place-items-center text-tx-2 [&_svg]:size-icon-md [[data-tone=live]>&]:text-cyan [[data-tone=attn]>&]:text-caution [[data-tone=fail]>&]:text-danger";
+      "inline-grid size-(--chip-mark) place-items-center text-tx-2 [[data-tone=live]>&]:text-cyan [[data-tone=attn]>&]:text-caution [[data-tone=fail]>&]:text-danger";
     glyph.setAttribute("data-mention-glyph", "");
     glyph.setAttribute("aria-hidden", "true");
     glyph.setAttribute("data-box", "");
@@ -695,7 +700,10 @@
     words.dataset.slot = "label";
     words.textContent = chip.label;
     span.append(glyph, words);
-    const mounted = mount(chip.glyph, { target: glyph });
+    const mounted = mount(FindGlyph, {
+      target: glyph,
+      props: { glyph: chip.glyph, class: "size-full" },
+    });
     chips.set(span, () => unmount(mounted));
     return span;
   }

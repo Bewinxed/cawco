@@ -77,6 +77,27 @@ const rawImports: Bun.BunPlugin = {
   },
 };
 
+/**
+ * The sheets a kit part imports beside its code (the agent mark's strips,
+ * ui/agent-mark): host.css `@import`s each, so it is compiled with the rest
+ * of the page's sheet (page-css.ts), and Bun gets an empty module in its
+ * place, its CSS bundler never reached.
+ */
+const PART_SHEETS = /^#lib\/tokens\/agent-mark\.css$/u;
+const partSheets: Bun.BunPlugin = {
+  name: "part sheets in host.css",
+  setup(build) {
+    build.onResolve({ filter: PART_SHEETS }, ({ path }) => ({
+      path,
+      namespace: "part-sheet",
+    }));
+    build.onLoad({ filter: ANY, namespace: "part-sheet" }, () => ({
+      contents: "",
+      loader: "js",
+    }));
+  },
+};
+
 /** SvelteKit's `$app/env`, which the kit's menus and popovers read `browser` from. */
 const APP_ENV = /^\$app\/env$/u;
 /**
@@ -291,6 +312,7 @@ export async function buildDecisionHost(): Promise<Map<string, Blob>> {
     plugins: [
       appEnv,
       rawImports,
+      partSheets,
       await iconsPlugin(),
       svelteStylesApart(vendor),
       agentReact,

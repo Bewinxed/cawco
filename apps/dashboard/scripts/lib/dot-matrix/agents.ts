@@ -3,8 +3,9 @@
  * pick on artifact 1bca6125, from its generator's emblems.ts): each agent's
  * 5×5 bitmap, the square its Idle blink lives in, and the frames each state
  * plays. Working is each agent's own motion, derived from its shape (angle,
- * distance, stroke order, rim); Thinking, Needs you and Failed are the
- * language's shared rules played on each agent's own dots.
+ * distance, stroke order, rim); Thinking, Needs you, Done and Failed are
+ * the language's shared rules played on each agent's own dots, and Away
+ * holds its silhouette dimmed and still.
  */
 import {
   alternate,
@@ -34,7 +35,9 @@ export const AGENT_STATES = [
   "working",
   "thinking",
   "needs",
+  "done",
   "failed",
+  "away",
 ] as const;
 export type AgentState = (typeof AGENT_STATES)[number];
 
@@ -277,6 +280,12 @@ export const AGENTS: Agent[] = [
 /** Thinking's dimmed silhouette and its sparks' afterglow; Working's floor under a moving light. */
 const THINK = { floor: 0.45, glow: 0.75 };
 const WORK_FLOOR = 0.45;
+/**
+ * Away's silhouette: the machine is not there to answer, so nothing moves
+ * and the mark stands dimmed, the quietest an agent's mark is (the status
+ * glyph's away, an empty seat held still: statuses.ts `away`).
+ */
+const AWAY_LEVEL = 0.45;
 
 /** The frames an agent's mark plays in a state, and its silhouette. */
 export function agentFrames(
@@ -302,6 +311,12 @@ export function agentFrames(
         return thinking(c, agent.seed, THINK);
       case "needs":
         return alternate(c, R, lightUp(N, glyphCells(N, "bang")));
+      // finished: the LEDs wave over to a check and back, once, and the
+      // mark rests (dot-matrix.ts plays it once, `dm-once`)
+      case "done":
+        return alternate(c, R, lightUp(N, glyphCells(N, "check")));
+      case "away":
+        return [{ l: R.map((v) => v * AWAY_LEVEL), d: TEMPO.beat }];
       case "failed":
         return alternate(c, R, lightUp(N, glyphCells(N, "cross")));
     }

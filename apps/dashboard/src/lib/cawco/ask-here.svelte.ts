@@ -109,7 +109,8 @@ export interface AskItem {
   lead:
     | {
         kind: "session";
-        place: string;
+        /** The harness it runs on, whose mark leads it (null: the neutral mark). */
+        agent: string | null;
         status?: MarkStatus;
         /** A project conversation's Caw status, its face (session-status.ts `cawOf`). */
         caw?: CawStatus | null;

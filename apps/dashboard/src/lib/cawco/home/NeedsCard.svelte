@@ -8,8 +8,8 @@
    * pairing, a failed install, an offer, a tool to update, or an onboarding
    * step. A session's ask or an artifact's pick is its conversation's
    * (ConversationRow). Each row carries only what the person needs to pick
-   * it: its project only when the lane spans several. Its mark leads, with
-   * no status dot: every row here waits on him.
+   * it: its project only when the lane spans several. Its mark leads; a
+   * session's is its harness's, playing what the session is doing.
    *
    * An approved action is the same row with the call laid out under its
    * reason: when it runs (in this browser's zone), the connection and the
@@ -90,7 +90,7 @@
   import { allowHere, onPhone, person, skipHere } from "../person.svelte";
   import RowFault from "../RowFault.svelte";
   import SessionMark from "../SessionMark.svelte";
-  import { cawOf } from "../session-status";
+  import { sessionMarkOf } from "../session-status";
   import { span } from "../span";
 
   import { decideAction } from "../stores/needs.svelte";
@@ -551,12 +551,7 @@
   >
     {#snippet lead()}
       {#if item.kind === "watch"}
-        <SessionMark
-          caw={cawOf(item.instanceId)}
-          id={item.instanceId}
-          place={item.cwd || item.machineId}
-          status="idle"
-        />
+        <SessionMark {...sessionMarkOf(item.instanceId)} />
       {:else if item.kind === "desk"}
         {#if item.done}
           <IconSuccess aria-hidden="true" class="size-icon-md text-success" />
