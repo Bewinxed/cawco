@@ -80,6 +80,9 @@ export function servedBoardOf<Project>(read: {
     machines: read.machines.map((machine) => ({
       ...cut(machine, MACHINE_KEYS),
       fleetFaults: fleetFaults(machine.fleetItems),
+      harnessCapabilities: (machine.harnesses ?? []).map(
+        ({ capabilities, harness }) => ({ capabilities, harness })
+      ),
       verdict: machineVerdict(machine, now),
     })),
     projects: read.projects,
