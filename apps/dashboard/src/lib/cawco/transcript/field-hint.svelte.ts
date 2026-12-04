@@ -81,31 +81,31 @@ export class FieldHint {
             : this.short,
       };
     };
-    const fit = () => {
-      const style = getComputedStyle(node);
-      dress(style.font, style.getPropertyValue("--hint-track"));
-      ({ hint: this.hint } = measure());
-    };
-    // Fitted now, so the first frame has its hint. A resize is read inside
-    // the delivery, on the layout the frame has just done, and written in
-    // the next frame (frameObserver `read`): read in the next frame's
-    // callbacks instead, every frame of a rail drag laid the page out for
-    // it. A face that changed since the probe was dressed dresses it there,
-    // and is read again in the next delivery.
-    fit();
+    // Read in the shared size observer's delivery, on the layout the frame
+    // has just done, and written in the next frame (frameObserver `read`):
+    // its first delivery comes as the field is first laid out, so the hint
+    // is fitted without a layout of its own. Fitted in the task that mounted
+    // the field, it laid the page out in the middle of hydration (30ms of a
+    // session page's take-over). Until then the field shows the short hint
+    // the server drew, which fits any field. The probe is dressed in the
+    // field's face as each delivery finds it, and read again in the next
+    // delivery when the face changed.
     let measured: ReturnType<typeof measure> | null = null;
     const sizes = frameObserver(
       () => {
         if (!measured) {
           return;
         }
-        const { font, tracking } = measured;
+        const { font, hint, tracking } = measured;
+        measured = null;
         if (`${font}|${tracking}` !== dressed) {
+          // Measured in a face the probe did not wear: dressed now, and
+          // read again before the hint is chosen.
           dress(font, tracking);
           sizes.readNext();
+          return;
         }
-        ({ hint: this.hint } = measured);
-        measured = null;
+        this.hint = hint;
       },
       {
         read: () => {
@@ -114,11 +114,12 @@ export class FieldHint {
       }
     );
     sizes.observe(node);
-    // The body face may land after the first measure, at a new width.
+    // The body face may land after the first measure, at a new width: read
+    // again in the next delivery.
     let live = true;
     document.fonts.ready.then(() => {
       if (live) {
-        fit();
+        sizes.readNext();
       }
     });
     return () => {

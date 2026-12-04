@@ -215,6 +215,9 @@
    * constructed later is there by the time one reads it.
    */
   const host = {
+    get firstScreen() {
+      return firstScreen;
+    },
     get active() {
       return active;
     },
@@ -956,7 +959,7 @@
 
 <!-- The server's first screen (`servedRows`), in the scroller's box (the
      transcript area's, as the pane's placeholder takes it) and in its
-     geometry: the ledger's gutters and columns, the strip before the rows,
+     geometry: the ledger's gutters and columns,
      the rows as the list draws them, and the foot they stand on at the tail
      (`tailTop`: the parked room is past the tail, never under it), standing
      on its bottom edge. A reversed column scrolls from its end, so it opens
@@ -968,17 +971,23 @@
     style:--foot-room={FOOT_ROOM}
     class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 tx-columns"
   >
+    <!-- No room before these rows: the turns before them are the list's
+         to bring, once it is drawn. The server's copy of the room drew a
+         skeleton of turns above rows it had already drawn, every layer of
+         it, which the list's own strip then stood in for elsewhere. -->
     <div>
-      {#if rowBuild.built.before}
-        <div class="isolate">{@render olderRoom(0)}</div>
-      {/if}
       <div class="isolate">
         {#each rowDraw.renderedRows as row (row.key)}
-          <TranscriptRow continues={rails.continued.has(row.key)}>
-            {#snippet children()}
-              {@render rowBody(row, null, false)}
-            {/snippet}
-          </TranscriptRow>
+          <!-- Each row in a box of its own, as virtua's item holds the
+               list's, named by its key: the reveal draws the list once it
+               stands where these do (ListLanding `standsAsServed`). -->
+          <div data-served-row={row.key}>
+            <TranscriptRow continues={rails.continued.has(row.key)}>
+              {#snippet children()}
+                {@render rowBody(row, null, false)}
+              {/snippet}
+            </TranscriptRow>
+          </div>
         {/each}
       </div>
       <div aria-hidden="true" class="isolate h-(--foot-room)"></div>
