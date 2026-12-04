@@ -1185,8 +1185,10 @@ function rideFrames(
         opacity: opacity.toFixed(3),
       })
     ),
+    // Shown for the ride: at rest the skin is not drawn (TreeMark).
     skin: spanOf(thin(moving(worn), SKIN_TOLERANCE), ([opacity]) => ({
       opacity: opacity.toFixed(3),
+      visibility: "visible",
     })),
   };
 }

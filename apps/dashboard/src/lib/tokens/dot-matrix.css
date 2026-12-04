@@ -33,14 +33,17 @@
     flex: none;
   }
   /* The strip, stepped by transform; a loop stands where the wall clock
-   does in it (`--loop-at`, motion/in-step), at its own phase. */
+   does in it (`--loop-at`, motion/in-step), at its own phase. A running
+   loop has its compositor layer for as long as it runs; one that stands
+   still (away, out of view, less motion) is drawn with the page: kept
+   on a layer of its own (`will-change`), each still mark put everything
+   drawn after it on a layer too. */
   .dm-strip {
     position: absolute;
     left: 0;
     top: 0;
     inline-size: 100%;
     block-size: calc(var(--dm-frames) * var(--dm-h));
-    will-change: transform;
     animation-name: var(--dm-anim, none);
     animation-duration: var(--dm-time, 0s);
     animation-iteration-count: infinite;
