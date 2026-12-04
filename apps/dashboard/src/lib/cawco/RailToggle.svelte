@@ -3,8 +3,8 @@
    * The desk's one sidebar toggle (`rail-toggle`): one bar item that never
    * moves, in the shell's top leading corner over the rail and the page,
    * which both clip what they hold and slide out from under it. Its centre
-   * stands on the top bar's centre line, where the bar's leading item
-   * stands (the bar's leading pad, the glass's pad, half an item), the
+   * stands on the tabs' line (`top-bar-drop`), where every item of the bar
+   * centres, past the bar's leading pad and the glass's pad, the
    * sidebar's brand row under the bar, and the bar keeping its room while
    * the sidebar is away (Shell `rail-show`). While the sidebar is away its glass (a group's
    * capsule) stands round it, faded in as the sidebar hides and out as it
@@ -34,7 +34,7 @@
 <div
   data-slot="rail-toggle"
   data-away={away || undefined}
-  class="absolute top-0 start-0 z-(--layer-bar) flex items-center h-top-bar ps-space-2 pointer-events-none [&>*]:pointer-events-auto [&>[data-slot=tools]]:before:transition-[opacity] [&>[data-slot=tools]]:before:duration-(--turn-dur) [&>[data-slot=tools]]:before:ease-drawer not-data-away:[&>[data-slot=tools]]:before:opacity-0"
+  class="absolute top-0 start-0 z-(--layer-bar) flex items-center h-top-bar ps-space-2 pt-top-bar-drop pointer-events-none [&>*]:pointer-events-auto [&>[data-slot=tools]]:before:transition-[opacity] [&>[data-slot=tools]]:before:duration-(--turn-dur) [&>[data-slot=tools]]:before:ease-drawer not-data-away:[&>[data-slot=tools]]:before:opacity-0"
   style:--turn-dur="var(--duration-slow)"
   bind:this={ref}
 >
