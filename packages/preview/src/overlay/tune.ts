@@ -67,7 +67,14 @@ import {
   widthCondition,
   winnersBatch,
 } from "./tune-cascade";
-import { callsOf, ladderOf, meantRung, nameOf, stampOf } from "./tune-choose";
+import {
+  callsOf,
+  ladderOf,
+  meantRung,
+  nameOf,
+  pickRung,
+  stampOf,
+} from "./tune-choose";
 import { tuneMarks } from "./tune-marks";
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
@@ -2121,9 +2128,7 @@ export function startTune(deps: TuneDeps) {
       deps.post(TUNE_SELECTED, { ask: 0, selection: null });
       return;
     }
-    // The second click of a double-click inside the chosen element steps one in toward the pointer.
-    const inside = last && event.detail >= 2 ? ladder.indexOf(last.el) : -1;
-    choose(ladder, inside > 0 ? inside - 1 : meantRung(ladder), 0);
+    choose(ladder, pickRung(ladder, last?.el ?? null, event), 0);
   };
   for (const type of ["pointerdown", "mousedown", "click"] as const) {
     addEventListener(type, onPress as EventListener, { capture: true });
@@ -2138,25 +2143,57 @@ export function startTune(deps: TuneDeps) {
       deps.post(TUNE_GRIP, { id: markedId, ...action } satisfies TuneGripped);
     }
   });
-  // While a click chooses, the element it would choose is edged.
+  // While a click chooses, the element it would choose is edged (Cmd/Ctrl previews direct deepest select).
   let lastHoverTarget: Element | null = null;
-  addEventListener(
-    "pointermove",
-    (event) => {
-      if (!picking) {
-        return;
+  let deepSelect = false;
+  const updateHover = (target: Element | null) => {
+    const ladder = target && !deps.own(target) ? ladderOf(target) : [];
+    const rung = deepSelect ? 0 : meantRung(ladder);
+    marks.hover(ladder[rung] ?? null);
+  };
+  const onMove = (event: PointerEvent) => {
+    if (!picking) {
+      return;
+    }
+    const target = event.target instanceof Element ? event.target : null;
+    const nextDeep = event.metaKey || event.ctrlKey;
+    if (target === lastHoverTarget && nextDeep === deepSelect) {
+      return;
+    }
+    lastHoverTarget = target;
+    deepSelect = nextDeep;
+    updateHover(target);
+  };
+  addEventListener("pointermove", onMove as EventListener, {
+    capture: true,
+    passive: true,
+  });
+  const onModifier = (event: KeyboardEvent) => {
+    if (!picking || (event.key !== "Meta" && event.key !== "Control")) {
+      return;
+    }
+    const nextDeep = event.metaKey || event.ctrlKey;
+    if (nextDeep !== deepSelect) {
+      deepSelect = nextDeep;
+      updateHover(lastHoverTarget);
+    }
+  };
+  addEventListener("keydown", onModifier as EventListener, {
+    capture: true,
+    passive: true,
+  });
+  addEventListener("keyup", onModifier as EventListener, {
+    capture: true,
+    passive: true,
+  });
+  addEventListener("blur", () => {
+    if (deepSelect) {
+      deepSelect = false;
+      if (picking) {
+        updateHover(lastHoverTarget);
       }
-      const target = event.target instanceof Element ? event.target : null;
-      if (target === lastHoverTarget) {
-        return;
-      }
-      lastHoverTarget = target;
-      // What a click here would choose.
-      const ladder = target && !deps.own(target) ? ladderOf(target) : [];
-      marks.hover(ladder[meantRung(ladder)] ?? null);
-    },
-    { capture: true, passive: true }
-  );
+    }
+  });
   document.documentElement.addEventListener("pointerleave", () => {
     lastHoverTarget = null;
     marks.hover(null);
@@ -2244,6 +2281,7 @@ export function startTune(deps: TuneDeps) {
       picking = on;
       if (!on) {
         lastHoverTarget = null;
+        deepSelect = false;
         marks.hover(null);
       }
     },
