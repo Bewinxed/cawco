@@ -251,10 +251,14 @@
   </span>
   <!-- The skin: a child's tile wears its parent's card (--p its place,
        --pfill the parent's colour) as it leaves the deck, and sheds it on
-       its way to its row (motion/branch). Unseen at rest. -->
+       its way to its row (motion/branch), which shows it for the ride.
+       Unseen at rest, and not drawn at all (`invisible`): drawn at no
+       opacity, it stood over the agent mark's moving strip, and the
+       compositor gave each one a layer of its own to keep it on top (the
+       desk at 1440: 41 of the page's 187 layers). -->
   <span
     aria-hidden="true"
-    class="pointer-events-none absolute inset-0 overflow-hidden rounded-xs bg-(--skin-fill) bg-mark-overlay opacity-0 before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-(--cast-h) before:translate-y-(--cast-y) before:bg-linear-to-b before:to-transparent before:from-mark-deck-cast after:absolute after:inset-0 after:bg-mark-deck-shade after:opacity-(--shade-seen)"
+    class="pointer-events-none invisible absolute inset-0 overflow-hidden rounded-xs bg-(--skin-fill) bg-mark-overlay opacity-0 before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-(--cast-h) before:translate-y-(--cast-y) before:bg-linear-to-b before:to-transparent before:from-mark-deck-cast after:absolute after:inset-0 after:bg-mark-deck-shade after:opacity-(--shade-seen)"
     data-ride-skin
     style:--p="1"
     style:--shade-seen="calc(var(--p) * 0.2)"

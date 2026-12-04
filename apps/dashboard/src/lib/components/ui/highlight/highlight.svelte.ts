@@ -362,6 +362,34 @@ const shapeStyle = ({ w, h, r: [tl, tr, br, bl] }: Box) => ({
   height: `${h}px`,
   borderRadius: `${tl[0]}px ${tr[0]}px ${br[0]}px ${bl[0]}px / ${tl[1]}px ${tr[1]}px ${br[1]}px ${bl[1]}px`,
 });
+/**
+ * `box` cut out of the box `frame` it stands in, its four corners its own,
+ * `out` px past it on every side (a card's ring, drawn outside its box): an
+ * `inset()` shape.
+ */
+const insetIn = (
+  frame: Box,
+  { x, y, w, h, r: [tl, tr, br, bl] }: Box,
+  out: number
+) =>
+  `inset(${y - frame.y - out}px ${frame.x + frame.w - x - w - out}px ${frame.y + frame.h - y - h - out}px ${x - frame.x - out}px round ${tl[0] + out}px ${tr[0] + out}px ${br[0] + out}px ${bl[0] + out}px / ${tl[1] + out}px ${tr[1] + out}px ${br[1] + out}px ${bl[1] + out}px)`;
+/** The least box holding both `a` and `b`, square-cornered. */
+const hull = (a: Box, b: Box): Box => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    w: Math.max(a.x + a.w, b.x + b.w) - x,
+    h: Math.max(a.y + a.h, b.y + b.h) - y,
+    r: [
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ],
+  };
+};
 /** Whether two boxes differ in size or in any corner. */
 const reshaped = (a: Box, b: Box) =>
   Math.abs(a.w - b.w) > 0.001 ||
@@ -375,18 +403,21 @@ const reshaped = (a: Box, b: Box) =>
  * A layer onto `box`: at once, or gliding there on `glide` from wherever it
  * stands now (mid-glide, where that glide has taken it). The box's place,
  * size and corners are written at once, as its inline style, so nothing
- * holds once a glide ends. A glide is one Web Animation of `translate`
- * alone, which the compositor runs, and, only where the size or a corner
- * changes, a second of `width`, `height` and `border-radius` on the same
- * clock: an animation runs on the main thread when any property it animates
- * cannot be composited, so one of all five held every glide there, rows of
- * one size too. Its corners turn from the box it leaves to the box it
- * reaches over the glide (owner, 2026-11-24: the highlight "lose[s] its
- * rounded top immediately before moving"). A glide back to where a glide
- * caught mid-way began is as much shorter as that glide had gone (CSS
- * Transitions 1 §3.1, the reversing shortening factor), as the CSS
- * transitions it replaced were. It reads nothing from the page: the motion
- * tokens are read with each box (`boxOf`), before any write.
+ * holds once a glide ends. A glide between boxes of one size and corners
+ * is one Web Animation of `translate`, which the compositor runs. Where the
+ * size or a corner changes, the layer stands as the least box holding both
+ * for the glide, and the glide is its `clip-path` cutting the one box out
+ * of it, then the other, corners and all: a cut is drawn, never laid out,
+ * and the compositor runs it where it can. Its own `width`, `height` and
+ * `border-radius` animated instead, the glide laid the page out every
+ * frame on the main thread (a desk's rail sweep at 4x). Once it has run,
+ * the box is written plainly again. Its corners turn from the box it leaves
+ * to the box it reaches over the glide (owner, 2026-11-24: the highlight
+ * "lose[s] its rounded top immediately before moving"). A glide back to
+ * where a glide caught mid-way began is as much shorter as that glide had
+ * gone (CSS Transitions 1 §3.1, the reversing shortening factor), as the
+ * CSS transitions it replaced were. It reads nothing from the page: the
+ * motion tokens are read with each box (`boxOf`), before any write.
  */
 const draw = (layer: Layer, box: Box, glide: Glide | null = null) => {
   const was = layer.run;
@@ -396,15 +427,19 @@ const draw = (layer: Layer, box: Box, glide: Glide | null = null) => {
     run.cancel();
   }
   layer.run = null;
-  const place = placeStyle(box);
-  const shape = shapeStyle(box);
   const { style } = layer.el;
-  style.translate = place.translate;
-  style.width = shape.width;
-  style.height = shape.height;
-  style.borderRadius = shape.borderRadius;
+  /** The box written plainly: its place, size and corners, uncut. */
+  const plain = (at: Box) => {
+    const shape = shapeStyle(at);
+    style.translate = placeStyle(at).translate;
+    style.width = shape.width;
+    style.height = shape.height;
+    style.borderRadius = shape.borderRadius;
+    layer.el.style.clipPath = "";
+  };
   layer.drawn = box;
   if (!(glide && from && moved(from, box))) {
+    plain(box);
     return;
   }
   // Back to where the glide it cuts short set out from: as much shorter
@@ -417,14 +452,42 @@ const draw = (layer: Layer, box: Box, glide: Glide | null = null) => {
     duration: dur(glide.duration) * factor,
     easing: ease(glide.easing),
   };
-  const anims = [layer.el.animate([placeStyle(from), place], timing)];
+  let anims: Animation[];
+  let land: () => void = () => undefined;
   if (reshaped(from, box)) {
-    anims.push(layer.el.animate([shapeStyle(from), shape], timing));
+    const frame = hull(from, box);
+    // A card's pill draws its ring 1px outside its box (LAYERS).
+    const host = layer.el.getRootNode();
+    const out =
+      host instanceof ShadowRoot &&
+      host.host.getAttribute("data-highlight") === "card"
+        ? 1
+        : 0;
+    const shape = shapeStyle(frame);
+    style.translate = placeStyle(frame).translate;
+    style.width = shape.width;
+    style.height = shape.height;
+    style.borderRadius = "0";
+    layer.el.style.clipPath = insetIn(frame, box, out);
+    anims = [
+      layer.el.animate(
+        [
+          { clipPath: insetIn(frame, from, out) },
+          { clipPath: insetIn(frame, box, out) },
+        ],
+        timing
+      ),
+    ];
+    land = () => plain(box);
+  } else {
+    plain(box);
+    anims = [layer.el.animate([placeStyle(from), placeStyle(box)], timing)];
   }
   // `finish` fires on landing alone, never on a glide cut short.
   anims[0].onfinish = () => {
     if (layer.run?.anims === anims) {
       layer.run = null;
+      land();
     }
   };
   layer.run = {

@@ -830,9 +830,17 @@
 >
   {#snippet child({ props, open })}
     {#if forceMount || drawn(props)}
+      <!-- Kept by its site and shut, its exit played (bits-ui's presence),
+           it is out of view (`data-offscreen`, motion/rest): its loops carry
+           no animation. Held still instead (inert), each agent mark in it
+           stayed on the compositor as a moving layer whose reach the
+           browser cannot tell, and everything drawn after one went on a
+           layer of its own: the shut glass card's 20 marks, parked above the
+           screen, took the desk to 186 layers. -->
       <div
         {...cardLayer}
         data-hang={rises ? "rises" : ""}
+        data-offscreen={(forceMount && !drawn(props)) || undefined}
         style:pointer-events={pressable(open)}
       >
         {#if clipped}
