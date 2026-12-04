@@ -1378,9 +1378,6 @@ export function tuneMarks(
   let pillShown = false;
   let frame = 0;
 
-  const drawn = (): boolean =>
-    hovered !== null || marking !== null || reading !== null;
-
   const closePop = () => {
     if (!openPop) {
       return;
@@ -1607,6 +1604,10 @@ export function tuneMarks(
     );
   };
 
+  let lastChosenRect: DOMRect | null = null;
+  let lastChosenSpots: ReturnType<typeof computeHandleSpots> | null = null;
+  let lastChosenOne: Marking | null = null;
+
   const placeHandles = (
     one: Marking,
     rect: DOMRect,
@@ -1615,6 +1616,9 @@ export function tuneMarks(
     radPx: number
   ) => {
     const spots = computeHandleSpots(rect, pad, scale, radPx, gapGeo);
+    lastChosenRect = rect;
+    lastChosenSpots = spots;
+    lastChosenOne = one;
     const activeGrip =
       held?.grip ??
       openPop?.handle.grip ??
@@ -1635,25 +1639,39 @@ export function tuneMarks(
     updatePill(one, spots);
   };
 
-  const placeReach = (one: Marking, radius: string) => {
-    const others = one.reach.filter((el) => el !== one.el && el.isConnected);
-    while (reachLayer.childElementCount < others.length) {
-      reachLayer.append(div("box reach"));
+  /** Lightweight pointermove update: refreshes proximity handle reveal without re-measuring layout or computed styles. */
+  const updateProximity = () => {
+    if (!(lastChosenOne && lastChosenRect && lastChosenSpots && marking)) {
+      return;
     }
-    while (reachLayer.childElementCount > others.length) {
-      reachLayer.lastElementChild?.remove();
-    }
-    for (const [index, el] of others.entries()) {
-      place(
-        reachLayer.children[index] as HTMLElement,
-        el.getBoundingClientRect(),
-        radius
-      );
+    const activeGrip =
+      held?.grip ??
+      openPop?.handle.grip ??
+      pointed?.grip ??
+      proximityGrip(pointer, lastChosenRect, lastChosenSpots, gapGeo);
+    for (const meta of HANDLES) {
+      const button = buttons.get(meta.id);
+      const spot = lastChosenSpots[meta.id];
+      if (!(button && spot)) {
+        continue;
+      }
+      const info = lastChosenOne.grips[meta.grip];
+      if (!info) {
+        continue;
+      }
+      const revealed =
+        Boolean(spot) &&
+        (activeGrip === meta.grip ||
+          held?.id === meta.id ||
+          openPop?.handle.id === meta.id ||
+          pointed?.id === meta.id);
+      button.dataset.reveal = String(revealed);
     }
   };
 
+  let tagHeight = 24;
   const placeTag = (rect: DOMRect) => {
-    const below = rect.top - TAG_GAP - tag.offsetHeight < 0;
+    const below = rect.top - TAG_GAP - tagHeight < 0;
     tag.toggleAttribute("data-below", below);
     tag.style.left = `${Math.max(0, rect.left)}px`;
     tag.style.top = `${below ? rect.bottom + TAG_GAP : rect.top - TAG_GAP}px`;
@@ -1691,6 +1709,7 @@ export function tuneMarks(
   };
 
   const paintChosen = (one: Marking) => {
+    // Read all layout and computed styles before any DOM writes to avoid forced sync reflow.
     const rect = one.el.getBoundingClientRect();
     const style = getComputedStyle(one.el);
     const scale = scaleOf(one.el, rect);
@@ -1699,7 +1718,13 @@ export function tuneMarks(
     const radius = radiusOf(style, scale);
     const radii = cornerRadiiOf(style, rect, scale);
     const radPx = firstRadiusPx(style, scale);
+    const measuredTagH = tag.offsetHeight;
+    if (measuredTagH > 0) {
+      tagHeight = measuredTagH;
+    }
     gapGeo = measureGaps(one.el);
+    const others = one.reach.filter((el) => el !== one.el && el.isConnected);
+    const otherRects = others.map((el) => el.getBoundingClientRect());
 
     place(edge, rect, radius);
     const active = held ?? pointed ?? openPop?.handle ?? null;
@@ -1720,7 +1745,15 @@ export function tuneMarks(
     tagSaid.textContent = said ? `· ${said}` : "";
     tagSaid.toggleAttribute("data-active", Boolean(held));
     placeHandles(one, rect, pad, scale, radPx);
-    placeReach(one, radius);
+    while (reachLayer.childElementCount < otherRects.length) {
+      reachLayer.append(div("box reach"));
+    }
+    while (reachLayer.childElementCount > otherRects.length) {
+      reachLayer.lastElementChild?.remove();
+    }
+    for (const [index, otherRect] of otherRects.entries()) {
+      place(reachLayer.children[index] as HTMLElement, otherRect, radius);
+    }
   };
 
   const paintReading = (target: { el: Element; name: string }) => {
@@ -1780,9 +1813,12 @@ export function tuneMarks(
         getComputedStyle(hovered),
         scaleOf(hovered, hoverRect)
       );
-      place(hoverBox, hoverRect, hoverRadius);
-      if (!hoverShown) {
-        flush(hoverBox);
+      if (hoverShown) {
+        place(hoverBox, hoverRect, hoverRadius);
+      } else {
+        hoverBox.dataset.snap = "true";
+        place(hoverBox, hoverRect, hoverRadius);
+        hoverBox.dataset.snap = "false";
       }
       hoverBox.dataset.shown = "true";
       hoverShown = true;
@@ -1798,9 +1834,6 @@ export function tuneMarks(
       paintChosen(one);
     } else if (reading?.el.isConnected) {
       paintReading(reading);
-    }
-    if (drawn()) {
-      frame = requestAnimationFrame(paint);
     }
   };
 
@@ -1962,21 +1995,61 @@ export function tuneMarks(
       closePop();
     }
   };
+  let proximityFrame = 0;
+  const scheduleProximity = () => {
+    if (!proximityFrame) {
+      proximityFrame = requestAnimationFrame(() => {
+        proximityFrame = 0;
+        updateProximity();
+      });
+    }
+  };
   const onDocMove = (event: PointerEvent) => {
     pointer = { x: event.clientX, y: event.clientY };
     if (marking) {
-      repaint();
+      scheduleProximity();
     }
   };
   const onDocLeave = () => {
     pointer = null;
     if (marking) {
+      scheduleProximity();
+    }
+  };
+  const onViewportChange = () => {
+    if (hovered || marking || reading) {
       repaint();
+    }
+  };
+  let observedEl: Element | null = null;
+  const resizeObserver =
+    typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(() => {
+          if (marking || reading) {
+            repaint();
+          }
+        });
+  const observeTarget = (el: Element | null) => {
+    if (!resizeObserver || observedEl === el) {
+      return;
+    }
+    if (observedEl) {
+      resizeObserver.unobserve(observedEl);
+    }
+    observedEl = el;
+    if (el) {
+      resizeObserver.observe(el);
     }
   };
   window.addEventListener("pointerdown", onDocDown, { capture: true });
   window.addEventListener("keydown", onDocKey, { capture: true });
   window.addEventListener("pointermove", onDocMove, { passive: true });
+  window.addEventListener("scroll", onViewportChange, {
+    capture: true,
+    passive: true,
+  });
+  window.addEventListener("resize", onViewportChange, { passive: true });
   document.documentElement.addEventListener("pointerleave", onDocLeave);
 
   return {
@@ -1984,22 +2057,12 @@ export function tuneMarks(
       if (hovered === el) {
         return;
       }
-      const nextWillShow = Boolean(
-        el?.isConnected && el !== marking?.el && el !== reading?.el
-      );
-      if (nextWillShow) {
-        spawnGhost(hoverBox, "hover");
-        snapHidden(hoverBox);
-        hoverShown = false;
-      } else if (hoverShown) {
-        hoverBox.dataset.shown = "false";
-        hoverShown = false;
-      }
       hovered = el;
       repaint();
     },
     reading(next: { el: Element; name: string } | null) {
       reading = next;
+      observeTarget(next?.el ?? marking?.el ?? null);
       if (next) {
         closePop();
       }
@@ -2022,9 +2085,13 @@ export function tuneMarks(
       }
       reading = null;
       marking = next;
+      observeTarget(next?.el ?? null);
       if (!next || switched) {
         held = null;
         pointed = null;
+        lastChosenOne = null;
+        lastChosenRect = null;
+        lastChosenSpots = null;
         closePop();
       } else if (openPop && !pop.contains(shadow.activeElement)) {
         renderPop();
@@ -2038,19 +2105,39 @@ export function tuneMarks(
       pointed = null;
       held = null;
       pointer = null;
+      lastChosenOne = null;
+      lastChosenRect = null;
+      lastChosenSpots = null;
+      observeTarget(null);
       ghostLayer.replaceChildren();
       closePop();
       if (frame) {
         cancelAnimationFrame(frame);
         frame = 0;
       }
+      if (proximityFrame) {
+        cancelAnimationFrame(proximityFrame);
+        proximityFrame = 0;
+      }
       paint();
     },
     destroy() {
+      observeTarget(null);
+      resizeObserver?.disconnect();
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      if (proximityFrame) {
+        cancelAnimationFrame(proximityFrame);
+        proximityFrame = 0;
+      }
       ghostLayer.replaceChildren();
       window.removeEventListener("pointerdown", onDocDown, { capture: true });
       window.removeEventListener("keydown", onDocKey, { capture: true });
       window.removeEventListener("pointermove", onDocMove);
+      window.removeEventListener("scroll", onViewportChange, { capture: true });
+      window.removeEventListener("resize", onViewportChange);
       document.documentElement.removeEventListener("pointerleave", onDocLeave);
     },
   };

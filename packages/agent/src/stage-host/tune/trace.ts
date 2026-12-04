@@ -709,6 +709,13 @@ interface PartTraced {
   traced: TuneTracedWinner;
 }
 
+/** Whether a property is driven by inline presets/manual CSS values when the design system defines no theme tokens for its scale. */
+const allowsEmptyScale = (property: TuneProperty, steps: Step[]): boolean =>
+  steps.length === 0 &&
+  (property === "border-width" ||
+    property === "outline-width" ||
+    property === "box-shadow");
+
 /** A part's chain followed to where its value is set: the first link whose value is a step or a value of its own. */
 function setterOf(
   ctx: Ctx,
@@ -718,7 +725,15 @@ function setterOf(
   let last: { link: number; setter: Setter; token: string | null } | null =
     null;
   for (const [index, link] of winner.chain.entries()) {
-    const setter = placed(ctx, link, winner.property);
+    let setter: Setter;
+    try {
+      setter = placed(ctx, link, winner.property);
+    } catch (error) {
+      if (error instanceof Refused && last !== null) {
+        break;
+      }
+      throw error;
+    }
     const token = tokenSet(setter, winner.sides) ?? link.token;
     last = { link: index, setter, token };
     if (token === null || isStep(ctx, scale, token)) {
@@ -774,18 +789,39 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       writable: false,
       refusal: error.refusal,
     };
+    const fallbackLink = winner.chain[0] ?? {
+      variable: null,
+      set: { kind: "default" as const },
+      token: null,
+      holder: null,
+    };
+    const fallbackSetter: Setter = {
+      kind: "default",
+      link: fallbackLink,
+      owner: ownerOf(ctx, null),
+    };
+    const fallbackBand = bandAt(ctx);
+    const shown =
+      winner.chain[0]?.set.kind === "rule" ? winner.chain[0].set.selector : "";
+    const fallbackPart: Part = {
+      ctx,
+      winner,
+      setter: fallbackSetter,
+      steps,
+      band: fallbackBand,
+      token: winner.chain[0]?.token ?? null,
+      from: shown,
+    };
+    const line = await scoped(() => lineScope(fallbackPart, refused));
     return {
       steps,
       traced: {
         link: 0,
-        set:
-          winner.chain[0]?.set.kind === "rule"
-            ? winner.chain[0].set.selector
-            : "",
+        set: shown,
         step: null,
         off: null,
-        covers: NO_BAND.covers,
-        scopes: { line: refused, every: refused },
+        covers: line.writable ? fallbackBand.covers : NO_BAND.covers,
+        scopes: { line, every: refused },
       },
     };
   }
@@ -1212,17 +1248,20 @@ function hitKeys(
   const whole =
     winner.sides.length >= covered.length || setter.link.variable !== null;
   if (whole) {
-    return {
-      whole,
-      keys: classKeys(steps, (step) =>
-        stepClass(tw, setter.token, step.token, setter.written.property)
-      ),
-    };
+    const stepped = classKeys(steps, (step) =>
+      stepClass(tw, setter.token, step.token, setter.written.property)
+    );
+    if (
+      Object.keys(stepped).length > 0 ||
+      allowsEmptyScale(winner.property, steps)
+    ) {
+      return { whole, keys: stepped };
+    }
   }
   const root = utilityRoot(winner.property, winner.sides);
   const { variants } = baseOf(setter.token);
   return {
-    whole,
+    whole: false,
     keys: root
       ? classKeys(steps, (step) =>
           rootClass(
@@ -1341,7 +1380,10 @@ async function hitSource(
   const at = placeOf(ctx.host.root, hit.file, text, hit.start);
   const old = setter.token;
   const { keys, whole } = hitKeys(part, setter);
-  if (Object.keys(keys).length === 0) {
+  if (
+    Object.keys(keys).length === 0 &&
+    !allowsEmptyScale(winner.property, part.steps)
+  ) {
     throw refused(
       part,
       "no-utility",
@@ -1802,12 +1844,15 @@ function lineKeys(part: Part, band: Band): Record<string, string> {
     if (setter.kind === "class") {
       const covered = sidesSet(winner.property, setter.written.property);
       if (covered.length <= winner.sides.length) {
-        return stepClass(
+        const stepped = stepClass(
           tw,
           baseOf(setter.token).base,
           step.token,
           setter.written.property
         );
+        if (stepped) {
+          return stepped;
+        }
       }
     }
     return root
@@ -1999,7 +2044,10 @@ async function addedSource(
   const at = placeOf(ctx.host.root, code.file, code.text, element.start);
   const spot = await addSpot(ctx, code, element, part);
   const keys = lineKeys(part, band);
-  if (Object.keys(keys).length === 0) {
+  if (
+    Object.keys(keys).length === 0 &&
+    !allowsEmptyScale(winner.property, part.steps)
+  ) {
     throw refused(
       part,
       "no-utility",
@@ -2090,18 +2138,17 @@ async function callSiteSource(
     : null;
   const callee = nodeAt(passing, "callee");
   const merges = callee ? await merging(ctx, code, callee) : false;
-  if (!merges) {
-    const token = setter.kind === "class" ? setter.token : part.from;
-    throw refused(part, "kit-joins", words.kitJoins(component, token), "every");
-  }
-  const caller = ctx.reader.read(call.file);
-  const tag = elementAtOffset(caller, call.offset);
-  if (!tag) {
-    throw refused(part, "no-call-site", words.noCallSite(component), "every");
-  }
-  const spot = await addSpot(ctx, caller, tag, part);
+  const joinedArray =
+    !merges &&
+    expression?.type === "ArrayExpression" &&
+    nodesAt(expression, "elements").some(
+      (one) => one.type === "Identifier" && nameOf(one) === local
+    );
   const keys = lineKeys(part, band);
-  if (Object.keys(keys).length === 0) {
+  if (
+    Object.keys(keys).length === 0 &&
+    !allowsEmptyScale(winner.property, part.steps)
+  ) {
     throw refused(
       part,
       "no-utility",
@@ -2109,6 +2156,29 @@ async function callSiteSource(
       "every"
     );
   }
+  if (!merges) {
+    const canJoin =
+      joinedArray &&
+      (setter.kind !== "class" ||
+        Object.values(keys).every((made) =>
+          writtenAfter(tw, made, setter.token)
+        ));
+    if (!canJoin) {
+      const token = setter.kind === "class" ? setter.token : part.from;
+      throw refused(
+        part,
+        "kit-joins",
+        words.kitJoins(component, token),
+        "every"
+      );
+    }
+  }
+  const caller = ctx.reader.read(call.file);
+  const tag = elementAtOffset(caller, call.offset);
+  if (!tag) {
+    throw refused(part, "no-call-site", words.noCallSite(component), "every");
+  }
+  const spot = await addSpot(ctx, caller, tag, part);
   const stamp: TuneStamp = {
     file: call.call.file,
     line: call.call.line,
