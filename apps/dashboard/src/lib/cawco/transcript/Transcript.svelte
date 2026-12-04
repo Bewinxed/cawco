@@ -469,31 +469,39 @@
 
 <!-- The room before the rows while a page before them is unread
      (`OLDER_ROOM`): the transcript's own turns, as its skeleton draws them,
-     standing on whatever virtua holds in front of the list (`held`, px), so
-     they end where the first row drawn begins. What rises past the room's
-     top is cut there. Its height on iOS WebKit alone, which the one
-     property only iOS WebKit has picks out (`-webkit-touch-callout`), as
-     virtua picks out iOS by its user agent. Bones only for a pane on
-     screen: a tab put away draws none (TranscriptWaiting `drawn`). -->
+     in the part of the room the rows virtua holds in front of the list do
+     not take (`held`, px, from the room's foot), standing on them, so they
+     end where the first row drawn begins. Held to the view's foot while the
+     reader is further up the room than they reach, so wherever the reader
+     stands in it they see turns coming, never the bare surface. Its height
+     on iOS WebKit alone, which the one property only iOS WebKit has picks
+     out (`-webkit-touch-callout`), as virtua picks out iOS by its user
+     agent. Bones only for a pane on screen: a tab put away draws none
+     (TranscriptWaiting `drawn`). -->
 {#snippet olderRoom(held: number)}
   <div
     data-slot="older-room"
-    class="relative flex flex-col justify-end overflow-clip supports-[-webkit-touch-callout:none]:h-(--older-room)"
+    class="flex flex-col overflow-clip supports-[-webkit-touch-callout:none]:h-(--older-room)"
     style:--older-room={OLDER_ROOM}
     style:--older-held="{held}px"
   >
-    {#if visible}
-      <div class="-translate-y-(--older-held)">
-        <SkeletonOf
-          bones={transcriptTurnsBones}
-          grid="grid grid-cols-1"
-          label={waitWords.transcript}
-          loading
-          place="transcript:older"
-          typical={{ count: OLDER_TURNS, lines: TYPICAL_LINES }}
-        />
-      </div>
-    {/if}
+    <div class="flex min-h-0 flex-auto flex-col justify-end">
+      {#if visible}
+        <div class="sticky bottom-0">
+          <SkeletonOf
+            bones={transcriptTurnsBones}
+            grid="grid grid-cols-1"
+            label={waitWords.transcript}
+            loading
+            place="transcript:older"
+            typical={{ count: OLDER_TURNS, lines: TYPICAL_LINES }}
+          />
+        </div>
+      {/if}
+    </div>
+    <div
+      class="shrink-0 supports-[-webkit-touch-callout:none]:h-(--older-held)"
+    ></div>
   </div>
 {/snippet}
 
