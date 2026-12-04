@@ -1711,14 +1711,15 @@
   margin-inline: calc(-1 * var(--spacing-edge-reach));
 }
 /* The shelf hosted session tabs stand on (Shell), its hairline one
-   background layer over it: a level above the page, the ground of the level
-   the hosted strip stands at (tab-strips `HOSTED_STRIP`, `level-1`), so its
-   unchosen tabs read recessed in it. */
+   background layer over it: the pane's ground (`bg-2`) carried up under the
+   tabs, the ground of the level the hosted strip stands at (tab-strips
+   `HOSTED_STRIP`, `level-pane`), so it stands behind every tab on it and
+   brighter than none. */
 @utility shelf-hairline {
   background:
     linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100% 1px
       no-repeat,
-    var(--ground-up);
+    var(--color-bg-2);
 }
 /* The bar's glass, a step blurrier than the panel material (Shell). */
 @utility glass-backdrop {
