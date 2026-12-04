@@ -59,8 +59,8 @@ const STYLE = `
 --hover:var(--n4);
 --edge:light-dark(color-mix(in oklab,var(--n8),var(--n9) 50%),color-mix(in oklab,var(--n9),var(--n11) 10%));
 --focus:light-dark(oklch(55% 0.165 33),oklch(76% 0.12 34));
---sans:"Geist Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
---mono:"Geist Mono Variable",ui-monospace,"SF Mono",monospace;
+--sans:"Inter Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+--mono:"Fragment Mono",ui-monospace,"SF Mono",monospace;
 --s1:4px;--s2:7px;--s3:11px;--s6:21px}
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;min-block-size:100%}
