@@ -227,7 +227,7 @@
              is laid out as the figure changes, and 9 to 10 stays centred. -->
         <span
           data-slot="num"
-          class="inline-grid h-lh w-ch-2 place-items-center leading-none contain-layout contain-size type-meta num data-past:scale-75"
+          class="inline-grid h-lh w-ch-2 place-items-center contain-layout contain-size type-meta num data-past:scale-75"
           data-past={count >= 100 || undefined}><MorphText text={shown} /></span
         >
       {:else}

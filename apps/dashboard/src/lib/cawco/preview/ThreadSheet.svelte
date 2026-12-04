@@ -55,6 +55,7 @@
     surface = $bindable(),
     short = false,
     tall = false,
+    flush = false,
     children,
   }: {
     open: boolean;
@@ -84,6 +85,11 @@
      * page opens at half, the page lifting its pill above the sheet.
      */
     tall?: boolean;
+    /**
+     * What it holds draws its own inline inset (a pin's thread, PinCard),
+     * so what scrolls in it pads inside its own clip: the sheet pads none.
+     */
+    flush?: boolean;
     children: Snippet;
   } = $props();
 
@@ -376,7 +382,10 @@
              `touch-action: none` on the sheet: with nothing of the sheet's
              to scroll there, the pan went on to the transcript behind. -->
         <div
-          class="flex min-h-0 min-w-0 flex-1 flex-col gap-space-2 overflow-clip px-space-3 pt-space-2 pb-(--sheet-pb)"
+          class={[
+            "flex min-h-0 min-w-0 flex-1 flex-col gap-space-2 overflow-clip pt-space-2 pb-(--sheet-pb)",
+            !flush && "px-space-3",
+          ]}
           data-slot="thread-sheet-body"
         >
           {@render children()}

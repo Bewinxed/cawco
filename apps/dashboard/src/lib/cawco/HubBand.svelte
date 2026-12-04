@@ -269,6 +269,13 @@
     }
     return "attn";
   });
+  /** Each tint's ink, as the house alert wears its status (ui/alert). */
+  const INK = {
+    attn: "ink-caution",
+    done: "ink-success",
+    fail: "ink-danger",
+    live: "ink-live",
+  } as const;
 
   const pressable = $derived(
     shown?.kind === "lost" ||
@@ -311,13 +318,16 @@
       <!-- The sentence and its button on one row, the row at least the
            button's height whether a state has one or not, and two lines tall
            where a phone wraps the sentence: every state is one height at a
-           width. The house alert (DESIGN.md, Alert: "a compact tinted row,
-           never a slab"): its status pair, its corner and padding, no edge,
+           width. The house alert (ui/alert): one step above the page
+           (`lift`), its status in its ink (`ink-<status>`), its corner and padding,
            standing on the page's own insets (the composer's 11px margins
            under the drawer's line). -->
       <div
         data-slot="hub-band"
-        class="pointer-events-auto invisible mx-space-3 mt-(--band-air) grid auto-rows-band grid-cols-fluid-auto items-center gap-x-space-3 rounded-sm bg-bg-2 px-3 py-2.5 text-base font-normal text-orange tabular-nums opacity-0 desk:ms-space-6 desk:me-space-6 @max-phone/hub-band:auto-rows-band-phone data-open:visible data-open:opacity-100 tone-done:bg-bg-2 tone-done:text-green tone-fail:bg-bg-2 tone-fail:text-red tone-live:bg-bg-2 tone-live:text-cyan motion-reduce:not-data-open:transition-band-hide motion-reduce:data-open:transition-band-show motion-safe:not-data-open:translate-band-shut motion-safe:not-data-open:transition-band-slide-hide motion-safe:data-open:translate-y-0 motion-safe:data-open:transition-band-slide-show"
+        class={[
+          "pointer-events-auto invisible mx-space-3 mt-(--band-air) grid auto-rows-band grid-cols-fluid-auto items-center gap-x-space-3 rounded-sm lift lift-ink px-space-3 py-space-2 type-body tabular-nums opacity-0 desk:ms-space-6 desk:me-space-6 @max-phone/hub-band:auto-rows-band-phone data-open:visible data-open:opacity-100 motion-reduce:not-data-open:transition-band-hide motion-reduce:data-open:transition-band-show motion-safe:not-data-open:translate-band-shut motion-safe:not-data-open:transition-band-slide-hide motion-safe:data-open:translate-y-0 motion-safe:data-open:transition-band-slide-show",
+          INK[tone],
+        ]}
         aria-hidden={band ? undefined : "true"}
         data-open={band ? "" : undefined}
         data-tone={tone}
@@ -340,7 +350,7 @@
         >
           {#if shown?.kind === "refused"}
             {REFUSED}
-            <code class="font-mono text-base">{hubSocketUrl()}</code>{" "}
+            <code class="type-code">{hubSocketUrl()}</code>{" "}
           {/if}{#key episode}<MorphText
               text={words}
               wrap={shown?.kind !== "refused"}

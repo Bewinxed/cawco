@@ -126,16 +126,53 @@ export interface SpacingRead extends LayoutPlace {
   token: string | null;
 }
 
+/** What of an element's edge a clip cuts: its ring (a shadow's spread, no blur), a shadow (a blurred layer, soft ones too) or its outline. */
+export type EdgePart = "ring" | "shadow" | "outline";
+
+/** How far past each side of a box something reaches, px; 0 where it doesn't. */
+export interface Past {
+  bottom: number;
+  left: number;
+  right: number;
+  top: number;
+}
+
+/** Past this many px a reach is cut; nearer is layout's sub-pixel noise. */
+export const CLIP_PAST_PX = 0.5;
+
+/**
+ * An element whose ring, shadow or outline reaches past the nearest box
+ * that clips it (an `overflow` other than visible, or `contain: paint`),
+ * its own box inside that one: the edge is cut at the clip. `past` is how
+ * far past each of the clip's sides it reaches; `padded` the clip's
+ * nearest ancestor with padding on a cut side, whose padding, moved onto
+ * the clip, gives the edge its room inside it.
+ */
+export interface ClippedEdge extends LayoutPlace {
+  box: LayoutBox;
+  by: EdgePart[];
+  clip: LayoutPlace & { box: LayoutBox };
+  padded: LayoutPlace | null;
+  past: Past;
+}
+
+/** At most this many cut edges are said; the rest are counted in `leftOut.clipped`. */
+export const CLIPPED_MAX = 40;
+
 /**
  * The layout of a drawing as the guides measure it: its size, the spacing
  * tokens it was matched against (by name, px), every group, every
- * near-miss, and every padding and gap. `leftOut` counts style sheets
- * whose rules the page couldn't read (cross-origin).
+ * near-miss, every padding and gap, and every edge a clip cuts.
+ * `leftOut` counts style sheets whose rules the page couldn't read
+ * (cross-origin) and cut edges past {@link CLIPPED_MAX}.
  */
 export interface LayoutRead {
+  clipped: ClippedEdge[];
   groups: LayoutGroup[];
   height: number;
   leftOut?: {
+    /** Cut edges past the ones said. */
+    clipped?: number;
     /** Style sheets of another origin, whose rules (and so their tokens) the page can't read. */
     sheets?: number;
   };

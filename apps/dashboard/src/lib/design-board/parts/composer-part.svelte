@@ -117,12 +117,14 @@
         <figure class="flex min-w-0 flex-col gap-space-2">
           <div
             class={[
-              "level-pane relative min-w-0 overflow-clip bg-(--ground) contain-layout",
+              "level-pane relative min-w-0 overflow-clip bg-(--ground) px-space-4 contain-layout",
               one.state === "mention" ? "h-110" : "h-44",
             ]}
             {@attach one.state === "mention" ? typeMention : undefined}
           >
-            <div class="pointer-events-none absolute inset-0 z-1">
+            <!-- In the frame's padding, so what the composer floats (the @
+                 menu's shadow) draws inside the frame's clip. -->
+            <div class="pointer-events-none relative z-1 h-full">
               <Composer
                 agentName="Claude Code"
                 draft={drafts[scheme].get(one.state) ?? new ComposerDraft()}

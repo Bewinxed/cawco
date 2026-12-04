@@ -336,12 +336,9 @@
         {#if notice.action}
           {@const action = notice.action}
           <!-- The act: the panel's primary while nothing needs the person,
-               the kit's secondary under an ask (`outranked`). The secondary
-               draws its hairline edge on its box, so its ink ends where its
-               box does and it hangs past by nothing. -->
+               the kit's secondary under an ask (`outranked`). -->
           <Button
             label={ACTS[action]}
-            margin={outranked ? undefined : "hairline-overlap"}
             onclick={() => onaction(action)}
             size="sm"
             variant={outranked ? "neutral" : "primary"}
