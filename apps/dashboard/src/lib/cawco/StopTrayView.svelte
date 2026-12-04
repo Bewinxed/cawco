@@ -98,7 +98,6 @@
     dur,
     motionOk,
   } from "../platform/motion/curves.svelte";
-  import { echoBeat } from "../platform/motion/echo.svelte";
   import { fold, refolds, unfold } from "../platform/motion/fold.svelte";
   import { morph } from "../platform/motion/morph.svelte";
   import { departBox, land } from "../platform/motion/share.svelte";
@@ -984,7 +983,6 @@
             class="kit-tree grid grid-cols-(--tray-cols) gap-x-space-2 overflow-x-clip clip-margin-space-2"
             data-roots="touch"
             style:--tray-cols={trayCols}
-            {@attach echoBeat()}
           >
             {@render branch()}
           </ul>

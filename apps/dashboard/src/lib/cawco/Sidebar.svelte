@@ -11,8 +11,8 @@
    *     kind of menu)
    *   • Footer: the usage strip, the reader's avatar and the settings
    *
-   * A session says what it is doing on its mark (SessionMark: an echo, or a
-   * dot on its corner) rather than in a text pill.
+   * A session says what it is doing on its mark (SessionMark, its harness's
+   * live AgentMark) rather than in a text pill.
    */
   import { startedByOf } from "@cawco/core/triggers";
   import { projectEndWords } from "@cawco/core/words/project-ends";
@@ -58,7 +58,6 @@
   import { formatAgeShort, formatDistanceToNow } from "#lib/utils/time.js";
   import { page } from "$app/state";
   import { type BranchOptions, branch } from "../platform/motion/branch.svelte";
-  import { echoBeat } from "../platform/motion/echo.svelte";
   import { reflow } from "../platform/motion/rows.svelte";
   import {
     landRegroup,
@@ -1140,7 +1139,7 @@
                 : sidebarWords.noProjects}
             </p>
           {:else}
-            <div {@attach highlight(PILL)} {@attach echoBeat()}>
+            <div {@attach highlight(PILL)}>
               <!-- One flat tree, every row keyed: grouped, a section's room
                  between the groups at the root; ungrouped, the projects
                  a list's two pixels apart. -->

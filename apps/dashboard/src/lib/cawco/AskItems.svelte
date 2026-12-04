@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { echoBeat } from "../platform/motion/echo.svelte";
   /**
    * What a heavy question reaches, named (AskHere's `items`): each thing as
    * the rail draws a row, its lead mark, its title and its status word at
@@ -82,7 +81,6 @@
   class="kit-tree flex flex-col -mx-space-2 my-0 max-h-(--reach-max) justify-self-stretch overflow-y-auto overflow-x-clip overscroll-contain px-space-2 py-space-1"
   data-roots="touch"
   style:--reach-max="calc(var(--spacing-row-compact) * 8)"
-  {@attach echoBeat()}
 >
   {#each rows as { key, line, node } (key)}
     <li

@@ -407,7 +407,7 @@
     );
     --tray-row: calc(var(--spacing-row-compact) + var(--spacing-space-2));
 
-    /* Shared CSS/JS geometry for TreeMark deck & echo (paired with @property above). */
+    /* Shared CSS/JS geometry for TreeMark's deck and motion/echo (paired with @property above). */
     --deck-step: calc(var(--spacing-space-1) * 0.3125);
     --deck-shrink: 0.11;
     --echo-scale: 1.45;
@@ -3858,9 +3858,7 @@
    anchor's own `:has()` and handed down as custom properties its parts read
    (apps/dashboard/scripts/has-subject-check.ts):
    - a tree mark (TreeMark): its hit held down gives its tile the press
-     scale (`--mark-press`); live, its echo beating takes the tile's hole
-     and its dots away (`--beat-mask`, `--beat-dot`), the dot's beat drawn
-     in their place;
+     scale (`--mark-press`);
    - the composer's dock (Composer): an open layer (the plan, the tray's
      shelf, the list of what waits on the person) shows the layer's ground
      (`--layer-*`), and the list of what waits hides the minimized
@@ -3873,10 +3871,6 @@
   }
   [data-tree-mark]:has([data-slot="hit"]:active) {
     --mark-press: var(--press-scale);
-  }
-  [data-tree-mark][data-dot="live"]:has([data-beating]) {
-    --beat-mask: none;
-    --beat-dot: none;
   }
   [data-composer-dock]:has(
     [data-slot="plan"],
@@ -3900,9 +3894,6 @@
   }
   /* The parts that read them, where a utility cannot take a property's
      value from a variable. Unsaid, the bar's visibility is its parent's. */
-  [data-tree-mark] [data-slot="dot"] {
-    display: var(--beat-dot, block);
-  }
   [data-composer-dock] [data-slot="layer-ground"] {
     visibility: var(--layer-seen, hidden);
     transition: var(

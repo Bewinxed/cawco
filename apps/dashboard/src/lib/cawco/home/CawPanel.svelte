@@ -28,7 +28,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconNeedsYou, IconNotices } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { echoBeat } from "#lib/platform/motion/echo.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import RebalanceNotices from "../accounts/RebalanceNotices.svelte";
   import InstallNotice from "../connect/InstallNotice.svelte";
@@ -231,7 +230,7 @@
         >
         <span data-slot="count" class="type-meta num text-tx-2">{asking}</span>
       </div>
-      <ul class="m-0 list-none p-0" {@attach echoBeat()}>
+      <ul class="m-0 list-none p-0">
         {#each needs as item (item.key)}
           <li data-flip>
             {#if item.kind === "conversation"}

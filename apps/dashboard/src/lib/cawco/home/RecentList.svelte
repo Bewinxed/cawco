@@ -40,7 +40,6 @@
     type BranchOptions,
     branch,
   } from "../../platform/motion/branch.svelte";
-  import { echoBeat } from "../../platform/motion/echo.svelte";
   import { regroup, regroupPrimer } from "../../platform/motion/share.svelte";
   import { type BoardRow, rowHref, sessionTitle } from "../links";
   import { olderOut } from "../OlderRows.svelte";
@@ -400,9 +399,8 @@
         {sidebarWords.recentNone}
       </p>
     {:else}
-      <!-- The rail's working rows echo in turn, top to bottom (motion/echo);
-         the open conversation's row takes the list's pill (highlight). -->
-      <div {@attach highlight(ROW_PILL)} {@attach echoBeat()}>
+      <!-- The open conversation's row takes the list's pill (highlight). -->
+      <div {@attach highlight(ROW_PILL)}>
         <!-- One flat tree, every row keyed (`rows`); between the groups at
            the root, a section's room. -->
         <ul

@@ -47,7 +47,6 @@
     IconStop,
     IconTick,
   } from "#lib/icons.js";
-  import { echoBeat } from "#lib/platform/motion/echo.svelte.js";
   import { smoothText } from "#lib/utils/smooth-text.svelte.js";
   import { goto } from "$app/navigation";
   import {
@@ -409,12 +408,7 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 
-  <!-- The mark's echo runs only on a beat (motion/echo): this line is its
-       list of one, so a working session's mark echoes here too. -->
-  <div
-    class="mark-line flex items-center gap-2 px-4 pb-3 type-meta"
-    {@attach echoBeat()}
-  >
+  <div class="mark-line flex items-center gap-2 px-4 pb-3 type-meta">
     <SessionMark
       agent={sessionHarness(target.viewId)}
       caw={cawOf(target.viewId)}
