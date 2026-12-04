@@ -56567,6 +56567,57 @@
               "$ref": "#/components/schemas/SetChangeTable"
             }
           },
+          "subject": {
+            "description": "What the call acts on, where it is one thing read at a glance: a page,\na file, a web search, another server's tool. A surface that draws\nreferences draws it as one (the card's reference chip) after `verb`,\nin place of `summary`, which says the same in words for the rest.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "tool"
+                    ]
+                  },
+                  "server": {
+                    "type": "string"
+                  },
+                  "tool": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "server",
+                  "tool"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "path",
+                      "query",
+                      "url"
+                    ],
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "verb": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "text",
+                  "verb"
+                ]
+              }
+            ]
+          },
           "summary": {
             "description": "What will happen and why, in one line: \"Change the fleet's CLAUDE.md\";\nfor a shell call, the session's own reason for it (\"Check whether the\ntwo commits are on origin/main\"), its command under it in `command`.",
             "type": "string"

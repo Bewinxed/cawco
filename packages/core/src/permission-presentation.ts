@@ -147,12 +147,29 @@ export interface PermissionPresentation {
    */
   setTables?: SetChangeTable[];
   /**
+   * What the call acts on, where it is one thing read at a glance: a page,
+   * a file, a web search, another server's tool. A surface that draws
+   * references draws it as one (the card's reference chip) after `verb`,
+   * in place of `summary`, which says the same in words for the rest.
+   */
+  subject?: PermissionSubject;
+  /**
    * What will happen and why, in one line: "Change the fleet's CLAUDE.md";
    * for a shell call, the session's own reason for it ("Check whether the
    * two commits are on origin/main"), its command under it in `command`.
    */
   summary: string;
 }
+
+/**
+ * The one thing a call acts on ({@link PermissionPresentation.subject}): a
+ * page by its URL, a file by its path, a web search by its words, each
+ * after the verb that acts on it; or an MCP tool by its server and its own
+ * name, which needs no verb.
+ */
+export type PermissionSubject =
+  | { kind: "url" | "path" | "query"; verb: string; text: string }
+  | { kind: "tool"; server: string; tool: string };
 
 /** One skill or server a change moves into or out of a starting set, with the calls behind it. */
 interface SetItemRow {
@@ -593,14 +610,25 @@ const humanize = (name: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-/** A tool as a person reads it: an MCP tool by its server, then its name in words. */
-function toolDisplayName(toolName: string): string {
+/** An MCP tool as a person reads it: its server, and its own name in words. */
+function mcpSubject(
+  toolName: string
+): Extract<PermissionSubject, { kind: "tool" }> | undefined {
   const mcp = MCP_NAME.exec(toolName);
   if (!mcp) {
-    return toolName;
+    return undefined;
   }
-  const server = mcp[1] === "cawco" ? "CawCo" : mcp[1];
-  return `${server}: ${humanize(mcp[2])}`;
+  return {
+    kind: "tool",
+    server: mcp[1] === "cawco" ? "CawCo" : mcp[1],
+    tool: humanize(mcp[2]),
+  };
+}
+
+/** A tool as a person reads it: an MCP tool by its server, then its name in words. */
+function toolDisplayName(toolName: string): string {
+  const mcp = mcpSubject(toolName);
+  return mcp ? `${mcp.server}: ${mcp.tool}` : toolName;
 }
 
 type Presented = Omit<PermissionPresentation, "asker">;
@@ -1842,16 +1870,21 @@ function builtIn(
     return shellCall(input);
   }
   if (WEB_FETCH_TOOLS.has(toolName)) {
-    return only(
-      `Fetch ${text(input.url) ?? "a web page"}`,
-      fieldsOf(input, ["url"])
-    );
+    const url = text(input.url);
+    return {
+      ...only(`Fetch ${url ?? "a web page"}`, fieldsOf(input, ["url"])),
+      ...subjectOf("url", "Fetch", url),
+    };
   }
   if (WEB_SEARCH_TOOLS.has(toolName)) {
-    return only(
-      `Search the web for “${text(input.query) ?? ""}”`,
-      fieldsOf(input, ["query"])
-    );
+    const query = text(input.query);
+    return {
+      ...only(
+        `Search the web for “${query ?? ""}”`,
+        fieldsOf(input, ["query"])
+      ),
+      ...subjectOf("query", "Search the web for", query),
+    };
   }
   const name = toolName.toLowerCase();
   const path = filePathOf(input);
@@ -1862,6 +1895,7 @@ function builtIn(
       const changes = path ? editChanges(path, input) : [];
       return {
         summary: `Edit ${file}`,
+        ...subjectOf("path", "Edit", path),
         ...(changes.length > 0 ? { detail: replaced(changes) } : {}),
         changes,
         fields: fieldsOf(input, [...FILE_KEYS, ...EDIT_KEYS]),
@@ -1873,13 +1907,17 @@ function builtIn(
       const made = changeOf(file, "", content).change;
       return {
         summary: `Write ${file}`,
+        ...subjectOf("path", "Write", path),
         detail: `${plural(made.added, "line")} written; whatever the file held is replaced`,
         changes: [made],
         fields: fieldsOf(input, [...FILE_KEYS, "content"]),
       };
     }
     case "read":
-      return only(`Read ${path ?? "a file"}`, fieldsOf(input, FILE_KEYS));
+      return {
+        ...only(`Read ${path ?? "a file"}`, fieldsOf(input, FILE_KEYS)),
+        ...subjectOf("path", "Read", path),
+      };
     case "notebookedit":
       return only(
         `Edit notebook ${text(input.notebook_path) ?? path ?? "(no path)"}`,
@@ -1907,6 +1945,26 @@ function builtIn(
       return undefined;
   }
 }
+
+/** Any other tool: its display name over its fields, an MCP tool's server and name its subject. */
+const anyTool = (
+  toolName: string,
+  input: Record<string, unknown>
+): Presented => {
+  const tool = mcpSubject(toolName);
+  return {
+    ...only(toolDisplayName(toolName), fieldsOf(input)),
+    ...(tool ? { subject: tool } : {}),
+  };
+};
+
+/** A call's subject, when it names one: nothing when the input left it out. */
+const subjectOf = (
+  kind: "url" | "path" | "query",
+  verb: string,
+  value: string | undefined
+): Pick<PermissionPresentation, "subject"> =>
+  value ? { subject: { kind, verb, text: value } } : {};
 
 /**
  * A shell call, presented: the session's own reason for it as the summary
@@ -2016,6 +2074,6 @@ export function presentPermission(
   const presented =
     (admin ? adminWrite(admin[1], input, context) : undefined) ??
     (MCP_NAME.test(toolName) ? undefined : builtIn(toolName, input)) ??
-    only(toolDisplayName(toolName), fieldsOf(input));
+    anyTool(toolName, input);
   return { ...who, ...presented };
 }

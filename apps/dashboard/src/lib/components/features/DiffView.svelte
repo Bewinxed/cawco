@@ -25,8 +25,10 @@
   import { failureWords } from "#lib/platform/hub-read.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+  import DiffLayoutSwitch from "./DiffLayoutSwitch.svelte";
   import DiffModal from "./DiffModal.svelte";
   import { fileName, languageOf } from "./diff-language";
+  import { type DiffStyle, diffLayout } from "./diff-layout.svelte";
   import { houseDiff } from "./diff-theme.svelte";
 
   interface Props {
@@ -71,20 +73,26 @@
     };
   });
 
-  /** The height the drawn rows will take. */
+  /** The height the drawn rows will take, in the layout they draw in. */
   const expected = $derived.by(() => {
     const { hunks } =
       fileDiff ?? parseDiffFromFile(files.oldFile, files.newFile);
-    const rows = hunks.reduce((sum, hunk) => sum + hunk.unifiedLineCount, 0);
+    const split = diffLayout.style === "split";
+    const rows = hunks.reduce(
+      (sum, hunk) =>
+        sum + (split ? hunk.splitLineCount : hunk.unifiedLineCount),
+      0
+    );
     return Math.min(CAP, rows * ROW + hunks.length * BAR);
   });
 
-  /** Draws the diff into the box; `drawn` once it has a height. */
-  const draw = (_attempt: number) => (box: HTMLElement) => {
-    // Unified: the box stands in a column, its expected height is the
-    // hunks' unified rows, and the full view offers split.
+  /**
+   * Draws the diff into the box in the person's layout (unified until they
+   * choose split in its head); `drawn` once it has a height.
+   */
+  const draw = (_attempt: number, style: DiffStyle) => (box: HTMLElement) => {
     const diff = houseDiff(box, {
-      diffStyle: "unified",
+      diffStyle: style,
       disableFileHeader: true,
     });
     // In the next frame (frameObserver): drawn, the box stops holding its
@@ -121,11 +129,14 @@
   class={wellVariants({ look: "code", flush: true, class: "overflow-hidden" })}
 >
   <!-- The well's head, on the well's own ground: its path in the code
-       role, the expand button at its end. -->
+       role, then the layout's switch and the expand button at its end. A
+       head too narrow for the path beside them (a phone's card) puts them
+       on a line of their own under it, the path kept whole on its line. -->
   <div
-    class="flex items-center justify-between gap-space-2 px-space-3 py-space-2 type-code text-tx-2"
+    class="flex flex-wrap items-center justify-end gap-x-space-2 gap-y-space-1 px-space-3 py-space-2 type-code text-tx-2"
   >
-    <span class="break-all flex-1 min-w-0">{filePath}</span>
+    <span class="min-w-0 flex-1 basis-40 break-all">{filePath}</span>
+    <DiffLayoutSwitch class="shrink-0" />
     <Button
       class="shrink-0"
       disabled={!drawn || failure !== null}
@@ -170,11 +181,11 @@
           mounted
           place="pickers:diff"
         >
-          {#key attempt}
+          {#key `${attempt}:${diffLayout.style}`}
             <div
-              class="min-w-0 overflow-auto"
+              class="kit-edge-fade-block min-w-0 overflow-auto"
               style:max-block-size={cap}
-              {@attach draw(attempt)}
+              {@attach draw(attempt, diffLayout.style)}
             ></div>
           {/key}
         </SkeletonOf>

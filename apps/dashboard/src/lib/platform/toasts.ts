@@ -55,6 +55,37 @@ export function leadToastsWith(drawn: Lead): void {
   lead = drawn;
 }
 
+/**
+ * A toast's action and cancel classes as the kit's toaster dresses them:
+ * the kit Button's look, merged with any look the toast gives its own
+ * (ui/sonner sonner.svelte names it as its module loads). Merged here, once,
+ * because sonner joins its toaster's classes and a toast's own with a bare
+ * space (svelte-sonner internal/helpers.js `cn`, Toast.svelte's
+ * `cn(classes?.actionButton, toast?.classes?.actionButton)`): a toast's
+ * `primary` joined onto the toaster's neutral kept both inks, and the
+ * stylesheet's later one, the neutral's `text-tx`, drew Update now's words
+ * dark on its coral.
+ */
+type DressButton = (own: string | undefined) => string;
+let dressButton: DressButton | undefined;
+
+/** The kit's toaster names how a toast's buttons are dressed (as `leadToastsWith`). */
+export function dressToastButtonsWith(dress: DressButton): void {
+  dressButton = dress;
+}
+
+/** A toast's classes, its action and cancel dressed as the kit's buttons. */
+const dressed = (
+  classes: ExternalToast["classes"]
+): ExternalToast["classes"] =>
+  dressButton
+    ? {
+        ...classes,
+        actionButton: dressButton(classes?.actionButton),
+        cancelButton: dressButton(classes?.cancelButton),
+      }
+    : classes;
+
 /** New toasts waiting for a macrotask of their own, oldest first. */
 const waiting: { id: Id; show: () => void }[] = [];
 /** A new toast was made in this macrotask. */
@@ -144,6 +175,7 @@ const through =
       show(message, {
         ...rest,
         id,
+        classes: dressed(rest.classes),
         ...(icon ? { icon: leadOf(kind, icon) } : {}),
       })
     );

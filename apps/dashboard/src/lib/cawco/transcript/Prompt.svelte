@@ -89,6 +89,7 @@
   import { takeOverBrowser } from "../stores/browsers.svelte";
   import { commandRecord } from "../stores/ledger.svelte";
   import type { PendingPermission } from "../stores/sessions.svelte";
+  import AskSubject from "./AskSubject.svelte";
   import SetChangeTable from "./SetChangeTable.svelte";
 
   let {
@@ -567,6 +568,10 @@
     taking || (pressed !== null && record !== null && record.stage !== "failed")
   );
   const answerable = $derived(!out && reachable);
+  /** The wait line under the answer stands (`wait`): a refusal, or an answer that cannot reach the machine yet. */
+  const waiting = $derived(
+    (takeRefused ?? refused) !== null || !(out || reachable)
+  );
 
   function answer(kind: "allow" | "deny" | "always"): void {
     if (!answerable) {
@@ -624,13 +629,35 @@
   const partInset = $derived(seated ? "" : "px-space-3");
   /**
    * The body scrolls in the grown card alone, which stands as tall as the
-   * room over the pill allows; seated in a thread it is as tall as it says,
-   * so it clips nothing and its rows draw their whole edge on the thread's
-   * keyline.
+   * room over the pill allows, its edges fading only where there is more to
+   * scroll to (the kit's `kit-edge-fade-block`); seated in a thread it is as
+   * tall as it says, so it clips nothing and its rows draw their whole edge
+   * on the thread's keyline.
    */
   const bodyScroll = $derived(
-    seated ? "" : "overflow-y-auto overscroll-contain"
+    seated ? "" : "overflow-y-auto overscroll-contain kit-edge-fade-block"
   );
+  /**
+   * The foot: one row of the card's answers on the card's inset, its two
+   * ends the row's (a grant and a refusal apart, JOURNEY §Triage), wrapping
+   * a wait line or a standing grant onto a line of its own (`basis-full`)
+   * the row's gap under or over them. The body's foot (`bodyFoot`) stands
+   * it off the body, and its own padding, the same step, ends the card.
+   */
+  const footRow = $derived([
+    partInset,
+    "flex flex-none flex-wrap items-center justify-between gap-x-space-8 gap-y-space-2",
+    seated ? "pt-space-2" : "pb-space-3",
+  ]);
+  /**
+   * The body's room above and below what it holds, inside its scroller, so
+   * the first and last rows' rings and lifts draw whole in its clip: over
+   * it, the step under the title (`space-2`); under it, the card's one step
+   * (`space-3`), the room the foot stands off it by, or the card's padding
+   * under it when the card ends on its body. Seated in a thread, nothing
+   * clips and the title's own margin stands it off.
+   */
+  const bodyFoot = $derived(seated ? "" : "pt-space-2 pb-space-3");
 
   /** Focus leaving a question: the rail stays only while it goes on to another of the card's. */
   function leaveQuestion(event: FocusEvent): void {
@@ -709,17 +736,17 @@
     <p
       data-wait
       data-slot="refused"
-      class="mt-space-2 type-meta text-danger"
+      class="basis-full type-meta text-danger"
       role="status"
     >
       {takeRefused ?? refused}
     </p>
   {:else if !out && offline}
-    <p data-slot="wait" class="mt-space-2 type-meta text-tx-2" role="status">
+    <p data-slot="wait" class="basis-full type-meta text-tx-2" role="status">
       Machine offline — can't answer yet.
     </p>
   {:else if !(out || reachable)}
-    <p data-slot="wait" class="mt-space-2 type-meta text-tx-2" role="status">
+    <p data-slot="wait" class="basis-full type-meta text-tx-2" role="status">
       Reconnecting — can't answer yet.
     </p>
   {/if}
@@ -739,7 +766,8 @@
   <h2
     class={[
       partInset,
-      "mark-line flex items-center gap-space-2 mb-space-2 type-label text-tx opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      seated && "mb-space-2",
+      "mark-line flex items-center gap-space-2 type-label text-tx opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
     ]}
     style:--part="0"
     style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
@@ -797,7 +825,7 @@
   aria-label={cardLabel}
   class={[
     "group/hitl flex flex-col",
-    seated ? "pt-space-2" : "max-h-(--ask-max) pt-space-3 pb-space-2",
+    seated ? "pt-space-2" : "max-h-(--ask-max) pt-space-3",
   ]}
   ontouchcancel={() => {
     swipe = null;
@@ -816,6 +844,7 @@
       class={[
         partInset,
         bodyScroll,
+        bodyFoot,
         "relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       style:--part="1"
@@ -823,13 +852,13 @@
     >
       <p
         data-slot="lede"
-        class="type-body text-tx mb-space-2 max-w-measure wrap-anywhere text-pretty"
+        class="type-body text-tx max-w-measure wrap-anywhere text-pretty"
       >
         {browserAsk.reason}
       </p>
       <p
         data-slot="browser-meta"
-        class="mb-space-2 min-w-0 type-meta text-tx-2"
+        class="mt-space-2 min-w-0 type-meta text-tx-2"
       >
         <!-- Broken only after its dots, never inside a label. -->
         <code
@@ -843,7 +872,7 @@
       <Input
         data-other
         aria-label={askWords.yourAnswerTo(browserAsk.reason)}
-        class="mb-space-2"
+        class="mt-space-2"
         disabled={!answerable}
         oninput={(event) => writeOther(asked?.[0], event.currentTarget.value)}
         onkeydown={ownEnter}
@@ -852,15 +881,15 @@
       />
       <!-- What the answer reaches, before the person commits to it: the
            permission card's own line for that. -->
-      <p data-slot="detail" class="type-body text-tx-2 mb-space-2">
+      <p data-slot="detail" class="mt-space-2 type-body text-tx-2">
         No agent can see or use this browser until you hand it back.
       </p>
     </div>
     <div
       data-slot="foot"
       class={[
-        partInset,
-        "flex-none pt-space-1 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        footRow,
+        "opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       style:--part="2"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
@@ -871,43 +900,38 @@
       <!-- The gate's two answers in the kit's button roles: Take over is
            the card's primary, Deny the neutral, at the row's two ends; no
            third control between them. -->
-      <div
-        data-slot="choice"
-        class="flex justify-between gap-space-8 mt-space-2"
-      >
-        <Button
-          hit="always"
-          class="flex-none"
-          fit="prompt"
-          width="shrink"
-          data-browser-take
-          disabled={disabledOf("allow")}
-          failed={takeRefused !== null}
-          icon={IconInteract}
-          label={askWords.takeOver}
-          onclick={takeOver}
-          pending={pendingOf("allow")}
-          pendingLabel="Taking over…"
-          size="sm"
-          variant="primary"
-        />
-        <Button
-          hit="always"
-          class="flex-none"
-          fit="prompt"
-          width="shrink"
-          data-browser-deny
-          disabled={disabledOf("deny")}
-          failed={failedOf("deny")}
-          icon={IconClose}
-          label="Deny"
-          onclick={denyBrowser}
-          pending={pendingOf("deny")}
-          pendingLabel="Denying…"
-          size="sm"
-          variant="neutral"
-        />
-      </div>
+      <Button
+        hit="always"
+        class="flex-none"
+        fit="prompt"
+        width="shrink"
+        data-browser-take
+        disabled={disabledOf("allow")}
+        failed={takeRefused !== null}
+        icon={IconInteract}
+        label={askWords.takeOver}
+        onclick={takeOver}
+        pending={pendingOf("allow")}
+        pendingLabel="Taking over…"
+        size="sm"
+        variant="primary"
+      />
+      <Button
+        hit="always"
+        class="flex-none"
+        fit="prompt"
+        width="shrink"
+        data-browser-deny
+        disabled={disabledOf("deny")}
+        failed={failedOf("deny")}
+        icon={IconClose}
+        label="Deny"
+        onclick={denyBrowser}
+        pending={pendingOf("deny")}
+        pendingLabel="Denying…"
+        size="sm"
+        variant="neutral"
+      />
     </div>
   {:else if questions}
     {#if !seated}
@@ -919,13 +943,17 @@
          past the card. -->
     <!-- Under a finger its padding holds the last row's touch areas
          (touch-hit's reach past a 30px chip), which otherwise ran a pixel
-         past the box and drew a scrollbar beside the options. -->
+         past the box and drew a scrollbar beside the options; in the grown
+         card a step more than its foot, so the last option's 44px area and
+         Answer's never meet (DESIGN.md, The 44 Touch Rule). -->
     <div
       data-slot="body"
       class={[
         partInset,
         bodyScroll,
-        "group/body kit-edge-fade-block relative flex-auto min-h-0 min-w-0 coarse:pb-(--hit-reach) opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        bodyFoot,
+        seated ? "coarse:pb-(--hit-reach)" : "coarse:pb-space-4",
+        "group/body relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       data-railed={questions.length > 1 || undefined}
       style:--hit-reach={"calc((var(--spacing-control-lg) - var(--spacing-control-sm)) / 2)"}
@@ -952,7 +980,10 @@
              does. -->
         <p
           data-slot="lede"
-          class="type-body text-tx mb-space-2 max-w-measure wrap-anywhere text-pretty group-data-railed/body:ps-space-2"
+          class={[
+            "type-body text-tx max-w-measure wrap-anywhere text-pretty group-data-railed/body:ps-space-2",
+            qi > 0 && "mt-space-2",
+          ]}
           id="{claimId}-q{qi}"
           bind:this={ledes[qi]}
         >
@@ -961,7 +992,10 @@
         <!-- An option's words and keycap: in a list, the label and the
              description under it on the row's text keyline, and the keycap
              at the row's end on the label's first line (the option row's
-             `option-end`); in a chip row, the keycap before the label. An
+             `option-end`); in a chip row the same order, the keycap ending
+             the chip as the second of its marks (`mark-icon`), so it stands
+             on the label's first line as the chip's leading pick mark does,
+             the chip's even room from the words on both sides of each. An
              option's label shrinks with its chip and wraps inside it. Under
              a finger there is no key to press, so no keycap: the words take
              the row. -->
@@ -990,12 +1024,14 @@
               ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd></span
             >
           {:else}
-            <Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd><span
+            <span
               data-slot="opt-label"
               class="min-w-0 wrap-anywhere text-pretty">{name}</span
             >{#if recommended}<Badge variant="brand"
                 ><span>{decisionsWords.recommended}</span></Badge
-              >{/if}
+              >{/if}<span class="mark-icon coarse:hidden" data-box
+              ><Kbd data-box look="keycap">{digit}</Kbd></span
+            >
           {/if}
         {/snippet}
         {#if own === 0}
@@ -1005,7 +1041,7 @@
           <Input
             data-open-answer
             aria-label={askWords.yourAnswerTo(q.question)}
-            class="mt-space-1 mb-space-2"
+            class="mt-space-2"
             disabled={!answerable}
             onfocusin={() => {
               current = qi;
@@ -1030,7 +1066,7 @@
              kit's option draws it. The card only sets where it sits. -->
           <OptionGroup
             aria-labelledby="{claimId}-q{qi}"
-            class="mt-space-1 mb-space-2"
+            class="mt-space-2"
             layout={list ? "list" : "chips"}
             multiple={q.multiSelect}
             onenter={enter}
@@ -1073,7 +1109,7 @@
             <Input
               data-other
               aria-label={askWords.yourAnswerTo(q.question)}
-              class="mb-space-2"
+              class="mt-space-2"
               disabled={!answerable}
               oninput={(event) => writeOther(q, event.currentTarget.value)}
               onkeydown={otherKey}
@@ -1085,36 +1121,38 @@
         {/if}
       {/each}
     </div>
-    <!-- Under a finger the answer row stands as far under the last options
-         as the option rows stand apart (ui/chip `chipsVariants`, 14px: the
-         group's 7px foot and this 7px), so the last option's 44px area and
-         Answer's meet at the midpoint instead of Answer's taking the
-         option's lower edge (DESIGN.md, The 44 Touch Rule). -->
-    <div
-      data-slot="foot"
-      class={[
-        partInset,
-        "flex-none pt-space-1 coarse:pt-space-2 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
-      ]}
-      style:--part="2"
-      style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
-    >
-      {#if !pressAnswers}
-        <!-- Several questions or picks: the one act sends them. -->
-        <Button
-          variant="primary"
-          fit="prompt-wide"
-          disabled={disabledOf("answer") || !(out || allAnswered)}
-          failed={failedOf("answer")}
-          label="Answer"
-          onclick={submitQuestion}
-          pending={pendingOf("answer")}
-          pendingLabel="Answering…"
-          size="sm"
-        />
-      {/if}
-      {@render wait()}
-    </div>
+    <!-- The answer row, only when it holds something: a card the press
+         answers ends on its options, the card's padding under them. Under a
+         finger the body's foot (`--hit-reach`) and the row's step keep the
+         last option's 44px area clear of Answer's (DESIGN.md, The 44 Touch
+         Rule). -->
+    {#if !pressAnswers || waiting}
+      <div
+        data-slot="foot"
+        class={[
+          footRow,
+          "opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        ]}
+        style:--part="2"
+        style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+      >
+        {#if !pressAnswers}
+          <!-- Several questions or picks: the one act sends them. -->
+          <Button
+            variant="primary"
+            fit="prompt-wide"
+            disabled={disabledOf("answer") || !(out || allAnswered)}
+            failed={failedOf("answer")}
+            label="Answer"
+            onclick={submitQuestion}
+            pending={pendingOf("answer")}
+            pendingLabel="Answering…"
+            size="sm"
+          />
+        {/if}
+        {@render wait()}
+      </div>
+    {/if}
   {:else}
     {@render title(who)}
     <!-- What will happen and why, then the command or the change itself: a
@@ -1128,24 +1166,32 @@
       class={[
         partInset,
         bodyScroll,
+        bodyFoot,
         "relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       style:--part="1"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
       <!-- What will happen, in the title's weight: the line the grant is
-           made on. -->
+           made on. What it acts on, where it is one thing (a page, a file,
+           a search, another server's tool), stands as its reference after
+           the verb (AskSubject). -->
       <p
         data-slot="lede"
-        class="type-label text-tx mb-space-1 max-w-measure wrap-anywhere text-pretty"
+        class="type-label text-tx max-w-measure wrap-anywhere text-pretty"
       >
-        {presentation.summary}
+        {#if presentation.subject}{#if presentation.subject.kind !== "tool"}{presentation
+              .subject.verb}{" "}{/if}<AskSubject
+            {input}
+            subject={presentation.subject}
+            toolName={request.toolName}
+          />{:else}{presentation.summary}{/if}
       </p>
       <!-- How much it changes and where, under it. -->
       {#if presentation.detail}
         <p
           data-slot="detail"
-          class="type-body text-tx-2 mb-space-2 whitespace-pre-line"
+          class="mt-space-1 type-body text-tx-2 whitespace-pre-line"
         >
           {presentation.detail}
         </p>
@@ -1159,7 +1205,7 @@
           class={wellVariants({
             look: "code",
             pad: "line",
-            class: "group/cmd mb-space-2 flex items-start gap-space-2",
+            class: "group/cmd mt-space-2 flex items-start gap-space-2",
           })}
           data-open={commandOpen || undefined}
         >
@@ -1196,7 +1242,7 @@
            the screen and scrolls inside it, so the answer row stays in
            reach. -->
       {#if presentation.changes.length > 0}
-        <div class="flex flex-col gap-space-2 mb-space-2">
+        <div class="mt-space-2 flex flex-col gap-space-2">
           {#each presentation.changes as change, i (i)}
             <DiffView
               cap="calc(0.4 * 100dvh)"
@@ -1210,7 +1256,7 @@
       <!-- What joins a starting set and what leaves it: the count's rows
            as tables, the hub's, never an agent's text (SetChangeTable). -->
       {#if presentation.setTables && presentation.setTables.length > 0}
-        <div class="flex flex-col gap-space-3 mb-space-3">
+        <div class="mt-space-3 flex flex-col gap-space-3">
           {#each presentation.setTables as table (table.change)}
             <SetChangeTable {table} />
           {/each}
@@ -1221,7 +1267,7 @@
       {#if presentation.fields.length > 0}
         <dl
           class={wellVariants({
-            class: "flex flex-col gap-space-2 mb-space-3",
+            class: "mt-space-3 flex flex-col gap-space-2",
           })}
         >
           {#each presentation.fields as field, i (`${i}:${field.key}`)}
@@ -1235,7 +1281,7 @@
               <!-- A sentence reads in the body's face; only code is mono. -->
               <dd
                 class={[
-                  "max-h-50 overflow-auto text-tx whitespace-pre-wrap break-words",
+                  "kit-edge-fade-block max-h-50 overflow-auto text-tx whitespace-pre-wrap break-words",
                   field.kind === "words" ? "type-body" : "type-code",
                 ]}
                 data-kind={field.kind}
@@ -1250,8 +1296,8 @@
     <div
       data-slot="foot"
       class={[
-        partInset,
-        "flex-none pt-space-1 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+        footRow,
+        "opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       style:--part="2"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
@@ -1262,54 +1308,50 @@
            purpose — no third control belongs between a grant and a refusal
            — and --spacing-space-8 is the floor it never falls below when the row is
            narrow. -->
-      <div
-        data-slot="choice"
-        class="flex justify-between gap-space-8 mt-space-2"
-      >
-        <!-- The gate's two answers in the kit's button roles (DESIGN.md:
+      <!-- The gate's two answers in the kit's button roles (DESIGN.md:
              one primary per surface, on the act the surface is for, every
              other button neutral): Approve is the card's primary, Deny the
              neutral beside it, apart at the row's two ends; a tick grants,
              a cross refuses. A standing grant, wider than the request, is
              the kit's grant below. -->
-        <Button
-          hit="always"
-          class="flex-none"
-          fit="prompt"
-          width="shrink"
-          data-prompt-grant
-          disabled={disabledOf("allow")}
-          failed={failedOf("allow")}
-          icon={IconTick}
-          label="Approve"
-          onclick={() => answer("allow")}
-          pending={pendingOf("allow")}
-          pendingLabel="Approving…"
-          size="sm"
-          variant="primary"
-        />
-        <Button
-          hit="always"
-          class="flex-none"
-          fit="prompt"
-          width="shrink"
-          data-prompt-refuse
-          disabled={disabledOf("deny")}
-          failed={failedOf("deny")}
-          icon={IconClose}
-          label="Deny"
-          onclick={() => answer("deny")}
-          pending={pendingOf("deny")}
-          pendingLabel="Denying…"
-          size="sm"
-          variant="neutral"
-        />
-      </div>
+      <Button
+        hit="always"
+        class="flex-none"
+        fit="prompt"
+        width="shrink"
+        data-prompt-grant
+        disabled={disabledOf("allow")}
+        failed={failedOf("allow")}
+        icon={IconTick}
+        label="Approve"
+        onclick={() => answer("allow")}
+        pending={pendingOf("allow")}
+        pendingLabel="Approving…"
+        size="sm"
+        variant="primary"
+      />
+      <Button
+        hit="always"
+        class="flex-none"
+        fit="prompt"
+        width="shrink"
+        data-prompt-refuse
+        disabled={disabledOf("deny")}
+        failed={failedOf("deny")}
+        icon={IconClose}
+        label="Deny"
+        onclick={() => answer("deny")}
+        pending={pendingOf("deny")}
+        pendingLabel="Denying…"
+        size="sm"
+        variant="neutral"
+      />
       {@render wait()}
       {#if rule}
-        <!-- A clear break from the gate above: the scale's widest step, with
-             no rule. The grant itself is code, in the code role. -->
-        <div class="mt-space-8">
+        <!-- A clear break from the gate above: the scale's widest step
+             (the row's gap and this), with no rule. The grant itself is
+             code, in the code role. -->
+        <div class="basis-full mt-space-6">
           <p class="type-body text-tx-2 mb-space-2 max-w-measure">
             This would allow <code class="type-code">{rule.full}</code>
             for

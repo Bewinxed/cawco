@@ -1,10 +1,26 @@
 <script lang="ts" module>
-  import { leadToastsWith } from "#lib/platform/toasts.js";
+  import { buttonVariants } from "#lib/components/ui/button/index.js";
+  import {
+    dressToastButtonsWith,
+    leadToastsWith,
+  } from "#lib/platform/toasts.js";
+  import { cn } from "#lib/utils.js";
   import ToastLead from "./toast-lead.svelte";
 
   /* A toast given an icon of what it is about leads with this toaster's
      lead holding it (platform/toasts.ts). */
   leadToastsWith(ToastLead);
+
+  /**
+   * A toast's action and cancel as the kit Button draws them, in the
+   * neutral look at the small size (the owner's pick): the one place their
+   * look is said. A toast that gives a button a look of its own (the update
+   * toast's primary Update now) has it merged over this one by the kit's
+   * `cn`, so it draws exactly as the kit Button of that look does
+   * (platform/toasts.ts `dressToastButtonsWith`).
+   */
+  const TOAST_BUTTON = buttonVariants({ variant: "neutral", size: "sm" });
+  dressToastButtonsWith((own) => cn(TOAST_BUTTON, own));
 </script>
 
 <script lang="ts">
@@ -12,22 +28,13 @@
     Toaster as Sonner,
     type ToasterProps as SonnerProps,
   } from "svelte-sonner";
-  import { buttonVariants } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { pageDirection } from "#lib/platform/page-direction.js";
   import { theme } from "#lib/theme.svelte.js";
-  import { cn } from "#lib/utils.js";
 
   let { ...restProps }: SonnerProps = $props();
-
-  /**
-   * A toast's action and cancel as the kit Button draws them, in the
-   * neutral look at the small size (the owner's pick): the one
-   * place their look is said.
-   */
-  const TOAST_BUTTON = buttonVariants({ variant: "neutral", size: "sm" });
 
   let layer = $state<HTMLDivElement>();
 
@@ -178,22 +185,15 @@
       /* A toast floats two steps up the ladder, as a float over the page
          does (`level-2`, tokens.css; app.css draws it as `surface`). */
       class: cn("pointer-events-auto level-2", restProps.toastOptions?.class),
-      /* A toast's action and cancel are the kit Button (TOAST_BUTTON):
-         its sizes, its 44 under a finger, its press, a step above the
-         toast on the control surface. Its title and line are the words of
-         a box on the lead grid (design.css `lead-words`), so the grid's
-         axis knows when they run past one line. */
+      /* A toast's action and cancel are the kit Button (TOAST_BUTTON,
+         dressed on each toast as it is made, platform/toasts.ts): its
+         sizes, its 44 under a finger, its press, a step above the toast on
+         the control surface. Its title and line are the words of a box on
+         the lead grid (design.css `lead-words`), so the grid's axis knows
+         when they run past one line. */
       classes: {
         ...restProps.toastOptions?.classes,
         content: cn("lead-words", restProps.toastOptions?.classes?.content),
-        actionButton: cn(
-          TOAST_BUTTON,
-          restProps.toastOptions?.classes?.actionButton
-        ),
-        cancelButton: cn(
-          TOAST_BUTTON,
-          restProps.toastOptions?.classes?.cancelButton
-        ),
       },
     }}
   >

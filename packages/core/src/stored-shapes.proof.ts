@@ -329,6 +329,7 @@ import type {
 import type { PairingOffAnswer as PairingOffAnswerType } from "./paths/hub";
 import type {
   PermissionPresentation as PermissionPresentationType,
+  PermissionSubject as PermissionSubjectType,
   SetChangeTable as SetChangeTableType,
 } from "./permission-presentation";
 import type { HubPreviewOrigins as HubPreviewOriginsType } from "./preview/hub-previews";
@@ -817,6 +818,7 @@ import type {
   PermissionPresentationOutput,
   PermissionRequestFrameOutput,
   PermissionResultOutput,
+  PermissionSubjectOutput,
   PictureCutOutput,
   PictureTakenOutput,
   PiProviderOutput,
@@ -1363,6 +1365,7 @@ prove<
     Same<BrowserAskFrameOutput, BrowserAskFrameType>,
     Same<ConnectAskFrameOutput, ConnectAskFrameType>,
     Same<SetChangeTableOutput, SetChangeTableType>,
+    Same<PermissionSubjectOutput, PermissionSubjectType>,
     Same<PermissionPresentationOutput, PermissionPresentationType>,
     Same<SourceFactsOutput, SourceFactsType>,
     Same<PermissionRequestFrameOutput, PermissionRequestFrameType>,

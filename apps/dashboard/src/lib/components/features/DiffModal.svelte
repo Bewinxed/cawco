@@ -10,11 +10,11 @@
   import { type FileDiffMetadata, parseDiffFromFile } from "@pierre/diffs";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
-  import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
-  import { IconAlignLeft, IconColumns } from "#lib/icons.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import DiffLayoutSwitch from "./DiffLayoutSwitch.svelte";
   import { fileName, languageOf } from "./diff-language";
+  import { diffLayout } from "./diff-layout.svelte";
   import { houseDiff } from "./diff-theme.svelte";
 
   interface Props {
@@ -29,7 +29,6 @@
   // The parent unmounts us on `onClose`, so the close runs through the
   // dialog first and only hands back once its exit has finished.
   let open = $state(true);
-  let diffStyle = $state<"unified" | "split">("unified");
 
   /** Draws the diff into a layer in `style`, and clears it when the layer goes. */
   const drawn = (style: "unified" | "split") => (layer: HTMLElement) => {
@@ -101,23 +100,7 @@
           <span class="text-red">-{stats.deletions}</span>
         </div>
       </div>
-      <ToggleGroup.Root
-        aria-label="Diff layout"
-        onValueChange={(next) => {
-          if (next === "unified" || next === "split") {
-            diffStyle = next;
-          }
-        }}
-        type="single"
-        value={diffStyle}
-      >
-        <ToggleGroup.Item value="unified"
-          ><IconAlignLeft /><span>Unified</span></ToggleGroup.Item
-        >
-        <ToggleGroup.Item value="split"
-          ><IconColumns /><span>Split</span></ToggleGroup.Item
-        >
-      </ToggleGroup.Root>
+      <DiffLayoutSwitch />
     </header>
 
     <div
@@ -127,7 +110,7 @@
         class: "relative flex-auto min-h-0 overflow-auto",
       })}
     >
-      {#key diffStyle}
+      {#key diffLayout.style}
         <div
           data-slot="layer"
           class="min-h-full"
@@ -136,7 +119,7 @@
           style:--diffs-bg-separator-override="var(--color-bg-2)"
           in:crossIn
           out:crossOut
-          {@attach drawn(diffStyle)}
+          {@attach drawn(diffLayout.style)}
         ></div>
       {/key}
     </div>

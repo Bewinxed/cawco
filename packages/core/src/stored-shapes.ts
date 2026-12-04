@@ -4140,6 +4140,20 @@ const SetChangeTableShape = declared(
 );
 export type SetChangeTableOutput = z.output<typeof SetChangeTableShape>;
 
+const PermissionSubjectShape = declared(
+  z.union([
+    z.object({
+      kind: z.enum(["url", "path", "query"]),
+      verb: z.string(),
+      text: z.string(),
+    }),
+    z.object({ kind: z.literal("tool"), server: z.string(), tool: z.string() }),
+  ]),
+  "PermissionSubject",
+  "packages/core/src/permission-presentation.ts"
+);
+export type PermissionSubjectOutput = z.output<typeof PermissionSubjectShape>;
+
 const PermissionPresentationShape = declared(
   z.object({
     asker: z.string(),
@@ -4149,6 +4163,7 @@ const PermissionPresentationShape = declared(
     fields: z.array(PermissionFieldShape),
     project: z.string().optional(),
     setTables: z.array(SetChangeTableShape).optional(),
+    subject: PermissionSubjectShape.optional(),
     summary: z.string(),
   }),
   "PermissionPresentation",

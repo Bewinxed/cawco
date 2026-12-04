@@ -49,6 +49,9 @@
         meta: "size-icon-sm",
         control: "size-icon-md",
         nav: "size-icon-lg",
+        /* Its caller's box whole: a mark standing in a box sized by the
+           part it is in (an inline chip's mark box). */
+        fill: "block size-full",
       },
       fade: { dim: "opacity-80" },
     },
@@ -89,6 +92,10 @@
 
   /** A provider a mark is drawn for. */
   export type MarkedProvider = keyof typeof LOGOS;
+
+  /** Whether a mark is drawn for `provider`, so a caller knows to stand its own glyph instead. */
+  export const hasProviderLogo = (provider: string): boolean =>
+    Object.hasOwn(LOGOS, provider);
 </script>
 
 <script lang="ts">
