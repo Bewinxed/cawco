@@ -19,6 +19,8 @@
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import type { SpaceStep } from "./space-steps";
   import {
+    CODE_FACES,
+    type CodeFaceName,
     FACES,
     type FaceName,
     ROUNDNESS,
@@ -38,6 +40,7 @@
     titleFace = "Timeless Sans",
     roundness = "Friendly",
     titleWeight = "SemiBold",
+    codeFace = "Fragment Mono",
   }: {
     /** What the pane shows: a conversation in front, or caw-landing's page. */
     open?: "conversation" | "project";
@@ -53,6 +56,8 @@
     roundness?: Roundness;
     /** An Allo title's weight. */
     titleWeight?: TitleWeight;
+    /** The code's face: the code role, code and pre. */
+    codeFace?: CodeFaceName;
   } = $props();
 
   const titleAllo = $derived(FACES[titleFace] === "allo");
@@ -79,6 +84,7 @@
   class="relative h-225 w-full overflow-clip contain-strict"
   data-face-body={FACES[bodyFace]}
   data-face-title={FACES[titleFace]}
+  data-face-code={CODE_FACES[codeFace]}
   style:--spacing-rail-pad-x="var(--spacing-{railPadX})"
   style:--spacing-rail-pad-y="var(--spacing-{railPadY})"
   style:--allo-round={ROUNDNESS[roundness]}
