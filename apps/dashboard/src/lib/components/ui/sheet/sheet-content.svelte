@@ -107,9 +107,10 @@
   /**
    * The header floats over the content (DESIGN.md, The Title Bars Follow
    * Liquid Glass Rule; as the kit Drawer's): the content runs to the
-   * sheet's top beneath it, its scroller padding its top by the header's
-   * height (`--sheet-room`, `scroller` in the kit's index) and naming the
-   * scroll timeline the header's scroll edge effect plays on (HeadFade).
+   * sheet's top beneath it, its scroller padding its top and its scroll by
+   * the header's height (`--sheet-room`, `scroller` in the kit's index) and
+   * naming the scroll timeline the header's scroll edge effect plays on
+   * (HeadFade: the ground whole under the header, the fade below it).
    */
   let room = $state(0);
 
@@ -197,7 +198,14 @@
             >{title}</SheetPrimitive.Title
           >
         {:else}
-          <HeadFade band="var(--sheet-room)" tint="bg-(--surface-ground)" />
+          <!-- The ground whole under the header and the scroll edge in the
+               band below it, as the kit's drawer has them: nothing
+               scrolled stands under the title's words. -->
+          <HeadFade
+            band="calc(var(--sheet-room) + var(--spacing-space-6))"
+            solid="var(--sheet-room)"
+            tint="bg-(--surface-ground)"
+          />
           <div
             class={cn(head.head(), "absolute inset-x-0 top-0 z-2 px-4 pt-4")}
             data-slot="sheet-header"

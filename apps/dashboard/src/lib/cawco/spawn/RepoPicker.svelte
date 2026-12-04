@@ -815,15 +815,12 @@
       handOver(rowsBox);
       if (motionOk.current) {
         const was = comingIn(rowsBox);
-        const { leaving } = swap;
         const view = inView();
         swap.swap(view.rows, ownerAt(login) - ownerAt(owner), {
           scroller: listbox,
         });
-        if (swap.leaving !== leaving) {
-          drawnAt = was;
-          leftFrom = view.from;
-        }
+        drawnAt = was;
+        leftFrom = view.from;
         incoming = new Map(next.map((row, i) => [row.key, i]));
       }
     }

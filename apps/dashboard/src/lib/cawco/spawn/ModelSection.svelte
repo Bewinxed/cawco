@@ -17,6 +17,7 @@
   import { crossfade } from "svelte/transition";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
@@ -25,6 +26,7 @@
     IconCloseTab as Clear,
     IconTerminal as Code,
     IconCpuBolt as Cpu,
+    IconKey,
     IconSearch as Search,
   } from "#lib/icons.js";
   import { autowidth } from "#lib/platform/motion/autosize.svelte.js";
@@ -41,7 +43,9 @@
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import Rail from "#lib/platform/motion/Rail.svelte";
   import type { LimitRow } from "../accounts/room";
+  import HarnessBlock from "../HarnessBlock.svelte";
   import HarnessLogo from "../HarnessLogo.svelte";
+  import type { HarnessBlock as HarnessBlockData } from "../harness-block.svelte";
   import { models, rememberModel } from "../models.svelte";
   import { PICK_ROW_COLS } from "../pick/PickList.svelte";
   import PickRow from "../pick/PickRow.svelte";
@@ -73,6 +77,8 @@
     unavailable,
     limitOf,
     onforce,
+    onleave,
+    refusal,
   }: {
     harness: HarnessKind;
     onharness: (harness: HarnessKind) => void;
@@ -108,6 +114,25 @@
     limitOf?: (id: string) => LimitRow | undefined;
     /** Pick anyway on a row holding its pick past a limit. */
     onforce?: (id: string) => void;
+    /**
+     * The frame lets the person go to the page that signs a harness in
+     * (Accounts), and closes as they follow it. Given, a harness that can't
+     * be chosen here answers a press, by finger or pointer, with its state
+     * in the list's place: not signed in, and that page; not installed, its
+     * Install (`refusal`). Without it, such a harness stays disabled on the
+     * rail.
+     */
+    onleave?: () => void;
+    /**
+     * Where a harness not installed on the machine is put on: the machine's
+     * refusal of it (harness-block `harnessBlockOf`), drawn in the list's
+     * place as HarnessBlock draws it everywhere, why and its Install press.
+     */
+    refusal?: {
+      blockOf: (harness: HarnessKind) => HarnessBlockData | null;
+      machineId: string;
+      online: boolean;
+    };
   } = $props();
   const uid = $props.id();
   /** The list's one tooltip, gliding row to row (glide.ts), as a bar's glass has one. */
@@ -142,14 +167,55 @@
    * slides and re-labels between them.
    */
   const railItems = $derived(
-    TABS.map((tab) => ({
-      id: tab.id,
-      label: tab.name,
-      disabled:
+    TABS.map((tab) => {
+      const off =
         !installed.some((kind) => kind === tab.id) ||
-        unsigned.some((kind) => kind === tab.id),
-      unsigned: unsigned.some((kind) => kind === tab.id),
-    }))
+        unsigned.some((kind) => kind === tab.id);
+      return {
+        id: tab.id,
+        label: tab.name,
+        disabled: off && !onleave,
+        off,
+        unsigned: unsigned.some((kind) => kind === tab.id),
+      };
+    })
+  );
+  /**
+   * The harness pressed on the rail that can't be chosen here, whose state
+   * the list's place shows; none while the rail stands on the harness
+   * chosen. It goes as the chosen harness changes, or as it can be chosen.
+   */
+  let shown = $state<HarnessKind | null>(null);
+  const shownOff = $derived(
+    railItems.find((tab) => tab.id === shown && tab.off)
+  );
+  $effect(() => {
+    // biome-ignore lint/complexity/noVoid: read-only dependency, the chosen harness
+    void harness;
+    shown = null;
+  });
+  /**
+   * What the shown harness says in the list's place: not signed in, its
+   * way to Accounts; not installed, the machine's refusal of it and its
+   * Install press (HarnessBlock), or, with none read, that it isn't there.
+   */
+  const fix = $derived(
+    shownOff &&
+      (shownOff.unsigned
+        ? {
+            title: accountsWords.problem.missingOn(machineName, 0),
+            act: {
+              label: accountsWords.setup.openAccounts,
+              href: "/config/accounts",
+              onclick: () => onleave?.(),
+            },
+            block: null,
+          }
+        : {
+            title: spawnWords.model.notInstalledOn(machineName),
+            act: undefined,
+            block: refusal?.blockOf(shownOff.id) ?? null,
+          })
   );
   let accountOpen = $state(false);
 
@@ -325,27 +391,39 @@
         items={railItems}
         label={spawnWords.model.harness}
         onpick={(id: string) => {
-          const picked = TABS.find((tab) => tab.id === id);
-          if (picked) {
-            onharness(picked.id);
+          const picked = railItems.find((tab) => tab.id === id);
+          if (!picked) {
+            return;
           }
+          if (picked.off) {
+            shown = picked.id;
+            return;
+          }
+          shown = null;
+          onharness(picked.id);
         }}
-        value={harness}
+        value={shownOff?.id ?? harness}
       >
         {#snippet item(tab: (typeof railItems)[number])}
-          <HarnessLogo harness={tab.id} />
+          <!-- One that can't be chosen here reads as one, faded as a
+               disabled control is, and still answers a press. -->
+          <span
+            class="grid place-items-center data-off:opacity-50"
+            data-off={(tab.off && !tab.disabled) || undefined}
+            ><HarnessLogo harness={tab.id} /></span
+          >
           {#if tab.unsigned}
             <span class="sr-only"
               >{accountsWords.problem.missingOn(machineName, 0)}</span
             >
-          {:else if tab.disabled}
+          {:else if tab.off}
             <span class="sr-only"
               >{spawnWords.model.notInstalledOn(machineName)}</span
             >
           {/if}
         {/snippet}
         {#snippet tipExtra(tab: (typeof railItems)[number])}
-          {#if tab.disabled}
+          {#if tab.off}
             <span
               class="type-label leading-none tracking-caps uppercase opacity-60"
               >{tab.unsigned
@@ -356,146 +434,183 @@
         {/snippet}
       </Rail>
     {/if}
-    <div data-slot="pick" class="grid min-w-0">
-      <label
-        data-slot="search"
-        class="flex h-control-lg items-center gap-space-2 border-b border-b-ui px-space-3"
-      >
-        <Search
-          data-model-section-lead
-          class="size-icon-md flex-none text-tx-2"
-        />
-        <input
-          aria-controls={`${uid}-models`}
-          aria-label={spawnWords.searchModels}
-          autocapitalize="off"
-          autocorrect="off"
-          class="h-full min-w-0 flex-1 p-0 type-body coarse:text-input-floor text-tx placeholder:text-tx-2"
-          id={`${uid}-search`}
-          oninput={(event) => {
-            query = event.currentTarget.value;
-          }}
-          onkeydown={(event) => {
-            if (event.key === "Enter" && showCustomRow) {
-              event.preventDefault();
-              pickCustom();
-            } else if (event.key === "Escape" && query) {
-              event.stopPropagation();
-              query = "";
-            }
-          }}
-          placeholder={spawnWords.model.search}
-          spellcheck="false"
-          value={query}
-          {@attach autowidth(() => query)}
-        />
-        {#if query}
-          <Button
-            data-slot="clear"
-            aria-label={spawnWords.model.clear}
-            icon={Clear}
-            onclick={() => {
-              query = "";
-            }}
-            size="icon-xs"
-            tone="quiet"
-            variant="ghost"
-          />
-        {/if}
-      </label>
-
+    <div data-slot="pick" class="relative grid min-w-0">
+      <!-- The search and the list stand built and keep the pane's size
+           while a harness that can't be chosen shows its state over them. -->
       <div
-        data-slot="list"
-        aria-label={spawnWords.model.list(harnessName(listHarness))}
-        class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto p-space-1"
-        id={`${uid}-models`}
-        role="listbox"
-        tabindex="-1"
-        bind:this={list}
-        {@attach highlight({ rows: "[data-pick-row]" })}
+        class="contents data-off:invisible"
+        data-off={fix ? "" : undefined}
+        inert={Boolean(fix)}
       >
-        {#if swap.leaving.length}
-          <div
-            aria-hidden="true"
-            class="pointer-events-none absolute top-space-1 right-space-1 left-space-1 grid content-box-start gap-space-1"
-            data-leaving
-            inert
-          >
-            {#each swap.leaving as entry (entry.id)}
-              <div style:animation={swap.leaveAnim()}>
-                {@render row(entry, false)}
-              </div>
-            {/each}
-          </div>
-        {/if}
-        <!-- One slot for the custom row and the empty line, ahead of the rows:
-             the one leaving keeps its place while the other fades in. -->
-        {#if showCustomRow}
-          <div in:crossIn out:crossOut>
-            <PickRow
-              detail={query}
-              full={query}
-              mono
-              name={spawnWords.model.custom}
-              onpick={pickCustom}
-              picked={false}
+        <label
+          data-slot="search"
+          class="flex h-control-lg items-center gap-space-2 border-b border-b-ui px-space-3"
+        >
+          <Search
+            data-model-section-lead
+            class="size-icon-md flex-none text-tx-2"
+          />
+          <input
+            aria-controls={`${uid}-models`}
+            aria-label={spawnWords.searchModels}
+            autocapitalize="off"
+            autocorrect="off"
+            class="h-full min-w-0 flex-1 p-0 type-body coarse:text-input-floor text-tx placeholder:text-tx-2"
+            id={`${uid}-search`}
+            oninput={(event) => {
+              query = event.currentTarget.value;
+            }}
+            onkeydown={(event) => {
+              if (event.key === "Enter" && showCustomRow) {
+                event.preventDefault();
+                pickCustom();
+              } else if (event.key === "Escape" && query) {
+                event.stopPropagation();
+                query = "";
+              }
+            }}
+            placeholder={spawnWords.model.search}
+            spellcheck="false"
+            value={query}
+            {@attach autowidth(() => query)}
+          />
+          {#if query}
+            <Button
+              data-slot="clear"
+              aria-label={spawnWords.model.clear}
+              icon={Clear}
+              onclick={() => {
+                query = "";
+              }}
+              size="icon-xs"
+              tone="quiet"
+              variant="ghost"
+            />
+          {/if}
+        </label>
+
+        <div
+          data-slot="list"
+          aria-label={spawnWords.model.list(harnessName(listHarness))}
+          class="fai-scroll kit-edge-fade-block relative grid h-75 content-box-start gap-space-1 overflow-x-hidden overflow-y-auto p-space-1"
+          id={`${uid}-models`}
+          role="listbox"
+          tabindex="-1"
+          bind:this={list}
+          {@attach highlight({ rows: "[data-pick-row]" })}
+        >
+          {#if swap.leaving.length}
+            <div
+              aria-hidden="true"
+              class="pointer-events-none absolute top-space-1 right-space-1 left-space-1 grid content-box-start gap-space-1"
+              data-leaving
+              inert
             >
-              {#snippet lead()}
-                <Code class="size-icon-md text-tx-2" />
-              {/snippet}
-            </PickRow>
-          </div>
-        {:else if noResults}
-          <div
-            data-slot="none"
-            class="type-meta grid place-items-center gap-space-2 px-space-3 py-space-6 text-center text-pretty text-tx-2"
-            in:crossIn
-            out:crossOut
-          >
-            {#if unread}
-              {unread}
-            {:else if q}
-              {spawnWords.model.noMatch(harnessName(listHarness), query)}
-            {:else}
-              {spawnWords.model.noneReported(harnessName(listHarness))}
-            {/if}
-          </div>
-        {/if}
-        {#each rows as entry, i (`${swap.gen}:${entry.id}`)}
-          {@const picked = entry.id === selectedId}
-          <!-- A row, and on the chosen one its run settings, in its flow: at
+              {#each swap.leaving as entry (entry.id)}
+                <div style:animation={swap.leaveAnim()}>
+                  {@render row(entry, false)}
+                </div>
+              {/each}
+            </div>
+          {/if}
+          <!-- One slot for the custom row and the empty line, ahead of the rows:
+             the one leaving keeps its place while the other fades in. -->
+          {#if showCustomRow}
+            <div in:crossIn out:crossOut>
+              <PickRow
+                detail={query}
+                full={query}
+                mono
+                name={spawnWords.model.custom}
+                onpick={pickCustom}
+                picked={false}
+              >
+                {#snippet lead()}
+                  <Code class="size-icon-md text-tx-2" />
+                {/snippet}
+              </PickRow>
+            </div>
+          {:else if noResults}
+            <div
+              data-slot="none"
+              class="type-meta grid place-items-center gap-space-2 px-space-3 py-space-6 text-center text-pretty text-tx-2"
+              in:crossIn
+              out:crossOut
+            >
+              {#if unread}
+                {unread}
+              {:else if q}
+                {spawnWords.model.noMatch(harnessName(listHarness), query)}
+              {:else}
+                {spawnWords.model.noneReported(harnessName(listHarness))}
+              {/if}
+            </div>
+          {/if}
+          {#each rows as entry, i (`${swap.gen}:${entry.id}`)}
+            {@const picked = entry.id === selectedId}
+            <!-- A row, and on the chosen one its run settings, in its flow: at
                the row's end while the row holds its name beside them, on a
                line of their own under it where it cannot (a phone). -->
-          <div
-            data-slot="option"
-            class="relative flex flex-wrap items-center justify-end"
-            style:animation={swap.rowAnim(i)}
-          >
-            <div class="min-w-0 shrink grow basis-48">
-              {@render row(entry, true)}
-            </div>
-            {#if picked && tools}
-              <!-- The chips' line folds open and shut under the name, so the
-                   rows after it glide; the chips glide between rows in it. -->
-              <div
-                data-slot="tools"
-                class="flex h-control-lg flex-none items-center justify-end ps-space-1 pe-space-3"
-                in:line
-                out:line
-              >
-                <div
-                  data-slot="chips"
-                  class="flex items-center gap-space-1"
-                  in:toolsIn
-                  out:toolsOut
-                >
-                  <ToolChips {tools} />
-                </div>
+            <div
+              data-slot="option"
+              class="relative flex flex-wrap items-center justify-end"
+              style:animation={swap.rowAnim(i)}
+            >
+              <div class="min-w-0 shrink grow basis-48">
+                {@render row(entry, true)}
               </div>
-            {/if}
-          </div>
-        {/each}
+              {#if picked && tools}
+                <!-- The chips' line folds open and shut under the name, so the
+                   rows after it glide; the chips glide between rows in it. -->
+                <div
+                  data-slot="tools"
+                  class="flex h-control-lg flex-none items-center justify-end ps-space-1 pe-space-3"
+                  in:line
+                  out:line
+                >
+                  <div
+                    data-slot="chips"
+                    class="flex items-center gap-space-1"
+                    in:toolsIn
+                    out:toolsOut
+                  >
+                    <ToolChips {tools} />
+                  </div>
+                </div>
+              {/if}
+            </div>
+          {/each}
+        </div>
       </div>
+      {#if fix}
+        <!-- Its state in the list's place: why it can't be chosen on this
+             machine, and its way on: its Install, run here, or Accounts,
+             which the frame closes for. -->
+        <div
+          data-slot="off"
+          class="absolute inset-0 overflow-y-auto px-space-3"
+          in:crossIn
+          out:crossOut
+        >
+          {#if fix.block && refusal}
+            <!-- Its press in the neutral role: Start is the form's one
+                 primary. -->
+            <div class="py-space-4">
+              <HarnessBlock
+                block={fix.block}
+                machineId={refusal.machineId}
+                online={refusal.online}
+              />
+            </div>
+          {:else}
+            <EmptyState
+              icon={fix.act ? IconKey : Code}
+              primary={fix.act}
+              title={fix.title}
+            />
+          {/if}
+        </div>
+      {/if}
     </div>
   </div>
 </section>

@@ -252,9 +252,16 @@
             data-slot="dialog-grabber"
           ></div>
           {#if headed}
-            <!-- The header's scroll edge effect (HeadFade): what scrolls
-                 beneath it blurs and fades into the body, clear at rest. -->
-            <HeadFade band="var(--dialog-room)" tint="bg-(--surface-ground)" />
+            <!-- The header's scroll edge effect (HeadFade): the body's
+                 ground stands whole under the header, and what scrolls up
+                 to it blurs and fades into that ground in the band below,
+                 so nothing scrolled stands under the title's words, as on
+                 the kit's drawer. Clear at rest. -->
+            <HeadFade
+              band="calc(var(--dialog-room) + var(--spacing-space-6))"
+              solid="var(--dialog-room)"
+              tint="bg-(--surface-ground)"
+            />
           {/if}
           <div
             data-slot="grid"
@@ -262,7 +269,7 @@
               tray.body(),
               body.grid(),
               headed &&
-                "pt-(--dialog-room) phone:pt-(--dialog-room) scroll-timeline-transcript-head"
+                "pt-(--dialog-room) phone:pt-(--dialog-room) scroll-pt-(--dialog-room) scroll-timeline-transcript-head"
             )}
           >
             {@render children?.()}
