@@ -35,7 +35,7 @@
   const drawn = (style: "unified" | "split") => (layer: HTMLElement) => {
     const lang = languageOf(filePath);
     const name = fileName(filePath);
-    const diff = houseDiff({
+    const diff = houseDiff(layer, {
       disableFileHeader: true,
       diffStyle: style,
       expandUnchanged: !fileDiff?.isPartial,

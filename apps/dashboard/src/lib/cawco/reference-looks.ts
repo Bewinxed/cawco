@@ -97,7 +97,7 @@ export function markLook(mark: ReferenceMark): MarkLook {
     case "decision":
       return { glyph: IconDecisions };
     case "change":
-      return { glyph: IconRefresh, tone: "text-green" };
+      return { glyph: IconRefresh, tone: "text-label-green" };
     case "task":
       return { glyph: IconTaskList };
     case "commit":

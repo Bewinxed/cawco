@@ -179,7 +179,7 @@
   {#if note.status}
     <span
       data-slot="hstatus"
-      class="flex-none text-tx-2 data-bad:text-red"
+      class="flex-none text-tx-2 data-bad:text-danger"
       data-bad={note.status === "failed" || undefined}>{note.status}</span
     >
   {/if}
@@ -250,7 +250,7 @@
         ><IconInfo class="size-icon-sm" /></span
       >
       <span
-        class="flex-none text-tx data-bad:text-red"
+        class="flex-none text-tx data-bad:text-danger"
         data-bad={message?.content === "task failed" || undefined}
         >{message?.content}</span
       >
@@ -331,7 +331,7 @@
       >
       <span
         data-slot="hstatus"
-        class="flex-none text-tx-2 font-normal data-bad:text-red"
+        class="flex-none text-tx-2 font-normal data-bad:text-danger"
         data-bad={message?.state === "failed" || undefined}
         >{responsesState}</span
       >
@@ -339,14 +339,14 @@
     {#if message?.state === "failed" && message.metadata?.sendFailed}
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 type-meta text-red rail-hang"
+        class="mt-space-1 mb-0 type-meta text-danger rail-hang"
       >
         {message.metadata.sendFailed}
       </p>
     {:else if openFailed}
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 type-meta text-red rail-hang"
+        class="mt-space-1 mb-0 type-meta text-danger rail-hang"
       >
         {openFailed}
       </p>
@@ -362,7 +362,7 @@
     class="type-label text-tx-2 rail-row"
   >
     <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
-      <span data-slot="rail-cell" class="text-cyan rail-cell"
+      <span data-slot="rail-cell" class="text-success rail-cell"
         ><IconSuccess class="size-icon-sm" /></span
       >
       <span
@@ -378,24 +378,19 @@
     {/if}
   </div>
 {:else if isFail}
-  <!-- A failure takes the rail like every other line, in the fail colours:
-       what failed on the line, why under it. The rail, the mark, the title
-       and the reason, all in the fail ink. -->
-  <div
-    data-tx-rail
-    data-slot="note"
-    style:--rail-head={"linear-gradient(var(--color-red), var(--color-red))"}
-    class="type-label text-red rail-row"
-  >
-    <span class="inline-flex max-w-full type-label text-inherit rail-line">
+  <!-- A failure takes the rail like every other line, the rail in its own
+       ink: what failed on the line, said by its glyph and its title in the
+       danger ink, and why under it. -->
+  <div data-tx-rail data-slot="note" class="type-label text-tx rail-row">
+    <span class="inline-flex max-w-full type-label text-danger rail-line">
       <span data-slot="rail-cell" class="rail-cell"
         ><IconError class="size-icon-sm" /></span
       >
-      <b data-slot="ftitle" class="min-w-0 overflow-clip text-ellipsis"
-        >{failTitle}</b
+      <span data-slot="ftitle" class="min-w-0 overflow-clip text-ellipsis"
+        >{failTitle}</span
       >
     </span>
-    <p class="mt-space-1 mb-0 type-label whitespace-pre-wrap rail-hang">
+    <p class="mt-space-1 mb-0 type-body whitespace-pre-wrap rail-hang">
       {message?.content}
     </p>
   </div>

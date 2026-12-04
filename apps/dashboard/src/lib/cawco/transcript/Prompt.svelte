@@ -58,6 +58,7 @@
    */
   import { tick, untrack } from "svelte";
   import DiffView from "#lib/components/features/DiffView.svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
@@ -759,11 +760,11 @@
       >{text}</span
     >
     {#if place && place.of > 1}
-      <Kbd
+      <Badge
         data-num
         class="peer/place flex-none ms-auto"
         data-box
-        figures="tabular">{place.at} of {place.of}</Kbd
+        figures="tabular">{place.at} of {place.of}</Badge
       >
     {/if}
     {#if onminimize}
@@ -1133,14 +1134,9 @@
     <!-- What will happen and why, then the command or the change itself: a
          grant is made on what runs, never on a sentence about it alone. The
          words are the hub's (core permission-presentation.ts), the same on
-         iOS; secrets in the fields are already hidden. Under a finger the
-         command's chevron, at the body's inline end, reaches its 44px area
-         past the body's box, and a scroller scrolls to what reaches past it:
-         the body would pan sideways under a swipe. So, as the tab strip and
-         the attachment row hold their controls' areas inside their clips,
-         its padding grows into the card's own inline pad and an equal
-         negative margin gives the layout that room back: the area stands
-         inside the clip, whole, and the words do not move. -->
+         iOS; secrets in the fields are already hidden. The card's inline
+         inset is the scroller's own padding (`partInset`), so the wells'
+         edges and the command chevron's 44px area stand inside its clip. -->
     <div
       data-slot="body"
       class={[
@@ -1320,14 +1316,11 @@
       </div>
       {@render wait()}
       {#if rule}
-        <!-- A clear break from the gate above, on the scale (--spacing-space-8 /
-             --spacing-space-4). The permission scope actually being granted is
-             consequential text — it reads at --text-base, never the
-             10.25px micro-label step. -->
-        <div class="mt-space-8 pt-space-4 border-t border-t-ui">
+        <!-- A clear break from the gate above: the scale's widest step, with
+             no rule. The grant itself is code, in the code role. -->
+        <div class="mt-space-8">
           <p class="type-body text-tx-2 mb-space-2 max-w-measure">
-            This would allow <span class="type-body font-mono">{rule.full}</span
-            >
+            This would allow <code class="type-code">{rule.full}</code>
             for
             {rule.scope}
             — a wider grant than the request above.

@@ -534,7 +534,7 @@
           >{#each factParts(d.fact) as part, i (i)}
             <span
               data-add={part.add || undefined}
-              class="not-data-del:data-add:text-green data-del:text-red"
+              class="not-data-del:data-add:text-success data-del:text-danger"
               data-del={part.del || undefined}>{part.text}</span
             >
           {/each}</span

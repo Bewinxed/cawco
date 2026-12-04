@@ -1,7 +1,7 @@
 /**
  * What every diff is drawn with, in one place, so no FileDiff falls back to
  * a library default: the house code theme, tokenized by Highlights (core code-theme.ts) in place of the
- * library's own palette, the app's scheme in place of the OS's, and long
+ * library's own palette, the scheme of the box it stands in in place of the OS's, and long
  * lines wrapped in place of scrolled (diffs.com: "Long line handling:
  * 'scroll' (default) or 'wrap'") — a diff stands in a column and never
  * scrolls sideways.
@@ -45,24 +45,43 @@ const CODE_FACE = `:host {
   --diffs-line-height: var(--leading-base);
 }`;
 
+const SPACES = /\s+/u;
+
 /**
- * A FileDiff on the house theme. The library's shadow root says
- * `color-scheme: light dark`, which follows the OS; the app's scheme is the
- * theme class (app.css), so the diff is told it, and told again on every
- * switch. Call it inside an effect (an attachment): the switch is followed for
- * as long as that effect lives.
+ * The scheme a box stands in: its own computed `color-scheme` (a pane drawn
+ * dark inside a light page says dark), else the app's. The library's shadow
+ * root says `color-scheme: light dark`, which follows the OS, so the diff
+ * is told the scheme of the box it is drawn in rather than inheriting it.
  */
-export function houseDiff(layout: DiffLayout): FileDiff<undefined, undefined> {
+function schemeOf(host: Element, app: "light" | "dark"): "light" | "dark" {
+  const schemes = getComputedStyle(host).colorScheme.split(SPACES);
+  const dark = schemes.includes("dark");
+  if (dark === schemes.includes("light")) {
+    return app;
+  }
+  return dark ? "dark" : "light";
+}
+
+/**
+ * A FileDiff on the house theme, in the scheme of the box it is drawn in
+ * (`host`), told again on every switch of the app's theme. Call it inside an
+ * effect (an attachment): the switch is followed for as long as that effect
+ * lives.
+ */
+export function houseDiff(
+  host: Element,
+  layout: DiffLayout
+): FileDiff<undefined, undefined> {
   const diff = new FileDiff<undefined, undefined>({
     ...layout,
     overflow: "wrap",
     preferredHighlighter: "highlights",
     unsafeCSS: CODE_FACE,
     theme: THEMES,
-    themeType: untrack(() => theme.resolved),
+    themeType: untrack(() => schemeOf(host, theme.resolved)),
   });
   $effect(() => {
-    diff.setThemeType(theme.resolved);
+    diff.setThemeType(schemeOf(host, theme.resolved));
   });
   return diff;
 }

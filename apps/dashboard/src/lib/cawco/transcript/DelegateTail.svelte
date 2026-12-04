@@ -13,7 +13,10 @@
    * than one lift queue and play back to back, so the tail never skips.
    */
   import { tick, untrack } from "svelte";
-  import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
+  import {
+    describeTool,
+    type ToolDescriptor,
+  } from "#lib/components/features/tool-cards/descriptors.js";
   import transcriptDelegateTailBones from "#lib/components/ui/skeleton/bones/transcript-delegate-tail.bones.json";
   import transcriptDelegateTailEmptyBones from "#lib/components/ui/skeleton/bones/transcript-delegate-tail.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -62,6 +65,10 @@
   const keyOf = (m: Message, i: number) =>
     m.id ?? m.sdkUuid ?? `${m.type}:${m.timestamp ?? i}`;
 
+  /** Whether a tool row's argument is code: its object, or else its detail, as the descriptor marks it. */
+  const argIsCode = (d: ToolDescriptor): boolean =>
+    d.object ? !!d.objectIsMono : !!(d.detail && d.detailIsMono);
+
   function rowOf(m: Message, i: number): Row | null {
     const meta = m.metadata ?? {};
     const key = keyOf(m, i);
@@ -82,6 +89,7 @@
           color: d.color,
           verb: d.label,
           arg: d.object ?? d.detail ?? "",
+          code: argIsCode(d),
           live: status === "pending",
         };
       }
@@ -117,6 +125,7 @@
               .map((error) => error.trim())
               .filter(Boolean)
               .join(" ") || m.content.trim(),
+          code: false,
           live: false,
         };
       case "user.peer":

@@ -79,6 +79,7 @@
       color: read.color,
       verb: read.label,
       arg: read.object ?? read.detail ?? "",
+      code: !!read.objectIsMono,
       live: false,
     },
   }));

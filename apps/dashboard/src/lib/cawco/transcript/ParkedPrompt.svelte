@@ -40,9 +40,9 @@
   import { askWords } from "@cawco/core/words/asks";
   import { parkedWords as words } from "@cawco/core/words/parked";
   import { type Snippet, setContext, tick, untrack } from "svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Kbd } from "#lib/components/ui/kbd/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
@@ -324,10 +324,13 @@
 <!-- The grown shape is the surface (Composer draws it): the card is what
      stands in it, its title on top, its foot on the pill's top edge, and
      what it asks scrolls between the two, as tall as the room over the pill
-     allows (`--ask-max`). -->
+     allows (`--ask-max`). The card's inset is on each part rather than on
+     the card, and the body pads its own four sides, so the body clips at
+     the card's edge and its chips' rings and the directions' cards draw
+     whole inside that padding. -->
 <section
   aria-label={title}
-  class="group/hitl @container/parked flex max-h-(--ask-max) flex-col px-space-3 pt-space-3 pb-space-2"
+  class="group/hitl @container/parked flex max-h-(--ask-max) flex-col pt-space-3 pb-space-2"
   data-prompt-shown={shown || undefined}
   data-slot="hitl"
   data-parked={item.kind}
@@ -335,7 +338,7 @@
 >
   <h2
     class={[
-      "mb-space-2 flex items-center gap-space-2 mark-line type-label text-tx",
+      "flex items-center gap-space-2 px-space-3 mark-line type-label text-tx",
       PART,
     ]}
     style:--part="0"
@@ -358,8 +361,8 @@
       data-slot="title">{title}</span
     >
     {#if place && place.of > 1}
-      <Kbd class="ms-auto flex-none" data-box data-num figures="tabular"
-        >{place.at} of {place.of}</Kbd
+      <Badge class="ms-auto flex-none" data-box data-num figures="tabular"
+        >{place.at} of {place.of}</Badge
       >
     {/if}
     {#if onminimize}
@@ -384,7 +387,7 @@
 
   <div
     class={[
-      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain",
+      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-space-3 py-space-2",
       PART,
     ]}
     data-slot="body"
@@ -449,7 +452,7 @@
   </div>
 
   <div
-    class={["flex-none pt-space-2", PART]}
+    class={["flex-none px-space-3", PART]}
     data-slot="foot"
     style:--part="2"
     style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"

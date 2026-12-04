@@ -362,34 +362,15 @@
     }
     return phase === "reported" ? "done" : "idle";
   });
-  /** Each tone as the kit's row-state badge says it: its glyph and its look. */
-  const TONE_GLYPH = {
-    fail: "failed",
-    attn: "needs",
-    live: "working",
-    done: "done",
-    idle: undefined,
-  } as const;
-  const TONE_BADGE = {
-    fail: "fail",
-    attn: "attn",
-    live: "live",
-    done: "done",
-    idle: "ghost",
-  } as const;
   const phaseWord = $derived(phase === "blocked" ? "needs an answer" : phase);
-  /** What the pill says before its clock: the phase, and how many reports. */
+  /** The facts after its mark, before its clock: whom it reports to, or how many reports. */
+  const reportsWords = $derived(
+    report?.count
+      ? `${report.count} report${report.count === 1 ? "" : "s"}`
+      : ""
+  );
   const pillWords = $derived(
-    elsewhere
-      ? `reports to ${ownerName}`
-      : [
-          phase === "reported" ? "" : phaseWord,
-          report?.count
-            ? `${report.count} report${report.count === 1 ? "" : "s"}`
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")
+    elsewhere ? `reports to ${ownerName}` : reportsWords
   );
 
   // Elapsed is a clock: while it runs the card re-reads it on its own, and once
@@ -515,7 +496,7 @@
           /></span
         >
         <span
-          class="font-(family-name:--font-mono) text-tx group-hover/bhead:text-accent flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap transition-[color] duration-(--duration-fast) ease-out"
+          class="type-label text-tx group-hover/bhead:text-accent flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap transition-[color] duration-(--duration-fast) ease-out"
           >{label}</span
         >
         <span
@@ -551,18 +532,17 @@
             >may delegate</span
           >
         {/if}
-        <!-- Its words on their x-height in the box (.mark-text): a row gap
-             past the trim's room given back, so the box keeps its height. A phase
-             change carries its tone across with its words. -->
-        <Badge
-          class="ms-auto"
+        <!-- Its state is the mark's (the AgentMark playing its tone), its
+             word said to a screen reader alone; what follows it on screen
+             are facts: whom it reports to, how many reports, and its clock. -->
+        <span
+          class="ms-auto flex-none type-meta text-tx-2 tabular-nums whitespace-nowrap"
           data-box
-          figures="tabular"
-          data-delegate-tone={tone}
           data-tone={tone}
-          status={TONE_GLYPH[tone]}
-          variant={TONE_BADGE[tone]}
         >
+          {#if phaseWord && !elsewhere && phase !== "reported"}<span
+              class="sr-only">{phaseWord}</span
+            >{/if}
           <MorphText text={pillWords} />
           {#if elapsed}
             {pillWords ? " · " : ""}
@@ -581,7 +561,7 @@
               {@attach clock.watch}>{elapsed}</span
             >
           {/if}
-        </Badge>
+        </span>
       </Collapsible.Trigger>
       <!-- The way out to the delegate's own view — a glyph beside the head,
            in the muted ink until pointed at, so the head stays a disclosure
@@ -650,8 +630,8 @@
     {/if}
 
     <!-- The asks register: each ask still waiting on an answer, on its own
-         line with its state in words — the dot is the second cue, and the
-         card's only warm colour. The register is always there for an ask to
+         line, its state the needs glyph with its word for a screen reader,
+         the card's only warm colour. The register is always there for an ask to
          land in; it takes room only with one in it. -->
     <ul
       class="list-none m-0 p-0 flex flex-col gap-space-1 max-w-measure"
@@ -667,9 +647,7 @@
           <span data-slot="rail-cell" aria-hidden="true" class="rail-cell h-lh"
             ><LiveDot status="needs" /></span
           >
-          <span class="flex-none type-meta text-caution uppercase tracking-caps"
-            >{ask.status}</span
-          >
+          <span class="sr-only">{ask.status}</span>
           <span class="min-w-0 wrap-anywhere">{ask.short}</span>
           {#if ask.reach}
             {@const request = ask.reach}

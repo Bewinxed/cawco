@@ -105,7 +105,7 @@
   const words = $derived(Math.max(1, at.line, at.cost, at.builds));
 </script>
 
-<!-- Its line, cost or builds, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (its border, `mx-px`, and its side room, `px-tile-px`), passing every press but their references' to the tile. -->
+<!-- Its line, cost or builds, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-tile-px`), passing every press but their references' to the tile. -->
 {#snippet optionPart(
   part: "line" | "cost" | "builds",
   text: unknown,
@@ -120,7 +120,7 @@
           look,
           "row-start-(--row)",
           linked &&
-            "pointer-events-none relative z-3 col-start-1 mx-px px-tile-px [&_button]:pointer-events-auto",
+            "pointer-events-none relative z-3 col-start-1 border-x-(length:--border-w) border-transparent px-tile-px [&_button]:pointer-events-auto",
         ]}
         id="{uid}-{part}"
         style:--row={at[part]}><Words text={said} /></span

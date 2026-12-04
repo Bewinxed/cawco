@@ -98,17 +98,17 @@ const GLYPHS: Record<string, Component> = {
  * Tailwind only generates the classes it finds in the source.
  */
 const INKS: Record<string, string> = {
-  "tool-run": "text-orange",
-  "tool-read": "text-cyan",
-  "tool-edit": "text-blue",
-  "tool-write": "text-blue",
-  "tool-search": "text-green",
-  "tool-web": "text-cyan",
-  "tool-skill": "text-purple",
-  "tool-agent": "text-blue",
-  "tool-mcp": "text-green",
-  "tool-plan": "text-purple",
-  "tool-ask": "text-green",
+  "tool-run": "text-label-orange",
+  "tool-read": "text-label-cyan",
+  "tool-edit": "text-label-blue",
+  "tool-write": "text-label-blue",
+  "tool-search": "text-label-green",
+  "tool-web": "text-label-cyan",
+  "tool-skill": "text-label-purple",
+  "tool-agent": "text-label-blue",
+  "tool-mcp": "text-label-green",
+  "tool-plan": "text-label-purple",
+  "tool-ask": "text-label-green",
   "muted-foreground": "text-tx-2",
 };
 

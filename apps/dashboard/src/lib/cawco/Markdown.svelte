@@ -133,7 +133,7 @@
       streaming={!!rest.streaming && isIncomplete}
     />
   {:else}
-    <div class="not-prose my-3">
+    <div class="not-prose my-space-3">
       <OutputBlock
         language={language === "text" ? undefined : language}
         {text}
