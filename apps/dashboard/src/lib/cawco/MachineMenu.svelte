@@ -28,7 +28,6 @@
   import ContextMenuCopyItem from "./ContextMenuCopyItem.svelte";
   import { resolveSessionTitle } from "./links";
   import { pauseChoices } from "./machine-pause";
-  import { sessionPlace } from "./session-names.svelte";
   import { cawOf, sessionStatus, statusWord } from "./session-status";
   import { boardStore, type Machine } from "./stores/board.svelte";
 
@@ -74,7 +73,7 @@
           }),
           lead: {
             kind: "session" as const,
-            place: sessionPlace(row.id),
+            agent: row.harness,
             status,
             caw: cawOf(row.id),
           },

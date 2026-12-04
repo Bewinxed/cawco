@@ -69,7 +69,7 @@
   import { refusals } from "./refusals.svelte";
   import SessionMark from "./SessionMark.svelte";
   import { sessionAct, stopOnRow } from "./session-acts.svelte";
-  import { sessionPlace } from "./session-names.svelte";
+  import { sessionHarness } from "./session-names.svelte";
   import { cawOf, sessionStatus } from "./session-status";
   import { startFork } from "./spawn/new-session.svelte";
   import {
@@ -415,9 +415,8 @@
     {@attach echoBeat()}
   >
     <SessionMark
+      agent={sessionHarness(target.viewId)}
       caw={cawOf(target.viewId)}
-      id={target.viewId}
-      place={sessionPlace(target.viewId)}
       status={sessionStatus(row)}
     />
     <!-- The state word in its own status ink: failed in crimson, needs you

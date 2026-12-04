@@ -1,14 +1,19 @@
 /**
  * A session's status in the fleet's terms: the one a session's mark draws
- * (SessionMark) and the word its row is named by. Apart from the mark, which
- * reads no fleet: a page without the fleet store (an artifact's own tab,
- * whose pin card asks in place) draws marks too.
+ * (SessionMark, its harness's AgentMark playing it: `agentState`) and the
+ * word its row is named by. Apart from the mark, which reads no fleet: a
+ * page without the fleet store (an artifact's own tab, whose pin card asks
+ * in place) draws marks too.
  */
 
 import type { CawStatus } from "@cawco/core/project-conversation";
 import { commonWords } from "@cawco/core/words/common";
+import type { AgentMarkState } from "#lib/components/ui/agent-mark/index.js";
 import { STOPPED_LABEL, STOPPING_LABEL } from "./activity";
+import { liveMarkState } from "./find/find-rows";
 import type { BoardRow } from "./links";
+import { agentState, cawState } from "./session-mark";
+import { sessionAnswer, sessionHarness } from "./session-names.svelte";
 import { asksStore } from "./stores/asks.svelte";
 import { boardStore, isFailed, isStale } from "./stores/board.svelte";
 import { projectsStore } from "./stores/projects.svelte";
@@ -20,6 +25,7 @@ const STATUS_WORD: Record<MarkStatus, string> = {
   done: "Finished",
   fail: "Failed",
   idle: "Idle",
+  away: "Unreachable",
 };
 
 /**
@@ -61,8 +67,9 @@ export function sessionStatus(
   if (isFailed(instance) || instance.stalled) {
     return "fail";
   }
+  // Its machine is not reporting: whatever it last said is not current.
   if (isStale(instance)) {
-    return "idle";
+    return "away";
   }
   // At rest with no process: a session put to sleep, or one that stopped
   // (or is stopping: ended, its word says the rest). Listed as finished, it
@@ -103,3 +110,38 @@ export const cawOf = (id: string): CawStatus | null => {
   }
   return activity === "working" ? "working" : "ready";
 };
+
+/**
+ * What a session's mark (SessionMark) draws, read from the fleet by its id:
+ * its harness, its status (`sessionStatus`; `done` as there) and, for a
+ * project conversation, Caw at what he is doing.
+ */
+export const sessionMarkOf = (
+  id: string,
+  done = false
+): { agent: string | null; status: MarkStatus; caw: CawStatus | null } => ({
+  agent: sessionHarness(id),
+  status: sessionStatus(boardStore.instanceIndex.byId.get(id), done),
+  caw: cawOf(id),
+});
+
+/**
+ * A session's live mark, read from the fleet by its id: its harness and
+ * what its mark plays; Caw at what he is doing for a project conversation;
+ * for a session the board does not hold, the hub's answer for it.
+ */
+export function sessionAgentMark(id: string): {
+  agent: string | null;
+  state: AgentMarkState;
+} {
+  const caw = cawOf(id);
+  if (caw) {
+    return { agent: "caw", state: cawState(caw) };
+  }
+  const row = boardStore.instanceIndex.byId.get(id);
+  const answer = row ? undefined : sessionAnswer(id);
+  if (answer) {
+    return { agent: answer.harness, state: liveMarkState(answer.state) };
+  }
+  return { agent: sessionHarness(id), state: agentState(sessionStatus(row)) };
+}

@@ -75,6 +75,7 @@
   import SystemLine from "./SystemLine.svelte";
   import { ScrollPin } from "./scroll-pin.svelte";
   import { SendSlides } from "./send-slides.svelte";
+  import { speakerAgent } from "./speaker";
   import Thinking from "./Thinking.svelte";
   import ToolGroup from "./ToolGroup.svelte";
   import TranscriptBlock from "./TranscriptBlock.svelte";
@@ -490,7 +491,11 @@
   {:else if row.kind === "notices"}
     <NoticeRun {row} />
   {:else if row.kind === "subagent"}
-    <Subagent branch={row.branch} spawn={row.spawn} />
+    <Subagent
+      agent={speakerAgent(agentName)}
+      branch={row.branch}
+      spawn={row.spawn}
+    />
   {:else if row.kind === "delegate"}
     <Delegate message={row.message} />
   {:else if row.kind === "thinking"}

@@ -20,11 +20,12 @@ import type {
   FindConversation,
   FindResult,
 } from "@cawco/core/find";
+import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import type { InstanceRow, WorkItemSummary } from "@cawco/core/protocol";
 import { MINUTE_MS } from "@cawco/core/time";
 import { hubPath } from "@cawco/hub/client";
-import { idOf, seedSidebar } from "#lib/cawco/sidebar-fixture.js";
+import { harnessOf, idOf, seedSidebar } from "#lib/cawco/sidebar-fixture.js";
 import {
   holdActivities,
   takePermissionRequest,
@@ -366,11 +367,17 @@ const WORK: WorkItemSummary[] = [
   ),
 ];
 
+/** The harness each delegate runs on, so the tray and the rail show more than one agent's mark. */
+const DELEGATE_HARNESS: Partial<Record<string, HarnessKind>> = {
+  [DELEGATES.working]: "codex",
+  [DELEGATES.done]: "opencode",
+};
+
 /** A delegate's own row on the board, as the hub lists it: a session its work item runs. */
 const delegateRow = (work: WorkItemSummary): InstanceRow => ({
   id: work.instanceId,
   cwd: CWD,
-  harness: "claude",
+  harness: DELEGATE_HARNESS[work.instanceId] ?? "claude",
   kind: "mainline",
   mayStart: [],
   startingSet: null,
@@ -412,7 +419,7 @@ const named = (
   title,
   cwd: CWD,
   dir: "cockpit",
-  harness: "claude",
+  harness: harnessOf(instanceId),
   lastActivity: Date.now() - 6 * MINUTE_MS,
   matched: ["title"],
   project: { id: "p-cockpit", name: "cockpit" },

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import CollapsibleLazy from "#lib/components/ui/collapsible/collapsible-lazy.svelte";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
@@ -14,7 +15,6 @@
   import type { SubagentState } from "#lib/utils/flow-types.js";
   import { formatDuration } from "#lib/utils/time.js";
   import MessageBody from "../MessageBody.svelte";
-  import { markColour, markHue, sessionSprite } from "../mark";
   import { modelLabel } from "../models.svelte";
   /**
    * A harness subagent — the run a Task call spawned in-process, folded onto
@@ -33,15 +33,22 @@
   import Thinking from "./Thinking.svelte";
   import ToolGroup from "./ToolGroup.svelte";
 
-  let { branch, spawn }: { branch: SubagentState; spawn: Message } = $props();
+  let {
+    branch,
+    spawn,
+    agent,
+  }: {
+    branch: SubagentState;
+    spawn: Message;
+    /** The harness its session runs on, which runs it in-process: its mark is that harness's. */
+    agent: string;
+  } = $props();
 
   const view = $derived(subagentView(branch));
   /** Kept by the call that spawned it, so a branch the reader opened stays open. */
   const open = $derived(disclosure(spawn));
   const rows = $derived(branchRows(branch));
   const runs = $derived(wellRuns(rows));
-  const seed = $derived(branch.toolUseId || branch.subagentType);
-  const Sprite = $derived(sessionSprite(seed));
   const title = $derived(
     branch.description ||
       spawn.metadata?.subagentDescription ||
@@ -95,15 +102,9 @@
       class="group/bhead w-full flex-auto"
       look="head"
     >
-      <!-- The per-session identity sprite, on its --mark-N hue square,
-           filling the glyph cell. -->
-      <span
-        data-rail-cell
-        data-slot="mark"
-        aria-hidden="true"
-        class="rail-cell rounded-xs bg-mark-overlay bg-(--mark-bg)"
-        style:--mark-bg={markColour(markHue(seed))}
-        ><Sprite class="size-icon-sm block text-bg" /></span
+      <!-- Its harness's live mark, playing what the branch is doing. -->
+      <span data-rail-cell data-slot="mark" aria-hidden="true" class="rail-cell"
+        ><AgentMark {agent} size="dot" state={PHASE_GLYPH[phase]} /></span
       >
       <!-- A narrow head (DESIGN.md, The Truncate Inside Rule: the name
            stands, the rest gives way): the name stays whole; the model stands

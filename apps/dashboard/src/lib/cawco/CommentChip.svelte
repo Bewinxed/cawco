@@ -475,7 +475,7 @@
   aria-expanded={open}
   aria-haspopup="dialog"
   aria-label={title}
-  class={chipVariants({ variant: "inline" })}
+  class={chipVariants({ variant: "inline", class: "ps-space-1" })}
   data-comment-chip={id}
   data-pin-chip={answer ? undefined : id}
   data-state={pin ? markState(pin) : undefined}

@@ -31,8 +31,7 @@
   import { artifactOpenKey, openArtifactIn } from "../reference-open.svelte";
   import { refusals } from "../refusals.svelte";
   import SessionMark from "../SessionMark.svelte";
-  import { cawOf } from "../session-status";
-  import { boardStore } from "../stores/board.svelte";
+  import { sessionMarkOf } from "../session-status";
   import NoticeRow from "./NoticeRow.svelte";
 
   let {
@@ -69,11 +68,6 @@
       );
     }
   }
-  const row = $derived(
-    notice.instanceId
-      ? boardStore.instanceIndex.byId.get(notice.instanceId)
-      : undefined
-  );
 </script>
 
 <NoticeRow
@@ -83,12 +77,7 @@
 >
   {#snippet lead()}
     {#if notice.instanceId}
-      <SessionMark
-        caw={cawOf(notice.instanceId)}
-        id={notice.instanceId}
-        place={row?.cwd || notice.machineId || notice.instanceId}
-        status="idle"
-      />
+      <SessionMark {...sessionMarkOf(notice.instanceId)} />
     {:else}
       <Kind aria-hidden="true" class="size-icon-md text-tx-2" />
     {/if}

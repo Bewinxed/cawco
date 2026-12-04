@@ -15,6 +15,7 @@
  */
 
 import type { PermissionRequestFrame } from "@cawco/core/frames";
+import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { page } from "$app/state";
@@ -143,6 +144,8 @@ interface Seed {
   /** How long ago the person last wrote to it. */
   ago: number;
   doing: Doing;
+  /** The harness it runs on, whose mark leads its rows. */
+  harness: HarnessKind;
   n: number;
   project: string;
   title: string;
@@ -151,6 +154,7 @@ interface Seed {
 const SESSIONS: Seed[] = [
   {
     n: 1,
+    harness: "claude",
     title: "Move the sidebar onto the kit's row grid and glyphs",
     project: "p-cockpit",
     doing: "working",
@@ -158,6 +162,7 @@ const SESSIONS: Seed[] = [
   },
   {
     n: 2,
+    harness: "claude",
     title: "Why does the hub's migration check refuse a nightly branch",
     project: "p-cockpit",
     doing: "needs",
@@ -165,6 +170,7 @@ const SESSIONS: Seed[] = [
   },
   {
     n: 3,
+    harness: "codex",
     title: "Cut the hero video to six seconds and caption it in four languages",
     project: "p-landing",
     doing: "thinking",
@@ -172,6 +178,7 @@ const SESSIONS: Seed[] = [
   },
   {
     n: 4,
+    harness: "opencode",
     title: "Checkout returns 404 after payment",
     project: "p-northwind",
     doing: "yours",
@@ -179,6 +186,7 @@ const SESSIONS: Seed[] = [
   },
   {
     n: 5,
+    harness: "pi",
     title: "Reconcile the ledger export",
     project: "p-northwind",
     doing: "failed",
@@ -186,6 +194,7 @@ const SESSIONS: Seed[] = [
   },
   {
     n: 6,
+    harness: "agy",
     title: "Nightly eval run on the long-context suite",
     project: "p-evals",
     doing: "away",
@@ -193,6 +202,7 @@ const SESSIONS: Seed[] = [
   },
   {
     n: 7,
+    harness: "claude",
     title: "Usage tracker cleanup",
     project: "p-cockpit",
     doing: "read",
@@ -200,6 +210,7 @@ const SESSIONS: Seed[] = [
   },
   {
     n: 8,
+    harness: "codex",
     title: "Pricing page copy pass",
     project: "p-landing",
     doing: "read",
@@ -207,12 +218,17 @@ const SESSIONS: Seed[] = [
   },
   {
     n: 9,
+    harness: "pi",
     title: "Pi sign-in flow",
     project: "p-cockpit",
     doing: "stopped",
     ago: 8 * DAY_MS,
   },
 ];
+
+/** The harness the fleet's session `id` runs on (the parts' fixtures name it by its id). */
+export const harnessOf = (id: string): HarnessKind =>
+  SESSIONS.find((seed) => idOf(seed.n) === id)?.harness ?? "claude";
 
 /** A session's row as the hub files it. */
 function rowOf(seed: Seed, now: number): InstanceRow {
@@ -242,7 +258,7 @@ function rowOf(seed: Seed, now: number): InstanceRow {
   return {
     id,
     cwd: `/srv/${name}`,
-    harness: "claude",
+    harness: seed.harness,
     kind: "mainline",
     mayStart: ["any"],
     startingSet: null,
@@ -283,7 +299,14 @@ function delegatesOf(
     doing,
     row: {
       ...rowOf(
-        { n, title, doing, project: parent.projectId ?? "", ago: 0 },
+        {
+          n,
+          title,
+          doing,
+          harness: DELEGATE_HARNESS[n % DELEGATE_HARNESS.length] ?? "claude",
+          project: parent.projectId ?? "",
+          ago: 0,
+        },
         now
       ),
       origin: "delegate",
@@ -303,11 +326,15 @@ function delegatesOf(
   }));
 }
 
+/** The harnesses delegates run on, in turn, so a tree shows more than one agent's mark. */
+const DELEGATE_HARNESS: HarnessKind[] = ["claude", "codex", "opencode", "pi"];
+
 /** Sessions the board no longer lists, as the hub holds them behind its stored transcripts. */
 function olderOf(now: number): InstanceRow[] {
   const top = rowOf(
     {
       n: 40,
+      harness: "codex",
       title: "Move invoices to the new ledger",
       project: "p-northwind",
       doing: "stopped",
@@ -322,6 +349,7 @@ function olderOf(now: number): InstanceRow[] {
         ...rowOf(
           {
             n: 41 + k,
+            harness: "codex",
             title,
             project: "p-northwind",
             doing: "stopped",
