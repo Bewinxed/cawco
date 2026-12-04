@@ -23,18 +23,21 @@
 
 <script lang="ts">
   import { fencedLines } from "@cawco/core/markdown-code";
-  import { untrack } from "svelte";
+  import { getAllContexts, untrack } from "svelte";
   import {
     Markdown,
     type MarkdownSnippets,
     type MarkdownWhen,
+    markdownDefaults,
   } from "svelte-words";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { drawsStill } from "#lib/platform/served-root/served-root.js";
   import { cn } from "#lib/utils.js";
   import { draw, stepping } from "../collapsible/draw";
   import { BREAK, literalHtml } from "./literal-html";
   import { mermaidFor } from "./mermaid.svelte";
   import { PROSE } from "./prose.js";
+  import { stillMarkdown } from "./still";
 
   let {
     source,
@@ -195,24 +198,62 @@
         }
       : false
   );
+
+  const rootClass = $derived(cn(PROSE, markdownVariants({ look }), className));
+  /** What Words is given to render with. */
+  const options = () => ({
+    components,
+    controls: false,
+    lineNumbers: false,
+    plugins: { mermaid: mermaidFor(content) },
+    urlTransform,
+  });
+
+  /**
+   * In a region the browser never takes (served-root `drawsStill`), drawn
+   * whole by the server, each snippet in its place (still.ts): no
+   * attachment will run there to mount them.
+   */
+  const still = drawsStill();
+  const id = $props.id();
+  const stillHtml = still
+    ? untrack(() => {
+        const defaults = markdownDefaults();
+        return stillMarkdown({
+          ...defaults,
+          code,
+          inlineCode,
+          link,
+          when,
+          options: {
+            idPrefix: `${id}-`,
+            ...defaults.options,
+            ...options(),
+          },
+          source: drawn,
+          streaming,
+          context: getAllContexts(),
+        });
+      })
+    : "";
 </script>
 
 <div data-slot="md" class="contents">
-  <Markdown
-    class={cn(PROSE, markdownVariants({ look }), className)}
-    {animated}
-    {code}
-    {inlineCode}
-    {link}
-    options={{
-      components,
-      controls: false,
-      lineNumbers: false,
-      plugins: { mermaid: mermaidFor(content) },
-      urlTransform,
-    }}
-    source={content}
-    {streaming}
-    {when}
-  />
+  {#if still}
+    <div class={rootClass} data-markdown="root">
+      {@html stillHtml}
+    </div>
+  {:else}
+    <Markdown
+      class={rootClass}
+      {animated}
+      {code}
+      {inlineCode}
+      {link}
+      options={options()}
+      source={content}
+      {streaming}
+      {when}
+    />
+  {/if}
 </div>

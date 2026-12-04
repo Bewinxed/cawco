@@ -1,22 +1,41 @@
 <script lang="ts">
   /**
-   * The one place conversations are mounted. A pane is created the first
-   * time a group asks for it — a slot appears — and kept until the
+   * The one place conversations are made live. A pane is taken the first
+   * time a group asks for it (a slot appears) and kept until the
    * conversation is closed everywhere, whatever happens to the groups in
    * between. Where it is drawn is the slot's business; see `dock.svelte.ts`.
    *
+   * Each pane is a root of its own (pane-root.ts), owned here through
+   * Svelte's `hydrate()`, `mount()` and `unmount()`. The pane the server drew
+   * in its slot (PaneLeaf, ServedRoot) is hydrated on the server's nodes, in
+   * a task after the page's own hydration, so the page's and the pane's are
+   * two tasks and nothing the server drew is built again. A pane asked for
+   * later is mounted into a box of its own.
+   *
    * A pane its group let go of (dock.svelte.ts `letGo`) is taken down.
    *
-   * The pen the panes are born in is the surface's full box, hidden rather
-   * than collapsed, so a transcript that measures before its first dock
-   * measures a real viewport and not a zero one.
+   * The pen a mounted pane is born in is the surface's full box, hidden
+   * rather than collapsed, so a transcript that measures before its first
+   * dock measures a real viewport and not a zero one.
    */
-  import { onMount, untrack } from "svelte";
-  import RegionBoundary from "../RegionBoundary.svelte";
-  import SessionPane from "../SessionPane.svelte";
+  import {
+    flushSync,
+    getAllContexts,
+    onDestroy,
+    onMount,
+    untrack,
+  } from "svelte";
+  import { firstRender } from "#lib/platform/first-render.svelte.js";
+  import {
+    claimServed,
+    type TakenRoot,
+    takeRoot,
+  } from "#lib/platform/served-root/served-root.js";
   import type { ServerTail } from "../stores/transcript-reads.svelte";
   import { dock, letGo, paneFronts, slots } from "./dock.svelte";
-  import { contextOf, workspace } from "./workspace.svelte";
+  import PaneRoot from "./PaneRoot.svelte";
+  import { PANE_BOX, paneKey, paneProps, regionFailed } from "./pane-root";
+  import { workspace } from "./workspace.svelte";
 
   let {
     entryId = "",
@@ -26,6 +45,9 @@
     entryId?: string;
     entryTail?: ServerTail | null;
   } = $props();
+
+  /** The contexts every pane root is made with: the surface's, as the server rendered the panes with (PaneLeaf `paneContext`). */
+  const context = getAllContexts();
 
   let hosted = $state<string[]>([]);
   /** Whether the page has painted: what is asked for before then is built with it. */
@@ -45,7 +67,7 @@
    * it finished. The tab answers in its own frame now and the conversation
    * follows it. An ask withdrawn before then (a tab passed over in a burst
    * of switching, or closed) builds nothing. The panes of the first render
-   * are built with it, so a reload paints its conversation at once.
+   * are taken with it, so a reload's conversation is live at once.
    */
   $effect.pre(() => {
     const asked = [...slots.keys()];
@@ -82,34 +104,113 @@
       clearTimeout(task);
     };
   });
+
+  let pen = $state<HTMLElement>();
+
+  /** A pane this host owns: its box, docked into its slot, and its root once taken. */
+  interface Hosted {
+    readonly destroy: () => void;
+  }
+  const panes = new Map<string, Hosted>();
+
+  /**
+   * Takes `id`'s pane: the server's box hydrated, in a task of its own with
+   * the page's first answers held (`firstRender.keep`) so the pane draws
+   * what the server drew it with; or a new box in the pen, mounted at once.
+   */
+  function host(id: string, into: HTMLElement): Hosted {
+    const served = claimServed(paneKey(id));
+    let box = served;
+    if (!box) {
+      box = document.createElement("div");
+      box.className = PANE_BOX;
+      into.append(box);
+    }
+    const held = $state({ current: served !== null });
+    const props = paneProps(id, {
+      front: () => paneFronts.get(id),
+      held: () => held.current,
+      tail: () => (id === entryId ? entryTail : null),
+    });
+    const target = box;
+    const stop = $effect.root(() => {
+      // A pane not shown is built where nobody sees it (`data-offscreen`):
+      // what it measures as it mounts waits for the next frame's delivery
+      // (frameSize).
+      $effect(() => {
+        target.toggleAttribute("data-offscreen", !paneFronts.get(id)?.shown);
+      });
+      const docked = dock(target, id);
+      return () => docked.destroy();
+    });
+    let root: TakenRoot | null = null;
+    const take = () => {
+      root = takeRoot(PaneRoot, {
+        about: "Conversation pane",
+        box: target,
+        context,
+        failed: regionFailed,
+        props,
+        served: served !== null,
+      });
+      held.current = false;
+    };
+    let task: ReturnType<typeof setTimeout> | undefined;
+    let release = (): void => undefined;
+    if (served) {
+      release = firstRender.keep();
+      task = setTimeout(() => {
+        take();
+        // The pane's first effects, the binding it lends its group's
+        // composer among them, and the composer the group hydrates from it
+        // (PaneLeaf), while the page still draws the server's answers.
+        flushSync();
+        release();
+      });
+    } else {
+      take();
+    }
+    return {
+      destroy() {
+        clearTimeout(task);
+        release();
+        root?.destroy();
+        stop();
+        target.remove();
+      },
+    };
+  }
+
+  $effect(() => {
+    const want = hosted;
+    const into = pen;
+    if (!into) {
+      return;
+    }
+    untrack(() => {
+      for (const [id, pane] of panes) {
+        if (!want.includes(id)) {
+          pane.destroy();
+          panes.delete(id);
+        }
+      }
+      for (const id of want) {
+        if (!panes.has(id)) {
+          panes.set(id, host(id, into));
+        }
+      }
+    });
+  });
+
+  onDestroy(() => {
+    for (const pane of panes.values()) {
+      pane.destroy();
+    }
+    panes.clear();
+  });
 </script>
 
-<div class="pointer-events-none invisible absolute inset-0 overflow-hidden">
-  {#each hosted as id (id)}
-    {@const ctx = contextOf(id)}
-    {@const front = paneFronts.get(id)}
-    <!-- The wrapper is a flex item of whichever slot it lands in, and the slot
-         is the pane's whole box. -->
-    <!-- A pane not shown is built where nobody sees it (`data-offscreen`):
-         what it measures as it mounts waits for the next frame's delivery
-         (frameSize). -->
-    <div
-      class="flex min-h-0 min-w-0 flex-auto"
-      data-offscreen={!front?.shown || undefined}
-      use:dock={id}
-    >
-      <RegionBoundary face="page" part="conversation">
-        <SessionPane
-          active={front?.active ?? false}
-          browsing={ctx?.machine ?? null}
-          browsingCwd={ctx?.cwd ?? ""}
-          browsingHarness={ctx?.harness}
-          focused={front?.focused ?? false}
-          serverTail={id === entryId ? entryTail : null}
-          viewId={id}
-          visible={front?.shown ?? false}
-        />
-      </RegionBoundary>
-    </div>
-  {/each}
-</div>
+<div
+  bind:this={pen}
+  class="pointer-events-none invisible absolute inset-0 overflow-hidden"
+></div>

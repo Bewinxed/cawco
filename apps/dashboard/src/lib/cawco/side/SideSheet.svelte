@@ -663,7 +663,7 @@
     const composer = node
       .closest('[data-slot="leaf"]')
       ?.querySelector<HTMLElement>(
-        ':scope > [data-slot="dock"] [data-slot="lift"]'
+        ':scope > [data-slot="composer-root"] [data-slot="lift"]'
       )?.parentElement;
     composerNode = composer ?? undefined;
     const measure = () => {

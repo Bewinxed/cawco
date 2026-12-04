@@ -10,7 +10,7 @@
  * (`PaneLeaf`) draws one composer over whichever id is its active tab.
  */
 import type { AvailableCommand } from "@cawco/core/fleet";
-import type { Snippet } from "svelte";
+import { createContext, type Snippet } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import type { ConversationFind } from "../find/conversation-find.svelte";
 import type { SendExtras } from "../send-store";
@@ -97,3 +97,62 @@ export const composerOf = (binding: ComposerBinding) => ({
   sending: binding.sending,
   suggest: binding.suggest,
 });
+
+/**
+ * The bindings a request's panes lend on the server, for the group's
+ * composer the server draws over its active tab (PaneLeaf). Held per
+ * request in context, never in a module: the server draws many readers'
+ * pages. Each pane draws as a root of its own, after its group's markup
+ * is laid down, so the group asks for its active pane's binding (`when`)
+ * and draws its composer once the pane has lent it, or has drawn without
+ * one (`settle`).
+ */
+export class ServedBindings {
+  readonly #asked = new Map<
+    string,
+    {
+      done: Promise<ComposerBinding | null>;
+      give: (binding: ComposerBinding | null) => void;
+    }
+  >();
+
+  #ask(id: string) {
+    let asked = this.#asked.get(id);
+    if (!asked) {
+      let give: (binding: ComposerBinding | null) => void = () => undefined;
+      const done = new Promise<ComposerBinding | null>((resolve) => {
+        give = resolve;
+      });
+      asked = { done, give };
+      this.#asked.set(id, asked);
+    }
+    return asked;
+  }
+
+  /** `id`'s pane lends its composer `binding`; null, it takes no messages here. */
+  lend(id: string, binding: ComposerBinding | null): void {
+    this.#ask(id).give(binding);
+  }
+
+  /** `id`'s pane has drawn: what it did not lend, it lends nothing. */
+  settle(id: string): void {
+    this.#ask(id).give(null);
+  }
+
+  /** What `id`'s pane lends, once it has drawn far enough to say. */
+  when(id: string): Promise<ComposerBinding | null> {
+    return this.#ask(id).done;
+  }
+}
+
+const [getServed, setServed, hasServed] = createContext<ServedBindings>();
+
+/** A group's served bindings, for the panes it draws on the server. */
+export function provideServedBindings(): ServedBindings {
+  return setServed(new ServedBindings());
+}
+
+/** The served bindings of the group drawing this pane on the server; none in the browser. */
+export function servedBindings(): ServedBindings | undefined {
+  return hasServed() ? getServed() : undefined;
+}
