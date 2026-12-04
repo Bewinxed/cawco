@@ -204,12 +204,15 @@
        then only a pointer brings it. With a dot the face is cut away round
        it: a hole in its mask. A tile
        showing its count is flat, its hue alone: the sheen is for faces, and
-       the figures hold 4.5:1 on the flat hue (DESIGN.md, Tree mark). -->
+       the figures hold 4.5:1 on the flat hue (DESIGN.md, Tree mark). A
+       face larger than the box (a harness's 18px tile in the 16px slot) stands
+       on the box's centre, past it alike on every side (`place-content`),
+       so it centres on the row's words as the box does. -->
   <span
     data-slot="tile"
     aria-hidden="true"
     class={[
-      "absolute inset-0 grid place-items-center rounded-xs bg-(--fill) group-data-bare/mark:bg-transparent group-data-bare/mark:bg-none group-data-dot/mark:mask-(--hole-mask) motion-safe:scale-(--mark-press) motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out",
+      "absolute inset-0 grid place-content-center place-items-center rounded-xs bg-(--fill) group-data-bare/mark:bg-transparent group-data-bare/mark:bg-none group-data-dot/mark:mask-(--hole-mask) motion-safe:scale-(--mark-press) motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out",
       !(has && !faceAlways) && "bg-mark-overlay",
     ]}
     style:--hole={dot
