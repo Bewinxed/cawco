@@ -1,18 +1,22 @@
 /**
- * The house faces every CawCo web surface draws in: Geist for the product
- * and Geist Mono for code, paths and IDs (the owner's pick on the design
- * system board, 2026-11-30, moving the house off Atkinson Hyperlegible), and
- * Nunito for the wordmark: the dashboard, the canvas's chrome and every
- * decision page, each from the same files and the same rules. Each is one
- * variable file, so a page draws every character the font holds, not only a
- * web subset's. The Geist files are `Geist/variable/Geist[wght].ttf` and
- * `GeistMono/variable/GeistMono[wght].ttf` from Vercel's geist-font v1.9.2
- * release (`geist-font-v1.9.2.zip`, SHA-256
- * 15f066d58dcb99fb10014a49913009fdaf41e464cfb8851a44b44e593c95d3d8), kept
- * with their licence (its `OFL.txt`) in the repository's `assets/fonts/`;
- * the Nunito file is Nunito 3.602's latin cut (Fontsource's latin subset, as
- * a TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts). None
- * is patched.
+ * The house faces every CawCo web surface draws in: Inter for the product
+ * and Fragment Mono for code, paths and IDs (the owner's pick on the
+ * reference layout, 2026-12-04, moving the house off Geist), and Nunito for
+ * the wordmark: the dashboard, the canvas's chrome and every decision page,
+ * each from the same files and the same rules. Inter is one variable file,
+ * so a page draws every character the font holds, not only a web subset's.
+ * Its file is `InterVariable.ttf` from rsms/inter's v4.1 release
+ * (`Inter-4.1.zip`, SHA-256
+ * 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e), kept as
+ * `Inter.ttf` with its licence (`Inter-OFL.txt`) in the repository's
+ * `assets/fonts/`; Fragment Mono ships one weight, so its file is the static
+ * `FragmentMono-Regular.ttf` from Google Fonts' own repository
+ * (google/fonts `ofl/fragmentmono`, commit 8db5a9256b34, SHA-256
+ * 0fe011f425873c2e0fc73a189e394e340ad48d2b9a99a576bdeec75cee000460), kept
+ * as `FragmentMono.ttf` with its licence (`FragmentMono-OFL.txt`); the
+ * Nunito file is Nunito 3.602's latin cut (Fontsource's latin subset, as a
+ * TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts). None is
+ * patched. The faces are upright only: an italic is the browser's slant.
  *
  * - Each face is served as woff2 pieces cut from its file when a surface is
  *   built ({@link houseFaceSheet}): Google Fonts' latin range, its latin-ext
@@ -67,8 +71,12 @@ interface LocalFallback {
 
 /** A house face: its family as a page's CSS names it, its file and its weight axis. */
 interface HouseFace {
-  /** Its file's own `wght` axis as `font-weight` takes it, `300 900`; the faces script holds it to the file's. */
-  axis: string;
+  /**
+   * Its file's own `wght` axis as `font-weight` takes it, `300 900`, or
+   * null for a file of one weight (no axis); the faces script holds it to
+   * the file's.
+   */
+  axis: string | null;
   /** Where its file is kept: the repository's `assets/fonts/`, or the Apple app's fonts. */
   dir: "assets" | "apple";
   fallback: LocalFallback;
@@ -86,6 +94,12 @@ interface HouseFace {
    * they reach (the faces script counts them; the sans face may leave none).
    */
   leaves: readonly string[];
+  /**
+   * Axes besides `wght` its pieces are instanced to one value of (Inter's
+   * optical size at its text size, `opsz` 14): no page sets them, and
+   * their variation data would only weigh the pieces down.
+   */
+  pin?: Readonly<Record<string, number>>;
   role: FaceRole;
   /**
    * The `wght` range its pieces keep and its `@font-face` rules declare:
@@ -110,36 +124,35 @@ const ARIAL: LocalFallback = {
   alike: ["Liberation Sans", "Arimo"],
 };
 
-/** The faces, upright, each one variable file. */
+/** The faces, upright, each one file. */
 const HOUSE_FACES: readonly HouseFace[] = [
   {
     role: "sans",
-    family: "Geist Variable",
-    file: "Geist.ttf",
+    family: "Inter Variable",
+    file: "Inter.ttf",
     dir: "assets",
     hinting: true,
     axis: "100 900",
-    weight: "100 900",
-    // Geist's aalt alone reaches its four white-bracket alternates
-    // (braceleft.alt.white and its kin), 0.7 KB of the latin piece.
+    // Every weight a house surface sets words in: 400 and 500 from the
+    // weight tokens ("Nothing in product UI goes above 500"), and 700 where
+    // a `strong` stands (Tailwind's preflight sets it `bolder`).
+    weight: "400 700",
+    pin: { opsz: 14 },
     leaves: [],
     fallback: ARIAL,
   },
   {
     role: "mono",
-    family: "Geist Mono Variable",
-    file: "GeistMono.ttf",
+    family: "Fragment Mono",
+    file: "FragmentMono.ttf",
     dir: "assets",
     // Dropped by the owner's pick on decision page small-calls-1029.
     hinting: false,
-    axis: "100 900",
+    // One weight: every mono role sets at 400; a `strong` holding code is
+    // the browser's synthetic bold.
+    axis: null,
+    weight: "400",
     fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
-    // Every weight a house surface sets code in: 400 and 500 from the
-    // weight tokens ("Nothing in product UI goes above 500"), and 700 where
-    // a `strong` holds code (Tailwind's preflight sets it `bolder`, 400 to
-    // 700, as a 500 heading's is). No stylesheet sets anything under 400
-    // or over 700.
-    weight: "400 700",
     leaves: PICKER_ONLY,
   },
   {
@@ -468,14 +481,15 @@ const faceOf = (font: Font | FontCollection, file: string): Font => {
 
 /**
  * HarfBuzz's subset options for `face`: its wght axis instanced to the
- * range it serves when that is narrower than its file's, the layout
+ * range it serves when that is narrower than its file's, its other axes
+ * pinned where it pins them ({@link HouseFace.pin}), the layout
  * features `keep` (subset-font's default keeps every one), its hinting
  * dropped unless it keeps it ({@link HouseFace.hinting}), and each glyph's
  * name when `glyphNames`. `keepFeatures`, `noHinting`, `glyphNames` and
  * `variationAxes` are subset-font's options its types leave out.
  */
 export const subsetOptions = (
-  face: Pick<HouseFace, "axis" | "hinting" | "weight">,
+  face: Pick<HouseFace, "axis" | "hinting" | "pin" | "weight">,
   keep: readonly string[],
   glyphNames: boolean
 ): { targetFormat: "sfnt" } => {
@@ -485,16 +499,22 @@ export const subsetOptions = (
     glyphNames: boolean;
     keepFeatures: string[];
     noHinting: boolean;
-    variationAxes?: { wght: { min: number; max: number } };
+    variationAxes?: Record<string, number | { min: number; max: number }>;
   } = {
     targetFormat: "sfnt",
     glyphNames,
     keepFeatures: [...keep],
     noHinting: !face.hinting,
-    ...(face.weight === face.axis
-      ? {}
-      : { variationAxes: { wght: { min, max } } }),
   };
+  const axes: Record<string, number | { min: number; max: number }> = {
+    ...face.pin,
+  };
+  if (face.axis !== null && face.weight !== face.axis) {
+    axes.wght = { min, max };
+  }
+  if (Object.keys(axes).length > 0) {
+    options.variationAxes = axes;
+  }
   return options;
 };
 

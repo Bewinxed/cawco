@@ -2918,9 +2918,10 @@
 }
 /* The mark box: a kit box that leads with a mark beside its words (owner's
    pick, 2026-11-25, after Diego Haz's rule). Its words keep their whole
-   line boxes, untrimmed, in every browser. Geist's ascent stands above its
-   cap height by exactly its descent (1005 - 710 = 295 units of 1000, and
-   Geist Mono's the same), so a line
+   line boxes, untrimmed, in every browser. Inter's ascent stands above its
+   cap height by exactly its descent (1984 - 1490 = 494 units of 2048, and
+   Fragment Mono's within a unit: 950 - 699 = 251 of 1000 against 250), so a
+   line
    box's middle is the middle of its capitals at any line-height, and the
    room above the capitals is the room below the baseline: the box's block
    padding plus half of what the line has over the cap height. The box's

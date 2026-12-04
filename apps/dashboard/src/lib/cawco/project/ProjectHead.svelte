@@ -263,7 +263,7 @@
          sits inside the name's box, which the title clips to one line. -->
     <h1
       data-slot="title"
-      class="-mx-space-1 min-w-0 shrink grow truncate type-title text-xl font-normal text-tx"
+      class="-mx-space-1 min-w-0 shrink grow truncate type-title text-xl text-tx"
     >
       {#if draft !== null}
         <RenameField

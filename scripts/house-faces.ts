@@ -126,16 +126,16 @@ const from: Record<string, string> = {};
 const sizes: string[] = [];
 for (const face of readHouseFaces()) {
   const whole = fontOf(face.bytes);
-  if (axisOf(whole) !== face.axis) {
+  if (axisOf(whole) !== (face.axis ?? "missing")) {
     fail(
-      `${face.file}'s wght axis is ${axisOf(whole)}, not the ${face.axis} house-faces.ts gives it.`
+      `${face.file}'s wght axis is ${axisOf(whole)}, not the ${face.axis ?? "none"} house-faces.ts gives it.`
     );
   }
   const drawn = new Map<number, string>();
   const pieces = piecesOf(served, face.file);
   for (const piece of pieces) {
     const font = fontOf(piece.bytes);
-    if (axisOf(font) !== face.weight) {
+    if (axisOf(font) !== (face.axis === null ? "missing" : face.weight)) {
       fail(
         `${face.file}'s ${piece.cut} piece has wght ${axisOf(font)}, not ${face.weight}.`
       );

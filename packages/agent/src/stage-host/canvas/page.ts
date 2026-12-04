@@ -187,7 +187,7 @@ export function detailsOf(text: string): HTMLDetailsElement {
 
 export interface BootOptions {
   adapter: Adapter;
-  /** The house faces' `@font-face` rules (Geist and Geist Mono), their files served beside the canvas. */
+  /** The house faces' `@font-face` rules (Inter and Fragment Mono), their files served beside the canvas. */
   faces: string;
   /** A section's module; `fresh`, past whatever the browser kept of an import of it that failed. */
   load: (file: string, fresh?: boolean) => Promise<SectionModule>;
