@@ -122,12 +122,11 @@
       width: { shrink: "min-w-0", capped: "min-w-0 max-w-112" },
       /** Pulled into what stands beside it, or set off from it. */
       margin: {
-        "hairline-overlap": "-me-px",
-        "start-gap": "ml-2",
+        "start-gap": "ms-space-2",
         "beside-num": "peer-data-num/place:ms-0",
       },
       /** Its words and mark spread apart. */
-      gap: { loose: "gap-2" },
+      gap: { loose: "gap-space-2" },
       /** Its focus ring inside its box (DESIGN.md, The One Ring Rule: "inset
           on rows, tabs and anything flush or clipped"): a button hung past
           a row's trailing edge onto the clip of the list it stands in

@@ -886,7 +886,7 @@
                      keeps its shape on the rail in either theme. -->
                 <img
                   alt=""
-                  class="flex-none size-space-4 rounded-xs outline outline-tx/10 -outline-offset-1"
+                  class="flex-none size-space-4 rounded-xs outline outline-image-edge -outline-offset-1"
                   height="18"
                   src={cawcoIcon}
                   width="18"

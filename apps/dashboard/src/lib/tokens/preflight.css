@@ -160,8 +160,6 @@
 :where(.before\:bg-suggest-tint)::before,
 :where(.before\:bg-ui)::before,
 :where(.before\:bg-ui-2)::before,
-:where(.before\:border-t)::before,
-:where(.before\:border-t-ui)::before,
 :where(.before\:bottom-full)::before,
 :where(.before\:clip-join)::before,
 :where(.before\:content-\[attr\(data-text\)\])::before,

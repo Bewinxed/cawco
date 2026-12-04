@@ -132,7 +132,7 @@
   class={wellVariants({
     look: "lane",
     class:
-      "group/col flex min-h-0 flex-col max-phone:snap-start gap-space-1 transition-[background-color,opacity] duration-(--duration-fast) ease-out data-closed:opacity-50 data-over:bg-ui",
+      "group/col flex min-h-0 flex-col max-phone:snap-start p-0 transition-[background-color,opacity] duration-(--duration-fast) ease-out data-closed:opacity-50 data-over:bg-ui",
   })}
   data-slot="column"
   aria-label="{label}, {count} {count === 1 ? 'task' : 'tasks'}"
@@ -143,7 +143,13 @@
   {@attach drop}
   {@attach land(() => `stage:${label}`)}
 >
-  <header data-slot="head" class="flex flex-col gap-0 px-space-2 py-space-1">
+  <!-- The lane's step in (the well's `lane` pad) is each part's own: the
+       head's and the foot's round their words, the list's inside its
+       scroll, so a card's edge draws inside the clip. -->
+  <header
+    data-slot="head"
+    class="flex flex-col gap-0 px-space-3 pt-space-2 pb-space-1"
+  >
     <span class="mark-line flex min-h-space-6 items-center gap-space-2">
       {#if kind === "you"}
         <IconNeedsYou
@@ -184,7 +190,7 @@
     data-slot="cards"
     class={[
       !phone.current && "kit-edge-fade-block",
-      "m-0 flex min-h-control-lg flex-auto list-none flex-col gap-space-1 overflow-y-auto edge-room max-phone:flex-none max-phone:overflow-visible",
+      "m-0 flex min-h-control-lg flex-auto list-none flex-col gap-space-1 overflow-y-auto p-space-1 max-phone:flex-none max-phone:overflow-visible",
     ]}
     bind:this={list}
     {@attach reflow()}
@@ -244,7 +250,10 @@
     <!-- At the column's foot at every width: on a desk the list fills the
          column above it; on a phone the list is as tall as its cards, and
          the foot still stands at the column's end, not under its head. -->
-    <div data-slot="foot" class="mt-auto flex-none [&>*]:w-full">
+    <div
+      data-slot="foot"
+      class="mt-auto flex-none px-space-1 pb-space-1 [&>*]:w-full"
+    >
       {@render foot()}
     </div>
   {/if}

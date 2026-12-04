@@ -696,7 +696,7 @@
     // the chip's mark size (ui/chip `--chip-mark`), or a session's live
     // mark in its own; its hook is its own attribute, as the chip's is.
     glyph.className =
-      "inline-grid size-(--chip-mark) place-items-center text-tx-2 [[data-tone=live]>&]:text-cyan [[data-tone=attn]>&]:text-caution [[data-tone=fail]>&]:text-danger";
+      "inline-grid size-(--chip-mark) place-items-center text-tx-2 [[data-tone=live]>&]:text-live [[data-tone=attn]>&]:text-caution [[data-tone=fail]>&]:text-danger";
     glyph.setAttribute("data-mention-glyph", "");
     glyph.setAttribute("aria-hidden", "true");
     glyph.setAttribute("data-box", "");

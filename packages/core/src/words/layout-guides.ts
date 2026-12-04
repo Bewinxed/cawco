@@ -2,10 +2,12 @@
  * A design graph frame's layout as `artifact_read` with `layout` says it to
  * an agent (hub presenters/artifacts.ts): what the redesign gate checks
  * first (groups with more than one text start, near-misses, spacing off
- * every token), each with the element and its source, then where the rest
- * is. The numbers in full are the read's `layout` (core layout-guides.ts).
+ * every token, edges a clip cuts), each with the element and its source,
+ * then where the rest is. The numbers in full are the read's `layout`
+ * (core layout-guides.ts).
  */
 import type {
+  ClippedEdge,
   LayoutPlace,
   LayoutRead,
   NearMiss,
@@ -30,6 +32,15 @@ const missLine = (miss: NearMiss): string =>
 
 const spacingLine = (one: SpacingRead): string =>
   `- ${one.kind === "gap" ? `gap ${one.side === "x" ? "across" : "down"}` : `padding-${one.side}`} ${one.px}px in ${placed(one)}${one.free ? ", handed out of free room (an auto margin or space-between)" : ""}${one.count > 1 ? `, ${one.count} times` : ""}`;
+
+const SIDE_NAMES = ["top", "right", "bottom", "left"] as const;
+
+const clippedLine = (one: ClippedEdge): string => {
+  const sides = SIDE_NAMES.filter((side) => one.past[side] > 0)
+    .map((side) => `${side} ${one.past[side]}px`)
+    .join(", ");
+  return `- ${placed(one)}: its ${one.by.join(" and ")} cut by ${placed(one.clip)} (${sides} past)${one.padded ? `; the padding of ${placed(one.padded)} moves onto it` : ""}`;
+};
 
 export const layoutWords = {
   /** The read's lines: its head, the gate's three findings, and where the rest is. */
@@ -64,6 +75,12 @@ export const layoutWords = {
             ...off.map(spacingLine),
           ]
         : [`All ${read.spacing.length} paddings and gaps sit on a token.`]),
+      ...(read.clipped.length > 0
+        ? [
+            `Edges cut by a clip (${read.clipped.length + (read.leftOut?.clipped ?? 0)}): a ring, shadow or outline reaching past the nearest box that clips it:`,
+            ...read.clipped.map(clippedLine),
+          ]
+        : ["No ring, shadow or outline is cut by a clip."]),
       ...(read.leftOut
         ? [
             `Left out past the read's caps: ${Object.entries(read.leftOut)

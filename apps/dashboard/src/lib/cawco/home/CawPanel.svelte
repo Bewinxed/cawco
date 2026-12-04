@@ -16,7 +16,7 @@
    * Every row stands on one grid: its mark in one lead column, its words in
    * one text column, and its last control (a wait, Approve, Clear all, a ✕,
    * Reload, a sign-in link) at one trailing edge. The two sections part
-   * with a vermillion hairline, each head led by its glyph.
+   * by a space step, each head led by its glyph.
    *
    * The panel is the notices' one surface: there is no update toast and no
    * Home card. Rows arrive and leave on the Nothing Jumps Rule (`reflow`),
@@ -193,9 +193,7 @@
      buttons and shows nothing; the panel's foot must read as "more below".
      On a phone the composer's row stays reachable under it: the bar, the
      gap, the home indicator and the composer's own row are kept clear.
-     Sections part with a vermillion hairline: 1px of the brand's vermillion
-     (`brand-solid`), solid, across the rows' width, as Files draws it: it
-     holds 3:1 on the raised panel in both schemes. -->
+     Sections part by a space step, each told apart by its head. -->
 <div
   data-slot="list"
   class={[
@@ -230,7 +228,7 @@
         >
         <span data-slot="count" class="type-meta num text-tx-2">{asking}</span>
       </div>
-      <ul class="m-0 list-none p-0">
+      <ul class="m-0 grid list-none gap-y-space-1 p-0">
         {#each needs as item (item.key)}
           <li data-flip>
             {#if item.kind === "conversation"}
@@ -248,9 +246,7 @@
     <section
       data-slot="section"
       aria-labelledby="caw-notices"
-      class={[
-        needs.length > 0 && "mt-space-2 border-t border-bs-accent pt-space-2",
-      ]}
+      class={[needs.length > 0 && "mt-space-4"]}
       data-flip="box"
     >
       <div
@@ -291,11 +287,8 @@
           >
         {/if}
       </div>
-      <!-- Notices part with a hairline, as rows of one list do. -->
-      <ul
-        data-slot="notices"
-        class="m-0 list-none p-0 [&>li]:border-ui [&>li:not(:last-child)]:border-b"
-      >
+      <!-- Notices part by the kit's row gap (ui/row `RowList`), with no rule. -->
+      <ul data-slot="notices" class="m-0 grid list-none gap-y-space-1 p-0">
         {#if damaged}
           <!-- The damaged record: its words on the rows' text column, Reset
                at the panel's one trailing edge, the hub's refusal under

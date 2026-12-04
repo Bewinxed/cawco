@@ -111,10 +111,7 @@
       </header>
       <div class="level-pane flex-auto bg-(--ground)"></div>
     {:else}
-      <aside
-        class="flex w-rail min-w-0 flex-none border-e border-e-ui bg-bg"
-        data-slot="rail"
-      >
+      <aside class="flex w-rail min-w-0 flex-none bg-bg" data-slot="rail">
         <Sidebar {flat} narrow={false} toggleRoom />
       </aside>
     {/if}

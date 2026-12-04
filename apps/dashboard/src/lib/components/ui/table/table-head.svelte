@@ -13,7 +13,7 @@
          * surface, held at the top while the rows scroll under it
          * (DESIGN.md, Density: "a 32px header band"; ledger-header).
          */
-        band: "type-label sticky top-0 h-8 bg-bg-2 text-tx-2 uppercase tracking-caps",
+        band: "type-label sticky top-0 h-control-sm bg-bg-2 text-tx-2 uppercase tracking-caps",
       },
       ...tableColumn,
     },

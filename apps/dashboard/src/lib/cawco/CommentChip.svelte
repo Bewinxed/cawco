@@ -425,7 +425,7 @@
 {#snippet thread(shown: Pin, sheet = false)}
   <!-- What the thread is on, and the way to it there. -->
   <div
-    class="flex min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1 type-meta text-tx-2"
+    class="flex min-w-0 flex-wrap items-center gap-x-space-2 gap-y-space-1 px-space-3 type-meta text-tx-2"
     data-doc={sync.state}
     data-slot="thread-where"
   >
@@ -522,6 +522,7 @@
               sheetClosing = false;
             }
           }}
+          flush
           {open}
           tall
         >
@@ -534,6 +535,7 @@
       aria-label={words}
       data-comment-chip-panel={panelId}
       edge={place.edge}
+      flush
       id={panelId}
       key={open ? id : null}
       onclose={() => close(false)}
@@ -547,7 +549,7 @@
           data-slot="thread-panel"
           style:--thread-h="calc(var(--room) - 2 * var(--spacing-space-3) - 2px)"
           style:--thread-w="calc(min(calc(var(--spacing) * 110), {place.span}px)
-          - 2 * var(--spacing-space-3) - 2px)"
+          - 2px)"
         >
           {@render thread(pin)}
         </div>

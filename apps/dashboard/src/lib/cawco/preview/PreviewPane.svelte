@@ -1623,6 +1623,10 @@
         }
       }}
       onmoved={() => pageCover.sayCovered?.()}
+      flush={pinThread.threadPushed &&
+        !!pinThread.cardPin &&
+        !!commentKit.kit &&
+        !!commentKit.replyDraft}
       open={pinThread.railSheetOpen}
       short={pinThread.railShort}
       tall={sheet && !pinThread.railShort}
@@ -1694,6 +1698,7 @@
               }
             }}
             onmoved={() => pageCover.sayCovered?.()}
+            flush
             open={pinThread.openPin !== null}
             short={pinThread.placingThread}
             bind:surface={pinThread.cardFloat}
