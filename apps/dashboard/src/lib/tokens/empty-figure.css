@@ -6,6 +6,18 @@
    breathes, a cursor blinks; none moves or is scaled. */
 
 @layer components {
+  /* The figure stands as stacked layers in one cell, each a whole SVG at
+     the figure's size (ui/empty/scenes.ts `layered`): its still parts,
+     and each moving part on a layer of its own, so its loop is the
+     compositor's. */
+  .empty-figure,
+  .empty-figure .fig-blink {
+    display: grid;
+  }
+  .empty-figure > *,
+  .empty-figure .fig-blink > * {
+    grid-area: 1 / 1;
+  }
   .empty-figure svg {
     display: block;
     max-width: 100%;
@@ -126,7 +138,7 @@
   .empty-figure .fig-screen {
     fill: var(--figure-glass);
   }
-  .empty-figure[data-run] .fig-glow {
+  .empty-figure[data-run] .fig-breath {
     animation: var(--animate-breath);
   }
   .empty-figure[data-run] .fig-blink {
