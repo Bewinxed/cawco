@@ -25,7 +25,6 @@
   import pickersRecentListEmptyBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { formatAgeShort, formatDistanceToNow } from "#lib/utils/time.js";
-  import { echoBeat } from "../../platform/motion/echo.svelte";
   import { regroup, regroupPrimer } from "../../platform/motion/share.svelte";
   import { type BoardRow, rowHref, sessionTitle } from "../links";
   import { olderOut } from "../OlderRows.svelte";
@@ -354,7 +353,7 @@
         {sidebarWords.recentNone}
       </p>
     {:else}
-      <div {@attach highlight(ROW_PILL)} {@attach echoBeat()}>
+      <div {@attach highlight(ROW_PILL)}>
         <ul class="m-0 flex list-none flex-col gap-space-2 p-0">
           {#if levels.length === 0}
             {#each rowsOf(entries) as item (item.key)}

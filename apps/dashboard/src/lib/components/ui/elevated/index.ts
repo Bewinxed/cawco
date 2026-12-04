@@ -5,5 +5,4 @@ export {
   kitSurfaceLevel,
   rise,
   standOnPane,
-  surfaceLevel,
 } from "./surface-level.svelte.js";
