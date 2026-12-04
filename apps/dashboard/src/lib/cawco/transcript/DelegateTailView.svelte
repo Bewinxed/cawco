@@ -17,6 +17,8 @@
         color: string;
         verb: string;
         arg: string;
+        /** Its argument is code (a path, a command), set in the code role; else words. */
+        code: boolean;
         live: boolean;
       }
     | { key: string; kind: "reason" }
@@ -55,7 +57,7 @@
       <div
         data-slot="row"
         data-bones-row
-        class="mark-line flex-none h-(--row) flex items-center gap-space-2 min-w-0 type-meta whitespace-nowrap kind-ask:text-orange kind-asked:text-tx-2 kind-fail:text-red"
+        class="mark-line flex-none h-(--row) flex items-center gap-space-2 min-w-0 type-meta whitespace-nowrap kind-ask:text-needs kind-asked:text-tx-2 kind-fail:text-danger"
         data-delegate-tail-kind={row?.kind}
         data-kind={row?.kind}
       >
@@ -74,8 +76,10 @@
             <span class="flex-none font-medium">{row.verb}</span>
           {/if}
           <span
-            class="flex-initial min-w-0 overflow-clip text-ellipsis font-(family-name:--font-mono) text-tx-2"
-            >{row.arg}</span
+            class={[
+              "flex-initial min-w-0 overflow-clip text-ellipsis text-tx-2",
+              row.code && "type-code",
+            ]}>{row.arg}</span
           >
         {:else if row?.kind === "reason"}
           <span

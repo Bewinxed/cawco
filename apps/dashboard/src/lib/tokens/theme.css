@@ -17,6 +17,7 @@
   :host {
     --neutral-100: oklch(100% 0 0);
     --neutral-92: oklch(91.9% 0 0);
+    --neutral-89: oklch(89.3% 0 0);
     --neutral-99: oklch(99% 0 0);
     --neutral-98: oklch(98% 0 0);
     --neutral-95: oklch(95.4% 0 0);
@@ -522,8 +523,9 @@
   --tracking-caps: 0.05em;
 
   /* =========================================================================
-     Shape — 5 radii (4px grid + pill). Edges and shadows are the edge rule's
-     (outside @theme, below), so no component names a shadow of its own
+     Shape — 6 radii (4px grid, pill, and a pane's, concentric with its
+     bar). Edges and shadows are the edge rule's (outside @theme, below), so
+     no component names a shadow of its own
      ========================================================================= */
 
   --radius-xs: 4px;
@@ -531,6 +533,11 @@
   --radius-lg: 12px;
   --radius-xl: 16px;
   --radius-pill: 999px;
+  /* A pane whose head is the Liquid Glass bar (the side panel, SideSurface):
+     its corner concentric with the bar's capsule at the bar's inset
+     (`bar-inset`), so the capsule in its corner sits even in it; any
+     smaller and the capsule reads rounder than the pane round it. */
+  --radius-pane: calc(var(--spacing-control-md) / 2 + var(--spacing-bar-inset));
 
   /* Tailwind's bare `ring` is a flat edge's width, the edge rule's ring. */
   --default-ring-width: 1px;
@@ -702,7 +709,9 @@
    in, and says its level with `data-level` (ui/elevated `rise`); level 0
    is the page. Its ground: in light a panel in the page's flow (level 1)
    at 98%, halfway between the page and white, and what floats over it
-   (level 2 and up: a popover, a menu, a dialog) the raised white; in dark
+   (level 2 and up: a popover, a menu, a dialog) the raised white; under
+   the page bg-2 (level -1, the session pane's ground by day) and a well cut
+   into the pane at 89.3% (level -2, one step under it); in dark
    Flexoki's next base step at each level (950, 900, 850, 800, then 750
    from level 5).
    Each level's values are worked out once (scripts/tokens.ts writes
@@ -820,9 +829,19 @@
 @utility glass-ground {
   --surface-ground: var(--ground-up);
   background-color: var(--glass-up);
+  /* A glass that is a level of its own (`data-level`, a dock shell: what
+     stands in it stands a step above it) stands at that level, as `lift`
+     does. */
+  &[data-level] {
+    --surface-ground: var(--ground);
+    background-color: var(--glass);
+  }
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-    background-color: var(--surface-ground);
+    &,
+    &[data-level] {
+      background-color: var(--surface-ground);
+    }
   }
 }
 
@@ -981,12 +1000,13 @@
    lifted part's own base, the surface's ground (`--ground`); elsewhere one
    level under the surface (`--ground-down`): in a panel the page's ground,
    in a dialog a panel's, on the page the recess under it (level -1: bg-2 by
-   day, the page's black by night). It draws as the level it lands on (the
+   day, the page's black by night), in the session pane by day the step
+   under bg-2 (level -2, 89.3%). It draws as the level it lands on (the
    owner's pin on a tile's picture: "if it's 1 level up, and then the
    content is 1 level down, then why does it look recessed? it should be
    base"): a level that is some surface's own ground is flat, the edge
    rule's ring alone (`--level-flat`, which tokens.css declares from level
-   1 up, or `recess-base`'s); only a part below the page, level -1, is sunk,
+   1 up, or `recess-base`'s); only a part below the page, level -1 or -2, is sunk,
    the ring over the contact shadow inside its top edge (`edge-sunk`). Its
    words take `lift-ink` at the ink as it is. */
 @utility recess {
@@ -1407,6 +1427,20 @@
       0 0 0 3px var(--color-accent-halo);
   }
 }
+/* The same halo on a card a covering button opens (its ::after spans the
+   card): the button holds the focus and draws nothing, the card shows it,
+   its edge in coral and the halo round it. */
+@utility focus-halo-within {
+  &:has(:focus-visible) {
+    outline: var(--focus-ring-w) solid transparent;
+    outline-offset: var(--focus-ring-offset);
+    --ring: var(--color-accent);
+    border-color: var(--focus-border, var(--color-accent));
+    box-shadow:
+      var(--edge, 0 0 #0000),
+      0 0 0 3px var(--color-accent-halo);
+  }
+}
 @utility focus-fill {
   &:focus-visible {
     outline: var(--focus-ring-w) solid transparent;
@@ -1624,10 +1658,6 @@
   --control-intent: var(--color-caution);
 }
 
-@utility control-success {
-  --control-intent: var(--color-success);
-}
-
 /* Primary coral fill sheen and hover state derived from --color-accent. */
 @utility bg-accent-surface {
   background-image: linear-gradient(
@@ -1686,6 +1716,16 @@
   transition:
     opacity var(--duration-base) var(--ease-out),
     visibility 0s linear var(--duration-base);
+}
+
+/* A live drawing in an option's well (a design's direction, DirectionWell),
+   in its nearest container's width: laid out at least as wide as a picture
+   is read (`--spacing-tile-picture`) and drawn smaller where the well is
+   narrower (a compact option card), as a picture scales to its room, so
+   its content never reflows to a thumbnail's width. tan(atan2(a, b)) is
+   a / b as a number. */
+@utility zoom-to-picture {
+  zoom: min(1, tan(atan2(100cqi, var(--spacing-tile-picture))));
 }
 
 @utility liga-none {

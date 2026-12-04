@@ -13,6 +13,10 @@
 @import "../../../tokens/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "../../../../design.css";
+/* The agent mark's strips, which its component imports beside its code
+   (hub decision-host.ts `partSheets` hands Bun an empty module there): a
+   session named in a page's words wears its harness's mark. */
+@import "../../../tokens/agent-mark.css";
 /* The house's picture viewer, which a pressed Image opens (Image.svelte):
    PhotoSwipe's own sheet in the libraries' layer, then the house's chrome
    over it, one source with the dashboard's (app.css). */
@@ -54,6 +58,7 @@
 @source "../../../components/ui/button/";
 @source "../../../components/ui/carousel/";
 @source "../../../components/ui/checkbox/checkbox.svelte";
+@source "../../../components/ui/agent-mark/";
 @source "../../../components/ui/chip/";
 @source "../../../components/ui/copy-button/";
 @source "../../../components/ui/dropdown-menu/";

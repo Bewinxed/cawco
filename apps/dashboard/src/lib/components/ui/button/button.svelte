@@ -77,20 +77,15 @@
         /** A changed value's own mark (the design graph's restore glyph, where his pick marks a change by its glyph alone): the edit's ink. */
         edited: "text-accent",
       },
-      /** An answer to an ask: filled in the status tint, edged on the recess,
-          or edged with its strong ink held (a prompt's answers). Its hover
-          holds over an open or invalid state, as the callers' own rules
-          did: the halves keep the states apart for the variant sort. The
-          tinted answers keep no edge, invalid too, and their tint fills
-          under it (the callers' `background` shorthand put the clip back
-          at the border box). */
+      /** An answer to an ask, filled in the status tint. Its hover holds
+          over an open or invalid state, as the callers' own rules did: the
+          halves keep the states apart for the variant sort. The tinted
+          answers keep no edge, invalid too, and their tint fills under it
+          (the callers' `background` shorthand put the clip back at the
+          border box). */
       answer: {
         deny: "control-soft text-danger",
         approve: "control-soft text-success",
-        "deny-edge": "control-soft control-danger",
-        "approve-edge": "control-soft control-success",
-        "deny-strong": "control-soft control-danger",
-        "approve-strong": "control-soft control-success",
       },
       /** Its 44×44 area on every pointer, not only a finger's (DESIGN.md,
           The Peer Rule: Approve and Deny). */
@@ -127,12 +122,15 @@
       width: { shrink: "min-w-0", capped: "min-w-0 max-w-112" },
       /** Pulled into what stands beside it, or set off from it. */
       margin: {
-        "hairline-overlap": "-me-px",
-        "start-gap": "ml-2",
+        "start-gap": "ms-space-2",
         "beside-num": "peer-data-num/place:ms-0",
+        /* Hung past its row's trailing edge by its own side padding and
+           edge (mark-box's `--mark-gap` is the two), so its words end on
+           that edge and its box and hover fill keep their size. */
+        "hang-end": "-me-(--mark-gap)",
       },
       /** Its words and mark spread apart. */
-      gap: { loose: "gap-2" },
+      gap: { loose: "gap-space-2" },
       /** Its focus ring inside its box (DESIGN.md, The One Ring Rule: "inset
           on rows, tabs and anything flush or clipped"): a button hung past
           a row's trailing edge onto the clip of the list it stands in

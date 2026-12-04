@@ -66,6 +66,61 @@ const openRequest = {
   toolName: "AskUserQuestion",
 };
 
+/**
+ * A session's two questions in one ask, as Claude Code asks them: one pick
+ * from options with a line each, then several picks.
+ */
+const choiceInput = {
+  questions: [
+    {
+      question:
+        "Where should the release checklist live: beside the board, or as a section on it?",
+      header: "Place",
+      options: [
+        {
+          label: "Separate page (Recommended)",
+          description:
+            "Its own page next to the board. The board stays fast, and you judge the checklist on its own.",
+        },
+        {
+          label: "Section on the board",
+          description:
+            "One more section on the board. Everything is in one place, but the board, already slow to load, gets heavier.",
+        },
+      ],
+      multiSelect: false,
+    },
+    {
+      question: "Which checks go on it first?",
+      header: "Checks",
+      options: [
+        {
+          label: "Session",
+          description: "Tab strip, transcript, composer, delegate tray",
+        },
+        {
+          label: "Shell",
+          description: "Sidebar, top bar, session cards, Home",
+        },
+        {
+          label: "Projects",
+          description: "Task board columns and cards, task pane, routines",
+        },
+      ],
+      multiSelect: true,
+    },
+  ],
+};
+
+const choiceRequest = {
+  heard: 0,
+  input: choiceInput,
+  instanceId: "probe-instance",
+  presentation: presentPermission("AskUserQuestion", choiceInput, context),
+  requestId: "probe-choice-question",
+  toolName: "AskUserQuestion",
+};
+
 export default {
   title: "Transcript/Ask",
   component: Prompt,
@@ -107,4 +162,9 @@ export const TypeSetChange = {
     request: TYPE_SET_REQUEST,
     asker: "Interview owner on Fable 5.2 preferences",
   },
+};
+
+/** Two questions in one ask: one pick from options with a line each, then several picks, each option's keycap at its row's end. */
+export const OneAndSeveral = {
+  args: { request: choiceRequest, asker: "Claude Code" },
 };

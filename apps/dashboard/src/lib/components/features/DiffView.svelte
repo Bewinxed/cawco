@@ -81,7 +81,12 @@
 
   /** Draws the diff into the box; `drawn` once it has a height. */
   const draw = (_attempt: number) => (box: HTMLElement) => {
-    const diff = houseDiff({ disableFileHeader: true });
+    // Unified: the box stands in a column, its expected height is the
+    // hunks' unified rows, and the full view offers split.
+    const diff = houseDiff(box, {
+      diffStyle: "unified",
+      disableFileHeader: true,
+    });
     // In the next frame (frameObserver): drawn, the box stops holding its
     // expected height.
     const sizes = frameObserver(() => {
@@ -115,15 +120,16 @@
 <div
   class={wellVariants({ look: "code", flush: true, class: "overflow-hidden" })}
 >
+  <!-- The well's head, on the well's own ground: its path in the code
+       role, the expand button at its end. -->
   <div
-    class="flex items-center justify-between px-3 py-2 bg-bg border-b border-ui-2 font-mono type-meta text-tx-2"
+    class="flex items-center justify-between gap-space-2 px-space-3 py-space-2 type-code text-tx-2"
   >
     <span class="break-all flex-1 min-w-0">{filePath}</span>
     <Button
       class="shrink-0"
       disabled={!drawn || failure !== null}
       fit="square-24"
-      margin="start-gap"
       onclick={() => {
         showModal = true;
       }}
@@ -131,7 +137,7 @@
       title="Expand diff (full view)"
       variant="ghost"
     >
-      <IconMaximize class="w-space-4 h-space-4" />
+      <IconMaximize class="size-icon-md" />
     </Button>
   </div>
 
@@ -140,12 +146,12 @@
   <div data-slot="body" class="relative grid" {@attach morph()}>
     {#if failure}
       <div
-        class="mark-line row-start-1 col-start-1 min-w-0 flex items-center justify-center gap-2 p-space-8 type-label text-danger"
+        class="mark-line row-start-1 col-start-1 min-w-0 flex items-center justify-center gap-space-2 p-space-8 type-label text-danger"
         role="alert"
         in:crossIn
         out:crossOut
       >
-        <IconAlert class="w-icon-lg h-icon-lg shrink-0" />
+        <IconAlert class="size-icon-lg shrink-0" />
         <span>The diff did not draw: {failure}</span>
         <Button data-box onclick={retry} size="sm" variant="primary"
           >{commonWords.tryAgain}</Button

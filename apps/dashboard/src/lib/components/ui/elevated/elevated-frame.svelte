@@ -11,7 +11,7 @@
   let {
     look = "panel",
   }: {
-    /** The surface it shows: a card, a form inside it, a card of rows, a pressed card, a Preview's frame, a float, a sheet, a note. */
+    /** The surface it shows: a card, a form inside it, a card of rows, a pressed card, a Preview's frame, a float, a sheet, a note, a run of parts. */
     look?:
       | "panel"
       | "inset"
@@ -20,7 +20,8 @@
       | "preview"
       | "float"
       | "sheet"
-      | "note";
+      | "note"
+      | "run";
   } = $props();
 
   const RUNS = [
@@ -99,6 +100,17 @@
           The limits card's numbers sit too close to its title.
         </p>
       </Elevated>
+    </div>
+  {:else if look === "run"}
+    <div>
+      {#each ["Make the board's cards one step up", "And the wells one step down", "Keep the chips as they are"] as words, index (words)}
+        <Elevated
+          class="px-(--pad) py-space-2 type-body [--pad:var(--spacing-space-3)]"
+          data-grouped={index > 0 || undefined}
+          data-runs-on={index < 2 || undefined}
+          look="run">{words}</Elevated
+        >
+      {/each}
     </div>
   {:else}
     <div class="flex justify-center">

@@ -113,7 +113,7 @@
        wide (NoticeRow), so both groups' words start on one line. -->
   <span
     data-slot="lead"
-    class="pointer-events-none relative col-1 row-1 grid h-4.5 w-row-compact place-items-center self-center text-tx-2 group-data-wraps/row:self-start"
+    class="pointer-events-none relative col-1 row-1 grid h-lh w-row-compact place-items-center self-center text-tx-2 group-data-wraps/row:self-start"
   >
     {@render lead()}
   </span>

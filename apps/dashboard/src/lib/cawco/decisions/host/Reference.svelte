@@ -39,8 +39,8 @@
 
 {#snippet drawn()}
   <ReferenceFace
+    agent={look?.agent}
     glyph={look?.glyph}
-    hue={look?.hue}
     state={face?.state}
     tone={look?.tone}
     {words}

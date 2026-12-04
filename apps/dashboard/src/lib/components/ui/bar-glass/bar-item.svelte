@@ -41,7 +41,7 @@
         /* A word action (Cancel, a count said in words): its words at the
            label's size, an even inset either side, cut at their end. */
         words:
-          "mark-box mark-h-row-compact min-w-0 max-w-full text-base font-medium text-tx num",
+          "mark-box mark-h-row-compact min-w-0 max-w-full type-label text-tx num",
         /* His head in one cell, a circle a symbol's box wide whatever the
            strips' boxes (the beat's reach past it); on the phone's glass his
            ring over his own box, as the sidebar toggle's is, and a finger's

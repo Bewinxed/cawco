@@ -237,7 +237,7 @@ const tileCss = (["dot", "row", "list"] as const).flatMap((size) => {
  * two sides (the owner's pin 50 on the design system board: the 19px grid
  * in a 24px box stood 2px in at its start and 3px in at its foot).
  */
-const fitCss = (["row"] as const).flatMap((size) => {
+const fitCss = (["dot", "row"] as const).flatMap((size) => {
   const side = sideOf(5, GEOMETRY[size]);
   return [
     `.dm-fit-${size} {`,
@@ -246,6 +246,10 @@ const fitCss = (["row"] as const).flatMap((size) => {
     "}",
   ];
 });
+
+/** The picture a mark holds under reduced motion: Thinking's dimmed first frame, Away's dimmed silhouette, else the mark whole. */
+const restOf = (state: AgentState, frames: Frame[], shape: Levels): Levels =>
+  state === "thinking" || state === "away" ? (frames[0]?.l ?? shape) : shape;
 
 const agentCss = (["dot", "row", "list"] as const).flatMap((size) =>
   AGENTS.flatMap((agent, i) =>
@@ -260,8 +264,13 @@ const agentCss = (["dot", "row", "list"] as const).flatMap((size) =>
           geometry: GEOMETRY[size],
           frames,
           shape,
-          ramp: state === "idle" || state === "needs" || state === "failed",
-          rest: state === "thinking" ? (frames[0]?.l ?? shape) : shape,
+          ramp:
+            state === "idle" ||
+            state === "needs" ||
+            state === "done" ||
+            state === "failed",
+          once: state === "done",
+          rest: restOf(state, frames, shape),
           phase: state === "idle" ? phaseOf(i) : undefined,
         })
       );

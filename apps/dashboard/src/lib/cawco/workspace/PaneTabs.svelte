@@ -1470,7 +1470,8 @@
              comes and goes with the choice, on its clock. The edge is cast
              by boxes of their own under the tab's shape, in its stack: the
              tab's box less its 1px slope, square sides and rounded
-             shoulders at the tab radius, filled opaque, one casting each
+             shoulders at the tab radius, filled opaque in the tab's own
+             fill (the recess unchosen, the sheet chosen), one casting each
              side's `box-shadow`; painted, never filtered (a `drop-shadow()`
              on the shape was drawn again offscreen every frame of a switch
              in WebKit). The cast fades out over the flare above the foot (a
@@ -1487,10 +1488,10 @@
           style:--cast-end="calc(var(--flare) + var(--slope-end))"
           style:--cast-r="var(--radius) var(--radius) 0 0"
           ><span
-            class="absolute inset-y-0 start-(--cast-start) end-(--cast-end) rounded-(--cast-r) bg-bg-2 opacity-(--cast-op) shadow-tab-start group-data-chosen/tab:shadow-tab-start-chosen group-data-lifted/tab:opacity-100 motion-safe:transition-[box-shadow] motion-safe:duration-(--choose-dur) motion-safe:ease-(--choose-ease)"
+            class="absolute inset-y-0 start-(--cast-start) end-(--cast-end) rounded-(--cast-r) bg-(--tab-fill) group-data-chosen/tab:bg-(--sheet) opacity-(--cast-op) shadow-tab-start group-data-chosen/tab:shadow-tab-start-chosen group-data-lifted/tab:opacity-100 motion-safe:transition-[box-shadow] motion-safe:duration-(--choose-dur) motion-safe:ease-(--choose-ease)"
             style:--cast-op="calc(1 - var(--lone-start, 0))"
           ></span><span
-            class="absolute inset-y-0 start-(--cast-start) end-(--cast-end) rounded-(--cast-r) bg-bg-2 opacity-(--cast-op) shadow-tab-end group-data-chosen/tab:shadow-tab-end-chosen group-data-lifted/tab:opacity-100 motion-safe:transition-[box-shadow] motion-safe:duration-(--choose-dur) motion-safe:ease-(--choose-ease)"
+            class="absolute inset-y-0 start-(--cast-start) end-(--cast-end) rounded-(--cast-r) bg-(--tab-fill) group-data-chosen/tab:bg-(--sheet) opacity-(--cast-op) shadow-tab-end group-data-chosen/tab:shadow-tab-end-chosen group-data-lifted/tab:opacity-100 motion-safe:transition-[box-shadow] motion-safe:duration-(--choose-dur) motion-safe:ease-(--choose-ease)"
             style:--cast-op="calc(1 - var(--lone-end, 0))"
           ></span></span
         >

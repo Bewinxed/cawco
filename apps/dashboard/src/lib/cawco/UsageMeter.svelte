@@ -1,8 +1,4 @@
 <script lang="ts">
-  import {
-    LogoClaude as ClaudeIcon,
-    LogoAntigravity,
-  } from "@cawco/icons/marks";
   /**
    * The usage strip, in the rail's footer and, always, under the phone
    * home's status line, drawn as Rings (the owner's double dial): a cell for
@@ -26,9 +22,18 @@
    * strip is 44px in the rail (56px on the phone home) in every state, so
    * nothing around it moves when a reading lands or changes.
    *
+   * `lines`: the same control drawn as one line per account (LimitLines).
+   * While the limits are on their way it is their own skeleton, never a
+   * sentence.
+   *
    * Live: the forecast is read whenever the hub says an account moved
    * (usage/forecast.svelte.ts), and the words move on once a minute.
    */
+  import { waitWords } from "@cawco/core/words/waits";
+  import {
+    LogoClaude as ClaudeIcon,
+    LogoAntigravity,
+  } from "@cawco/icons/marks";
   import { type Component, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { AnchorPair } from "#lib/components/ui/anchored.svelte.js";
@@ -36,6 +41,8 @@
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import linesBones from "#lib/components/ui/skeleton/bones/usage-lines.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconKey, IconRefresh, IconSubagents } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -48,6 +55,7 @@
   import { claudeGap } from "./usage";
   import Figure from "./usage/Figure.svelte";
   import { startForecast, usage } from "./usage/forecast.svelte";
+  import LimitLines from "./usage/LimitLines.svelte";
   import Relay from "./usage/Relay.svelte";
   import Rings from "./usage/Rings.svelte";
   import {
@@ -70,10 +78,13 @@
   import Words from "./usage/Words.svelte";
 
   let {
-    variant = "rail",
+    variant = "lines",
   }: {
-    /** The phone home's strip stands on its own raised card, a size up. */
-    variant?: "rail" | "home";
+    /**
+     * `lines`, the sidebar's: a line per account on the rows' grid; `home`,
+     * the phone home's strip on its own raised card, a size up.
+     */
+    variant?: "home" | "lines";
   } = $props();
 
   $effect(() => {
@@ -155,6 +166,18 @@
   const planOf = (id: string) => plans.find((plan) => plan.ring.id === id);
   const shown = $derived(Boolean(claude || plans.length > 0));
 
+  /** The lines' rows (`lines`): Claude's accounts in carrying order, then each plan. */
+  const lineRings = $derived([
+    ...(claude?.accounts ?? []).map((ring) => ({ ring, name: nameOf(ring) })),
+    ...plans.map((plan) => ({ ring: plan.ring, name: plan.name })),
+  ]);
+  /** The strip trigger's look in each variant. */
+  const LOOKS = {
+    rail: "strip",
+    home: "strip-home",
+    lines: "strip-lines",
+  } as const;
+
   /** Touch, or a phone's width: the limits open in the house bottom sheet. */
   const touch = new MediaQuery(
     "(hover: none), (pointer: coarse), (max-width: 640px)"
@@ -228,13 +251,14 @@
   /** The cell a relay band stands for, while the band is hovered or open. */
   let lit = $state<string | null>(null);
   /** The ground a cell's reserve notch takes: the hover wash while lit,
-      else the limit wash at its limit (lit wins, as its background does). */
+      else, at its limit, the lifted ground the cell stands on (lit wins, as
+      its background does). */
   function groundOf(ring: RingAccount): string | undefined {
     if (ring.id === lit) {
       return "var(--color-ui)";
     }
     if (ring.state === "limit") {
-      return "light-dark(color-mix(in oklch, var(--color-red) 6%, transparent), color-mix(in oklch, var(--color-red) 10%, transparent))";
+      return "var(--surface-ground)";
     }
     return undefined;
   }
@@ -535,6 +559,14 @@
   }
 </script>
 
+{#snippet lines()}
+  {#if !shown}
+    <span class="truncate type-meta text-tx-2">{gap?.short ?? empty}</span>
+  {:else}
+    <LimitLines lines={lineRings} {now} />
+  {/if}
+{/snippet}
+
 {#snippet face()}
   {#if !(shown || gap || limitsRead)}
     <!-- The limits are on their way: the live dot beside the words. -->
@@ -554,17 +586,16 @@
          onto a second row the strip does not show (it stays in the strip's
          label and the popover), rather than Claude's answer being cut: one
          row of cells, 34px (the first line, 3px, the caption). The clip
-         that hides the second row starts --spacing-space-1 above the first, its
-         box drawn that much higher and its row put back by as much padding:
-         the time's glyphs reach past their 16px line (the label face's
-         ascent), and a clip at the line's top cut them (the owner's audit,
-         "45m" cut 1px). -->
+         that hides the second row cuts at the row's foot and its sides
+         alone (`clip-block-end`, `overflow-x-clip`): the time's glyphs
+         reach past their 16px line (the label face's ascent), and a clip
+         at the line's top cut them (the owner's audit, "45m" cut 1px). -->
     <span
-      class="-mt-space-1 flex h-10 min-w-0 flex-1 flex-wrap gap-x-space-2 overflow-clip pt-space-1 group-variant-home/strip:gap-x-space-6"
+      class="flex h-control-md min-w-0 flex-1 flex-wrap gap-x-space-2 overflow-x-clip clip-block-end group-variant-home/strip:gap-x-space-6"
     >
       {#if claude}
         <span
-          class="flex h-9 flex-auto flex-col justify-center gap-space-1"
+          class="flex h-control-md flex-auto flex-col justify-center gap-space-1"
           data-cell="claude"
         >
           <span
@@ -626,7 +657,7 @@
             <!-- The strip's time: its line here, the figure face on its own
                  span (`mono-figure`). -->
             <span
-              class="flex-none font-sans text-base leading-icon-md font-medium num text-tx data-muted:text-tx-2"
+              class="flex-none type-label num text-tx data-muted:text-tx-2"
               data-muted={claude.stale !== null || undefined}
               data-strip-digits
               ><span class="mono-figure"
@@ -639,7 +670,7 @@
                marks and digits: only when the rail cannot fit it at all does
                it end in an ellipsis. -->
           <span
-            class="line-clamp-1 line-clamp-std-1 min-w-0 font-sans text-sm leading-4 font-normal num wrap-anywhere text-tx-2 [&_b]:text-tx"
+            class="line-clamp-1 line-clamp-std-1 min-w-0 type-meta num wrap-anywhere text-tx-2 [&_b]:text-tx"
             data-next={claude.next?.id}
             data-strip-caption
             ><Words parts={caption(claude, now, nameOf)} /></span
@@ -652,7 +683,7 @@
           {@const week = weekLeft(plan.ring)}
           {@const Mark = plan.mark}
           <span
-            class="flex h-9 flex-none flex-col justify-center gap-space-1"
+            class="flex h-control-md flex-none flex-col justify-center gap-space-1"
             data-cell={group.id}
           >
             <span
@@ -673,9 +704,7 @@
                   ><IconRefresh class="size-icon-sm" /></span
                 >
               {/if}
-              <span
-                class="flex-none font-sans text-base leading-icon-md font-medium num text-tx"
-                data-strip-go-time
+              <span class="flex-none type-label num text-tx" data-strip-go-time
                 ><span class="mono-figure"
                   ><Figure text={time.figure ?? ""} /></span
                 ></span
@@ -685,7 +714,7 @@
               <!-- mark-line: one clamped line of text; the week ring stands in
                  it on vertical-align: middle, the x-height's middle -->
               <span
-                class="line-clamp-1 line-clamp-std-1 min-w-0 font-sans text-sm leading-4 font-normal num wrap-anywhere text-tx-2 [&_b]:text-tx"
+                class="line-clamp-1 line-clamp-std-1 min-w-0 type-meta num wrap-anywhere text-tx-2 [&_b]:text-tx"
                 data-strip-go-week
                 ><WeekMark ring={plan.ring} />
                 <span class="mono-figure">{week}%</span></span
@@ -757,8 +786,8 @@
     </Tip>
   {:else if time.guess}
     <span
-      class="mono-figure col-2 row-2 self-center justify-self-box-end text-sm leading-base text-tx-2"
-      data-status-slot>~</span
+      class="col-2 row-2 self-center justify-self-box-end type-meta text-tx-2"
+      data-status-slot><span class="mono-figure">~</span></span
     >
   {/if}
   <!-- The second line: the time, then the week's share, each a figure alone
@@ -852,7 +881,10 @@
     data-usage-cell
     {...props}
     aria-label={cellLabel(ring, c, plan?.said ?? shown)}
-    class="relative col-span-5 grid min-w-0 grid-cols-subgrid grid-rows-(--cell-rows) content-box-start items-box-start rounded-sm p-space-1 transition-[background-color] duration-(--duration-base) ease-out data-carrying:inset-ring data-carrying:inset-ring-tx-2 not-data-lit:data-limit:bg-red/8 data-lit:bg-ui motion-reduce:transition-off"
+    class={[
+      "relative col-span-5 grid min-w-0 grid-cols-subgrid grid-rows-(--cell-rows) content-box-start items-box-start rounded-sm p-space-1 transition-[background-color] duration-(--duration-base) ease-out data-carrying:inset-ring data-carrying:inset-ring-tx-2 data-lit:bg-ui motion-reduce:transition-off",
+      ring.state === "limit" && ring.id !== lit && "lift lift-tint ink-danger",
+    ]}
     data-account={ring.id}
     data-bind={ring.bind}
     data-carrying={(c !== null && ring.id === c.carry?.id) || undefined}
@@ -1006,11 +1038,10 @@
          below; a re-ranking reflows the cells. -->
     <!-- The house edge fade at its full length on every width, as Caw's
          panel has it: the phone's short one reads as no fade at all. Under
-         the head, a hairline. -->
+         the head, no rule: the fade says where the list runs on. -->
     <div
       class={[
         "kit-edge-fade-block relative min-h-0 flex-auto overflow-y-auto overscroll-contain",
-        claude && "border-t border-t-ui",
       ]}
       data-accounts
       data-flyover-scope
@@ -1072,14 +1103,11 @@
                    Claude's x's: cells of the same recipe from the first
                    column, each named by its provider (an Antigravity group
                    by its scope, after Antigravity's mark), after the
-                   hairline that parts the providers, drawn edge to edge. -->
+                   space step that parts the providers. -->
               <div data-slot="block" class="contents" data-org-group={group.id}>
-                <!-- The providers' hairline, inside the wall's grid: across
-                     the whole popover, edge to edge, as a section's edge
-                     is: `border: 0`, then its top edge. -->
-                <hr
-                  class="col-span-full my-space-1 h-0 border-none before:absolute before:inset-x-0 before:border-t before:border-t-ui"
-                />
+                <!-- The providers parted by a space step, a whole row of the
+                     wall's grid. -->
+                <span aria-hidden="true" class="col-span-full h-space-2"></span>
                 {#each group.plans as plan (plan.ring.id)}
                   {@render cell(plan.ring, null, sideFor())}
                 {/each}
@@ -1090,7 +1118,7 @@
       {/if}
       {#if plans.length > 0 && !claude}
         <!-- The plans: cells of the same recipe from the wall's first
-             column, each named by its provider; the hairline between two
+             column, each named by its provider; a space step between two
              providers parts them. -->
         <section
           data-slot="group"
@@ -1105,9 +1133,8 @@
             {#each planGroups as group, i (group.id)}
               <div data-slot="block" class="contents" data-org-group={group.id}>
                 {#if i > 0}
-                  <hr
-                    class="col-span-full my-space-1 h-0 border-none before:absolute before:inset-x-0 before:border-t before:border-t-ui"
-                  />
+                  <span aria-hidden="true" class="col-span-full h-space-2"
+                  ></span>
                 {/if}
                 {#each group.plans as plan (plan.ring.id)}
                   {@render cell(plan.ring, null, sideFor())}
@@ -1146,10 +1173,10 @@
       {#each notes as note (note.id)}
         {@const Mark = note.mark}
         <!-- A provider with nothing to draw: why, and what to do about it.
-             A hairline parts it from the group, the gap or the note before
-             it. -->
+             Its own padding parts it from the group, the gap or the note
+             before it. -->
         <p
-          class="mark-line flex items-center gap-space-2 p-space-3 type-meta text-tx-2 not-first:border-t not-first:border-t-ui"
+          class="mark-line flex items-center gap-space-2 p-space-3 type-meta text-tx-2"
         >
           <span
             data-slot="mark"
@@ -1161,11 +1188,7 @@
         </p>
       {/each}
     </div>
-    <div
-      data-slot="foot"
-      class="flex-none border-t border-t-ui px-space-4 py-space-3"
-      data-pop-foot
-    >
+    <div data-slot="foot" class="flex-none px-space-4 py-space-3" data-pop-foot>
       <Button
         class={sheet ? "w-full" : undefined}
         href="/usage"
@@ -1182,56 +1205,74 @@
      control, one height whatever it says (`data-strip-hit`, which the
      usage-relay bench finds it by); under the pointer or open it paints its
      own ground, and the dials' reserve notch takes it (`ring-ground-*`). -->
-<div
-  data-slot="strip"
-  class="group/strip relative w-full min-w-0 rounded-sm bg-(--ring-ground) variant-home:rounded-sm"
-  data-variant={variant}
-  style:--ring-ground="var(--strip-ground, var(--color-bg))"
-  style:--strip-ground={variant === "home" ? "var(--color-bg)" : undefined}
->
-  {#if touch.current}
-    <!-- On touch every account rises in the house sheet, as a tab's details
+{#snippet strip()}
+  <div
+    data-slot="strip"
+    class="group/strip relative w-full min-w-0 rounded-sm bg-(--ring-ground) variant-home:rounded-sm"
+    data-variant={variant}
+    style:--ring-ground="var(--strip-ground, var(--color-bg))"
+    style:--strip-ground={variant === "home" ? "var(--color-bg)" : undefined}
+  >
+    {#if touch.current}
+      <!-- On touch every account rises in the house sheet, as a tab's details
          and a peek do; with a fine pointer it is a popover by the strip. -->
-    <Drawer.Root bind:open>
-      <Drawer.Trigger
-        aria-label={triggerLabel}
-        class="touch-hit w-full"
-        data-strip-hit
-        look={variant === "home" ? "strip-home" : "strip"}
-        onkeydown={keyed}
-        onpointerdown={pressed}
-      >
-        {@render face()}
-      </Drawer.Trigger>
-      <Drawer.Content onOpenAutoFocus={keepFocus} title="Usage limits">
-        {@render limits(true)}
-      </Drawer.Content>
-    </Drawer.Root>
-  {:else}
-    <Popover.Root bind:open>
-      <Popover.Trigger
-        aria-label={triggerLabel}
-        class="w-full"
-        data-strip-hit
-        look={variant === "home" ? "strip-home" : "strip"}
-        onkeydown={keyed}
-        onpointerdown={pressed}
-      >
-        {@render face()}
-      </Popover.Trigger>
-      <Popover.Content
-        align="start"
-        class="w-(--usage-pop-w)"
-        collisionPadding={8}
-        gap="none"
-        onOpenAutoFocus={keepFocus}
-        pad="none"
-        side="top"
-        sideOffset={6}
-        style="--usage-pop-w: min(calc(var(--spacing) * 95), calc(100vw - 2 * var(--spacing-space-2)));"
-      >
-        {@render limits(false)}
-      </Popover.Content>
-    </Popover.Root>
-  {/if}
-</div>
+      <Drawer.Root bind:open>
+        <Drawer.Trigger
+          aria-label={triggerLabel}
+          class="touch-hit w-full"
+          data-strip-hit
+          look={LOOKS[variant]}
+          onkeydown={keyed}
+          onpointerdown={pressed}
+        >
+          {@render (variant === "lines" ? lines : face)()}
+        </Drawer.Trigger>
+        <Drawer.Content onOpenAutoFocus={keepFocus} title="Usage limits">
+          {@render limits(true)}
+        </Drawer.Content>
+      </Drawer.Root>
+    {:else}
+      <Popover.Root bind:open>
+        <Popover.Trigger
+          aria-label={triggerLabel}
+          class="w-full"
+          data-strip-hit
+          look={LOOKS[variant]}
+          onkeydown={keyed}
+          onpointerdown={pressed}
+        >
+          {@render (variant === "lines" ? lines : face)()}
+        </Popover.Trigger>
+        <Popover.Content
+          align="start"
+          class="w-(--usage-pop-w)"
+          collisionPadding={8}
+          gap="none"
+          onOpenAutoFocus={keepFocus}
+          pad="none"
+          side="top"
+          sideOffset={6}
+          style="--usage-pop-w: min(calc(var(--spacing) * 95), calc(100vw - 2 * var(--spacing-space-2)));"
+        >
+          {@render limits(false)}
+        </Popover.Content>
+      </Popover.Root>
+    {/if}
+  </div>
+{/snippet}
+
+{#if variant === "lines"}
+  <!-- Its rows' skeleton while the limits are on their way. -->
+  <SkeletonOf
+    bones={linesBones}
+    count={lineRings.length}
+    label={waitWords.limits}
+    loading={!(shown || gap || limitsRead)}
+    place="usage:lines"
+    typical={{ count: 2 }}
+  >
+    {@render strip()}
+  </SkeletonOf>
+{:else}
+  {@render strip()}
+{/if}

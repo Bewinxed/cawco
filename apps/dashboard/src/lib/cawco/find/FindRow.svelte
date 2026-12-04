@@ -27,6 +27,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconChevronDown as ChevronDown } from "#lib/icons.js";
   import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
+  import FindGlyph from "./FindGlyph.svelte";
   import { age, type Row } from "./find-rows";
   import { said } from "./said";
 
@@ -124,7 +125,7 @@
       aria-hidden="true"
       data-box
     >
-      <row.glyph class="size-icon-md" />
+      <FindGlyph class="size-icon-md" glyph={row.glyph} />
     </span>
     <!-- Its words trimmed to their x-height on the mark line, so the box clips
          (Gecko does not trim a scroll container). On a phone it wraps under
@@ -152,7 +153,7 @@
         data-box
       >
         <span
-          class="font-medium text-tx-2 tone-attn:text-orange tone-fail:text-red tone-live:text-cyan"
+          class="font-medium text-tx-2 tone-attn:text-needs tone-fail:text-danger tone-live:text-live"
           data-tone={row.state.tone}>{row.state.word}</span
         >
         {#each row.meta as word (word)}

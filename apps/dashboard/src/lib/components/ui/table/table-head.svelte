@@ -13,7 +13,7 @@
          * surface, held at the top while the rows scroll under it
          * (DESIGN.md, Density: "a 32px header band"; ledger-header).
          */
-        band: "type-label sticky top-0 h-8 bg-bg-2 text-tx-2 uppercase tracking-caps",
+        band: "type-label sticky top-0 h-control-sm bg-bg-2 text-tx-2 uppercase tracking-caps",
       },
       ...tableColumn,
     },
@@ -22,6 +22,7 @@
   type TableHeadVariant = VariantProps<typeof tableHeadVariants>["variant"];
   type TableHeadEdge = VariantProps<typeof tableHeadVariants>["edge"];
   type TableHeadFold = VariantProps<typeof tableHeadVariants>["fold"];
+  type TableHeadSize = VariantProps<typeof tableHeadVariants>["size"];
 </script>
 
 <script lang="ts">
@@ -34,17 +35,19 @@
     variant,
     edge,
     fold,
+    size,
     children,
     ...restProps
   }: WithElementRef<HTMLThAttributes> & {
     variant?: TableHeadVariant;
     edge?: TableHeadEdge;
     fold?: TableHeadFold;
+    size?: TableHeadSize;
   } = $props();
 </script>
 
 <th
-  class={cn(tableHeadVariants({ variant, edge, fold }), className)}
+  class={cn(tableHeadVariants({ variant, edge, fold, size }), className)}
   data-slot="table-head"
   bind:this={ref}
   {...restProps}

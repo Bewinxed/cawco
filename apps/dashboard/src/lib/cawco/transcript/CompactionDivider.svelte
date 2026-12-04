@@ -303,11 +303,12 @@
   {#if failed}
     <!-- The transcript's failure line, on the rail: what happened on the
          line, why and the way on hung at the text column (SystemLine). No
-         line, no Caw — he is never in an error — and nothing centred. Its
-         rail is a 2px band of the failure ink down its start edge. -->
+         line, no Caw — he is never in an error — and nothing centred. It
+         is the transcript's failure look (SystemLine): its glyph on the
+         glyph column, its words in the fail ink, no band down its side. -->
     <span
-      style:--fail-pad="calc(var(--x-glyph) - var(--x-rail) - 2px)"
-      class="ms-(--x-rail) block border-s-2 border-red ps-(--fail-pad) type-label"
+      style:--fail-pad="calc(var(--x-glyph) - var(--x-rail))"
+      class="ms-(--x-rail) block ps-(--fail-pad) type-label text-red"
       in:fade={{ duration: dur("--duration-base"), easing: easeOut }}
     >
       <span class="rail-line"

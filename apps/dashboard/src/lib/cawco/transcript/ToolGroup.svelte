@@ -52,6 +52,7 @@
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconAgent,
@@ -534,7 +535,7 @@
           >{#each factParts(d.fact) as part, i (i)}
             <span
               data-add={part.add || undefined}
-              class="not-data-del:data-add:text-green data-del:text-red"
+              class="not-data-del:data-add:text-success data-del:text-danger"
               data-del={part.del || undefined}>{part.text}</span
             >
           {/each}</span
@@ -591,8 +592,8 @@
                  or repeat, thumbnail or not. Closing, the pane shrinks back
                  into this row (PreviewPane.svelte). The button is the whole
                  card (its ::after), so the card is what focus lights: the
-                 card's own border takes the keyboard's ring, and the button
-                 draws nothing. Neither
+                 card takes the kit's halo (`focus-halo-within`), and the
+                 button draws nothing. Neither
                  line sets the card's width, so the card fits any row it
                  stands in. -->
             <div
@@ -601,7 +602,7 @@
                 look: "panel",
                 pad: "tile",
                 class:
-                  "relative flex items-center gap-space-2 max-w-110 min-h-20 my-space-2 not-has-[[data-slot=page-thumb]]:w-fit has-hover:bg-ui has-focus-visible:outline-2 has-focus-visible:outline-accent has-focus-visible:-outline-offset-2",
+                  "relative flex items-center gap-space-2 max-w-110 min-h-20 my-space-2 not-has-[[data-slot=page-thumb]]:w-fit has-hover:bg-ui focus-halo-within",
               })}
               data-slot="preview-tool"
               data-artifact={called?.id}
@@ -630,11 +631,7 @@
                 )}
                 type="button"
               >
-                <span
-                  data-slot="mark"
-                  class="size-4.5 shrink-0 grid place-items-center rounded-xs text-bg bg-mark-overlay bg-cyan"
-                  ><IconWindow class="size-icon-sm" /></span
-                >
+                <IconTile data-slot="mark" icon={IconWindow} tone="muted" />
                 <!-- The name wraps, whole, and breaks inside a word only
                      when the word alone is wider than the row; the place
                      stays one line, cut at its end, and contained, so
@@ -688,7 +685,7 @@
               aria-controls={opened.has(callId(m)) ? body : undefined}
               aria-expanded={disclosed.get()}
               data-slot="trow"
-              class="select-none group/trow rail-line press-tint w-full min-h-6.5 coarse:min-h-control-lg type-label text-tx rounded-xs p-0 m-0 text-start"
+              class="select-none group/trow rail-line press-tint w-full min-h-row-compact coarse:min-h-control-lg type-label text-tx rounded-xs p-0 m-0 text-start"
               data-state={disclosed.get() ? "open" : "closed"}
               onclick={() => disclosed.set(!disclosed.get())}
               type="button"
@@ -875,7 +872,7 @@
           {:else}
             <div
               data-slot="trow"
-              class="rail-line w-full min-h-6.5 coarse:min-h-control-lg type-label text-tx rounded-xs p-0 m-0 text-start"
+              class="rail-line w-full min-h-row-compact coarse:min-h-control-lg type-label text-tx rounded-xs p-0 m-0 text-start"
             >
               {@render line()}
             </div>

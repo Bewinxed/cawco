@@ -137,7 +137,6 @@
 )::before,
 :where(.\@max-desk\/shell\:before\:clip-join-phone)::before,
 :where(.active\:before\:bg-ui-2:active)::before,
-:where(.aria-pressed\:before\:bg-ui-2[aria-pressed="true"])::before,
 :where(.before\:-bottom-px)::before,
 :where(.before\:-scale-y-100)::before,
 :where(.before\:-top-px)::before,
@@ -148,20 +147,19 @@
 :where(
   .before\:\[--gap-to\:calc\(var\(--neck-end\)\+var\(--neck-flare-end\,0px\)\)\]
 )::before,
+:where(
+  .before\:\[background-image\:linear-gradient\(var\(--tray-chip-wash\)\,var\(--tray-chip-wash\)\)\]
+)::before,
 :where(.before\:\[clip-path\:var\(--neck-cut\,none\)\])::before,
 :where(.before\:absolute)::before,
+:where(.before\:bg-\(--ground\))::before,
 :where(.before\:bg-\(--hang-neck\))::before,
-:where(.before\:bg-\(color\:--tray-chip-fill\))::before,
 :where(.before\:bg-accent)::before,
-:where(.before\:bg-bg)::before,
-:where(.before\:bg-bg-2)::before,
 :where(.before\:bg-linear-to-b)::before,
 :where(.before\:bg-linear-to-b\/srgb)::before,
 :where(.before\:bg-suggest-tint)::before,
 :where(.before\:bg-ui)::before,
 :where(.before\:bg-ui-2)::before,
-:where(.before\:border-t)::before,
-:where(.before\:border-t-ui)::before,
 :where(.before\:bottom-full)::before,
 :where(.before\:clip-join)::before,
 :where(.before\:content-\[attr\(data-text\)\])::before,
@@ -191,9 +189,9 @@
 :where(.before\:inset-y-0)::before,
 :where(.before\:inset-y-px)::before,
 :where(.before\:left-\(--gap-from\))::before,
+:where(.before\:lift)::before,
 :where(.before\:opacity-0)::before,
 :where(.before\:pointer-events-none)::before,
-:where(.before\:recess)::before,
 :where(.before\:rounded-inherit)::before,
 :where(.before\:rounded-lg)::before,
 :where(.before\:rounded-pill)::before,
@@ -264,7 +262,7 @@
 :where(.data-marked\:before\:-inset-space-2[data-marked])::before,
 :where(.data-marked\:before\:-inset-x-space-2[data-marked])::before,
 :where(.data-marked\:before\:absolute[data-marked])::before,
-:where(.data-marked\:before\:bg-accent\/20[data-marked])::before,
+:where(.data-marked\:before\:bg-highlight[data-marked])::before,
 :where(.data-marked\:before\:inset-y-0[data-marked])::before,
 :where(.data-marked\:before\:pointer-events-none[data-marked])::before,
 :where(.data-marked\:before\:rounded-sm[data-marked])::before,
@@ -286,7 +284,6 @@
 :where(
   .data-mention-field-empty\:before\:whitespace-nowrap[data-mention-field-empty]
 )::before,
-:where(.data-needs\:before\:bg-bg-2[data-needs])::before,
 :where(.data-runs-on\:before\:edge-open-bottom[data-runs-on])::before,
 :where(.data-runs-on\:before\:rounded-ee-none[data-runs-on])::before,
 :where(.data-runs-on\:before\:rounded-es-none[data-runs-on])::before,
@@ -329,7 +326,7 @@
 :where(.milkdown .ProseMirror blockquote)::before,
 :where(.milkdown .ProseMirror hr.ProseMirror-selectednode)::before,
 :where(.motion-reduce\:before\:transition-off)::before,
-:where(.motion-safe\:before\:transition-well-surface)::before,
+:where(.motion-safe\:before\:transition-run-surface)::before,
 :where(
   .motion-safe\:data-fly\:not-data-finished\:before\:anim-delay-fast[data-fly]:not(
       [data-finished]
@@ -373,8 +370,6 @@
 )::before,
 :where(.reduced-transparency\:before\:backdrop-filter-none)::before,
 :where(.reduced-transparency\:before\:edge-ink-tx-2)::before,
-:where(.status-failed\:before\:bg-bg-2[data-status="failed"])::before,
-:where(.status-needs\:before\:bg-bg-2[data-status="needs"])::before,
 :where([data-guides] [data-slot="alert"])::before,
 :where([data-guides] [data-slot="row-list"])::before,
 :where([data-sonner-toast][data-swiping="false"][data-removed="true"])::before,

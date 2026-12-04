@@ -22,6 +22,7 @@
   import { gridView } from "#lib/cawco/workspace/grid-view.svelte.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -1485,16 +1486,20 @@
       data-full={full || undefined}
       data-away={(railHidden && !railLeaving) || undefined}
       data-leaving={railLeaving || undefined}
-      class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 ps-(--rail-inset) bg-bg border-e border-e-ui"
+      class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-inset) py-bar-inset"
       style="--sidebar-width: var(--rail-w, {firstWidth === null
         ? 'var(--spacing-rail)'
         : `${firstWidth}px`})"
-      style:--rail-inset="env(safe-area-inset-left, 0px)"
+      style:--rail-inset={"max(env(safe-area-inset-left, 0px), var(--spacing-bar-inset))"}
       bind:this={railBox}
     >
       {#if railed}
         <RegionBoundary face="line" part="sidebar">
-          <Sidebar {narrow} scroller={keepScroll} toggleRoom />
+          <!-- The rail floats: a panel a step above the page, the kit's large
+               corner, held in from the screen's edges by the bar's inset. -->
+          <Elevated as="div" class="min-w-0 flex-1" flush look="panel">
+            <Sidebar {narrow} scroller={keepScroll} toggleRoom />
+          </Elevated>
         </RegionBoundary>
       {/if}
       <!-- Drawn a grip's width on the rail's edge; under a fine pointer it
@@ -1592,9 +1597,10 @@
            past the screen); with a conversation in front the bar
            floats over the group's own tab row and takes only its two
            controls' touches. Hosting the tabs, the bar is the shelf they
-           stand on: two steps below the transcript and one below an
-           unchosen tab, so the chosen tab (a sheet in the transcript's own
-           surface) reads as the page it opens. The hairline sits in the
+           stand on: the pane's ground carried up behind them, an unchosen
+           tab recessed a step below it and the chosen tab in the
+           transcript's own ground (tab-strips), so it reads as the page it
+           opens. The hairline sits in the
            bar's bottom pixel, where the sheet ends and covers it. The shelf
            is the wide bar's alone (`desk:` with `not-coarse:` or
            `not-portrait:`); anywhere else the bar draws no ground of its

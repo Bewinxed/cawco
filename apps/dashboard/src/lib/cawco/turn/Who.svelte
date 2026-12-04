@@ -14,6 +14,7 @@
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconUser } from "#lib/icons.js";
   import { formatAgeShort } from "#lib/utils/time.js";
+  import { speakerAgent } from "../transcript/speaker";
   import { TURN_CLOCK } from "./clock";
   import { useVoice } from "./voice";
 
@@ -27,9 +28,17 @@
     working = false,
     noteLive = false,
     shown = false,
+    youMark = "tile",
     actions,
     end,
   }: {
+    /**
+     * The reader's mark, while the owner picks between its looks on the
+     * parts page's calls (design-board/parts/PartsCalls.stories.ts): the
+     * coral tile it stands as today, the kit's person mark at an agent
+     * mark's size, or none, the name alone.
+     */
+    youMark?: "tile" | "person" | "none";
     /**
      * Controls on the speaker line, before its clock: the reader's message's
      * own actions (MessageRow's strip). They take their room whether shown or
@@ -145,12 +154,25 @@
            work playing its own motion; it replaces the solid mark and the
            ring of dots round its corners. Its name is said beside it. -->
       <AgentMark
-        agent={name.toLowerCase()}
+        agent={speakerAgent(name)}
         data-slot="dot"
         size="dot"
         state={working ? "working" : "idle"}
       />
-    {:else}
+    {:else if youMark === "person"}
+      <!-- The reader's mark as the kit draws a speaker's: an agent mark's
+           tile at its dot size (ui/agent-mark `dot`), lifted, its ring and
+           glyph in the accent's ink. -->
+      <span
+        data-u
+        data-slot="dot"
+        aria-hidden="true"
+        class="lead-mark lift-ink dm-tile dm-tile-dot lift lift-tint ink-accent mx-(--well-x) grid place-items-center"
+        data-box
+      >
+        <IconUser class="block size-icon-sm" />
+      </span>
+    {:else if youMark === "tile"}
       <!-- The reader's mark, on the pane above their well, in the action
            material: 17×17 with the top-highlight gradient and the pale glyph. -->
       <span

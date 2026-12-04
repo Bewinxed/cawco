@@ -70,8 +70,8 @@
    * One session, as every list that names sessions draws it: the rail's
    * project tree (a project's sessions, their delegates, its older ones),
    * the home's Working and Finished, Recent, and the drawer, which is the
-   * home. It leads with the session's mark (SessionMark, a TreeMark), its
-   * echo or dot saying what it is doing; the status word is read out with
+   * home. It leads with the session's mark (SessionMark: its harness's
+   * live mark, playing what it is doing); the status word is read out with
    * the title, so colour is never the only signal. A list owns its
    * container, its order and how its rows nest; it owns nothing inside a
    * row.
@@ -219,10 +219,8 @@
   const status = $derived(mark ?? sessionStatus(instance, done));
   /** Stopped at its account's limit: the error its meta line says (switch.svelte.ts `stopWords`). */
   const stopped = $derived(instance ? stopWords(instance) : undefined);
-  /** Where it runs, for its mark's hue: the same seed in every list. */
-  const place = $derived(
-    instance?.cwd || info?.cwd || instance?.machineId || machineId
-  );
+  /** The harness it runs on, whose mark leads the row. */
+  const agent = $derived(instance?.harness ?? info?.harness ?? null);
   /**
    * Peek rises at the row's end: a live session's, and only in the wide
    * layout (peek.svelte.ts).
@@ -341,12 +339,11 @@
   <!-- On a parent, its mark says how many rows are under it and opens
        them. -->
   <SessionMark
+    {agent}
     caw={cawOf(sessionId)}
     count={fold?.count ?? 0}
-    id={sessionId}
     ontoggle={fold?.ontoggle}
     open={fold?.open ?? false}
-    {place}
     {status}
   />
   <!-- The words (the title and, on two lines, what it is doing under
@@ -394,7 +391,7 @@
           "block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-label",
           quiet && "font-normal",
           stopped
-            ? "text-red"
+            ? "text-danger"
             : "group-data-context/session-row:group-not-data-current/session-row:text-tx-2",
         ]}
         ><span class="sr-only"
@@ -420,7 +417,7 @@
         {:else if stopped}
           <!-- Stopped at its account's limit: the error and its way out, in
                the meta line's place; the whole sentence on the pointer. -->
-          <span data-slot="stalled" class="text-red" title={stopped}
+          <span data-slot="stalled" class="text-danger" title={stopped}
             >{stopped}</span
           >
         {:else}
@@ -503,10 +500,11 @@
     {@attach regroup ? landRegroup(() => regroup ?? "") : undefined}
   >
     {#if onarchive}
-      <!-- What a finger uncovers as it draws the row away. -->
+      <!-- What a finger uncovers as it draws the row away: a step under
+           the row on the ladder (`recess`), cut into the list. -->
       <span
         aria-hidden="true"
-        class="mark-line absolute inset-y-0 end-0 flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm bg-ui text-accent type-meta whitespace-nowrap pointer-events-none"
+        class="mark-line absolute inset-y-0 end-0 flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none"
         style:--reveal-w="var(--swipe, 0px)"
         ><IconArchive class="flex-none size-icon-md" /><span>Archive</span
         ></span

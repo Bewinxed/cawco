@@ -40,19 +40,15 @@
   import { askWords } from "@cawco/core/words/asks";
   import { parkedWords as words } from "@cawco/core/words/parked";
   import { type Snippet, setContext, tick, untrack } from "svelte";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Kbd } from "#lib/components/ui/kbd/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
-  import {
-    IconCheck,
-    IconChevronDown,
-    IconCompare,
-    IconDecisions,
-  } from "#lib/icons.js";
+  import { IconCheck, IconChevronDown } from "#lib/icons.js";
   import { cardProps, isOptionNode } from "../decisions/host/card-props";
   import Decision from "../decisions/host/Decision.svelte";
   import Option from "../decisions/host/Option.svelte";
@@ -61,6 +57,7 @@
     type DecisionHost,
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
+  import { sessionAgentMark } from "../session-status";
 
   let {
     item,
@@ -300,6 +297,8 @@
     });
   });
 
+  /** The asking session's mark (core parked.ts `askedBy`): its agent, playing what it is doing. */
+  const askingMark = $derived(sessionAgentMark(item.askedBy));
   const title = $derived(
     item.kind === "directions"
       ? words.pickFrom(asker)
@@ -324,10 +323,13 @@
 <!-- The grown shape is the surface (Composer draws it): the card is what
      stands in it, its title on top, its foot on the pill's top edge, and
      what it asks scrolls between the two, as tall as the room over the pill
-     allows (`--ask-max`). -->
+     allows (`--ask-max`). The card's inset is on each part rather than on
+     the card, and the body pads its own four sides, so the body clips at
+     the card's edge and its chips' rings and the directions' cards draw
+     whole inside that padding. -->
 <section
   aria-label={title}
-  class="group/hitl @container/parked flex max-h-(--ask-max) flex-col px-space-3 pt-space-3 pb-space-2"
+  class="group/hitl @container/parked flex max-h-(--ask-max) flex-col pt-space-3 pb-space-2"
   data-prompt-shown={shown || undefined}
   data-slot="hitl"
   data-parked={item.kind}
@@ -335,31 +337,28 @@
 >
   <h2
     class={[
-      "mb-space-2 flex items-center gap-space-2 mark-line type-label text-tx",
+      "flex items-center gap-space-2 px-space-3 mark-line type-label text-tx",
       PART,
     ]}
     style:--part="0"
     style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
   >
-    <span
-      aria-hidden="true"
-      class="inline-grid flex-none place-items-center"
-      data-box
+    <!-- The asking session's own mark, as every ask is headed (Prompt):
+         the title's words say what kind of pick it is. -->
+    <AgentMark
+      agent={askingMark.agent ?? ""}
+      class="flex-none"
       data-slot="glyph"
-    >
-      {#if item.kind === "directions"}
-        <IconCompare class="size-icon-lg" />
-      {:else}
-        <IconDecisions class="size-icon-lg" />
-      {/if}
-    </span>
+      size="dot"
+      state={askingMark.state}
+    />
     <span
       class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
       data-slot="title">{title}</span
     >
     {#if place && place.of > 1}
-      <Kbd class="ms-auto flex-none" data-box data-num figures="tabular"
-        >{place.at} of {place.of}</Kbd
+      <Badge class="ms-auto flex-none" data-box data-num figures="tabular"
+        >{place.at} of {place.of}</Badge
       >
     {/if}
     {#if onminimize}
@@ -384,7 +383,7 @@
 
   <div
     class={[
-      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain",
+      "kit-edge-fade-block relative min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-space-3 py-space-2",
       PART,
     ]}
     data-slot="body"
@@ -449,7 +448,7 @@
   </div>
 
   <div
-    class={["flex-none pt-space-2", PART]}
+    class={["flex-none px-space-3", PART]}
     data-slot="foot"
     style:--part="2"
     style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"

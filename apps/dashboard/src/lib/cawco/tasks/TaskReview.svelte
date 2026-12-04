@@ -71,7 +71,7 @@
   import RowFault from "../RowFault.svelte";
   import { referenceOf } from "../references";
   import SessionMark from "../SessionMark.svelte";
-  import { sessionPlace, sessionTitle } from "../session-names.svelte";
+  import { sessionHarness, sessionTitle } from "../session-names.svelte";
   import { sessionStatus } from "../session-status";
   import { boardStore } from "../stores/board.svelte";
   import { openBeside } from "./beside.svelte";
@@ -382,8 +382,7 @@
         data-session={from.instanceId}
       >
         <SessionMark
-          id={from.instanceId}
-          place={sessionPlace(from.instanceId)}
+          agent={sessionHarness(from.instanceId)}
           status={markStatus}
         />
         <span

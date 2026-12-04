@@ -58,6 +58,8 @@
    */
   import { tick, untrack } from "svelte";
   import DiffView from "#lib/components/features/DiffView.svelte";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
@@ -67,10 +69,8 @@
   } from "#lib/components/ui/option-group/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
-    IconAsk,
     IconChevronDown,
     IconClose,
-    IconGlobe,
     IconInteract,
     IconShield,
     IconTick,
@@ -80,6 +80,7 @@
   import { hubSeam } from "../hub-live";
   import OriginText from "../OriginText.svelte";
   import { suggestedRule } from "../permission-summary";
+  import { sessionAgentMark } from "../session-status";
   import { permissionAnswer } from "../stores/asks.svelte";
   import { boardStore, isStale } from "../stores/board.svelte";
   import { takeOverBrowser } from "../stores/browsers.svelte";
@@ -131,10 +132,9 @@
   /**
    * A browser ask (core `BrowserAskFrame`): Take over is `takeOverBrowser`,
    * the one take-over Needs you's row runs too; Deny answers the call,
-   * with the person's own words when its "Other" chip opened the line for
-   * them. That chip and its line are the question card's own (`openOther`,
-   * `writeOther`, `otherKey`): the ask is one question, its reason, with no
-   * options of its own.
+   * with the person's own words from the field standing open under the
+   * origin (`writeOther`, `ownEnter`): the ask is one question, its reason,
+   * with no options of its own.
    */
   const browserAsk = $derived(request.browserAsk ?? null);
   /** What the hub refused the take-over with. */
@@ -155,7 +155,7 @@
     }
   }
 
-  /** Deny, with the words the person wrote on the "Other" line, if any. */
+  /** Deny, with the words the person wrote in the card's field, if any. */
   function denyBrowser(): void {
     if (!(answerable && browserAsk)) {
       return;
@@ -183,8 +183,8 @@
   const input = $derived(request.input);
   const questions = $derived(questionsOf(request.toolName, input));
   /**
-   * The questions the "Other" line answers: a question card's, or a
-   * browser ask's one, its reason, which Deny sends the line's words with.
+   * The questions an own-words field answers: a question card's, or a
+   * browser ask's one, its reason, which Deny sends the field's words with.
    */
   const asked = $derived<UserQuestion[] | null>(
     questions ??
@@ -200,6 +200,8 @@
         : null)
   );
   const presentation = $derived(request.presentation);
+  /** The asking session's mark: its agent, playing what it is doing. */
+  const askingMark = $derived(sessionAgentMark(request.instanceId));
   /** Who asks and where: "Caw · cockpit". */
   const who = $derived(askerLine(presentation));
 
@@ -609,6 +611,23 @@
   });
 
   let card = $state<HTMLElement | null>(null);
+  /**
+   * The card's inline inset, on each of its parts (its title, its body and
+   * its foot) rather than on the card, so a body that scrolls clips at the
+   * card's edge and the lifted rows in it draw their whole edge inside that
+   * inset. Seated in a thread, the thread's own pad is the inset (and the
+   * body does not scroll, `bodyScroll`).
+   */
+  const partInset = $derived(seated ? "" : "px-space-3");
+  /**
+   * The body scrolls in the grown card alone, which stands as tall as the
+   * room over the pill allows; seated in a thread it is as tall as it says,
+   * so it clips nothing and its rows draw their whole edge on the thread's
+   * keyline.
+   */
+  const bodyScroll = $derived(
+    seated ? "" : "overflow-y-auto overscroll-contain"
+  );
 
   /** Focus leaving a question: the rail stays only while it goes on to another of the card's. */
   function leaveQuestion(event: FocusEvent): void {
@@ -715,35 +734,33 @@
      (2.01px, 0.39px), then none. -->
 {#snippet title(text: string)}
   <h2
-    class="mark-line flex items-center gap-space-2 mb-space-2 type-label text-tx opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+    class={[
+      partInset,
+      "mark-line flex items-center gap-space-2 mb-space-2 type-label text-tx opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+    ]}
     style:--part="0"
     style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
   >
-    <span
+    <!-- The asking session's own mark, as every session is drawn: the
+         title's words say what kind of ask it is. -->
+    <AgentMark
+      agent={askingMark.agent ?? ""}
+      class="flex-none"
       data-slot="glyph"
-      aria-hidden="true"
-      class="inline-grid flex-none place-items-center"
-      data-box
-    >
-      {#if browserAsk}
-        <IconGlobe class="size-icon-lg" />
-      {:else if questions}
-        <IconAsk class="size-icon-lg" />
-      {:else}
-        <IconShield class="size-icon-lg" />
-      {/if}
-    </span>
+      size="dot"
+      state={askingMark.state}
+    />
     <span
       data-slot="title"
       class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
       >{text}</span
     >
     {#if place && place.of > 1}
-      <Kbd
+      <Badge
         data-num
         class="peer/place flex-none ms-auto"
         data-box
-        figures="tabular">{place.at} of {place.of}</Kbd
+        figures="tabular">{place.at} of {place.of}</Badge
       >
     {/if}
     {#if onminimize}
@@ -777,9 +794,7 @@
   aria-label={cardLabel}
   class={[
     "group/hitl flex flex-col",
-    seated
-      ? "pt-space-2"
-      : "max-h-(--ask-max) pt-space-3 pb-space-2 px-space-3",
+    seated ? "pt-space-2" : "max-h-(--ask-max) pt-space-3 pb-space-2",
   ]}
   ontouchcancel={() => {
     swipe = null;
@@ -795,7 +810,11 @@
          typing before they take over. -->
     <div
       data-slot="body"
-      class="relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        bodyScroll,
+        "relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       style:--part="1"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
@@ -816,43 +835,18 @@
           ><OriginText origin={browserAsk.origin} /></code
         >
       </p>
-      <!-- The question card's "Other": its chip and its line, side by side
-           in one row of a fixed height, so nothing under the thumb moves as
-           the line opens. -->
-      <div
-        data-slot="browser-other"
-        class="mb-space-2 flex h-control-md min-w-0 items-center gap-space-2"
-      >
-        <OptionGroup
-          aria-label={`Other answer to: ${browserAsk.reason}`}
-          class="flex-none"
-          value={otherAt === 0 ? [OTHER] : []}
-        >
-          <OptionGroupItem
-            onclick={(event) => pressOther(event, 0)}
-            value={OTHER}
-          >
-            <span
-              data-slot="opt-label"
-              class="min-w-0 wrap-anywhere text-pretty">Other</span
-            >
-          </OptionGroupItem>
-        </OptionGroup>
-        {#if otherAt === 0}
-          <Input
-            data-other
-            aria-label={askWords.yourAnswerTo(browserAsk.reason)}
-            class="flex-1"
-            disabled={!answerable}
-            oninput={(event) =>
-              writeOther(asked?.[0], event.currentTarget.value)}
-            onkeydown={otherKey}
-            placeholder={askWords.yourAnswer}
-            value={others[browserAsk.reason] ?? ""}
-            bind:ref={otherField}
-          />
-        {/if}
-      </div>
+      <!-- The person's own words for the agent, open under the origin:
+           Deny sends them with the refusal. -->
+      <Input
+        data-other
+        aria-label={askWords.yourAnswerTo(browserAsk.reason)}
+        class="mb-space-2"
+        disabled={!answerable}
+        oninput={(event) => writeOther(asked?.[0], event.currentTarget.value)}
+        onkeydown={ownEnter}
+        placeholder={askWords.yourAnswer}
+        value={others[browserAsk.reason] ?? ""}
+      />
       <!-- What the answer reaches, before the person commits to it: the
            permission card's own line for that. -->
       <p data-slot="detail" class="type-body text-tx-2 mb-space-2">
@@ -861,22 +855,24 @@
     </div>
     <div
       data-slot="foot"
-      class="flex-none pt-space-1 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        "flex-none pt-space-1 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       style:--part="2"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
       <!-- A refusal stands over the pair: the card grows upward from the
            composer's pill, so nothing under the thumb moves as it appears. -->
       {@render wait()}
-      <!-- The Peer Rule's transcript form: Take over and Deny at the row's
-           two ends, the one recessed fill, each outlined in its tint; no
+      <!-- The gate's two answers in the kit's button roles: Take over is
+           the card's primary, Deny the neutral, at the row's two ends; no
            third control between them. -->
       <div
         data-slot="choice"
         class="flex justify-between gap-space-8 mt-space-2"
       >
         <Button
-          answer="approve-strong"
           hit="always"
           class="flex-none"
           fit="prompt"
@@ -890,10 +886,9 @@
           pending={pendingOf("allow")}
           pendingLabel="Taking over…"
           size="sm"
-          variant="neutral"
+          variant="primary"
         />
         <Button
-          answer="deny-strong"
           hit="always"
           class="flex-none"
           fit="prompt"
@@ -924,7 +919,11 @@
          past the box and drew a scrollbar beside the options. -->
     <div
       data-slot="body"
-      class="group/body kit-edge-fade-block relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain coarse:pb-(--hit-reach) opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        bodyScroll,
+        "group/body kit-edge-fade-block relative flex-auto min-h-0 min-w-0 coarse:pb-(--hit-reach) opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       data-railed={questions.length > 1 || undefined}
       style:--hit-reach={"calc((var(--spacing-control-lg) - var(--spacing-control-sm)) / 2)"}
       style:--part="1"
@@ -935,7 +934,9 @@
         <span
           data-slot="rail"
           aria-hidden="true"
-          class="absolute top-0 start-0 w-px bg-accent pointer-events-none motion-safe:transition-[translate,block-size] motion-safe:duration-(--duration-fast) motion-safe:ease-drawer"
+          class="absolute top-0 {seated
+            ? 'start-0'
+            : 'start-space-3'} w-px bg-accent pointer-events-none motion-safe:transition-[translate,block-size] motion-safe:duration-(--duration-fast) motion-safe:ease-drawer"
           style:block-size="{rail.height}px"
           style:translate="0 {rail.top}px"
         ></span>
@@ -954,16 +955,16 @@
         >
           {q.question}
         </p>
-        <!-- An option's keycap and words: in a list, the keycap stands on
-             the label's first line and the description runs under the
-             label; in a chip row, the label beside it. An option's label
-             shrinks with its chip and wraps inside it. Under a finger there
-             is no key to press, so no keycap: the words take the row. -->
+        <!-- An option's words and keycap: in a list, the label and the
+             description under it on the row's text keyline, and the keycap
+             at the row's end on the label's first line (the option row's
+             `option-end`); in a chip row, the keycap before the label. An
+             option's label shrinks with its chip and wraps inside it. Under
+             a finger there is no key to press, so no keycap: the words take
+             the row. -->
         {#snippet face(digit: number, label: string, description?: string)}
           {#if list}
-            <span class="mark-cell coarse:hidden"
-              ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd></span
-            ><span class="block min-w-0 coarse:col-span-full"
+            <span class="block min-w-0"
               ><span
                 data-slot="opt-label"
                 class="block min-w-0 wrap-anywhere text-pretty">{label}</span
@@ -972,6 +973,8 @@
                   class="block type-meta text-tx-2 wrap-anywhere text-pretty"
                   >{description}</span
                 >{/if}</span
+            ><span class="mark-cell coarse:hidden" data-slot="option-end"
+              ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd></span
             >
           {:else}
             <Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd><span
@@ -1003,10 +1006,10 @@
           <!-- One tab stop per question; focus in it makes it the one the
              digits answer, and the rail moves to it. The options are the
              kit's option group (ui/option-group: a row of option chips, or
-             in the list form one full-width row per option, each sizing its
-             two columns: the keycap's cell at its own width, standing on
-             the label's first line (`.mark-cell`), and the words in the
-             rest, which may shrink to nothing and wrap). The chips stand
+             in the list form one full-width row per option: its mark in the
+             lead column, the words in the rest, which may shrink to nothing
+             and wrap, and the keycap's cell at the row's end on the label's
+             first line). The chips stand
              flush in a scroller that clips (the body), so each option's
              ring sits on its own border box (The One Ring Rule), as the
              kit's option draws it. The card only sets where it sits. -->
@@ -1074,7 +1077,10 @@
          option's lower edge (DESIGN.md, The 44 Touch Rule). -->
     <div
       data-slot="foot"
-      class="flex-none pt-space-1 coarse:pt-space-2 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        "flex-none pt-space-1 coarse:pt-space-2 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       style:--part="2"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
@@ -1099,17 +1105,16 @@
     <!-- What will happen and why, then the command or the change itself: a
          grant is made on what runs, never on a sentence about it alone. The
          words are the hub's (core permission-presentation.ts), the same on
-         iOS; secrets in the fields are already hidden. Under a finger the
-         command's chevron, at the body's inline end, reaches its 44px area
-         past the body's box, and a scroller scrolls to what reaches past it:
-         the body would pan sideways under a swipe. So, as the tab strip and
-         the attachment row hold their controls' areas inside their clips,
-         its padding grows into the card's own inline pad and an equal
-         negative margin gives the layout that room back: the area stands
-         inside the clip, whole, and the words do not move. -->
+         iOS; secrets in the fields are already hidden. The card's inline
+         inset is the scroller's own padding (`partInset`), so the wells'
+         edges and the command chevron's 44px area stand inside its clip. -->
     <div
       data-slot="body"
-      class="relative flex-auto min-h-0 min-w-0 overflow-y-auto overscroll-contain coarse:-mx-space-3 coarse:px-space-3 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        bodyScroll,
+        "relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       style:--part="1"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
@@ -1130,16 +1135,22 @@
           {presentation.detail}
         </p>
       {/if}
-      <!-- The command under the reason, in the transcript's command rule:
-           one line, cut with an ellipsis, until its chevron opens it whole. -->
+      <!-- The command under the reason, in the kit's code well, sunk a step
+           into the card as every command and code block is: one line, cut
+           with an ellipsis, until its chevron, inside the well, opens it
+           whole. -->
       {#if command}
         <div
-          class="group/cmd flex items-start gap-space-2 border-s-2 border-s-ui py-space-1 ps-space-3 mb-space-2"
+          class={wellVariants({
+            look: "code",
+            pad: "line",
+            class: "group/cmd mb-space-2 flex items-start gap-space-2",
+          })}
           data-open={commandOpen || undefined}
         >
           <code
             data-slot="cmd-text"
-            class="flex-auto min-w-0 type-body font-mono text-tx-2 overflow-hidden text-ellipsis whitespace-pre group-data-open/cmd:text-tx group-data-open/cmd:whitespace-pre-wrap group-data-open/cmd:wrap-anywhere"
+            class="flex-auto min-w-0 type-code text-tx-2 overflow-hidden text-ellipsis whitespace-pre group-data-open/cmd:text-tx group-data-open/cmd:whitespace-pre-wrap group-data-open/cmd:wrap-anywhere"
             bind:this={commandLine}
             >{commandOpen ? command : command.trim().split("\n")[0]}</code
           >
@@ -1206,8 +1217,13 @@
               <dt class="type-label text-tx-2">
                 {field.key}
               </dt>
+              <!-- A sentence reads in the body's face; only code is mono. -->
               <dd
-                class="max-h-50 overflow-auto type-code text-tx whitespace-pre-wrap break-words"
+                class={[
+                  "max-h-50 overflow-auto text-tx whitespace-pre-wrap break-words",
+                  field.kind === "words" ? "type-body" : "type-code",
+                ]}
+                data-kind={field.kind}
               >
                 {field.value}
               </dd>
@@ -1218,7 +1234,10 @@
     </div>
     <div
       data-slot="foot"
-      class="flex-none pt-space-1 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)"
+      class={[
+        partInset,
+        "flex-none pt-space-1 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
+      ]}
       style:--part="2"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
@@ -1232,17 +1251,13 @@
         data-slot="choice"
         class="flex justify-between gap-space-8 mt-space-2"
       >
-        <!-- The permission gate is symmetric: Approve and Deny are recessed
-             peers at one fill, apart at the row's two ends, each outlined in
-             its tint (DESIGN.md, The Peer Rule, the transcript's form):
-             Approve in the done ink, Deny in the fail ink, 1px each, both
-             inks at one strength, over the one untinted recessed fill; a
-             tick grants, a cross refuses, both labels in the one ink
-             (`ink-strong`), so neither leans. Neither changes under the
-             pointer: the fill and the edge hold still, so the hand's last
-             move never makes one the more inviting. -->
+        <!-- The gate's two answers in the kit's button roles (DESIGN.md:
+             one primary per surface, on the act the surface is for, every
+             other button neutral): Approve is the card's primary, Deny the
+             neutral beside it, apart at the row's two ends; a tick grants,
+             a cross refuses. A standing grant, wider than the request, is
+             the kit's grant below. -->
         <Button
-          answer="approve-strong"
           hit="always"
           class="flex-none"
           fit="prompt"
@@ -1256,10 +1271,9 @@
           pending={pendingOf("allow")}
           pendingLabel="Approving…"
           size="sm"
-          variant="neutral"
+          variant="primary"
         />
         <Button
-          answer="deny-strong"
           hit="always"
           class="flex-none"
           fit="prompt"
@@ -1278,14 +1292,11 @@
       </div>
       {@render wait()}
       {#if rule}
-        <!-- A clear break from the gate above, on the scale (--spacing-space-8 /
-             --spacing-space-4). The permission scope actually being granted is
-             consequential text — it reads at --text-base, never the
-             10.25px micro-label step. -->
-        <div class="mt-space-8 pt-space-4 border-t border-t-ui">
+        <!-- A clear break from the gate above: the scale's widest step, with
+             no rule. The grant itself is code, in the code role. -->
+        <div class="mt-space-8">
           <p class="type-body text-tx-2 mb-space-2 max-w-measure">
-            This would allow <span class="type-body font-mono">{rule.full}</span
-            >
+            This would allow <code class="type-code">{rule.full}</code>
             for
             {rule.scope}
             — a wider grant than the request above.

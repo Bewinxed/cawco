@@ -4,8 +4,9 @@
    * through person.svelte.ts): a dot on its corner, and its menu.
    *
    * The dot is the machine row's presence dot (DESIGN.md, Identity marks):
-   * here is a solid dot in `presence-online`; away is a hollow ring in
-   * `presence-off`, and in `presence-away` while Appear away is on. Shape,
+   * here is a solid dot in `success`; away is a hollow ring in the muted
+   * ink, and in `caution` while Appear away is on, cut round in the ground
+   * it stands on (`ring-dot-cut`). Shape,
    * then hue; the word is the trigger's name and the menu's head (The
    * Glyph, Word, Hue Rule).
    *
@@ -120,7 +121,7 @@
             <span class="relative grid flex-none place-items-center" data-box>
               <img
                 alt=""
-                class="size-space-4 rounded-pill outline outline-tx/10 -outline-offset-1"
+                class="size-space-4 rounded-pill outline outline-image-edge -outline-offset-1"
                 height="18"
                 src={cawcoIcon}
                 width="18"
@@ -129,10 +130,10 @@
                 data-slot="presence-dot"
                 aria-hidden="true"
                 class={[
-                  "absolute -end-px -bottom-px size-1.5 rounded-pill ring-2 ring-bg transition-[background-color,box-shadow] duration-(--duration-fast) ease-out",
-                  dot === "here" && "bg-green",
+                  "absolute end-0 bottom-0 size-1.5 rounded-pill ring-dot-cut ring-bg transition-[background-color,box-shadow] duration-(--duration-fast) ease-out",
+                  dot === "here" && "bg-success",
                   dot === "away" && "bg-bg inset-ring inset-ring-tx-2",
-                  dot === "appearing" && "bg-bg inset-ring inset-ring-orange",
+                  dot === "appearing" && "bg-bg inset-ring inset-ring-caution",
                 ]}
               ></span>
             </span>
@@ -186,7 +187,8 @@
       </DropdownMenu.SubContent>
     </DropdownMenu.Sub>
     {#if devices.length > 0}
-      <DropdownMenu.Separator />
+      <!-- Each group told apart by its heading's own room (menu-item
+           `menuHeadingVariants`), with no rule between. -->
       <DropdownMenu.Group>
         <DropdownMenu.GroupHeading
           >{presenceWords.machines}</DropdownMenu.GroupHeading
@@ -215,7 +217,6 @@
         {/each}
       </DropdownMenu.Group>
     {/if}
-    <DropdownMenu.Separator />
     <DropdownMenu.Group>
       <DropdownMenu.GroupHeading
         >{presenceWords.thisBrowser}</DropdownMenu.GroupHeading
@@ -261,7 +262,7 @@
     {#if refusal}
       <!-- Wrapped whole: the setting's name and where to turn it on. -->
       <DropdownMenu.Label data-slot="presence-refusal" kind="line" role="alert"
-        ><span class="text-red">{refusal.title}. {refusal.message}</span
+        ><span class="text-danger">{refusal.title}. {refusal.message}</span
         ></DropdownMenu.Label
       >
     {/if}

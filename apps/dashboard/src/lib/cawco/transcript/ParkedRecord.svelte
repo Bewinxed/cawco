@@ -4,11 +4,11 @@
    * (core parked.ts), where the agent made it: the call's own tool row, and
    * under it, once he answered, each pick it put to him as it settled, in the
    * anatomy an answered question settles into (QuestionCard: its state's
-   * mark and words on the rail, what it asked, what was picked as the kit's
+   * live glyph on the rail, its word to a screen reader, what it asked, what was picked as the kit's
    * option chips, chosen, and his note under them), read-only. One he
    * answered in his own words settles as a question answered so does:
    * "answered", no option chosen, and his words under what it asked. One he
-   * dismissed settles as a dismissed question does: the muted close mark,
+   * dismissed settles as a dismissed question does: the muted cross,
    * "dismissed", no option left. While a pick
    * still waits, the composer holds it (ParkedPrompt) and nothing stands
    * here but the call. The picks are the pane's (parked-queue.svelte.ts), as
@@ -16,7 +16,6 @@
    */
   import type { ParkedItem } from "@cawco/core/parked";
   import { parkedWords as words } from "@cawco/core/words/parked";
-  import { Badge } from "#lib/components/ui/badge/index.js";
   import {
     chipsVariants,
     chipVariants,
@@ -26,7 +25,7 @@
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
-  import { IconCheck, IconClose } from "#lib/icons.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   import { parkedHere } from "../parked/parked-queue.svelte";
   import type { Message } from "../types";
@@ -80,7 +79,7 @@
       return at < 0 ? [] : [{ at, label: item.card.options[at]?.label ?? id }];
     });
   };
-  /** Its state as its pill says it: a pick picked, a card or his own words answered, either dismissed or withdrawn. */
+  /** Its state as its word says it: a pick picked, a card or his own words answered, either dismissed or withdrawn. */
   const stateWord = (item: ParkedItem): string => {
     if (item.state === "withdrawn") {
       return words.withdrawn;
@@ -136,31 +135,21 @@
     style="--hitl-start: {HITL_START}"
   >
     <h2 class="mb-space-2 rail-line type-label text-tx">
+      <!-- Its state's live glyph in the glyph cell (a pick set aside, the
+           failed cross in the muted ink), its word said to a screen reader. -->
       <span class="rail-cell inline-grid" data-slot="rail-cell">
         <span
-          class={[
-            "col-start-1 row-start-1 grid place-items-center",
-            done ? "text-green" : "text-tx-2",
-          ]}
+          class="col-start-1 row-start-1 grid place-items-center"
           data-slot="mark"
+          ><LiveDot
+            size="md"
+            status={done ? "done" : "failed"}
+            tone={done ? undefined : "muted"}
+          /></span
         >
-          {#if done}
-            <IconCheck class="size-(--w-glyph)" />
-          {:else}
-            <IconClose class="size-(--w-glyph)" />
-          {/if}
-        </span>
       </span>
       <span>{title}</span>
-      <span class="inline-grid" data-box>
-        {#if done}
-          <Badge status="done" variant="done"
-            ><span>{stateWord(item)}</span></Badge
-          >
-        {:else}
-          <Badge variant="secondary"><span>{stateWord(item)}</span></Badge>
-        {/if}
-      </span>
+      <span class="sr-only">{stateWord(item)}</span>
     </h2>
     <p
       class="rail-hang mb-space-2 max-w-measure text-tx type-body"

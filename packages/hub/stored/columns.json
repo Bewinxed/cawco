@@ -11134,6 +11134,13 @@
                     "key": {
                       "type": "string"
                     },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "code",
+                        "words"
+                      ]
+                    },
                     "value": {
                       "type": "string"
                     }

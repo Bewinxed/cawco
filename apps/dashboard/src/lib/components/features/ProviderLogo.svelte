@@ -1,4 +1,41 @@
 <script lang="ts" module>
+  /*
+   * Every mark here is square, and that is a hard requirement rather than a
+   * coincidence: the caller sizes this with one role, so a mark whose viewBox
+   * is wider than it is tall gets letterboxed inside that square and lands
+   * shorter than the number asked for. The `logos` set is a brand set, not an
+   * icon set, and several of its entries are wordmarks — `logos:nvidia` is
+   * 512x98, so at 9px it draws 1.7px of ink and reads as a smudge, while
+   * `logos:google-gemini` (512x188) and `logos:meta-icon` (256x171) land short
+   * by different amounts again. That is why a single ring could never sit at an
+   * even distance from all of them. Where `logos` has only a wide mark, the
+   * square sibling from `thesvg-color` is used instead. A brand whose own
+   * mark is not square in any set (Figma's, 2:3; Drive's, Gmail's) stands
+   * centred in the square at its full height or width.
+   */
+  import {
+    LogoClaude as IconClaude,
+    LogoDeepseek as IconDeepseek,
+    LogoFigma as IconFigma,
+    LogoGemini as IconGemini,
+    LogoGitea as IconGitea,
+    LogoGithub as IconGithub,
+    LogoGitlab as IconGitlab,
+    LogoGmail as IconGmail,
+    LogoGoogleDrive as IconGoogleDrive,
+    LogoGrok as IconGrok,
+    LogoLinear as IconLinear,
+    LogoMeta as IconMeta,
+    LogoMinimax as IconMinimax,
+    LogoMistral as IconMistral,
+    LogoMoonshot as IconMoonshot,
+    LogoNvidia as IconNvidia,
+    LogoOpenai as IconOpenai,
+    LogoQwen as IconQwen,
+    LogoSlack as IconSlack,
+    LogoZhipu as IconZhipu,
+  } from "@cawco/icons/marks";
+  import type { Component } from "svelte";
   import type { VariantProps } from "tailwind-variants";
   import { tv } from "#lib/utils.js";
 
@@ -19,59 +56,11 @@
   });
 
   type ProviderLogoLooks = VariantProps<typeof providerLogoVariants>;
-</script>
-
-<script lang="ts">
-  /*
-   * Every mark here is square, and that is a hard requirement rather than a
-   * coincidence: the caller sizes this with one role, so a mark whose viewBox
-   * is wider than it is tall gets letterboxed inside that square and lands
-   * shorter than the number asked for. The `logos` set is a brand set, not an
-   * icon set, and several of its entries are wordmarks — `logos:nvidia` is
-   * 512x98, so at 9px it draws 1.7px of ink and reads as a smudge, while
-   * `logos:google-gemini` (512x188) and `logos:meta-icon` (256x171) land short
-   * by different amounts again. That is why a single ring could never sit at an
-   * even distance from all of them. Where `logos` has only a wide mark, the
-   * square sibling from `thesvg-color` is used instead.
-   */
-  import {
-    LogoClaude as IconClaude,
-    LogoDeepseek as IconDeepseek,
-    LogoGemini as IconGemini,
-    LogoGitea as IconGitea,
-    LogoGithub as IconGithub,
-    LogoGitlab as IconGitlab,
-    LogoGmail as IconGmail,
-    LogoGrok as IconGrok,
-    LogoLinear as IconLinear,
-    LogoMeta as IconMeta,
-    LogoMinimax as IconMinimax,
-    LogoMistral as IconMistral,
-    LogoMoonshot as IconMoonshot,
-    LogoNvidia as IconNvidia,
-    LogoOpenai as IconOpenai,
-    LogoQwen as IconQwen,
-    LogoSlack as IconSlack,
-    LogoZhipu as IconZhipu,
-  } from "@cawco/icons/marks";
-  /**
-   * A provider's mark, as a passive glyph: the lab behind a model (next to its
-   * name in a delegate's header or a picker row), or a provider named outright
-   * (GitHub on the clone controls, OpenAI on the Codex tab). A caller never
-   * tints a mark: it may only place it. Multi-colour marks keep their brand
-   * colours. A mark drawn in one ink (see `INK`) ships as fixed black, which
-   * vanishes on the dark theme, so it is filled with `--color-tx` instead and
-   * follows the theme. A model nobody here has a logo for renders nothing, and
-   * the caller keeps whatever it had been showing instead.
-   */
-  import type { Component } from "svelte";
-  import { providerOf } from "#lib/cawco/provider.js";
-  import { cn } from "#lib/utils.js";
 
   /* `nemotron` is the only id that resolves to this lab (see `provider.ts`), so
      the Nemotron mark is the accurate one as well as the square one. */
 
-  const LOGOS: Record<string, Component> = {
+  const LOGOS = {
     anthropic: IconClaude,
     openai: IconOpenai,
     deepseek: IconDeepseek,
@@ -90,11 +79,31 @@
     linear: IconLinear,
     slack: IconSlack,
     gmail: IconGmail,
-  };
+    figma: IconFigma,
+    drive: IconGoogleDrive,
+  } satisfies Record<string, Component>;
 
   /* The marks drawn in a single ink. Upstream they carry a fixed dark fill
      (the GitHub mark) or none at all, which paints black. */
   const INK = new Set(["openai", "xai", "moonshot", "github", "linear"]);
+
+  /** A provider a mark is drawn for. */
+  export type MarkedProvider = keyof typeof LOGOS;
+</script>
+
+<script lang="ts">
+  /**
+   * A provider's mark, as a passive glyph: the lab behind a model (next to its
+   * name in a delegate's header or a picker row), or a provider named outright
+   * (GitHub on the clone controls, OpenAI on the Codex tab). A caller never
+   * tints a mark: it may only place it. Multi-colour marks keep their brand
+   * colours. A mark drawn in one ink (see `INK`) ships as fixed black, which
+   * vanishes on the dark theme, so it is filled with `--color-tx` instead and
+   * follows the theme. A model nobody here has a logo for renders nothing, and
+   * the caller keeps whatever it had been showing instead.
+   */
+  import { providerOf } from "#lib/cawco/provider.js";
+  import { cn } from "#lib/utils.js";
 
   let {
     model = "",
@@ -111,7 +120,9 @@
   } = $props();
 
   const key = $derived(provider ?? providerOf(model) ?? "");
-  const Logo = $derived(LOGOS[key]);
+  const Logo = $derived<Component | undefined>(
+    Object.hasOwn(LOGOS, key) ? LOGOS[key as MarkedProvider] : undefined
+  );
   const classes = $derived(cn(providerLogoVariants({ size, fade }), className));
 
   // A `Record` lookup returns the component or `undefined`; that is the signal

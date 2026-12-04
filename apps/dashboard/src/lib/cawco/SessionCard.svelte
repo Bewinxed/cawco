@@ -1,8 +1,13 @@
 <script lang="ts">
   import { commonWords } from "@cawco/core/words/common";
+  import {
+    AgentMark,
+    type AgentMarkState,
+  } from "#lib/components/ui/agent-mark/index.js";
   /**
    * A session's card, as the house hover panel (HoverPanel) draws it: its
-   * mark, title and state, then what its row cannot show: its live tail and
+   * harness's mark playing its state (said in words to a screen reader), its
+   * title, then what its row cannot show: its live tail and
    * the question it is waiting on or why it failed. The rail's session
    * card (SessionHover) and a session's chip in written words
    * (SessionReference) both draw this. `open`, when given, is where the
@@ -10,20 +15,17 @@
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import { IconAsk, IconSuccess, IconWarningTriangle } from "#lib/icons.js";
   import { STOPPING_LABEL } from "./activity";
-
-  import CawFace from "./home/CawFace.svelte";
-  import { markColour, markHue, sessionSprite } from "./mark";
+  import { cawState } from "./session-mark";
   import {
     type NamedSession,
     sessionAnswer,
-    sessionPlace,
+    sessionHarness,
     sessionTitle,
   } from "./session-names.svelte";
   import { cawOf } from "./session-status";
   import { asksStore } from "./stores/asks.svelte";
-  import { boardStore, isFailed } from "./stores/board.svelte";
+  import { boardStore, isFailed, isStale } from "./stores/board.svelte";
   import { sessionsStore } from "./stores/sessions.svelte";
   import { workItemsStore } from "./stores/work-items.svelte";
   import DelegateTail, {
@@ -39,15 +41,20 @@
     "needs-you": "needs",
     idle: "idle",
     sleeping: "idle",
-    unknown: "idle",
+    unknown: "away",
     ended: "done",
   };
 
-  type Tone = "live" | "needs" | "stopping" | "done" | "failed" | "idle";
+  type Tone =
+    "live" | "needs" | "stopping" | "done" | "failed" | "idle" | "away";
   const toneOf = (of: string): Tone => {
     const row = boardStore.instanceIndex.byId.get(of);
     if (row && isFailed(row)) {
       return "failed";
+    }
+    // Its machine is not reporting: what it last said is not current.
+    if (row && isStale(row)) {
+      return "away";
     }
     // Asked to end, its machine yet to confirm the process gone.
     if (row?.status === "stopping") {
@@ -70,6 +77,17 @@
     done: "Finished",
     failed: "Failed",
     idle: "Idle",
+    away: "Unreachable",
+  };
+  /** What its harness's mark plays for each tone. */
+  const MARK_STATE: Record<Tone, AgentMarkState> = {
+    live: "working",
+    needs: "needs",
+    stopping: "idle",
+    done: "done",
+    failed: "failed",
+    idle: "idle",
+    away: "away",
   };
 
   /** The row the tail ends on: the question waiting, or the failure. */
@@ -106,7 +124,6 @@
   const tone = $derived(answer ? NAMED_TONE[answer.state] : toneOf(id));
   /** A project's conversation's mark is Caw (session-status.ts `cawOf`). */
   const caw = $derived(cawOf(id));
-  const Sprite = $derived(sessionSprite(id));
 </script>
 
 <div data-nest-host>
@@ -115,45 +132,26 @@
     data-session-hover-head
     class="mark-line mb-space-2 flex min-w-60 items-center gap-space-2"
   >
-    <span
-      data-slot="mark"
-      data-session-hover-mark
-      aria-hidden="true"
-      class="grid size-4.5 flex-none place-items-center rounded-xs bg-(--mark-bg) bg-mark-overlay"
-      style:--mark-bg={markColour(markHue(sessionPlace(id)))}
-      data-box
-    >
-      {#if caw}
-        <CawFace size={14} status={caw} />
-      {:else}
-        <Sprite />
-      {/if}
-    </span>
+    <!-- Its harness's mark plays its state, and says it in words. -->
+    <AgentMark
+      agent={caw ? "caw" : (sessionHarness(id) ?? "")}
+      aria-label={WORD[tone]}
+      data-session-hover-tone={tone}
+      size="dot"
+      state={caw ? cawState(caw) : MARK_STATE[tone]}
+    />
     <span
       data-slot="title"
-      class="min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap text-base font-medium text-tx"
+      class="min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap type-label text-tx"
       >{sessionTitle(id) ?? ""}</span
     >
-    <span
-      aria-label={WORD[tone]}
-      class="grid size-icon-md flex-none place-items-center text-tx-2 status-needs:text-orange status-done:text-green status-failed:text-red"
-      data-session-hover-tone={tone}
-      data-status={tone}
-      data-box
-      role="img"
-    >
-      {#if tone === "live"}
-        <span data-slot="dot" class="size-space-2 rounded-pill bg-cyan"></span>
-      {:else if tone === "needs"}
-        <IconAsk />
-      {:else if tone === "stopping"}
-        <Spinner aria-hidden="true" role="presentation" />
-      {:else if tone === "done"}
-        <IconSuccess />
-      {:else if tone === "failed"}
-        <IconWarningTriangle />
-      {/if}
-    </span>
+    {#if tone === "stopping"}
+      <!-- Asked to end: the mark rests, and the spinner says it is on its way. -->
+      <span
+        class="grid size-icon-md flex-none place-items-center text-tx-2"
+        data-box><Spinner aria-hidden="true" role="presentation" /></span
+      >
+    {/if}
   </div>
   <DelegateTail instanceId={id} note={noteOf(id, tone)} />
   {#if open}

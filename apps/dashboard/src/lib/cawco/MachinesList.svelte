@@ -230,7 +230,7 @@
   <!-- Machines waiting to be admitted (hub hub-auth.ts): first, as they wait on you. -->
   <ul
     data-slot="list"
-    class="mx-0 mt-0 mb-space-1 flex list-none flex-col gap-space-1 border-b border-b-ui px-0 pt-0 pb-space-1"
+    class="mx-0 mt-0 mb-space-2 flex list-none flex-col gap-space-1 p-0"
   >
     {#each hubAuth.waiting as machine (machine.machineId)}
       {@const name = machineLabel(machine.hostname ?? machine.machineId)}
@@ -412,7 +412,7 @@
     data-slot="row"
     data-add
     class={[
-      "select-none mark-line press-tint focus-inset mt-space-1 flex w-full min-h-space-8 items-center rounded-ee-sm rounded-es-sm border-t border-t-ui py-space-1 text-start type-label text-tx-2 transition-control coarse:min-h-control-lg hover:bg-ui",
+      "select-none mark-line press-tint focus-inset mt-space-1 flex w-full min-h-space-8 items-center rounded-sm py-space-1 text-start type-label text-tx-2 transition-control coarse:min-h-control-lg hover:bg-ui",
       bareRow,
     ]}
     onclick={(event) => connect.openNew(event.currentTarget)}

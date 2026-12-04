@@ -200,9 +200,16 @@
      cards; with none yet it keeps the room it is given, so an empty board
      (a project just set up) is a column with its Add task, not a strip
      over an empty screen. -->
+<!-- On the project page's board view the pane draws no inset (ProjectPage
+     `PANE_INSET_OFF`): the board's scroller pads itself to the pane's inset,
+     so a lane's edge draws inside its clip, and the archive's rail keeps the
+     pane's end inset after it (on a phone, open, both). Anywhere else the
+     scroller keeps a step of room for the lanes' edges. -->
 <div
   class={[
-    "group flex h-full min-h-0 gap-space-3",
+    "group flex h-full min-h-0",
+    railed &&
+      "group-view-board:pe-space-6 max-desk:group-view-board:pe-space-4 max-phone:group-view-board:data-rail-open:ps-space-4",
     tasks.length > 0 && "max-phone:h-auto",
   ]}
   data-rail-open={railed && railOpen ? "" : undefined}
@@ -211,7 +218,10 @@
     data-slot="board"
     bind:this={board}
     class={[
-      "kit-edge-fade grid h-full min-h-0 min-w-0 flex-auto auto-cols-(--cols) grid-flow-col gap-space-3 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-space-3 max-phone:auto-cols-(--cols-phone)",
+      "kit-edge-fade grid h-full min-h-0 min-w-0 flex-auto auto-cols-(--cols) grid-flow-col gap-space-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-space-1 pb-space-3 group-view-board:ps-space-6 max-desk:group-view-board:ps-space-4 max-phone:auto-cols-(--cols-phone)",
+      railed
+        ? "pe-space-3"
+        : "group-view-board:pe-space-6 max-desk:group-view-board:pe-space-4",
       "max-phone:snap-x max-phone:snap-mandatory max-phone:group-data-rail-open:hidden",
       tasks.length > 0 && "max-phone:h-auto",
     ]}
