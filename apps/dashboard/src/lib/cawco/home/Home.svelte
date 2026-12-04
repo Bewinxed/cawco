@@ -162,7 +162,7 @@
       "flex flex-col gap-space-2 data-bare:p-0",
       variant === "page" && "px-space-4 pt-space-4 pb-space-3",
       wide && "w-full max-w-measure",
-      variant === "rail" && "px-space-3 pt-space-2 pb-space-1",
+      variant === "rail" && "px-rail-pad-x py-rail-pad-y",
     ]}
     data-bare={bare || machinesThere !== null || undefined}
   >
@@ -186,7 +186,7 @@
       "flex flex-col",
       variant === "page" && "gap-space-4 px-space-4 pt-space-2 pb-space-6",
       wide && "w-full max-w-measure",
-      variant === "rail" && "gap-space-3 px-space-2 pt-space-1 empty:p-0",
+      variant === "rail" && "gap-space-3",
     ]}
   >
     {#if wide && !noFleet && !machineless}

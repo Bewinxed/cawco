@@ -5,7 +5,7 @@
   /** Its callers' looks: the rail's content, its sections set by their own
       pads with no gap between them, a hairline at each end. */
   const sidebarContentVariants = tv({
-    variants: { pad: { rail: "gap-0 py-space-1" } },
+    variants: { pad: { rail: "gap-0" } },
   });
 
   type SidebarContentLooks = VariantProps<typeof sidebarContentVariants>;

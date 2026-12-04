@@ -284,6 +284,8 @@
       latest = clampRail(latest);
       rail.style.width = `${latest}px`;
       rail.style.flexBasis = `${latest}px`;
+      // The brand over the rail follows it, frame by frame.
+      brand?.style.setProperty("--brand-rail", `${latest}px`);
     };
     const move = (e: PointerEvent) => {
       latest = e.clientX;
@@ -294,6 +296,7 @@
         cancelAnimationFrame(frame);
       }
       setRail(latest);
+      brand?.style.removeProperty("--brand-rail");
       gripDrag = false;
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", stop);
@@ -363,6 +366,8 @@
   let gripHover = $state(false);
   let gripDrag = $state(false);
   let gripFocus = $state(false);
+  /** The brand over the rail, whose width a drag of the rail moves (`--brand-rail`). */
+  let brand = $state<HTMLElement | null>(null);
   const gripLit = $derived(gripHover || gripDrag || gripFocus);
   /** The rail on its way out: drawn over the page, out of its layout, as it slides. */
   let railLeaving = $state(false);
@@ -1633,9 +1638,18 @@
           class="box-content flex-none w-control-md h-control-md ps-space-2 coarse:portrait:desk:-ms-space-6"
         ></div>
         <!-- The app's mark and wordmark beside the toggle, over the rail,
-             and what is started from anywhere after them: a session
-             (⇧⌘N). The phone's sheet carries its own (Sidebar). -->
-        <div class="flex flex-none items-center gap-space-1" data-slot="brand">
+             and what is started from anywhere at the rail's end: a session
+             (⇧⌘N). As wide as the rail beyond the toggle's room while the
+             rail stands (`--brand-rail` while a drag moves it), so Start
+             session ends where the rail does. The phone's sheet carries its
+             own (Sidebar). -->
+        <div
+          class="flex flex-none items-center gap-space-1 pe-space-2 data-railed:w-(--brand-w)"
+          data-railed={!railHidden || undefined}
+          data-slot="brand"
+          style:--brand-w={"calc(var(--brand-rail, var(--rail-w, var(--spacing-rail))) + env(safe-area-inset-left, 0px) - var(--spacing-control-md) - var(--spacing-space-2))"}
+          bind:this={brand}
+        >
           <a
             class="flex items-center gap-space-2 rounded-xs px-space-1 no-underline focus-inset"
             href="/session"
@@ -1656,6 +1670,7 @@
               <Button
                 {...tip}
                 aria-label="Start session"
+                class="ms-auto"
                 data-start-session
                 icon={IconPlus}
                 onclick={(event: MouseEvent) =>
@@ -1844,11 +1859,11 @@
         data-full={full || undefined}
         data-away={(railHidden && !railLeaving) || undefined}
         data-leaving={railLeaving || undefined}
-        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-inset) pb-bar-inset"
+        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-notch)"
         style="--sidebar-width: var(--rail-w, {firstWidth === null
           ? 'var(--spacing-rail)'
           : `${firstWidth}px`})"
-        style:--rail-inset={"max(env(safe-area-inset-left, 0px), var(--spacing-bar-inset))"}
+        style:--rail-notch="env(safe-area-inset-left, 0px)"
         bind:this={railBox}
       >
         {#if railed}

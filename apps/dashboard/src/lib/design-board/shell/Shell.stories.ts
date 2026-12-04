@@ -9,7 +9,9 @@ import ShellLive from "./shell-live.svelte";
 export default {
   title: "App/Screen",
   component: ShellLive,
-  args: { open: "conversation" },
+  // The sidebar's room, each a step of the spacing ladder: the tokens'
+  // own (theme.css `--spacing-rail-pad-x`, `--spacing-rail-pad-y`).
+  args: { open: "conversation", railPadX: "space-2", railPadY: "space-1" },
   parameters: { viewport: 1440 },
 };
 

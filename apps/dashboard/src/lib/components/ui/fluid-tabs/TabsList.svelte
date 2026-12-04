@@ -1184,6 +1184,9 @@
     <div
       data-slot="segment"
       data-first={list.optimisticIndex === 0 || undefined}
+      data-last={(list.optimisticIndex !== null &&
+        list.optimisticIndex === rects.items.length - 1) ||
+        undefined}
       aria-hidden="true"
       class="pointer-events-none absolute start-0 top-0 z-1 rounded-(--shape) lift [--lift-ground:var(--ground)] in-variant-flat:bg-ui in-variant-flat:shadow-none in-variant-folder:hidden hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
       style:transform="translate({at.left}px,{at.top}px)"

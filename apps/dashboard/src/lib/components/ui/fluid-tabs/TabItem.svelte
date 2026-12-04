@@ -443,6 +443,8 @@
   )}
   data-flush={flush}
   data-tab-index={index}
+  data-tab-last={(index >= 0 && index === list.rects.items.length - 1) ||
+    undefined}
   bind:this={node}
   {@attach trailed}
   style:--pick={pick}
