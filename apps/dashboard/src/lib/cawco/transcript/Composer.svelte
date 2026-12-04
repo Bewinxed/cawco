@@ -43,6 +43,7 @@
     IconSend,
     IconStop,
   } from "#lib/icons.js";
+  import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
   import {
@@ -344,9 +345,17 @@
   /**
    * The composer arriving where a read-only note stood (and back): the two
    * cross-fade over --duration-fast and the composer rises --spacing-space-2 into place.
-   * Reduced motion keeps the fade.
+   * Reduced motion keeps the fade. The group's composer (workspace/PaneLeaf)
+   * is mounted once hydration has lent it the conversation, in place of the
+   * one the server drew (SessionPane `ownComposer`), which hydration has just
+   * taken away: it is already where it stands, and comes in as it is. Risen,
+   * it stood unseen and 8pt low for the first frames after takeover (iOS
+   * 27.2 Simulator, a cold launch from the home screen).
    */
   function rise(_node: Element): TransitionConfig {
+    if (firstRender.held) {
+      return {};
+    }
     const still = !motionOk.current;
     return {
       duration: dur("--duration-fast"),

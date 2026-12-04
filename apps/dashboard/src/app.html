@@ -104,6 +104,59 @@
         /* No storage: the OS decides through theme.svelte.ts on hydration. */
       }
     </script>
+    <!--
+      A launch from the home screen on iOS paints nothing until WebKit has
+      sized its window. Measured in iOS 27.2's Simulator (iPhone 16 Pro, a
+      cold launch from the icon): when the head's scripts run, the window is
+      the whole screen, innerHeight and 100dvh 874 and
+      env(safe-area-inset-bottom) 0; 100 to 400ms later a resize takes off
+      the status bar (innerHeight 812, the inset 34), and 100dvh follows a
+      frame or two after it. Painted before that, the conversation stood
+      96pt low with its composer below the screen's edge, and climbed 34pt,
+      then 62pt. Nothing the page reads before the resize says where it will
+      settle, so while 100dvh is the screen's whole height the body is not
+      shown (`data-unsized`, app.css). The status bar always takes its room
+      in a portrait standalone window (the status bar style below is
+      `default`), so there a dynamic viewport as tall as the screen is one
+      not sized yet. It is shown once a box 100dvh tall has its settled
+      height: a ResizeObserver on it is called after a frame's layout and
+      before its paint, so the frame that shows the page lays it out at that
+      height. A window never resized is shown after a second.
+    -->
+    <script>
+      "use strict";
+      (() => {
+        if (
+          navigator.standalone !== true ||
+          !matchMedia("(orientation: portrait)").matches
+        ) {
+          return;
+        }
+        const root = document.documentElement;
+        const tall = document.createElement("div");
+        tall.style.cssText =
+          "position: fixed; top: 0; width: 0; height: 100dvh; visibility: hidden; pointer-events: none";
+        root.append(tall);
+        if (tall.getBoundingClientRect().height < screen.height) {
+          tall.remove();
+          return;
+        }
+        root.setAttribute("data-unsized", "");
+        const show = () => {
+          observer.disconnect();
+          clearTimeout(late);
+          tall.remove();
+          root.removeAttribute("data-unsized");
+        };
+        const observer = new ResizeObserver(([entry]) => {
+          if (entry.contentRect.height < screen.height) {
+            show();
+          }
+        });
+        observer.observe(tall);
+        const late = setTimeout(show, 1000);
+      })();
+    </script>
     <script>
       "use strict";
       document.fonts.load('1em "Geist Variable"');

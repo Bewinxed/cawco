@@ -30,6 +30,7 @@
  * lands.
  */
 import { flushSync } from "svelte";
+import { frameObserver } from "./frame-observer";
 
 /**
  * The visible area: `top`, from the top of the box fixed elements stand in
@@ -261,14 +262,22 @@ export function trackVisibleViewport(): () => void {
   /** The visible height last read with no keyboard up, and its orientation. */
   let rest = { height: 0, orientation: "" };
 
-  const measure = () => {
-    frame = 0;
-    const layout = root.clientHeight;
-    const zoomed = viewport.scale > 1.01;
-    const height = zoomed ? layout : Math.min(viewport.height, layout);
+  /** What the area is measured from: the layout viewport's height and the visual viewport's. */
+  const read = () => ({
+    layout: root.clientHeight,
+    scale: viewport.scale,
+    height: viewport.height,
+    offsetTop: viewport.offsetTop,
+  });
+
+  /** The area from a reading, written where it changed, and the field being typed in kept inside it. */
+  const take = (reading: ReturnType<typeof read>) => {
+    const { layout } = reading;
+    const zoomed = reading.scale > 1.01;
+    const height = zoomed ? layout : Math.min(reading.height, layout);
     const top = zoomed
       ? 0
-      : Math.min(Math.max(viewport.offsetTop, 0), layout - height);
+      : Math.min(Math.max(reading.offsetTop, 0), layout - height);
     const covered = Math.max(0, layout - top - height);
     const turned = orientation();
     if (rest.orientation !== turned) {
@@ -305,6 +314,11 @@ export function trackVisibleViewport(): () => void {
       const from = clientTop(viewport);
       reveal(field, from, from + height);
     }
+  };
+
+  const measure = () => {
+    frame = 0;
+    take(read());
   };
 
   const request = () => {
@@ -379,13 +393,30 @@ export function trackVisibleViewport(): () => void {
     }
   };
 
-  measure();
+  // The first measure is taken in the first frame's delivery after mount,
+  // on the layout that frame has just done, and written before it paints.
+  // Read as it mounted, `clientHeight` laid out the page the hydration was
+  // still building (30ms at 1x in Chromium, a desk load). Until then the
+  // shell and the sheets stand on their CSS (`100dvh`, the visible area's
+  // own fallbacks), which is the area itself: the first paint's height is
+  // never this measure's.
+  const first = frameObserver(null, {
+    first: () => {
+      const reading = read();
+      return () => {
+        first.disconnect();
+        take(reading);
+      };
+    },
+  });
+  first.observe(root);
   viewport.addEventListener("resize", request);
   viewport.addEventListener("scroll", request);
   window.addEventListener("resize", request);
   // A field taking the focus with a keyboard up is revealed in the area.
   document.addEventListener("focusin", request);
   return () => {
+    first.disconnect();
     cancelAnimationFrame(frame);
     root.removeAttribute("data-keyboard");
     guardDocument(false);
