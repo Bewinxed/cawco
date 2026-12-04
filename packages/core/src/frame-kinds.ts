@@ -42,6 +42,7 @@ const FRAME_KINDS: ReadonlySet<string> = new Set(
     "blocks.changed",
     "starters.changed",
     "projects.changed",
+    "projects",
     "hub.restart",
     "tailnet.https",
     "fleet.fetch",

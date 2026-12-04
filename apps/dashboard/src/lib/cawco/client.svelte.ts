@@ -23,7 +23,7 @@ import { hubData } from "#lib/platform/hub-read.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { readInstalls, takeInstallsFrame } from "./connect/installs.svelte";
 import { devDebug } from "./dev-debug";
-import { heardSince } from "./heard";
+import { heardSince, readLeaves } from "./heard";
 import {
   type BoardFrame,
   type FrameOf,
@@ -228,7 +228,8 @@ function readAside(): void {
 
 /**
  * Registry reads: on connect and again after every reconnect. True once the
- * projects, the one read the board waits on, landed.
+ * pending asks landed. The projects are not read here: the socket's greeting
+ * carries them whole (`projects`, {@link takeProjects}).
  *
  * The machines, sessions, hand-offs and continuations are never read here:
  * the socket's board snapshot carries them, it is the first frame the hub
@@ -244,19 +245,14 @@ async function refresh(): Promise<boolean> {
   whenIdle(readAside);
   // What the socket says about asks from here on is newer than the read.
   const readFrom = asksHeard();
-  const asked = projectsLeave();
-  const { mark } = asked;
-  const [projects, pending, usage] = await Promise.all([
-    load(hubData(hub.api.projects.get())),
+  const mark = readLeaves();
+  const [pending, usage] = await Promise.all([
     load(hubData(hub.api.pending.get())),
     // Read on connect, not only broadcast on change: a dashboard opened
     // between reports has missed the frames.
     load(hubData(hub.api.usage.limits.get())),
   ]);
 
-  if (projects) {
-    keepProjects(projects, asked);
-  }
   if (usage && !heardSince("usage", mark)) {
     adoptUsageLimits(usage);
   }
@@ -264,11 +260,16 @@ async function refresh(): Promise<boolean> {
     adoptPending(pending, readFrom);
   }
   boardState.asksRead = true;
-  if (projects) {
-    boardState.fleetRead = true;
-    return true;
-  }
-  return false;
+  return pending !== undefined;
+}
+
+/**
+ * The hub's greeting's projects (`projects`), whole, as the socket opens:
+ * the board's projects from here, read again only on `projects.changed`.
+ */
+function takeProjects(frame: FrameOf<"projects">): void {
+  keepProjects(frame.projects, projectsLeave());
+  boardState.fleetRead = true;
 }
 
 /** The connect-time read's tries: from 1 s, doubling to 10 s, for five minutes. */
@@ -575,6 +576,7 @@ export function startClient(): () => void {
     onFrame("artifact.needs", takeArtifactNeeds),
     onFrame("hub.restart", takeHubRestart),
     onFrame("project.stop", takeProjectStop),
+    onFrame("projects", takeProjects),
     onFrame("projects.changed", rereadProjects),
     // The person's presence, and the machines that count toward it.
     onFrame("person", (frame) => takePerson(frame.person)),

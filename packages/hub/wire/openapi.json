@@ -47467,6 +47467,9 @@
             "$ref": "#/components/schemas/ProjectsChangedFrame"
           },
           {
+            "$ref": "#/components/schemas/ProjectsFrame"
+          },
+          {
             "$ref": "#/components/schemas/PulseFrame"
           },
           {
@@ -47568,6 +47571,7 @@
             "project.cap": "#/components/schemas/ProjectCapFrame",
             "project.stop": "#/components/schemas/ProjectStopFrame",
             "project_offer": "#/components/schemas/ProjectOfferFrame",
+            "projects": "#/components/schemas/ProjectsFrame",
             "projects.changed": "#/components/schemas/ProjectsChangedFrame",
             "pulse": "#/components/schemas/PulseFrame",
             "questions.moved": "#/components/schemas/QuestionsMovedFrame",
@@ -58423,6 +58427,71 @@
           "reason"
         ]
       },
+      "ProjectPlace": {
+        "description": "Where a project's files are (place): a checkout on a machine, a\ndelegate's workspace while it lives or is held, or the project's folder on\nthe hub.",
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "found": {
+            "description": "The checkout's folder has stood at its path: a start there never makes it again (hub launches.ts `placeHolding`).",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isPrimary": {
+            "description": "The project's primary checkout: exactly one once it has any.",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PlaceKind",
+            "description": "A `hub` place is the project's folder on the hub (machine `hub`, path `projects/<id>`)."
+          },
+          "locateTo": {
+            "description": "A folder Locate folder pointed it at with its machine away, held until that machine can read it; null: none.",
+            "type": "string"
+          },
+          "machineId": {
+            "type": "string"
+          },
+          "made": {
+            "description": "CawCo made the checkout's folder (a move's clone): a delete with its files removes it; any other stays on disk.",
+            "type": "boolean"
+          },
+          "missing": {
+            "description": "The checkout's folder has gone: its machine found none at its path when it last looked.",
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "within": {
+            "description": "A checkout's live projects whose checkout holds it: a delete with its files takes their files there too (core place-nesting.ts).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaceProject"
+            }
+          }
+        },
+        "required": [
+          "createdAt",
+          "found",
+          "id",
+          "isPrimary",
+          "kind",
+          "machineId",
+          "made",
+          "missing",
+          "path",
+          "projectId",
+          "within"
+        ]
+      },
       "ProjectRestored": {
         "description": "A restore's answer: the project back, and what came back of it.",
         "type": "object",
@@ -58455,6 +58524,98 @@
           "id",
           "left",
           "name"
+        ]
+      },
+      "ProjectRow": {
+        "description": "A project the hub knows about (`GET /api/projects`). `places` holds every\nplace, its primary checkout first, then its folder on the hub; read the\nprimary with `primaryPlaceOf` (project-membership.ts).",
+        "type": "object",
+        "properties": {
+          "account": {
+            "description": "The account its sessions start on when a start names none (hub project-edit.ts); null: the fleet's routing.",
+            "type": "string"
+          },
+          "accountAtLimit": {
+            "$ref": "#/components/schemas/ProjectAtLimit",
+            "description": "What its sessions on {@link account} do at that account's limit."
+          },
+          "areaId": {
+            "description": "The area it sits in, as the hub's row names it (home/areas.svelte.ts `areaIdOf`); null for none.",
+            "type": "string"
+          },
+          "cap": {
+            "description": "Its spend cap as it stands, kept by `project.cap` frames; null: none.",
+            "$ref": "#/components/schemas/ProjectCap"
+          },
+          "cawHarness": {
+            "$ref": "#/components/schemas/HarnessKind",
+            "description": "The harness its Caw runs on."
+          },
+          "cawModel": {
+            "description": "The model its Caw runs; null: its harness's default.",
+            "type": "string"
+          },
+          "conversationInstanceId": {
+            "description": "Its Caw's session, once the hub has started one; null before and after\none is retired. Read again on `projects.changed`, which the hub sends as\nit changes (caw.ts `setLead`).",
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "eventsOn": {
+            "description": "Its events reach its conversation (made with Caw: on).",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lands": {
+            "$ref": "#/components/schemas/LandsMode",
+            "description": "Where its attempts land when their task says nothing."
+          },
+          "lfsConnection": {
+            "description": "The connection that signs in to {@link lfsUrl}; null with it.",
+            "type": "string"
+          },
+          "lfsUrl": {
+            "description": "Where its large files live, an LFS endpoint; null: each repository's origin's own LFS.",
+            "type": "string"
+          },
+          "links": {
+            "description": "Its links, one per repository, `host/owner/repo`, oldest first.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "outsiders": {
+            "$ref": "#/components/schemas/OutsiderRule",
+            "description": "What an issue or comment from an outsider does (hub outsiders.ts): held in Needs you, or a session started."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectPlace"
+            }
+          },
+          "primaryPlaceId": {
+            "description": "Its primary checkout's id; null while it has none (a New project before its place is picked).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountAtLimit",
+          "cawHarness",
+          "createdAt",
+          "eventsOn",
+          "id",
+          "lands",
+          "links",
+          "name",
+          "outsiders",
+          "places"
         ]
       },
       "ProjectSpend": {
@@ -58795,6 +58956,28 @@
         },
         "required": [
           "kind"
+        ]
+      },
+      "ProjectsFrame": {
+        "description": "Hub-originated: every project, whole, as `GET /api/projects` answers it,\nsent once as a dashboard's socket opens (dashboard-greeting.ts): the page\ntakes its projects from here and reads them again only on\n`projects.changed`.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "projects"
+            ]
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectRow"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "projects"
         ]
       },
       "Promoted": {
