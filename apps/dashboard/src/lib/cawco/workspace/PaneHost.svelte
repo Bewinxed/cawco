@@ -161,9 +161,9 @@
       release = firstRender.keep();
       task = setTimeout(() => {
         take();
-        // The pane's first effects, the binding it lends its group's
-        // composer among them, and the composer the group hydrates from it
-        // (PaneLeaf), while the page still draws the server's answers.
+        // The pane's first effects, while the page still draws the server's
+        // answers: the binding it lends its group's composer among them,
+        // which the group hydrates in a task of its own (PaneLeaf).
         flushSync();
         release();
       });
