@@ -7,6 +7,9 @@
    * pointer. What waits behind it is counted after its words in the
    * attention ink, inside its height. Every item the bar holds outside a
    * glass is this one, so the bar's row keeps one height and one centre.
+   * It stands on the bar's floor as the tabs do, a tab's shape (its top
+   * corners round, its foot square), its fill ending on the bar's line, a
+   * pixel above it, never over it.
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -28,8 +31,10 @@
 
 <Button
   aria-controls={controls}
+  class="mb-px"
   aria-label={count > 0 ? `${label}, ${count}` : label}
   {onclick}
+  shape="tab"
   size="sm"
   tone="quiet"
   variant="ghost"

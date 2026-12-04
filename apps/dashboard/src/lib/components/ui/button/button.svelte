@@ -110,6 +110,11 @@
            as the glass beside it is. */
         capsule:
           "rounded-pill [--mark-r:var(--mark-pill)] [--rim-radius:var(--radius-pill)]",
+        /* An item standing on the top bar's floor beside the session tabs
+           (TopBarItem): a tab's own shape, its top corners round and its
+           foot square on the bar's line, so its fill never runs past the
+           bar as a rounded foot would. */
+        tab: "rounded-t-sm rounded-b-none",
       },
       /** In a view's bar (ViewBar, `data-bar`): the composer field's height,
           at least as wide, as wide as its glyph and count make it, never
