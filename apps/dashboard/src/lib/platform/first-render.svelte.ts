@@ -13,16 +13,32 @@
  * layout's data), and only then its own: the Shell lets go a frame after it
  * mounts, and a part that differs moves to the page's answer as it moves
  * for any change. On the server it is never let go.
+ *
+ * A region the server drew as a root of its own (served-root) hydrates in
+ * a task after the page's, and draws the server's answers too: it keeps the
+ * page held (`keep`) until it has.
  */
-let held = $state(true);
+let released = $state(false);
+let kept = $state(0);
 
 export const firstRender = {
   /** Whether what is drawn is still the server's first paint. */
   get held(): boolean {
-    return held;
+    return !released || kept > 0;
   },
-  /** The page's own answers from here on. Once, by the Shell. */
+  /** The page's own answers from here on, once nothing keeps it held. Once, by the Shell. */
   release(): void {
-    held = false;
+    released = true;
+  },
+  /** Holds the server's answers until the returned call: a served region still to hydrate. */
+  keep(): () => void {
+    kept += 1;
+    let done = false;
+    return () => {
+      if (!done) {
+        done = true;
+        kept -= 1;
+      }
+    };
   },
 };

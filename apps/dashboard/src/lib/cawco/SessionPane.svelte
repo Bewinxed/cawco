@@ -116,6 +116,7 @@
   import type { ForkSource } from "./stores/session-start.svelte";
   import { holdForStart } from "./stores/session-start.svelte";
   import {
+    hydrate as fillKnown,
     type PendingPermission,
     type ReadFault,
     type SessionState,
@@ -182,6 +183,7 @@
   import {
     type ComposerBinding,
     composerBindings,
+    servedBindings,
   } from "./workspace/composer-dock.svelte";
   import { settleWhile } from "./workspace/dock.svelte";
   import { layoutPolicy } from "./workspace/layout-policy.svelte";
@@ -694,7 +696,11 @@
     if (!tail?.ok || tail.page.blocks.length === 0) {
       return null;
     }
-    return seededSession(viewId, tail.page);
+    // Who runs it and where, as the board knows it (the served board's on
+    // the server): what its turns offer reads them (`userTurnActions`).
+    const standIn = seededSession(viewId, tail.page);
+    fillKnown(standIn);
+    return standIn;
   });
 
   /**
@@ -2030,8 +2036,14 @@
     },
   };
 
+  // On the server, the group draws the composer this pane lends over it
+  // (PaneLeaf, `ServedBindings`), as it will in the browser.
+  if (!browser) {
+    servedBindings()?.lend(viewId, writable && !docked ? binding : null);
+  }
+
   $effect(() => {
-    if (!(browser && writable) || docked) {
+    if (!writable || docked) {
       return;
     }
     const id = viewId;
@@ -2234,8 +2246,7 @@
   </EmptyState>
 {/snippet}
 
-<!-- The composer this pane draws itself: docked, where no group lends one;
-     and in the server's first paint, before the group's exists. -->
+<!-- The composer this pane draws itself: docked, where no group lends one. -->
 {#snippet ownComposer()}
   <Composer
     fleet={composerFleet}
@@ -2346,13 +2357,12 @@
           <HeadFade />
         {/if}
       {/if}
-      {#if writable && browser}
+      {#if writable}
         <FootFade />
       {/if}
     </div>
 
-    <!-- The group draws the composer; only the server's first paint,
-             before any group composer exists, draws one here. -->
+    <!-- The group draws the composer (PaneLeaf), on the server too. -->
     {#if continuedTo}
       <p
         data-slot="continued"
@@ -2375,7 +2385,7 @@
       >
         This transcript is stored; the session isn't reachable from here.
       </p>
-    {:else if docked && writable && browser}
+    {:else if docked && writable}
       <!-- No group lends a docked pane a composer: it draws its own, where
            the group's stands (PaneLeaf `.dock`), over the pane, taking no
            press but the composer's own. -->
@@ -2387,8 +2397,6 @@
           {@render ownComposer()}
         </RegionBoundary>
       </div>
-    {:else if writable && !browser}
-      {@render ownComposer()}
     {/if}
   </div>
 {/snippet}

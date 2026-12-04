@@ -24,6 +24,12 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { crossIn, rise } from "#lib/platform/motion/curves.svelte.js";
+  import ServedRoot from "#lib/platform/served-root/ServedRoot.svelte";
+  import {
+    drawsServed,
+    replayHeld,
+    servedPrefix,
+  } from "#lib/platform/served-root/served-root.js";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
   import { stopWords } from "../accounts/switch.svelte";
   import { askFirst, EMPTY_LINES, firstAskLabel } from "../empty-asks";
@@ -38,6 +44,7 @@
     readTranscript,
     reconnectingNow,
   } from "../stores/transcript-reads.svelte";
+  import { provideTurnSession } from "../stores/turns.svelte";
   import { provideBlockSources } from "../views/openui/block-media";
   import AccountMoveDivider from "./AccountMoveDivider.svelte";
   import { ArrivalLedger } from "./arrival-ledger.svelte";
@@ -74,6 +81,7 @@
   import { RowPresentation } from "./row-presentation.svelte";
   import { RowRails } from "./row-rails.svelte";
   import type { Row } from "./rows";
+  import ServedRows from "./ServedRows.svelte";
   import Subagent from "./Subagent.svelte";
   import SystemLine from "./SystemLine.svelte";
   import { ScrollPin } from "./scroll-pin.svelte";
@@ -214,9 +222,21 @@
    * another: its props and flags, and each engine as a getter, so an engine
    * constructed later is there by the time one reads it.
    */
+  /**
+   * This transcript is made on the server's markup (served-root.ts): its
+   * first screen's rows are the server's, kept static, and its list is
+   * built under them a row a task (MountedRows `admitAll`).
+   */
+  const fromServer = drawsServed();
   const host = {
     get firstScreen() {
       return firstScreen;
+    },
+    get fromServer() {
+      return fromServer;
+    },
+    get standsIn() {
+      return fromServer && servedRows;
     },
     get active() {
       return active;
@@ -417,6 +437,8 @@
 
   const landing = new ListLanding(host);
 
+  provideTurnSession(() => session);
+
   provideLedger({
     take(id) {
       const ticket = arrivals.tickets.get(id) ?? null;
@@ -465,6 +487,14 @@
       !shown &&
       rowDraw.renderedRows.length > 0
   );
+
+  // The first screen gone, the list stands where its rows stood: a press
+  // held on them is pressed there (served-root `replayHeld`).
+  $effect(() => {
+    if (fromServer && !servedRows) {
+      replayHeld();
+    }
+  });
 
   /** Its step on the surface ladder (ui/elevated). */
   const floatLevel = above("float");
@@ -811,6 +841,7 @@
                virtua has for it (MountedRows `admitAll`). -->
           <div
             class="h-(--row-estimate)"
+            data-unbuilt={row.key}
             style:--row-estimate="{ROW_ESTIMATE}px"
           ></div>
         {/if}
@@ -957,6 +988,15 @@
   </div>
 </div>
 
+<!-- One of the first screen's rows (`servedRows`), as the list draws it. -->
+{#snippet servedRow(row: Row)}
+  <TranscriptRow continues={rails.continued.has(row.key)}>
+    {#snippet children()}
+      {@render rowBody(row, null, false)}
+    {/snippet}
+  </TranscriptRow>
+{/snippet}
+
 <!-- The server's first screen (`servedRows`), in the scroller's box (the
      transcript area's, as the pane's placeholder takes it) and in its
      geometry: the ledger's gutters and columns,
@@ -977,18 +1017,21 @@
          it, which the list's own strip then stood in for elsewhere. -->
     <div>
       <div class="isolate">
-        {#each rowDraw.renderedRows as row (row.key)}
-          <!-- Each row in a box of its own, as virtua's item holds the
-               list's, named by its key: the reveal draws the list once it
-               stands where these do (ListLanding `standsAsServed`). -->
-          <div data-served-row={row.key}>
-            <TranscriptRow continues={rails.continued.has(row.key)}>
-              {#snippet children()}
-                {@render rowBody(row, null, false)}
-              {/snippet}
-            </TranscriptRow>
-          </div>
-        {/each}
+        {#if fromServer}
+          <!-- The server's rows, a root of their own it draws and the
+               browser keeps as they came, never building them. -->
+          <ServedRoot
+            component={ServedRows}
+            idPrefix={servedPrefix(`rows:${session.instanceId}`)}
+            key="rows:{session.instanceId}"
+            props={{ rows: rowDraw.renderedRows, row: servedRow }}
+            still
+          />
+        {:else}
+          <!-- Drawn here, the page holding no server markup for them (a
+               navigation in the page): the same rows, built. -->
+          <ServedRows rows={rowDraw.renderedRows} row={servedRow} />
+        {/if}
       </div>
       <div aria-hidden="true" class="isolate h-(--foot-room)"></div>
     </div>
