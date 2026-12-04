@@ -4333,8 +4333,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     );
   };
 
-  /** The picks artifact `row` puts to the person ({@link parkedOf}): its graph's directions, or its cards he decides. */
+  /**
+   * The picks artifact `row` puts to the person ({@link parkedOf}): its
+   * graph's directions, or its cards he decides. Each names the session
+   * that asks: its maker, or, on a row made before its maker was kept, the
+   * session whose panel holds it. A row with neither (a project's page
+   * whose session is gone) parks in no composer.
+   */
   const parkedOn = (row: ArtifactRow, every = false): ParkedItem[] => {
+    const asker = row.madeBy ?? row.instanceId;
     const spec =
       row.kind === "component" && "path" in row.source
         ? canvasOf(row.source.path ?? "").spec
@@ -4344,6 +4351,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       one.card ? [one.card] : []
     );
     if (
+      asker === null ||
       pickOpened(directions.length, cards.length) === null ||
       (row.pick !== "quick" && !every) ||
       !putToPerson(row)
@@ -4356,6 +4364,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     const at = {
       artifact: { id: row.id, name: row.name, title: row.title },
       askedAt: row.createdAt.toISOString(),
+      askedBy: asker,
       stateOf: (key: string): ParkedState =>
         asked.find((question) => question.key === key)?.state ?? "open",
     };
@@ -4368,10 +4377,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       .map((card) => parkedCard(card, state, at));
   };
 
-  /** What every pick of one artifact shares: the artifact, when it was put, and each question's state by its key. */
+  /** What every pick of one artifact shares: the artifact, when it was put and by whom, and each question's state by its key. */
   interface ParkedOn {
     artifact: ParkedItem["artifact"];
     askedAt: string;
+    askedBy: string;
     stateOf: (key: string) => ParkedState;
   }
 
@@ -4410,6 +4420,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       key: "judge",
       artifact: on.artifact,
       askedAt: on.askedAt,
+      askedBy: on.askedBy,
       dismissed: dismissedOf(kept),
       words,
       ask: row.ask,
@@ -4446,6 +4457,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       key: `card:${card.id}`,
       artifact: on.artifact,
       askedAt: on.askedAt,
+      askedBy: on.askedBy,
       dismissed: dismissedOf(entry),
       words: wordsOf(entry),
       card,

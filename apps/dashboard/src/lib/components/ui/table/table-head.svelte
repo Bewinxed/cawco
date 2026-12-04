@@ -22,6 +22,7 @@
   type TableHeadVariant = VariantProps<typeof tableHeadVariants>["variant"];
   type TableHeadEdge = VariantProps<typeof tableHeadVariants>["edge"];
   type TableHeadFold = VariantProps<typeof tableHeadVariants>["fold"];
+  type TableHeadSize = VariantProps<typeof tableHeadVariants>["size"];
 </script>
 
 <script lang="ts">
@@ -34,17 +35,19 @@
     variant,
     edge,
     fold,
+    size,
     children,
     ...restProps
   }: WithElementRef<HTMLThAttributes> & {
     variant?: TableHeadVariant;
     edge?: TableHeadEdge;
     fold?: TableHeadFold;
+    size?: TableHeadSize;
   } = $props();
 </script>
 
 <th
-  class={cn(tableHeadVariants({ variant, edge, fold }), className)}
+  class={cn(tableHeadVariants({ variant, edge, fold, size }), className)}
   data-slot="table-head"
   bind:this={ref}
   {...restProps}

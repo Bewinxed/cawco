@@ -9,8 +9,10 @@
    * sessions' calls. Item (its name, and whether it is a skill or a
    * server), Last call (how long ago, the exact time on hover; "None in 120
    * days" for one no session counted called) and Sessions (how many of
-   * those sessions called it). The rows are the hub's; nothing here is
-   * written by an agent.
+   * those sessions called it). Last call and Sessions stand at their
+   * content's width; Item takes the rest, and its name, wrapping whole, is
+   * what gives way on a phone (the kit's `fit` ledger). The rows are the
+   * hub's; nothing here is written by an agent.
    */
   import type { SetChangeTable } from "@cawco/core/permission-presentation";
   import { routinesWords as words } from "@cawco/core/words/routines";
@@ -52,46 +54,36 @@
     <Table.Root
       aria-labelledby={captionId}
       rows={parted ? "parted" : undefined}
-      layout="ledger"
+      layout="fit"
     >
       <Table.Header>
         <Table.Row variant="band">
-          <Table.Head variant="band">{words.columnItem}</Table.Head>
-          <Table.Head
-            class="w-(--w)"
-            style="--w: calc(var(--spacing) * 24)"
-            variant="band">{words.columnLastCall}</Table.Head
-          >
-          <Table.Head
-            class="w-(--w)"
-            style="--w: calc(var(--spacing) * 24)"
-            edge="end"
-            variant="band">{words.columnSessions}</Table.Head
+          <Table.Head size="rest" variant="band">{words.columnItem}</Table.Head>
+          <Table.Head variant="band">{words.columnLastCall}</Table.Head>
+          <Table.Head edge="end" variant="band"
+            >{words.columnSessions}</Table.Head
           >
         </Table.Row>
       </Table.Header>
       <Table.Body>
         {#each table.rows as row (`${row.kind}:${row.name}`)}
           <Table.Row data-set-row variant="unruled">
-            <Table.Cell rule={parted ? undefined : "top"} variant="ledger">
-              <span class="flex min-w-0 items-baseline gap-space-2">
-                <span
-                  class="min-w-0 truncate font-mono text-tx"
-                  title={row.name}>{row.name}</span
-                >
-                <span class="flex-none text-tx-2"
-                  >{row.kind === "skill"
-                    ? words.kindSkill
-                    : words.kindServer}</span
-                >
-              </span>
-            </Table.Cell>
             <Table.Cell
-              class="w-(--w)"
-              style="--w: calc(var(--spacing) * 24)"
               rule={parted ? undefined : "top"}
-              variant="ledger"
+              size="rest"
+              variant="ledger-wraps"
             >
+              <!-- The name wraps whole where the column runs short, its kind
+                   after its last line, or on a line of its own where that
+                   has no room. -->
+              <span class="me-space-2 font-mono text-tx">{row.name}</span><wbr
+              /><span class="text-tx-2"
+                >{row.kind === "skill"
+                  ? words.kindSkill
+                  : words.kindServer}</span
+              >
+            </Table.Cell>
+            <Table.Cell rule={parted ? undefined : "top"} variant="ledger">
               {#if row.lastAt === null}
                 <span class="text-tx-2">{words.noCallIn(table.days)}</span>
               {:else}
@@ -103,8 +95,6 @@
               {/if}
             </Table.Cell>
             <Table.Cell
-              class="w-(--w)"
-              style="--w: calc(var(--spacing) * 24)"
               edge="end"
               rule={parted ? undefined : "top"}
               variant="ledger"

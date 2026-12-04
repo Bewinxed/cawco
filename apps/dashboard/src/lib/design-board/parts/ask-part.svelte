@@ -42,6 +42,7 @@
     COMPOSER_ASKS,
     type ComposerAskKind,
   } from "./asks";
+  import { SESSIONS } from "./fleet";
   import SchemePair from "./SchemePair.svelte";
 
   let { kind }: { kind: AskPartKind } = $props();
@@ -62,7 +63,11 @@
     if (of === "decision" || of === "directions") {
       return {
         kind: "parked",
-        item: of === "decision" ? DECISION_CARD : TWO_DIRECTIONS,
+        // Put by the parts fleet's asking session, whose mark heads it.
+        item: {
+          ...(of === "decision" ? DECISION_CARD : TWO_DIRECTIONS),
+          askedBy: SESSIONS.asking,
+        },
         asker: AGENT,
         more: 0,
         choices: {},

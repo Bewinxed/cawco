@@ -40,6 +40,7 @@
   import { askWords } from "@cawco/core/words/asks";
   import { parkedWords as words } from "@cawco/core/words/parked";
   import { type Snippet, setContext, tick, untrack } from "svelte";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -47,12 +48,7 @@
     OptionGroup,
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
-  import {
-    IconCheck,
-    IconChevronDown,
-    IconCompare,
-    IconDecisions,
-  } from "#lib/icons.js";
+  import { IconCheck, IconChevronDown } from "#lib/icons.js";
   import { cardProps, isOptionNode } from "../decisions/host/card-props";
   import Decision from "../decisions/host/Decision.svelte";
   import Option from "../decisions/host/Option.svelte";
@@ -61,6 +57,7 @@
     type DecisionHost,
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
+  import { sessionAgentMark } from "../session-status";
 
   let {
     item,
@@ -300,6 +297,8 @@
     });
   });
 
+  /** The asking session's mark (core parked.ts `askedBy`): its agent, playing what it is doing. */
+  const askingMark = $derived(sessionAgentMark(item.askedBy));
   const title = $derived(
     item.kind === "directions"
       ? words.pickFrom(asker)
@@ -344,18 +343,15 @@
     style:--part="0"
     style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
   >
-    <span
-      aria-hidden="true"
-      class="inline-grid flex-none place-items-center"
-      data-box
+    <!-- The asking session's own mark, as every ask is headed (Prompt):
+         the title's words say what kind of pick it is. -->
+    <AgentMark
+      agent={askingMark.agent ?? ""}
+      class="flex-none"
       data-slot="glyph"
-    >
-      {#if item.kind === "directions"}
-        <IconCompare class="size-icon-lg" />
-      {:else}
-        <IconDecisions class="size-icon-lg" />
-      {/if}
-    </span>
+      size="dot"
+      state={askingMark.state}
+    />
     <span
       class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
       data-slot="title">{title}</span

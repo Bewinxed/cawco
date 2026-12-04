@@ -150,6 +150,7 @@ const card = (
     title: BILLING_PAGE.artifactTitle,
   },
   askedAt: new Date(ago(18)).toISOString(),
+  askedBy: BILLING_PAGE.instanceId,
   state: "open",
   dismissed: null,
   words: null,
@@ -309,7 +310,9 @@ export const ASKERS: Record<string, string> = {
 /** Each artifact's open picks, by its id, as its row answers them. */
 export const PICKS: Record<string, ParkedItem[]> = {
   [BILLING_PAGE.artifactId]: BILLING_CARDS,
-  [HOVER_GRAPH.artifactId]: [TWO_DIRECTIONS],
+  [HOVER_GRAPH.artifactId]: [
+    { ...TWO_DIRECTIONS, askedBy: HOVER_GRAPH.instanceId },
+  ],
 };
 
 /** A conversation and what waits on him in it, newest first. */
