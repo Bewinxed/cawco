@@ -1565,6 +1565,7 @@
             data-flying={swap.flight !== null ||
               !queued.wordsLanded ||
               undefined}
+            enterkeyhint="send"
             here={mentionsFrom}
             label={fieldHint.label}
             menuGrow={grownMenu}

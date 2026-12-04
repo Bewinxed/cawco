@@ -60,7 +60,11 @@
   import { landKey } from "../platform/motion/keyed.svelte";
   import { hold } from "../platform/page-marks";
   import { store, stored } from "../platform/storage";
-  import { floor } from "../platform/visible-viewport.svelte";
+  import {
+    floor,
+    raisesKeyboard,
+    visible as visibleArea,
+  } from "../platform/visible-viewport.svelte";
   import { barGlass, type GlassCard as GlassFace } from "./bar-glass.svelte";
   import { SECTIONS } from "./config/sections";
   import ConnectWindow from "./connect/ConnectWindow.svelte";
@@ -930,7 +934,14 @@
    * style and its boxes, about 1,800 at 29 tabs, in the frame that draws
    * the sheet's first step: 31ms at 4x CPU in Chromium at the first open
    * (sidebar-lab cprof, one tab).
+   *
+   * Under a finger it passes over the fields that raise a keyboard (the
+   * rail's search): a navigation sheet that opened with the keyboard up
+   * covered half of what it had opened to show (the owner's recording, the
+   * sheet open with the keyboard up at its first frame). A keyboard at a
+   * desk still lands on the first control, whatever it is.
    */
+  const coarseQuery = new MediaQuery("(pointer: coarse)");
   function focusRailFirst(event: Event): void {
     event.preventDefault();
     requestAnimationFrame(() => {
@@ -943,6 +954,7 @@
       )) {
         if (
           control.tabIndex >= 0 &&
+          !(coarseQuery.current && raisesKeyboard(control)) &&
           !control.closest("[inert]") &&
           control.checkVisibility({ visibilityProperty: true })
         ) {
@@ -1266,6 +1278,9 @@
    * conversation under it (DESIGN.md, Shapes, Folder tabs).
    */
   const under = $derived(!(full || floating || hosting));
+  /* While the shell stands, the document scrolls nothing of its own
+     (design.css `html[data-shell]`). */
+  onMount(() => hold("root", "data-shell", "standing"));
   /* What the bar is, floating or hosting the tabs, said on the root for the
      screen's top edge (ScreenEdges, page-marks). */
   $effect(() => {
@@ -1462,8 +1477,11 @@
      snap away from on hydration. -->
 <!-- The tooltip provider and the lightbox, shared with an artifact's own tab. -->
 <Overlays>
-  <!-- As tall as the visible area reaches, so the composer and a page's
-       footer stand on a keyboard (platform/visible-viewport `floor`). As wide
+  <!-- As tall as the visible area and standing where it starts, so the
+       composer and a page's footer stand on a keyboard and a pan iOS makes
+       to a field keeps the whole app in view (platform/visible-viewport
+       `floor`): a pan moves it by its `top` (`--shell-top`, which inherits
+       nothing), which lays out its place alone, never what is inside it. As wide
        as the window, it is the `shell` container the bar's glass takes its
        form from (BarGlass `@max-desk/shell`): the bar beside a docked rail
        is narrower than the window, so it could not be. `data-first-paint`
@@ -1475,8 +1493,9 @@
     data-slot="shell"
     data-first-paint={firstRender.held || undefined}
     data-first-render={!firstRender.held || undefined}
-    class="@container/shell relative flex h-dvh w-full bg-bg-2 overflow-hidden"
-    style:height={floor.bottom > 0 ? `${floor.bottom}px` : null}
+    class="@container/shell relative top-(--shell-top) flex h-dvh w-full bg-bg-2 overflow-hidden"
+    style:height={floor.bottom > 0 ? `${visibleArea.height}px` : null}
+    style:--shell-top={floor.page > 0 ? `${floor.page}px` : null}
   >
     <!-- The rail holds the screen's leading edge, so it keeps a landscape
          notch's inset clear inside its own width, in the sidebar's ground:

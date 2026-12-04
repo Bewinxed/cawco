@@ -51,6 +51,16 @@
   initial-value: 0px;
 }
 
+/* How far down the page the app's shell stands while iOS pans the visible
+   area to a field (Shell, platform/visible-viewport `floor.page`): written
+   on the shell each frame of a pan and read by its own `top`, so not
+   inherited, which restyles the shell and none of what is in it. */
+@property --shell-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* What stands on the inset (theme.css, `[data-safe-bottom]`): read where it
    is declared, as the inset is. Declared on the root, `var(--safe-bottom)`
    resolved there to its initial 0px and every box inherited that, so the
@@ -463,11 +473,26 @@
 
   /* The root never scrolls (the shell's panes do), so it keeps no gutter on
      its edge: a framed preview's floor keeps one on every page that does not
-     say otherwise (preview proxy GUTTER_FLOOR), as the canvas host does. */
+     say otherwise (preview proxy GUTTER_FLOOR), as the canvas host does.
+     Nor does it bounce: a drag that reaches past a pane's end, or lands
+     where nothing scrolls, rubber-banded the whole app on iOS and pulled
+     Android's refresh. `none` on the root and the body; every pane that
+     scrolls holds its own drags (`overflow-*-auto`, below). */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
   html {
     @apply antialiased font-sans;
     -webkit-tap-highlight-color: transparent;
     scrollbar-gutter: auto;
+  }
+  /* While the app's shell stands (Shell marks the root), the document has
+     nothing of its own to scroll: what is under a keyboard, or a portal
+     past the window's edge, is never dragged into view. A page outside the
+     shell (an artifact in its own tab) is a document, and scrolls. */
+  html[data-shell] {
+    overflow: hidden;
   }
   /* A tap on a control is a click at once: no wait for a second tap that
      would zoom. Panning and pinching stay the browser's; a control that
@@ -489,6 +514,28 @@
     [role="radio"]
   ) {
     touch-action: manipulation;
+  }
+  /* A long press on a control is no selection: iOS selected a button's
+     label, or offered its callout, where a native control does neither.
+     Controls only; what a page says (a message, a path, an error) stays
+     selectable, and a control's own selectable part says so with
+     `select-text`. */
+  :where(
+    button,
+    summary,
+    [role="button"],
+    [role="tab"],
+    [role="option"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="checkbox"],
+    [role="switch"],
+    [role="radio"]
+  ) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
   /* The screen's bottom inset (the home indicator's room), which a keyboard
      over the screen's bottom takes away (platform/visible-viewport sets
@@ -1098,6 +1145,28 @@
    utility's. */
 @utility timeline-scope-transcript-head {
   timeline-scope: --transcript-head;
+}
+/* A box that scrolls on the block axis keeps the drag it reaches its end
+   with: the drag stops there (and bounces there on iOS) instead of chaining
+   to the box around it and on to the page, which dragged the whole app on a
+   phone. These add to Tailwind's own utilities of the same names: a class
+   and each of its variants (`max-phone:overflow-y-auto`) carries both
+   declarations (tailwindcss 4.3.5's compile), so no scroller is written
+   without it. The inline axis is
+   left alone: a strip that scrolls sideways, holding the block axis as
+   well, stopped every vertical drag that started on it in Chromium, and
+   writes its own `overscroll-x-contain`. */
+@utility overflow-auto {
+  overscroll-behavior-y: contain;
+}
+@utility overflow-y-auto {
+  overscroll-behavior-y: contain;
+}
+@utility overflow-scroll {
+  overscroll-behavior-y: contain;
+}
+@utility overflow-y-scroll {
+  overscroll-behavior-y: contain;
 }
 /* What a press shows by itself on a phone: no tap flash, no callout. */
 @utility tap-highlight-none {
