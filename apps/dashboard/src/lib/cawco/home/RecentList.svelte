@@ -92,7 +92,7 @@
   /** The phone's sheet built before its first open: its rows come a few a slice (rail-build). */
   const build = railKept()?.build;
   /** The wide rail's: a screen of rows at a time (rail-build `DeskRows`). */
-  const desk = deskRows();
+  const desk = deskRows(RAIL_STAGE.recent, () => rows.length);
 
   const list: TreeList = $derived(
     variant === "rail" ? "rail-recent" : "home-recent"
@@ -425,7 +425,7 @@
             {@render treeRow(item)}
           {/each}
         </ul>
-        {#if desk && rows.length > desk.shown}
+        {#if desk?.cut(rows)}
           <div aria-hidden="true" {@attach desk.more}></div>
         {/if}
       </div>

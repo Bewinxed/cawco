@@ -5,7 +5,9 @@
  * (`railHeld`), handed down the rail as context.
  */
 import { createContext } from "svelte";
+import { frameSize } from "#lib/platform/frame-observer.js";
 import type { IdleBuild } from "#lib/platform/idle-build.svelte.js";
+import { keepPrefs, RAIL_ROWS_PREF } from "#lib/platform/prefs.js";
 
 /**
  * Each part's stage, in the order the sheet stands them: its header with
@@ -25,11 +27,12 @@ export const RAIL_STAGE = {
 export const RAIL_STAGES = RAIL_STAGE.footer;
 
 /**
- * The rows each of the wide rail's lists draws in the first paint: more than
- * its tallest screen shows (a 1,440 px rail of 28 px compact rows holds 51),
- * so every row in view stands from the first paint. Drawn whole, a fleet's
- * 200 rows of Recent and Projects were 1.9 MB of the server's HTML, every
- * one built again as the page hydrated.
+ * The rows the wide rail draws in its first paint, across all its lists,
+ * when this browser has not kept its rail's height yet: more than a tall
+ * screen shows (a 1,440 px rail of 28 px compact rows holds 51), so every
+ * row in view stands from the first paint. Drawn whole, a fleet's 200 rows
+ * of Recent and Projects were 1.9 MB of the server's HTML, every one built
+ * again as the page hydrated.
  */
 const FIRST_SCREEN_ROWS = 56;
 
@@ -38,27 +41,59 @@ const DESK_MORE = 48;
 
 /**
  * How far below the rail's bottom edge the list's last row asks for more,
- * px: past what the first screen of rows reaches on a load at the top, so a
- * load builds none, and ahead of a scroll by a third of a screen.
+ * px: ahead of a scroll by a third of a screen. The first screen reaches
+ * past it, so a load builds none.
  */
-const DESK_AHEAD = "0px 0px 480px 0px";
+const DESK_AHEAD_PX = 480;
+
+/** The shortest row the rail draws, px (`--spacing-row-compact`). */
+const ROW_PX = 28;
+
+/** The rows a rail this tall draws first: its height and the reach ahead, in its shortest rows, and one more. */
+const rowsFor = (height: number): number =>
+  Math.ceil((height + DESK_AHEAD_PX) / ROW_PX) + 1;
 
 /**
- * One of the wide rail's lists: its first screen of rows from the first
- * paint, and a screen more each time the rail is scrolled to near its
- * last row (`more`, on a mark after it), so rows nobody scrolled to are
- * never built, and each is there before it scrolls into view. The list's height grows below the rail's bottom edge, where
- * nothing moves that anyone sees.
+ * The wide rail's rows, one budget for all its lists (`RAIL_STAGE` order):
+ * its first screen of rows from the first paint, filled from the top (each
+ * list draws what the lists above it leave), and a screen more each time the
+ * rail is scrolled to near a list's last row (`more`, on a mark after it),
+ * so rows nobody scrolled to are never built, and each is there before it
+ * scrolls into view. The first screen is sized by the rail's height as this
+ * browser last measured it (`RAIL_ROWS_PREF`), read by the server, so a
+ * short window draws no rows past its reach. The lists grow below the rail's
+ * bottom edge, where nothing moves that anyone sees.
  */
-export class DeskRows {
-  shown = $state(FIRST_SCREEN_ROWS);
+export class DeskScreen {
+  shown: number = $state(FIRST_SCREEN_ROWS);
+  /** Each list's whole length, by its place in the rail. */
+  readonly #lengths: Record<number, () => number> = $state({});
+  /** The rows the rail's height took, as last kept. */
+  #kept: number;
 
-  /** Of the list's rows, those it draws now. */
-  of<T>(rows: readonly T[]): readonly T[] {
-    return rows.length > this.shown ? rows.slice(0, this.shown) : rows;
+  constructor(first: number | null) {
+    this.#kept = first ?? 0;
+    this.shown = first ?? FIRST_SCREEN_ROWS;
   }
 
-  /** The mark after the list's last row: in reach, the list draws more. */
+  /** A list of the rail, at its place, with its whole length: the rows it draws. */
+  list(place: number, length: () => number): DeskRows {
+    this.#lengths[place] = length;
+    return new DeskRows(this, place);
+  }
+
+  /** The rows the lists above `place` leave it. */
+  roomAt(place: number): number {
+    let left = this.shown;
+    for (const [at, length] of Object.entries(this.#lengths)) {
+      if (Number(at) < place) {
+        left -= Math.min(left, length());
+      }
+    }
+    return left;
+  }
+
+  /** The mark after a list's last row: in reach, the rail draws more. */
   more = (mark: HTMLElement) => {
     const scroller = mark.closest<HTMLElement>('[data-sidebar="content"]');
     const near = new IntersectionObserver(
@@ -70,20 +105,65 @@ export class DeskRows {
           requestAnimationFrame(() => near.observe(mark));
         }
       },
-      { root: scroller, rootMargin: DESK_AHEAD }
+      { root: scroller, rootMargin: `0px 0px ${DESK_AHEAD_PX}px 0px` }
     );
     near.observe(mark);
     return () => near.disconnect();
   };
+
+  /**
+   * On the rail's scroller: its height, kept for the next server render
+   * as the rows it holds, written only when that count changes.
+   */
+  measure = frameSize<HTMLElement, number>(
+    (node) => node.clientHeight,
+    (height) => {
+      const rows = rowsFor(height);
+      if (height > 0 && rows !== this.#kept) {
+        this.#kept = rows;
+        keepPrefs({ [RAIL_ROWS_PREF]: String(rows) });
+      }
+    }
+  );
 }
 
-const [deskRail, setDeskRail, hasDeskRail] = createContext<true>();
+/** One list of the wide rail: what the rail's one budget leaves it ({@link DeskScreen}). */
+export class DeskRows {
+  readonly #screen: DeskScreen;
+  readonly #place: number;
+
+  constructor(screen: DeskScreen, place: number) {
+    this.#screen = screen;
+    this.#place = place;
+  }
+
+  /** Of the list's rows, those it draws now. */
+  of<T>(rows: readonly T[]): readonly T[] {
+    const room = this.#screen.roomAt(this.#place);
+    return rows.length > room ? rows.slice(0, room) : rows;
+  }
+
+  /** Whether rows of the list are still to be drawn. */
+  cut(rows: readonly unknown[]): boolean {
+    return rows.length > this.#screen.roomAt(this.#place);
+  }
+
+  /** The mark after the list's last row: in reach, the rail draws more. */
+  get more(): (mark: HTMLElement) => () => void {
+    return this.#screen.more;
+  }
+}
+
+const [deskRail, setDeskRail, hasDeskRail] = createContext<DeskScreen>();
 
 export { setDeskRail };
 
-/** A list of the wide rail draws its rows a screen at a time ({@link DeskRows}); elsewhere, none. */
-export const deskRows = (): DeskRows | undefined =>
-  hasDeskRail() && deskRail() ? new DeskRows() : undefined;
+/** A list of the wide rail draws its rows from the rail's one budget ({@link DeskScreen}); elsewhere, none. */
+export const deskRows = (
+  place: number,
+  length: () => number
+): DeskRows | undefined =>
+  hasDeskRail() ? deskRail().list(place, length) : undefined;
 
 /** The kept sheet's rail, as its parts read it. */
 export interface KeptRail {

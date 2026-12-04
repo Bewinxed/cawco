@@ -124,6 +124,7 @@
   import RailProjectEnd from "./RailProjectEnd.svelte";
   import { rail } from "./rail.svelte";
   import {
+    DeskScreen,
     deskRows,
     RAIL_STAGE,
     railHeld,
@@ -228,13 +229,15 @@
   // their link in the phone's sheet (project-press.ts).
   setRailSheet(() => sheet);
   /**
-   * The wide rail's lists draw a screen of rows at a time (rail-build
-   * `DeskRows`); the phone's sheet is built by `build` instead.
+   * The wide rail's lists draw a screen of rows at a time, one budget
+   * across them sized by the rail's height as last kept (rail-build
+   * `DeskScreen`); the phone's sheet is built by `build` instead.
    */
-  if (!build) {
-    setDeskRail(true);
+  const desk = build ? undefined : new DeskScreen(page.data.railRows ?? null);
+  if (desk) {
+    setDeskRail(desk);
   }
-  const deskProjects = deskRows();
+  const deskProjects = deskRows(RAIL_STAGE.projects, () => projectRows.length);
   if (build) {
     setKeptRail({
       build,
@@ -963,6 +966,7 @@
     pad="rail"
     {@attach reflow()}
     {@attach scroller}
+    {@attach desk?.measure}
   >
     {#if stands(RAIL_STAGE.places)}
       {#if sheet && onsearch}
@@ -1167,7 +1171,7 @@
                   {@render projectTreeRow(item)}
                 {/each}
               </ul>
-              {#if deskProjects && projectRows.length > deskProjects.shown}
+              {#if deskProjects?.cut(projectRows)}
                 <div aria-hidden="true" {@attach deskProjects.more}></div>
               {/if}
             </div>

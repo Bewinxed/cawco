@@ -35,6 +35,7 @@ import {
   prefCookie,
   RAIL_HIDDEN_PREF,
   RAIL_PREF,
+  RAIL_ROWS_PREF,
   WORKSPACE_CTX_PREF,
   WORKSPACE_PREF,
 } from "#lib/platform/prefs.js";
@@ -210,6 +211,10 @@ export const load: LayoutServerLoad = async ({
   const railKept = Number(pref(RAIL_PREF));
   const railWidth =
     Number.isFinite(railKept) && railKept > 0 ? clampRail(railKept) : null;
+  /** The rows the desk's sidebar held when last measured: the first screen of rows the server draws in it (rail-build `DeskScreen`). */
+  const railRowsKept = Number(pref(RAIL_ROWS_PREF));
+  const railRows =
+    Number.isInteger(railRowsKept) && railRowsKept > 0 ? railRowsKept : null;
   /** The sidebar put away on a desk (Shell's Hide sidebar), drawn so from the first paint. */
   const railHidden = pref(RAIL_HIDDEN_PREF) === "1";
 
@@ -279,6 +284,7 @@ export const load: LayoutServerLoad = async ({
   if (!workspace) {
     return {
       railWidth,
+      railRows,
       railHidden,
       narrow,
       workspace,
@@ -313,6 +319,7 @@ export const load: LayoutServerLoad = async ({
   if (open.length === 0) {
     return {
       railWidth,
+      railRows,
       railHidden,
       narrow,
       workspace,
@@ -400,6 +407,7 @@ export const load: LayoutServerLoad = async ({
 
   return {
     railWidth,
+    railRows,
     railHidden,
     narrow,
     workspace,
