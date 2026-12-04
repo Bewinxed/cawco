@@ -214,28 +214,9 @@ const TILE = {
 /** Idle's blink at its own point in the beat for each agent. */
 const phaseOf = (i: number) => fixed((i * 0.29) % 1, 2);
 
-/**
- * Each size's tile round the mark: the mark at its padding, its corner. The
- * dot tile's side is the theme's `--spacing-mark-tile` (the marks that lead
- * a list's rows, which a folder's glyph matches), its mark centred in it on
- * a whole pixel: a tile a pixel or two smaller or larger keeps its mark.
- */
+/** Each size's tile round the mark: the mark at its padding, its corner. */
 const tileCss = (["dot", "row", "list"] as const).flatMap((size) => {
   const tile = sideOf(5, GEOMETRY[size]) + 2 * TILE[size].pad;
-  if (size === "dot") {
-    const mark = sideOf(5, GEOMETRY[size]);
-    return [
-      `.dm-tile-${size} {`,
-      "  inline-size: var(--spacing-mark-tile);",
-      "  block-size: var(--spacing-mark-tile);",
-      `  border-radius: ${TILE[size].radius}px;`,
-      "}",
-      `.dm-tile-${size} > .dm-win {`,
-      `  left: round(down, calc((var(--spacing-mark-tile) - ${mark}px) / 2), 1px);`,
-      `  top: round(down, calc((var(--spacing-mark-tile) - ${mark}px) / 2), 1px);`,
-      "}",
-    ];
-  }
   return [
     `.dm-tile-${size} {`,
     `  inline-size: ${tile}px;`,

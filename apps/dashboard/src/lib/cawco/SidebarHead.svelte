@@ -46,10 +46,10 @@
       {#if open}
         <IconSectionFold
           aria-hidden="true"
-          class="size-icon-md flex-none opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100"
+          class="size-icon-sm flex-none opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100"
         />
       {:else}
-        <IconSectionUnfold aria-hidden="true" class="size-icon-md flex-none" />
+        <IconSectionUnfold aria-hidden="true" class="size-icon-sm flex-none" />
       {/if}
     </button>
   {:else}
