@@ -1490,15 +1490,14 @@
       style="--sidebar-width: var(--rail-w, {firstWidth === null
         ? 'var(--spacing-rail)'
         : `${firstWidth}px`})"
-      style:--rail-inset="max(env(safe-area-inset-left, 0px),
-      var(--spacing-bar-inset))"
+      style:--rail-inset={"max(env(safe-area-inset-left, 0px), var(--spacing-bar-inset))"}
       bind:this={railBox}
     >
       {#if railed}
         <RegionBoundary face="line" part="sidebar">
           <!-- The rail floats: a panel a step above the page, the kit's large
                corner, held in from the screen's edges by the bar's inset. -->
-          <Elevated as="div" class="flex min-w-0 flex-1" flush look="panel">
+          <Elevated as="div" class="min-w-0 flex-1" flush look="panel">
             <Sidebar {narrow} scroller={keepScroll} toggleRoom />
           </Elevated>
         </RegionBoundary>
