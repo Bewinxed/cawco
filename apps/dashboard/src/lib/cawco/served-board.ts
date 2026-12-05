@@ -55,6 +55,10 @@ export const ROW_KEYS = [
   "titleSource",
   "derivedTitle",
   "parentInstanceId",
+  // What tells a delegate from a session its parent started (stores/delegates
+  // `isStarted`): without it the first paint drew a delegate twice in its
+  // parent's tray, once for its work item and once as a started session.
+  "workItemId",
   "continuedInto",
   "createdAt",
   "updatedAt",
