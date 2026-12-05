@@ -6,6 +6,7 @@ import { resolveSessionTitle } from "#lib/cawco/links.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
 import type { ServedBoard } from "#lib/cawco/served-board.js";
 import { routedToParent } from "#lib/cawco/transcript/present.js";
+import { parseTrayFit } from "#lib/cawco/transcript/tray-fit.js";
 import {
   isSessionTab,
   projectOfTab,
@@ -36,6 +37,7 @@ import {
   RAIL_HIDDEN_PREF,
   RAIL_PREF,
   RAIL_ROWS_PREF,
+  TRAY_FIT_PREF,
   WORKSPACE_CTX_PREF,
   WORKSPACE_PREF,
 } from "#lib/platform/prefs.js";
@@ -232,6 +234,9 @@ export const load: LayoutServerLoad = async ({
   // Each folder tab's box as last measured, so its shape is drawn true from
   // the first paint (fluid-tabs/fold-memory.ts).
   const foldBoxes = parseFoldBoxes(pref(FOLD_BOXES_PREF));
+  // The delegate tray's row and chips as last measured, so its fit is drawn
+  // true from the first paint (cawco/transcript/tray-fit.ts).
+  const trayFit = parseTrayFit(pref(TRAY_FIT_PREF));
 
   let workspace = parseWorkspace(pref(WORKSPACE_PREF));
   if (workspace) {
@@ -291,6 +296,7 @@ export const load: LayoutServerLoad = async ({
       names,
       resolved: unresolved,
       foldBoxes,
+      trayFit,
       auth,
       board,
       kept,
@@ -326,6 +332,7 @@ export const load: LayoutServerLoad = async ({
       names,
       resolved: unresolved,
       foldBoxes,
+      trayFit,
       auth,
       board,
       kept,
@@ -414,6 +421,7 @@ export const load: LayoutServerLoad = async ({
     names,
     resolved,
     foldBoxes,
+    trayFit,
     auth,
     board,
     kept,
