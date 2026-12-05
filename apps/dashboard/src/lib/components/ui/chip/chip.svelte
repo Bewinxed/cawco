@@ -1,0 +1,156 @@
+<script lang="ts" module>
+  /**
+   * The parts every chip lays out in one order (the owner's pick on the
+   * reusable chip, 2026-12-05: "Lead and trail"): the lead before the name,
+   * for its mark or icon, in a box of the look's mark size; the name, the
+   * chip's own text and the one part that truncates; the trail after it,
+   * for its state or count ("Online", "1 of 3"), or an end control the chip
+   * carries (an attachment's remove), never cut. Written once here, for this
+   * component and for a chip a field builds in script (MentionField's atoms,
+   * `chipParts`), so every chip lines up the same way.
+   */
+  export const chipParts = {
+    /**
+     * The lead's box: the look's mark size (ui/chip `--chip-lead`), its mark
+     * centred in it; a mark wider than it (a pin's numbered pill) widens it.
+     */
+    lead: "grid h-(--chip-lead) min-w-(--chip-lead) flex-none place-items-center",
+    name: "min-w-0 overflow-clip text-ellipsis whitespace-nowrap",
+    /** A name's end kept whole as it truncates (a file's extension). */
+    keep: "flex-none whitespace-nowrap",
+    trail: "flex flex-none items-center gap-space-1",
+  } as const;
+</script>
+
+<script lang="ts">
+  /**
+   * The kit's chip as a part (ui/chip): its look (`variant`, the recipe's
+   * `inline` in a line of words, `tray` on the composer's tray row), its
+   * lead, its name and its trail ({@link chipParts}), on the element its
+   * caller asks for (`as`: a link, a button, or a span holding controls of
+   * its own). With `onpress` on a span, the lead and the name are one
+   * button inside it and the trail stands beside that button, so the trail
+   * may carry a control (an attachment's remove) and the chip keeps one
+   * fill, one edge and one press.
+   *
+   * Its layout is the part's, never its caller's: a `tray` chip's lead and
+   * trail stand a step in from its ends, a glyph's box each, its parts a
+   * step apart (an attachment's: its thumb or glyph, its name, its size and
+   * its remove); a lead wider than a mark (`leadShape: "pill"`, a pin's
+   * numbered pill) stands a step in rather than the mark's square room; an
+   * atom of a field (`atom`) selects whole and keeps the arrow; an `unseen`
+   * chip keeps its place, drawn nowhere (the canvas's, while the canvas
+   * stands open over it).
+   */
+  import type { Snippet } from "svelte";
+  import type { HTMLAttributes } from "svelte/elements";
+  import { cn } from "#lib/utils.js";
+  import { chipVariants } from "./variants.js";
+
+  let {
+    ref = $bindable(),
+    as = "span",
+    variant,
+    name,
+    keep,
+    lead,
+    trail,
+    onpress,
+    pressLabel,
+    leadShape = "mark",
+    atom = false,
+    unseen = false,
+    class: className,
+    ...rest
+  }: HTMLAttributes<HTMLElement> & {
+    ref?: HTMLElement;
+    /** The element it is: a span unless it is itself the link or the button. */
+    as?: "span" | "a" | "button";
+    variant: "inline" | "tray";
+    /** Its own text, the one part that truncates. */
+    name: string;
+    /** The end of the name kept whole as the rest truncates (a file's extension), taken off `name`'s end. */
+    keep?: string;
+    /** Its mark or icon, in the lead's box. */
+    lead?: Snippet;
+    /** Its state, count or end control, after the name. */
+    trail?: Snippet;
+    /** A span's press on its lead and name (`as` "span"): they become its one button. */
+    onpress?: () => void;
+    /** That button's accessible name, when its words are not the chip's name. */
+    pressLabel?: string;
+    /** A lead wider than a mark (a pin's numbered pill): a step of room before it. */
+    leadShape?: "mark" | "pill";
+    /** An atom of a field: it selects whole, and the pointer keeps its arrow. */
+    atom?: boolean;
+    /** It keeps its place, drawn nowhere. */
+    unseen?: boolean;
+    href?: string;
+    type?: "button" | "submit";
+    disabled?: boolean;
+  } = $props();
+
+  const head = $derived(
+    keep && name.endsWith(keep) ? name.slice(0, -keep.length) : name
+  );
+  const tail = $derived(keep && name.endsWith(keep) ? keep : "");
+
+  /** Each look's layout of its parts, the part's own. */
+  const LAYOUT = {
+    inline: "",
+    tray: "max-w-full gap-space-2 ps-space-1 pe-space-1 mark-line hit-gap-x-space-2 coarse:hit-gap-x-space-3",
+  } as const;
+</script>
+
+{#snippet face()}
+  {#if lead}
+    <span data-slot="lead" aria-hidden="true" class={chipParts.lead} data-box>
+      {@render lead()}
+    </span>
+  {/if}
+  {#if tail}
+    <!-- The name's head truncates and its end stays whole beside it. -->
+    <span data-slot="label" class="flex min-w-0"
+      >{#if head}<span class={chipParts.name}>{head}</span>{/if}<span
+        class={chipParts.keep}>{tail}</span
+      ></span
+    >
+  {:else}
+    <span data-slot="label" class={chipParts.name}>{name}</span>
+  {/if}
+{/snippet}
+
+<svelte:element
+  this={as}
+  bind:this={ref}
+  class={chipVariants({
+    variant,
+    class: cn(
+      LAYOUT[variant],
+      !lead && "ps-space-2",
+      lead && leadShape === "pill" && "ps-space-1",
+      atom && "cursor-default select-all",
+      unseen && "invisible",
+      className
+    ),
+  })}
+  data-chip={variant}
+  {...rest}
+>
+  {#if onpress && as === "span"}
+    <button
+      aria-label={pressLabel}
+      class="press-tint focus-inset touch-hit pointer-hit inline-flex h-full min-w-0 items-center gap-[inherit] rounded-xs border-none bg-transparent p-0 text-start text-inherit select-none can-hover:hover:bg-ui"
+      data-slot="body"
+      onclick={onpress}
+      type="button"
+    >
+      {@render face()}
+    </button>
+  {:else}
+    {@render face()}
+  {/if}
+  {#if trail}
+    <span data-slot="trail" class={chipParts.trail}>{@render trail()}</span>
+  {/if}
+</svelte:element>

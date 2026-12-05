@@ -22,9 +22,6 @@
   import MessageBody from "#lib/cawco/MessageBody.svelte";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
-  import ReferenceFace, {
-    referenceChipClass,
-  } from "#lib/cawco/ReferenceFace.svelte";
   import { markLook } from "#lib/cawco/reference-looks.js";
   import { pickKey, pickRecord } from "#lib/cawco/transcript/block-fixture.js";
   import InlineBlockReply from "#lib/cawco/transcript/InlineBlockReply.svelte";
@@ -33,6 +30,7 @@
   import Turn from "#lib/cawco/turn/Turn.svelte";
   import Well from "#lib/cawco/turn/Well.svelte";
   import Who from "#lib/cawco/turn/Who.svelte";
+  import { Chip } from "#lib/components/ui/chip/index.js";
   import { standOnPane } from "#lib/components/ui/elevated/index.js";
   /**
    * The looks on the parts page only the owner can choose, each drawn as a
@@ -128,6 +126,11 @@ tmp = Option("/tmp on build-box", null, "Gone at the next reboot. Nothing else r
 beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but one typo away from the live one.")`;
 </script>
 
+{#snippet taskLead()}
+  {@const Glyph = TASK_MARK.glyph}
+  <Glyph class="block size-full {TASK_MARK.tone ?? 'text-tx-2'}" />
+{/snippet}
+
 <SchemePair>
   {#snippet children()}
     {#if look === "you-person" || look === "you-name"}
@@ -160,18 +163,24 @@ beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but o
         class="level-pane flex min-w-0 flex-col gap-space-3 bg-(--ground) px-space-6 py-space-4 type-body text-tx max-desk:px-space-4"
       >
         {#each LINES as line (line.chip)}
+          <!-- Its state in the chip's trail: its words, or in a look that
+               draws states as glyphs, the glyph and its words for a reader. -->
+          {#snippet stateTrail()}
+            {#if glyphed(line.state)}<LiveDot
+                status={line.state.glyph}
+                tone={line.state.tone}
+              /><span class="sr-only">{line.state.words}</span>
+            {:else}<span class="text-tx-2">{line.state.words}</span>{/if}
+          {/snippet}
           <p class="m-0 max-w-measure">
             {line.before}
-            <span class={referenceChipClass(!!line.task)}
-              ><ReferenceFace
-                glyph={line.task ? TASK_MARK.glyph : undefined}
-                state={glyphed(line.state) ? null : line.state.words}
-                words={line.chip}
-              />{#if glyphed(line.state)}<LiveDot
-                  status={line.state.glyph}
-                  tone={line.state.tone}
-                /><span class="sr-only">{line.state.words}</span>{/if}</span
-            >
+            <Chip
+              as="span"
+              lead={line.task ? taskLead : undefined}
+              name={line.chip}
+              trail={stateTrail}
+              variant="inline"
+            />
             {line.after}
           </p>
         {/each}
