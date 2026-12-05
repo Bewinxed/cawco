@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // The Biome plugins' fixtures, which import vendor SDKs and workspace
+  // packages by name that nothing in the checkout installs here. Each
+  // fixture's modules.d.ts declares those modules, and each name is mapped
+  // to the file that declares it: `paths` is looked up before any
+  // node_modules (typescriptlang.org/docs/handbook/modules/reference.html#paths),
+  // so the lookup ends inside the checkout and never walks on to a
+  // node_modules above it (~/node_modules on the owner's Mac holds the real
+  // packages). The checker takes the ambient `declare module` over the file
+  // a name resolves to, so each import reads its declaration.
+  //
+  // A project's own `paths` replaces the shared map rather than merging with
+  // it, so the shared entries are repeated first, each relative to this
+  // file; scripts/resolution-check.ts fails a project whose `paths` drops or
+  // moves one. The fixtures' names stay out of tsconfig.paths.json, which
+  // packages/providers and others resolve for real.
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": "../../../../.tsbuild/scripts/lint-fixtures-biome.tsbuildinfo",
+    "allowImportingTsExtensions": true,
+    "types": ["bun"],
+    "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "paths": {
+      // tsconfig.paths.json's map.
+      "buffer": ["../../../../node_modules/buffer"],
+      "events": ["../../../../node_modules/events"],
+      "process": ["../../../../node_modules/process"],
+      "punycode": ["../../../../node_modules/punycode"],
+      "string_decoder": ["../../../../node_modules/string_decoder"],
+      "bun": ["../../../../node_modules/@types/bun"],
+      "typescript": ["../../../../node_modules/typescript"],
+      "undici-types": ["../../../../node_modules/undici-types"],
+      "zod": ["../../../../node_modules/zod"],
+      "zod/*": ["../../../../node_modules/zod/*"],
+      "type-fest": ["../../../../node_modules/type-fest"],
+      "vfile": ["../../../../node_modules/vfile"],
+      "@earendil-works/pi-agent-core": [
+        "../../../../node_modules/@earendil-works/pi-agent-core"
+      ],
+      "@earendil-works/pi-codemode": [
+        "../../../../node_modules/@earendil-works/pi-codemode"
+      ],
+      "@earendil-works/pi-tui": [
+        "../../../../node_modules/@earendil-works/pi-tui"
+      ],
+      "bits-ui": ["../../../../apps/dashboard/node_modules/bits-ui"],
+
+      // effect-backend-only.
+      "effect": ["./effect-backend-only/modules.d.ts"],
+      "effect/Schedule": ["./effect-backend-only/modules.d.ts"],
+      "@cawco/core/backoff": ["./effect-backend-only/modules.d.ts"],
+      "@cawco/core/effect/join": ["./effect-backend-only/modules.d.ts"],
+      "@cawco/core/effect/poll": ["./effect-backend-only/modules.d.ts"],
+      "@cawco/core/keyed-lock": ["./effect-backend-only/modules.d.ts"],
+      // hub-types-only.
+      "@cawco/hub": ["./hub-types-only/modules.d.ts"],
+      "@cawco/hub/app": ["./hub-types-only/modules.d.ts"],
+      "@cawco/hub/client": ["./hub-types-only/modules.d.ts"],
+      "@cawco/hub/refusal": ["./hub-types-only/modules.d.ts"],
+      // model-calls.
+      "@ai-sdk/openai": ["./model-calls/modules.d.ts"],
+      "@anthropic-ai/claude-agent-sdk": ["./model-calls/modules.d.ts"],
+      "@anthropic-ai/sdk": ["./model-calls/modules.d.ts"],
+      "@google/genai": ["./model-calls/modules.d.ts"],
+      "@openrouter/ai-sdk-provider": ["./model-calls/modules.d.ts"],
+      "@openrouter/sdk": ["./model-calls/modules.d.ts"],
+      "openai": ["./model-calls/modules.d.ts"],
+      // provider-sdks.
+      "@gitbeaker/rest": ["./provider-sdks/modules.d.ts"],
+      "@linear/sdk": ["./provider-sdks/modules.d.ts"],
+      "@linear/sdk/webhooks": ["./provider-sdks/modules.d.ts"],
+      "@octokit/rest": ["./provider-sdks/modules.d.ts"],
+      "@octokit/webhooks-methods": ["./provider-sdks/modules.d.ts"],
+      // standalone-scripts.
+      "@cawco/core/is-record": ["./standalone-scripts/modules.d.ts"]
+    }
+  },
+  "include": ["**/*.ts"]
+}
