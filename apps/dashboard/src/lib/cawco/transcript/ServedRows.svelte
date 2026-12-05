@@ -7,7 +7,9 @@
    * `standsAsServed`).
    *
    * Each row in a box of its own, as virtua's item holds the list's, named
-   * by its key. A row the view does not reach is skipped
+   * by its key, newest first: the rows stand in a reversed column (Transcript's
+   * first screen), so each row the page's HTML brings stands above those
+   * already drawn, and none moves as the rest arrive. A row the view does not reach is skipped
    * (`content-visibility: auto`) at its last drawn size, else an estimate:
    * the rows stand in a reversed column held to its foot, so a skipped
    * row's estimate moves nothing in view.
@@ -18,7 +20,7 @@
   const { rows, row }: { rows: Row[]; row: Snippet<[Row]> } = $props();
 </script>
 
-{#each rows as one (one.key)}
+{#each rows.toReversed() as one (one.key)}
   <div
     class="content-visibility-auto intrinsic-auto-24"
     data-served-row={one.key}
