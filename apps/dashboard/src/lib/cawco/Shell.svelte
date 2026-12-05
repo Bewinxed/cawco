@@ -20,10 +20,10 @@
   import { MediaQuery } from "svelte/reactivity";
   import { sendKept } from "#lib/cawco/kept.svelte.js";
   import { gridView } from "#lib/cawco/workspace/grid-view.svelte.js";
+  import { regionFailed } from "#lib/cawco/workspace/pane-root.js";
   import { spanCss, topSpans } from "#lib/cawco/workspace/top-spans.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
-  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -51,6 +51,7 @@
     RAIL_MIN,
     RAIL_PREF,
   } from "#lib/platform/prefs.js";
+  import OwnRoot from "#lib/platform/served-root/OwnRoot.svelte";
   import { theme } from "#lib/theme.svelte.js";
   import { fieldKeeps } from "#lib/utils/typing.js";
   import { browser, dev } from "$app/env";
@@ -84,6 +85,7 @@
   import MachinesButton from "./MachinesButton.svelte";
   import NeedsCaw from "./NeedsCaw.svelte";
   import Overlays from "./Overlays.svelte";
+  import RailRoot from "./RailRoot.svelte";
   import RailToggle from "./RailToggle.svelte";
   import RegionBoundary from "./RegionBoundary.svelte";
   import { RAIL_STAGES } from "./rail-build.svelte";
@@ -1054,6 +1056,14 @@
     node.addEventListener("scroll", heard, options);
     return () => node.removeEventListener("scroll", heard, options);
   };
+  /** The desk rail's props (RailRoot), read live. */
+  const railProps = {
+    get narrow() {
+      return narrow;
+    },
+    scroller: keepScroll,
+    toggleRoom: true,
+  };
 
   $effect(() => {
     // Kept for the server's next render (prefs.ts), on every route, so its
@@ -1595,13 +1605,14 @@
       bind:this={railBox}
     >
       {#if railed}
-        <RegionBoundary face="line" part="sidebar">
-          <!-- The rail floats: a panel a step above the page, the kit's large
-               corner, held in from the screen's edges by the bar's inset. -->
-          <Elevated as="div" class="min-w-0 flex-1" flush look="panel">
-            <Sidebar {narrow} scroller={keepScroll} toggleRoom />
-          </Elevated>
-        </RegionBoundary>
+        <OwnRoot
+          about="Sidebar"
+          boxClass="contents"
+          component={RailRoot}
+          failed={regionFailed}
+          key="rail"
+          props={railProps}
+        />
       {/if}
       <!-- Drawn a grip's width on the rail's edge; under a fine pointer it
            takes presses up to its midpoint stops (DESIGN.md, The 24 Pointer
