@@ -234,10 +234,10 @@
   setRailSheet(() => sheet);
   /**
    * The wide rail's lists draw a screen of rows at a time, one budget
-   * across them sized by the rail's height as last kept (rail-build
-   * `DeskScreen`); the phone's sheet is built by `build` instead.
+   * across them (rail-build `DeskScreen`); the phone's sheet is built by
+   * `build` instead.
    */
-  const desk = build ? undefined : new DeskScreen(page.data.railRows ?? null);
+  const desk = build ? undefined : new DeskScreen();
   if (desk) {
     setDeskRail(desk);
   }
@@ -737,7 +737,7 @@
       : "Caw holds still while the project works"
   );
 
-  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  /** Where this skeleton stands on its screen. */
   const PICKERS_SIDEBAR_PROJECTS_SLOT = "pickers:sidebar-projects";
 </script>
 
@@ -996,7 +996,6 @@
     pad="rail"
     {@attach reflow()}
     {@attach scroller}
-    {@attach desk?.measure}
   >
     {#if stands(RAIL_STAGE.places)}
       {#if sheet && onsearch}
@@ -1172,7 +1171,6 @@
         </Sidebar.GroupLabel>
         <SkeletonOf
           label={waitWords.projects}
-          count={orderedProjects.length}
           loading={!home.ready}
           bones={pickersSidebarProjectsBones}
           empty={pickersSidebarProjectsEmptyBones}

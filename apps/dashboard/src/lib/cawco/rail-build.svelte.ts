@@ -5,9 +5,7 @@
  * (`railHeld`), handed down the rail as context.
  */
 import { createContext } from "svelte";
-import { frameSize } from "#lib/platform/frame-observer.js";
 import type { IdleBuild } from "#lib/platform/idle-build.svelte.js";
-import { keepPrefs, RAIL_ROWS_PREF } from "#lib/platform/prefs.js";
 
 /**
  * Each part's stage, in the order the sheet stands them: its header with
@@ -27,10 +25,10 @@ export const RAIL_STAGE = {
 export const RAIL_STAGES = RAIL_STAGE.footer;
 
 /**
- * The rows the wide rail draws in its first paint, across all its lists,
- * when this browser has not kept its rail's height yet: more than a tall
- * screen shows (a 1,440 px rail of 28 px compact rows holds 51), so every
- * row in view stands from the first paint. Drawn whole, a fleet's 200 rows
+ * The rows the wide rail draws in its first paint, across all its lists:
+ * more than a tall screen shows (a 1,440 px rail of 28 px compact rows holds
+ * 51), so every row in view stands from the first paint, whatever the
+ * window's height, with nothing of this browser read. Drawn whole, a fleet's 200 rows
  * of Recent and Projects were 1.9 MB of the server's HTML, every one built
  * again as the page hydrated.
  */
@@ -46,35 +44,19 @@ const DESK_MORE = 48;
  */
 const DESK_AHEAD_PX = 480;
 
-/** The shortest row the rail draws, px (`--spacing-row-compact`). */
-const ROW_PX = 28;
-
-/** The rows a rail this tall draws first: its height and the reach ahead, in its shortest rows, and one more. */
-const rowsFor = (height: number): number =>
-  Math.ceil((height + DESK_AHEAD_PX) / ROW_PX) + 1;
-
 /**
  * The wide rail's rows, one budget for all its lists (`RAIL_STAGE` order):
  * its first screen of rows from the first paint, filled from the top (each
  * list draws what the lists above it leave), and a screen more each time the
  * rail is scrolled to near a list's last row (`more`, on a mark after it),
  * so rows nobody scrolled to are never built, and each is there before it
- * scrolls into view. The first screen is sized by the rail's height as this
- * browser last measured it (`RAIL_ROWS_PREF`), read by the server, so a
- * short window draws no rows past its reach. The lists grow below the rail's
- * bottom edge, where nothing moves that anyone sees.
+ * scrolls into view. The lists grow below the rail's bottom edge, where
+ * nothing moves that anyone sees.
  */
 export class DeskScreen {
   shown: number = $state(FIRST_SCREEN_ROWS);
   /** Each list's whole length, by its place in the rail. */
   readonly #lengths: Record<number, () => number> = $state({});
-  /** The rows the rail's height took, as last kept. */
-  #kept: number;
-
-  constructor(first: number | null) {
-    this.#kept = first ?? 0;
-    this.shown = first ?? FIRST_SCREEN_ROWS;
-  }
 
   /** A list of the rail, at its place, with its whole length: the rows it draws. */
   list(place: number, length: () => number): DeskRows {
@@ -110,21 +92,6 @@ export class DeskScreen {
     near.observe(mark);
     return () => near.disconnect();
   };
-
-  /**
-   * On the rail's scroller: its height, kept for the next server render
-   * as the rows it holds, written only when that count changes.
-   */
-  measure = frameSize<HTMLElement, number>(
-    (node) => node.clientHeight,
-    (height) => {
-      const rows = rowsFor(height);
-      if (height > 0 && rows !== this.#kept) {
-        this.#kept = rows;
-        keepPrefs({ [RAIL_ROWS_PREF]: String(rows) });
-      }
-    }
-  );
 }
 
 /** One list of the wide rail: what the rail's one budget leaves it ({@link DeskScreen}). */

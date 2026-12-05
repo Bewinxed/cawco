@@ -5,11 +5,10 @@
    * sections below are divided by a line each.
    *
    * An editor whose parts arrive after it opens (`settling`: a document
-   * editor still drawing, a history still read) stands at the height it
-   * settled at last time (cards) with its sections' captured skeleton over
-   * them (SkeletonOf, `views-editor-sections`), and shows them, all at once
-   * and in place, when they are all in: nothing in it moves while it
-   * assembles.
+   * editor still drawing, a history still read) fills the page, as every
+   * editor does, with its sections' captured skeleton over them (SkeletonOf,
+   * `views-editor-sections`), and shows them, all at once and in place, when
+   * they are all in: nothing in it moves while it assembles.
    *
    * Every editor's sections also stand mounted, unseen, under the skeleton
    * for the frame after they mount (SkeletonOf `mounted`): a textarea fits
@@ -19,7 +18,7 @@
    */
   import { configureWords } from "@cawco/core/words/configure";
   import { waitWords } from "@cawco/core/words/waits";
-  import { onMount, type Snippet, untrack } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
@@ -27,12 +26,9 @@
   import viewsEditorSectionsBones from "#lib/components/ui/skeleton/bones/views-editor-sections.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconTrash } from "#lib/icons.js";
-  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
   import { page } from "$app/state";
-  import { connectionStore } from "../hub/socket.svelte";
 
-  import { rememberCard } from "./cards";
   import EditorFooter, { type EditorQuestion } from "./EditorFooter.svelte";
   import { hubDown } from "./hub.svelte";
   import { SECTIONS } from "./sections";
@@ -91,35 +87,6 @@
   });
   const veiled = $derived(settling || !fitted);
 
-  /** Held at the kept height from opening until the parts are in. */
-  let holding = $state(untrack(() => settling));
-  const card = $derived(
-    holding ? (page.data.cards?.[page.url.pathname] ?? null) : null
-  );
-  let body = $state<HTMLElement | null>(null);
-  // Let go once everything is in: any difference from the kept height is
-  // tweened, not jumped.
-  $effect(() => {
-    if (settling || !holding || !body) {
-      return;
-    }
-    const from = body.getBoundingClientRect().height;
-    holding = false;
-    const node = body;
-    requestAnimationFrame(() => {
-      const to = node.getBoundingClientRect().height;
-      if (motionOk.current && Math.abs(to - from) > 0.5) {
-        node.animate(
-          [
-            { height: `${from}px`, overflow: "hidden" },
-            { height: `${to}px`, overflow: "hidden" },
-          ],
-          { duration: dur("--duration-base"), easing: CURVE.drawer }
-        );
-      }
-    });
-  });
-
   /** The card's step on the surface ladder: one panel above the page. */
   const level = rise("panel");
   const down = $derived(hubDown());
@@ -155,12 +122,7 @@
         class:
           "flex grow shrink-0 basis-auto flex-col gap-space-6 max-w-245 px-space-6 pt-space-6 pb-0",
       })}
-      bind:this={body}
       data-level={level}
-      style:min-height={card === null ? undefined : `${card}px`}
-      {@attach connectionStore.hub === "connected" && !settling
-        ? rememberCard(page.url.pathname)
-        : undefined}
     >
       <header data-slot="head" class="flex items-start gap-space-2">
         {#if tile}
@@ -208,13 +170,11 @@
       </header>
       <!-- The sections stand mounted under their captured skeleton while
            they settle (a textarea fits its text in the frame after it
-           mounts), and are handed over in their final places. Held at the
-           kept height, the skeleton takes the body's room left over. -->
+           mounts), and are handed over in their final places. While they
+           settle, the skeleton takes the body's room left over. -->
       <SkeletonOf
         label={waitWords.editor}
-        class={veiled && card !== null
-          ? "min-w-0 shrink grow basis-0"
-          : "min-w-0"}
+        class={veiled ? "min-w-0 shrink grow basis-0" : "min-w-0"}
         column
         bones={viewsEditorSectionsBones}
         loading={veiled}

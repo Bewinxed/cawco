@@ -138,7 +138,6 @@
 
   <SkeletonOf
     label={waitWords.limits}
-    count={claude ? claude.accounts.length : 0}
     loading={!read}
     bones={usageLimitsBones}
     place="usage:limits"

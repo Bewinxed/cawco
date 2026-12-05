@@ -13,7 +13,7 @@
   import decisionsListBones from "#lib/components/ui/skeleton/bones/decisions-list.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconClose, IconSearch } from "#lib/icons.js";
-  import DecisionGroups, { rowsShown } from "./views/DecisionGroups.svelte";
+  import DecisionGroups from "./views/DecisionGroups.svelte";
 
   let {
     projectId,
@@ -72,7 +72,6 @@
 
   <SkeletonOf
     label={waitWords.decisions}
-    count={pages ? rowsShown(pages) : undefined}
     loading={pages === null}
     bones={decisionsListBones}
     place={`decisions:list:${projectId}`}

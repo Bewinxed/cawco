@@ -32,7 +32,6 @@
     replayHeld,
     servedPrefix,
   } from "#lib/platform/served-root/served-root.js";
-  import { page } from "$app/state";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
   import { stopWords } from "../accounts/switch.svelte";
   import { askFirst, EMPTY_LINES, firstAskLabel } from "../empty-asks";
@@ -60,7 +59,7 @@
   import { paneDrafts } from "./composer-draft.svelte";
   import Delegate from "./Delegate.svelte";
   import { disclosureAt } from "./disclosure.svelte";
-  import { fromKept, keptPlace, rememberFirstScreen } from "./first-screen-fit";
+  import { keptPlace, rememberFirstScreen } from "./first-screen-fit";
   import {
     ConversationBlocks,
     provideInlineBlocks,
@@ -369,8 +368,6 @@
    * measured a viewport's worth it renders no buffer at all.
    */
   const ROW_ESTIMATE = 21;
-  /** How far up from the tail the first screen draws, in views: the view and half another (first-screen-fit.ts). */
-  const FIRST_SCREEN_REACH = 1.5;
   /**
    * The foot's height (the markup's `foot`): the clearance its pane names
    * (`--composer-clearance`), the one length its foot fade runs (FootFade),
@@ -518,15 +515,6 @@
   /** A first screen stands in for the list, at its tail or at the reader's place. */
   const servedFirst = $derived(servedRows || servedPlace);
 
-  /**
-   * The first screen's rows: those from the row the view and a half last
-   * reached from the tail on (first-screen-fit.ts), the rest of the page
-   * left to the list built under them. Read as the transcript is made, on
-   * the server and in the page that hydrates it alike.
-   */
-  const keptFrom = untrack(() => page.data.firstScreens?.[session.instanceId]);
-  const firstRows = $derived(fromKept(rowDraw.renderedRows, keptFrom));
-
   /** The served rows' heights, which the list is made at (served-sizes.svelte.ts). */
   const served = new ServedSizes(
     untrack(() => fromServer && servedFirst),
@@ -534,9 +522,6 @@
     ROW_ESTIMATE
   );
 
-  // Drawn at its tail, the row a view and a half above the tail reaches is
-  // kept for the server's next first screen, read off virtua's sizes in an
-  // idle moment: no layout is read.
   /**
    * Away from its tail, the conversation is kept at the reader's place for
    * the server's next render, which reads back through it and draws the
@@ -568,28 +553,12 @@
       untrack(keepPlace);
       return;
     }
+    // Back at its tail: the place kept away from it goes, and the server's
+    // next render lands at the tail.
     return whenIdle(() => {
-      const { list } = pin;
-      const rows = rowDraw.renderedRows;
-      if (!(list && pin.atBottom && rows.length > 0)) {
-        return;
+      if (pin.atBottom) {
+        rememberFirstScreen(session.instanceId, undefined);
       }
-      const last = rows.length - 1;
-      const reach =
-        list.getItemOffset(last) +
-        list.getItemSize(last) -
-        list.getViewportSize() * FIRST_SCREEN_REACH;
-      let from = 0;
-      for (let index = last; index >= 0; index -= 1) {
-        if (list.getItemOffset(index) <= reach) {
-          from = index;
-          break;
-        }
-      }
-      rememberFirstScreen(
-        session.instanceId,
-        from > 0 ? rows[from]?.key : undefined
-      );
     });
   });
 
@@ -1148,12 +1117,12 @@
           component={ServedRows}
           idPrefix={servedPrefix(`rows:${session.instanceId}`)}
           key="rows:{session.instanceId}"
-          props={{ rows: firstRows, row: servedRow }}
+          props={{ rows: rowDraw.renderedRows, row: servedRow }}
         />
       {:else}
         <!-- Drawn here, the page holding no server markup for them (a
              navigation in the page): the same rows, built. -->
-        <ServedRows rows={firstRows} row={servedRow} />
+        <ServedRows rows={rowDraw.renderedRows} row={servedRow} />
       {/if}
     </div>
   </div>

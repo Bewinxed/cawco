@@ -39,7 +39,6 @@ import {
   RAIL_FOOT_PREF,
   RAIL_HIDDEN_PREF,
   RAIL_PREF,
-  RAIL_ROWS_PREF,
   TRAY_FIT_PREF,
   WORKSPACE_CTX_PREF,
   WORKSPACE_PREF,
@@ -216,10 +215,6 @@ export const load: LayoutServerLoad = async ({
   const railKept = Number(pref(RAIL_PREF));
   const railWidth =
     Number.isFinite(railKept) && railKept > 0 ? clampRail(railKept) : null;
-  /** The rows the desk's sidebar held when last measured: the first screen of rows the server draws in it (rail-build `DeskScreen`). */
-  const railRowsKept = Number(pref(RAIL_ROWS_PREF));
-  const railRows =
-    Number.isInteger(railRowsKept) && railRowsKept > 0 ? railRowsKept : null;
   /** The desk sidebar's foot's height when last measured, px: reserved as its HTML streams in (Sidebar `keepFoot`). */
   const railFootKept = Number(pref(RAIL_FOOT_PREF));
   const railFoot =
@@ -244,7 +239,7 @@ export const load: LayoutServerLoad = async ({
   // The delegate tray's row and chips as last measured, so its fit is drawn
   // true from the first paint (cawco/transcript/tray-fit.ts).
   const trayFit = parseTrayFit(pref(TRAY_FIT_PREF));
-  // How much of each conversation's tail its first screen draws
+  // The reader's place in each conversation left away from its tail
   // (cawco/transcript/first-screen-fit.ts).
   const firstScreens = parseFirstScreens(pref(FIRST_SCREEN_PREF));
 
@@ -299,7 +294,6 @@ export const load: LayoutServerLoad = async ({
   if (!workspace) {
     return {
       railWidth,
-      railRows,
       railFoot,
       railHidden,
       narrow,
@@ -337,7 +331,6 @@ export const load: LayoutServerLoad = async ({
   if (open.length === 0) {
     return {
       railWidth,
-      railRows,
       railFoot,
       railHidden,
       narrow,
@@ -428,7 +421,6 @@ export const load: LayoutServerLoad = async ({
 
   return {
     railWidth,
-    railRows,
     railFoot,
     railHidden,
     narrow,

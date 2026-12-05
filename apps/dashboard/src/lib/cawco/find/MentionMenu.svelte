@@ -120,7 +120,6 @@
       <!-- Past the grace with nothing to show, one row's bones, which hand
            their place to the rows the hub answers. -->
       <FindRowsBones
-        count={mention.candidates.length}
         loading={mention.candidates.length === 0}
         {phone}
         place="find:mention"

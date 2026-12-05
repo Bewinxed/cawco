@@ -19,19 +19,16 @@
   let {
     place,
     typical,
-    count,
     loading = true,
     reason = false,
     phone = false,
     class: className,
     children,
   }: {
-    /** This place's key on its screen: the shape it last showed is kept under it. */
+    /** This place's key on its screen. */
     place: string;
-    /** How many rows stand where this place has never been seen. */
+    /** How many rows stand while they come. */
     typical: number;
-    /** How many rows landed. */
-    count?: number;
     /** The rows are still coming. */
     loading?: boolean;
     /** Each row has the reason line. */
@@ -57,7 +54,6 @@
   bones={BONES[`find-row${reason ? "-reason" : ""}${phone ? "-phone" : ""}`]}
   class={className}
   column
-  {count}
   {loading}
   {place}
   typical={{ count: typical }}

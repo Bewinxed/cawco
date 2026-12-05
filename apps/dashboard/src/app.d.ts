@@ -99,9 +99,7 @@ declare global {
             import("#lib/cawco/projects.js").ProjectRow
           >
         | null;
-      /** Configure's card heights, as its layout reads them off the cookie (routes/(app)/config/+layout.server.ts). */
-      cards?: import("#lib/cawco/config/cards.js").Cards;
-      /** How much of each conversation's tail its first screen draws, by conversation (cawco/transcript/first-screen-fit.ts). */
+      /** The reader's place in each conversation left away from its tail, by conversation (cawco/transcript/first-screen-fit.ts). */
       firstScreens?: Record<string, string>;
       /** The folder-tab strips' last measured boxes, read from the pref by the app layout (+layout.server.ts). */
       foldBoxes?: Record<
