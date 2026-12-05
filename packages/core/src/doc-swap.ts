@@ -140,10 +140,15 @@ export const retiredFrom = (decoder: Decoder): Retired =>
 
 /**
  * `doc` given a client of its own that none of the replaced docs held, so
- * nothing it writes reads as the old doc's; call it before it writes.
+ * nothing it writes reads as the old doc's, nor the founder's, whose
+ * clock a held next version rebased on the new doc carries on
+ * (hub artifacts/shed.ts `shedForked`); call it before it writes.
  */
 export const clearOfRetired = (doc: Doc, retired: Retired | null): void => {
-  while (retired?.vector.has(doc.clientID)) {
+  while (
+    retired &&
+    (retired.vector.has(doc.clientID) || doc.clientID === retired.founder)
+  ) {
     doc.clientID = uint32();
   }
 };
@@ -201,7 +206,7 @@ const typeRoots = (doc: Doc): boolean => {
 };
 
 /** A doc's value read for another doc, a shared type made again as a new one; null for a type an artifact's doc holds none of (text, XML, a subdoc). */
-const copyOf = (value: unknown): { value: unknown } | null => {
+export const copyOf = (value: unknown): { value: unknown } | null => {
   if (value instanceof YMap) {
     const map = new YMap<unknown>();
     for (const [key, inner] of value.entries()) {

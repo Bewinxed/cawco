@@ -36,8 +36,9 @@
  * every joined client is told it was replaced ({@link ArtifactClient.replaced})
  * and let go, to join the new doc afresh. A device that joins later with
  * the old doc is told the same as it syncs ({@link ArtifactDocs.outdated}).
- * A held next version, or an artifact one is held for, keeps its history:
- * merging one into the other reads the structs they share since the fork.
+ * An artifact with a held next version is shed together with it, the held
+ * doc made again on the parent's new one with its own writes since the fork
+ * (shed.ts `shedForked`), so merging it in reads what its maker changed.
  */
 import type { CanvasAuthor } from "@cawco/core/canvas";
 import type { ChoiceEntry } from "@cawco/core/choices";
@@ -75,7 +76,7 @@ import {
   type YEvent,
   Map as YMap,
 } from "yjs";
-import type { ArtifactsDb } from "../db/artifacts";
+import type { ArtifactRow, ArtifactsDb } from "../db/artifacts";
 import type { HubLifetimeShape, HubTimer } from "../lifetime";
 import {
   addedTo,
@@ -86,7 +87,13 @@ import {
   mapKeysOf,
 } from "./doc-parts";
 import { createGate, type Gate } from "./gate";
-import { shedLine, shedOf } from "./shed";
+import {
+  type Shed,
+  type ShedInput,
+  shedForked,
+  shedLine,
+  shedOf,
+} from "./shed";
 
 /**
  * A component's tuned timing written as a choice entry (the canvas page's
@@ -427,30 +434,78 @@ export const createArtifactDocs = (deps: {
    * The log of `id` replaced by one snapshot: the doc as it stands, or, when
    * its history outweighs its content, a new doc of its live values (shed.ts),
    * every client told it was replaced and the doc let go, to load anew. A
-   * held next version and the artifact it is held for keep their history:
-   * {@link ArtifactDocs.merge} reads the structs they share since the fork.
+   * doc with a held next version is shed with it, the held one made again on
+   * the parent's new doc with its writes since the fork (shed.ts
+   * `shedForked`), so {@link ArtifactDocs.merge} still reads what its maker
+   * changed.
    */
   const compact = (id: string, entry: Loaded) => {
-    const whole = encodeStateAsUpdate(entry.doc);
+    const own = shedInput(entry);
     const row = deps.db.get(id);
-    const forked =
-      !row || row.heldFor !== null || deps.db.heldOf(id) !== undefined;
-    const shed = forked
-      ? null
-      : shedOf(entry.doc, whole, entry.retired?.bytes ?? null);
-    if (!shed) {
-      deps.db.compact(id, whole);
-      entry.logged = 1;
-      return;
+    const fork = row ? forkOf(row) : null;
+    if (fork) {
+      const sheds = shedForked(
+        fork.parent === id ? own : shedInput(load(fork.parent)),
+        fork.held === id ? own : shedInput(load(fork.held))
+      );
+      if (sheds) {
+        replace([
+          { id: fork.parent, shed: sheds.parent },
+          { id: fork.held, shed: sheds.held },
+        ]);
+        return;
+      }
+    } else if (row) {
+      const shed = shedOf(own.doc, own.whole, own.before);
+      if (shed) {
+        replace([{ id, shed }]);
+        return;
+      }
     }
-    deps.db.shed(id, shed.live, shed.retired);
-    console.log(shedLine(id, shed));
-    loaded.delete(id);
-    const clients = [...entry.clients];
-    entry.clients.clear();
-    unload(entry);
-    for (const client of clients) {
-      client.replaced(shed.retired);
+    deps.db.compact(id, own.whole);
+    entry.logged = 1;
+  };
+
+  /** The artifact `row` and its held next version, or the held version and the artifact it is held for; null when it has neither. */
+  const forkOf = (
+    row: ArtifactRow
+  ): { held: string; parent: string } | null => {
+    if (row.heldFor !== null) {
+      return { held: row.id, parent: row.heldFor };
+    }
+    const held = deps.db.heldOf(row.id);
+    return held ? { held: held.id, parent: row.id } : null;
+  };
+
+  /** A loaded doc as a shed reads it (shed.ts `ShedInput`). */
+  const shedInput = (entry: Loaded): ShedInput => ({
+    before: entry.retired?.bytes ?? null,
+    doc: entry.doc,
+    whole: encodeStateAsUpdate(entry.doc),
+  });
+
+  /** Each of `sheds` kept as its artifact's log in one write, then each doc let go and every client of it told it was replaced. */
+  const replace = (sheds: { id: string; shed: Shed }[]) => {
+    deps.db.shed(
+      sheds.map(({ id, shed }) => ({
+        id,
+        snapshot: shed.live,
+        retired: shed.retired,
+      }))
+    );
+    for (const { id, shed } of sheds) {
+      console.log(shedLine(id, shed));
+      const entry = loaded.get(id);
+      if (!entry) {
+        continue;
+      }
+      loaded.delete(id);
+      const clients = [...entry.clients];
+      entry.clients.clear();
+      unload(entry);
+      for (const client of clients) {
+        client.replaced(shed.retired);
+      }
     }
   };
 
