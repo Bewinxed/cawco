@@ -58,12 +58,13 @@
 
 <!-- A desk's screen: the shell a desk window tall, in the font set the dial
      picks (theme.css `data-face-body`, `data-face-title`,
-     `data-face-code`). -->
+     `data-face-code`, `data-face-meta`). -->
 <div
   class="relative h-225 w-full overflow-clip contain-strict"
   data-face-body={faces.body}
   data-face-title={faces.title}
   data-face-code={faces.code}
+  data-face-meta={faces.meta}
   style:--spacing-rail-pad-x="var(--spacing-{railPadX})"
   style:--spacing-rail-pad-y="var(--spacing-{railPadY})"
 >

@@ -519,24 +519,6 @@
     "Timeless Sans", "Timeless Sans Fallback", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
   --font-heading: var(--font-sans);
-  /* The candidate faces (core house-faces.ts): set only where a face is
-     put to the words, the titles or the code (`data-face-body`,
-     `data-face-title`, `data-face-code`, below), by the design board's
-     dials. */
-  --font-allo:
-    "Allo", "Allo Fallback", ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", sans-serif;
-  --font-inter:
-    "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", sans-serif;
-  --font-jetbrains:
-    "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, "SF Mono",
-    monospace;
-  --font-departure:
-    "Departure Mono", "Departure Mono Fallback", ui-monospace, "SF Mono",
-    monospace;
-  --font-commit:
-    "Commit Mono", "Commit Mono Fallback", ui-monospace, "SF Mono", monospace;
   --font-mono:
     "Fragment Mono", "Fragment Mono Fallback", ui-monospace, "SF Mono",
     monospace;
@@ -549,8 +531,8 @@
   --font-weight-medium: 500;
 
   /* Each type role's own parameters, which the face put to it may set
-     (below): its weight, figures, features, tracking and axes. The
-     product's face sets them as they read here. */
+     (below): its weight, figures, features and tracking. The product's
+     faces set them as they read here. */
   --type-body-weight: var(--font-weight-normal);
   --type-label-weight: var(--font-weight-medium);
   --type-meta-weight: var(--font-weight-normal);
@@ -559,10 +541,7 @@
   --type-title-tracking: var(--tracking-tight);
   --type-title-features: normal;
   --type-sans-features: normal;
-  --type-sans-axes: normal;
-  --type-heading-axes: normal;
-  /* Allo's roundness (its ROND axis): 0 Sharp, 50 Friendly, 100 Round. */
-  --allo-round: 50;
+  --type-code-features: normal;
 
   --text-sm: 0.75rem;
   --text-base: 0.875rem;
@@ -721,14 +700,13 @@
 }
 
 /* Six semantic type roles — font shorthands sorting before longhands, each
-   role's weight, figures, features and axes its own tokens (above). */
+   role's weight, figures and features its own tokens (above). */
 @utility type-meta {
   --tw-sort: vertical-align;
   font: var(--type-meta-weight) var(--text-sm) / var(--leading-sm)
-    var(--font-sans);
+    var(--type-meta-face, var(--font-sans));
   font-variant-numeric: var(--type-meta-numeric);
   font-feature-settings: var(--type-sans-features);
-  font-variation-settings: var(--type-sans-axes);
 }
 
 @utility type-code {
@@ -736,6 +714,7 @@
   font: var(--font-weight-normal) var(--text-sm) / var(--leading-base)
     var(--font-mono);
   font-variant-ligatures: none;
+  font-feature-settings: var(--type-code-features);
 }
 
 @utility type-body {
@@ -743,7 +722,6 @@
   font: var(--type-body-weight) var(--text-base) / var(--leading-base)
     var(--font-sans);
   font-feature-settings: var(--type-sans-features);
-  font-variation-settings: var(--type-sans-axes);
 }
 
 @utility type-label {
@@ -751,7 +729,6 @@
   font: var(--type-label-weight) var(--text-base) / var(--leading-base)
     var(--font-sans);
   font-feature-settings: var(--type-sans-features);
-  font-variation-settings: var(--type-sans-axes);
 }
 
 @utility type-title {
@@ -759,7 +736,6 @@
   font: var(--type-title-weight) var(--text-lg) / var(--leading-lg)
     var(--font-heading);
   font-feature-settings: var(--type-title-features);
-  font-variation-settings: var(--type-heading-axes);
   letter-spacing: var(--type-title-tracking);
 }
 
@@ -768,62 +744,171 @@
   font: var(--type-title-weight) var(--text-xl) / var(--leading-lg)
     var(--font-heading);
   font-variant-numeric: tabular-nums;
-  font-variation-settings: var(--type-heading-axes);
 }
 
-/* A face put to the words, the titles or the code of what stands inside
-   (the design board's dials: `data-face-body`, `data-face-title`,
-   `data-face-code`), with the roles'
-   parameters it reads best at. The `font` shorthand resets a role's
-   features and axes, so each role sets them again from its tokens; what
-   no role sets takes the face and its axes from the box itself.
-   Allo's own (its README and specimen, allo.joshpuckett.me): its optical
-   size follows the font size (`font-optical-sizing: auto`, the
-   default), so each role takes its own; its roundness is `--allo-round`;
-   labels and the 12px meta at 500, the meta's figures tabular; titles and
-   figures at SemiBold, tracked at 0 (tracking turns its ligatures off),
-   their punctuation lifted beside capitals (`case`). */
+/* A font set put to what stands inside (the design board's font-set
+   directions: `data-face-body` for the words, labels and small text,
+   `data-face-title` for the titles and figures, `data-face-code` for the
+   code, inline code and tool rows; core house-faces.ts holds each face),
+   with the roles' parameters each face carries: the small text's figures
+   tabular, the titles at SemiBold with their punctuation lifted beside
+   capitals (`case`) where the face draws it, and the code's zero slashed
+   (`zero`) where the mono draws it. The `font` shorthand resets a role's
+   features, so each role sets them again from its tokens; what no role
+   sets takes the face from the box itself. A mono-led set
+   (`data-face-meta="mono"`) sets the small text in its mono too. */
 @layer base {
-  [data-face-body="allo"] {
-    --font-sans: var(--font-allo);
-    --type-meta-weight: var(--font-weight-medium);
+  [data-face-body="plex"] {
+    --font-sans:
+      "IBM Plex Sans", "IBM Plex Sans Fallback", ui-sans-serif, system-ui,
+      sans-serif;
     --type-meta-numeric: tabular-nums;
-    --type-sans-axes: "ROND" var(--allo-round);
     font-family: var(--font-sans);
-    font-variation-settings: var(--type-sans-axes);
   }
-  [data-face-title="allo"] {
-    --font-heading: var(--font-allo);
+  [data-face-title="plex"] {
+    --font-heading:
+      "IBM Plex Sans", "IBM Plex Sans Fallback", ui-sans-serif, system-ui,
+      sans-serif;
     --type-title-weight: 600;
-    --type-title-tracking: 0;
+    --type-title-features: normal;
+  }
+  [data-face-body="source"] {
+    --font-sans:
+      "Source Sans 3", "Source Sans 3 Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="source"] {
+    --font-heading:
+      "Source Sans 3", "Source Sans 3 Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-title-weight: 600;
     --type-title-features: "case";
-    --type-heading-axes: "ROND" var(--allo-round);
   }
-  /* Inter as the designers the owner pointed to set it (Emil Kowalski,
-     Jakub Krehel): the alternate one with a flag and the round quotes and
-     commas (`cv01`, `ss03`) on every role, its optical size following
-     the font size; titles and figures at SemiBold, their punctuation lifted
-     beside capitals. */
-  [data-face-body="inter"] {
-    --font-sans: var(--font-inter);
-    --type-sans-features: "cv01", "ss03";
+  [data-face-body="redhat"] {
+    --font-sans:
+      "Red Hat Text", "Red Hat Text Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-meta-numeric: tabular-nums;
     font-family: var(--font-sans);
-    font-feature-settings: var(--type-sans-features);
   }
-  [data-face-title="inter"] {
-    --font-heading: var(--font-inter);
+  [data-face-title="redhat"] {
+    --font-heading:
+      "Red Hat Text", "Red Hat Text Fallback", ui-sans-serif, system-ui,
+      sans-serif;
     --type-title-weight: 600;
-    --type-title-features: "cv01", "ss03", "case";
+    --type-title-features: "case";
   }
-  /* A candidate mono for the code, at the code role's own weight. */
+  [data-face-body="rubik"] {
+    --font-sans:
+      "Rubik", "Rubik Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="rubik"] {
+    --font-heading:
+      "Rubik", "Rubik Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-body="lato"] {
+    --font-sans: "Lato", "Lato Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="lato"] {
+    --font-heading:
+      "Lato", "Lato Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-body="atkinson"] {
+    --font-sans:
+      "Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Fallback",
+      ui-sans-serif, system-ui, sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="atkinson"] {
+    --font-heading:
+      "Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Fallback",
+      ui-sans-serif, system-ui, sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-body="manrope"] {
+    --font-sans:
+      "Manrope", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="manrope"] {
+    --font-heading:
+      "Manrope", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-body="public"] {
+    --font-sans:
+      "Public Sans", "Public Sans Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="public"] {
+    --font-heading:
+      "Public Sans", "Public Sans Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: normal;
+  }
+  [data-face-body="hanken"] {
+    --font-sans:
+      "Hanken Grotesk", "Hanken Grotesk Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="hanken"] {
+    --font-heading:
+      "Hanken Grotesk", "Hanken Grotesk Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-code="plex"] {
+    --font-mono:
+      "IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, monospace;
+    --type-code-features: "zero";
+  }
+  [data-face-code="source"] {
+    --font-mono:
+      "Source Code Pro", "Source Code Pro Fallback", ui-monospace, monospace;
+    --type-code-features: "zero";
+  }
+  [data-face-code="redhat"] {
+    --font-mono:
+      "Red Hat Mono", "Red Hat Mono Fallback", ui-monospace, monospace;
+    --type-code-features: "zero";
+  }
+  [data-face-code="roboto"] {
+    --font-mono: "Roboto Mono", "Roboto Mono Fallback", ui-monospace, monospace;
+    --type-code-features: normal;
+  }
   [data-face-code="jetbrains"] {
-    --font-mono: var(--font-jetbrains);
+    --font-mono:
+      "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, monospace;
+    --type-code-features: "zero";
   }
-  [data-face-code="departure"] {
-    --font-mono: var(--font-departure);
+  [data-face-code="atkinson"] {
+    --font-mono:
+      "Atkinson Hyperlegible Mono", "Atkinson Hyperlegible Mono Fallback",
+      ui-monospace, monospace;
+    --type-code-features: "zero";
   }
-  [data-face-code="commit"] {
-    --font-mono: var(--font-commit);
+  [data-face-meta="mono"] {
+    --type-meta-face: var(--font-mono);
   }
 }
 
