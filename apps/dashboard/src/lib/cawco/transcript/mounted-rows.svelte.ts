@@ -5,7 +5,8 @@
  * genuine arrivals — and blocked-on-you — through a dedicated live region
  * beside the log, never through the virtualized container itself.
  */
-import { untrack } from "svelte";
+import { LET_GO } from "@cawco/core/let-go";
+import { onDestroy, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import type { VirtualizerHandle } from "virtua/svelte";
 import type { SessionState } from "../stores/sessions.svelte";
@@ -13,6 +14,23 @@ import { afterPaint, warm } from "../workspace/warm.svelte";
 import { drawnAt } from "./list-whole.svelte";
 import type { Row } from "./rows";
 import { rowsBox } from "./rows-box";
+
+/**
+ * `run` in a task of its own, queued behind what the page has waiting (a
+ * frame, an input): the platform scheduler's background priority, else a
+ * timer. Answers its cancel.
+ */
+function nextTask(run: () => void): () => void {
+  if (typeof scheduler !== "undefined") {
+    const cancel = new AbortController();
+    scheduler
+      .postTask(run, { priority: "background", signal: cancel.signal })
+      .catch(() => undefined);
+    return () => cancel.abort(LET_GO);
+  }
+  const timer = setTimeout(run);
+  return () => clearTimeout(timer);
+}
 
 /** What every list item carries: the name its drawn rule finds it by (the style's `[data-item]`). */
 const ITEM_ATTRS = { "data-item": "" };
@@ -714,7 +732,130 @@ export class MountedRows {
 
   /** Whether the list builds `key`'s row, or stands an empty box in its place (`admitAll`). */
   readonly admits = (key: string): boolean =>
-    this.admitAll || this.admitted.has(key);
+    (this.admitAll || this.admitted.has(key)) && !this.later.has(key);
+
+  /**
+   * A SCROLL BUILDS ONLY WHAT IT SHOWS.
+   *
+   * virtua mounts the rows a scroll brings into its range, the view and a
+   * buffer either side of it, and each was built in the scroll's own flush:
+   * a fast scroll through a long transcript built a dozen rows in one task
+   * (281ms and 180ms on a real desk, nearly all of it the rows' DOM going
+   * in). So a row the scroll mounts outside the view stands as its box, at
+   * the size virtua has for it (`later`), and the rows are built a row a
+   * task, task after task, between the frames and the input (`buildLater`),
+   * nearest the view first, so most are built before the view reaches them;
+   * a row the view reaches is built in the scroll that brings it (`showRows`),
+   * so no row stands empty in view. Read off virtua's sizes and the rows'
+   * own keys: nothing here reads the page's layout.
+   */
+  later = $state.raw<ReadonlyMap<string, number>>(new Map());
+
+  /** The keys of the rows virtua has mounted now, built or not. */
+  #mountedKeys(): Set<string> {
+    const keys = new Set<string>();
+    for (const item of rowsBox(this.#host.pin.listing)?.children ?? []) {
+      const row = item.firstElementChild;
+      const key =
+        row instanceof HTMLElement
+          ? (row.dataset.row ?? row.dataset.unbuilt)
+          : undefined;
+      if (key !== undefined) {
+        keys.add(key);
+      }
+    }
+    return keys;
+  }
+
+  /**
+   * A scroll to `top`, heard before virtua draws its new range: the rows it
+   * brings into the view are built now, those it brings into the buffer only
+   * later (`later`). Only once the list has built its first range
+   * (`admitAll`): before then a pane builds a row a task already.
+   */
+  showRows(top: number): void {
+    const { list } = this.#host.pin;
+    if (!(list && this.admitAll && this.#host.landed)) {
+      return;
+    }
+    const rows = this.#host.rowDraw.renderedRows;
+    const view = list.getViewportSize();
+    const first = this.#drawnAt(top);
+    const last = this.#drawnAt(top + view);
+    const from = this.#drawnAt(Math.max(0, top - this.buffer));
+    const to = this.#drawnAt(top + view + this.buffer);
+    const next = new Map(this.later);
+    let changed = false;
+    for (let index = first; index <= last; index += 1) {
+      const key = rows[index]?.key;
+      if (key !== undefined && next.delete(key)) {
+        changed = true;
+      }
+    }
+    const mounted = this.#mountedKeys();
+    for (let index = from; index <= to; index += 1) {
+      const key = rows[index]?.key;
+      if (
+        key === undefined ||
+        (index >= first && index <= last) ||
+        mounted.has(key) ||
+        next.has(key)
+      ) {
+        continue;
+      }
+      next.set(key, list.getItemSize(index));
+      changed = true;
+    }
+    if (changed) {
+      this.later = next;
+      this.#buildLater();
+    }
+  }
+
+  /** The building of the rows held `later`, a row a task, while any is held: its next task's cancel; null while none is held. */
+  #building: (() => void) | null = null;
+
+  #buildLater(): void {
+    if (this.#building) {
+      return;
+    }
+    const step = () => {
+      this.#building = nextTask(() => {
+        const rows = this.#host.rowDraw.renderedRows;
+        const mounted = this.#mountedKeys();
+        const { list } = this.#host.pin;
+        const at = list ? this.#drawnAt(list.getScrollOffset()) : 0;
+        // A held row virtua let go of meanwhile is no longer held: it is
+        // held again if a scroll mounts it again.
+        let nearest: string | null = null;
+        let distance = Number.POSITIVE_INFINITY;
+        const next = new Map(this.later);
+        rows.forEach((row, index) => {
+          if (!next.has(row.key)) {
+            return;
+          }
+          if (!mounted.has(row.key)) {
+            next.delete(row.key);
+            return;
+          }
+          if (Math.abs(index - at) < distance) {
+            distance = Math.abs(index - at);
+            nearest = row.key;
+          }
+        });
+        if (nearest !== null) {
+          next.delete(nearest);
+        }
+        this.later = next;
+        if (next.size > 0) {
+          step();
+        } else {
+          this.#building = null;
+        }
+      });
+    };
+    step();
+  }
 
   /** One step of a hidden build: the newest row in view not built yet, built; answers whether another is due. */
   admitStep(): boolean {
@@ -757,6 +898,7 @@ export class MountedRows {
 
   constructor(host: MountedRowsHost) {
     this.#host = host;
+    onDestroy(() => this.#building?.());
     this.unseen = $state(untrack(() => !this.#host.visible));
     this.wasSeen = untrack(() => this.#host.visible);
     this.wasWarm = false;
