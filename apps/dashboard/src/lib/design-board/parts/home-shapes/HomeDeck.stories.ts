@@ -8,7 +8,7 @@ import HomeShapeLive from "./home-shape-live.svelte";
 export default {
   title: "Home shapes/One at a time",
   component: HomeShapeLive,
-  args: { shape: "deck", waiting: "four", again: 0 },
+  args: { shape: "deck", waiting: "all", again: 0 },
 };
 
 /** The longest-waiting thing stands at my thumb, and I page through the rest. */
