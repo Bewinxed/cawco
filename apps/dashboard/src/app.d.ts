@@ -118,6 +118,8 @@ declare global {
       tails?: import("#lib/cawco/stores/transcript-reads.svelte.js").ServerTail[];
       /** A session page's delegate trays read on the server, one a pane it draws (stores/work-items.svelte.ts `ServedTray`). */
       trays?: import("#lib/cawco/stores/work-items.svelte.js").ServedTray[];
+      /** The fleet's usage as the server read it for this page (stores/accounts.svelte.ts `servedUsage`). */
+      usage?: import("#lib/cawco/stores/accounts.svelte.js").ServedUsage | null;
       /** What each conversation the session page draws waits on the person for, read on the server (cawco/waiting/served-waits.ts). */
       waits?: import("#lib/cawco/waiting/served-waits.js").ServedWaits[];
       /** The workspace tree the cookie kept. */

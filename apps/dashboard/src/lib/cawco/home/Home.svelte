@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { machineLabel } from "@cawco/core/machine-names";
   /**
    * The home: a status line, and the sessions in the one Recent list
    * (RecentList). What needs the operator, and every notice, is Caw's
@@ -17,7 +18,7 @@
    * the machines guide and Caw's lone line, and the rail keeps no Caw of its
    * own beside the desk's row.
    */
-  import { machineLabel } from "@cawco/core/machine-names";
+  import { untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconPlus } from "#lib/icons.js";
   import { page } from "$app/state";
@@ -77,8 +78,23 @@
   );
   /** A first run: the first-run row stands (FirstRunHere), and no guide or Caw here beside it. */
   const firstRunning = $derived(firstRunSteps() !== null);
-  /** The fleet state the page shows, from the moment it is wanted until it has gone. */
-  let machinesThere = $state<"none" | "offline" | null>(null);
+  /**
+   * The fleet state the page shows, from the moment it is wanted until it has
+   * gone: from the first render where the fleet's state is known then (the
+   * server's, from its read of the hub's machines), so the server draws the
+   * guide where it stands and nothing under it moves as the page takes over.
+   */
+  let machinesThere = $state<"none" | "offline" | null>(
+    untrack(() =>
+      variant === "page" &&
+      home.ready &&
+      machineless &&
+      !firstRunning &&
+      (home.machines === "none" || home.machines === "offline")
+        ? home.machines
+        : null
+    )
+  );
   const firstRun = $derived(
     !firstRunning &&
       home.ready &&

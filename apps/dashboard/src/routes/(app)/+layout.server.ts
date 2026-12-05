@@ -5,6 +5,7 @@ import { askOpens, landingOf, type Wait } from "#lib/cawco/landing.js";
 import { resolveSessionTitle } from "#lib/cawco/links.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
 import type { ServedBoard } from "#lib/cawco/served-board.js";
+import type { ServedUsage } from "#lib/cawco/stores/accounts.svelte.js";
 import { parseFirstScreens } from "#lib/cawco/transcript/first-screen-fit.js";
 import { routedToParent } from "#lib/cawco/transcript/present.js";
 import {
@@ -153,6 +154,9 @@ export const load: LayoutServerLoad = async ({
     areasRead,
     storedRead,
     waitsRead,
+    forecastRead,
+    accountsRead,
+    limitsRead,
   ] = await Promise.all([
     hubRead(hub.api.auth.get()),
     hubRead(hub.api.instances.get()),
@@ -162,7 +166,23 @@ export const load: LayoutServerLoad = async ({
     hubRead(hub.api.areas.get()),
     hubRead(hub.api.stored.get()),
     lands ? readWaits(fetch) : null,
+    // The fleet's usage, so the limits' lines (the desk rail's foot, the
+    // phone home's strip) are drawn as they are from the first paint
+    // (stores/accounts.svelte.ts `servedUsage`): all of it or none, as the board is.
+    hubRead(
+      hub.api.accounts.forecast.get({ query: { provider: "anthropic" } })
+    ),
+    hubRead(hub.api.accounts.get()),
+    hubRead(hub.api.usage.limits.get()),
   ]);
+  const usage: ServedUsage | null =
+    forecastRead.ok && accountsRead.ok && limitsRead.ok
+      ? {
+          forecast: forecastRead.value,
+          accounts: accountsRead.value,
+          limits: limitsRead.value,
+        }
+      : null;
   const auth = authRead.ok ? authRead.value : null;
   const board: ServedBoard<ProjectRow> | null =
     rowsRead.ok &&
@@ -259,6 +279,7 @@ export const load: LayoutServerLoad = async ({
       firstScreens,
       auth,
       board,
+      usage,
       kept,
       landed,
     };
@@ -292,6 +313,7 @@ export const load: LayoutServerLoad = async ({
       firstScreens,
       auth,
       board,
+      usage,
       kept,
       landed,
     };
@@ -378,6 +400,7 @@ export const load: LayoutServerLoad = async ({
     firstScreens,
     auth,
     board,
+    usage,
     kept,
     landed,
   };

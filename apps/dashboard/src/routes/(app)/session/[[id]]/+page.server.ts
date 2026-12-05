@@ -3,11 +3,7 @@ import type { ServedTray } from "#lib/cawco/stores/work-items.svelte.js";
 import { placeOf } from "#lib/cawco/transcript/first-screen-fit.js";
 import type { ServedWaits } from "#lib/cawco/waiting/served-waits.js";
 import { isSessionTab } from "#lib/cawco/workspace/tabs.js";
-import {
-  focusedIn,
-  leavesOf,
-  type WorkspaceV1,
-} from "#lib/cawco/workspace/tree.js";
+import { focusedIn, type WorkspaceV1 } from "#lib/cawco/workspace/tree.js";
 import { FIRST_SCREEN_PAGE } from "#lib/config.js";
 import { hubThrough } from "#lib/platform/hub.js";
 import {
@@ -39,31 +35,6 @@ const landedOn = async (
   return active && landed.includes(active) && isSessionTab(active)
     ? active
     : undefined;
-};
-
-/**
- * The conversations a group shows beside the address's on a desk: each
- * other group's chosen tab, as the layout's tree lands them. The server
- * draws each one's pane (PaneLeaf), so each one's first screen and tray are
- * read with the address's. The server is told nothing of the screen, so it
- * draws the grid, whose other groups the narrow side's stylesheet puts away
- * (PaneGrid `sides`) where the deck shows one group at a time.
- */
-const shownBeside = async (
-  parent: () => Promise<{ workspace: WorkspaceV1 | null }>,
-  viewId: string
-): Promise<string[]> => {
-  const { workspace } = await parent();
-  if (!workspace) {
-    return [];
-  }
-  return [
-    ...new Set(
-      leavesOf(workspace.root)
-        .map((leaf) => leaf.active)
-        .filter((id): id is string => !!id && id !== viewId && isSessionTab(id))
-    ),
-  ];
 };
 
 /**
@@ -178,7 +149,11 @@ export const load: PageServerLoad = async ({
   if (!viewId) {
     return { tails: [], trays: [], waits: [] };
   }
-  const shown = [viewId, ...(await shownBeside(parent, viewId))];
+  // The address's conversation alone: the server is told nothing of the
+  // screen, and a phone's deck shows one group, so the other groups' panes
+  // a desk's grid stands beside it are read by the page once it knows it
+  // is wide (PaneHost), never for a phone that would not show them.
+  const shown = [viewId];
   // A conversation its reader left away from its tail is read back through
   // that place, which its first screen is drawn at (first-screen-fit.ts
   // `keptPlace`, Transcript `servedPlace`).

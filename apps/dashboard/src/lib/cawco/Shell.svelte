@@ -23,11 +23,11 @@
   import { spanCss, topSpans } from "#lib/cawco/workspace/top-spans.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
-  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
+  import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconChevronLeft, IconSearch, IconSidebar } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
@@ -49,6 +49,8 @@
     RAIL_MIN,
     RAIL_PREF,
   } from "#lib/platform/prefs.js";
+  import OwnRoot from "#lib/platform/served-root/OwnRoot.svelte";
+  import { claimServed } from "#lib/platform/served-root/served-root.js";
   import { theme } from "#lib/theme.svelte.js";
   import { fieldKeeps } from "#lib/utils/typing.js";
   import { browser, dev } from "$app/env";
@@ -69,6 +71,7 @@
   import ConnectWindow from "./connect/ConnectWindow.svelte";
   import { connect } from "./connect/installs.svelte";
   import { continuing } from "./continue.svelte";
+  import DeskRail from "./DeskRail.svelte";
   import EdgePull from "./EdgePull.svelte";
   import FilesItem from "./files/FilesItem.svelte";
   import FilesSheet from "./files/FilesSheet.svelte";
@@ -94,6 +97,7 @@
   import { composerBindings } from "./workspace/composer-dock.svelte";
   import { fullSize } from "./workspace/full-size.svelte";
   import PaneTabs from "./workspace/PaneTabs.svelte";
+  import { regionFailed } from "./workspace/pane-root";
   import { projectOfTab, tabOfPath } from "./workspace/tabs";
   import { afterPaint } from "./workspace/warm.svelte";
   import { workspace } from "./workspace/workspace.svelte";
@@ -902,6 +906,28 @@
   const railed = $derived(
     screenLine.drawer === null ? null : !screenLine.drawer
   );
+  /**
+   * The wide rail's root (DeskRail) is live where the window is at the
+   * drawer's line or over, asked of the window itself from the page's first
+   * render: taken in the page's own hydration while the first paint still
+   * holds (so its lists draw the server's answers and its nodes are kept),
+   * and never on a phone, whose page drops the server's copy once it has
+   * asked its line.
+   */
+  const DESK_RAIL = "desk-rail";
+  const drawerNow = new MediaQuery(DRAWER_QUERY);
+  const deskRailShown = $derived(browser && !drawerNow.current);
+  const deskRailProps = {
+    get narrow() {
+      return narrow;
+    },
+    scroller: (node: HTMLElement) => keepScroll(node),
+  };
+  $effect(() => {
+    if (railed === false) {
+      claimServed(DESK_RAIL)?.remove();
+    }
+  });
 
   /**
    * The drawer's rail is kept, under the drawer's line: closed, it stands
@@ -1625,15 +1651,18 @@
       style:--rail-inset={"max(env(safe-area-inset-left, 0px), var(--spacing-bar-inset))"}
       bind:this={railBox}
     >
-      {#if railed !== false}
-        <RegionBoundary face="line" part="sidebar">
-          <!-- The rail floats: a panel a step above the page, the kit's large
-               corner, held in from the screen's edges by the bar's inset. -->
-          <Elevated as="div" class="min-w-0 flex-1" flush look="panel">
-            <Sidebar {narrow} scroller={keepScroll} toggleRoom />
-          </Elevated>
-        </RegionBoundary>
-      {/if}
+      <!-- A root of its own (DeskRail): the server draws it on every screen,
+           and the page makes it live only where it is shown, so a phone
+           neither hydrates nor builds the rail it never shows. -->
+      <OwnRoot
+        about="Desk rail"
+        boxClass="contents"
+        component={DeskRail}
+        failed={regionFailed}
+        key={DESK_RAIL}
+        live={deskRailShown}
+        props={deskRailProps}
+      />
       <!-- Drawn a grip's width on the rail's edge; under a fine pointer it
            takes presses up to its midpoint stops (DESIGN.md, The 24 Pointer
            Rule): 2px past either side, short of the rail rows' edge 8px in
