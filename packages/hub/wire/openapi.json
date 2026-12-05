@@ -47461,6 +47461,9 @@
             "$ref": "#/components/schemas/ProjectOfferFrame"
           },
           {
+            "$ref": "#/components/schemas/ProjectOffersFrame"
+          },
+          {
             "$ref": "#/components/schemas/ProjectStopFrame"
           },
           {
@@ -47571,6 +47574,7 @@
             "project.cap": "#/components/schemas/ProjectCapFrame",
             "project.stop": "#/components/schemas/ProjectStopFrame",
             "project_offer": "#/components/schemas/ProjectOfferFrame",
+            "project_offers": "#/components/schemas/ProjectOffersFrame",
             "projects": "#/components/schemas/ProjectsFrame",
             "projects.changed": "#/components/schemas/ProjectsChangedFrame",
             "pulse": "#/components/schemas/PulseFrame",
@@ -56783,6 +56787,10 @@
           },
           "person": {
             "$ref": "#/components/schemas/PersonView"
+          },
+          "thisMachine": {
+            "description": "The machine the hub ties the socket's address to, as `GET /api/person`\nanswers it (`PersonRead`): sent in a dashboard's greeting alone, where\nit is that dashboard's; absent from every frame after.",
+            "type": "string"
           }
         },
         "required": [
@@ -58427,6 +58435,28 @@
           "reason"
         ]
       },
+      "ProjectOffersFrame": {
+        "description": "Hub-originated: every standing offer, whole, as `GET /api/project-offers`\nanswers it, sent once as a dashboard's socket opens (dashboard-greeting.ts\n`shellNow`); each `project_offer` frame after moves one.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "project_offers"
+            ]
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectOfferSummary"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "offers"
+        ]
+      },
       "ProjectPlace": {
         "description": "Where a project's files are (place): a checkout on a machine, a\ndelegate's workspace while it lives or is held, or the project's folder on\nthe hub.",
         "type": "object",
@@ -60012,6 +60042,10 @@
         "description": "Hub-originated: the journey changed.",
         "type": "object",
         "properties": {
+          "domain": {
+            "description": "The domain the socket's page reached CawCo through (`RelayAnswer`):\nsent in a dashboard's greeting alone, where it is that page's; absent\nfrom every frame after.",
+            "type": "string"
+          },
           "journey": {
             "$ref": "#/components/schemas/RelayJourneyView"
           },

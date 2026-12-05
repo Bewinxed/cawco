@@ -450,6 +450,12 @@ export interface RelayProofReport {
 
 /** Hub-originated: the journey changed. */
 export interface RelayJourneyFrame {
+  /**
+   * The domain the socket's page reached CawCo through (`RelayAnswer`):
+   * sent in a dashboard's greeting alone, where it is that page's; absent
+   * from every frame after.
+   */
+  domain?: string | null;
   instanceId?: undefined;
   journey: RelayJourneyView;
   kind: "stream_relay.journey";

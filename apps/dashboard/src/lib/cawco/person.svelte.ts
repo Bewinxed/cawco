@@ -16,6 +16,7 @@ import {
 } from "#lib/platform/hub-read.js";
 import { store, stored } from "#lib/platform/storage.js";
 import { goto } from "$app/navigation";
+import type { FrameOf } from "./hub/frames";
 import { conversationHref, type InstanceIndex } from "./links";
 import {
   allowDesk,
@@ -101,34 +102,32 @@ export const person = {
   },
 };
 
-/** The hub's word on the person: its read, or a frame. Its away clock is Idle Detection's threshold. */
-export function takePerson(view: PersonView): void {
+/** The hub's word on the person: a frame, or a press's answer. Its away clock is Idle Detection's threshold. */
+function takePerson(view: PersonView): void {
   state.view = view;
   setDeskThreshold(view.awayAfterMs);
 }
 
-/** Reads the person and this browser's permissions: on connect and again after every reconnect. */
-export async function readPerson(): Promise<void> {
+/** This browser's own state (its report, its answer, its skip), read as the client starts. */
+export function readDesk(): void {
   state.skipped = stored("local", SKIPPED.key) === SKIPPED.value;
   state.reportOn = deskReportOn();
   state.answered = deskAnswered();
-  // The permissions land with the hub's tie to this machine, never before
-  // it: read alone, a row would flash its ask on a computer whose agent
-  // already reads it.
-  const [permissions, read] = await Promise.all([
-    deskPermissions(),
-    hubData(hub.api.person.get(), refusedOrUnreached).catch(
-      (error: unknown) => {
-        console.error("[cawco] /api/person failed:", error);
-        return null;
-      }
-    ),
-  ]);
-  if (read) {
-    const { thisMachine, ...view } = read;
-    takePerson(view);
-    state.thisMachine = thisMachine;
+}
+
+/**
+ * A `person` frame: the person, whole. The greeting's names the machine
+ * the hub ties this socket's address to, and with it this browser's
+ * permissions land: alone, a row would flash its ask on a computer whose
+ * agent already reads it.
+ */
+export async function takePersonFrame(frame: FrameOf<"person">): Promise<void> {
+  takePerson(frame.person);
+  if (frame.thisMachine === undefined) {
+    return;
   }
+  const permissions = await deskPermissions();
+  state.thisMachine = frame.thisMachine;
   state.permissions = permissions;
 }
 

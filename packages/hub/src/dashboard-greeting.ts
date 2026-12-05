@@ -1,7 +1,9 @@
 /**
  * A dashboard's first frames, as its socket opens: the board (board.ts
  * `firstFrame`), whole or what moved since the version it named, followed
- * by every project, an update about to restart the hub, when one is, and
+ * by every project, the shell's state for this page (the person, what
+ * waits on you, the limits and spend, the relay), an update about to
+ * restart the hub, when one is, and
  * Recent's stored transcripts. Then the fleet's browsers, whole, to a page on this wire: a
  * browser view paints from them and follows each `browser_list` frame
  * after, never polling. Then each passkey QR still in time, which the
@@ -11,6 +13,7 @@ import type { HubEnvelope } from "@cawco/core/envelopes";
 import { syncSection } from "@cawco/core/loop-watch";
 import { WIRE_PROTOCOL } from "@cawco/core/stream";
 import type { HubContext } from "./hub-context";
+import type { AuthSocket } from "./hub-shapes";
 import { projectsListed } from "./routes/projects";
 import type { ClientSocket } from "./wire-socket";
 
@@ -25,6 +28,7 @@ type DashboardGreetingContext = Pick<
   | "hubRun"
   | "moves"
   | "owedAfterBoard"
+  | "shellNow"
   | "pulses"
   | "sendToClient"
   | "storedRecent"
@@ -34,7 +38,7 @@ type DashboardGreetingContext = Pick<
 export const createDashboardGreeting =
   (ctx: DashboardGreetingContext) =>
   (
-    ws: ClientSocket,
+    ws: AuthSocket<ClientSocket>,
     older: boolean,
     held: { hubRun: string; version: number } | undefined
   ): void => {
@@ -74,6 +78,18 @@ export const createDashboardGreeting =
         machineId: "hub",
         payload: { kind: "projects", projects: projectsListed(ctx) },
       } satisfies HubEnvelope<"frames">);
+    });
+    // Then the shell's state, whole, for this page (server.ts `shellNow`):
+    // what its first screen shows past the board, kept from here by the
+    // frames that carry each.
+    syncSection("dashboard greeted: shell", () => {
+      for (const payload of ctx.shellNow(ws)) {
+        ctx.sendToClient(ws, {
+          verb: "frames",
+          machineId: "hub",
+          payload,
+        } satisfies HubEnvelope<"frames">);
+      }
     });
     syncSection("dashboard greeted: owed frames", () => {
       for (const payload of ctx.owedAfterBoard()) {

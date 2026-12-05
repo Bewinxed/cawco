@@ -754,6 +754,17 @@ interface ProjectOfferFrame {
   offer: ProjectOfferSummary | null;
 }
 
+/**
+ * Hub-originated: every standing offer, whole, as `GET /api/project-offers`
+ * answers it, sent once as a dashboard's socket opens (dashboard-greeting.ts
+ * `shellNow`); each `project_offer` frame after moves one.
+ */
+interface ProjectOffersFrame {
+  instanceId?: undefined;
+  kind: "project_offers";
+  offers: ProjectOfferSummary[];
+}
+
 export interface ProjectCapFrame {
   /** Its project's cap as it stands now; null once it has none. */
   cap: import("./areas").ProjectCap | null;
@@ -964,6 +975,7 @@ export type FramePayload =
   | StartersChangedFrame
   | ProjectsChangedFrame
   | ProjectsFrame
+  | ProjectOffersFrame
   /** Hub-originated: the hub restarts for an update now, and is back within a deadline. */
   | HubRestartFrame
   | TailnetHttpsFrame
