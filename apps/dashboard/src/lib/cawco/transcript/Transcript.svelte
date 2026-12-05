@@ -1149,7 +1149,6 @@
           idPrefix={servedPrefix(`rows:${session.instanceId}`)}
           key="rows:{session.instanceId}"
           props={{ rows: firstRows, row: servedRow }}
-          still
         />
       {:else}
         <!-- Drawn here, the page holding no server markup for them (a
@@ -1180,7 +1179,6 @@
           idPrefix={servedPrefix(`rows:${session.instanceId}`)}
           key="rows:{session.instanceId}"
           props={{ rows: placeRows, row: servedRow, newestFirst: false }}
-          still
         />
       {:else}
         <ServedRows newestFirst={false} rows={placeRows} row={servedRow} />

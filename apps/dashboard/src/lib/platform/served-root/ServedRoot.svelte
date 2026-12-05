@@ -4,8 +4,8 @@
    * the server, `component` rendered with `props`, the `context` given and
    * `idPrefix`, in a box of `boxClass` named `key`; in the browser, nothing
    * written, the server's box kept as it came for its owner to take
-   * (`claimServed`, `claimIn`, `takeRoot`), or `still`: never taken, drawn
-   * by the server alone (`drawsStill`). Props still on their way are
+   * (`claimServed`, `claimIn`, `takeRoot`), or never taken, drawn by the
+   * server alone. Props still on their way are
    * waited for; none (null) draws no box. `rendered` hears the server's
    * render end, drawn or failed. The region's `<svelte:head>` goes into the
    * page's head, where its hydration finds it.
@@ -22,7 +22,6 @@
     context = getAllContexts(),
     idPrefix,
     rendered,
-    still = false,
   }: {
     boxClass?: string;
     component: Component<Props>;
@@ -31,8 +30,6 @@
     key: string;
     props: Props | Promise<Props | null>;
     rendered?: () => void;
-    /** Never taken in the browser: drawn by the server alone. */
-    still?: boolean;
   } = $props();
 
   async function serve(): Promise<{ body: string; head: string } | null> {
@@ -40,7 +37,7 @@
       const given = await props;
       return given && serverRender
         ? await serverRender(component, {
-            context: serverContext(context, still),
+            context: serverContext(context),
             idPrefix,
             props: given,
           })

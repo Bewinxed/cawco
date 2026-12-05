@@ -44,25 +44,11 @@ export function drawsServed(): boolean {
 
 const SERVER_DRAWING: Drawing = { now: true };
 
-const STILL = Symbol("served-still");
-
-/**
- * Whether the component asking draws in a region the browser never takes
- * (ServedRoot `still`): what it draws is final as the server writes it, so
- * it draws whole there what the browser would finish after it mounts.
- * Only ever on the server.
- */
-export function drawsStill(): boolean {
-  return getContext<boolean | undefined>(STILL) ?? false;
-}
-
-/** What a served region is rendered with on the server (ServedRoot): `still`, never taken in the browser. */
+/** What a served region is rendered with on the server (ServedRoot). */
 export function serverContext(
-  context: Map<unknown, unknown>,
-  still: boolean
+  context: Map<unknown, unknown>
 ): Map<unknown, unknown> {
-  const drawn = drawingContext(context, SERVER_DRAWING);
-  return still ? drawn.set(STILL, true) : drawn;
+  return drawingContext(context, SERVER_DRAWING);
 }
 
 /**

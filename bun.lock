@@ -103,7 +103,7 @@
         "pele": "1.13.0",
         "photoswipe": "^5.4.4",
         "rfc6902": "5.3.0",
-        "svelte-words": "^0.2.0",
+        "svelte-words": "^0.3.1",
         "tailwind-merge": "^3.7.0",
         "tailwind-variants": "^3.3.1",
         "torph": "file:../../vendor/torph-862ffcb.tgz",
@@ -3619,7 +3619,7 @@
 
     "svelte-toolbelt": ["svelte-toolbelt@0.10.7", "", { "dependencies": { "clsx": "^2.1.1", "runed": "^0.35.1", "style-to-object": "^1.0.8" }, "peerDependencies": { "svelte": "^5.30.2" } }, "sha512-gjuUVEEpo38UJCeI1ssE3NxG31tYENczPTcTGTXf4338qAQNdR9I1oAEbQY0KQFmbdUojNIhHuRNix7ThwFNxQ=="],
 
-    "svelte-words": ["svelte-words@0.2.0", "", { "peerDependencies": { "@pierre/words": "^0.3.0", "svelte": "^5.40.0" } }, "sha512-R0/lGYlZijJXYmMYOLG1Mb99WMG4MZht1nEUjtn5hDUXLr/9viilZWMupo9ics5vTzJeAcHPzwpyuztemRX0tw=="],
+    "svelte-words": ["svelte-words@0.3.1", "", { "peerDependencies": { "@pierre/words": "^0.3.0", "svelte": "^5.40.0" } }, "sha512-+TrV/mY0SDm5/2nuz2gZhC4K+L0U5tRSnoXWWcdoOQYmhGSfXdQp6vaaf/1rQGL0/NN8tM5cqQ8ljURvwedyYw=="],
 
     "svelte2tsx": ["svelte2tsx@0.7.61", "", { "dependencies": { "dedent-js": "^1.0.1", "scule": "^1.3.0" }, "peerDependencies": { "svelte": "^3.55 || ^4.0.0-next.0 || ^4.0 || ^5.0.0-next.0", "typescript": "^4.9.4 || ^5.0.0 || ^6.0.0" } }, "sha512-EpQ/+UHITBULeUojx/LLD3uTYasZXcX1BrqlrzfLUnT9vdUhaOWK59a3ryWcFU8L0sY1SP+gRhJ2Beiis98+qw=="],
 
