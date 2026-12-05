@@ -1573,7 +1573,7 @@
               : undefined}
             aria-expanded={menu.open || !!recalling.recall}
             aria-keyshortcuts={recallOf ? "ArrowUp" : undefined}
-            class="relative z-1 no-scrollbar h-(--cin-ctl) min-h-(--cin-ctl) min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto bg-transparent px-0 py-(--field-pad) font-sans text-input-floor leading-lg font-normal text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-asking/cin:text-transparent group-data-asking/cin:caret-transparent group-data-asking/dock:text-transparent group-data-asking/dock:caret-transparent group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-mention-field-empty:before:absolute data-mention-field-empty:before:tracking-tight data-mention-field-empty:before:whitespace-nowrap data-mention-field-empty:before:text-tx-2 group-data-asking/cin:data-mention-field-empty:before:text-transparent group-data-asking/dock:data-mention-field-empty:before:text-transparent group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
+            class="relative z-1 hint-fit no-scrollbar h-(--cin-ctl) min-h-(--cin-ctl) min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto bg-transparent px-0 py-(--field-pad) font-sans text-input-floor leading-lg font-normal text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-asking/cin:text-transparent group-data-asking/cin:caret-transparent group-data-asking/dock:text-transparent group-data-asking/dock:caret-transparent group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-mention-field-empty:before:absolute data-mention-field-empty:before:tracking-tight data-mention-field-empty:before:whitespace-nowrap data-mention-field-empty:before:text-tx-2 group-data-asking/cin:data-mention-field-empty:before:text-transparent group-data-asking/dock:data-mention-field-empty:before:text-transparent group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
             data-cue-bottom={(swap.cueBottom && !fieldFold.folded) || undefined}
             data-cue-top={(swap.cueTop && !fieldFold.folded) || undefined}
             data-flying={swap.flight !== null ||
@@ -1600,7 +1600,8 @@
             onkeyup={noteCaret}
             {onpaste}
             phone={phone.current}
-            placeholder={fieldHint.hint}
+            placeholder={fieldHint.short}
+            placeholderFull={fieldHint.full}
             {skills}
             tabindex={0}
             bind:this={mentionField}
@@ -1615,7 +1616,6 @@
                 recalling.onFit?.(whole);
               },
             })}
-            {@attach fieldHint.fit}
             {@attach swap.scrollCue}
           />
           {#if swap.flight}
