@@ -69,6 +69,7 @@
   import { popOut } from "#lib/platform/motion/pop.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
+  import { page } from "$app/state";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
   import { stopWords } from "../accounts/switch.svelte";
   import { age } from "../find/find-rows";
@@ -99,6 +100,7 @@
     trayNews,
     trayReveal,
   } from "./tray.svelte";
+  import { keptFloor, keptRow, rememberTrayFit } from "./tray-fit";
 
   let {
     parentId,
@@ -465,19 +467,38 @@
    * floors (`measureFloor`) lay the row out as they mount anyway, and the
    * first frame drawn has the fit.
    */
-  let rowWidth = $state(0);
+  /**
+   * The fit as last measured here (tray-fit.ts): what the server draws the
+   * row to, and what the page draws until it has measured its own, so the
+   * row the first paint shows is the one it keeps.
+   */
+  const keptFit = page.data.trayFit ?? {};
+  const narrow = Boolean(page.data.narrow);
+  let rowWidth = $state(untrack(() => keptRow(keptFit, parentId, narrow)));
+  /** The row's width as measured: drawn, and kept for the server's next render. */
+  const measuredRow = (width: number) => {
+    rowWidth = width;
+    if (width > 0) {
+      const px = Math.round(width * 100) / 100;
+      rememberTrayFit({
+        [`row:${parentId}`]: px,
+        [narrow ? "row:phone" : "row:desk"]: px,
+      });
+    }
+  };
   const measureHost: Attachment<HTMLElement> = (node) => {
     if (untrack(() => chips.length) > 0) {
       const style = getComputedStyle(node);
-      rowWidth =
+      measuredRow(
         node.clientWidth -
-        Number.parseFloat(style.paddingInlineStart) -
-        Number.parseFloat(style.paddingInlineEnd);
+          Number.parseFloat(style.paddingInlineStart) -
+          Number.parseFloat(style.paddingInlineEnd)
+      );
     }
     let delivered = 0;
     const sized = frameObserver(
       () => {
-        rowWidth = delivered;
+        measuredRow(delivered);
       },
       {
         read: (entries) => {
@@ -505,7 +526,8 @@
    * though there's space for them").
    */
   const floors = new SvelteMap<string, number>();
-  const floorOf = (id: string): number => floors.get(id) ?? CHIP;
+  const floorOf = (id: string): number =>
+    floors.get(id) ?? keptFloor(keptFit, id) ?? CHIP;
   /**
    * Each chip's floor attachment, one per delegate and what its chip says
    * (`words`: its title and its state's words): a chip is a new object on
@@ -567,6 +589,9 @@
       const keep = (floor: number) => {
         if (floors.get(id) !== floor) {
           floors.set(id, floor);
+          rememberTrayFit({
+            [`floor:${id}`]: floor > CHIP ? floor : undefined,
+          });
         }
       };
       // Its parts change size with its state (a note arrives, a glyph
