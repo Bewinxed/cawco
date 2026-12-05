@@ -9,7 +9,9 @@
    * the region's are two tasks, and a click on the region between them is
    * held and pressed again once it is live (served-root.ts).
    *
-   * `props` are read live: a getter on them is a prop that changes.
+   * `props` are read live: a getter on them is a prop that changes. The
+   * server may draw from props still on their way (`served`), and none
+   * (null) draws no box; the browser takes the region only while `live`.
    */
   import { type Component, flushSync, getAllContexts, untrack } from "svelte";
   import { firstRender } from "../first-render.svelte";
@@ -24,14 +26,27 @@
   let {
     component,
     props,
+    served,
+    live = true,
     key,
     boxClass = "",
+    part,
+    streamed = false,
     about,
     failed,
   }: {
     /** The region's root. */
     component: Component<Props>;
+    /** Its props in the browser. */
     props: Props;
+    /** Its props on the server, where they come later than the page or not at all: `props` where none. */
+    served?: Promise<Props | null>;
+    /** The browser takes it now: the server's box, or a new one, made live; none taken while false. */
+    live?: boolean;
+    /** The host's `data-slot`: what the page finds it by. */
+    part?: string;
+    /** Painted as its HTML arrives, not once it is whole (served-root `servedBox`). */
+    streamed?: boolean;
     /** The region's name on the page, one per page: its box's and its ids'. */
     key: string;
     /** The box's classes: `contents` where the region lays out as if it stood in place. */
@@ -48,7 +63,7 @@
 
   $effect(() => {
     const at = host;
-    if (!at) {
+    if (!(at && live)) {
       return;
     }
     return untrack(() => {
@@ -93,13 +108,14 @@
   });
 </script>
 
-<div bind:this={host} class="contents">
+<div bind:this={host} class="contents" data-slot={part}>
   <ServedRoot
     {boxClass}
     {component}
     {context}
     idPrefix={servedPrefix(key)}
     {key}
-    {props}
+    props={served ?? props}
+    {streamed}
   />
 </div>

@@ -82,7 +82,7 @@ import { watchRendered } from "#lib/platform/rendered.js";
  *   owner's pin on the option group, "the morph here is too fast"). The trail is the old selection
  *   fading where it was (`data-fade`), and never glides. With less motion a
  *   selection that moves cross-fades (`data-swap`) over --duration-base.
- * - `card` (the host's `data-highlight`): a grid of icon cards
+ * - `card` (the host's `data-highlight`, its pill and trail's `data-card`): a grid of icon cards
  *   (updates/ChannelCards.svelte), whose pill is the channel card's
  *   selection frame, a 1px coral ring over the recess at the card's own
  *   radius, drawn over the card's ring and fill and under its face
@@ -136,7 +136,12 @@ const LAYERS = `
   inset-inline: 0;
   height: 1px;
 }
-:host([data-highlight="card"]) :is([data-slot="highlight-pill"], [data-slot="highlight-trail"]) {
+/* A card's layers are marked on themselves (\`data-card\`), never by the
+   host's \`data-highlight\`: a rule keyed on the host's attribute made its
+   write, as the list's highlight attached, restyle every row under it
+   (Blink invalidates across the shadow boundary for it), the rail's 579
+   elements in the task that hydrates it. */
+:is([data-slot="highlight-pill"], [data-slot="highlight-trail"])[data-card] {
   z-index: 1;
   /* The picked card's ring, where the card's own (the edge rule's, outside
      its box) stands, in coral. */
@@ -465,12 +470,7 @@ const draw = (layer: Layer, box: Box, glide: Glide | null = null) => {
   if (reshaped(from, box)) {
     const frame = hull(from, box);
     // A card's pill draws its ring 1px outside its box (LAYERS).
-    const host = layer.el.getRootNode();
-    const out =
-      host instanceof ShadowRoot &&
-      host.host.getAttribute("data-highlight") === "card"
-        ? 1
-        : 0;
+    const out = layer.el.hasAttribute("data-card") ? 1 : 0;
     const shape = shapeStyle(frame);
     style.translate = placeStyle(frame).translate;
     style.width = shape.width;
@@ -594,6 +594,10 @@ export function highlight(options: HighlightOptions) {
     const ghost = layerOf("highlight-ghost");
     const trail = layerOf("highlight-trail");
     const pill = layerOf("highlight-pill");
+    if (look === "card") {
+      trail.el.dataset.card = "";
+      pill.el.dataset.card = "";
+    }
     // A ghost the rows' own highlight drives (a menu's arrow keys) shows on
     // a touch screen too; a ghost the pointer drives does not.
     if (hovered) {
