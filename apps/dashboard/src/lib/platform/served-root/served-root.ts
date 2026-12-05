@@ -94,11 +94,21 @@ export function servedPrefix(name: string): string {
 }
 
 /**
+ * What a served box is painted once it holds whole: its last child, the
+ * end mark, parsed. The page paints as its HTML arrives, and a box painted
+ * with part of its markup parsed laid that part out alone (a split's first
+ * composer stood at half its width over the pane's edge until the rest of
+ * it came, 0.08 of a two-pane load at 4x CPU).
+ */
+const WHOLE = "not-has-[>[data-served-end]]:invisible";
+
+/**
  * The server's box for `key`: an element of `boxClass` holding the region's
- * markup, its presses held until it is live (`data-held`, `replayHeld`).
+ * markup, its presses held until it is live (`data-held`, `replayHeld`),
+ * painted once its markup is parsed whole (`WHOLE`).
  */
 export function servedBox(key: string, boxClass: string, body: string): string {
-  return `<div class="${attr(boxClass)}" data-held data-served-root="${attr(key)}">${body}</div>`;
+  return `<div class="${attr(`${boxClass} ${WHOLE}`)}" data-held data-served-root="${attr(key)}">${body}<i data-served-end hidden></i></div>`;
 }
 
 /* ── Presses before a region is live ─────────────────────────────────
