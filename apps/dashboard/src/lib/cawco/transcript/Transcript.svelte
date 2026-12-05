@@ -861,7 +861,6 @@
         itemSize={ROW_ESTIMATE}
         keepMounted={mounted.keepMounted}
         onscroll={(offset) => {
-          mounted.showRows(offset);
           older.noteScroll(offset);
           older.readHeld();
           pin.onListScroll(offset);
@@ -901,13 +900,12 @@
             </TranscriptRow>
           {:else}
             <!-- A row not built yet: a pane's built hidden, at the size virtua
-               has for it (MountedRows `admitAll`), or one a scroll brought
-               into the buffer, at its own size there (MountedRows `later`). -->
+               has for it (MountedRows `admitAll`), or the size the server's
+               row stands at (`served`). -->
             <div
               class="h-(--row-estimate)"
               data-unbuilt={row.key}
-              style:--row-estimate="{mounted.later.get(row.key) ??
-                served.sizes.get(row.key) ??
+              style:--row-estimate="{served.sizes.get(row.key) ??
                 ROW_ESTIMATE}px"
             ></div>
           {/if}
