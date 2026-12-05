@@ -20,7 +20,6 @@
   import { machineLabel } from "@cawco/core/machine-names";
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconPlus } from "#lib/icons.js";
-  import OwnRoot from "#lib/platform/served-root/OwnRoot.svelte";
   import { page } from "$app/state";
   import { crossIn, crossOut } from "../../platform/motion/curves.svelte";
   import { reflow } from "../../platform/motion/rows.svelte";
@@ -28,7 +27,6 @@
   import MachinesList from "../MachinesList.svelte";
   import { newSession } from "../spawn/new-session.svelte";
   import UsageMeter from "../UsageMeter.svelte";
-  import { regionFailed } from "../workspace/pane-root";
   import { workspace } from "../workspace/workspace.svelte";
   import Caw from "./Caw.svelte";
   import FirstRunHere from "./FirstRunHere.svelte";
@@ -97,13 +95,6 @@
       cawThere = true;
     }
   });
-  /** The rail's Recent's props (OwnRoot), read live. */
-  const recentProps = {
-    get active() {
-      return current;
-    },
-    variant: "rail" as const,
-  };
   /** One Caw at a time: the guide comes once the first-run Caw has gone. */
   const machinesShown = $derived(
     variant === "page" &&
@@ -266,21 +257,7 @@
   {#if !(wide || noFleet)}
     <!-- The one Recent list: the rail's section, or the phone's page of it. -->
     <div class={[variant === "page" && "px-space-3 pb-space-6"]}>
-      {#if variant === "rail"}
-        <!-- The rail's list is a root of its own (OwnRoot), hydrated in a
-             task after the rail's: its rows were most of the rail's task,
-             74 ms at 1x CPU. -->
-        <OwnRoot
-          about="Recent"
-          boxClass="contents"
-          component={RecentList}
-          failed={regionFailed}
-          key="recent:rail"
-          props={recentProps}
-        />
-      {:else}
-        <RecentList active={current} {variant} />
-      {/if}
+      <RecentList active={current} {variant} />
     </div>
   {/if}
 

@@ -2,26 +2,17 @@
   /**
    * A region the page draws as a root of its own and takes itself: the
    * server draws `component` in its box (ServedRoot), and the browser
-   * hydrates the server's nodes in a task after the page's own hydration,
-   * with the page's first answers held (`firstRender.keep`) so it draws
-   * what the server drew it with; built afresh where the server drew none
-   * (a region that comes after the page is up). So the page's hydration and
-   * the region's are two tasks, and a click on the region between them is
-   * held and pressed again once it is live (served-root.ts).
+   * hydrates the server's nodes where its owner hydrates (the group's
+   * composer, in its pane's task: PaneHost); built afresh where the server
+   * drew none (a region that comes after the page is up).
    *
    * `props` are read live: a getter on them is a prop that changes. The
    * server may draw from props still on their way (`served`), and none
    * (null) draws no box; the browser takes the region only while `live`.
    */
-  import { type Component, flushSync, getAllContexts, untrack } from "svelte";
-  import { firstRender } from "../first-render.svelte";
+  import { type Component, getAllContexts, untrack } from "svelte";
   import ServedRoot from "./ServedRoot.svelte";
-  import {
-    claimIn,
-    servedPrefix,
-    type TakenRoot,
-    takeRoot,
-  } from "./served-root";
+  import { claimIn, servedPrefix, takeRoot } from "./served-root";
 
   let {
     component,
@@ -72,33 +63,16 @@
             className: boxClass,
           })
         );
-      let root: TakenRoot | null = null;
-      const take = () => {
-        root = takeRoot(component, {
-          about,
-          box,
-          context,
-          failed,
-          props,
-          served: claimed !== null,
-        });
-      };
-      let task: ReturnType<typeof setTimeout> | undefined;
-      let release = (): void => undefined;
-      if (claimed) {
-        release = firstRender.keep();
-        task = setTimeout(() => {
-          take();
-          flushSync();
-          release();
-        });
-      } else {
-        take();
-      }
+      const root = takeRoot(component, {
+        about,
+        box,
+        context,
+        failed,
+        props,
+        served: claimed !== null,
+      });
       return () => {
-        clearTimeout(task);
-        release();
-        root?.destroy();
+        root.destroy();
         box.remove();
       };
     });
