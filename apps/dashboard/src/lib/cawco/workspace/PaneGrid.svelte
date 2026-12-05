@@ -20,7 +20,7 @@
   import { gridView } from "./grid-view.svelte";
   import Self from "./PaneGrid.svelte";
   import PaneLeaf from "./PaneLeaf.svelte";
-  import { type PaneNode, workspace } from "./workspace.svelte";
+  import { type LeafNode, type PaneNode, workspace } from "./workspace.svelte";
 
   let { node, nested = false }: { node: PaneNode; nested?: boolean } = $props();
 
@@ -71,6 +71,23 @@
   /** The root draws what the grid view says (a closed split is still drawn while it collapses); the groups inside draw what the root gives them. */
   const ghost = $derived(gridView.ghost);
   const drawn = $derived(nested ? node : gridView.drawn);
+  /**
+   * The group this grid draws, as it last was one: the node turns into a
+   * branch in place when the root group is split (workspace `replace`),
+   * and in the flush that takes the group's PaneLeaf down, what reads that
+   * group from roots of their own (its composer, OwnRoot, reading its tray
+   * rows) is still read before the `{#if}` below lets the PaneLeaf go.
+   * Handed the branch, it read a group's tabs off a branch, which has none
+   * (`leaf.tabs.flatMap` of undefined): the first split of every page threw
+   * and the workspace stopped. A group's PaneLeaf only ever reads a group.
+   */
+  let wasLeaf: LeafNode | null = null;
+  const leaf = $derived.by(() => {
+    if (drawn.t === "l") {
+      wasLeaf = drawn;
+    }
+    return wasLeaf;
+  });
   /** Where this branch's boxes are going, when a group of it left. */
   const leaving = $derived(ghost?.changes.get(drawn.id) ?? null);
 
@@ -179,11 +196,13 @@
 </script>
 
 {#if drawn.t === "l"}
-  <PaneLeaf
-    hosted={gridView.hosts(drawn.id)}
-    leaf={drawn}
-    swipeable={coarse.current && workspace.focusedLeafId === drawn.id}
-  />
+  {#if leaf}
+    <PaneLeaf
+      hosted={gridView.hosts(leaf.id)}
+      {leaf}
+      swipeable={coarse.current && workspace.focusedLeafId === leaf.id}
+    />
+  {/if}
 {:else}
   <Resizable.PaneGroup
     data-grid-group
