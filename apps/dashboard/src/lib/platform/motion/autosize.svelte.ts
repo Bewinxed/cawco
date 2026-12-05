@@ -389,6 +389,11 @@ export function autosize(
     };
     /** The last delivery's read. */
     let seen: Seen | null = null;
+    /** The field holds no text: it stands at the stylesheet's one line. */
+    const isEmpty = (): boolean =>
+      area ? area.value === "" : !node.textContent;
+    /** The field has had no text since it mounted: nothing to measure (its one line is its height). */
+    const neverWritten = (): boolean => wrote === 0 && isEmpty();
     /** The text write the last fit was laid out from. */
     let fitted = -1;
     /** The next fit follows a new width or face: no one watches it. */
@@ -441,8 +446,12 @@ export function autosize(
         }
         // A new width or face: the twin takes it and is read again. An empty
         // field is one line at any width, and takes it with its next text.
-        const empty = area ? area.value === "" : !node.textContent;
-        if (!(empty && shapedFor) && shape(now.field)) {
+        // Empty and never written into the twin: the stylesheet's one line is
+        // its height, and nothing is measured until it has text.
+        if (neverWritten()) {
+          return;
+        }
+        if (!(isEmpty() && shapedFor) && shape(now.field)) {
           refit = true;
           if (!sizes.readInFrame()) {
             sizes.readNext();
@@ -478,13 +487,28 @@ export function autosize(
         // empty one, the stylesheet's one line), so the fit moves nothing.
         // Mounted by what a delivery wrote, it waits for the next frame's
         // answer instead.
+        //
+        // An empty field stands at the stylesheet's one line, which is its
+        // height: nothing is measured. A field mounted with text (a draft
+        // kept, a turn edited) is fitted in this same delivery, before the
+        // frame paints, to its own text's height as this frame laid it out
+        // (`scrollHeight`, on that layout): never drawn cut to one line
+        // first. The twin takes its text as above, and its read in the
+        // next frame fits the field again only if it differs.
         inside: () => {
           const now = seen;
           if (!(mount && now && inFrame && !twinWritten) || held()) {
             return;
           }
           twinWritten = true;
+          if (isEmpty()) {
+            mount = false;
+            return;
+          }
+          const whole = node.scrollHeight;
           return () => {
+            mount = false;
+            landStill({ ...now, natural: whole });
             shape(now.field);
             writeText();
             sizes.readNext();
