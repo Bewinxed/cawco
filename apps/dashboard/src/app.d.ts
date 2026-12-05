@@ -127,6 +127,8 @@ declare global {
       trayFit?: Record<string, number>;
       /** A session page's delegate trays read on the server, one a pane it draws (stores/work-items.svelte.ts `ServedTray`). */
       trays?: import("#lib/cawco/stores/work-items.svelte.js").ServedTray[];
+      /** What each conversation the session page draws waits on the person for, read on the server (cawco/waiting/served-waits.ts). */
+      waits?: import("#lib/cawco/waiting/served-waits.js").ServedWaits[];
       /** The workspace tree the cookie kept. */
       workspace?:
         import("#lib/cawco/workspace/workspace.svelte.js").WorkspaceV1 | null;
