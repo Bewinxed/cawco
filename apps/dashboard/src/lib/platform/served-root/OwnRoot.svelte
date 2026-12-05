@@ -31,7 +31,6 @@
     key,
     boxClass = "",
     part,
-    streamed = false,
     about,
     failed,
   }: {
@@ -45,8 +44,6 @@
     live?: boolean;
     /** The host's `data-slot`: what the page finds it by. */
     part?: string;
-    /** Painted as its HTML arrives, not once it is whole (served-root `servedBox`). */
-    streamed?: boolean;
     /** The region's name on the page, one per page: its box's and its ids'. */
     key: string;
     /** The box's classes: `contents` where the region lays out as if it stood in place. */
@@ -116,6 +113,5 @@
     idPrefix={servedPrefix(key)}
     {key}
     props={served ?? props}
-    {streamed}
   />
 </div>

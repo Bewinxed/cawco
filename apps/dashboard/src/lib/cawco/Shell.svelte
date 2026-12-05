@@ -1605,9 +1605,9 @@
       bind:this={railBox}
     >
       {#if railed}
-        <!-- Painted as it arrives (`streamed`): its parts stand top to
-             bottom where they will, and its foot waits for its own end
-             (Sidebar.Footer `paint`). -->
+        <!-- Painted as it arrives: its parts stand top to bottom where
+             they will, and its foot waits for its own end (Sidebar.Footer
+             `paint`). -->
         <OwnRoot
           about="Sidebar"
           boxClass="contents"
@@ -1615,7 +1615,6 @@
           failed={regionFailed}
           key="rail"
           props={railProps}
-          streamed
         />
       {/if}
       <!-- Drawn a grip's width on the rail's edge; under a fine pointer it
