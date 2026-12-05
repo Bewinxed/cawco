@@ -27,15 +27,23 @@
  * drawing the time gone by asks for, so he keeps his pace however late a beat
  * lands (css-tricks, same page: "detect how much time has actually passed
  * between each frame").
+ *
+ * He waves only where his icon can be seen: while the tab is in the
+ * background, or in front in a browser that draws its tabs' icons beside the
+ * page. A phone's browser shows no tab icon over the page in front, and an
+ * installed app none at all (owner: "there's no place on the phone to even
+ * view a tab icon"), so there his still stands and no clock runs.
  */
 import type { CawStatus } from "@cawco/core/project-conversation";
 import { untrack } from "svelte";
+import { MediaQuery } from "svelte/reactivity";
 import needsYouStill from "#lib/assets/brand/tab-icon-needs-you.png";
 import needsYouWave from "#lib/assets/brand/tab-icon-needs-you-wave.png";
 import sleepingStill from "#lib/assets/brand/tab-icon-sleeping.png";
 import workingStill from "#lib/assets/brand/tab-icon-working.png";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { home } from "../home/home-state.svelte";
+import { pageVisible } from "../page-visible.svelte";
 
 /** Drawings a second: Caw's loops are held on twos of 24. */
 const PACE = 12;
@@ -49,6 +57,20 @@ const STILL: Record<Doing, string> = {
   working: workingStill,
   sleeping: sleepingStill,
 };
+
+/**
+ * A page in front with its tab's icon in view: a pointer that hovers (a
+ * desk's browser, its tab strip beside the page) in a browser's tab, not an
+ * installed app's window.
+ */
+const iconBesidePage = new MediaQuery(
+  "(hover: hover) and (pointer: fine) and (display-mode: browser)"
+);
+
+/** Whether the tab's icon can be seen now. */
+function iconSeen(): boolean {
+  return !pageVisible.current || iconBesidePage.current;
+}
 
 /** The icon every page is served with: nothing going on. */
 export const RESTING_TAB_ICON = sleepingStill;
@@ -139,7 +161,7 @@ export function tabIcon(link: HTMLLinkElement) {
 
   $effect(() => {
     const state = status;
-    if (state === "needs-you" && motionOk.current) {
+    if (state === "needs-you" && motionOk.current && iconSeen()) {
       untrack(() => {
         hail().catch((error: unknown) => {
           console.error("[cawco] the tab icon did not move:", error);
