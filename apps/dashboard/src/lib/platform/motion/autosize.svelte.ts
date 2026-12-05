@@ -42,44 +42,6 @@ function still(node: HTMLElement, write: () => void): () => void {
   return () => cancelAnimationFrame(frame);
 }
 
-/** A field's first fit, in the three steps every field of a delivery takes together. */
-interface FirstFit {
-  /** Lays the twin's text out at the field's height. */
-  land: (natural: number) => void;
-  /** The twin's height, its text laid out. */
-  read: () => number;
-  /** The twin takes the field's shape and text. */
-  write: () => void;
-}
-
-/** The first fits written in this delivery, made once its writes have run. */
-const firstFits: FirstFit[] = [];
-
-/**
- * Every field's first fit of the delivery at once: every twin shaped and
- * written, then every twin read (one layout for all), then every field
- * fitted. Each field read on its own laid the page out again under the
- * writes of the fields before it (the design board's mount: 12 layouts).
- */
-function fitFirsts(): void {
-  const now = firstFits.splice(0);
-  for (const one of now) {
-    one.write();
-  }
-  const naturals = now.map((one) => one.read());
-  now.forEach((one, at) => {
-    one.land(naturals[at] ?? 0);
-  });
-}
-
-/** A field's first fit, made with every other of its delivery's once that delivery's writes have run. */
-function fitFirst(fit: FirstFit): void {
-  firstFits.push(fit);
-  if (firstFits.length === 1) {
-    queueMicrotask(fitFirsts);
-  }
-}
-
 /**
  * What lays a textarea's words out, which its mirror takes from it: its
  * face, its spacing, its wrapping and its border's widths (drawn clear).
@@ -186,15 +148,18 @@ export function heightRunOf(field: HTMLElement): Animation | null {
  * it fitted. A field handed a different text wholesale (a group's one
  * composer, lent to whichever conversation its swipe lands on) glides to
  * the new text's size as it does for a typed line. Only the first fit, on
- * mount, lands still, so the first frame painted is already the fitted one.
- * It is made in the delivery of the frame the field mounts in, never in the
- * task that mounted it: the field is read on the layout that frame has just
- * done, and among the delivery's writes the twin takes its shape and text,
- * is read (the twin alone laid out again) and the field is fitted, before
- * the frame paints.
+ * mount, lands still. It is begun in the delivery of the frame the field
+ * mounts in, never in the task that mounted it: the field is read on the
+ * layout that frame has just done, and among the delivery's writes the twin
+ * takes its shape and text. The next frame lays the twin out and its
+ * delivery reads it there, at no cost, and the field is fitted in the frame
+ * after; nothing reads layout among writes. The field stands at its
+ * stylesheet height meanwhile, which is an empty field's fitted one: the
+ * server draws it so, and the fit moves nothing.
  * Read in the frame's callbacks instead, every field on a page laid it out
  * again between its writes (the design board's mount: 6 fields, 88ms at
- * 1x, 665ms at 4x).
+ * 1x, 665ms at 4x); read among the delivery's writes, under everything the
+ * flush after them wrote (a split's first frame: 34ms of style).
  *
  * - `held`: while it says so, a new value keeps the size the field has, and
  *   the field glides to the value's size once let go; typing fits.
@@ -432,6 +397,8 @@ export function autosize(
     let typed = false;
     /** The first fit is still to come. */
     let mount = true;
+    /** The twin has its first text and shape, written in the mount frame's delivery (`inside`). */
+    let twinWritten = false;
     /** Mounted before this frame's delivery: the first fit is made in it (`inside`). */
     const inFrame = !deliveringNow();
     /** Cancels the frame that gives the first fit's transition back. */
@@ -499,30 +466,29 @@ export function autosize(
             natural: twin.offsetHeight,
           };
         },
-        // The first fit, in the frame the field mounts in: the field read
-        // on the layout that frame has just done, then, once the delivery's
-        // writes have run, the twin takes its shape and text, is read with
-        // every other field's (`fitFirsts`), and the field is fitted, still.
-        // The root reports in this round, so the field's new height is
-        // delivered in the next. Mounted by what a delivery wrote, it
-        // waits for the next frame's answer instead.
+        // The first fit begins in the frame the field mounts in: the field
+        // read on the layout that frame has just done, and among the
+        // delivery's writes the twin takes its shape and text, never read
+        // there. The next frame lays it out and its delivery reads it on
+        // that layout (`read`), and the field lands still in the frame
+        // after (`fitTo`). Read among the delivery's writes, the twin laid
+        // the page out under everything the flush after them had written
+        // (a split's first frame: 34ms of style, 1,875 elements, a
+        // composer). The server draws the field at its text's height (an
+        // empty one, the stylesheet's one line), so the fit moves nothing.
+        // Mounted by what a delivery wrote, it waits for the next frame's
+        // answer instead.
         inside: () => {
           const now = seen;
-          if (!(mount && now && inFrame) || held()) {
+          if (!(mount && now && inFrame && !twinWritten) || held()) {
             return;
           }
-          mount = false;
-          return () =>
-            fitFirst({
-              write: () => {
-                shape(now.field);
-                writeText();
-                fitted = wrote;
-              },
-              read: () => twin.offsetHeight,
-              land: (height) =>
-                landStill({ at: wrote, field: now.field, natural: height }),
-            });
+          twinWritten = true;
+          return () => {
+            shape(now.field);
+            writeText();
+            sizes.readNext();
+          };
         },
       }
     );
