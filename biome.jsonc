@@ -8,7 +8,7 @@
   // storedJson(schema), a record readRecord(file, schema), never a cast.
   "plugins": [
     "./scripts/lint/no-raw-deadline.grit",
-    // The page's faces are asked once, at an idle moment: a read of
+    // The page's faces are asked once, in the next frame: a read of
     // document.fonts.ready lays the page out at once in Chromium
     // (apps/dashboard/src/lib/platform/fonts-ready.ts).
     "./scripts/lint/fonts-ready-once.grit",
