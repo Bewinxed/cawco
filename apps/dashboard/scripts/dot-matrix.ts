@@ -9,13 +9,14 @@
  *
  * Each animated piece is a strip of its distinct frames, one under the
  * next, in a window one frame in size: the strip steps by `transform` from
- * frame to frame (`steps(1, end)` at each stop), so a frame costs the
- * compositor a move and the page no paint or layout. The strip draws two
- * masks (SVGs in data URLs, so it reaches a shadow root's or a canvas
- * frame's tree with no `<use>` to cross) over the element's own ink: the
- * lit squares at their levels, and under them the unlit squares at the ink's
- * `--dot-off` share (theme.css), each frame drawing its own. Every square
- * stands on whole CSS pixels, so on whole device pixels at 1x and 2x.
+ * frame to frame (`steps(1, end)` at each stop), a frame a whole number of
+ * its grid's pitches, so a frame costs the compositor a move and the page
+ * no paint or layout. The strip draws two masks over the element's own ink:
+ * the lit squares at their levels, and under them the unlit squares at the
+ * ink's `--dot-off` share (theme.css), each frame drawing its own, read from
+ * its grid's atlas (lib/dot-matrix/atlas.ts, a PNG in a data URL, so it
+ * reaches a shadow root's or a canvas frame's tree). Every square stands on
+ * whole CSS pixels, so on whole device pixels at 1x, 2x and 3x.
  */
 import { formatText } from "../../../scripts/fmt";
 import {
