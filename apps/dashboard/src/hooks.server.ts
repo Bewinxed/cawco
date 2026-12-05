@@ -39,8 +39,7 @@ import { RETIRED_PREFS } from "#lib/platform/prefs.js";
  *   the first paint sets its text in, Nunito's among them, are inlined in the
  *   stylesheet (vite.config.ts `houseFaces`), so it is laid out in them and
  *   not in a fallback; laid out in Nunito's fallback, every tab stood at
- *   another width than the one its shape was measured at
- *   (fluid-tabs/fold-memory.ts).
+ *   another width than the one the page lays it out at.
  * - **Retired prefs** (prefs.ts `RETIRED_PREFS`): a request still carrying
  *   one is answered with its deletion, under either name it was set by
  *   (`__Host-` and Secure where the scheme allowed it), so a browser sheds

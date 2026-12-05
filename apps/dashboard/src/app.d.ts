@@ -101,11 +101,6 @@ declare global {
         | null;
       /** The reader's place in each conversation left away from its tail, by conversation (cawco/transcript/first-screen-fit.ts). */
       firstScreens?: Record<string, string>;
-      /** The folder-tab strips' last measured boxes, read from the pref by the app layout (+layout.server.ts). */
-      foldBoxes?: Record<
-        string,
-        import("./lib/components/ui/fluid-tabs/fold-memory.js").FoldMeasure
-      >;
       /** The server's copy of each kept preference (platform/prefs.ts). */
       kept?: Partial<Record<import("#lib/platform/prefs.js").Pref, string>>;
       /** The tabs the server landed the board's address on (app/+layout.server.ts `landOnDesk`). */
