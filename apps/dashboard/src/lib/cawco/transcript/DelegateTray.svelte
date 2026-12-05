@@ -149,6 +149,36 @@
     return Math.ceil(ruler.measureText(shown).width) + 1;
   }
 
+  /**
+   * The container queries that fold a row of `total` chips by its width,
+   * each at its least floor (`CHIP`), as `fit` would: chip `i` stands while
+   * it and those before it fit beside "+N", the last while every chip fits
+   * with none; one "+K" stands for the width that leaves `K` out.
+   */
+  function foldRules(id: string, total: number): string {
+    const row = `[data-fold-row="${id}"]`;
+    const all = total * CHIP + (total - 1) * GAP;
+    /** The least width for `k` chips beside "+N". */
+    const beside = (k: number) =>
+      k === 0 ? 0 : (k - 1) * GAP + MORE + k * CHIP;
+    const rules: string[] = [];
+    for (let i = 0; i < total; i += 1) {
+      const least = i === total - 1 ? all : beside(i + 1);
+      rules.push(
+        `@container tray not (min-width: ${least}px){${row}>[data-fold-chip="${i}"]{display:none}}`
+      );
+    }
+    rules.push(`${row}>[data-fold-more]{display:none}`);
+    for (let count = 1; count <= total; count += 1) {
+      const from = beside(total - count);
+      const to = count === 1 ? all : beside(total - count + 1);
+      rules.push(
+        `@container tray (min-width: ${from}px) and (not (min-width: ${to}px)){${row}>[data-fold-more="${count}"]{display:flex}}`
+      );
+    }
+    return rules.join("");
+  }
+
   /** A chip's tone: its work item's state, or what it waits on (`asked`: an ask put to this session; `needs`: an ask or a card of its own put to you). */
   type Tone = WorkItemState | "asked" | "needs";
   /** Each tone a live state, as the kit's live glyph plays it. */
@@ -656,6 +686,29 @@
     failures.length === 0
       ? 0
       : (lone ? floorOf(lone.item.id) : countWidth) + GAP
+  );
+  /**
+   * NOTHING MEASURED, THE ROW FOLDS BY ITS OWN WIDTH. Where no width was
+   * kept for this tray (the server's render on a device that never
+   * measured one, and the page as it hydrates that), every chip is drawn,
+   * and the row's own width, a container query, folds what does not fit
+   * into "+N" (`foldRules`), counting each chip at its least floor, as the
+   * fit counts an unmeasured one. Once the row is measured the fit draws
+   * the same row: the chips the queries showed, and the "+N" they chose.
+   * Drawn to no width, the row stood every chip past its end until the page
+   * had measured it, and folded them then. Failures take no part: a tray
+   * with one is fitted once measured.
+   */
+  const unmeasured = $derived(
+    rowWidth === 0 && failures.length === 0 && working.length > 1
+  );
+  const foldId = `${panelId}-fold`;
+  const foldStyle = $derived(
+    unmeasured ? foldRules(foldId, working.length) : ""
+  );
+  /** Each "+N" the queries may show, while unmeasured: one per count. */
+  const foldCounts = $derived(
+    unmeasured ? Array.from({ length: working.length }, (_, i) => i + 1) : []
   );
   const fit = $derived.by(() => {
     const total = working.length;
@@ -1408,6 +1461,7 @@
         "group/chip touch-hit flex-initial min-w-30 max-w-56 data-end:ms-auto status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
+    data-fold-chip={unmeasured ? at : undefined}
     data-delegate-tray-tone={tone}
     data-finished={(tone === "done" && (item.endedAt ?? 0) > mountedAt) ||
       undefined}
@@ -1692,11 +1746,20 @@
       bind:this={root}
       transition:rowFade
     >
+      <!-- The fold's queries, while nothing is measured (`unmeasured`):
+           written with no `<`, which a style's text would escape. -->
+      {#if foldStyle}
+        <svelte:element this={"style"}>{foldStyle}</svelte:element>
+      {/if}
       <!-- biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is toolbar or group (a binding the rule cannot read); both take a label. -->
       <div
+        data-fold-row={unmeasured ? foldId : undefined}
         data-slot="row"
         aria-label="Delegates"
-        class="flex flex-nowrap items-center gap-space-2 overflow-visible"
+        class={[
+          "flex flex-nowrap items-center gap-space-2 overflow-visible",
+          unmeasured && "@container/tray",
+        ]}
         inert={held}
         {onkeydown}
         role={keys.length >= 3 ? "toolbar" : "group"}
@@ -1735,6 +1798,27 @@
             +{hidden.length}
           </button>
         {/if}
+        {#each foldCounts as count (count)}
+          <!-- The "+N" the fold's queries show for the width that leaves
+               `count` chips out, while nothing is measured. -->
+          <button
+            data-fold-more={count}
+            aria-controls={shelfId}
+            aria-expanded={shelf === "more"}
+            aria-label="{count} more delegates"
+            class={chipVariants({
+              variant: "tray",
+              class: "touch-hit flex-none min-w-0 w-13 justify-center num",
+            })}
+            data-tray-chip
+            onclick={(event) => onpress("more", event)}
+            onmousedown={(event) => event.preventDefault()}
+            tabindex={-1}
+            type="button"
+          >
+            +{count}
+          </button>
+        {/each}
         <!-- "N failed": the triangle and the count, whole. -->
         {#if lone}
           {@render chipButton(lone, keys.length - 1)}
