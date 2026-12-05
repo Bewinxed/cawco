@@ -135,7 +135,7 @@ index e1c0a242b8a0efff6f63f502aaba3f0056aec06f..10f7d769bfb2ae2425614af36358490c
  export type DrawerOverlayProps = DrawerOverlayPropsWithoutHTML & Without<BitsPrimitiveDivAttributes, DrawerOverlayPropsWithoutHTML>;
  export type { DialogPortalPropsWithoutHTML as DrawerPortalPropsWithoutHTML, DialogPortalProps as DrawerPortalProps, DialogTriggerProps as DrawerTriggerProps, DialogTitleProps as DrawerTitleProps, DialogDescriptionProps as DrawerDescriptionProps, DialogCloseProps as DrawerCloseProps, } from "bits-ui";
 diff --git a/dist/use-drawer-content.svelte.js b/dist/use-drawer-content.svelte.js
-index 854a49f0ee696573fc6a89d673c274a1da79f5f0..57524b5b83dad07ec901f6ef22467d631759b2d2 100644
+index 854a49f0ee696573fc6a89d673c274a1da79f5f0..bebffaa051fa710bb888ee9132ad6089ee95b28e 100644
 --- a/dist/use-drawer-content.svelte.js
 +++ b/dist/use-drawer-content.svelte.js
 @@ -23,6 +23,8 @@ export function useDrawerContent(opts) {
@@ -186,7 +186,7 @@ index 854a49f0ee696573fc6a89d673c274a1da79f5f0..57524b5b83dad07ec901f6ef22467d63
          handleOnPointerUp(lastKnownPointerEvent);
      }
      function oncontextmenu(e) {
-@@ -144,7 +164,11 @@ export function useDrawerContent(opts) {
+@@ -144,7 +164,13 @@ export function useDrawerContent(opts) {
          onpointermove,
          onpointerout,
          oncontextmenu,
@@ -194,13 +194,15 @@ index 854a49f0ee696573fc6a89d673c274a1da79f5f0..57524b5b83dad07ec901f6ef22467d63
 +        // CawCo's patch (patches/vaul-svelte@1.0.0-next.7.patch): the
 +        // caller's `preventScroll` wins, defaulting to the root's `modal`.
 +        // 1.0.0-next.2 took it (huntabyte/vaul-svelte#105); the rewrite in
-+        // #114 set this after the caller's props, so `false` was lost.
++        // #114 set this after the caller's props, so `false` was lost
++        // (huntabyte/vaul-svelte#142, fix in PR #143, unreleased in
++        // 1.0.0-next.7; drop this once a release carries it).
 +        preventScroll: opts.preventScroll.current ?? ctx.modal.current,
      });
      return {
          get props() {
 diff --git a/dist/use-drawer-root.svelte.js b/dist/use-drawer-root.svelte.js
-index dffcf102fa23b5ab751407901513910d06980e09..e6e5e740a4979de719b3312ec99a1b08b01e0da1 100644
+index dffcf102fa23b5ab751407901513910d06980e09..8ac48393cc206c48f4fce7e82c162cfc78be4bca 100644
 --- a/dist/use-drawer-root.svelte.js
 +++ b/dist/use-drawer-root.svelte.js
 @@ -499,6 +499,19 @@ export function useDrawerRoot(opts) {
@@ -217,7 +219,7 @@ index dffcf102fa23b5ab751407901513910d06980e09..e6e5e740a4979de719b3312ec99a1b08
 +        // `noBodyStyles` vaul writes nothing on <body>, as its docs say. These
 +        // writes (the style text saved and put back, `pointer-events`) ran
 +        // whatever it said, each restyling the page as a drawer opened or
-+        // closed.
++        // closed (huntabyte/vaul-svelte#142, fix in PR #143).
 +        if (opts.noBodyStyles.current)
 +            return;
          if (o && !opts.nested.current) {
