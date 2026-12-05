@@ -1,6 +1,6 @@
-// The vendor SDKs and AI SDK providers as the fixtures name them: the
-// scripts' project resolves none of them, and Biome reads these files,
-// nothing runs them.
+// The vendor SDKs and AI SDK providers as the fixtures name them, each
+// mapped to this file by the fixtures' project (../tsconfig.json). Biome
+// reads these files; nothing runs them.
 declare module "@google/genai" {
   export class GoogleGenAI {}
 }

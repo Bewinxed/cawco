@@ -28,6 +28,11 @@
  * realpaths into `<cache>/links/` (bun.com/docs/pm/global-store:
  * "project/node_modules/.bun/react@18.3.1 -> ~/.bun/install/cache/links/…").
  *
+ * A project that maps names of its own (the Biome plugins' fixtures) sets
+ * `paths`, which replaces the shared map rather than merging with it, so it
+ * repeats the shared entries. Each one it drops or points elsewhere fails the
+ * check, before any trace.
+ *
  * The check proves itself first: a fixture made in the temp dir, a checkout
  * importing `leaky` that only a `node_modules` above it holds, must fail it
  * and name that path.
@@ -46,7 +51,7 @@ import {
   symlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 const ROOT = await realpath(join(import.meta.dir, ".."));
 const GOLAR = join(ROOT, "node_modules/.bin/golar");
@@ -259,11 +264,46 @@ const selfTest = async (): Promise<void> => {
 
 await selfTest();
 
+type Paths = Record<string, string[]>;
+const pathsOf = async (config: string): Promise<Paths | undefined> =>
+  (
+    Bun.JSONC.parse(await Bun.file(join(ROOT, config)).text()) as {
+      compilerOptions?: { paths?: Paths };
+    }
+  ).compilerOptions?.paths;
+const targets = (config: string, paths: Paths, name: string): string =>
+  (paths[name] ?? []).map((to) => resolve(ROOT, dirname(config), to)).join();
+
 const tracked = (
   await Bun.$`git -C ${ROOT} ls-files -- tsconfig*.json **/tsconfig*.json`.text()
 )
   .split("\n")
   .filter((path) => path && !SHARED.some((shared) => path.endsWith(shared)));
+const sharedPaths = (await pathsOf("tsconfig.paths.json")) ?? {};
+const dropped: string[] = [];
+for (const project of tracked) {
+  const own = await pathsOf(project);
+  if (own === undefined) {
+    continue;
+  }
+  for (const name of Object.keys(sharedPaths)) {
+    if (
+      targets(project, own, name) !==
+      targets("tsconfig.paths.json", sharedPaths, name)
+    ) {
+      dropped.push(
+        `${project}: its own \`paths\` maps '${name}' elsewhere than tsconfig.paths.json does, or not at all`
+      );
+    }
+  }
+}
+if (dropped.length > 0) {
+  console.error(dropped.join("\n"));
+  console.error(
+    "resolution-check: a project's own `paths` replaces the shared map; repeat each shared entry in it, relative to its tsconfig"
+  );
+  process.exit(1);
+}
 const outside = await leaksUnder(ROOT, tracked);
 for (const leak of outside) {
   console.error(describe(ROOT, leak));

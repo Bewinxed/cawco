@@ -9,6 +9,9 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"]
   },
   "include": ["**/*.ts", "**/*.mts"],
+  // The Biome plugins' fixtures are a project of their own, which resolves
+  // their vendor imports to their declarations (its tsconfig says how).
+  "exclude": ["lint/fixtures/biome"],
   "references": [
     { "path": "../packages/agent" },
     { "path": "../packages/agent/src/canvas-host" },
