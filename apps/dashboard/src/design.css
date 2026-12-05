@@ -1531,6 +1531,20 @@
   content: var(--tw-content);
 }
 
+/* An empty field's hint in full where the field's own width holds it on one
+   line (FieldHint, MentionField `data-placeholder-full`), else its first
+   part (`--container-hint-full`: `ch` in a container query is the field's
+   own face). */
+@utility hint-fit {
+  container-type: inline-size;
+  @container (width >= --theme(--container-hint-full)) {
+    &[data-mention-field-empty][data-placeholder-full]::before {
+      --tw-content: attr(data-placeholder-full);
+      content: var(--tw-content);
+    }
+  }
+}
+
 /* Caw's mark: his still face shows until his animation plays over it. */
 @utility caw-mark-face {
   & > [data-caw-face] {
@@ -2345,12 +2359,6 @@
     visibility var(--duration-slow) linear,
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
-}
-@utility transition-band-row-shut {
-  transition: grid-template-rows var(--duration-base) var(--ease-out);
-}
-@utility transition-band-row-open {
-  transition: grid-template-rows var(--duration-slow) var(--ease-drawer);
 }
 
 /* Component animations composed from the seven durations and four curves. */
