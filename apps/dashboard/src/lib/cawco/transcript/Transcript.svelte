@@ -556,8 +556,13 @@
      stands in it they see turns coming, never the bare surface. Its height
      on iOS WebKit alone, which the one property only iOS WebKit has picks
      out (`-webkit-touch-callout`), as virtua picks out iOS by its user
-     agent. Bones only for a pane on screen: a tab put away draws none
-     (TranscriptWaiting `drawn`). -->
+     agent. The bones stand while the pane is put away: elsewhere they are
+     the room's height, and taken down with the pane they took the list a
+     screen up its scroller, where virtua, re-cutting its range in a pane
+     nothing measures, mounted the screen above the view at `ROW_ESTIMATE`
+     a row (35-80 rows a switch, never measured, kept while away); shown
+     again, the bones were built and measured afresh. A pane put away runs
+     no loop (`data-offscreen`, design.css). -->
 {#snippet olderRoom(held: number)}
   <div
     data-slot="older-room"
@@ -566,18 +571,16 @@
     style:--older-held="{held}px"
   >
     <div class="flex min-h-0 flex-auto flex-col justify-end">
-      {#if visible}
-        <div class="sticky bottom-0">
-          <SkeletonOf
-            bones={transcriptTurnsBones}
-            grid="grid grid-cols-1"
-            label={waitWords.transcript}
-            loading
-            place="transcript:older"
-            typical={{ count: OLDER_TURNS, lines: TYPICAL_LINES }}
-          />
-        </div>
-      {/if}
+      <div class="sticky bottom-0">
+        <SkeletonOf
+          bones={transcriptTurnsBones}
+          grid="grid grid-cols-1"
+          label={waitWords.transcript}
+          loading
+          place="transcript:older"
+          typical={{ count: OLDER_TURNS, lines: TYPICAL_LINES }}
+        />
+      </div>
     </div>
     <div
       class="shrink-0 supports-[-webkit-touch-callout:none]:h-(--older-held)"
