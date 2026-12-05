@@ -20,10 +20,8 @@ import type {
 } from "@cawco/core/protocol";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
-import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { readInstalls, takeInstallsFrame } from "./connect/installs.svelte";
 import { devDebug } from "./dev-debug";
-import { heardSince, readLeaves } from "./heard";
 import {
   type BoardFrame,
   type FrameOf,
@@ -47,11 +45,11 @@ import {
 } from "./hub/socket.svelte";
 import { takeAuthFrame } from "./hub-auth.svelte";
 import { notices } from "./notices.svelte";
-import { readPerson, showDeskAlert, takePerson } from "./person.svelte";
+import { readDesk, showDeskAlert, takePersonFrame } from "./person.svelte";
 import { handlePlanMessage } from "./plan";
 import { presenceAgain } from "./presence";
 import { checkServedBuild } from "./served-build.svelte";
-import { accountsState, readAccounts } from "./stores/accounts.svelte";
+import { accountsState } from "./stores/accounts.svelte";
 import {
   adoptAskMachine,
   adoptPending,
@@ -81,16 +79,13 @@ import { dropFleetFetches, takeFleetFetch } from "./stores/machines";
 import { takeFleetMcp } from "./stores/mcp-servers.svelte";
 import { takeBoardMoves, takeMoves } from "./stores/moves.svelte";
 import {
-  readWaitingActions,
-  readWaitingOffers,
-  readWatchNotices,
   takeActions,
   takeArtifactNeeds,
   takeQuestionsMoved,
   takeWaitingOffers,
   takeWatchNotices,
 } from "./stores/needs.svelte";
-import { readProjectOffers, takeProjectOffer } from "./stores/offers.svelte";
+import { takeProjectOffer, takeProjectOffers } from "./stores/offers.svelte";
 import { readOwnTools } from "./stores/own-tools.svelte";
 import { takePasskeyQr } from "./stores/passkey-qr.svelte";
 import { takePasskeyStatus } from "./stores/passkey-relay.svelte";
@@ -109,7 +104,7 @@ import {
   takeProjectCap,
   takeProjectStop,
 } from "./stores/projects.svelte";
-import { keepRelayJourney, readRelayJourney } from "./stores/relay.svelte";
+import { takeRelayJourney } from "./stores/relay.svelte";
 import { settleOpenings } from "./stores/session-start.svelte";
 import {
   hydrate,
@@ -123,7 +118,7 @@ import {
 } from "./stores/sessions.svelte";
 import { takeStored } from "./stores/stored.svelte";
 import { rereadFollowed } from "./stores/subscriptions.svelte";
-import { readTailnetHttps, takeTailnet } from "./stores/tailnet.svelte";
+import { takeTailnet } from "./stores/tailnet.svelte";
 import {
   forgetStarters,
   takeBlocksChanged,
@@ -135,12 +130,7 @@ import { readToolUpdates } from "./stores/tool-updates.svelte";
 import { readBehind, readTranscript } from "./stores/transcript-reads.svelte";
 import { addNote, applyTranscript } from "./stores/transcripts.svelte";
 import { readFeedback } from "./stores/usability-feedback.svelte";
-import {
-  adoptUsageLimits,
-  readSpend,
-  takeUsage,
-  usageState,
-} from "./stores/usage.svelte";
+import { takeUsage, usageState } from "./stores/usage.svelte";
 import {
   rereadTrays,
   takeWorkItem,
@@ -193,42 +183,12 @@ function patchInstances(upserts: InstanceRow[], removed: string[]): void {
 }
 
 /**
- * The reads on connect that draw nothing in the first frame (each a card,
- * a row of Needs you or a setting's page): asked once the page is idle.
- */
-function readAside(): void {
-  // Same reason as the limits below: the frames that carry spend come once a
-  // minute per machine, and a dashboard opened between them has none yet.
-  readSpend();
-  // Off the board's wait: an offer is a quiet card, not part of the fleet.
-  readProjectOffers();
-  // Approved actions waiting on you: frames keep them from here.
-  readWaitingActions();
-  // Fleet watch's notices to you: frames keep them from here.
-  readWatchNotices();
-  // The hub's offers waiting on your answer: frames keep them from here.
-  readWaitingOffers();
-  // Whether CawCo updates a copy of a CLI it doesn't run by itself: a
-  // harness block's press reads it.
-  readToolUpdates();
-  // The fleet's helpers and step lists: the first run asks each one no
-  // person has chosen yet, and Configure shows them.
-  readOwnTools();
-  // Whether agents may send CawCo usability feedback: the first run asks
-  // while no person has said.
-  readFeedback();
-  // The person's presence: the rail's dot, and Needs you's row for this browser.
-  readPerson().catch(() => undefined);
-  // HTTPS on the tailnet name: Needs you shows its step while one stands.
-  readTailnetHttps();
-  // The stream relay's journey: Needs you's row and Settings › Browsers.
-  readRelayJourney().catch(() => undefined);
-}
-
-/**
  * Registry reads: on connect and again after every reconnect. True once the
- * pending asks landed. The projects are not read here: the socket's greeting
- * carries them whole (`projects`, {@link takeProjects}).
+ * pending asks landed. The projects are not read here, nor the shell's
+ * state past the board (the person, what waits on you, the limits and
+ * spend, HTTPS on the tailnet name, the relay): the socket's greeting
+ * carries them whole (hub dashboard-greeting.ts), each kept from there by
+ * its frame.
  *
  * The machines, sessions, hand-offs and continuations are never read here:
  * the socket's board snapshot carries them, it is the first frame the hub
@@ -238,26 +198,15 @@ function readAside(): void {
  * hub sends a row again only when it next changes, so nothing would correct it.
  */
 async function refresh(): Promise<boolean> {
-  // The reads nothing in the page's first frame draws, once the page is
-  // idle: asked as the socket opened, the ~20 of them landed in the frames
-  // just after the page hydrated, each answer a flush of its own there.
-  whenIdle(readAside);
+  // What Needs you and the first run show that the hub sends no frame of:
+  // the CLI copies waiting on you, and the helpers and the feedback question
+  // no person has answered yet.
+  readToolUpdates();
+  readOwnTools();
+  readFeedback();
   // What the socket says about asks from here on is newer than the read.
   const readFrom = asksHeard();
-  const mark = readLeaves();
-  // The accounts name the rail's limit lines, which the first frame draws
-  // as their skeleton: read with the limits, not left for the idle reads.
-  readAccounts();
-  const [pending, usage] = await Promise.all([
-    load(hubData(hub.api.pending.get())),
-    // Read on connect, not only broadcast on change: a dashboard opened
-    // between reports has missed the frames.
-    load(hubData(hub.api.usage.limits.get())),
-  ]);
-
-  if (usage && !heardSince("usage", mark)) {
-    adoptUsageLimits(usage);
-  }
+  const pending = await load(hubData(hub.api.pending.get()));
   if (pending) {
     adoptPending(pending, readFrom);
   }
@@ -560,6 +509,8 @@ export function startClient(): () => void {
         inflight,
       })
     : () => undefined;
+  // This browser's own presence state, which the hub has no word on.
+  readDesk();
   // Every kind of frame the socket delivers, routed to what takes it.
   const unroute = routeFrames([
     onFrame("fleet_mcp", takeFleetMcp),
@@ -581,14 +532,16 @@ export function startClient(): () => void {
     onFrame("projects", takeProjects),
     onFrame("projects.changed", rereadProjects),
     // The person's presence, and the machines that count toward it.
-    onFrame("person", (frame) => takePerson(frame.person)),
+    onFrame("person", (frame) => {
+      detach(takePersonFrame(frame), "person");
+    }),
     // Something that needs the person, shown on the desk tab they use.
     onFrame("desk_alert", (frame) => showDeskAlert(frame, instanceIndex)),
     onFrame("browser_list", takeBrowsers),
     onFrame("passkey_qr", takePasskeyQr),
     onFrame("passkey_status", takePasskeyStatus),
     // The stream relay's journey moved: every place that draws it follows.
-    onFrame("stream_relay.journey", (frame) => keepRelayJourney(frame.journey)),
+    onFrame("stream_relay.journey", takeRelayJourney),
     onFrame("tailnet.https", takeTailnet),
     onFrame("fleet.fetch", takeFleetFetch),
     onFrame("questions.moved", takeQuestionsMoved),
@@ -597,6 +550,7 @@ export function startClient(): () => void {
     onFrame("blocks.changed", takeBlocksChanged),
     onFrame("starters.changed", takeStarters),
     onFrame("project_offer", takeProjectOffer),
+    onFrame("project_offers", takeProjectOffers),
     onFrame("pulse", takePulseFrame),
     onFrame("error", takeError),
     onFrame("control_result", takeControlResult),

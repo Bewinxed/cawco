@@ -1267,6 +1267,15 @@ export interface ClosureContext {
     shared: boolean
   ) => string | undefined;
   /**
+   * What the dashboard's shell shows from its first screen, whole, for one
+   * socket (dashboard-greeting.ts): the person and this page's machine, the
+   * approved actions and fleet watch's notices waiting on you, the offers
+   * waiting and the standing project offers, the fleet's limits and spend,
+   * HTTPS on the tailnet name and the stream relay's journey with this
+   * page's domain.
+   */
+  shellNow: (ws: AuthSocket<ClientSocket>) => ClientPayload[];
+  /**
    * The sign-ins a session in `harness` can run on: Codex's own for a
    * Codex session (account-signin.ts `signinsFor`, placement.ts
    * `harnessSignins`).

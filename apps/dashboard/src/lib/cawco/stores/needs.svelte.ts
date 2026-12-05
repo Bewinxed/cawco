@@ -2,8 +2,8 @@
  * What waits on the person beside the sessions' asks: approved actions,
  * fleet watch's notices, the hub's offers (a design system, Git LFS, an
  * undeclared LFS server), and the artifacts in Needs you and their notices.
- * Read on connect where the hub has a read, then kept whole by each one's
- * frame.
+ * Whole in the hub's greeting where the hub sends one, then kept whole by
+ * each one's frame.
  */
 import type { ApprovedActionView } from "@cawco/core/actions";
 import type {
@@ -13,10 +13,8 @@ import type {
 import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
 import type { WaitingOffer } from "@cawco/core/project-conversation";
 import { hub } from "#lib/platform/hub.js";
-import { hubData, hubDone } from "#lib/platform/hub-read.js";
-import { heardFrame, heardSince, readLeaves } from "../heard";
+import { hubDone } from "#lib/platform/hub-read.js";
 import type { FrameOf } from "../hub/frames";
-import { load } from "../hub/load";
 import { notices } from "../notices.svelte";
 
 const needsState = $state<{
@@ -30,21 +28,21 @@ const needsState = $state<{
 
   /**
    * Approved actions waiting on the operator (proposed, or failed or of
-   * unknown outcome until put away): read on connect, then kept whole by
-   * `actions` frames.
+   * unknown outcome until put away): whole in the hub's greeting, then kept
+   * whole by `actions` frames.
    */
   actions: ApprovedActionView[];
 
   /**
    * Fleet watch's needs-you notices (core `FleetWatchNotice`), oldest first:
-   * read as the dashboard connects, then kept whole by the hub's
+   * whole in the hub's greeting, then kept whole by the hub's
    * `fleet_watch.notices` frames.
    */
   watchNotices: FleetWatchNotice[];
 
   /**
    * The hub's offers waiting on the person's answer (core `WaitingOffer`),
-   * oldest first: read as the dashboard connects, then kept whole by the
+   * oldest first: whole in the hub's greeting, then kept whole by the
    * hub's `offers.waiting` frames.
    */
   offers: WaitingOffer[];
@@ -65,28 +63,19 @@ const needsState = $state<{
   artifactNotices: [],
 });
 
+/** The approved actions waiting on you, whole: in the hub's greeting, then on each change. */
 export function takeActions(frame: FrameOf<"actions">): void {
-  heardFrame("actions");
   needsState.actions = frame.actions;
 }
 
+/** Fleet watch's needs-you notices, whole: in the hub's greeting, then on each change. */
 export function takeWatchNotices(frame: FrameOf<"fleet_watch.notices">): void {
-  heardFrame("fleet_watch.notices");
   needsState.watchNotices = frame.notices;
 }
 
+/** The hub's offers waiting on you, whole: in the hub's greeting, then on each change. */
 export function takeWaitingOffers(frame: FrameOf<"offers.waiting">): void {
-  heardFrame("offers.waiting");
   needsState.offers = frame.offers;
-}
-
-/** The hub's offers waiting on you, as the hub holds them now. */
-export async function readWaitingOffers(): Promise<void> {
-  const mark = readLeaves();
-  const read = await load(hubData(hub.api.offers.waiting.get()));
-  if (read && !heardSince("offers.waiting", mark)) {
-    needsState.offers = read.offers;
-  }
 }
 
 export function takeArtifactNeeds(frame: FrameOf<"artifact.needs">): void {
@@ -96,24 +85,6 @@ export function takeArtifactNeeds(frame: FrameOf<"artifact.needs">): void {
 
 export function takeQuestionsMoved(): void {
   needsState.questionsMoved += 1;
-}
-
-/** Fleet watch's needs-you notices, as the hub holds them now. */
-export async function readWatchNotices(): Promise<void> {
-  const mark = readLeaves();
-  const read = await load(hubData(hub.api["fleet-watch"].notices.get()));
-  if (read && !heardSince("fleet_watch.notices", mark)) {
-    needsState.watchNotices = read.notices;
-  }
-}
-
-/** The approved actions waiting on you, as the hub holds them now. */
-export async function readWaitingActions(): Promise<void> {
-  const mark = readLeaves();
-  const read = await load(hubData(hub.api.actions.waiting.get()));
-  if (read && !heardSince("actions", mark)) {
-    needsState.actions = read.actions;
-  }
 }
 
 /**

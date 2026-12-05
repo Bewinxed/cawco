@@ -290,6 +290,7 @@ import {
   confirmReading,
   noteProviderReading,
   sessionLimitsReader,
+  usageLimits,
 } from "./accounts";
 import { actionRoutes, createActions } from "./actions";
 import { adminCalls } from "./admin-calls";
@@ -1757,6 +1758,7 @@ export const createServer = (
     hubRun: () => hubRun,
     machineCustody: () => machineCustody,
     owedAfterBoard: () => owedAfterBoard,
+    shellNow: () => shellNow,
     delegateWaits: () => delegateWaits,
     homeLoginMoveOf: () => homeLoginMoveOf,
     inCustody: () => inCustody,
@@ -11233,6 +11235,44 @@ export const createServer = (
   });
   // The stage engine's one door for a `by: action` move (tasks.ts).
   actionMovesPort.fill(actions.actionMove);
+
+  /**
+   * The shell's state for one dashboard, whole, as its socket opens
+   * (dashboard-greeting.ts): what each of these routes answers, as the
+   * frames that keep it after (`GET /api/person`, `/api/actions/waiting`,
+   * `/api/fleet-watch/notices`, `/api/offers/waiting`,
+   * `/api/project-offers`, `/api/usage/limits` and `/api/usage/spend`,
+   * `/api/tailnet-https`, `/api/stream-relay`). Read by the page after its
+   * socket opened, a change between those reads and the socket was heard
+   * by nobody, and each answer landed as a flush of its own.
+   */
+  const shellNow = (ws: AuthSocket<ClientSocket>): ClientPayload[] => {
+    const headers = new Headers(
+      Object.entries(ws.headers ?? {}).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string"
+      )
+    );
+    return [
+      {
+        kind: "person",
+        person: notifications.view(),
+        thisMachine: notifications.machineAt(
+          askedFrom(headers, ws.remoteAddress ?? null)
+        ),
+      },
+      { kind: "actions", actions: actions.waiting() },
+      { kind: "fleet_watch.notices", notices: db.watchNotices() },
+      { kind: "offers.waiting", offers: offersWaiting.list() },
+      { kind: "project_offers", offers: projectOffers.open() },
+      { kind: "usage", ...usageLimits(db), spend: spendNow() },
+      { kind: "tailnet.https", tailnet: tailnetHttps.state() },
+      {
+        kind: "stream_relay.journey",
+        journey: relayJourney.view(),
+        domain: domainOf(headers, hubOwnNames()),
+      },
+    ];
+  };
   // A project's name, where its work lands, its large
   // files and its account: the person's PATCH and Caw's project_settings
   // both change them here (project-edit.ts), its landing through the
