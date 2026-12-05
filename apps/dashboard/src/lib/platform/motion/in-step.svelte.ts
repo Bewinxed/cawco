@@ -153,7 +153,25 @@ export function inStep(): {
     get delay() {
       return step.delay;
     },
-    keep: (node) => readWhenLaid(node, step),
+    keep: (node) => {
+      let stop = readWhenLaid(node, step);
+      // A loop that starts again (its mark back in view, or its pane shown
+      // again: `data-offscreen` took it off the animation path, design.css)
+      // starts from its own new start: placed again, as `loopInStep` places
+      // a loop each time it starts.
+      const started = (event: Event) => {
+        if (event.target !== node || due.has(node)) {
+          return;
+        }
+        step.delay = delayAt(now());
+        stop = readWhenLaid(node, step);
+      };
+      node.addEventListener("animationstart", started);
+      return () => {
+        stop();
+        node.removeEventListener("animationstart", started);
+      };
+    },
   };
 }
 
