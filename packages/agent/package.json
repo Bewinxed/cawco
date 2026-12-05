@@ -61,7 +61,7 @@
     "es-module-lexer": "3.0.4",
     "image-size": "2.0.4",
     "pdfjs-dist": "6.5.438",
-    "playwright-core": "^1.65.0",
+    "playwright-core": "^1.65.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "turn-server": "0.8.0",
