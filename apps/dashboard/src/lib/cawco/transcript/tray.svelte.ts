@@ -59,9 +59,14 @@ const hasEntered = (instanceId: string): boolean =>
  * the one the page hydrates hold the same chips.
  */
 export function admitServed(tray: ServedTray | null): void {
-  for (const item of tray?.items ?? []) {
-    if (!entered.has(item.instanceId) && admissible(item.instanceId)) {
-      entered.set(item.instanceId, "none");
+  if (!tray) {
+    return;
+  }
+  // Every child the server's tray drew: its delegates' work items, and the
+  // sessions it started (stores/delegates.svelte.ts `trayOf`).
+  for (const child of delegatesStore.trayOf(tray.parent)) {
+    if (!entered.has(child.instanceId) && admissible(child.instanceId)) {
+      entered.set(child.instanceId, "none");
     }
   }
 }
