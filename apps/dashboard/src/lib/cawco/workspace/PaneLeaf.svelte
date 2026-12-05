@@ -708,10 +708,8 @@
 
   <!-- Outside the stack the swipe moves, over the transcript's share of the
        group: a side preview beside the transcript keeps the rest. The
-       composer's root (DockComposer), drawn here by the server. -->
-  <!-- Hydrated in a task of its own after its pane's (PaneHost), with the
-       page still drawing the server's answers: in the pane's task, its
-       tray's chips and their fit took that task past 50ms. -->
+       composer's root (DockComposer), drawn here by the server and hydrated
+       in its pane's task (PaneHost), as the pane lends it its binding. -->
   <OwnRoot
     about="Group composer"
     boxClass="contents"
