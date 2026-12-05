@@ -23,6 +23,9 @@
    * width on its row as `--trail-w` (`trailWidth`).
    */
   let trailSizes: FrameObserver | undefined;
+
+  /** The focus has been in a row: every row draws its Archive button (`armed`). */
+  const rowFocus = $state({ reached: false });
   /** Each trailing column's border box inline size, as its observer last reported it. */
   const trailWidths = new WeakMap<Element, number>();
   /** Writes a trailing column's laid-out width on its row (a border box, unscaled). */
@@ -311,6 +314,23 @@
    */
   /** A finger is drawing the row away (home/swipe-archive). */
   let swiping = $state(false);
+  /**
+   * A pointer has reached the row, or the focus any row: its Archive button
+   * is drawn from then on. It shows only under a pointer that hovers, while
+   * the row is hovered or holds the focus (a finger swipes the row away
+   * instead), so a row nobody reaches never needs it: drawn with every
+   * row, Recent made 40 buttons, tips and glyphs no one saw as it
+   * hydrated. The focus draws every row's (`rowFocus`), so Tab and Shift+Tab
+   * meet each row's button in its place.
+   */
+  let reached = $state(false);
+  const armed = $derived(reached || rowFocus.reached);
+  const reach = () => {
+    reached = true;
+  };
+  const reachAll = () => {
+    rowFocus.reached = true;
+  };
   let draft = $state<string | null>(null);
   let renaming = $state<string | null>(null);
   let renameFault = $state<string | null>(null);
@@ -525,6 +545,8 @@
     data-peek={showPeek || undefined}
     data-stale={stale || undefined}
     data-regroup={regroup}
+    onfocusin={onarchive && !armed ? reachAll : undefined}
+    onpointerenter={onarchive && !armed ? reach : undefined}
     style:--action-size="var(--spacing-control-sm)"
     style:--action-end={"calc(var(--spacing-space-3) + var(--trail-w, 0px) + var(--spacing-space-1))"}
     style:--swipe-x="calc(var(--swipe, 0px) * -1)"
@@ -603,7 +625,7 @@
         {@render inner()}
       </a>
     {/if}
-    {#if onarchive}
+    {#if onarchive && armed}
       <!-- They stand on the row's ghost, by day the hover step itself: their
            own hover is the step past it. The row's corner is --radius-sm;
            they stand further in from its edges than that, so they keep the
