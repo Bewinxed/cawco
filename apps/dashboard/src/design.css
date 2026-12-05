@@ -77,6 +77,18 @@
   initial-value: 0px;
 }
 
+/* The composer's rows as a pane keeps room for them (SessionPane
+   `composerRoom`), declared on the pane's body and read there into the
+   clearance its rows inherit: a length, so a measure equal to the one-line
+   box the server drew it from (`--composer-panel`) leaves that clearance as
+   it was. As text, the first measure was another value for every element of
+   the pane, restyling each (1,875 elements, 35ms, a split's first frame). */
+@property --composer-room {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* A skeleton bone's step in reading order, and the first step on screen
    when its content lands (SkeletonOf): the hand-over's delay counts them. */
 @property --sketch-at {

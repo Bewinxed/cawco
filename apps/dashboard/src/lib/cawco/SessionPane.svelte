@@ -1944,6 +1944,10 @@
    * it had started to draw (the rows under a pinned tail moved 35px as a
    * switch's glide ended, when two tabs' trays differed).
    *
+   * The rows go in as a length of their own (`--composer-room`, design.css),
+   * so a measure equal to the one-line box leaves the clearance every
+   * element of the pane inherits as it was.
+   *
    * The composer stands on the screen's bottom inset (Composer `--dock-foot`:
    * `space-4` and `--safe-bottom`), so the room under it counts the same
    * inset (`--composer-clearance`, `reserved`), read on the box that
@@ -1953,7 +1957,7 @@
    */
   const composerRoom = $derived(
     writable
-      ? `${composerRows > 0 ? `${composerRows}px` : "var(--composer-panel)"}${trayStands ? " + var(--tray-row)" : ""}`
+      ? `var(--composer-room)${trayStands ? " + var(--tray-row)" : ""}`
       : "0px"
   );
   /**
@@ -2285,6 +2289,9 @@
     style:--composer-clearance={reserved
       ? "var(--spacing-space-4)"
       : `calc(var(--float-foot) + ${composerRoom} + var(--spacing-space-4))`}
+    style:--composer-room={composerRows > 0
+      ? `${composerRows}px`
+      : "var(--composer-panel)"}
     style:--reserved={reserved}
   >
     <!-- The transcript area. Movement between conversations is owned by the
