@@ -24,6 +24,7 @@ import {
   type Refused,
   refusalClause,
 } from "#lib/platform/hub-read.js";
+import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { connectionCount, connectionState, hubRun } from "../hub/socket.svelte";
 import { adoptPage, beginRead, followUnread } from "../stream";
 import {
@@ -838,8 +839,9 @@ const olderReads = new Map<string, Promise<void>>();
  * tool output in a working session (14 pages of one, 0.6-1.8MB each), and a
  * phone reads it over its own network: read only once asked, it came a read's
  * time after the reader's scroll had used up the rows before it. So as each
- * older page lands, the page before it is read at once and held here, under
- * the transcript it was read for: the next ask puts it in front from memory.
+ * older page lands, the page before it is read at the next idle moment and
+ * held here, under the transcript it was read for: the next ask puts it in
+ * front from memory.
  * Held by the session's own state, so a transcript dropped drops it too; an
  * answer that could not be read is not kept for the ask, which reads again.
  */
@@ -882,11 +884,25 @@ async function readOlderInto(
     return;
   }
   prependTranscriptPage(target, answer);
-  if (target.cursor !== null) {
-    olderAhead.set(target, {
-      answer: olderPage(viewId, target.cursor),
-      cursor: target.cursor,
-      reads,
+  // The page before it, read once the page is idle: a page landing as the
+  // page loads (the room before a short first screen, read at once) had the
+  // next one read and parsed among the load's own work, for a reader who
+  // may never scroll to it.
+  const next = target.cursor;
+  if (next !== null) {
+    whenIdle(() => {
+      if (
+        target.cursor === next &&
+        target.reads === reads &&
+        !olderAhead.has(target) &&
+        !olderReads.has(viewId)
+      ) {
+        olderAhead.set(target, {
+          answer: olderPage(viewId, next),
+          cursor: next,
+          reads,
+        });
+      }
     });
   }
 }
