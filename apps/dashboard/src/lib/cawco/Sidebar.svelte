@@ -1198,7 +1198,7 @@
 
   <!-- ────────────────────── footer ──────────────────────── -->
 
-  <Sidebar.Footer {@attach reflow()}>
+  <Sidebar.Footer paint="whole" {@attach reflow()}>
     {#if stands(RAIL_STAGE.footer)}
       <!-- Limits are read on machines: with none online the strip would only
          repeat the empty fleet (home `limitsShown`). -->

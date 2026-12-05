@@ -141,6 +141,7 @@
   import ProjectSpendView from "#lib/cawco/usage/ProjectSpendView.svelte";
   import WhereItGoesRow from "#lib/cawco/usage/WhereItGoesRow.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import * as Popover from "#lib/components/ui/popover/index.js";
   import Piece from "../Piece.svelte";
 
   const points = Array.from({ length: 14 }, (_, k) => ({
@@ -180,11 +181,17 @@
     stale={false}
   /></Piece
 >
+<!-- The lines as the rail's strip draws them: inside its trigger, whose
+     padding the skeleton stands in too (UsageMeter `strip`). -->
 <Piece name="usage-lines" narrowest={200}
-  ><LimitLines
-    lines={TILES.map((tile) => ({ name: tile.ring.name, ring: tile.ring }))}
-    now={NOW}
-  /></Piece
+  ><Popover.Root
+    ><Popover.Trigger class="w-full" look="strip-lines"
+      ><LimitLines
+        lines={TILES.map((tile) => ({ name: tile.ring.name, ring: tile.ring }))}
+        now={NOW}
+      /></Popover.Trigger
+    ></Popover.Root
+  ></Piece
 >
 <Piece name="usage-project-spend"
   ><ProjectSpendView

@@ -174,8 +174,15 @@ export const usage = {
   get spans(): CarrySpan[] {
     return state.forecast?.yours ?? [];
   },
+  /**
+   * Everything the view is drawn from has been read once: the forecast and
+   * the accounts (`/api/accounts`), which name every ring. Before the
+   * accounts land, `claude` is null for want of them, not for want of a
+   * reading: the rail's lines read as none then, and a strip read as empty
+   * where eight accounts were about to stand (0.0083 of a desk load's CLS).
+   */
   get read() {
-    return state.read;
+    return state.read && accountsStore.accounts !== null;
   },
   /** The minute clock. */
   get now() {
