@@ -40,7 +40,7 @@
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { Chip } from "#lib/components/ui/chip/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconArrowUpRight } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
@@ -136,7 +136,7 @@
   /** A mouse: resting on the chip opens it too. */
   const fine = new MediaQuery("(hover: hover) and (pointer: fine)");
 
-  let chip = $state<HTMLButtonElement>();
+  let chip = $state<HTMLElement>();
   let open = $state(false);
   /**
    * The phone's sheet, put away and still sliding down: it stays drawn until
@@ -469,37 +469,42 @@
   />
 {/snippet}
 
-<!-- The chip stands in a line of text as a word does (ui/chip `inline`). -->
-<button
+<!-- The chip stands in a line of text as a word does (ui/chip `inline`):
+     the pin's numbered mark in its lead, its words, and an answered pin's
+     state in its trail. -->
+{#snippet pinLead()}
+  <PinMark
+    dot={unread ? "unread" : null}
+    gone={!!pin?.movedAt}
+    number={named?.number ?? null}
+    size="inline"
+    state={pin ? markState(pin) : "sent"}
+  />
+{/snippet}
+{#snippet answered()}
+  <span class="text-tx-2" data-slot="state">{stateWord}</span>
+{/snippet}
+<Chip
   aria-controls={panelId}
   aria-expanded={open}
   aria-haspopup="dialog"
   aria-label={title}
-  class={chipVariants({ variant: "inline", class: "ps-space-1" })}
+  as="button"
+  leadShape="pill"
   data-comment-chip={id}
   data-pin-chip={answer ? undefined : id}
   data-state={pin ? markState(pin) : undefined}
   data-unread={unread || undefined}
+  lead={pinLead}
+  name={words}
   onclick={press}
   onpointerenter={rest}
   onpointerleave={() => clearTimeout(restTimer)}
+  trail={answer ? answered : undefined}
   type="button"
-  bind:this={chip}
->
-  <span data-slot="mark" class="inline-flex flex-none" data-box>
-    <PinMark
-      dot={unread ? "unread" : null}
-      gone={!!pin?.movedAt}
-      number={named?.number ?? null}
-      size="inline"
-      state={pin ? markState(pin) : "sent"}
-    />
-  </span>
-  <span data-slot="label">{words}</span>
-  {#if answer}
-    <span class="flex-none text-tx-2" data-slot="state">· {stateWord}</span>
-  {/if}
-</button><RowFault
+  variant="inline"
+  bind:ref={chip}
+/><RowFault
   again={openWhere}
   class="inline-block max-w-full align-baseline"
   data-reference-refused

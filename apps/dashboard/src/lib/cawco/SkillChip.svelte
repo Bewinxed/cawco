@@ -17,7 +17,7 @@
    * `data-copies` (chip-copy.ts).
    */
   import { Portal } from "bits-ui";
-  import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { Chip } from "#lib/components/ui/chip/index.js";
   import { IconToolSkill } from "#lib/icons.js";
   import { copyChips } from "./chip-copy";
   import { ChipPanel } from "./chip-panel.svelte";
@@ -42,13 +42,13 @@
   copyChips();
 </script>
 
+{#snippet skillLead()}
+  <IconToolSkill aria-hidden="true" class="size-full text-tx-2" />
+{/snippet}
 {#if field}
-  <span
+  <Chip
     aria-label={`${skill.name}, ${sourceWords(skill)}`}
-    class={chipVariants({
-      variant: "inline",
-      class: "cursor-default select-all",
-    })}
+    atom
     contenteditable="false"
     data-copies={said}
     data-handle={said}
@@ -56,29 +56,29 @@
     data-mention-chip
     data-skill-chip={skill.name}
     data-tip={facts}
+    lead={skillLead}
+    name={skill.name}
     role="img"
-  >
-    <IconToolSkill aria-hidden="true" class="text-tx-2" />
-    <span data-slot="label">{skill.name}</span>
-  </span>
+    variant="inline"
+  />
 {:else}
   <!-- Nothing stands between the chip and the panel's portal, or the line
        would draw a space after it. -->
-  <button
+  <Chip
     aria-controls={panelId}
     aria-expanded={panel.open}
     aria-haspopup="dialog"
     aria-label={`${skill.name}, ${sourceWords(skill)}`}
-    class={chipVariants({ variant: "inline" })}
+    as="button"
     data-copies={said}
     data-skill-chip={skill.name}
+    lead={skillLead}
+    name={skill.name}
     onclick={panel.press}
     type="button"
-    bind:this={panel.chip}
-  >
-    <IconToolSkill aria-hidden="true" class="text-tx-2" />
-    <span data-slot="label">{skill.name}</span>
-  </button><Portal>
+    variant="inline"
+    bind:ref={panel.chip}
+  /><Portal>
     <HoverPanel
       aria-label={skill.name}
       id={panelId}
