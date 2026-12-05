@@ -36,6 +36,7 @@ import {
   NARROW_PREF,
   type Pref,
   prefCookie,
+  RAIL_FOOT_PREF,
   RAIL_HIDDEN_PREF,
   RAIL_PREF,
   RAIL_ROWS_PREF,
@@ -219,6 +220,10 @@ export const load: LayoutServerLoad = async ({
   const railRowsKept = Number(pref(RAIL_ROWS_PREF));
   const railRows =
     Number.isInteger(railRowsKept) && railRowsKept > 0 ? railRowsKept : null;
+  /** The desk sidebar's foot's height when last measured, px: reserved as its HTML streams in (Sidebar `keepFoot`). */
+  const railFootKept = Number(pref(RAIL_FOOT_PREF));
+  const railFoot =
+    Number.isFinite(railFootKept) && railFootKept > 0 ? railFootKept : null;
   /** The sidebar put away on a desk (Shell's Hide sidebar), drawn so from the first paint. */
   const railHidden = pref(RAIL_HIDDEN_PREF) === "1";
 
@@ -295,6 +300,7 @@ export const load: LayoutServerLoad = async ({
     return {
       railWidth,
       railRows,
+      railFoot,
       railHidden,
       narrow,
       workspace,
@@ -332,6 +338,7 @@ export const load: LayoutServerLoad = async ({
     return {
       railWidth,
       railRows,
+      railFoot,
       railHidden,
       narrow,
       workspace,
@@ -422,6 +429,7 @@ export const load: LayoutServerLoad = async ({
   return {
     railWidth,
     railRows,
+    railFoot,
     railHidden,
     narrow,
     workspace,
