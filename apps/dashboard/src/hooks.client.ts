@@ -20,6 +20,9 @@ export const init: ClientInit = () => {
   for (const pref of RETIRED_PREFS) {
     unstore("local", pref);
   }
+  // The window size and insets a home-screen launch on iOS kept for the
+  // next launch to stand on: a launch now stands on the window it is given.
+  unstore("local", "cawco-launch-window");
   reportErrorsTo("dashboard", version);
 };
 

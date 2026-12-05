@@ -1597,7 +1597,7 @@
        release on, the page drawing its own answers (what the probe kit's
        page-ready waits for). Never taller than the window (`100dvh`):
        the visible area is read a frame after the window resizes, and a
-       home-screen launch's window shrinks as WebKit settles it (app.html),
+       home-screen launch's window shrinks once its first frame is up,
        which drew the shell at the old height for that frame, its foot past
        the screen's. -->
   <div
@@ -1622,8 +1622,7 @@
       style="--sidebar-width: var(--rail-w, {firstWidth === null
         ? 'var(--spacing-rail)'
         : `${firstWidth}px`})"
-      data-safe-sides
-      style:--rail-inset="max(var(--safe-left), var(--spacing-bar-inset))"
+      style:--rail-inset={"max(env(safe-area-inset-left, 0px), var(--spacing-bar-inset))"}
       bind:this={railBox}
     >
       {#if railed !== false}
@@ -1771,11 +1770,10 @@
         data-under-drawer={underSides?.drawer || undefined}
         data-under-upright={underSides?.upright || undefined}
         class="group/top peer/top h-top-bar shrink-0 flex data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 data-hosting:@container max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
-        data-safe-sides
-        style:--top-end={"calc(var(--spacing-space-6) + var(--safe-right))"}
-        style:--shelf-end={"calc(var(--radius-sm) + var(--safe-right))"}
-        style:--top-inset-start="var(--safe-left)"
-        style:--top-inset-end={"calc(var(--spacing-space-3) + var(--safe-right))"}
+        style:--top-end={"calc(var(--spacing-space-6) + env(safe-area-inset-right, 0px))"}
+        style:--shelf-end={"calc(var(--radius-sm) + env(safe-area-inset-right, 0px))"}
+        style:--top-inset-start="env(safe-area-inset-left, 0px)"
+        style:--top-inset-end={"calc(var(--spacing-space-3) + env(safe-area-inset-right, 0px))"}
         {@attach reflow()}
         bind:this={topBar}
       >
@@ -2036,11 +2034,10 @@
         class="flex-auto min-h-0 flex flex-col overflow-x-hidden overflow-y-auto under:pt-top-bar under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-bg-2 max-desk:data-floating:to-bg-2 max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
         data-safe={!onSession || undefined}
         data-safe-bottom
-        data-safe-sides
         id="main-content"
         bind:this={content}
-        style:--content-end="var(--safe-right)"
-        style:--content-start="var(--safe-left)"
+        style:--content-end="env(safe-area-inset-right, 0px)"
+        style:--content-start="env(safe-area-inset-left, 0px)"
         style:--shelf-band-size="100% var(--spacing-top-bar)"
       >
         <!-- The page is keyed on its route, so a navigation swaps one page for

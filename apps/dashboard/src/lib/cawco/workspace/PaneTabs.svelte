@@ -1366,7 +1366,6 @@
      is drawn as chosen. -->
 <Tabs
   data-session-tabs
-  data-safe-sides
   data-strip={leaf.id}
   onValueChange={(id) => workspace.activate(id, leaf.id)}
   strip={hosted ? HOSTED_STRIP : SESSION_STRIP}
