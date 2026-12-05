@@ -1,5 +1,6 @@
 import type { ServerTail } from "#lib/cawco/stores/transcript-reads.svelte.js";
 import type { ServedTray } from "#lib/cawco/stores/work-items.svelte.js";
+import type { ServedWaits } from "#lib/cawco/waiting/served-waits.js";
 import { isSessionTab } from "#lib/cawco/workspace/tabs.js";
 import {
   focusedIn,
@@ -84,27 +85,42 @@ const shownBeside = async (
 const readPane = async (
   fetch: typeof globalThis.fetch,
   viewId: string
-): Promise<{ tail: ServerTail | null; tray: ServedTray | null }> => {
-  const [asked, items] = await Promise.all([
+): Promise<{
+  tail: ServerTail | null;
+  tray: ServedTray | null;
+  waits: ServedWaits | null;
+}> => {
+  const hub = hubThrough(fetch);
+  const [asked, items, questions, parked] = await Promise.all([
     hubAsk(
-      hubThrough(fetch)
-        .api.instances({ id: viewId })
+      hub.api
+        .instances({ id: viewId })
         .transcript.get({ query: { limit: String(FIRST_SCREEN_PAGE) } })
     ),
-    hubRead(
-      hubThrough(fetch).api["work-items"].get({ query: { parent: viewId } })
-    ),
+    hubRead(hub.api["work-items"].get({ query: { parent: viewId } })),
+    hubRead(hub.api.instances({ id: viewId }).questions.get()),
+    hubRead(hub.api.instances({ id: viewId }).parked.get()),
   ]);
   const tray = items.ok ? { parent: viewId, items: items.value } : null;
+  // What it waits on the person for (waiting/served-waits.ts): both read, or
+  // neither served, so a pane never stands half of it.
+  const waits =
+    questions.ok && parked.ok
+      ? {
+          viewId,
+          questions: questions.value.questions,
+          parked: parked.value.items,
+        }
+      : null;
   if (asked.ok) {
-    return { tail: { ok: true, viewId, page: asked.value }, tray };
+    return { tail: { ok: true, viewId, page: asked.value }, tray, waits };
   }
   const { response } = asked.refused;
   // No transcript, but an ask the hub holds under this id (a memory
   // proposal): the pane is that ask's card, which the socket brings; nothing
   // is painted for it here, least of all "no such session".
   if (response.status === 404 && (await askHeldFor(fetch, viewId))) {
-    return { tail: null, tray };
+    return { tail: null, tray, waits };
   }
   // A 503 naming a machine is the hub saying that machine is not connected.
   const { away, reconnectingMs } = machineAway(response);
@@ -117,6 +133,7 @@ const readPane = async (
       ...hubFailure(asked.refused),
     },
     tray,
+    waits,
   };
 };
 
@@ -139,9 +156,13 @@ export const load: PageServerLoad = async ({
   untrack,
   isDataRequest,
   parent,
-}): Promise<{ tails: ServerTail[]; trays: ServedTray[] }> => {
+}): Promise<{
+  tails: ServerTail[];
+  trays: ServedTray[];
+  waits: ServedWaits[];
+}> => {
   if (isDataRequest) {
-    return { tails: [], trays: [] };
+    return { tails: [], trays: [], waits: [] };
   }
   // The board's address on a desk shows the conversation the layout landed
   // on ((app)/+layout.server.ts `landOnDesk`), whose page is read as the
@@ -149,12 +170,13 @@ export const load: PageServerLoad = async ({
   const viewId = untrack(() => params.id) ?? (await landedOn(parent));
   // The board has no transcript page to read.
   if (!viewId) {
-    return { tails: [], trays: [] };
+    return { tails: [], trays: [], waits: [] };
   }
   const shown = [viewId, ...(await shownBeside(parent, viewId))];
   const read = await Promise.all(shown.map((id) => readPane(fetch, id)));
   return {
     tails: read.flatMap(({ tail }) => (tail ? [tail] : [])),
     trays: read.flatMap(({ tray }) => (tray ? [tray] : [])),
+    waits: read.flatMap(({ waits }) => (waits ? [waits] : [])),
   };
 };

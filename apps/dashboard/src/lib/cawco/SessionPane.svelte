@@ -177,6 +177,7 @@
   import { trayHasChips } from "./transcript/tray.svelte";
   import { setVoice } from "./turn/voice";
   import type { WaitingAsk } from "./waiting/rows";
+  import { servedWaitsOf } from "./waiting/served-waits";
   import { SessionWaiting } from "./waiting/session-waiting.svelte";
   import WaitingCard from "./waiting/WaitingCard.svelte";
   import WaitingChip from "./waiting/WaitingChip.svelte";
@@ -1454,7 +1455,10 @@
    * row, so a conversation it holds no row for (a stored transcript, one
    * deleted) asks it for nothing: the read would only be refused.
    */
+  /** What it waits on as the page's server load read it, the pane's own lists' first read (waiting/served-waits.ts). */
+  const servedWaits = untrack(() => servedWaitsOf(viewId));
   const waitList = new SessionWaiting({
+    served: servedWaits?.questions,
     instanceId: () => viewId,
     onScreen: () => visible && isLive,
     asks: () => waitingAsks,
@@ -1507,6 +1511,7 @@
       .join("\n")
   );
   const parkedQueue = new ParkedQueue({
+    served: servedWaits?.parked,
     instanceId: () => viewId,
     others: () => (delegatesKey ? delegatesKey.split("\n") : []),
     onScreen: () => visible && isLive,
