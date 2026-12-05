@@ -11,8 +11,16 @@
    * where a tooltip otherwise answers only a resting pointer or focus. A
    * tooltip on a container gives way to the controls inside it: over one of
    * them, or pressed through one, it stays shut.
+   *
+   * With `lazy`, its machinery (the kit's Root, Trigger and Content) is
+   * built the first time a pointer enters the control or the focus lands on
+   * it, then kept; until then the control wears what a shut trigger puts on
+   * it, so it looks and answers the same. The entry or focus that built it
+   * is handed to the built trigger, so it opens as it would have. For a
+   * control drawn once a row in a long list: built for every row as the
+   * list hydrated, two tooltips a row were 14 ms of the rail's hydration.
    */
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import type { AnchorPair } from "../anchored.svelte.js";
   import { KbdGroup } from "../kbd/index.js";
   import type { Glide } from "./glide";
@@ -30,6 +38,7 @@
     anchor,
     ontoggle,
     glide,
+    lazy = false,
     children,
   }: {
     label: string;
@@ -48,10 +57,50 @@
     ontoggle?: (open: boolean) => void;
     /** Its glass's one tooltip (glide.ts): this tip is a trigger of it, its words its payload, and the tooltip glides here from a neighbour. Not with `anchor`, `tap` or `ontoggle`, which need a tooltip of their own. */
     glide?: Glide | null;
+    /** Built the first time it is wanted: a pointer enters the control, or the focus lands on it. */
+    lazy?: boolean;
     children: Snippet<[Record<string, unknown>]>;
   } = $props();
 
   let open = $state(false);
+
+  /** Its machinery is built (`lazy`): from the start where it is not lazy. */
+  let built = $state(untrack(() => !lazy));
+  /** The entry or focus that built it, handed to the built trigger. */
+  let asked: { node: Element; focus: boolean; pointerType: string } | null =
+    null;
+  const ask = (event: PointerEvent | FocusEvent) => {
+    if (built || !(event.currentTarget instanceof Element)) {
+      return;
+    }
+    asked = {
+      node: event.currentTarget,
+      focus: event.type === "focus",
+      pointerType: event instanceof PointerEvent ? event.pointerType : "",
+    };
+    built = true;
+  };
+  // After the flush that built it, its trigger's handlers stand on the
+  // control: what asked for it is told to them, if it still holds.
+  $effect(() => {
+    if (!(built && asked)) {
+      return;
+    }
+    const { node, focus, pointerType } = asked;
+    asked = null;
+    if (focus && document.activeElement === node) {
+      node.dispatchEvent(new FocusEvent("focus"));
+    } else if (!focus && node.matches(":hover")) {
+      node.dispatchEvent(new PointerEvent("pointerenter", { pointerType }));
+    }
+  });
+  /** What a shut kit trigger puts on its control, and the asks that build it. */
+  const REST: Record<string, unknown> = {
+    "data-state": "closed",
+    "data-tooltip-trigger": "",
+    onpointerenter: ask,
+    onfocus: ask,
+  };
   $effect(() => {
     ontoggle?.(open);
   });
@@ -109,7 +158,9 @@
   });
 </script>
 
-{#if glide && !anchor && !tap && !ontoggle}
+{#if !built}
+  {@render children(withTap(REST))}
+{:else if glide && !anchor && !tap && !ontoggle}
   <Trigger
     disabled={disabled || inside}
     payload={{ label, title, keys, side }}

@@ -613,7 +613,7 @@
            (as light-dark() picks it, by the root's scheme), not on the row in
            front, whose buttons keep the selection's fill; the row and its
            buttons slide back at the exit's pace once the finger lets go. -->
-      <Tip label="Archive">
+      <Tip label="Archive" lazy>
         {#snippet children(tip)}
           <button
             data-archive
@@ -637,7 +637,7 @@
       {@const live = instance}
       <!-- Glance → peek → dive: the tail of this one, without leaving the
            list. -->
-      <Tip disabled={peekTipOff()} label="Peek">
+      <Tip disabled={peekTipOff()} label="Peek" lazy>
         {#snippet children(tip)}
           <!-- A fine pointer finds it on hover or focus; a touch screen
                always shows it, in the row's flow at its end, with the
