@@ -8,7 +8,7 @@ import HomeShapeLive from "./home-shape-live.svelte";
 export default {
   title: "Home shapes/By machine",
   component: HomeShapeLive,
-  args: { shape: "roster", waiting: "four", again: 0 },
+  args: { shape: "roster", waiting: "all", again: 0 },
 };
 
 /** What waits on me leads, then each machine with what it runs, the away one dimmed. */

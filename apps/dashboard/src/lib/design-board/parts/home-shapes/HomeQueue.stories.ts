@@ -8,11 +8,14 @@ import HomeShapeLive from "./home-shape-live.svelte";
 export default {
   title: "Home shapes/Queue first",
   component: HomeShapeLive,
-  args: { shape: "queue", waiting: "four", again: 0 },
+  args: { shape: "queue", waiting: "all", again: 0 },
 };
 
-/** Four things wait on me at the top of Home, and I answer the two asks on their rows. */
+/** Six things wait on me at the top of Home, and I decide each one where it stands. */
 export const Queue = {};
+
+/** Only the sessions' asks wait on me: two permissions, a question with one answer and one with several. */
+export const QueueAsks = { args: { waiting: "asks" } };
 
 /** Only the migration check's ask waits on me. */
 export const QueueOneWaiting = { args: { waiting: "one" } };
