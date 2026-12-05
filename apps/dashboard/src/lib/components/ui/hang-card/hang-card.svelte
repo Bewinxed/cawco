@@ -67,10 +67,14 @@
         true: "translate-none shadow-none will-change-auto [clip-path:path('M_0_0_Z')] before:hidden",
         false: "motion-safe:will-change-[translate]",
       },
-      /* On the glass its ring stays its box-shadow and its shadow is the
-         picture (motion/hung-shadow). */
+      /* On the glass its ring stays its box-shadow, and its shadow is the
+         float's own until the picture of it is drawn, then the picture
+         (motion/hung-shadow), which takes its box-shadow down to the ring
+         and its reach to the picture's: a card opened before the picture
+         stands hangs with its shadow, and shut, stands behind the cut past
+         the float's reach (4px down, 8px blur, -1px spread). */
       glass: {
-        true: "data-glass-card:[box-shadow:var(--edge)]",
+        true: "data-glass-card:[box-shadow:var(--edge),var(--edge-float-drop)] data-glass-card:[--hang-reach:--spacing(3)]",
       },
       /** The tab's menu hangs on the tab's own surface, as the session card's head is. */
       surface: { recess: "[--hang-surface:var(--color-bg-2)]" },
