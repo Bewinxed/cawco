@@ -114,11 +114,11 @@
   };
 
   /**
-   * The server's first screen of a conversation, for the pane it names on
-   * the server: the address's, or the one the layout landed the board's
-   * address on (+page.server.ts).
+   * The server's first screens, one a conversation it draws a pane for: the
+   * address's (or the one the layout landed the board's address on), and
+   * each other group's chosen tab beside it (+page.server.ts).
    */
-  const servedTail = $derived(page.data.tail ?? null);
+  const servedTails = $derived(page.data.tails ?? []);
 
   /** The active conversation, as this group's composer writes to it; none when it cannot be written to. */
   const bound = $derived(
@@ -755,7 +755,8 @@
                 focused: isActive && isFocusedLeaf,
               }),
               held: () => true,
-              tail: () => (servedTail?.viewId === paneId ? servedTail : null),
+              tail: () =>
+                servedTails.find((tail) => tail.viewId === paneId) ?? null,
             })}
           />
         {/if}

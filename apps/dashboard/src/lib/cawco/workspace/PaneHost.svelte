@@ -38,12 +38,10 @@
   import { workspace } from "./workspace.svelte";
 
   let {
-    entryId = "",
-    entryTail = null,
+    tails = [],
   }: {
-    /** Which conversation this page's server data belongs to, if any. */
-    entryId?: string;
-    entryTail?: ServerTail | null;
+    /** The first screens this page's server drew, one a pane (+page.server.ts). */
+    tails?: ServerTail[];
   } = $props();
 
   /** The contexts every pane root is made with: the surface's, as the server rendered the panes with (PaneLeaf `paneContext`). */
@@ -130,7 +128,7 @@
     const props = paneProps(id, {
       front: () => paneFronts.get(id),
       held: () => held.current,
-      tail: () => (id === entryId ? entryTail : null),
+      tail: () => tails.find((tail) => tail.viewId === id) ?? null,
     });
     const target = box;
     const stop = $effect.root(() => {

@@ -53,20 +53,19 @@ const hasEntered = (instanceId: string): boolean =>
   browser ? entered.has(instanceId) : admissible(instanceId);
 
 /**
- * The chips of a tray the server read with the page are simply there, as
+ * The chips of the trays the server read with the page are simply there, as
  * the owner's rule has a delegate already running when the page loads:
  * entered before anything draws the tray, so the tray the server drew and
  * the one the page hydrates hold the same chips.
  */
-export function admitServed(tray: ServedTray | null): void {
-  if (!tray) {
-    return;
-  }
-  // Every child the server's tray drew: its delegates' work items, and the
-  // sessions it started (stores/delegates.svelte.ts `trayOf`).
-  for (const child of delegatesStore.trayOf(tray.parent)) {
-    if (!entered.has(child.instanceId) && admissible(child.instanceId)) {
-      entered.set(child.instanceId, "none");
+export function admitServed(trays: readonly ServedTray[]): void {
+  // Every child each tray the server drew holds: its delegates' work items,
+  // and the sessions it started (stores/delegates.svelte.ts `trayOf`).
+  for (const tray of trays) {
+    for (const child of delegatesStore.trayOf(tray.parent)) {
+      if (!entered.has(child.instanceId) && admissible(child.instanceId)) {
+        entered.set(child.instanceId, "none");
+      }
     }
   }
 }
