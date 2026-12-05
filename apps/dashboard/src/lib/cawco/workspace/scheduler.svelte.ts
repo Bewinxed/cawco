@@ -66,12 +66,12 @@ export type Tier = "visible" | "hidden";
 interface Registrant {
   /** Invalidate this pane's rows, once. */
   bump: () => void;
+  /** Its fingerprint has moved since it last built: it wants a turn. */
+  dirty: boolean;
   /** Cheap state summary; a rebuild is skipped unless this changed. */
   fingerprint: () => string;
   last: string;
   tier: Tier;
-  /** Its fingerprint has moved since it last built: it wants a turn. */
-  dirty: boolean;
   /** Stops watching its fingerprint. */
   unwatch: () => void;
 }
