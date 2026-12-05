@@ -558,11 +558,14 @@
   }
 
   /* The mono face never ligates: here for code, and in the `font-mono`
-     utility (the behaviours, below) for everything else set in it. */
+     utility (the behaviours, below) for everything else set in it. Its
+     features are the code role's (theme.css `--type-code-features`: a
+     slashed zero where the mono draws one). */
   code,
   pre {
     font-family: var(--font-mono);
     font-variant-ligatures: none;
+    font-feature-settings: var(--type-code-features);
   }
 
   /* Headings balance their lines, a heading drawn as a div by its
