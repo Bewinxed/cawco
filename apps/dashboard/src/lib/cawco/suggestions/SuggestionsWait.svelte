@@ -50,7 +50,6 @@
 <SkeletonOf
   label={waitWords.suggestions}
   {loading}
-  count={suggestions.length}
   bones={BONES[piece]}
   {place}
   typical={{ count: 3 }}

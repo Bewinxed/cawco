@@ -1265,7 +1265,6 @@
   <!-- Its rows' skeleton while the limits are on their way. -->
   <SkeletonOf
     bones={linesBones}
-    count={lineRings.length}
     label={waitWords.limits}
     loading={!(shown || gap || limitsRead)}
     place="usage:lines"

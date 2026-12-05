@@ -68,7 +68,6 @@
 <SectionFrame
   problem={store.types.error ?? store.projectTypes.error}
   ready={store.types.value !== null}
-  settling={store.projectTypes.loading}
   {section}
 >
   {#snippet actions(down, look)}

@@ -742,7 +742,6 @@
               {#if historyOf === row.name}
                 <SkeletonOf
                   label={waitWords.versions}
-                  count={versionsOf[row.name]?.length}
                   loading={versionsOf[row.name] === undefined &&
                     !versionsFailed[row.name]}
                   bones={viewsSkillVersionsBones}
@@ -879,7 +878,6 @@
                 {:else}
                   <SkeletonOf
                     label={waitWords.skills}
-                    count={listings[row.name]?.length}
                     loading={reading[row.name] === true}
                     bones={viewsMarketplaceListingBones}
                     empty={viewsMarketplaceListingEmptyBones}

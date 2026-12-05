@@ -267,7 +267,7 @@
     ((node.kind === "session" && node.entry !== null) ||
       node.kind === "stored");
 
-  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  /** Where this skeleton stands on its screen. */
   const PICKERS_RECENT_LIST_SLOT = "pickers:recent-list";
 </script>
 
@@ -399,7 +399,6 @@
   </Sidebar.GroupLabel>
   <SkeletonOf
     label={waitWords.recentSessions}
-    count={entries.length}
     loading={!home.ready}
     bones={pickersRecentListBones}
     empty={pickersRecentListEmptyBones}

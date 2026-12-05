@@ -1,11 +1,13 @@
 /**
  * The values the server renders the first paint from: the rail's width and
- * whether it is put away, the
- * last narrow-or-wide, the config page's card heights, the workspace's
- * layout and its sessions' places, the folder tabs' measured shapes
- * (fluid-tabs/fold-memory.ts), the shapes the kit's skeletons last showed
- * and the layer each last fitted (skeleton/shape.ts), and how the sidebar's lists are grouped,
- * folded and pinned ({@link KEPT}). The page keeps each in its own
+ * whether it is put away, the workspace's layout and its sessions'
+ * addresses, the reader's place in each conversation left away from its
+ * tail, and how the sidebar's lists are grouped, folded and pinned
+ * ({@link KEPT}): what the person chose. Beside them, until each one's
+ * layout is drawn right by CSS with nothing remembered, four measurements:
+ * the last narrow-or-wide, the desk rail's foot height, the folder tabs'
+ * shapes (fluid-tabs/fold-memory.ts) and the delegate tray's fit
+ * (transcript/tray-fit.ts). The page keeps each in its own
  * localStorage, which is its source; the server's copy is a cookie only the
  * server writes and reads (`/prefs`, HttpOnly), so no page script reads or
  * writes one. A previewed app shares this host in port mode, and cookies are
@@ -32,7 +34,6 @@ export const clampRail = (px: number): number =>
   Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(px)));
 
 export const NARROW_PREF = "cawco-narrow";
-export const CONFIG_CARDS_PREF = "cawco-config-cards";
 /**
  * The server's copy of the workspace localStorage keeps (workspace.svelte.ts,
  * Persistence): the whole tree or none, never a part. The first client render
@@ -46,32 +47,22 @@ export const WORKSPACE_CTX_PREF = "cawco-workspace-ctx";
 export const FOLD_BOXES_PREF = "cawco-tab-boxes";
 /** The sidebar put away on a desk (Shell's Hide sidebar). */
 export const RAIL_HIDDEN_PREF = "cawco-rail-hidden";
-/** The shape each kit skeleton's slot last showed (skeleton/shape.ts). */
-export const SKELETON_SHAPES_PREF = "cawco-skeleton-shapes";
-/** The layer each kit skeleton's box last fitted (skeleton/shape.ts). */
-export const SKELETON_LAYERS_PREF = "cawco-skeleton-layers";
-/** The rows the desk's sidebar last held, its reach ahead included (rail-build `DeskScreen`). */
-export const RAIL_ROWS_PREF = "cawco-rail-rows";
 /** The desk sidebar's foot's height as last measured, px (Sidebar `keepFoot`). */
 export const RAIL_FOOT_PREF = "cawco-rail-foot";
-/** How much of each conversation's tail its first screen draws (cawco/transcript/first-screen-fit.ts). */
+/** The reader's place in each conversation left away from its tail (cawco/transcript/first-screen-fit.ts). */
 export const FIRST_SCREEN_PREF = "cawco-first-screen";
 /** The delegate tray's row width and chips' floors as last measured (cawco/transcript/tray-fit.ts). */
 export const TRAY_FIT_PREF = "cawco-tray-fit";
 export const PREFS = [
   RAIL_PREF,
   RAIL_HIDDEN_PREF,
-  RAIL_ROWS_PREF,
   RAIL_FOOT_PREF,
   NARROW_PREF,
-  CONFIG_CARDS_PREF,
   WORKSPACE_PREF,
   WORKSPACE_CTX_PREF,
   FOLD_BOXES_PREF,
   TRAY_FIT_PREF,
   FIRST_SCREEN_PREF,
-  SKELETON_SHAPES_PREF,
-  SKELETON_LAYERS_PREF,
   "cawco-recent-groups",
   "cawco-project-groups",
   "cawco-recent-folds",
@@ -83,6 +74,22 @@ export const PREFS = [
   "cawco-minimized-asks",
 ] as const;
 export type Pref = (typeof PREFS)[number];
+
+/**
+ * Prefs this server no longer keeps, each a measurement of a device or of
+ * a last visit's layout whose screen now draws right with nothing
+ * remembered: the desk rail's row budget (rail-build `DeskScreen`), the
+ * kit skeletons' shapes and fitted layers (skeleton/shape.ts), and
+ * Configure's card heights (config/SectionFrame). A request still carrying
+ * one has it deleted (hooks.server.ts), and the page forgets its
+ * localStorage copy (hooks.client.ts), so no browser carries them again.
+ */
+export const RETIRED_PREFS = [
+  "cawco-rail-rows",
+  "cawco-skeleton-shapes",
+  "cawco-skeleton-layers",
+  "cawco-config-cards",
+] as const;
 
 /**
  * The localStorage documents the sidebar's lists are drawn by (their
