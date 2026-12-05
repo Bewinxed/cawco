@@ -20,11 +20,21 @@
  */
 let released = $state(false);
 let kept = $state(0);
+/**
+ * Held, as one value: what reads it is woken when it changes, not each time
+ * `released` or `kept` moves under it. A served region's keep and release,
+ * and the Shell's release while a region still keeps it, leave it held,
+ * and each woke every list that draws from the server's answers
+ * (kept.svelte.ts `drawnFrom`): Recent's rows were built twice over in the
+ * task that hydrates a conversation's pane, 30 ms on a fleet of two
+ * thousand sessions.
+ */
+const held = $derived(!released || kept > 0);
 
 export const firstRender = {
   /** Whether what is drawn is still the server's first paint. */
   get held(): boolean {
-    return !released || kept > 0;
+    return held;
   },
   /** The page's own answers from here on, once nothing keeps it held. Once, by the Shell. */
   release(): void {
