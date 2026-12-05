@@ -277,7 +277,6 @@
           failed={regionFailed}
           key="recent:rail"
           props={recentProps}
-          streamed
         />
       {:else}
         <RecentList active={current} {variant} />
