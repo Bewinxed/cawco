@@ -10,8 +10,8 @@
  * reached Vite's `import.meta.glob`, which Bun's bundler left as written
  * (cawco#29), and every decision page drew nothing.
  *
- * Its Chromium is Playwright's, installed once with
- * `bunx playwright install chromium`. Prints what failed; exits 1 on it.
+ * Its Chromium is the repo's playwright-core's, installed once with
+ * `bunx playwright-core install chromium`. Prints what failed; exits 1 on it.
  */
 import { chromium } from "playwright-core";
 import { KIND_SEED } from "../packages/core/src/decides";
