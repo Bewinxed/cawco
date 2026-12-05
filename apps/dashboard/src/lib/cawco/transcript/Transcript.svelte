@@ -60,7 +60,7 @@
   import { paneDrafts } from "./composer-draft.svelte";
   import Delegate from "./Delegate.svelte";
   import { disclosureAt } from "./disclosure.svelte";
-  import { fromKept, rememberFirstScreen } from "./first-screen-fit";
+  import { AWAY, fromKept, rememberFirstScreen } from "./first-screen-fit";
   import {
     ConversationBlocks,
     provideInlineBlocks,
@@ -514,9 +514,17 @@
   // Drawn at its tail, the row a view and a half above the tail reaches is
   // kept for the server's next first screen, read off virtua's sizes in an
   // idle moment: no layout is read.
+  // Away from its tail, the conversation is kept as left there, so the
+  // server's next render draws no first screen of the tail for a page that
+  // returns to the reader's place (first-screen-fit.ts `AWAY`), kept as the
+  // reader leaves the tail, not as the page goes, when a reload's request
+  // can leave before the pref is written.
   $effect(() => {
     if (!(firstScreen && shown)) {
       return;
+    }
+    if (!pin.atBottom) {
+      return whenIdle(() => rememberFirstScreen(session.instanceId, AWAY));
     }
     return whenIdle(() => {
       const { list } = pin;

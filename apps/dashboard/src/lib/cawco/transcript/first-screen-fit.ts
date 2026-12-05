@@ -10,7 +10,9 @@
  * Kept in localStorage, the source, and as a pref (lib/platform/prefs.ts),
  * the server's copy, which the layout's load reads (`firstScreens`): each
  * conversation's row key, the most recently measured last, as many as fit
- * a cookie.
+ * a cookie. An empty key (`AWAY`) is a conversation its reader left away
+ * from its tail: its page returns to that place, so the server draws it no
+ * first screen of the tail (KeptPlace `standsAtTail`).
  */
 import {
   FIRST_SCREEN_PREF,
@@ -18,6 +20,9 @@ import {
   newestThatFit,
 } from "#lib/platform/prefs.js";
 import { store, stored } from "#lib/platform/storage.js";
+
+/** The kept row of a conversation its reader left away from its tail. */
+export const AWAY = "";
 
 /** The kept rows, by conversation; nothing for a value that is not them. */
 export function parseFirstScreens(
@@ -51,7 +56,7 @@ export function fromKept<T extends { key: string }>(
   return at > 0 ? rows.slice(at) : rows;
 }
 
-/** Keeps `session`'s first row to draw for the server's next render (client only); undefined lets it go. */
+/** Keeps `session`'s first row to draw for the server's next render (client only), `AWAY` its reader's place away from the tail; undefined lets it go. */
 export function rememberFirstScreen(
   session: string,
   from: string | undefined

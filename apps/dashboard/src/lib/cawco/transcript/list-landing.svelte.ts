@@ -199,7 +199,11 @@ export class ListLanding {
       // place (`SessionPane`). Concluded not found there, the list was drawn
       // at another row with the place a moment from arriving above it
       // (transcript-holds, its reload legs).
+      // Nor among the server's stand-in rows before the store has read its
+      // own (`own` none): the pages back to the place are the store's to
+      // read, and drawn meanwhile, the list stood at the tail for good.
       if (
+        own === null ||
         this.#host.rowBuild.pending !== null ||
         untrack(this.#host.rowBuild.printOf) !==
           this.#host.rowBuild.builtPrint ||
