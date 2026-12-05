@@ -1069,43 +1069,42 @@
      (`tailTop`: the parked room is past the tail, never under it), standing
      on its bottom edge. A reversed column scrolls from its end, so it opens
      on its last row with the scroll bar the list will have, if any. It goes
-     in the frame the list is drawn. -->
+     in the frame the list is drawn.
+
+     It is painted as the page's HTML brings it, and nothing in it moves as
+     more comes: its foot comes first, then its rows newest first, each a
+     reversed column's next child, which stands above the ones already there
+     (ServedRows). In reading order, the rows read top to bottom as drawn
+     (`reading-flow: flex-visual`). -->
 {#if servedRows}
   <div
     {@attach served.read}
     data-slot="first-screen"
     style:--foot-room={FOOT_ROOM}
-    class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 tx-columns not-has-data-served-end:invisible"
+    class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none ps-space-6 pe-space-6 reading-visual max-desk:ps-space-4 max-desk:pe-space-4 tx-columns"
   >
+    <div aria-hidden="true" class="isolate h-(--foot-room) shrink-0"></div>
     <!-- No room before these rows: the turns before them are the list's
          to bring, once it is drawn. The server's copy of the room drew a
          skeleton of turns above rows it had already drawn, every layer of
          it, which the list's own strip then stood in for elsewhere. -->
-    <div>
-      <div class="isolate">
-        {#if fromServer}
-          <!-- The server's rows, a root of their own it draws and the
-               browser keeps as they came, never building them. -->
-          <ServedRoot
-            component={ServedRows}
-            idPrefix={servedPrefix(`rows:${session.instanceId}`)}
-            key="rows:{session.instanceId}"
-            props={{ rows: firstRows, row: servedRow }}
-            still
-          />
-        {:else}
-          <!-- Drawn here, the page holding no server markup for them (a
-               navigation in the page): the same rows, built. -->
-          <ServedRows rows={firstRows} row={servedRow} />
-        {/if}
-      </div>
-      <div aria-hidden="true" class="isolate h-(--foot-room)"></div>
+    <div class="isolate flex flex-col-reverse reading-visual">
+      {#if fromServer}
+        <!-- The server's rows, a root of their own it draws and the
+             browser keeps as they came, never building them. -->
+        <ServedRoot
+          boxClass="flex flex-col-reverse reading-visual"
+          component={ServedRows}
+          idPrefix={servedPrefix(`rows:${session.instanceId}`)}
+          key="rows:{session.instanceId}"
+          props={{ rows: firstRows, row: servedRow }}
+          still
+        />
+      {:else}
+        <!-- Drawn here, the page holding no server markup for them (a
+             navigation in the page): the same rows, built. -->
+        <ServedRows rows={firstRows} row={servedRow} />
+      {/if}
     </div>
-    <!-- Its last element: the first screen is painted once the page's HTML
-         has brought it whole (`not-has-data-served-end:invisible`). Painted
-         as it streamed in, its rows stood on the box's foot and climbed up
-         the screen as each one arrived (0.54 of a cold load's shift, at
-         first paint, on the rig). -->
-    <i data-served-end hidden></i>
   </div>
 {/if}
