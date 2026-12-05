@@ -105,56 +105,162 @@
       }
     </script>
     <!--
-      A launch from the home screen on iOS paints nothing until WebKit has
-      sized its window. Measured in iOS 27.2's Simulator (iPhone 16 Pro, a
+      A launch from the home screen on iOS paints the page where it settles,
+      though WebKit sizes its window and gives it its safe area late.
+
+      The window's size. Measured in iOS 27.2's Simulator (iPhone 16 Pro, a
       cold launch from the icon): when the head's scripts run, the window is
-      the whole screen, innerHeight and 100dvh 874 and
-      env(safe-area-inset-bottom) 0; 100 to 400ms later a resize takes off
-      the status bar (innerHeight 812, the inset 34), and 100dvh follows a
-      frame or two after it. Painted before that, the conversation stood
-      96pt low with its composer below the screen's edge, and climbed 34pt,
-      then 62pt. Nothing the page reads before the resize says where it will
-      settle, so while 100dvh is the screen's whole height the body is not
-      shown (`data-unsized`, app.css). The status bar always takes its room
-      in a portrait standalone window (the status bar style below is
+      the whole screen, innerHeight and 100dvh 874; 100 to 400ms later a
+      resize takes off the status bar (innerHeight 812), and 100dvh follows
+      a frame or two after it. iOS 27.0's (iPhone 18 Pro) lays the head out
+      at 1980 and the first frame at 812. The status bar always takes its
+      room in a portrait standalone window (the status bar style below is
       `default`), so there a dynamic viewport as tall as the screen is one
-      not sized yet. It is shown once a box 100dvh tall has its settled
-      height: a ResizeObserver on it is called after a frame's layout and
-      before its paint, so the frame that shows the page lays it out at that
-      height. A window never resized is shown after a second.
+      not sized yet.
+
+      The safe area. In iOS 27.0's Simulator env(safe-area-inset-bottom) is
+      0 until WebKit has put the page's first frame on screen, and the home
+      indicator's 34pt comes one or two frames after it (14 to 28ms with
+      the page hidden, 2026-12-05): painted at once, the composer and the
+      conversation stood 34pt low and climbed. Nothing the page reads
+      before that frame says what the inset will be, but it is the same at
+      every launch of this window on this screen and in this orientation:
+      each launch keeps the insets it settled on (`cawco-launch-inset`), and
+      the next one stands the boxes on the screen's foot (`data-safe-bottom`)
+      on that bottom inset from its first frame (`data-launch-inset`,
+      app.css), until the window's own arrives. A launch with nothing kept,
+      or kept insets besides the bottom one (only `--safe-bottom` can stand
+      in for env()), is not shown until the window has them.
+
+      Not shown is `data-unsized` (app.css): html's background, the launch's
+      colour, stands in for the body. The page is shown once a 100dvh box
+      has its settled height and the insets are in: a ResizeObserver is
+      called after a frame's layout and before its paint, so the frame that
+      shows the page lays it out on both. Insets still 0 four frames after
+      the document is parsed are the window's own (an iPhone with a home
+      button). A window never settled is shown a second after that.
     -->
     <script>
       "use strict";
       (() => {
-        if (
-          navigator.standalone !== true ||
-          !matchMedia("(orientation: portrait)").matches
-        ) {
+        if (navigator.standalone !== true) {
           return;
         }
         const root = document.documentElement;
-        const tall = document.createElement("div");
-        tall.style.cssText =
-          "position: fixed; top: 0; width: 0; height: 100dvh; visibility: hidden; pointer-events: none";
-        root.append(tall);
-        if (tall.getBoundingClientRect().height < screen.height) {
-          tall.remove();
-          return;
+        const portrait = matchMedia("(orientation: portrait)").matches;
+        const where = `${screen.width}x${screen.height} ${portrait ? "portrait" : "landscape"}`;
+        const KEPT = "cawco-launch-inset";
+        const SIDES = ["top", "right", "bottom", "left"];
+        let kept = {};
+        try {
+          kept = JSON.parse(localStorage.getItem(KEPT) ?? "{}") ?? {};
+        } catch {
+          /* No storage, or not ours: nothing is kept, and the launch waits. */
         }
-        root.setAttribute("data-unsized", "");
-        const show = () => {
+        const known = kept[where];
+        const box = (css) => {
+          const node = document.createElement("div");
+          node.style.cssText = `position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; ${css}`;
+          root.append(node);
+          return node;
+        };
+        const tall = box("width: 0; height: 100dvh");
+        const inset = box(
+          "width: 0; height: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"
+        );
+        // The window has its size: not the whole screen tall in portrait.
+        const sized = () =>
+          !portrait || tall.getBoundingClientRect().height < screen.height;
+        const insetsOf = () => {
+          const style = getComputedStyle(inset);
+          return Object.fromEntries(
+            SIDES.map((side) => [
+              side,
+              Math.round(
+                Number.parseFloat(style.getPropertyValue(`padding-${side}`)) ||
+                  0
+              ),
+            ])
+          );
+        };
+        const arrived = (insets) => SIDES.some((side) => insets[side] > 0);
+        // Kept insets the page can stand on before the window's arrive: a
+        // bottom one alone, which `--safe-bottom` takes.
+        const standsIn =
+          known !== undefined &&
+          SIDES.every((side) => side === "bottom" || known[side] === 0);
+        const waits = standsIn && known.bottom > 0;
+        if (waits) {
+          root.style.setProperty("--launch-inset-bottom", `${known.bottom}px`);
+          root.setAttribute("data-launch-inset", "");
+        }
+        let shown = standsIn && sized();
+        if (!shown) {
+          root.setAttribute("data-unsized", "");
+        }
+        let frames = 0;
+        let frame = 0;
+        let settled = false;
+        const done = (insets) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
           observer.disconnect();
+          cancelAnimationFrame(frame);
           clearTimeout(late);
           tall.remove();
+          inset.remove();
           root.removeAttribute("data-unsized");
+          root.removeAttribute("data-launch-inset");
+          if (insets && SIDES.some((side) => insets[side] !== known?.[side])) {
+            try {
+              localStorage.setItem(
+                KEPT,
+                JSON.stringify({ ...kept, [where]: insets })
+              );
+            } catch {
+              /* No storage: the next launch waits as this one did. */
+            }
+          }
         };
-        const observer = new ResizeObserver(([entry]) => {
-          if (entry.contentRect.height < screen.height) {
-            show();
+        const observer = new ResizeObserver(() => {
+          if (!sized()) {
+            return;
+          }
+          const insets = insetsOf();
+          if (arrived(insets)) {
+            done(insets);
+          } else if (!shown && standsIn) {
+            shown = true;
+            root.removeAttribute("data-unsized");
           }
         });
         observer.observe(tall);
-        const late = setTimeout(show, 1000);
+        observer.observe(inset, { box: "border-box" });
+        // Counted from the parsed document, which a slow link can hold back
+        // well past the head: insets still 0 four frames after it are the
+        // window's own; kept ones above 0 are waited for, up to a second.
+        const count = () => {
+          frames += 1;
+          if (!waits && frames > 4 && sized()) {
+            done(insetsOf());
+            return;
+          }
+          frame = requestAnimationFrame(count);
+        };
+        let late = 0;
+        document.addEventListener(
+          "DOMContentLoaded",
+          () => {
+            if (settled) {
+              return;
+            }
+            frame = requestAnimationFrame(count);
+            late = setTimeout(() => done(sized() ? insetsOf() : null), 1000);
+          },
+          { once: true }
+        );
       })();
     </script>
     <script>
