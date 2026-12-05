@@ -22,6 +22,7 @@ import {
   type PageAnchor,
   type PinnedElement,
   PREVIEW_SCHEMES,
+  type RereadView,
   stableSelector,
 } from "@cawco/core/comments/anchor";
 import {
@@ -211,6 +212,13 @@ const appCommenting = (): boolean =>
 const { tag } = here;
 /** The page as it was served; a morph moves it to the revision morphed to. */
 let pageHash = tag?.dataset.pageHash ?? "";
+/**
+ * How many revisions of the page this view has drawn since it opened: a
+ * sheet's component swapped in place or a dial moved (`cawco:hmr`), a
+ * decision page's program drawn again, a page's revision morphed in. A
+ * mark's words follow only across one (core `anchorRereader`).
+ */
+let revisions = 0;
 // A page the hub serves carries its artifact's doc, so it is filled before it paints.
 if (tag?.dataset.artifact && tag.dataset.state) {
   artifact.seed(
@@ -596,6 +604,19 @@ function cornersOf(el: Element, rect: DOMRect): string[] {
   );
 }
 
+/**
+ * What this view reads of itself as its marks' anchors are read again (core
+ * `anchorRereader`): whether an anchor's frames and selector still name an
+ * element here, and how many revisions it has drawn.
+ */
+const rereadView: RereadView<Element> = {
+  names: (anchor, el) => {
+    const doc = documentOf(anchor);
+    return doc !== null && namedBy(doc, anchor.selector) === el;
+  },
+  revision: () => revisions,
+};
+
 /** The person's pins, drawn after the ink (pins.ts). */
 const pins: Pins = startPins({
   anchorOf,
@@ -612,6 +633,7 @@ const pins: Pins = startPins({
   showsStory: (anchor) => showsStory(anchor, documentOf(anchor)),
   redraft: () => (draftEl() ? draftTarget() : null),
   reopenDraft: () => reopenDraft(),
+  rereadView,
   waiting,
 });
 
@@ -696,6 +718,7 @@ const ink = startInk({
   judges: (anchor) => judges(anchor, documentOf(anchor)),
   showsStory: (anchor) => showsStory(anchor, documentOf(anchor)),
   pins: () => pins,
+  rereadView,
   waiting,
 });
 
@@ -774,6 +797,7 @@ addEventListener("cawco:hmr", (event) => {
   if (typeof hash === "string" && PAGE_HASH.test(hash)) {
     pageHash = hash;
   }
+  revisions += 1;
   // Drawn again by its own framework: a node may hold another part now.
   forgetFound();
   reflect();
@@ -1321,6 +1345,7 @@ let latest = "";
 function morphTo(html: string) {
   const held = morphPage(html, kept);
   anchoredAfterBody();
+  revisions += 1;
   // A morph keeps nodes by their place, whatever they hold now.
   forgetFound();
   pageHash = html.match(SERVED_HASH)?.[1] ?? pageHash;

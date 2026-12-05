@@ -23,6 +23,7 @@ import {
   artifactUpdates,
   shownPreviews,
 } from "./schema";
+import type { Tx } from "./tx";
 
 type StoredArtifact = typeof artifacts.$inferSelect;
 type SourceColumn =
@@ -327,15 +328,12 @@ export interface ArtifactsDb {
    */
   readonly retired: (id: string) => Uint8Array | null;
   /**
-   * Replaces the log with `snapshot`, a new doc holding the old one's live
-   * content alone, and keeps `retired`, the record of what it let go
-   * (artifacts/shed.ts), in one transaction.
+   * Replaces each log with its `snapshot`, a new doc holding the old one's
+   * live content alone, and keeps its `retired`, the record of what it let
+   * go (artifacts/shed.ts), all in one transaction: a doc and its held next
+   * version are shed together or not at all.
    */
-  readonly shed: (
-    id: string,
-    snapshot: Uint8Array,
-    retired: Uint8Array
-  ) => void;
+  readonly shed: (logs: readonly ShedLog[]) => void;
   /** Keeps `artifactId` as what session `instanceId`'s panel shows, in place of any other, as the show `revision` (`PreviewTarget.revision`). */
   readonly show: (
     instanceId: string,
@@ -420,36 +418,50 @@ const dropArtifactRows = (
   return gone;
 };
 
+/** One artifact's log as a shed leaves it ({@link ArtifactsDb.shed}): its one snapshot, and the record of what it let go. */
+export interface ShedLog {
+  id: string;
+  retired: Uint8Array;
+  snapshot: Uint8Array;
+}
+
+/** Each of `logs` replaced as {@link replaceLog} replaces one, in one transaction ({@link ArtifactsDb.shed}). */
+export const shedLogs = (db: BunSQLiteDatabase, logs: readonly ShedLog[]) => {
+  db.transaction((tx) => {
+    for (const { id, snapshot, retired } of logs) {
+      replaceLog(tx, id, snapshot, retired);
+    }
+  });
+};
+
 /**
- * An artifact's log replaced by one snapshot at the seq it had reached, and
- * `retired`, when given, kept as the record of a shed doc
- * ({@link ArtifactsDb.shed}), in one transaction.
+ * An artifact's log replaced, inside transaction `tx`, by one snapshot at
+ * the seq it had reached, and `retired`, when given, kept as the record of
+ * a shed doc ({@link ArtifactsDb.shed}).
  */
-export const replaceLog = (
-  db: BunSQLiteDatabase,
+const replaceLog = (
+  tx: Tx,
   id: string,
   snapshot: Uint8Array,
   retired: Uint8Array | null
 ) => {
-  db.transaction((tx) => {
-    const row = tx.select().from(artifacts).where(eq(artifacts.id, id)).get();
-    if (!row) {
-      return;
-    }
-    tx.delete(artifactUpdates).where(eq(artifactUpdates.artifactId, id)).run();
-    tx.insert(artifactUpdates)
-      .values({ artifactId: id, seq: row.seq, update: snapshot })
+  const row = tx.select().from(artifacts).where(eq(artifacts.id, id)).get();
+  if (!row) {
+    return;
+  }
+  tx.delete(artifactUpdates).where(eq(artifactUpdates.artifactId, id)).run();
+  tx.insert(artifactUpdates)
+    .values({ artifactId: id, seq: row.seq, update: snapshot })
+    .run();
+  if (retired) {
+    tx.insert(artifactRetired)
+      .values({ artifactId: id, retired })
+      .onConflictDoUpdate({
+        target: artifactRetired.artifactId,
+        set: { retired },
+      })
       .run();
-    if (retired) {
-      tx.insert(artifactRetired)
-        .values({ artifactId: id, retired })
-        .onConflictDoUpdate({
-          target: artifactRetired.artifactId,
-          set: { retired },
-        })
-        .run();
-    }
-  });
+  }
 };
 
 export const artifactsDb = (
@@ -526,8 +538,9 @@ export const artifactsDb = (
       .from(artifactRetired)
       .where(eq(artifactRetired.artifactId, id))
       .get()?.retired ?? null,
-  shed: (id, snapshot, retired) => replaceLog(db, id, snapshot, retired),
-  compact: (id, snapshot) => replaceLog(db, id, snapshot, null),
+  shed: (logs) => shedLogs(db, logs),
+  compact: (id, snapshot) =>
+    db.transaction((tx) => replaceLog(tx, id, snapshot, null)),
   create: ({ source, ...row }) => {
     const made = db
       .insert(artifacts)

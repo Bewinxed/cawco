@@ -68,6 +68,7 @@
  * link is down, wins every merge, and every copy converges on "deleted".
  */
 
+import { equalityDeep } from "lib0/function";
 import { type MapChange, type MapDoc, PIN_MAPS } from "../doc-maps";
 import type { ArtifactChanges, ChangedItem, HeldNote } from "../doc-meta";
 import { getMeta, setMeta } from "../doc-meta";
@@ -488,9 +489,27 @@ export const placeOf = (pin: Pin): PinPlace => ({
   ...(pin.point ? { point: pin.point } : {}),
 });
 
-/** Where pin `id` stands now: the page's anchor found again, moved aside, or placed again by the person. */
+/**
+ * A place as the doc keeps it, for comparing two: its JSON, so a key left
+ * undefined and a key absent read alike and the order keys were written in
+ * says nothing.
+ */
+const keptAs = (place: PinPlace | undefined): unknown =>
+  place === undefined ? undefined : JSON.parse(JSON.stringify(place));
+
+/**
+ * Where pin `id` stands now: the page's anchor found again, moved aside, or
+ * placed again by the person. A place the doc already holds is not written
+ * again: a Yjs map keeps every value a key was ever set to as an item, so a
+ * rewrite of the same place, from any writer, is a deleted item every copy
+ * of the doc carries for good.
+ */
 export function placePin(doc: MapDoc, id: string, place: PinPlace): void {
-  doc.transact(() => placesOf(doc).set(id, place));
+  const places = placesOf(doc);
+  if (equalityDeep(keptAs(places.get(id)), keptAs(place))) {
+    return;
+  }
+  doc.transact(() => places.set(id, place));
 }
 
 /** One entry of pin `pin`'s thread written: the agent's reply, or an entry stamped sent. */

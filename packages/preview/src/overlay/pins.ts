@@ -79,9 +79,9 @@ import {
 import {
   type AnchorFound,
   anchorRereader,
-  madeAs,
   type PageAnchor,
   type PinnedElement,
+  type RereadView,
   wholePage,
 } from "@cawco/core/comments/anchor";
 import type { MadeAway, Unplaced } from "@cawco/core/comments/made-view";
@@ -479,6 +479,8 @@ export interface PinsDeps {
   redraft: () => DraftTarget | null;
   /** The parked draft's pill pressed: its composer opens again. */
   reopenDraft: () => void;
+  /** What this view reads of itself as it anchors its pins again (core `anchorRereader`, page.ts `rereadView`). */
+  rereadView: RereadView<Element>;
   /** Whether this view shows the sheet's story the mark on `anchor` was made on (made-view.ts `showsStory`): a mark on another story stands nowhere here. */
   showsStory: (anchor: PageAnchor) => boolean;
   /** Whether an anchor's frames lead to one still loading: not found yet, and not gone. */
@@ -710,7 +712,7 @@ export function startPins(deps: PinsDeps): Pins {
    * (`judges`): a phone's layout may lack a desk's element, and another
    * element reading its words would take the pin.
    */
-  const reread = anchorRereader();
+  const reread = anchorRereader(deps.rereadView);
   const reanchor = (pins: Pin[]) => {
     const moves: Pin[] = [];
     for (const pin of pins) {
@@ -725,13 +727,16 @@ export function startPins(deps: PinsDeps): Pins {
       if (!found) {
         continue;
       }
-      const read = deps.anchorOf(found.el);
-      const now = reread(pin.id, pin.anchor, read, found.by);
-      const anchor = now ?? madeAs(pin.anchor, read);
+      const { anchor, changed } = reread(
+        pin.id,
+        pin.anchor,
+        deps.anchorOf(found.el),
+        found
+      );
       // A place is written only as this view reads it back: one it would
       // find nothing by stands missing on the next draw, is moved aside, is
       // found again here, and is written again, for ever.
-      if ((now || pin.movedAt) && deps.locate(anchor)?.el === found.el) {
+      if ((changed || pin.movedAt) && deps.locate(anchor)?.el === found.el) {
         const { movedAt: _moved, ...rest } = pin;
         moves.push({ ...rest, anchor });
       }
