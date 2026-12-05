@@ -1,0 +1,12 @@
+language js
+
+// A page's User Timing buffer keeps every mark and measure made on it for as
+// long as the page lives: nothing in the browser lets them go. A dashboard
+// stays open for days, and one measure a socket take (core stream.ts, once
+// `HUB_TAKE_MEASURE`) piled up several a second, read by nothing. A probe
+// that needs a stretch of the page's work reads it from a trace, which the
+// page's own timing calls are not needed for.
+or { `performance.mark($...)`, `performance.measure($...)` } as $hit where {
+  $filename <: includes "apps/dashboard/src/",
+  register_diagnostic(span=$hit, message="The dashboard makes no User Timing marks or measures: the page's timeline keeps every one for as long as the page lives, and nothing reads them. Read a stretch of work from a trace instead.")
+}
