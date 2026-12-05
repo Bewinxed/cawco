@@ -36,12 +36,12 @@ export interface ServedTray {
   parent: string;
 }
 
-/** The tray this page's server load read; read in a server render as `page` is. */
-const servedTray = (): ServedTray | null => servedPage.data.tray ?? null;
+/** The trays this page's server load read, one a pane it drew; read in a server render as `page` is. */
+const servedTrays = (): ServedTray[] => servedPage.data.trays ?? [];
 
-/** Each served tray's items by id, made once a tray (on the server, once a request). */
+/** The served trays' items by id, made once a load (on the server, once a request). */
 const servedRecords = new WeakMap<
-  ServedTray,
+  ServedTray[],
   Record<string, WorkItemSummary>
 >();
 
@@ -54,33 +54,31 @@ export function workItemsNow(): Record<string, WorkItemSummary> {
   if (browser) {
     return workItemsState.workItems;
   }
-  const tray = servedTray();
-  if (!tray) {
-    return {};
-  }
-  let held = servedRecords.get(tray);
+  const trays = servedTrays();
+  let held = servedRecords.get(trays);
   if (!held) {
-    held = Object.fromEntries(tray.items.map((item) => [item.id, item]));
-    servedRecords.set(tray, held);
+    held = Object.fromEntries(
+      trays.flatMap((tray) => tray.items.map((item) => [item.id, item]))
+    );
+    servedRecords.set(trays, held);
   }
   return held;
 }
 
 /**
- * The page's store starts from the tray its server read, so the tray the
+ * The page's store starts from the trays its server read, so each tray the
  * server drew is the one the page draws as it hydrates. Called as the
  * session surface is made, before anything draws a tray; answers the
- * served tray, none when the page carries none.
+ * served trays.
  */
-export function seedWorkItems(): ServedTray | null {
-  const tray = servedTray();
-  if (!tray) {
-    return null;
+export function seedWorkItems(): ServedTray[] {
+  const trays = servedTrays();
+  for (const tray of trays) {
+    for (const item of tray.items) {
+      workItemsState.workItems[item.id] ??= item;
+    }
   }
-  for (const item of tray.items) {
-    workItemsState.workItems[item.id] ??= item;
-  }
-  return tray;
+  return trays;
 }
 
 /** Views whose delegate tray has been read — frames keep it after that. */

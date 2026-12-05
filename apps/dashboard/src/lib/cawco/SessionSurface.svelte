@@ -371,13 +371,14 @@
 
   interface EntryData {
     id: string;
-    tail: ServerTail | null;
+    /** The first screens the server drew, the address's first, one a pane (+page.server.ts). */
+    tails: ServerTail[];
   }
 
-  /** Keyed by the tail's own conversation: the board's address on a desk carries the landed one's (+page.server.ts). */
+  /** Keyed by the first tail's own conversation: the board's address on a desk carries the landed one's (+page.server.ts). */
   const captureEntry = (): EntryData => {
-    const tail = page.data.tail ?? null;
-    return { id: tail?.viewId ?? page.params.id ?? "", tail };
+    const tails = page.data.tails ?? [];
+    return { id: tails[0]?.viewId ?? page.params.id ?? "", tails };
   };
 
   let entry = $state<EntryData>(captureEntry());
@@ -497,7 +498,16 @@
     while (preloadReady && historyQueue.length > 0) {
       const [id] = historyQueue;
       historyQueue.shift();
-      if (id !== workspace.activeSessionId && workspace.openIds.includes(id)) {
+      // A conversation the server drew a pane for is read already: its
+      // pane takes the server's page as its newest read (SessionPane,
+      // `keepServedPage`). Read again here, it was taken from under the
+      // pane, which then pinned to the read's tail and built its rows in
+      // one task (a split's second pane, 65-73ms).
+      if (
+        id !== workspace.activeSessionId &&
+        workspace.openIds.includes(id) &&
+        !entry.tails.some((tail) => tail.viewId === id)
+      ) {
         await readTranscript(id);
       }
       await new Promise<void>((resolve) => {
@@ -751,7 +761,7 @@
     {/if}
     <!-- After the groups on purpose: their slots register first, so a pane
          is born straight into the group that asked for it. -->
-    <PaneHost entryId={entry.id} entryTail={entry.tail} />
+    <PaneHost tails={entry.tails} />
   </div>
 </div>
 
