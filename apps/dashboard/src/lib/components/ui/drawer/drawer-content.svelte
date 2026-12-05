@@ -106,6 +106,14 @@
        is a drawer kept mounted over a phone's conversation: every press in
        it restyled 1,998 elements twice (71-124 ms at 4x CPU). */
     preventOverflowTextSelection = false,
+    /* Off, as the sheet has it (sheet-content says why): the root never
+       scrolls, so there is no page scroll to lock under a drawer, and its
+       scrim takes every press below it. bits-ui's lock read the page's
+       computed style as the drawer mounted and wrote `overflow` and
+       `pointer-events` on <body>, restyling the whole page at each open and
+       close. vaul-svelte took the prop away and forced the lock back on
+       (patches/vaul-svelte@1.0.0-next.7.patch gives it back). */
+    preventScroll = false,
     ...restProps
   }: WithoutChildrenOrChild<DrawerPrimitive.ContentProps> &
     DrawerContentLooks & {
@@ -295,6 +303,7 @@
     data-safe-bottom
     data-slot="drawer-content"
     {preventOverflowTextSelection}
+    {preventScroll}
     {restoreScrollDelay}
     {style}
     bind:ref
