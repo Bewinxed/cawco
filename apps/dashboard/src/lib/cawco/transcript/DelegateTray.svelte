@@ -105,11 +105,18 @@
   let {
     parentId,
     held = false,
+    onScreen = true,
   }: {
     /** The session whose delegates the tray shows: only those it made. */
     parentId: string;
     /** A swipe is carrying the conversation: the chips wait. */
     held?: boolean;
+    /**
+     * It stands on screen: its group shows its conversation, in a pane in
+     * view. A tray kept for another conversation of the group, or in a pane
+     * put away, reads nothing and counts no chip's hold (`HOLD`).
+     */
+    onScreen?: boolean;
   } = $props();
 
   /** How long a finished chip stays on screen, counted only while it is seen. */
@@ -290,9 +297,14 @@
    * its chip comes in by itself — faded in if it started while the tray was
    * here, simply there if it was already running when the page loaded.
    */
-  function admitWaiting(now: number): void {
+  function admitWaiting(now: number, entry?: "none"): void {
     for (const item of items) {
-      known.set(item.id, known.get(item.id) ?? now);
+      // Taken in on coming back (`entry`): one that came while the tray was
+      // away has waited since it was made.
+      known.set(
+        item.id,
+        known.get(item.id) ?? (entry ? Math.min(now, item.createdAt) : now)
+      );
       // A child at work again after its chip had its hold (a started
       // session's next turn, a delegate's item reopened by a hand-off after
       // it reported): the chip comes back, its hold counted afresh when this
@@ -309,7 +321,10 @@
         candidate(item, now) &&
         now - (known.get(item.id) ?? now) >= SETTLE;
       if (waiting && !cardVisible(item.instanceId)) {
-        admit(item.instanceId, item.createdAt < mountedAt ? "none" : "fade");
+        admit(
+          item.instanceId,
+          entry ?? (item.createdAt < mountedAt ? "none" : "fade")
+        );
       }
     }
   }
@@ -467,9 +482,35 @@
    * its fade ends; a paused tray's effects do not run, so nothing reads its
    * chips once it is on its way out. A tick from before the tray mounted is
    * not its own: its first is the clock's next.
+   *
+   * Only a tray on screen (`onScreen`) with a child to list keeps the clock
+   * or hears it: a tray kept for each conversation of a group, every one
+   * in a pane put away, and one whose session made nobody woke four times
+   * a second to read chips nobody saw. Shown again, it takes in at once,
+   * as already there, the chips whose wait ended while it was away, so it
+   * stands as it would have.
    */
-  $effect(() => joinTrayBeat());
+  const ticking = $derived(onScreen && items.length > 0);
   $effect(() => {
+    if (ticking) {
+      return joinTrayBeat();
+    }
+  });
+  let away = false;
+  $effect(() => {
+    if (!onScreen) {
+      away = true;
+      return;
+    }
+    if (away) {
+      away = false;
+      untrack(() => admitWaiting(Date.now(), "none"));
+    }
+  });
+  $effect(() => {
+    if (!ticking) {
+      return;
+    }
     const now = trayBeat();
     if (now === null || now <= mountedAt) {
       return;
