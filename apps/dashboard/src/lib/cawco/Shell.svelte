@@ -1963,9 +1963,9 @@
         {/if}
       {/if}
 
-      <!-- The one place the hub connection is spoken of (HubBand): a row
-           under the bar (over it under the drawer's line) that moves the
-           page down, never over it. -->
+      <!-- The one place the hub connection is spoken of (HubBand): a band
+           under the bar (over it under the drawer's line), drawn over the
+           page's top, so it moves nothing as it opens. -->
       {#if under}
         <!-- The scroll edge effect under the bar floating over the page:
              what scrolls beneath it blurs and fades into the shell's ground,

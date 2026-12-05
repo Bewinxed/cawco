@@ -51,11 +51,10 @@
    *
    * The first connection is not a fault: `status` starts `disconnected`, a
    * socket not made yet reads like one that failed, so the band waits for
-   * evidence. On a page that has had the hub, disconnected or errored, it
-   * shows once an attempt has failed or the grace has run out; merely
-   * connecting, once the grace has run out. On a page that has never had
-   * the hub, it shows once an attempt has failed or the first connection's
-   * longer grace has run out, and holds through every try after.
+   * evidence. Disconnected or errored, it shows once an attempt has failed
+   * or the grace has run out, and on a page that has never had the hub it
+   * holds through every try after; merely connecting on a page that has
+   * had the hub, once the grace has run out.
    */
   import { connectionWords } from "@cawco/core/words/connection";
   import { shellWords } from "@cawco/core/words/shell";
@@ -82,29 +81,19 @@
     }
   });
 
-  const CONNECT_GRACE = 4000;
   /**
-   * A first connection's grace, ms: a page loading on a slow device (a
-   * phone, the CPU at a quarter) is still loading its scripts when 4s are
-   * up, and its socket, still connecting and never refused, read as a hub
-   * that couldn't be reached: the band opened and shut under a page that
-   * was only loading, moving it down and back up (CLS 0.86 at 4x). A try
-   * that fails says so at once (`connectFailed`), whatever the grace.
+   * How long a connection may be under way before the band says so, ms, a
+   * first one as any other. A try that fails says so at once
+   * (`connectFailed`), whatever the grace. The band is drawn over the
+   * page's top, so saying so moves nothing.
    */
-  const FIRST_CONNECT_GRACE = 15_000;
+  const CONNECT_GRACE = 4000;
   let graceOver = $state(false);
-  let firstGraceOver = $state(false);
   onMount(() => {
     const timer = setTimeout(() => {
       graceOver = true;
     }, CONNECT_GRACE);
-    const first = setTimeout(() => {
-      firstGraceOver = true;
-    }, FIRST_CONNECT_GRACE);
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(first);
-    };
+    return () => clearTimeout(timer);
   });
 
   /** The socket's fault, once there is evidence of one; null while none. */
@@ -116,10 +105,10 @@
     // A page that has never had the hub reads every state the same way, so
     // its band stays open through each try (`connectFailed` holds until the
     // hub answers) instead of shutting each time a try goes out.
-    const failed = connectionStore.connectFailed;
-    const shown = everConnected
-      ? graceOver || ((s === "disconnected" || s === "error") && failed)
-      : failed || firstGraceOver;
+    const shown =
+      s === "disconnected" || s === "error" || !everConnected
+        ? connectionStore.connectFailed || graceOver
+        : graceOver;
     if (!shown) {
       return null;
     }
@@ -301,13 +290,12 @@
   );
 </script>
 
-<!-- Its slot is a row of the page's column under the bar, a fold (design.css
-     `grid-rows-shut`, `fold-item`) clipped at the bar's foot, so the band is
-     uncovered from under the bar and closes back into it while the row
-     opens and shuts under it: a row shut until the band opens, opening from
-     nothing as the band slides down on the band's own clock, so the band's
-     foot and the page's top move as one edge. The band slides by its own
-     height and the air over it, so it starts wholly behind the bar's foot.
+<!-- Its slot stands in the page's column under the bar at no height, so
+     the band opening and shutting moves nothing on the page: the band is
+     drawn over the page's top, in a row clipped at the bar's foot, so it is
+     uncovered from under the bar and closes back into it. The band slides
+     by its own height and the air over it, so it starts wholly behind the
+     bar's foot.
      Under the drawer's line (DRAWER_QUERY) a bar floating over a
      conversation's tabs (the Shell's `peer/top`, `data-floating`) has the
      band over it instead, with its tabs. Where the bar floats over the page
@@ -316,8 +304,7 @@
      clearing both. -->
 <div
   data-slot="hub-band-slot"
-  class="pointer-events-none relative z-20 grid flex-none grid-rows-shut @container/hub-band data-open:grid-rows-open max-desk:peer-data-floating/top:-order-1 peer-data-under/top:translate-y-control-lg motion-safe:not-data-open:transition-band-row-shut motion-safe:data-open:transition-band-row-open"
-  data-open={band ? "" : undefined}
+  class="pointer-events-none relative z-20 h-0 flex-none @container/hub-band max-desk:peer-data-floating/top:-order-1 peer-data-under/top:translate-y-control-lg"
 >
   <!-- The live region stands from the first markup, so assistive tech has
        it registered before its words change; it says the band's words
@@ -331,7 +318,10 @@
   {#if browser}
     <!-- The row's one item: it shuts to nothing, the band drawn whole inside
          it, held up under the bar. -->
-    <div data-slot="hub-band-row" class="fold-item">
+    <div
+      data-slot="hub-band-row"
+      class="absolute inset-x-0 top-0 overflow-y-clip"
+    >
       <!-- The sentence and its button on one row, the row at least the
            button's height whether a state has one or not, and two lines tall
            where a phone wraps the sentence: every state is one height at a
