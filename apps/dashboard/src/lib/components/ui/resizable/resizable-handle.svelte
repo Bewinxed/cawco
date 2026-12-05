@@ -22,6 +22,8 @@
           "z-1 bg-transparent after:w-space-3 after:left-[calc(50%+var(--spacing-space-4))] data-hidden:hidden data-expanded:after:left-px data-expanded:after:w-1.5 data-expanded:after:translate-x-0",
         grid: "bg-ui not-active-keyboard:not-active-pointer:hover:bg-ui-2 active-keyboard:bg-tx-2 active-pointer:bg-tx-2 motion-safe:transition-[background-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-reduce:transition-off",
       },
+      /** Put away on the narrow side of the app's line (`narrow:`): a grid's group the deck does not show while the server's paint stands (PaneGrid `sides`). */
+      narrowAway: { true: "narrow:hidden" },
     },
   });
 
@@ -37,6 +39,7 @@
     class: className,
     withHandle = false,
     look,
+    narrowAway,
     ...restProps
   }: WithoutChildrenOrChild<PaneResizerProps> &
     ResizableHandleLooks & {
@@ -71,7 +74,7 @@
     "data-[direction=vertical]:after:translate-x-0",
     "data-[direction=vertical]:after:-translate-y-1/2",
     "[&[data-direction=vertical]>div]:rotate-90",
-    resizableHandleVariants({ look }),
+    resizableHandleVariants({ look, narrowAway }),
     className
   )}
   data-slot="resizable-handle"

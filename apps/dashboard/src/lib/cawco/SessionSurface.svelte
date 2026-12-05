@@ -28,7 +28,7 @@
    * left, because nothing was rebuilt.
    */
   import { onMount, untrack } from "svelte";
-  import { MediaQuery, SvelteSet } from "svelte/reactivity";
+  import { SvelteSet } from "svelte/reactivity";
   import Caw from "#lib/cawco/home/Caw.svelte";
   import FirstRunHere from "#lib/cawco/home/FirstRunHere.svelte";
   import { firstRunSteps } from "#lib/cawco/home/first-run.svelte.js";
@@ -67,7 +67,6 @@
     tabOfPath,
   } from "#lib/cawco/workspace/tabs.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
-  import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import {
     crossIn,
@@ -76,6 +75,7 @@
     ease,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
+  import { screenLine } from "#lib/platform/screen-line.svelte.js";
   import { browser } from "$app/env";
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
@@ -90,17 +90,12 @@
    * surface. The same query the Shell asks, so the two never disagree about
    * which of them is drawing the home.
    *
-   * The media query cannot run on the server, so its answer there is the
-   * `NARROW_PREF` cookie (platform/prefs.ts) this browser wrote last time (or, on a first
-   * visit, what its headers suggest). The first client render keeps that
-   * answer, so hydration keeps the page the server drew; the query's own
-   * answer takes over a frame after mount (first-render.svelte.ts).
+   * The server is told nothing of the screen, so until the page asks the
+   * line itself (screen-line.svelte.ts) this is null, and the surface stands
+   * as both sides would by the stylesheet: the board in front on the narrow
+   * side, the conversations on the wide one (`sides`).
    */
-  const narrowQuery = new MediaQuery(NARROW_QUERY);
-
-  const homePage = $derived(
-    firstRender.held ? Boolean(page.data.narrow) : narrowQuery.current
-  );
+  const homePage = $derived(screenLine.narrow);
 
   /**
    * A wide screen asked for the board: the reader went to Fleet (or walked
@@ -119,15 +114,13 @@
     }
   });
   /** The board is this surface's page: always on a phone, on a desk when asked. */
-  const boardPage = $derived(homePage || deskBoard);
+  const boardPage = $derived(homePage === true || deskBoard);
 
   /**
    * Whether the conversations are a deck (one group, paged) or a grid: the
    * phone always, a tablet held upright as the `ipad` choice says.
    */
-  const narrow = $derived(
-    firstRender.held ? Boolean(page.data.narrow) : layoutPolicy.deck
-  );
+  const narrow = $derived(firstRender.held ? null : layoutPolicy.deck);
 
   /** What a wide screen's detail area says while nothing is open. */
   const detailState = $derived.by(() => {
@@ -169,7 +162,9 @@
      never cut off mid-entrance. After that what lands is not kept waiting:
      he fades out over it. Ready with nothing to open is no wait: it
      is where to start, and shows at once. */
-  const detailEmpty = $derived(!boardPage && workspace.activeTab === null);
+  const detailEmpty = $derived(
+    homePage !== true && !deskBoard && workspace.activeTab === null
+  );
   const nothingToOpen = $derived(fleetHome.ready && !fleetHome.landing);
   const waiting = $derived(detailEmpty && !atRest);
   /** The wait outlasted its grace and Caw stands in for it. */
@@ -250,6 +245,30 @@
   const onBoard = $derived(boardPage && workspace.activeTab === null);
 
   /**
+   * While the server's paint stands (`homePage` null), what each side of the
+   * narrow line shows, said to the stylesheet: the wide side the
+   * conversations (or the detail area), and the narrow side the board unless
+   * a conversation the reader chose is open. A tab the server put in front
+   * itself (`landed`, the desk's landing) is the wide side's alone: the
+   * narrow side's address shows the board under it, and the page takes it
+   * back once it has asked the line (below).
+   */
+  const narrowOnBoard = $derived(
+    workspace.activeTab === null ||
+      untrack(() => page.data.landed ?? []).includes(workspace.activeTab)
+  );
+  $effect(() => {
+    if (homePage !== true) {
+      return;
+    }
+    const active = workspace.activeTab;
+    const landed = untrack(() => page.data.landed ?? []);
+    if (active !== null && landed.includes(active) && picked.has(active)) {
+      untrack(() => workspace.reveal(null));
+    }
+  });
+
+  /**
    * What the app put in front on its own (`land`, `fillGroups`), not the
    * owner: shown, but not looked at, until the owner opens it or switches to
    * it. Seen is the owner looking (c3f704cb); a wide screen landing on the
@@ -323,7 +342,7 @@
   });
   /** What stands on screen here: its group's chosen tab on a grid, the focused one on a deck. */
   const drawnChats = $derived(
-    (narrow
+    (narrow === true
       ? [workspace.activeSessionId]
       : workspace.leaves.map((leaf) => leaf.active)
     ).filter((id): id is string => id !== null && isSessionTab(id))
@@ -409,7 +428,7 @@
       picked.delete(opened);
     }
     if (type !== "enter" && to && tabOfPath(to.url.pathname) === null) {
-      deskBoard = !homePage;
+      deskBoard = homePage === false;
     }
     workspace.followUrl(location.href);
   });
@@ -567,6 +586,8 @@
   let groupsEl = $state<HTMLElement | null>(null);
   let boardHidden = $state(untrack(() => !onBoard));
   let groupsHidden = $state(untrack(() => onBoard));
+  /** The server's paint, each side shown by the stylesheet (`narrowOnBoard`), until the page asks the line: the first answer then is set, never slid to. */
+  const sides = $derived(homePage === null);
   let pushing: Animation[] = [];
 
   /** A surface's drawn transform and opacity, a slide in flight included. */
@@ -625,15 +646,17 @@
     );
   }
 
-  let seenBoard = untrack(() => onBoard);
+  let seenBoard: boolean | null = untrack(() => (sides ? null : onBoard));
   $effect(() => {
     const toBoard = onBoard;
+    const known = !sides;
     untrack(() => {
-      if (toBoard === seenBoard) {
+      if (!known || toBoard === seenBoard) {
         return;
       }
+      const from = seenBoard;
       seenBoard = toBoard;
-      if (shown && motionOk.current && boardEl && groupsEl) {
+      if (from !== null && shown && motionOk.current && boardEl && groupsEl) {
         push(toBoard, boardEl, groupsEl);
         return;
       }
@@ -653,21 +676,25 @@
        groups rather than being rebuilt on every visit. -->
   <div
     data-slot="board"
-    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:pointer-events-none data-hidden:content-visibility-hidden"
-    data-hidden={boardHidden || undefined}
-    inert={!onBoard}
+    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:pointer-events-none data-hidden:content-visibility-hidden wide:data-hidden-wide:pointer-events-none wide:data-hidden-wide:content-visibility-hidden narrow:data-hidden-narrow:pointer-events-none narrow:data-hidden-narrow:content-visibility-hidden"
+    data-hidden={(!sides && boardHidden) || undefined}
+    data-hidden-wide={sides || undefined}
+    data-hidden-narrow={(sides && !narrowOnBoard) || undefined}
+    inert={!(sides || onBoard)}
     bind:this={boardEl}
   >
-    <!-- A desk's board stays drawn while the groups push in over it. -->
-    {#if boardPage || !boardHidden}
-      <Home variant="page" wide={!homePage} />
+    <!-- A desk's board stays drawn while the groups push in over it. While
+         the server's paint stands it is the narrow side's alone. -->
+    {#if sides || boardPage || !boardHidden}
+      <Home variant="page" wide={homePage === false} />
     {/if}
   </div>
 
   <div
-    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:pointer-events-none data-hidden:invisible"
-    data-hidden={groupsHidden || undefined}
-    inert={onBoard}
+    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:pointer-events-none data-hidden:invisible narrow:data-hidden-narrow:pointer-events-none narrow:data-hidden-narrow:invisible"
+    data-hidden={(!sides && groupsHidden) || undefined}
+    data-hidden-narrow={(sides && narrowOnBoard) || undefined}
+    inert={!sides && onBoard}
     bind:this={groupsEl}
   >
     <!-- A phone shows one group at a time; the grid is a desktop arrangement.
@@ -747,7 +774,7 @@
     {/if}
     {#if detailShown}
       <!-- The detail area stands in for the groups. -->
-    {:else if narrow}
+    {:else if narrow === true}
       <PaneDeck />
     {:else if fullSize.on && workspace.leaves.length > 1}
       <!-- Full size in a split: the project's group alone fills the

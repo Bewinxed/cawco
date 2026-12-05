@@ -276,6 +276,50 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
   }
 }
 
+/* The app's narrow line and its other side (is-mobile.svelte.ts
+   \`NARROW_QUERY\`): under 900px wide, or a touch screen held upright. What
+   the server draws before any script stands on one side or the other by
+   these, so it is right at any width from the first paint
+   (platform/screen-line.svelte.ts). */
+@custom-variant narrow {
+  @media (width < 900px), (pointer: coarse) and (orientation: portrait) {
+    @slot;
+  }
+}
+@custom-variant wide {
+  @media (width >= 900px) and (not (pointer: coarse)), (width >= 900px) and (orientation: landscape) {
+    @slot;
+  }
+}
+
+/* The shell's bar floats over the page (Shell \`under\`): said once the page
+   has asked its lines (\`data-under\`), and while the server's paint stands
+   for each side apart, the bar being another thing on each: the wide
+   screen's, hosting the tabs or not (\`data-under-wide\`); the drawer's,
+   under 900px, floating over a conversation (\`data-under-drawer\`); and a
+   touch screen held upright at 900px or more, which hosts no tabs
+   (\`data-under-upright\`). */
+@custom-variant under {
+  &[data-under] {
+    @slot;
+  }
+  @media (width >= 900px) and (not (pointer: coarse)), (width >= 900px) and (orientation: landscape) {
+    &[data-under-wide] {
+      @slot;
+    }
+  }
+  @media (width < 900px) {
+    &[data-under-drawer] {
+      @slot;
+    }
+  }
+  @media (width >= 900px) and (pointer: coarse) and (orientation: portrait) {
+    &[data-under-upright] {
+      @slot;
+    }
+  }
+}
+
 /* Under a theme switch (theme.svelte.ts marks the root): app.css stops the
    elements' transitions; a pseudo-element names it where it is styled. */
 @custom-variant theme-flip (:root[data-theme-flip] &);
@@ -305,7 +349,7 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
 
 /** Names Tailwind or the house already give a variant, or begin a functional one. */
 const RESERVED =
-  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|details-marker|reordering|details-gliding|prose-root|prose-block|prose-heading|prose-block-heading|prose-item|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
+  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|under|details-marker|reordering|details-gliding|prose-root|prose-block|prose-heading|prose-block-heading|prose-item|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
 
 interface Pair {
   attr: string;

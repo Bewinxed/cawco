@@ -35,7 +35,7 @@
 <div
   data-slot="rail-toggle"
   data-away={away || undefined}
-  class="absolute top-0 start-0 z-(--layer-bar) flex items-center h-top-bar ps-space-2 pointer-events-none [&>*]:pointer-events-auto [&>[data-slot=tools]]:before:transition-[opacity] [&>[data-slot=tools]]:before:duration-(--turn-dur) [&>[data-slot=tools]]:before:ease-drawer not-data-away:[&>[data-slot=tools]]:before:opacity-0"
+  class="absolute top-0 start-0 z-(--layer-bar) flex max-desk:hidden items-center h-top-bar ps-space-2 pointer-events-none [&>*]:pointer-events-auto [&>[data-slot=tools]]:before:transition-[opacity] [&>[data-slot=tools]]:before:duration-(--turn-dur) [&>[data-slot=tools]]:before:ease-drawer not-data-away:[&>[data-slot=tools]]:before:opacity-0"
   style:--turn-dur="var(--duration-slow)"
   bind:this={ref}
 >

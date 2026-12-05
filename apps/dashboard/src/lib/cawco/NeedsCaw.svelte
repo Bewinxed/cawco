@@ -78,7 +78,6 @@
     easeOut,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { page } from "$app/state";
   import { barGlass } from "./bar-glass.svelte";
   import { type CawFile, type CawHead, stageCaw } from "./home/Caw.svelte";
   import CawFace from "./home/CawFace.svelte";
@@ -97,12 +96,13 @@
    * glass less the same 4px margin (`--spacing-space-6`). The script
    * reads the box back (`faceSide`), since a container query is the
    * stylesheet's alone. Before the box is read (the first paint, both
-   * sides), the width cookie's guess (`narrow`; first-render.svelte.ts).
+   * sides), the phone glass's 24px, the larger, so his still is sharp
+   * at either side's box.
    * Whether his panel opens as the bottom drawer stays on the window
    * (GlassCard's `DRAWER_QUERY`): the drawer stands on the screen, not in the bar.
    */
   let measured = $state<number | null>(null);
-  const head = $derived(measured ?? (page.data.narrow ? 24 : 16));
+  const head = $derived(measured ?? 24);
   // Read in the frame deliveries (frameSize), on the layout each frame has
   // done, never as it mounts: read in the mount, and again in a frame's
   // callbacks after other writes, each read laid the page out on its own
@@ -734,10 +734,10 @@
     >
       <!-- His box, its offsets and his canvas at the side the bar's form
            gives (`--side`, design.css `caw-head-side`), from the first
-           paint: sized from `head`, the width cookie's guess until the box
-           was read, the desk's 16px face stood at the phone's 24px for a
-           frame and moved (a layout shift on every load). `head` is the
-           size his still is drawn at. -->
+           paint, whatever the side: sized from `head` until the box was
+           read, the desk's 16px face stood at the phone's 24px for a frame
+           and moved (a layout shift on every load). `head` is only the size
+           his still is drawn at. -->
       <CawFace inherit size={head} status={face} />
       <!-- The clip, on his face's own canvas box: his box and its
                bleed. Shown only while a clip's frame is drawn on it: between

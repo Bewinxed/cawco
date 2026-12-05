@@ -45,14 +45,16 @@ const landedOn = async (
  * The conversations a group shows beside the address's on a desk: each
  * other group's chosen tab, as the layout's tree lands them. The server
  * draws each one's pane (PaneLeaf), so each one's first screen and tray are
- * read with the address's. A phone's deck shows one group at a time.
+ * read with the address's. The server is told nothing of the screen, so it
+ * draws the grid, whose other groups the narrow side's stylesheet puts away
+ * (PaneGrid `sides`) where the deck shows one group at a time.
  */
 const shownBeside = async (
-  parent: () => Promise<{ narrow: boolean; workspace: WorkspaceV1 | null }>,
+  parent: () => Promise<{ workspace: WorkspaceV1 | null }>,
   viewId: string
 ): Promise<string[]> => {
-  const { narrow, workspace } = await parent();
-  if (narrow || !workspace) {
+  const { workspace } = await parent();
+  if (!workspace) {
     return [];
   }
   return [

@@ -7,7 +7,6 @@ import type { ProjectRow } from "#lib/cawco/projects.js";
 import type { ServedBoard } from "#lib/cawco/served-board.js";
 import { parseFirstScreens } from "#lib/cawco/transcript/first-screen-fit.js";
 import { routedToParent } from "#lib/cawco/transcript/present.js";
-import { parseTrayFit } from "#lib/cawco/transcript/tray-fit.js";
 import {
   isSessionTab,
   projectOfTab,
@@ -33,43 +32,14 @@ import {
   FIRST_SCREEN_PREF,
   FOLD_BOXES_PREF,
   KEPT,
-  NARROW_PREF,
   type Pref,
   prefCookie,
-  RAIL_FOOT_PREF,
   RAIL_HIDDEN_PREF,
   RAIL_PREF,
-  TRAY_FIT_PREF,
   WORKSPACE_CTX_PREF,
   WORKSPACE_PREF,
 } from "#lib/platform/prefs.js";
 import type { LayoutServerLoad } from "./$types";
-
-/**
- * Whether this browser is a phone, for the session surface's first paint.
- * The deck-or-grid decision is a media query on the client, which the server
- * cannot run, so SSR drew the grid and the phone flipped to the deck once the
- * bundle ran. The client keeps the query's answer in this cookie; on the very
- * first visit, before any cookie, the client hints and the user agent stand
- * in. The cookie is primary because an iPad in desktop mode reports a
- * Macintosh UA. The first client render draws this answer too, and the query
- * takes over a frame later (lib/platform/first-render.svelte.ts).
- */
-const PHONE_UA = /iPhone|iPod|Android.*Mobile|Windows Phone/iu;
-
-function narrowOf(cookie: string | undefined, headers: Headers): boolean {
-  if (cookie === "1") {
-    return true;
-  }
-  if (cookie === "0") {
-    return false;
-  }
-  const hint = headers.get("sec-ch-ua-mobile");
-  if (hint) {
-    return hint.trim() === "?1";
-  }
-  return PHONE_UA.test(headers.get("user-agent") ?? "");
-}
 
 /**
  * What waits on the reader and what is moving, as a wide screen's landing
@@ -151,21 +121,21 @@ export const load: LayoutServerLoad = async ({
   cookies,
   fetch,
   isDataRequest,
-  request,
   url,
   untrack,
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: first-paint reconciliation of the workspace cookie against the URL — one pass, not split in this pass
 }) => {
   const pref = (name: Pref) => cookies.get(prefCookie(name, url));
-  const narrow = narrowOf(pref(NARROW_PREF), request.headers);
   // Untrack URL access: a switch between conversations is a shallow pushState
   // and the client store is authoritative once it has restored. This load exists
   // for the first paint only — re-running it on every navigation would repeat
   // the title fetches for nothing. Mirrors what `workspace.reveal()` does.
   const pathname = untrack(() => url.pathname);
-  // A desk opening the board's address, as a page load: the first paint
-  // lands where the page would (`landOnDesk`), read alongside the board.
-  const lands = pathname === "/session" && !narrow && !isDataRequest;
+  // The board's address, as a page load: the first paint lands where a
+  // wide screen's page would (`landOnDesk`), read alongside the board. The
+  // narrow side of the line draws the board over that landing, and the page
+  // takes it back once it has asked the line (SessionSurface `landed`).
+  const lands = pathname === "/session" && !isDataRequest;
   // Who this browser is to the hub (hub-auth.svelte.ts): one that must pair
   // is shown the pairing screen from the first paint, and a paired one the
   // app. Its cookie is SameSite=Lax, so it rides a link from another site
@@ -215,10 +185,6 @@ export const load: LayoutServerLoad = async ({
   const railKept = Number(pref(RAIL_PREF));
   const railWidth =
     Number.isFinite(railKept) && railKept > 0 ? clampRail(railKept) : null;
-  /** The desk sidebar's foot's height when last measured, px: reserved as its HTML streams in (Sidebar `keepFoot`). */
-  const railFootKept = Number(pref(RAIL_FOOT_PREF));
-  const railFoot =
-    Number.isFinite(railFootKept) && railFootKept > 0 ? railFootKept : null;
   /** The sidebar put away on a desk (Shell's Hide sidebar), drawn so from the first paint. */
   const railHidden = pref(RAIL_HIDDEN_PREF) === "1";
 
@@ -236,9 +202,6 @@ export const load: LayoutServerLoad = async ({
   // Each folder tab's box as last measured, so its shape is drawn true from
   // the first paint (fluid-tabs/fold-memory.ts).
   const foldBoxes = parseFoldBoxes(pref(FOLD_BOXES_PREF));
-  // The delegate tray's row and chips as last measured, so its fit is drawn
-  // true from the first paint (cawco/transcript/tray-fit.ts).
-  const trayFit = parseTrayFit(pref(TRAY_FIT_PREF));
   // The reader's place in each conversation left away from its tail
   // (cawco/transcript/first-screen-fit.ts).
   const firstScreens = parseFirstScreens(pref(FIRST_SCREEN_PREF));
@@ -294,14 +257,11 @@ export const load: LayoutServerLoad = async ({
   if (!workspace) {
     return {
       railWidth,
-      railFoot,
       railHidden,
-      narrow,
       workspace,
       names,
       resolved: unresolved,
       foldBoxes,
-      trayFit,
       firstScreens,
       auth,
       board,
@@ -331,14 +291,11 @@ export const load: LayoutServerLoad = async ({
   if (open.length === 0) {
     return {
       railWidth,
-      railFoot,
       railHidden,
-      narrow,
       workspace,
       names,
       resolved: unresolved,
       foldBoxes,
-      trayFit,
       firstScreens,
       auth,
       board,
@@ -421,14 +378,11 @@ export const load: LayoutServerLoad = async ({
 
   return {
     railWidth,
-    railFoot,
     railHidden,
-    narrow,
     workspace,
     names,
     resolved,
     foldBoxes,
-    trayFit,
     firstScreens,
     auth,
     board,

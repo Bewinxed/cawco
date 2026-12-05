@@ -1,3 +1,18 @@
+<script lang="ts" module>
+  import { draw } from "#lib/components/ui/skeleton/bones/draw.js";
+  import linesSketch from "#lib/components/ui/skeleton/bones/usage-lines.bones.json";
+
+  /** The lines' skeleton stands as two lines while the limits are read. */
+  const LINES_TYPICAL = { count: 2 };
+  /**
+   * The lines' skeleton's height, as the first paint draws it (a CSS length
+   * in its box's width): what the desk rail's foot reserves for it while its
+   * HTML streams in (Sidebar `footReserve`).
+   */
+  export const LIMIT_LINES_SKETCH =
+    draw(linesSketch, LINES_TYPICAL, "usage:lines").layers[0]?.height ?? "0px";
+</script>
+
 <script lang="ts">
   /**
    * The usage strip, in the rail's footer and, always, under the phone
@@ -41,7 +56,6 @@
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import linesBones from "#lib/components/ui/skeleton/bones/usage-lines.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconKey, IconRefresh, IconSubagents } from "#lib/icons.js";
@@ -1264,11 +1278,11 @@
 {#if variant === "lines"}
   <!-- Its rows' skeleton while the limits are on their way. -->
   <SkeletonOf
-    bones={linesBones}
+    bones={linesSketch}
     label={waitWords.limits}
     loading={!(shown || gap || limitsRead)}
     place="usage:lines"
-    typical={{ count: 2 }}
+    typical={LINES_TYPICAL}
   >
     <!-- No account and no plan to draw a line for: no strip. Drawn, it was
          an empty button a line tall that stood up under the rail's last
