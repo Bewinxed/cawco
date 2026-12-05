@@ -27,7 +27,7 @@
       width: {
         peek: "data-[vaul-drawer-direction=right]:w-96",
       },
-      /** The new-session card: the dialog's theme, no outline or margin,
+      /** The new-session card: the dialog's theme, no outline,
           and under reduced motion none of vaul's settling transform (its
           fade is the base's). `!`: vaul writes that transition inline
           (use-drawer-root.svelte.js), which only an important
@@ -40,8 +40,7 @@
         unseen: "data-closed:invisible",
       },
       look: {
-        "new-session":
-          "ns-theme m-0 outline-off motion-reduce:transition-none!",
+        "new-session": "ns-theme outline-off motion-reduce:transition-none!",
       },
     },
   });
@@ -288,7 +287,7 @@
   <DrawerPrimitive.Content
     data-level={surfaceLevel}
     class={cn(
-      "motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex h-auto flex-col bg-transparent p-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-[calc(--spacing(4)+var(--safe-bottom))] data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
+      "motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-[calc(--spacing(4)+var(--safe-bottom))] data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
       drawerContentVariants({ pad, height, width, closed, look }),
       hosted &&
         "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden data-[vaul-drawer-direction=bottom]:pb-0",
