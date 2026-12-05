@@ -15,7 +15,7 @@ import type { ConversationFind } from "../find/conversation-find.svelte";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Message } from "../types";
 import { disclosure } from "./disclosure.svelte";
-import { AWAY } from "./first-screen-fit";
+import { placeOf as keptPlaceOf } from "./first-screen-fit";
 import { drawnAt, seenAt } from "./list-whole.svelte";
 import { BUFFER_SCREENS } from "./mounted-rows.svelte";
 import {
@@ -120,6 +120,8 @@ export interface KeptPlaceHost {
   readonly finder: {
     readonly findHere: ConversationFind;
   };
+  /** The server drew this transcript in the page (Transcript `firstScreen`): its place is the one the server drew it at. */
+  readonly firstScreen: boolean;
   readonly jumper: {
     readonly jumping: boolean;
   };
@@ -171,11 +173,10 @@ export class KeptPlace {
    * a row the rows do not hold yet is read back to, a page at a time (see
    * the reveal).
    *
-   * A reload returns to the place the reader left. The server draws the
-   * tail's first screen only for a conversation left at its tail: one left
-   * away from it is kept as such for the server (first-screen-fit.ts
-   * `AWAY`), which draws its pane's placeholder instead, so no tail is drawn
-   * to be replaced by the place.
+   * A reload returns to the place the reader left: kept for the server
+   * (first-screen-fit.ts `keptPlace`), which reads the newest page back
+   * through it and draws the first screen there (Transcript `servedPlace`),
+   * so the reload paints the place at once.
    */
   resume: Landing | null;
 
@@ -586,19 +587,27 @@ export class KeptPlace {
         ? saved.cache
         : undefined;
     });
-    this.resume = readJson(
-      LANDING + untrack(() => this.#host.session.instanceId),
-      LandingSchema.nullable(),
-      null,
-      "session"
+    // A page the server drew returns to the place it drew it at: the
+    // reader's place kept for it (first-screen-fit.ts `keptPlace`), or the
+    // tail. A transcript made again in the page returns to this tab's own.
+    const kept = untrack(() =>
+      this.#host.firstScreen
+        ? page.data.firstScreens?.[this.#host.session.instanceId]
+        : undefined
     );
-    // With no place of this tab's own, the page's: a conversation its
-    // reader left away from its tail is drawn no first screen by the
-    // server (first-screen-fit.ts `AWAY`), and the page stands as it did.
-    const away = untrack(
-      () => page.data.firstScreens?.[this.#host.session.instanceId] === AWAY
-    );
-    this.standsAtTail = $state(this.resume === null ? !away : this.resume.tail);
+    const servedAt = keptPlaceOf(kept);
+    const servedResume: Landing | null = servedAt
+      ? { tail: false, ...servedAt }
+      : null;
+    this.resume = untrack(() => this.#host.firstScreen)
+      ? servedResume
+      : readJson(
+          LANDING + untrack(() => this.#host.session.instanceId),
+          LandingSchema.nullable(),
+          null,
+          "session"
+        );
+    this.standsAtTail = $state(this.resume === null || this.resume.tail);
     this.landingFor = untrack(() => this.#host.session.instanceId);
     this.wordsAwaited = false;
 

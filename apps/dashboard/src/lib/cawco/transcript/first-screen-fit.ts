@@ -10,9 +10,10 @@
  * Kept in localStorage, the source, and as a pref (lib/platform/prefs.ts),
  * the server's copy, which the layout's load reads (`firstScreens`): each
  * conversation's row key, the most recently measured last, as many as fit
- * a cookie. An empty key (`AWAY`) is a conversation its reader left away
- * from its tail: its page returns to that place, so the server draws it no
- * first screen of the tail (KeptPlace `standsAtTail`).
+ * a cookie. A conversation its reader left away from its tail keeps that
+ * place instead (`keptPlace`): the server reads the newest page back through
+ * it and draws the first screen there (Transcript `servedPlace`), and the
+ * page returns to it (KeptPlace `resume`).
  */
 import {
   FIRST_SCREEN_PREF,
@@ -21,8 +22,29 @@ import {
 } from "#lib/platform/prefs.js";
 import { store, stored } from "#lib/platform/storage.js";
 
-/** The kept row of a conversation its reader left away from its tail. */
-export const AWAY = "";
+/** What marks a kept value as a reader's place, not a first screen's row. */
+const PLACE = "@";
+
+/** A reader's place away from the tail: the block at the view's top, and how far into it. */
+export interface KeptPlaceAt {
+  block: string;
+  into: number;
+}
+
+/** `at` as the pref keeps it. */
+export const keptPlace = (at: KeptPlaceAt): string =>
+  `${PLACE}${Math.round(at.into)}${PLACE}${at.block}`;
+
+/** The reader's place a kept value names; null for a first screen's row or none. */
+export function placeOf(kept: string | undefined): KeptPlaceAt | null {
+  if (!kept?.startsWith(PLACE)) {
+    return null;
+  }
+  const at = kept.indexOf(PLACE, 1);
+  const into = Number(kept.slice(1, at));
+  const block = kept.slice(at + 1);
+  return at > 1 && block && Number.isFinite(into) ? { block, into } : null;
+}
 
 /** The kept rows, by conversation; nothing for a value that is not them. */
 export function parseFirstScreens(
@@ -52,11 +74,13 @@ export function fromKept<T extends { key: string }>(
   from: string | undefined
 ): T[] {
   const at =
-    from === undefined ? -1 : rows.findIndex((row) => row.key === from);
+    from === undefined || placeOf(from)
+      ? -1
+      : rows.findIndex((row) => row.key === from);
   return at > 0 ? rows.slice(at) : rows;
 }
 
-/** Keeps `session`'s first row to draw for the server's next render (client only), `AWAY` its reader's place away from the tail; undefined lets it go. */
+/** Keeps `session`'s first row to draw for the server's next render (client only), or its reader's place away from the tail (`keptPlace`); undefined lets it go. */
 export function rememberFirstScreen(
   session: string,
   from: string | undefined

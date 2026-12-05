@@ -300,11 +300,16 @@ export interface TranscriptsShape {
     at: number,
     cause: string
   ) => TurnCut;
-  /** A page of the session's transcript, the newest when `before` is absent. */
+  /**
+   * A page of the session's transcript, the newest when `before` is absent;
+   * the newest reaching back through the block `through` names and a page
+   * before it, when given (a reader's place, drawn at once on a reload).
+   */
   readonly page: (
     instanceId: string,
     limit: number | undefined,
-    before: string | undefined
+    before: string | undefined,
+    through?: string
   ) => Promise<TranscriptPage | HistoryFault | { gone: string }>;
   /**
    * The session's process is gone (killed, crashed, ended): a turn it was
@@ -617,7 +622,58 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     }
   };
 
-  const page: TranscriptsShape["page"] = async (instanceId, limit, before) => {
+  /**
+   * Older windows, read until the block `through` names is held or the
+   * conversation's start is in. Why a window could not be read, if one
+   * could not.
+   */
+  const readThrough = async (
+    instanceId: string,
+    entry: Entry,
+    through: string
+  ): Promise<HistoryFault | undefined> => {
+    while (
+      entry.builder.spanThrough(through, 0) === undefined &&
+      entry.older !== null
+    ) {
+      const cursor = entry.older;
+      const read = await readOlder(instanceId, entry, cursor);
+      if ("fault" in read) {
+        return read;
+      }
+      if (entry.older === cursor) {
+        return;
+      }
+    }
+  };
+
+  /**
+   * How many blocks a page takes: `limit`, or for the newest page through a
+   * reader's place, as many as reach it with a page above it; the newest
+   * page alone where the place is not in the conversation (any more). Why
+   * the windows back to the place could not be read, if they could not.
+   */
+  const spanOf = async (
+    instanceId: string,
+    entry: Entry,
+    limit: number | undefined,
+    before: string | undefined,
+    through: string | undefined
+  ): Promise<number | HistoryFault> => {
+    const asked = limit ?? TRANSCRIPT_PAGE;
+    if (through === undefined || before !== undefined) {
+      return asked;
+    }
+    const fault = await readThrough(instanceId, entry, through);
+    return fault ?? entry.builder.spanThrough(through, asked) ?? asked;
+  };
+
+  const page: TranscriptsShape["page"] = async (
+    instanceId,
+    limit,
+    before,
+    through
+  ) => {
     const entry = entryFor(instanceId);
     // A transcript whose history no read has reached (its first read
     // failed) is read again: what arrived without it is no page.
@@ -631,7 +687,10 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
         return read;
       }
     }
-    const span = limit ?? TRANSCRIPT_PAGE;
+    const span = await spanOf(instanceId, entry, limit, before, through);
+    if (typeof span !== "number") {
+      return span;
+    }
     const fault = await readBack(instanceId, entry, span, before);
     if (fault) {
       return fault;

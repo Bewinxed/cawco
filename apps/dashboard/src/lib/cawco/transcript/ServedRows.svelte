@@ -17,10 +17,19 @@
   import type { Snippet } from "svelte";
   import type { Row } from "./rows";
 
-  const { rows, row }: { rows: Row[]; row: Snippet<[Row]> } = $props();
+  const {
+    rows,
+    row,
+    newestFirst = true,
+  }: {
+    rows: Row[];
+    row: Snippet<[Row]>;
+    /** Newest first, for the reversed column a tail's first screen stands in; top to bottom for a reader's place. */
+    newestFirst?: boolean;
+  } = $props();
 </script>
 
-{#each rows.toReversed() as one (one.key)}
+{#each newestFirst ? rows.toReversed() : rows as one (one.key)}
   <div
     class="content-visibility-auto intrinsic-auto-24"
     data-served-row={one.key}

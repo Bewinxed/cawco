@@ -1,5 +1,6 @@
 import type { ServerTail } from "#lib/cawco/stores/transcript-reads.svelte.js";
 import type { ServedTray } from "#lib/cawco/stores/work-items.svelte.js";
+import { placeOf } from "#lib/cawco/transcript/first-screen-fit.js";
 import type { ServedWaits } from "#lib/cawco/waiting/served-waits.js";
 import { isSessionTab } from "#lib/cawco/workspace/tabs.js";
 import {
@@ -84,7 +85,8 @@ const shownBeside = async (
  */
 const readPane = async (
   fetch: typeof globalThis.fetch,
-  viewId: string
+  viewId: string,
+  through: string | undefined
 ): Promise<{
   tail: ServerTail | null;
   tray: ServedTray | null;
@@ -93,9 +95,11 @@ const readPane = async (
   const hub = hubThrough(fetch);
   const [asked, items, questions, parked] = await Promise.all([
     hubAsk(
-      hub.api
-        .instances({ id: viewId })
-        .transcript.get({ query: { limit: String(FIRST_SCREEN_PAGE) } })
+      hub.api.instances({ id: viewId }).transcript.get({
+        query: through
+          ? { limit: String(FIRST_SCREEN_PAGE), through }
+          : { limit: String(FIRST_SCREEN_PAGE) },
+      })
     ),
     hubRead(hub.api["work-items"].get({ query: { parent: viewId } })),
     hubRead(hub.api.instances({ id: viewId }).questions.get()),
@@ -173,7 +177,13 @@ export const load: PageServerLoad = async ({
     return { tails: [], trays: [], waits: [] };
   }
   const shown = [viewId, ...(await shownBeside(parent, viewId))];
-  const read = await Promise.all(shown.map((id) => readPane(fetch, id)));
+  // A conversation its reader left away from its tail is read back through
+  // that place, which its first screen is drawn at (first-screen-fit.ts
+  // `keptPlace`, Transcript `servedPlace`).
+  const { firstScreens } = await parent();
+  const read = await Promise.all(
+    shown.map((id) => readPane(fetch, id, placeOf(firstScreens?.[id])?.block))
+  );
   return {
     tails: read.flatMap(({ tail }) => (tail ? [tail] : [])),
     trays: read.flatMap(({ tray }) => (tray ? [tray] : [])),

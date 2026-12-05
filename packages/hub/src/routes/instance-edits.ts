@@ -69,7 +69,9 @@ export const instanceEditRoutes = (
       // session's facts and the stream position it is consistent with, so a
       // reader subscribes with `afterSeq: seq` and applies what follows. An
       // older page is everything before `before`, a block id a newer page
-      // named as its cursor. Addressed by id alone: the hub's row names a
+      // named as its cursor. The newest page with `through` reaches back
+      // through that block and a page before it: a reader's place, which a
+      // reload draws at once. Addressed by id alone: the hub's row names a
       // session it holds, and any other id is a stored key, located; one
       // only a machine that is away keeps (its last catalog) is that
       // machine away, 503, never a 404.
@@ -79,6 +81,7 @@ export const instanceEditRoutes = (
           query: t.Object({
             limit: t.Optional(t.String()),
             before: t.Optional(t.String()),
+            through: t.Optional(t.String()),
           }),
         },
         async ({ params, query }) => {
@@ -88,7 +91,12 @@ export const instanceEditRoutes = (
               : undefined;
           // A former id is its session's (the hub's fold of older continuations).
           const id = db.instanceIdOf(params.id);
-          const page = await transcripts.page(id, limit, query.before);
+          const page = await transcripts.page(
+            id,
+            limit,
+            query.before,
+            query.through
+          );
           if ("gone" in page) {
             return problem(409, {
               code: "transcript-no-longer-holds",

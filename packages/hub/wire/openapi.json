@@ -18539,6 +18539,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "through",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "operationId": "getApiInstancesByIdTranscript",

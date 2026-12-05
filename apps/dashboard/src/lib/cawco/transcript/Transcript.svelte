@@ -9,7 +9,7 @@
    * genuine arrivals — and blocked-on-you — through a dedicated live region
    * beside the log, never through the virtualized container itself.
    */
-  import { type Snippet, setContext, untrack } from "svelte";
+  import { onDestroy, type Snippet, setContext, untrack } from "svelte";
   import { Virtualizer } from "virtua/svelte";
   import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -60,7 +60,7 @@
   import { paneDrafts } from "./composer-draft.svelte";
   import Delegate from "./Delegate.svelte";
   import { disclosureAt } from "./disclosure.svelte";
-  import { AWAY, fromKept, rememberFirstScreen } from "./first-screen-fit";
+  import { fromKept, keptPlace, rememberFirstScreen } from "./first-screen-fit";
   import {
     ConversationBlocks,
     provideInlineBlocks,
@@ -218,7 +218,7 @@
    */
   let shown = $state(false);
   $effect(() => {
-    const drawn = shown || servedRows;
+    const drawn = shown || servedFirst;
     untrack(() => onshown?.(drawn));
     return () => untrack(() => onshown?.(false));
   });
@@ -241,7 +241,7 @@
       return fromServer;
     },
     get standsIn() {
-      return fromServer && servedRows;
+      return fromServer && servedFirst;
     },
     get active() {
       return active;
@@ -401,6 +401,8 @@
    * writes as it goes, and the room is the skeleton's own height.
    */
   const OLDER_SCREENS = 20;
+  /** Rows the first screen at the reader's place draws from the one at the view's top: a desk's screen of short rows, those past the view skipped (ServedRows). */
+  const PLACE_ROWS = 24;
   const OLDER_ROOM = `${OLDER_SCREENS * 100}lvh`;
   /** Turns of the skeleton in the room, from its foot up. */
   const OLDER_TURNS = 3;
@@ -484,9 +486,12 @@
    * in the HTML, one of them never painted, were what a long session's cold
    * load weighed and hydrated.
    *
-   * Only a landing at the tail is stood in for: a transcript returning to the
-   * reader's place far up, or opened at a record, lands elsewhere, and the
-   * pane's placeholder stands over it instead (`onshown`).
+   * A landing at the tail stands in its tail (`servedRows`); a reload
+   * returning to the reader's place stands in that place (`servedPlace`):
+   * the server read the newest page back through it (+page.server.ts
+   * `through`) and draws the rows from the one at the view's top, as far
+   * into it as the reader was. A transcript opened at a record lands
+   * elsewhere, and the pane's placeholder stands over it (`onshown`).
    */
   const servedRows = $derived(
     firstScreen &&
@@ -494,6 +499,24 @@
       !shown &&
       rowDraw.renderedRows.length > 0
   );
+  /** The row the server drew the reader's place from, and how far into it; null with no place drawn. */
+  const servedAt = $derived.by(() => {
+    const at = untrack(() => (firstScreen ? keeper.resume : null));
+    if (!(at && !at.tail && "block" in at) || shown) {
+      return null;
+    }
+    const index = keeper.anchorIndex();
+    return index < 0 ? null : { index, into: at.into };
+  });
+  const servedPlace = $derived(servedAt !== null);
+  /** The rows the first screen at the reader's place draws: from the one at the view's top, a screen's worth and more. */
+  const placeRows = $derived(
+    servedAt
+      ? rowDraw.renderedRows.slice(servedAt.index, servedAt.index + PLACE_ROWS)
+      : []
+  );
+  /** A first screen stands in for the list, at its tail or at the reader's place. */
+  const servedFirst = $derived(servedRows || servedPlace);
 
   /**
    * The first screen's rows: those from the row the view and a half last
@@ -506,7 +529,7 @@
 
   /** The served rows' heights, which the list is made at (served-sizes.svelte.ts). */
   const served = new ServedSizes(
-    untrack(() => fromServer && servedRows),
+    untrack(() => fromServer && servedFirst),
     () => rowDraw.renderedRows,
     ROW_ESTIMATE
   );
@@ -514,17 +537,36 @@
   // Drawn at its tail, the row a view and a half above the tail reaches is
   // kept for the server's next first screen, read off virtua's sizes in an
   // idle moment: no layout is read.
-  // Away from its tail, the conversation is kept as left there, so the
-  // server's next render draws no first screen of the tail for a page that
-  // returns to the reader's place (first-screen-fit.ts `AWAY`), kept as the
-  // reader leaves the tail, not as the page goes, when a reload's request
-  // can leave before the pref is written.
+  /**
+   * Away from its tail, the conversation is kept at the reader's place for
+   * the server's next render, which reads back through it and draws the
+   * first screen there (`servedPlace`, first-screen-fit.ts `keptPlace`):
+   * kept as each scroll away from the tail rests, not as the page goes,
+   * when a reload's request can leave before the pref is written.
+   */
+  let placeKept: (() => void) | null = null;
+  const keepPlace = () => {
+    placeKept?.();
+    placeKept = null;
+    if (!(firstScreen && shown) || pin.atBottom) {
+      return;
+    }
+    placeKept = whenIdle(() => {
+      placeKept = null;
+      const at = pin.atBottom ? null : keeper.placeAt(pin.lastTop);
+      if (at) {
+        rememberFirstScreen(session.instanceId, keptPlace(at));
+      }
+    });
+  };
+  onDestroy(() => placeKept?.());
   $effect(() => {
     if (!(firstScreen && shown)) {
       return;
     }
     if (!pin.atBottom) {
-      return whenIdle(() => rememberFirstScreen(session.instanceId, AWAY));
+      untrack(keepPlace);
+      return;
     }
     return whenIdle(() => {
       const { list } = pin;
@@ -554,7 +596,7 @@
   // The first screen gone, the list stands where its rows stood: a press
   // held on them is pressed there (served-root `replayHeld`).
   $effect(() => {
-    if (fromServer && !servedRows) {
+    if (fromServer && !servedFirst) {
       replayHeld();
     }
   });
@@ -880,6 +922,7 @@
         onscrollend={() => {
           older.rested();
           pin.onscrollend();
+          keepPlace();
         }}
         scrollRef={pin.scroller}
         shift={rowDraw.presentation.shifted}
@@ -1112,6 +1155,35 @@
         <!-- Drawn here, the page holding no server markup for them (a
              navigation in the page): the same rows, built. -->
         <ServedRows rows={firstRows} row={servedRow} />
+      {/if}
+    </div>
+  </div>
+{/if}
+<!-- The server's first screen at the reader's place (`servedPlace`): the
+     rows from the one at the view's top, standing as far up as the reader
+     had scrolled into it, top to bottom, where the list returns to them
+     (KeptPlace `restore`). Painted as the page's HTML brings it: each row
+     comes under the ones already drawn, and none moves. -->
+{#if servedAt}
+  <div
+    {@attach served.read}
+    data-slot="first-screen"
+    class="absolute inset-0 isolate overflow-hidden ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 tx-columns"
+  >
+    <div
+      class="isolate -translate-y-(--place-into)"
+      style:--place-into="{servedAt.into}px"
+    >
+      {#if fromServer}
+        <ServedRoot
+          component={ServedRows}
+          idPrefix={servedPrefix(`rows:${session.instanceId}`)}
+          key="rows:{session.instanceId}"
+          props={{ rows: placeRows, row: servedRow, newestFirst: false }}
+          still
+        />
+      {:else}
+        <ServedRows newestFirst={false} rows={placeRows} row={servedRow} />
       {/if}
     </div>
   </div>
