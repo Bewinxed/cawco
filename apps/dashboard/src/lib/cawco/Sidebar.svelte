@@ -53,7 +53,10 @@
     setSound,
     sound,
   } from "#lib/platform/feel.svelte.js";
+  import { firstRender } from "#lib/platform/first-render.svelte.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import { type IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
+  import { keepPrefs, RAIL_FOOT_PREF } from "#lib/platform/prefs.js";
   import { track } from "#lib/platform/track.js";
   import { theme, toggleTheme } from "#lib/theme.svelte.js";
   import { formatAgeShort, formatDistanceToNow } from "#lib/utils/time.js";
@@ -239,6 +242,31 @@
     setDeskRail(desk);
   }
   const deskProjects = deskRows(RAIL_STAGE.projects, () => projectRows.length);
+  /**
+   * The desk rail's foot as last measured, reserved while the first paint
+   * stands: painted as the page's HTML streams in, it stands at its full
+   * height from its first parsed line, its parts filling it top-down (the
+   * limits' lines, then the settings), where it grew up the rail a line
+   * and a button at a time. Kept as it measures once the first paint has
+   * let go, or as soon as it outgrows what was reserved.
+   */
+  const footReserved = desk ? (page.data.railFoot ?? null) : null;
+  const reserveFoot = $derived(firstRender.held ? footReserved : null);
+  let footKept = footReserved;
+  const keepFoot = frameSize<HTMLElement, number>(
+    (node) => Math.round(node.getBoundingClientRect().height),
+    (height) => {
+      const reserved = untrack(() => reserveFoot);
+      if (
+        height > 0 &&
+        height !== footKept &&
+        (reserved === null || height > reserved)
+      ) {
+        footKept = height;
+        keepPrefs({ [RAIL_FOOT_PREF]: String(height) });
+      }
+    }
+  );
   if (build) {
     setKeptRail({
       build,
@@ -1198,7 +1226,11 @@
 
   <!-- ────────────────────── footer ──────────────────────── -->
 
-  <Sidebar.Footer paint="whole" {@attach reflow()}>
+  <Sidebar.Footer
+    reserve={reserveFoot}
+    {@attach reflow()}
+    {@attach desk ? keepFoot : undefined}
+  >
     {#if stands(RAIL_STAGE.footer)}
       <!-- Limits are read on machines: with none online the strip would only
          repeat the empty fleet (home `limitsShown`). -->

@@ -52,6 +52,8 @@ export const SKELETON_SHAPES_PREF = "cawco-skeleton-shapes";
 export const SKELETON_LAYERS_PREF = "cawco-skeleton-layers";
 /** The rows the desk's sidebar last held, its reach ahead included (rail-build `DeskScreen`). */
 export const RAIL_ROWS_PREF = "cawco-rail-rows";
+/** The desk sidebar's foot's height as last measured, px (Sidebar `keepFoot`). */
+export const RAIL_FOOT_PREF = "cawco-rail-foot";
 /** How much of each conversation's tail its first screen draws (cawco/transcript/first-screen-fit.ts). */
 export const FIRST_SCREEN_PREF = "cawco-first-screen";
 /** The delegate tray's row width and chips' floors as last measured (cawco/transcript/tray-fit.ts). */
@@ -60,6 +62,7 @@ export const PREFS = [
   RAIL_PREF,
   RAIL_HIDDEN_PREF,
   RAIL_ROWS_PREF,
+  RAIL_FOOT_PREF,
   NARROW_PREF,
   CONFIG_CARDS_PREF,
   WORKSPACE_PREF,
