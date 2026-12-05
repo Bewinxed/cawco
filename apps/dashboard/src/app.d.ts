@@ -121,8 +121,6 @@ declare global {
       seed?: import("#lib/cawco/workspace/project-seed.js").ProjectSeed | null;
       /** A session page's transcripts read on the server, the address's first, one a pane it draws. */
       tails?: import("#lib/cawco/stores/transcript-reads.svelte.js").ServerTail[];
-      /** The delegate tray's row and chips as last measured (cawco/transcript/tray-fit.ts). */
-      trayFit?: Record<string, number>;
       /** A session page's delegate trays read on the server, one a pane it draws (stores/work-items.svelte.ts `ServedTray`). */
       trays?: import("#lib/cawco/stores/work-items.svelte.js").ServedTray[];
       /** What each conversation the session page draws waits on the person for, read on the server (cawco/waiting/served-waits.ts). */

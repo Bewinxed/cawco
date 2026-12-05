@@ -36,6 +36,7 @@
   data-glass-opens="files"
   expanded={barGlass.open === "files"}
   icon={IconFiles}
+  layout="desk"
   {label}
   onclick={() => barGlass.toggle("files")}
   tip="Files"

@@ -170,7 +170,7 @@
   import viewsFrameBones from "#lib/components/ui/skeleton/bones/views-frame.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
-  import { NARROW_QUERY, PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
+  import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconArtifactSheet,
     IconColumns,
@@ -194,6 +194,7 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { depart } from "#lib/platform/motion/share.svelte.js";
+  import { screenLine } from "#lib/platform/screen-line.svelte.js";
   import { store, stored } from "#lib/platform/storage.js";
   import { track } from "#lib/platform/track.js";
   import { browser } from "$app/env";
@@ -480,16 +481,14 @@
    * phone's bar is the burger's, so there it is the page's own row under
    * the head. The line the shell hosts a conversation's tabs by.
    */
-  const narrowQuery = new MediaQuery(NARROW_QUERY);
   /** Under 900px a task is its own page, not the split beside the view (`phone`). */
   const sheetQuery = new MediaQuery("(width < 900px)");
   /** Under 640px the page is the one scroller, not the pane (the styles' own line). */
   const pageScrollsQuery = new MediaQuery(PHONE_QUERY, false);
-  // The first paint, on both sides, has the width cookie's guess
-  // (first-render.svelte.ts); the queries answer from a frame after mount.
-  const wide = $derived(
-    !(firstRender.held ? Boolean(page.data.narrow) : narrowQuery.current)
-  );
+  // Null while the server's paint stands (screen-line.svelte.ts): what
+  // differs by it is drawn for both sides, each shown on its own by the
+  // stylesheet; the queries answer from a frame after mount.
+  const wide = $derived(screenLine.narrow === null ? null : !screenLine.narrow);
 
   interface StripTab {
     draft: boolean;
@@ -768,7 +767,7 @@
    * Under 900px a task is its own page (the session split's line), read off
    * the screen.
    */
-  const phone = $derived(firstRender.held ? !wide : sheetQuery.current);
+  const phone = $derived(firstRender.held ? false : sheetQuery.current);
 
   /**
    * Opens a task: on a desk beside the view, swapping the one open in place;
@@ -1330,7 +1329,7 @@
     needsYou.length > 0 ||
       strippedNewTask ||
       canTalk ||
-      (filterHere && (wide || narrowed > 0))
+      (filterHere && (wide !== false || narrowed > 0))
   );
   // --- before setup -------------------------------------------------------------
 
@@ -1596,7 +1595,7 @@
 <!-- The view strip: the views, then what acts on them, the page's own row
      under its head (the top bar holds the workspace's tabs). `roomy`: a wide
      screen, where the filter stands whole. -->
-{#snippet strip(roomy: boolean)}
+{#snippet strip(roomy: boolean | null)}
   <div
     data-slot="strip"
     class="flex min-w-0 items-center gap-space-3 pt-0 pe-space-6 pb-space-4 ps-space-6 max-desk:px-space-4"
@@ -1628,14 +1627,28 @@
       <!-- Filter, on the views of the tasks: whole in the bar; on a phone,
            where the row has no room for it, its glyph and count stand while
            a filter does, and the head's ⋯ opens it. -->
-      {#if filterHere && (roomy || narrowed > 0)}
-        <TaskFilterPopover
-          compact={!roomy}
-          {filter}
-          {find}
-          onchange={setFilter}
-          tasks={[...board.tasks, ...board.archived]}
-        />
+      {#if filterHere && roomy !== false}
+        <!-- While the server's paint stands (`roomy` null), whole on the
+             wide side and as its glyph on the narrow one. -->
+        <div class={["contents", roomy === null && "narrow:hidden"]}>
+          <TaskFilterPopover
+            {filter}
+            {find}
+            onchange={setFilter}
+            tasks={[...board.tasks, ...board.archived]}
+          />
+        </div>
+      {/if}
+      {#if filterHere && roomy !== true && narrowed > 0}
+        <div class={["contents", roomy === null && "wide:hidden"]}>
+          <TaskFilterPopover
+            compact
+            {filter}
+            {find}
+            onchange={setFilter}
+            tasks={[...board.tasks, ...board.archived]}
+          />
+        </div>
       {/if}
       {#if needsYou.length > 0}
         <NeedsYouChip
@@ -2254,33 +2267,36 @@
               />
             {/if}
           </div>
-          {#if !wide}
-            <ViewBar
-              {current}
-              needs={needsYou.length}
-              needsOn={filtering}
-              onchoose={choose}
-              onnewsession={() => lead.newConversation()}
-              ontoggleneeds={() => {
-                needsOnly = !filtering;
-              }}
-              views={barViews}
-            >
-              {#snippet tools()}
-                <!-- As the strip draws it on a narrow screen: its glyph and count
+          {#if wide !== true}
+            <!-- While the server's paint stands, the narrow side's alone. -->
+            <div class={["contents", wide === null && "wide:hidden"]}>
+              <ViewBar
+                {current}
+                needs={needsYou.length}
+                needsOn={filtering}
+                onchoose={choose}
+                onnewsession={() => lead.newConversation()}
+                ontoggleneeds={() => {
+                  needsOnly = !filtering;
+                }}
+                views={barViews}
+              >
+                {#snippet tools()}
+                  <!-- As the strip draws it on a narrow screen: its glyph and count
                  while a filter stands; the head's ⋯ opens it. -->
-                {#if filterHere && narrowed > 0}
-                  <TaskFilterPopover
-                    compact
-                    {filter}
-                    look="in-bar"
-                    {find}
-                    onchange={setFilter}
-                    tasks={[...board.tasks, ...board.archived]}
-                  />
-                {/if}
-              {/snippet}
-            </ViewBar>
+                  {#if filterHere && narrowed > 0}
+                    <TaskFilterPopover
+                      compact
+                      {filter}
+                      look="in-bar"
+                      {find}
+                      onchange={setFilter}
+                      tasks={[...board.tasks, ...board.archived]}
+                    />
+                  {/if}
+                {/snippet}
+              </ViewBar>
+            </div>
           {/if}
           <!-- Outside the scroller, whose edge fade would mask it where it
            floats: a fixed box is drawn under its ancestors' masks. -->

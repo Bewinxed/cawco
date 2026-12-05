@@ -72,9 +72,18 @@
     leaf,
     /** Only the phone's single group takes the swipe. */
     swipeable = false,
-    /** The top bar is drawing this group's tabs; the group draws none of its own. */
+    /**
+     * The top bar is drawing this group's tabs, and the group draws none of
+     * its own; `"wide"`, only on the wide side of the narrow line, the group
+     * drawing its own on the narrow side (the server's paint, before the
+     * page has asked the line: PaneGrid `sides`).
+     */
     hosted = false,
-  }: { leaf: LeafNode; swipeable?: boolean; hosted?: boolean } = $props();
+  }: {
+    leaf: LeafNode;
+    swipeable?: boolean;
+    hosted?: boolean | "wide";
+  } = $props();
 
   /**
    * The contexts a pane is rendered with on the server: the surface's, as
@@ -502,10 +511,12 @@
   ></span>
 
   <!-- Full size puts the strip away with the rail (full-size.svelte.ts). -->
-  {#if !(hosted || bare)}
-    <RegionBoundary barOver face="strip" part="tabs">
-      <PaneTabs {leaf} travel={swipe.travel} />
-    </RegionBoundary>
+  {#if !(hosted === true || bare)}
+    <div class={["contents", hosted === "wide" && "wide:hidden"]}>
+      <RegionBoundary barOver face="strip" part="tabs">
+        <PaneTabs {leaf} travel={swipe.travel} />
+      </RegionBoundary>
+    </div>
   {/if}
 
   <!-- Where a dropped conversation would go, shown as the shape it would

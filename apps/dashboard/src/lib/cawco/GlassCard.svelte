@@ -59,15 +59,12 @@
    * Firefox alike, J9); a fixed box is never part of the page's scroll.
    */
   import { untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
   import { HangCard } from "#lib/components/ui/hang-card/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
   import { FOLDED, GROWN, standsOpen } from "#lib/platform/motion/hang.js";
   import { keyed } from "#lib/platform/motion/keyed.svelte.js";
-  import { page } from "$app/state";
-  import { firstRender } from "../platform/first-render.svelte";
+  import { screenLine } from "../platform/screen-line.svelte";
   import {
     barGlass,
     type GlassCard as Card,
@@ -83,11 +80,8 @@
   import MachinesList from "./MachinesList.svelte";
   import { cawQuiet } from "./NeedsCaw.svelte";
 
-  /** The first paint, on both sides, has the width cookie's guess (first-render.svelte.ts). */
-  const phoneQuery = new MediaQuery(DRAWER_QUERY);
-  const phone = $derived(
-    firstRender.held ? Boolean(page.data.narrow) : phoneQuery.current
-  );
+  /** Under the drawer's line; the wide side's while the server's paint stands, when no card is open (screen-line.svelte.ts). */
+  const phone = $derived(screenLine.drawer ?? false);
   /**
    * The card asked for. A phone keeps the machines in its sidebar and Files
    * in its drawer (Shell).

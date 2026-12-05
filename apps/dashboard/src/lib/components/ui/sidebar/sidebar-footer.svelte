@@ -10,12 +10,12 @@
     ...restProps
   }: WithElementRef<HTMLAttributes<HTMLElement>> & {
     /**
-     * The height it stands at, in px, reserved while its caller asks: the
-     * footer as last measured, so one painted as its HTML streams in stands
-     * at its full height from its first parsed line, its parts filling it
-     * top-down, rather than growing up the rail a line at a time.
+     * The height it stands at, a CSS length, reserved while its caller asks:
+     * the footer's full height by its own design, so one painted as its HTML
+     * streams in stands at it from its first parsed line, its parts filling
+     * it top-down, rather than growing up the rail a line at a time.
      */
-    reserve?: number | null;
+    reserve?: string | null;
   } = $props();
 </script>
 
@@ -24,7 +24,7 @@
   data-sidebar="footer"
   data-slot="sidebar-footer"
   bind:this={ref}
-  style:--foot-reserve={reserve ? `${reserve}px` : undefined}
+  style:--foot-reserve={reserve ?? undefined}
   {...restProps}
 >
   {@render children?.()}

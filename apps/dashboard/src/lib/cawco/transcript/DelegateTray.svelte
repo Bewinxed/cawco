@@ -34,7 +34,6 @@
    * stays in the work zone, says "failed", and leaves as a finished one does.
    */
   import { tick, untrack } from "svelte";
-  import type { Attachment } from "svelte/attachments";
   import { SvelteMap } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
   import {
@@ -57,7 +56,7 @@
     IconExternal,
     IconStop,
   } from "#lib/icons.js";
-  import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
+  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import {
     CURVE,
@@ -69,7 +68,6 @@
   import { popOut } from "#lib/platform/motion/pop.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
-  import { page } from "$app/state";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
   import { stopWords } from "../accounts/switch.svelte";
   import { age } from "../find/find-rows";
@@ -100,7 +98,6 @@
     trayNews,
     trayReveal,
   } from "./tray.svelte";
-  import { keptFloor, keptRow, rememberTrayFit } from "./tray-fit";
 
   let {
     parentId,
@@ -117,50 +114,30 @@
   /** How long a new delegate's card has to come on screen before its chip simply appears. */
   const SETTLE = 1500;
   /**
-   * The least a chip's floor can be (it shrinks to its floor, its title
-   * ellipsised) and the gap after it, for the overflow count; the "+N" chip
-   * and its gap. What does not fit at the floor goes into "+N", so the row
-   * never passes the composer's edge. A chip's own floor is measured
-   * (`floors`): only its title gives way, so a chip with a note ("2
-   * questions", "cancelled") cannot be as narrow as one without.
+   * The row's measures, from its tokens, for the fold (`foldRules`): a
+   * chip's width (`w-30`: every chip in the row, the failure's included,
+   * stands at it, its title and its state cut inside it), the gap between
+   * chips (`gap-space-2`) and the "+N" chip's width (`w-13`).
    */
   const CHIP = 120;
-  const GAP = 7;
-  const MORE = 59;
-  /**
-   * The fewest characters of its title, and of its state ("queued for the
-   * Mac's build slot behind 2 builds, 4m", "2 questions"), a chip in the row
-   * shows: cut shorter, either reads as noise, so the chip goes into "+N"
-   * instead. A state this short or shorter is shown whole.
-   */
-  const TITLE_FLOOR = 8;
-  const NOTE_FLOOR = 12;
-  let ruler: CanvasRenderingContext2D | null = null;
-  /** A text's floor as drawn: its first `chars` characters and the ellipsis, in its own face. */
-  function textFloor(part: HTMLElement, chars: number): number {
-    const text = part.textContent ?? "";
-    const style = getComputedStyle(part);
-    ruler ??= document.createElement("canvas").getContext("2d");
-    if (!ruler) {
-      return 0;
-    }
-    ruler.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    const shown = text.length > chars ? `${text.slice(0, chars)}…` : text;
-    return Math.ceil(ruler.measureText(shown).width) + 1;
-  }
+  const GAP = 8;
+  const MORE = 52;
 
   /**
-   * The container queries that fold a row of `total` chips by its width,
-   * each at its least floor (`CHIP`), as `fit` would: chip `i` stands while
-   * it and those before it fit beside "+N", the last while every chip fits
-   * with none; one "+K" stands for the width that leaves `K` out.
+   * The container queries that fold a row of `total` chips by its own width:
+   * as many chips as fit beside "+N" at their width (`CHIP`), the rest in
+   * "+N", and every one where all fit; one "+K" stands for the width that
+   * leaves `K` out. A failure chip at the row's end (`failEnd`) is never
+   * folded and takes its room first. Written by the server with its HTML,
+   * so the row is right at any width from the first paint, and nothing in
+   * it is measured.
    */
-  function foldRules(id: string, total: number): string {
+  function foldRules(id: string, total: number, failEnd: boolean): string {
     const row = `[data-fold-row="${id}"]`;
-    const all = total * CHIP + (total - 1) * GAP;
+    const end = failEnd ? CHIP + GAP : 0;
+    const all = total * CHIP + (total - 1) * GAP + end;
     /** The least width for `k` chips beside "+N". */
-    const beside = (k: number) =>
-      k === 0 ? 0 : (k - 1) * GAP + MORE + k * CHIP;
+    const beside = (k: number) => (k === 0 ? 0 : k * (CHIP + GAP) + MORE + end);
     const rules: string[] = [];
     for (let i = 0; i < total; i += 1) {
       const least = i === total - 1 ? all : beside(i + 1);
@@ -504,247 +481,31 @@
   /* ---- overflow ------------------------------------------------------ */
 
   /**
-   * The row's width, its content box: taken inside the size observer's
-   * delivery, where the layout is the one just done and a read costs none,
-   * and written in the next frame (frameObserver `read`). Written inside the
-   * delivery, the fit swapped chips for "+N" there and resized chips the
-   * delivery had passed ("ResizeObserver loop completed with undelivered
-   * notifications").
-   *
-   * The tray is mounted afresh on every tab switch (Composer's `{#key
-   * delegatesOf}`): a width read as it mounts laid the page out in the
-   * click, with the pane just shown still to be styled, ~1,900 elements in
-   * that task. So it is read in its first delivery alone; until that lands
-   * the row stands at the width kept for it, or folds by its own width
-   * (`unmeasured`).
+   * THE ROW FOLDS BY ITS OWN WIDTH. Every chip is drawn, and the row's own
+   * width, a container query, folds what does not fit into "+N"
+   * (`foldRules`): the server's HTML is right at any width, and nothing
+   * folds as the page hydrates or measures. Which chips "+N" holds is read
+   * off the one the queries show as it is pressed (`folded`), for the shelf.
    */
-  /**
-   * The fit as last measured here (tray-fit.ts): what the server draws the
-   * row to, and what the page draws until it has measured its own, so the
-   * row the first paint shows is the one it keeps.
-   */
-  const keptFit = page.data.trayFit ?? {};
-  const narrow = Boolean(page.data.narrow);
-  let rowWidth = $state(untrack(() => keptRow(keptFit, parentId, narrow)));
-  /** The row's width as measured: drawn, and kept for the server's next render. */
-  const measuredRow = (width: number) => {
-    rowWidth = width;
-    if (width > 0) {
-      const px = Math.round(width * 100) / 100;
-      rememberTrayFit({
-        [`row:${parentId}`]: px,
-        [narrow ? "row:phone" : "row:desk"]: px,
-      });
-    }
-  };
-  const measureHost: Attachment<HTMLElement> = (node) => {
-    let delivered = 0;
-    const sized = frameObserver(
-      () => {
-        measuredRow(delivered);
-      },
-      {
-        read: (entries) => {
-          for (const entry of entries) {
-            delivered = entry.contentRect.width;
-          }
-        },
-      }
-    );
-    sized.observe(node);
-    return () => sized.disconnect();
-  };
-  /**
-   * Each chip's floor as drawn, by item: what does not give way in it (its
-   * mark, its state glyph, its padding and gaps), its title's floor and its
-   * state's (`textFloor`), never under CHIP. Both texts give way down to
-   * their floors, which each holds as its least width, so a long state
-   * ("queued for the Mac's build slot behind …") is cut inside its chip instead
-   * of widening it. The fit counts these, and each chip in the row is held
-   * to its own, so the count and the row cannot disagree.
-   *
-   * Counted whole, the state made a queued chip's floor about 400px; held
-   * to that, the chip stretched across the row and every chip after it
-   * folded into "+N" (owner: "why the delegate chips here show +9 even
-   * though there's space for them").
-   */
-  const floors = new SvelteMap<string, number>();
-  const floorOf = (id: string): number =>
-    floors.get(id) ?? keptFloor(keptFit, id) ?? CHIP;
-  /**
-   * Each chip's floor attachment, one per delegate and what its chip says
-   * (`words`: its title and its state's words): a chip is a new object on
-   * each change of its item, and a new attachment for it tore the old one
-   * down and mounted another, measuring the chip again with a forced style
-   * and layout pass, in every tray a group keeps built, the hidden ones
-   * too, though nothing it draws had changed. What it says changing mounts
-   * it again, as before: its parts are found again with it.
-   */
-  const floorAttachments = new Map<
-    string,
-    { words: string; attachment: Attachment<HTMLElement> }
-  >();
-  function floorAttachment(id: string, words: string): Attachment<HTMLElement> {
-    const kept = floorAttachments.get(id);
-    if (kept?.words === words) {
-      return kept.attachment;
-    }
-    const attachment = measureFloor(id);
-    floorAttachments.set(id, { words, attachment });
-    return attachment;
-  }
-  function measureFloor(id: string): Attachment<HTMLElement> {
-    return (node) => {
-      const title = node.querySelector<HTMLElement>('[data-slot="title"]');
-      /** Its texts' floors as drawn (`textFloor`): no layout read. */
-      const leastOf = () => {
-        const note = node.querySelector<HTMLElement>('[data-slot="note"]');
-        return {
-          note,
-          title: title ? textFloor(title, TITLE_FLOOR) : 0,
-          noted: note ? textFloor(note, NOTE_FLOOR) : 0,
-        };
-      };
-      type Least = ReturnType<typeof leastOf>;
-      /** Each text held to its floor. */
-      const hold = (least: Least) => {
-        for (const [part, px] of [
-          [title, least.title],
-          [least.note, least.noted],
-        ] as const) {
-          if (part && part.style.minInlineSize !== `${px}px`) {
-            part.style.minInlineSize = `${px}px`;
-          }
-        }
-      };
-      /** The chip's floor: what does not give way in it, read off its box, and its texts' floors. */
-      const floorWith = (least: Least) =>
-        Math.max(
-          CHIP,
-          Math.ceil(
-            node.scrollWidth -
-              (title?.clientWidth ?? 0) -
-              (least.note?.clientWidth ?? 0) +
-              least.title +
-              least.noted
-          )
-        );
-      const keep = (floor: number) => {
-        if (floors.get(id) !== floor) {
-          floors.set(id, floor);
-          rememberTrayFit({
-            [`floor:${id}`]: floor > CHIP ? floor : undefined,
-          });
-        }
-      };
-      // Its parts change size with its state (a note arrives, a glyph
-      // swaps); the chip's own box may not, held as it is by the row. Read
-      // inside the size observer's delivery, on the layout that frame has
-      // just done, its first report as it mounts included, and written in
-      // the next frame (frameObserver `read`): its floors are written on its
-      // parts and the row lays out on them. Taken as it mounted, every chip
-      // read its style and laid the page out in the task that mounted it
-      // (27% of an 81ms task on a real desk); meanwhile the fit counts the
-      // floor kept for it, else the least (tray-fit.ts). Read in the next frame's
-      // callbacks instead, each change laid the page out and restyled it
-      // there, in every tray a group keeps built, the hidden ones too: a
-      // delegate's line moving forced a pass a tray (8% of the script of a
-      // 29-tab layout with six sessions at work).
-      let write: (() => void) | null = null;
-      const watch = frameObserver(
-        () => {
-          const now = write;
-          write = null;
-          now?.();
-        },
-        {
-          read: () => {
-            const least = leastOf();
-            const floor = floorWith(least);
-            write = () => {
-              hold(least);
-              keep(floor);
-            };
-          },
-        }
-      );
-      for (const part of node.querySelectorAll(
-        '[data-slot="mark"], [data-chip-words], [data-slot="note"]'
-      )) {
-        watch.observe(part);
-      }
-      watch.observe(node);
-      return () => {
-        watch.disconnect();
-      };
-    };
-  }
-  /**
-   * The "N failed" chip's width as drawn: it never gives way. Read as it
-   * mounts, and a change in the next frame (frameSize).
-   */
-  let countWidth = $state(0);
-  const measureCount = frameSize(
-    (node: HTMLElement) => node.offsetWidth,
-    (value) => {
-      countWidth = value;
-    }
-  );
-  /** What the failure chip and its gap take from the working zone. */
-  const failRoom = $derived(
-    failures.length === 0
-      ? 0
-      : (lone ? floorOf(lone.item.id) : countWidth) + GAP
-  );
-  /**
-   * NOTHING MEASURED, THE ROW FOLDS BY ITS OWN WIDTH. Where no width was
-   * kept for this tray (the server's render on a device that never
-   * measured one, and the page as it hydrates that), every chip is drawn,
-   * and the row's own width, a container query, folds what does not fit
-   * into "+N" (`foldRules`), counting each chip at its least floor, as the
-   * fit counts an unmeasured one. Once the row is measured the fit draws
-   * the same row: the chips the queries showed, and the "+N" they chose.
-   * Drawn to no width, the row stood every chip past its end until the page
-   * had measured it, and folded them then. Failures take no part: a tray
-   * with one is fitted once measured.
-   */
-  const unmeasured = $derived(
-    rowWidth === 0 && failures.length === 0 && working.length > 1
-  );
   const foldId = `${panelId}-fold`;
   const foldStyle = $derived(
-    unmeasured ? foldRules(foldId, working.length) : ""
+    working.length > 1
+      ? foldRules(foldId, working.length, failures.length > 0)
+      : ""
   );
-  /** Each "+N" the queries may show, while unmeasured: one per count. */
+  /** Each "+N" the queries may show: one per count. */
   const foldCounts = $derived(
-    unmeasured ? Array.from({ length: working.length }, (_, i) => i + 1) : []
+    working.length > 1
+      ? Array.from({ length: working.length }, (_, i) => i + 1)
+      : []
   );
-  const fit = $derived.by(() => {
-    const total = working.length;
-    if (rowWidth === 0) {
-      return total;
-    }
-    const room = rowWidth - failRoom;
-    for (let n = total; n >= 1; n -= 1) {
-      const hidden = total - n;
-      let width = (n - 1) * GAP + (hidden ? MORE : 0);
-      for (const chip of working.slice(0, n)) {
-        width += floorOf(chip.item.id);
-      }
-      if (width <= room) {
-        return n;
-      }
-    }
-    // Not one chip fits beside "+N" (a phone with failures): "+N" holds
-    // them all, so the row still ends inside the composer.
-    return 0;
-  });
-  const shown = $derived(working.slice(0, fit));
-  const hidden = $derived(working.slice(fit));
-  /** Every chip in the row, in order: the work, "+N", the failure chip. */
+  /** How many chips the "+N" last pressed held. */
+  let folded = $state(0);
+  const hidden = $derived(working.slice(working.length - folded));
+  /** Every chip in the row, in order: the work, "+N", the failure chip; those the fold puts away are passed over. */
   const keys = $derived([
-    ...shown.map((chip) => chip.item.id),
-    ...(hidden.length ? ["more"] : []),
+    ...working.map((chip) => chip.item.id),
+    ...(working.length > 1 ? ["more"] : []),
     ...(failures.length ? [failKey] : []),
   ]);
 
@@ -906,8 +667,13 @@
   let closing: ReturnType<typeof setTimeout> | undefined;
 
   const fine = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
+  /** The chip under `key` that stands in the row: the fold draws a "+N" for each count and shows one. */
   const chipEl = (key: string) =>
-    root?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) ?? null;
+    [
+      ...(root?.querySelectorAll<HTMLElement>(
+        `[data-key="${CSS.escape(key)}"]`
+      ) ?? []),
+    ].find((el) => el.checkVisibility()) ?? null;
   /** The room over the tray, up to the top of the composer's dock. */
   const roomOver = (tray: HTMLElement): number => {
     const dock = tray.closest('[data-slot="dock"]') ?? document.documentElement;
@@ -1299,18 +1065,25 @@
     if (at < 0) {
       return;
     }
-    const to = {
-      ArrowRight: Math.min(keys.length - 1, at + 1),
-      ArrowLeft: Math.max(0, at - 1),
-      Home: 0,
-      End: keys.length - 1,
+    const move = {
+      ArrowRight: { from: at + 1, by: 1 },
+      ArrowLeft: { from: at - 1, by: -1 },
+      Home: { from: 0, by: 1 },
+      End: { from: keys.length - 1, by: -1 },
     }[event.key];
-    if (to === undefined) {
+    if (move === undefined) {
       return;
     }
     event.preventDefault();
-    current = to;
-    chipEl(keys[to])?.focus();
+    // The chips the fold put away are passed over.
+    for (let to = move.from; to >= 0 && to < keys.length; to += move.by) {
+      const el = chipEl(keys[to] ?? "");
+      if (el) {
+        current = to;
+        el.focus();
+        return;
+      }
+    }
   }
 
   /* ---- motion --------------------------------------------------------- */
@@ -1467,10 +1240,10 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-initial min-w-30 max-w-56 data-end:ms-auto status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip touch-hit flex-none w-30 data-end:ms-auto status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
-    data-fold-chip={unmeasured ? at : undefined}
+    data-fold-chip={failed ? undefined : at}
     data-delegate-tray-tone={tone}
     data-finished={(tone === "done" && (item.endedAt ?? 0) > mountedAt) ||
       undefined}
@@ -1491,8 +1264,6 @@
     onpointerenter={() => onchipenter(item.id)}
     tabindex={current === at ? 0 : -1}
     type="button"
-    style:min-inline-size="{floorOf(item.id)}px"
-    {@attach floorAttachment(item.id, `${item.title}, ${stateWords(chip)}`)}
   >
     {@render mark(item, flies, tone)}
     <span
@@ -1736,7 +1507,6 @@
   data-slot="host"
   class="pointer-events-none pe-(--host-end)"
   style:--host-end="var(--ring-room, 0px)"
-  {@attach measureHost}
 >
   {#if chips.length}
     <!-- The row of chips, standing a step off the composer's top edge: no
@@ -1755,20 +1525,17 @@
       bind:this={root}
       transition:rowFade
     >
-      <!-- The fold's queries, while nothing is measured (`unmeasured`):
-           written with no `<`, which a style's text would escape. -->
+      <!-- The fold's queries (`foldRules`): written with no `<`, which a
+           style's text would escape. -->
       {#if foldStyle}
         <svelte:element this={"style"}>{foldStyle}</svelte:element>
       {/if}
       <!-- biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is toolbar or group (a binding the rule cannot read); both take a label. -->
       <div
-        data-fold-row={unmeasured ? foldId : undefined}
+        data-fold-row={foldId}
         data-slot="row"
         aria-label="Delegates"
-        class={[
-          "flex flex-nowrap items-center gap-space-2 overflow-visible",
-          unmeasured && "@container/tray",
-        ]}
+        class="@container/tray flex flex-nowrap items-center gap-space-2 overflow-visible"
         inert={held}
         {onkeydown}
         role={keys.length >= 3 ? "toolbar" : "group"}
@@ -1776,53 +1543,38 @@
         bind:this={row}
         {@attach reflow()}
       >
-        {#each shown as chip, i (chip.item.id)}
+        {#each working as chip, i (chip.item.id)}
           {@render chipButton(chip, i)}
         {/each}
-        {#if hidden.length}
+        {#each foldCounts as count (count)}
+          <!-- The "+N" the fold's queries show for the width that leaves
+               `count` chips out. -->
           <button
-            data-needs={hidden.some((chip) => chip.tone === "needs") ||
-              undefined}
+            data-fold-more={count}
+            data-needs={working
+              .slice(working.length - count)
+              .some((chip) => chip.tone === "needs") || undefined}
             data-slot="more"
             aria-controls={shelfId}
             aria-expanded={shelf === "more"}
-            aria-label="{hidden.length} more delegates"
+            aria-label="{count} more delegates"
             class={chipVariants({
               variant: "tray",
               class:
                 "touch-hit flex-none min-w-0 w-13 justify-center num data-needs:text-caution",
             })}
             data-tray-chip
-            data-flip="pop"
             data-key="more"
-            onclick={(event) => onpress("more", event)}
+            onclick={(event) => {
+              folded = count;
+              onpress("more", event);
+            }}
             onfocus={() => {
-              current = shown.length;
+              current = working.length;
             }}
             onmousedown={(event) => event.preventDefault()}
             onpointerenter={() => onchipenter("more")}
-            tabindex={current === shown.length ? 0 : -1}
-            type="button"
-          >
-            +{hidden.length}
-          </button>
-        {/if}
-        {#each foldCounts as count (count)}
-          <!-- The "+N" the fold's queries show for the width that leaves
-               `count` chips out, while nothing is measured. -->
-          <button
-            data-fold-more={count}
-            aria-controls={shelfId}
-            aria-expanded={shelf === "more"}
-            aria-label="{count} more delegates"
-            class={chipVariants({
-              variant: "tray",
-              class: "touch-hit flex-none min-w-0 w-13 justify-center num",
-            })}
-            data-tray-chip
-            onclick={(event) => onpress("more", event)}
-            onmousedown={(event) => event.preventDefault()}
-            tabindex={-1}
+            tabindex={current === working.length ? 0 : -1}
             type="button"
           >
             +{count}
@@ -1842,7 +1594,7 @@
             class={chipVariants({
               variant: "tray",
               class:
-                "touch-hit flex-none min-w-0 max-w-56 whitespace-nowrap ms-auto text-danger",
+                "touch-hit flex-none w-30 whitespace-nowrap ms-auto text-danger",
             })}
             data-tray-chip
             data-flip="pop"
@@ -1855,7 +1607,6 @@
             onpointerenter={() => onchipenter("failed")}
             tabindex={current === keys.length - 1 ? 0 : -1}
             type="button"
-            {@attach measureCount}
           >
             <span
               data-slot="slot"

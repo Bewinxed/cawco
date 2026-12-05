@@ -17,9 +17,11 @@
   import * as Resizable from "#lib/components/ui/resizable/index.js";
   import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { screenLine } from "#lib/platform/screen-line.svelte.js";
   import { gridView } from "./grid-view.svelte";
   import Self from "./PaneGrid.svelte";
   import PaneLeaf from "./PaneLeaf.svelte";
+  import { leavesOf } from "./tree";
   import { type LeafNode, type PaneNode, workspace } from "./workspace.svelte";
 
   let { node, nested = false }: { node: PaneNode; nested?: boolean } = $props();
@@ -88,6 +90,18 @@
     }
     return wasLeaf;
   });
+  /**
+   * The server's paint, before the page has asked the narrow line
+   * (screen-line.svelte.ts): on its narrow side the grid stands as the deck
+   * the page will draw there, the focused group alone filling the surface
+   * with its own tabs, the others and the dividers put away by the
+   * stylesheet; on its wide side, the grid.
+   */
+  const sides = $derived(screenLine.narrow === null);
+  /** Whether a child of this branch holds the focused group. */
+  const holdsFocus = (kid: PaneNode): boolean =>
+    leavesOf(kid).some((one) => one.id === workspace.focusedLeafId);
+
   /** Where this branch's boxes are going, when a group of it left. */
   const leaving = $derived(ghost?.changes.get(drawn.id) ?? null);
 
@@ -198,7 +212,7 @@
 {#if drawn.t === "l"}
   {#if leaf}
     <PaneLeaf
-      hosted={gridView.hosts(leaf.id)}
+      hosted={gridView.hosts(leaf.id) && (sides ? "wide" : true)}
       {leaf}
       swipeable={coarse.current && workspace.focusedLeafId === leaf.id}
     />
@@ -219,7 +233,7 @@
         <!-- The divider is a hairline that thickens only under a pointer that
              is actually going to grab it — structure at rest, an affordance
              on approach. -->
-        <Resizable.Handle look="grid" />
+        <Resizable.Handle look="grid" narrowAway={sides} />
       {/if}
       <!-- paneforge sizes a pane with flex-basis and leaves its INSIDE to the
            consumer, so without this the group inside collapses to the height
@@ -234,6 +248,7 @@
         defaultSize={drawn.sizes[i] ?? 100 / drawn.kids.length}
         look="grid"
         minSize={12}
+        narrowAway={sides && !holdsFocus(kid)}
       >
         <Self nested node={kid} />
       </Resizable.Pane>
