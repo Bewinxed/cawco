@@ -29,7 +29,7 @@
 
   let {
     shape,
-    waiting = "four",
+    waiting = "all",
     again = 0,
   }: {
     shape: "queue" | "deck" | "roster";

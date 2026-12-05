@@ -29,7 +29,7 @@
      * no machine nothing waits on anyone, so `waiting` changes nothing here,
      * and Start over draws the guide again.
      */
-    waiting?: "four" | "one" | "none";
+    waiting?: "all" | "asks" | "one" | "none";
     again?: number;
   } = $props();
 </script>

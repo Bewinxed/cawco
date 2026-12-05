@@ -42,7 +42,7 @@
   let {
     state,
     title,
-    doing,
+    doing = "",
     where = "",
     age = "",
     href,
@@ -51,8 +51,8 @@
   }: {
     state: ShapeState;
     title: string;
-    /** What it is doing or wants, in one plain sentence. */
-    doing: string;
+    /** What it is doing or wants, in one plain sentence; none where what stands under it says it. */
+    doing?: string;
     /** Its project and machine, quiet. */
     where?: string;
     age?: string;
@@ -88,6 +88,7 @@
     class="pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-label text-tx"
     data-slot="title">{title}</span
   >
+  {#if doing}
   <span
     class={[
       "pointer-events-none relative line-clamp-2 line-clamp-std-2 type-body wrap-anywhere",
@@ -95,6 +96,7 @@
     ]}
     data-slot="doing">{doing}</span
   >
+  {/if}
   {#if where}
     <span
       class="pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-meta text-tx-2"

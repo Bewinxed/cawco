@@ -11,6 +11,7 @@
  * you, the failure's reason, the tool it is in, or its last reply's line.
  */
 
+import type { ParkedCard } from "@cawco/core/parked";
 import type { PendingPermission } from "../../stores/sessions.svelte";
 
 /** Where a session stands, as its one mark says it on Home. */
@@ -45,8 +46,12 @@ export interface ShapeNeed {
   kind: ShapeNeedKind;
   machine: string;
   project: string;
-  /** The permission as its card answers it; only a permission has one. */
+  /** A permission or a question, as the composer's card (Prompt) answers it. */
   request: PendingPermission | null;
+  /** A decision page's card, as the composer's parked card (ParkedPrompt) answers it. */
+  card: ParkedCard | null;
+  /** A task in review: the stages its Approve and Send back move it to. */
+  review: { approveTo: string; backTo: string } | null;
   /** The session it opens; a task's review opens its task. */
   sessionId: string | null;
   /** Its machine is away: it stands, and answering waits for the machine. */
@@ -76,5 +81,5 @@ export interface ShapeFleet {
   sessions: ShapeSession[];
 }
 
-/** An answer to a permission from Home. */
-export type ShapeVerdict = "approve" | "deny";
+/** How a thing waiting was settled from Home: a permission's answer, a question answered, a card picked, a review moved on. */
+export type ShapeVerdict = "approve" | "deny" | "answer" | "pick" | "send-back";
