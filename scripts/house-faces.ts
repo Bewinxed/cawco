@@ -87,9 +87,11 @@ async function fallbackOf(
       src: [src, ...face.fallback.alike.map((name) => `local('${name}')`)].join(
         ", "
       ),
-      // Capsize leaves a zero line gap unsaid; the data file says it, so
+      // Capsize leaves a zero line gap and a 100% size unsaid; the data file
+      // says them, so
       // every fallback's descriptors have one shape.
       "line-gap-override": "0%",
+      "size-adjust": "100%",
       ...Object.fromEntries(
         Object.entries(overrides).map(([name, value]) => [
           name.replace(CAMEL, (letter) => `-${letter.toLowerCase()}`),
@@ -211,7 +213,10 @@ for (const face of readHouseFaces()) {
   // A candidate keeps only its fallback, a family of its own each.
   if (face.style === "normal") {
     if (face.role === "candidate") {
-      candidates.push(await fallbackOf(face));
+      // One fallback a family, however many files it is cut from.
+      if (!candidates.some((one) => one.family === `${face.family} Fallback`)) {
+        candidates.push(await fallbackOf(face));
+      }
     } else {
       faces[face.role] = {
         family: face.family,

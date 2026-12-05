@@ -21,22 +21,19 @@
  *   TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts).
  * None is patched. The product's faces are upright only: an italic is the
  * browser's slant.
- * - The candidates (the owner's asks, 2026-12-04), each OFL with its
- *   licence beside it, set by the design board's dials and by no product
- *   token:
- *   - Allo 1.2.3's release (github.com/joshpuckett/allo), its
- *     `AlloVariable.woff2` (wght 100 to 900, opsz 9 to 32, ROND 0 to 100)
- *     and its nine oblique woff2 files, in `assets/fonts/allo/`;
- *   - Inter 4.1's release (github.com/rsms/inter), its `InterVariable`
- *     upright and italic woff2 (wght 100 to 900, opsz 14 to 32), in
- *     `assets/fonts/inter/`;
- *   - JetBrains Mono 2.304's release (github.com/JetBrains/JetBrainsMono),
- *     its variable upright and italic (wght 100 to 800), in
- *     `assets/fonts/jetbrains-mono/`;
- *   - Departure Mono 1.500's release (github.com/rektdeckard/departure-mono),
- *     its one Regular, in `assets/fonts/departure-mono/`;
- *   - Commit Mono 1.143's release (github.com/eigilnikolajsen/commit-mono),
- *     its 400 Regular, in `assets/fonts/commit-mono/`.
+ * - The candidates, each OFL with its `OFL.txt` beside it, set by the design
+ *   board's font-set directions and by no product token: the free sets for
+ *   a dense interface (project assets a78780bf/font-pairs-free.md). Each is
+ *   Google Fonts' own file (github.com/google/fonts, commit 4662aa00aa3c,
+ *   `ofl/<family>/`), the variable one where the family has one, upright
+ *   only (an italic is the browser's slant, as for the product's faces):
+ *   IBM Plex Sans and IBM Plex Mono (its Regular), Source Sans 3, Source
+ *   Code Pro, Red Hat Text, Red Hat Mono, Rubik, Roboto Mono, Lato (its
+ *   Regular, Medium and SemiBold: it has no variable file), Atkinson
+ *   Hyperlegible Next and Mono, Manrope, Public Sans and Hanken Grotesk,
+ *   each in `assets/fonts/<family>/`; and JetBrains Mono 2.304's release
+ *   (github.com/JetBrains/JetBrainsMono), its variable upright and italic,
+ *   in `assets/fonts/jetbrains-mono/`.
  *
  * - Each face is served as woff2 pieces cut from its file when a surface is
  *   built ({@link houseFaceSheet}): Google Fonts' latin range, its latin-ext
@@ -157,24 +154,62 @@ const ARIAL: LocalFallback = {
   alike: ["Liberation Sans", "Arimo"],
 };
 
-/**
- * Allo's obliques, a static file to a weight (Allo has no variable
- * oblique): each file's name before `Oblique` and its weight. Drawn at
- * Text size and Friendly roundness, as Allo's static fonts are.
- */
-const ALLO_OBLIQUES = [
-  ["Thin", 100],
-  ["ExtraLight", 200],
-  ["Light", 300],
-  ["", 400],
-  ["Medium", 500],
-  ["SemiBold", 600],
-  ["Bold", 700],
-  ["ExtraBold", 800],
-  ["Black", 900],
-] as const;
+const COURIER: LocalFallback = {
+  metrics: "courierNew",
+  alike: ["Liberation Mono", "Cousine"],
+};
 
-/** The faces, each one file: the product's upright, the candidate's upright and obliques. */
+/**
+ * The free sets' faces (project assets a78780bf/font-pairs-free.md): each
+ * family, its file under `assets/fonts/`, its weights as `font-weight`
+ * takes them (a variable file's range, a static file's one weight), and
+ * whether it is a mono, whose fallback is Courier's metrics.
+ */
+const CANDIDATES: readonly (readonly [
+  family: string,
+  file: string,
+  weight: string,
+  mono: boolean,
+])[] = [
+  ["IBM Plex Sans", "ibm-plex-sans/IBMPlexSansVF.ttf", "100 700", false],
+  ["IBM Plex Mono", "ibm-plex-mono/IBMPlexMono-Regular.ttf", "400", true],
+  ["Source Sans 3", "source-sans-3/SourceSans3VF.ttf", "200 900", false],
+  ["Source Code Pro", "source-code-pro/SourceCodeProVF.ttf", "200 900", true],
+  ["Red Hat Text", "red-hat-text/RedHatTextVF.ttf", "300 700", false],
+  ["Red Hat Mono", "red-hat-mono/RedHatMonoVF.ttf", "300 700", true],
+  ["Rubik", "rubik/RubikVF.ttf", "300 900", false],
+  ["Roboto Mono", "roboto-mono/RobotoMonoVF.ttf", "100 700", true],
+  ["Lato", "lato/Lato-Regular.ttf", "400", false],
+  ["Lato", "lato/Lato-Medium.ttf", "500", false],
+  ["Lato", "lato/Lato-SemiBold.ttf", "600", false],
+  [
+    "Atkinson Hyperlegible Next",
+    "atkinson-hyperlegible-next/AtkinsonHyperlegibleNextVF.ttf",
+    "200 800",
+    false,
+  ],
+  [
+    "Atkinson Hyperlegible Mono",
+    "atkinson-hyperlegible-mono/AtkinsonHyperlegibleMonoVF.ttf",
+    "200 800",
+    true,
+  ],
+  ["Manrope", "manrope/ManropeVF.ttf", "200 800", false],
+  ["Public Sans", "public-sans/PublicSansVF.ttf", "100 900", false],
+  ["Hanken Grotesk", "hanken-grotesk/HankenGroteskVF.ttf", "100 900", false],
+];
+
+/**
+ * A candidate's features its pieces leave out beside the picker's: Source
+ * Code Pro's `ccmp` composes a letter of the latin piece with a mark only
+ * the latin-ext piece holds (G with a combining tilde), which no piece can
+ * draw whole.
+ */
+const LEAVES: Readonly<Record<string, readonly string[]>> = {
+  "Source Code Pro": [...PICKER_ONLY, "ccmp"],
+};
+
+/** The faces, each one file: the product's, then the candidates'. */
 const HOUSE_FACES: readonly HouseFace[] = [
   {
     role: "sans",
@@ -218,49 +253,6 @@ const HOUSE_FACES: readonly HouseFace[] = [
     fallback: ARIAL,
     style: "normal",
   },
-  // Allo, the candidate: its variable file, every axis kept (wght, opsz
-  // and ROND, its roundness), and an oblique of each weight.
-  {
-    role: "candidate",
-    family: "Allo",
-    file: "allo/AlloVariable.woff2",
-    dir: "assets",
-    hinting: true,
-    axis: "100 900",
-    weight: "100 900",
-    leaves: PICKER_ONLY,
-    fallback: ARIAL,
-    style: "normal",
-  },
-  ...ALLO_OBLIQUES.map(([name, weight]): HouseFace => ({
-    role: "candidate",
-    family: "Allo",
-    file: `allo/Allo-${name}Oblique.woff2`,
-    dir: "assets",
-    hinting: true,
-    axis: null,
-    weight: String(weight),
-    leaves: PICKER_ONLY,
-    fallback: ARIAL,
-    style: "italic",
-  })),
-  // Inter, the candidate the designers the owner pointed to ship: upright
-  // and italic, both axes kept (wght, opsz).
-  ...(["normal", "italic"] as const).map((style): HouseFace => ({
-    role: "candidate",
-    family: "Inter",
-    file:
-      style === "normal"
-        ? "inter/InterVariable.woff2"
-        : "inter/InterVariable-Italic.woff2",
-    dir: "assets",
-    hinting: true,
-    axis: "100 900",
-    weight: "100 900",
-    leaves: PICKER_ONLY,
-    fallback: ARIAL,
-    style,
-  })),
   // JetBrains Mono, a candidate for the code: upright and italic, its
   // weight axis kept.
   ...(["normal", "italic"] as const).map((style): HouseFace => ({
@@ -278,23 +270,18 @@ const HOUSE_FACES: readonly HouseFace[] = [
     fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
     style,
   })),
-  // Departure Mono and Commit Mono, candidates for the code, each the one
-  // weight the code role sets.
-  ...(
-    [
-      ["Departure Mono", "departure-mono/DepartureMono-Regular.woff2"],
-      ["Commit Mono", "commit-mono/CommitMono-400-Regular.otf"],
-    ] as const
-  ).map(([family, file]): HouseFace => ({
+  // The free sets' faces: each family's file, its weight range as it
+  // stands (a static file is one weight).
+  ...CANDIDATES.map(([family, file, weight, mono]): HouseFace => ({
     role: "candidate",
     family,
     file,
     dir: "assets",
-    hinting: false,
-    axis: null,
-    weight: "400",
-    leaves: PICKER_ONLY,
-    fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
+    hinting: true,
+    axis: weight.includes(" ") ? weight : null,
+    weight,
+    leaves: LEAVES[family] ?? PICKER_ONLY,
+    fallback: mono ? COURIER : ARIAL,
     style: "normal",
   })),
 ];
