@@ -1,8 +1,38 @@
 diff --git a/lib/core/index.cjs b/lib/core/index.cjs
-index 3022743e96dc7bca57232fe8b0400e39bd8e0732..62aa4b9a75305d6fe5b6d8eb306cdd90070d8d68 100644
+index 3022743e96dc7bca57232fe8b0400e39bd8e0732..d3e1a58b4f912844c6151d0cb95f8edc64c49e15 100644
 --- a/lib/core/index.cjs
 +++ b/lib/core/index.cjs
-@@ -626,7 +626,7 @@ exports.UPDATE_VIRTUAL_STATE = 1, exports.createContainerDriver = (t, e, o) => {
+@@ -114,16 +114,17 @@ t), g = (t, e, o) => {
+         }
+     };
+ }, T = (t, e, o, n, s, r, l, c) => {
+-    let a, $, g = !1, d = !1, m = !1, x = !1;
++    let a, $, g = !1, d = !1, m = !1, x = !1, __sef = 0, __seq = 0;
++    const __sed = n.ownerDocument, __sew = __sed.defaultView;
+     const h = s ? "scrollLeft" : "scrollTop", w = s ? "left" : "top", b = t => r ? -t : t, S = () => b(n[h]), v = (t, e) => {
+         n.scrollTo({
+             [w]: t,
+             behavior: e ? "smooth" : "instant"
+         });
+     }, y = () => {
+-        g || d ? (g = !1, I()) : (m = !1, t.$update(2));
++        /* cawco: until inokawa/virtua#1067 is released. A scroll end timer that fires while the main thread was busy waits up to two animation frames, which run after the scroll events held back (iOS momentum goes on off the main thread): ending there flushed the deferred jump and stopped the momentum */ g || d ? (g = !1, I()) : __seq < 2 && !__sed.hidden ? (__seq++, __sef = __sew.requestAnimationFrame(y)) : (m = !1, t.$update(2));
+     }, I = () => {
+-        f($), $ = i(y, 150);
++        f($), __sew.cancelAnimationFrame(__sef), __seq = 0, $ = i(y, 150);
+     }, z = () => {
+         g = !1, m && (x = !0), t.$update(1, S(), c && c()), I();
+     }, k = e => {
+@@ -147,7 +148,7 @@ t), g = (t, e, o) => {
+         },
+         l: () => {
+             o.removeEventListener("scroll", z), o.removeEventListener("wheel", k), o.removeEventListener("touchstart", M), 
+-            o.removeEventListener("touchend", T), o.removeEventListener("touchcancel", T), f($), 
++            o.removeEventListener("touchend", T), o.removeEventListener("touchcancel", T), f($), __sew.cancelAnimationFrame(__sef), 
+             a && a();
+         },
+         u: () => {
+@@ -626,7 +627,7 @@ exports.UPDATE_VIRTUAL_STATE = 1, exports.createContainerDriver = (t, e, o) => {
              let s, r;
              if (!k || g || S) [s, r] = z; else {
                  let l = L(), c = l + m;
@@ -12,7 +42,7 @@ index 3022743e96dc7bca57232fe8b0400e39bd8e0732..62aa4b9a75305d6fe5b6d8eb306cdd90
              }
              return [ s, o(r, f() - 1) ];
 diff --git a/lib/core/index.js b/lib/core/index.js
-index 2607344cd8ca29496c13c6f3330db108513e4944..393c513bd9b909cb89cfa21ed167871acc8a61f4 100644
+index 2607344cd8ca29496c13c6f3330db108513e4944..508e9530a7e22874698e74efa572045ca6b98e97 100644
 --- a/lib/core/index.js
 +++ b/lib/core/index.js
 @@ -33,7 +33,7 @@ t), d = 5, p = 7, m = 1, h = 2, w = 4, b = 8, S = t => o(t.$getTotalSize(), t.$g
@@ -24,6 +54,36 @@ index 2607344cd8ca29496c13c6f3330db108513e4944..393c513bd9b909cb89cfa21ed167871a
                  x && (s = n(s, x[0]), r = o(r, x[1]));
              }
              return [ s, n(r, f() - 1) ];
+@@ -529,16 +529,17 @@ t), d = 5, p = 7, m = 1, h = 2, w = 4, b = 8, S = t => o(t.$getTotalSize(), t.$g
+         }
+     };
+ }, G = (t, e, n, o, s, r, l, c) => {
+-    let a, $, d = !1, p = !1, m = !1, h = !1;
++    let a, $, d = !1, p = !1, m = !1, h = !1, __sef = 0, __seq = 0;
++    const __sed = o.ownerDocument, __sew = __sed.defaultView;
+     const w = s ? "scrollLeft" : "scrollTop", b = s ? "left" : "top", S = t => r ? -t : t, v = () => S(o[w]), I = (t, e) => {
+         o.scrollTo({
+             [b]: t,
+             behavior: e ? "smooth" : "instant"
+         });
+     }, y = () => {
+-        d || p ? (d = !1, x()) : (m = !1, t.$update(2));
++        /* cawco: until inokawa/virtua#1067 is released. A scroll end timer that fires while the main thread was busy waits up to two animation frames, which run after the scroll events held back (iOS momentum goes on off the main thread): ending there flushed the deferred jump and stopped the momentum */ d || p ? (d = !1, x()) : __seq < 2 && !__sed.hidden ? (__seq++, __sef = __sew.requestAnimationFrame(y)) : (m = !1, t.$update(2));
+     }, x = () => {
+-        f($), $ = i(y, 150);
++        f($), __sew.cancelAnimationFrame(__sef), __seq = 0, $ = i(y, 150);
+     }, z = () => {
+         d = !1, m && (h = !0), t.$update(1, v(), c && c()), x();
+     }, k = e => {
+@@ -562,7 +563,7 @@ t), d = 5, p = 7, m = 1, h = 2, w = 4, b = 8, S = t => o(t.$getTotalSize(), t.$g
+         },
+         u: () => {
+             n.removeEventListener("scroll", z), n.removeEventListener("wheel", k), n.removeEventListener("touchstart", T), 
+-            n.removeEventListener("touchend", M), n.removeEventListener("touchcancel", M), f($), 
++            n.removeEventListener("touchend", M), n.removeEventListener("touchcancel", M), f($), __sew.cancelAnimationFrame(__sef), 
+             a && a();
+         },
+         p: () => {
 diff --git a/lib/svelte/Virtualizer.svelte b/lib/svelte/Virtualizer.svelte
 index 4e3e40dcc8e619e6e3dd81b96b151cd8e03908d0..1ab8ce7d6060f1d822854672c7365a5d23132535 100644
 --- a/lib/svelte/Virtualizer.svelte
