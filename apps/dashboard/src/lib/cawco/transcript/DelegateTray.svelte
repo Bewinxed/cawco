@@ -493,9 +493,9 @@
    * The tray is mounted afresh on every tab switch (Composer's `{#key
    * delegatesOf}`): a width read as it mounts laid the page out in the
    * click, with the pane just shown still to be styled, ~1,900 elements in
-   * that task. So it is read as it mounts only with chips to fit, whose
-   * floors (`measureFloor`) lay the row out as they mount anyway, and the
-   * first frame drawn has the fit.
+   * that task. So it is read in its first delivery alone; until that lands
+   * the row stands at the width kept for it, or folds by its own width
+   * (`unmeasured`).
    */
   /**
    * The fit as last measured here (tray-fit.ts): what the server draws the
@@ -517,14 +517,6 @@
     }
   };
   const measureHost: Attachment<HTMLElement> = (node) => {
-    if (untrack(() => chips.length) > 0) {
-      const style = getComputedStyle(node);
-      measuredRow(
-        node.clientWidth -
-          Number.parseFloat(style.paddingInlineStart) -
-          Number.parseFloat(style.paddingInlineEnd)
-      );
-    }
     let delivered = 0;
     const sized = frameObserver(
       () => {
@@ -625,22 +617,18 @@
         }
       };
       // Its parts change size with its state (a note arrives, a glyph
-      // swaps); the chip's own box may not, held as it is by the row. Taken
-      // now, as it mounts; a change is read inside the size observer's
-      // delivery, on the layout that frame has just done, and written in the
-      // next frame (frameObserver `read`): its floors are written on its
-      // parts and the row lays out on them. Read in the next frame's
+      // swaps); the chip's own box may not, held as it is by the row. Read
+      // inside the size observer's delivery, on the layout that frame has
+      // just done, its first report as it mounts included, and written in
+      // the next frame (frameObserver `read`): its floors are written on its
+      // parts and the row lays out on them. Taken as it mounted, every chip
+      // read its style and laid the page out in the task that mounted it
+      // (27% of an 81ms task on a real desk); meanwhile the fit counts the
+      // floor kept for it, else the least (tray-fit.ts). Read in the next frame's
       // callbacks instead, each change laid the page out and restyled it
       // there, in every tray a group keeps built, the hidden ones too: a
       // delegate's line moving forced a pass a tray (8% of the script of a
       // 29-tab layout with six sessions at work).
-      // Untracked: the attachment's effect reads none of the state it
-      // writes (`floors`), or each floor it kept would mount it again.
-      untrack(() => {
-        const mounted = leastOf();
-        hold(mounted);
-        keep(floorWith(mounted));
-      });
       let write: (() => void) | null = null;
       const watch = frameObserver(
         () => {
