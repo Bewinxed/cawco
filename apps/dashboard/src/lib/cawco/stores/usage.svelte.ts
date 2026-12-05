@@ -15,7 +15,7 @@ import { hubData } from "#lib/platform/hub-read.js";
 import { heardFrame, heardSince, readLeaves } from "../heard";
 import type { FrameOf } from "../hub/frames";
 import { load } from "../hub/load";
-import { readAccounts } from "./accounts.svelte";
+import { readAccounts, servedUsage } from "./accounts.svelte";
 import { equal } from "./same";
 
 export const usageState = $state<{
@@ -52,10 +52,13 @@ export const usageState = $state<{
   spendFailed: false,
 });
 
-/** Replaces both limits maps with the hub's word — a full snapshot, not a patch. */
-export function adoptUsageLimits(
-  readings: Pick<UsageLimitsResponse, "antigravity" | "claude" | "openCodeGo">
-): void {
+type LimitReadings = Pick<
+  UsageLimitsResponse,
+  "antigravity" | "claude" | "openCodeGo"
+>;
+
+/** The hub's limit readings as the store keeps them, by account and by machine. */
+function limitsOf(readings: LimitReadings) {
   const claude: Record<string, ClaudeLimits> = {};
   const agy: Record<string, ClaudeLimits> = {};
   const openCodeGo: Record<string, OpenCodeGoLimits> = {};
@@ -68,6 +71,28 @@ export function adoptUsageLimits(
   for (const machine of readings.openCodeGo) {
     openCodeGo[machine.machineId] = machine.plan;
   }
+  return { claude, agy, openCodeGo };
+}
+
+/** The served readings as kept, made once a reading (on the server, once a request). */
+const servedLimits = new WeakMap<LimitReadings, ReturnType<typeof limitsOf>>();
+/** The limits the store draws until its own first reading: the server's, where it read them. */
+function servedLimitsNow(): ReturnType<typeof limitsOf> | null {
+  const limits = servedUsage()?.limits;
+  if (!limits) {
+    return null;
+  }
+  let kept = servedLimits.get(limits);
+  if (!kept) {
+    kept = limitsOf(limits);
+    servedLimits.set(limits, kept);
+  }
+  return kept;
+}
+
+/** Replaces both limits maps with the hub's word — a full snapshot, not a patch. */
+export function adoptUsageLimits(readings: LimitReadings): void {
+  const { claude, agy, openCodeGo } = limitsOf(readings);
   if (!equal(usageState.usageLimits, claude)) {
     usageState.usageLimits = claude;
   }
@@ -120,26 +145,32 @@ export function takeUsage(frame: FrameOf<"usage">): void {
 export const usageStore = {
   /** Every Claude account's own limits, by account id. */
   get claudeLimits(): Readonly<Record<string, ClaudeLimits>> {
-    return usageState.usageLimits;
+    return usageState.usageLimitsRead
+      ? usageState.usageLimits
+      : (servedLimitsNow()?.claude ?? usageState.usageLimits);
   },
   /**
    * Every account's own limits whose limits are its own, by account id:
    * Claude's and Antigravity's. What a session's or a pick's limit reads.
    */
   get accountLimits(): Readonly<Record<string, ClaudeLimits>> {
-    return { ...usageState.usageLimits, ...usageState.agyLimits };
+    return { ...this.claudeLimits, ...this.agyLimits };
   },
   /** Every Antigravity account's own limits, by account id. */
   get agyLimits(): Readonly<Record<string, ClaudeLimits>> {
-    return usageState.agyLimits;
+    return usageState.usageLimitsRead
+      ? usageState.agyLimits
+      : (servedLimitsNow()?.agy ?? usageState.agyLimits);
   },
   /** Every machine's OpenCode Go windows, by machineId. */
   get openCodeGoLimits(): Readonly<Record<string, OpenCodeGoLimits>> {
-    return usageState.openCodeGoLimits;
+    return usageState.usageLimitsRead
+      ? usageState.openCodeGoLimits
+      : (servedLimitsNow()?.openCodeGo ?? usageState.openCodeGoLimits);
   },
-  /** The hub's limit readings have landed at least once. */
+  /** The hub's limit readings have landed at least once, the server's for this page included. */
   get usageLimitsRead() {
-    return usageState.usageLimitsRead;
+    return usageState.usageLimitsRead || servedLimitsNow() !== null;
   },
   /** The fleet's spend, the hub's one figure; null until it is read. */
   get spend(): UsageSpend | null {

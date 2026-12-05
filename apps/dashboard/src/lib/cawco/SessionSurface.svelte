@@ -203,8 +203,24 @@
   const firstRunning = $derived(
     detailEmpty && atRest && nothingToOpen && firstRunSteps() !== null
   );
-  /** The fleet state it shows: from the moment it is wanted until it has gone. */
-  let machinesThere = $state<"none" | "offline" | null>(null);
+  /**
+   * The fleet state it shows: from the moment it is wanted until it has gone,
+   * from the first render where the fleet's state is known then (the
+   * server's, from its read of the hub's machines), so the server draws the
+   * guide where it stands.
+   */
+  let machinesThere = $state<"none" | "offline" | null>(
+    untrack(() =>
+      detailEmpty &&
+      atRest &&
+      nothingToOpen &&
+      machineless &&
+      !firstRunning &&
+      (fleetHome.machines === "none" || fleetHome.machines === "offline")
+        ? fleetHome.machines
+        : null
+    )
+  );
 
   const cawShown = $derived(
     !(machinesThere || firstRunning) &&
@@ -684,8 +700,10 @@
     bind:this={boardEl}
   >
     <!-- A desk's board stays drawn while the groups push in over it. While
-         the server's paint stands it is the narrow side's alone. -->
-    {#if sides || boardPage || !boardHidden}
+         the server's paint stands it is the narrow side's alone, and drawn
+         only where that side shows it: under a conversation the page builds
+         it once it has asked its line, as it did before. -->
+    {#if (sides && narrowOnBoard) || boardPage || !boardHidden}
       <Home variant="page" wide={homePage === false} />
     {/if}
   </div>

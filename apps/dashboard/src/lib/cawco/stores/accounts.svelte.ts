@@ -21,6 +21,7 @@ import type {
   PlacementPreview,
   ProviderAccountReading,
   ProviderChoice,
+  ProviderForecast,
   ProviderRouting,
   ProviderSigninChallenge,
   ProviderSigninResult,
@@ -29,6 +30,7 @@ import type {
 } from "@cawco/core/accounts";
 import type { AccountHue } from "@cawco/core/accounts/kinds";
 import type { AgyAccountRecord } from "@cawco/core/harness/agy-account";
+import type { UsageLimitsResponse } from "@cawco/core/usage/types";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { hub } from "#lib/platform/hub.js";
 import {
@@ -37,6 +39,7 @@ import {
   hubFailure,
   hubRefusal,
 } from "#lib/platform/hub-read.js";
+import { page as servedPage } from "$app/state";
 import { load } from "../hub/load";
 import { equal } from "./same";
 
@@ -464,10 +467,32 @@ export async function placementFor(query: {
 }
 
 /** The hub's accounts and the providers the fleet can sign in to; null until read. */
+/**
+ * The fleet's usage as the server read it for this page: the Claude
+ * forecast, the accounts and every account's limits, all of it or none
+ * ((app)/+layout.server.ts). The usage stores draw from it until their own
+ * reads land (stores/usage.svelte.ts, these accounts,
+ * usage/forecast.svelte.ts), so the server's HTML draws the limits' lines
+ * the page will (the desk rail's foot, the phone home's strip), and the
+ * hydrated page draws the same, with nothing guessed while they are read.
+ * Read during a render on the server, as `page` is: the stores' own state
+ * is the client's alone.
+ */
+export interface ServedUsage {
+  accounts: AccountsView;
+  forecast: ProviderForecast;
+  limits: UsageLimitsResponse;
+}
+
+/** The usage the server read for this page; null where it could not read it whole. */
+export function servedUsage(): ServedUsage | null {
+  return servedPage.data.usage ?? null;
+}
+
 export const accountsStore = {
-  /** The hub's accounts, their sign-ins and catalogs; null until read. */
+  /** The hub's accounts, their sign-ins and catalogs: the server's for this page until the page's own read; null until either. */
   get accounts(): AccountsView | null {
-    return accountsState.accounts;
+    return accountsState.accounts ?? servedUsage()?.accounts ?? null;
   },
   /** The account picker's rows, every provider the fleet knows; null until read. */
   get accountProviders(): ProviderChoice[] | null {

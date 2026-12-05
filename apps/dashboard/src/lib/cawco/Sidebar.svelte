@@ -1235,10 +1235,14 @@
             <PresenceMenu />
           </Sidebar.MenuItem>
         </Sidebar.Menu>
-        <!-- Configure, the theme and sound: the settings in the corner. -->
+        <!-- Configure, the theme and sound: the settings in the corner, the
+             group as wide as its four `icon-sm` buttons from its first
+             parsed tag, so one arriving as the HTML streams in moves none
+             before it along. -->
         <div
           data-slot="sidebar-settings"
-          class="ms-auto flex items-center gap-space-1"
+          class="ms-auto flex min-w-(--settings-w) items-center gap-space-1"
+          style:--settings-w={"calc(4 * var(--spacing-control-sm) + 3 * var(--spacing-space-1))"}
         >
           <Tip label="Configure">
             {#snippet children(tip)}
