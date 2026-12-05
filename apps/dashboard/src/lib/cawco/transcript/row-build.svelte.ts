@@ -222,9 +222,6 @@ export class RowBuild {
   /** The count the last build saw: a build that sees a higher one is the switch's. */
   builtRises = 0;
 
-  /** Whether the last build was a focused one: the build that follows it unfocused is the switch's, away from this pane. */
-  builtFocused: boolean;
-
   /**
    * From the switch until the append lands — what the tail indicator shows.
    * Distinct from `held` because the fold itself happens after the hold is
@@ -320,20 +317,8 @@ export class RowBuild {
       // tier's own clock — its change is what re-runs this branch to re-check
       // the print, in place of the tracked reads `untrack` below hides.
       track(this.rebuildTick);
-      // The flush that takes the pane out of focus keeps the rows it shows:
-      // what its session said since its last build waits for the tier's turn.
-      // Folded there, the rows came in as the pane was put away, and virtua's
-      // range, cut with its buffer still up and nothing in a pane put away
-      // measured, took the screen above the view at `ROW_ESTIMATE` a row:
-      // 35-82 rows built in the switch's task, never measured, and kept
-      // mounted while it was away (`away`).
-      if (this.builtFocused) {
-        this.builtFocused = false;
-        return this.STILL_BUILD();
-      }
       return untrack(this.rebuild);
     }
-    this.builtFocused = true;
     // The print is the whole of what a focused build depends on: the live
     // tail's fields and the store's revision of the rows (`session.rev`),
     // which moves whenever a row is placed, moved or takes the hub's word.
@@ -595,7 +580,6 @@ export class RowBuild {
     this.held = false;
     this.seenVisible = false;
     this.seenFocused = false;
-    this.builtFocused = false;
     this.catchUp = false;
 
     onDestroy(() => {
