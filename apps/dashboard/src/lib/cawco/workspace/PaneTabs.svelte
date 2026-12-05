@@ -144,8 +144,6 @@
     const { tail } = page.data;
     return tail?.ok && tail.viewId === id ? tail.page.where.cwd : undefined;
   };
-  /** Each tab's shape as last measured, from the layout's cookie (fluid-tabs/fold-memory.ts). */
-  const servedBoxes = $derived(page.data.foldBoxes ?? {});
 
   interface Tab {
     activity: Activity;
@@ -1369,7 +1367,6 @@
 <Tabs
   data-session-tabs
   data-safe-sides
-  boxes={servedBoxes}
   data-strip={leaf.id}
   onValueChange={(id) => workspace.activate(id, leaf.id)}
   strip={hosted ? HOSTED_STRIP : SESSION_STRIP}

@@ -373,8 +373,8 @@
   inherits: true;
   initial-value: 0px;
 }
-/* A tab rim's stroke weight (tab-rim-w); 1 where none is set, as
-   rim-stroke-w's fallback is. */
+/* A tab rim's weight (tab-rim-w); 1 where none is set, as the rim's band
+   (clip-tab-rim) reads it. */
 @property --rim-w {
   syntax: "<number>";
   inherits: true;
@@ -1579,22 +1579,6 @@
 /* A folder tab's drawn parts (fluid-tabs TabItem): the sheet's fill picked
    in by `--pick`, its hover fill, the status rim's strength, glow, stroke
    and ink, and the chosen tab's square-shouldered hit with its flared foot. */
-/* A tab's sheet, chosen and under the pointer; either gives way to the
-   press fill its tab hands it while its hit is held (`--sheet-press`,
-   fluid-tabs TabItem). */
-@utility paint-tab-sheet {
-  fill: var(
-    --sheet-press,
-    color-mix(
-      in oklab,
-      var(--sheet) calc(var(--pick) * 100%),
-      var(--tab-fill, var(--color-bg-2))
-    )
-  );
-}
-@utility paint-tab-hover {
-  fill: var(--sheet-press, var(--tab-hover, var(--color-ui)));
-}
 @utility rim-strength {
   opacity: calc(
     var(--rim-rest, 0) + (var(--rim-full, 0) - var(--rim-rest, 0)) * var(--pick)
@@ -1615,12 +1599,6 @@
     --rim-w: 1;
   }
 }
-@utility rim-stroke-w {
-  stroke-width: calc(var(--rim-w, 1) * 2px);
-}
-@utility stop-rim-ink {
-  stop-color: var(--rim-ink, transparent);
-}
 @utility clip-tab-foot {
   clip-path: shape(
     from 0 100%,
@@ -1631,6 +1609,393 @@
     arc to 100% 100% of var(--flare) ccw,
     close
   );
+}
+
+/* A folder tab's outline, fold-path.ts's in CSS, on a box one flare wider
+   than the tab each side (TabItem `fold`): from the start foot's tip on the
+   shelf, round the flare up to the tab's edge, up the side (brought in at the
+   top by its slope), round the shoulder, across the top and down the other
+   side to the end foot's tip. Drawn at any width by the stylesheet alone, so
+   the server's HTML has each tab's shape with nothing measured. Its pose:
+   each side's spread (`--spread-start`, `--spread-end`: 1 flared, 0 folded
+   under its neighbour) and tuck (`--tuck-start`, `--tuck-end`, px), and
+   `--fold-in` px in from the edge all round where a hang's stroke stands on
+   it (motion/hang-shape `HALF`). */
+@utility tab-fold-geometry {
+  --fold-d: var(--fold-in, 0px);
+  --fold-l: calc(var(--flare) + var(--fold-d) + var(--tuck-start, 0px));
+  --fold-r: calc(100% - var(--flare) - var(--fold-d) - var(--tuck-end, 0px));
+  --fold-t0: calc((var(--flare) + var(--fold-d)) * var(--spread-start, 1));
+  --fold-t1: calc((var(--flare) + var(--fold-d)) * var(--spread-end, 1));
+  --fold-y0: calc(100% + var(--fold-d) * max(var(--spread-start, 1), 0));
+  --fold-y1: calc(100% + var(--fold-d) * max(var(--spread-end, 1), 0));
+  --fold-foot: calc(100% - var(--flare));
+  --fold-shoulder: calc(var(--radius) - var(--fold-d));
+  --fold-rim: calc(var(--rim-w, 1) * 1px);
+}
+@utility clip-tab-fold {
+  clip-path: shape(
+    from calc(var(--fold-l) - var(--fold-t0)) var(--fold-y0),
+    curve to var(--fold-l) var(--fold-foot) with
+      calc(var(--fold-l) - var(--fold-t0) + 0.5523 * var(--fold-t0))
+      var(--fold-y0) / var(--fold-l)
+      calc(var(--fold-foot) + 0.5523 * var(--fold-t0)),
+    line to calc(var(--fold-l) + var(--slope-start)) var(--radius),
+    arc to calc(var(--fold-l) + var(--slope-start) + var(--fold-shoulder))
+      var(--fold-d) of var(--fold-shoulder) cw,
+    line to calc(var(--fold-r) - var(--slope-end) - var(--fold-shoulder))
+      var(--fold-d),
+    arc to calc(var(--fold-r) - var(--slope-end)) var(--radius) of
+      var(--fold-shoulder) cw,
+    line to var(--fold-r) var(--fold-foot),
+    curve to calc(var(--fold-r) + var(--fold-t1)) var(--fold-y1) with
+      var(--fold-r) calc(var(--fold-foot) + 0.5523 * var(--fold-t1)) /
+      calc(var(--fold-r) + var(--fold-t1) - 0.5523 * var(--fold-t1))
+      var(--fold-y1),
+    close
+  );
+}
+/* The rim: the band `--rim-w` wide inside the outline (`clip-tab-fold`),
+   the outline and the same outline stepped in by it, the shoulders' radius
+   less it and each foot's turn more, filled between them. */
+@utility clip-tab-rim {
+  --fold-s0: calc(
+    var(--fold-l) - var(--fold-t0) + var(--fold-rim) *
+      (1 - var(--spread-start, 1))
+  );
+  --fold-s1: calc(
+    var(--fold-r) + var(--fold-t1) - var(--fold-rim) *
+      (1 - var(--spread-end, 1))
+  );
+  clip-path: shape(
+    evenodd from calc(var(--fold-l) - var(--fold-t0)) var(--fold-y0),
+    curve to var(--fold-l) var(--fold-foot) with
+      calc(var(--fold-l) - var(--fold-t0) + 0.5523 * var(--fold-t0))
+      var(--fold-y0) / var(--fold-l)
+      calc(var(--fold-foot) + 0.5523 * var(--fold-t0)),
+    line to calc(var(--fold-l) + var(--slope-start)) var(--radius),
+    arc to calc(var(--fold-l) + var(--slope-start) + var(--fold-shoulder))
+      var(--fold-d) of var(--fold-shoulder) cw,
+    line to calc(var(--fold-r) - var(--slope-end) - var(--fold-shoulder))
+      var(--fold-d),
+    arc to calc(var(--fold-r) - var(--slope-end)) var(--radius) of
+      var(--fold-shoulder) cw,
+    line to var(--fold-r) var(--fold-foot),
+    curve to calc(var(--fold-r) + var(--fold-t1)) var(--fold-y1) with
+      var(--fold-r) calc(var(--fold-foot) + 0.5523 * var(--fold-t1)) /
+      calc(var(--fold-r) + var(--fold-t1) - 0.5523 * var(--fold-t1))
+      var(--fold-y1),
+    close,
+    move to var(--fold-s0) calc(var(--fold-y0) + var(--fold-rim)),
+    curve to calc(var(--fold-l) + var(--fold-rim)) var(--fold-foot) with
+      calc(
+        var(--fold-s0) + 0.5523 *
+          (var(--fold-l) + var(--fold-rim) - var(--fold-s0))
+      )
+      calc(var(--fold-y0) + var(--fold-rim)) /
+      calc(var(--fold-l) + var(--fold-rim))
+      calc(
+        var(--fold-foot) + 0.5523 *
+          (var(--fold-y0) + var(--fold-rim) - var(--fold-foot))
+      ),
+    line to calc(var(--fold-l) + var(--slope-start) + var(--fold-rim))
+      var(--radius),
+    arc to calc(var(--fold-l) + var(--slope-start) + var(--fold-shoulder))
+      calc(var(--fold-d) + var(--fold-rim)) of
+      calc(var(--fold-shoulder) - var(--fold-rim)) cw,
+    line to calc(var(--fold-r) - var(--slope-end) - var(--fold-shoulder))
+      calc(var(--fold-d) + var(--fold-rim)),
+    arc to calc(var(--fold-r) - var(--slope-end) - var(--fold-rim))
+      var(--radius) of calc(var(--fold-shoulder) - var(--fold-rim)) cw,
+    line to calc(var(--fold-r) - var(--fold-rim)) var(--fold-foot),
+    curve to var(--fold-s1) calc(var(--fold-y1) + var(--fold-rim)) with
+      calc(var(--fold-r) - var(--fold-rim))
+      calc(
+        var(--fold-foot) + 0.5523 *
+          (var(--fold-y1) + var(--fold-rim) - var(--fold-foot))
+      ) /
+      calc(
+        var(--fold-s1) - 0.5523 *
+          (var(--fold-s1) - var(--fold-r) + var(--fold-rim))
+      )
+      calc(var(--fold-y1) + var(--fold-rim)),
+    close
+  );
+}
+/* The rim's ink tapering up from each foot's tip (fold-path.ts
+   `taperStops`): at a height, the ink of the stroke that far along it from
+   the tip, `1 - (1 - s/taper)^6` (`tab-rim-taper`), round the flare at
+   `flare + rim / 2` and up the side past it, whole at the taper's end or
+   the shoulder, whichever comes first. The flare is read as a number (its
+   angle's tangent, `atan2(flare, 1px)`), the stops sampled along the
+   stroke; the mask reads only each stop's alpha. */
+@utility mask-tab-taper {
+  --fold-flare: calc(
+    sin(atan2(var(--flare), 1px)) / cos(atan2(var(--flare), 1px))
+  );
+  --fold-mid: calc(var(--fold-flare) + var(--rim-w, 1) / 2);
+  --fold-turn: calc(var(--fold-mid) * pi / 2);
+  --fold-run: max(0, var(--tab-rim-taper) - var(--fold-turn));
+  --fold-whole: calc(100% - var(--radius));
+  mask-image: linear-gradient(
+    to top,
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(1 - min(1, var(--fold-mid) * 0 / var(--tab-rim-taper)), 6)
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) * 0, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 - min(1, var(--fold-mid) * 0.2618 / var(--tab-rim-taper)),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) * 0.03407, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 - min(1, var(--fold-mid) * 0.5236 / var(--tab-rim-taper)),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) * 0.13397, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 - min(1, var(--fold-mid) * 0.7854 / var(--tab-rim-taper)),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) * 0.29289, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 - min(1, var(--fold-mid) * 1.0472 / var(--tab-rim-taper)),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) * 0.5, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 - min(1, var(--fold-mid) * 1.309 / var(--tab-rim-taper)),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) * 0.74118, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 - min(1, var(--fold-mid) * 1.5708 / var(--tab-rim-taper)),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) * 1, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 -
+                      min(
+                        1,
+                        (var(--fold-turn) + 0.16667 * var(--fold-run)) /
+                          var(--tab-rim-taper)
+                      ),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) + 0.16667 * var(--fold-run) * 1px, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 -
+                      min(
+                        1,
+                        (var(--fold-turn) + 0.33333 * var(--fold-run)) /
+                          var(--tab-rim-taper)
+                      ),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) + 0.33333 * var(--fold-run) * 1px, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 -
+                      min(
+                        1,
+                        (var(--fold-turn) + 0.5 * var(--fold-run)) /
+                          var(--tab-rim-taper)
+                      ),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) + 0.5 * var(--fold-run) * 1px, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 -
+                      min(
+                        1,
+                        (var(--fold-turn) + 0.66667 * var(--fold-run)) /
+                          var(--tab-rim-taper)
+                      ),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) + 0.66667 * var(--fold-run) * 1px, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 -
+                      min(
+                        1,
+                        (var(--fold-turn) + 0.83333 * var(--fold-run)) /
+                          var(--tab-rim-taper)
+                      ),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) + 0.83333 * var(--fold-run) * 1px, var(--fold-whole)),
+    color-mix(
+        in srgb,
+        var(--color-tx)
+          calc(
+            100% *
+              (
+                1 -
+                  pow(
+                    1 -
+                      min(
+                        1,
+                        (var(--fold-turn) + 1 * var(--fold-run)) /
+                          var(--tab-rim-taper)
+                      ),
+                    6
+                  )
+              )
+          ),
+        transparent
+      )
+      min(var(--flare) + 1 * var(--fold-run) * 1px, var(--fold-whole)),
+    var(--color-tx) var(--fold-whole)
+  );
+}
+
+/* A tab's sheet, chosen and under the pointer; either gives way to the
+   press fill its tab hands it while its hit is held (`--sheet-press`,
+   fluid-tabs TabItem). Then the rim's ink. */
+@utility bg-tab-sheet {
+  background-color: var(
+    --sheet-press,
+    color-mix(
+      in oklab,
+      var(--sheet) calc(var(--pick) * 100%),
+      var(--tab-fill, var(--color-bg-2))
+    )
+  );
+}
+@utility bg-tab-hover {
+  background-color: var(--sheet-press, var(--tab-hover, var(--color-ui)));
+}
+@utility bg-rim-ink {
+  background-color: var(--rim-ink, transparent);
 }
 
 /* The compaction line's dash, `--run` long with twice its gap. */

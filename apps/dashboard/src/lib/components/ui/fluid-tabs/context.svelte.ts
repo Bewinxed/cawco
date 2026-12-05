@@ -8,7 +8,6 @@
 import { getContext, setContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import type { FoldPose } from "#lib/platform/motion/fold-path.js";
-import type { FoldMeasure } from "./fold-memory";
 import type { TabRects } from "./rects.svelte";
 
 export type TabsSize = "default" | "compact";
@@ -41,8 +40,6 @@ export class TabsState {
   size = $state<TabsSize>("default");
   variant = $state<TabsVariant>("segmented");
   strip = $state<TabsStrip | undefined>(undefined);
-  /** Each folder tab's shape as last measured, by value (fold-memory.ts). */
-  boxes = $state.raw<Readonly<Record<string, FoldMeasure>>>({});
   travel = $state<TabsTravel | null>(null);
   onValueChange: ((value: string) => void) | undefined;
   onSelect: ((index: number) => void) | undefined;

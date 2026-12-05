@@ -3,9 +3,8 @@
  * whether it is put away, the workspace's layout and its sessions'
  * addresses, the reader's place in each conversation left away from its
  * tail, and how the sidebar's lists are grouped, folded and pinned
- * ({@link KEPT}): what the person chose. Beside them, until its layout is
- * drawn right by CSS with nothing remembered, one measurement: the folder
- * tabs' shapes (fluid-tabs/fold-memory.ts). The page keeps each in its own
+ * ({@link KEPT}): what the person chose, and nothing measured. The page
+ * keeps each in its own
  * localStorage, which is its source; the server's copy is a cookie only the
  * server writes and reads (`/prefs`, HttpOnly), so no page script reads or
  * writes one. A previewed app shares this host in port mode, and cookies are
@@ -41,7 +40,6 @@ export const clampRail = (px: number): number =>
 export const WORKSPACE_PREF = "cawco-workspace";
 /** The addresses of what the workspace's tree holds, kept apart from it. */
 export const WORKSPACE_CTX_PREF = "cawco-workspace-ctx";
-export const FOLD_BOXES_PREF = "cawco-tab-boxes";
 /** The sidebar put away on a desk (Shell's Hide sidebar). */
 export const RAIL_HIDDEN_PREF = "cawco-rail-hidden";
 /** The reader's place in each conversation left away from its tail (cawco/transcript/first-screen-fit.ts). */
@@ -51,7 +49,6 @@ export const PREFS = [
   RAIL_HIDDEN_PREF,
   WORKSPACE_PREF,
   WORKSPACE_CTX_PREF,
-  FOLD_BOXES_PREF,
   FIRST_SCREEN_PREF,
   "cawco-recent-groups",
   "cawco-project-groups",
@@ -72,8 +69,9 @@ export type Pref = (typeof PREFS)[number];
  * kit skeletons' shapes and fitted layers (skeleton/shape.ts), Configure's
  * card heights (config/SectionFrame), the last narrow-or-wide (the CSS's
  * `narrow:` and `wide:`, screen-line.svelte.ts), the desk rail's foot
- * height (Sidebar `footReserve`) and the delegate tray's fit (its row's
- * container queries, DelegateTray `foldRules`). A request still carrying
+ * height (Sidebar `footReserve`), the delegate tray's fit (its row's
+ * container queries, DelegateTray `foldRules`) and the folder tabs' shapes
+ * (drawn by the stylesheet, design.css `clip-tab-fold`). A request still carrying
  * one has it deleted (hooks.server.ts), and the page forgets its
  * localStorage copy (hooks.client.ts), so no browser carries them again.
  */
@@ -85,6 +83,7 @@ export const RETIRED_PREFS = [
   "cawco-narrow",
   "cawco-rail-foot",
   "cawco-tray-fit",
+  "cawco-tab-boxes",
 ] as const;
 
 /**

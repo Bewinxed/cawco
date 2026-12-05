@@ -24,13 +24,11 @@ import {
   showIn,
   type WorkspaceV1,
 } from "#lib/cawco/workspace/tree.js";
-import { parseFoldBoxes } from "#lib/components/ui/fluid-tabs/fold-memory.js";
 import { hubThrough } from "#lib/platform/hub.js";
 import { type HubRead, hubRead } from "#lib/platform/hub-read.js";
 import {
   clampRail,
   FIRST_SCREEN_PREF,
-  FOLD_BOXES_PREF,
   KEPT,
   type Pref,
   prefCookie,
@@ -199,9 +197,6 @@ export const load: LayoutServerLoad = async ({
     }
   }
 
-  // Each folder tab's box as last measured, so its shape is drawn true from
-  // the first paint (fluid-tabs/fold-memory.ts).
-  const foldBoxes = parseFoldBoxes(pref(FOLD_BOXES_PREF));
   // The reader's place in each conversation left away from its tail
   // (cawco/transcript/first-screen-fit.ts).
   const firstScreens = parseFirstScreens(pref(FIRST_SCREEN_PREF));
@@ -261,7 +256,6 @@ export const load: LayoutServerLoad = async ({
       workspace,
       names,
       resolved: unresolved,
-      foldBoxes,
       firstScreens,
       auth,
       board,
@@ -295,7 +289,6 @@ export const load: LayoutServerLoad = async ({
       workspace,
       names,
       resolved: unresolved,
-      foldBoxes,
       firstScreens,
       auth,
       board,
@@ -382,7 +375,6 @@ export const load: LayoutServerLoad = async ({
     workspace,
     names,
     resolved,
-    foldBoxes,
     firstScreens,
     auth,
     board,
