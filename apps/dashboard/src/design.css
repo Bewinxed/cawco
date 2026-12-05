@@ -901,6 +901,22 @@
    edges with the rows beside it, while its words keep the reading measure:
    its inline end padded by what the column has past the measure (never
    less than the field's own inset). Its hover fill is the whole box. */
+/* A reversed column read in the order it is drawn, top to bottom: its
+   children come newest first in the markup (Transcript's first screen), so
+   each one the page's HTML brings stands above those already drawn. */
+@utility reading-visual {
+  @supports (reading-flow: flex-visual) {
+    reading-flow: flex-visual;
+  }
+}
+
+/* The composer dock's tracks: what stands above it, the tray row, and the
+   composer, at least its panel at rest (`--composer-panel`), so the tray
+   row stands where it will before the field has come (Composer's dock). */
+@utility dock-tracks {
+  grid-template-rows: minmax(0, 1fr) auto minmax(var(--composer-panel), auto);
+}
+
 @utility pe-measure {
   padding-inline-end: max(
     var(--spacing-space-3),

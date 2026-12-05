@@ -843,7 +843,12 @@
      cards keep the composer's 11px edges. It stays absolute
      (docked at the bottom of the transcript pane) rather than viewport-fixed,
      so it sits ABOVE the thumb bar instead of overlapping it — the thumb bar
-     owns the safe-area inset. -->
+     owns the safe-area inset.
+
+     Each part has a track of its own, the composer's at least its panel at
+     rest (`--composer-panel`): painted as the page's HTML brings it, the
+     tray row stands where it will before the field it stands on has come,
+     and nothing moves as the field arrives. -->
 <div
   data-slot="dock"
   data-find-view={find?.viewId}
@@ -851,7 +856,7 @@
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
-  class="group/dock pointer-events-none z-40 flex flex-col items-center justify-end not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-(--dock-foot) data-flush:relative not-has-[>[data-served-end]]:invisible"
+  class="group/dock pointer-events-none z-40 grid dock-tracks justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-(--dock-foot) data-flush:relative"
   data-composer-dock
   data-keeps-draft
   data-safe-bottom
@@ -896,7 +901,7 @@
          the desktop's step off the panel. -->
     <div
       data-slot="prompts"
-      class="not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-(--composer-w) shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-(--prompts-step)"
+      class="row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-(--composer-w) shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-(--prompts-step)"
       inert={grown.askRaised}
       bind:this={offerStack.offers}
       {@attach reflow({ on: ["data-open", "data-railed"] })}
@@ -945,7 +950,7 @@
        the positioned box the suggestion chips stand on. -->
   <div
     data-slot="lift"
-    class="not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-(--composer-w) flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
+    class="row-start-2 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-(--composer-w) flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
     inert={grown.askRaised}
     {@attach dockFoot.measureLift}
   >
@@ -1024,7 +1029,7 @@
   <div
     data-slot="composer"
     data-composer-holding={press.holding || undefined}
-    class="not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative flex w-(--composer-w) flex-none flex-col gap-space-3"
+    class="row-start-3 self-end not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative flex w-(--composer-w) flex-none flex-col gap-space-3"
     bind:this={canvas.column}
     {@attach dockFoot.measurePanel}
     {@attach measureRoom("composer", () => showing)}
@@ -1764,10 +1769,4 @@
       </form>
     </div>
   </div>
-  <!-- Its last child: the composer is painted once the page's HTML has
-       brought it whole (`not-has-[>[data-served-end]]:invisible`). Painted
-       as it streamed in, its tray row stood alone at the dock's foot, its
-       field still to come, a frame on a slow link (the tray slot comes
-       before the field). -->
-  <i data-served-end hidden></i>
 </div>
