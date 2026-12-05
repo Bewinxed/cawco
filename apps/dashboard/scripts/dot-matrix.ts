@@ -24,6 +24,7 @@ import {
   type AgentState,
   agentFrames,
 } from "./lib/dot-matrix/agents";
+import { Atlas, alphaOf, gridTile } from "./lib/dot-matrix/atlas";
 import {
   at,
   blink,
@@ -44,30 +45,59 @@ const MARKS = "src/lib/tokens/agent-mark.css";
 const fixed = (v: number, digits = 3) => Number(v.toFixed(digits));
 const percent = (v: number) => `${fixed(v * 100, 4)}%`;
 
-/** An SVG as a CSS `url()`, escaped for a data URL. */
-const svgUrl = (w: number, h: number, dot: number, body: string) =>
-  `url("data:image/svg+xml,${`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='${dot}'>${body}</svg>`
-    .replaceAll("#", "%23")
-    .replaceAll("<", "%3C")
-    .replaceAll(">", "%3E")}")`;
-
 /**
- * Squares of side `dot` at each [x, y] (their top left corners), as one
- * path: each a stroke `dot` wide and `dot` long through its middle, reached
- * by a relative move from the end of the one before.
+ * A stylesheet's atlases, one for each grid its strips stand on, and the
+ * strips that read each (their classes).
  */
-function squares(cells: [number, number][], dot: number): string {
-  let d = "";
-  let end: [number, number] | null = null;
-  for (const [x, y] of cells) {
-    const mid = y + dot / 2;
-    d += end ? `m${x - end[0]} ${mid - end[1]}h${dot}` : `M${x} ${mid}h${dot}`;
-    end = [x + dot, mid];
+class SheetAtlas {
+  readonly #grids = new Map<
+    number,
+    { atlas: Atlas; dot: number; strips: string[] }
+  >();
+
+  /** The atlas of the grid `g`, its strip `id` among its readers. */
+  of(g: Geometry, id: string): Atlas {
+    let one = this.#grids.get(g.pitch);
+    if (!one) {
+      one = { atlas: new Atlas(ATLAS_CELLS), dot: g.dot, strips: [] };
+      this.#grids.set(g.pitch, one);
+    }
+    one.strips.push(id);
+    return one.atlas;
   }
-  return d;
+
+  /**
+   * The sheet's rules drawing its strips, one for each grid: the grid's
+   * atlas, and under it the grid's tile, repeated, which cuts each cell's
+   * pitch-square block to its dot square. Each written once its strips are
+   * placed, each picture named once, in the one rule its strips' masks
+   * read it from: carried in a custom property, or beside a `var()` in the
+   * declaration, the whole value is parsed again for each element, and a
+   * session page's first layout doubled.
+   */
+  css(): string[] {
+    return [...this.#grids].flatMap(([pitch, { atlas, dot, strips }]) => {
+      const windows = `:is(${strips.map((id) => `.${id}`).join(", ")})`;
+      return [
+        `/* The ${pitch}px grid's atlas, a pixel a cell, and its dot tile. */`,
+        `${windows} > .dm-strip::before,`,
+        `${windows} > .dm-strip::after {`,
+        `  mask-image: ${atlas.url()}, ${gridTile(pitch, dot)};`,
+        `  mask-size: ${atlas.width * pitch}px ${atlas.height * pitch}px, ${pitch}px ${pitch}px;`,
+        "}",
+      ];
+    });
+  }
 }
 
+/** The atlases' width, in cells: a shelf holds a few strips side by side. */
+const ATLAS_CELLS = 40;
+const MARKS_ATLAS = new SheetAtlas();
+const SHARED_ATLAS = new SheetAtlas();
+
 interface StripSpec {
+  /** The atlas its masks are drawn in: its stylesheet's. */
+  atlas: SheetAtlas;
   /** Dots across and down. */
   cols: number;
   frames: Frame[];
@@ -128,6 +158,8 @@ function strip(spec: StripSpec): Made {
   const count = distinct.length;
   const w = sideOf(cols, g);
   const h = sideOf(rows, g);
+  /** One frame's step down the strip: its rows at the pitch, the last row's gap included. */
+  const step = rows * g.pitch;
   const byLevel = new Map<number, [number, number][]>();
   const unlit: [number, number][] = [];
   distinct.forEach((l, fi) => {
@@ -135,8 +167,8 @@ function strip(spec: StripSpec): Made {
       if (spec.present && !at(spec.present, c)) {
         continue;
       }
-      const x = (c % cols) * g.pitch;
-      const y = fi * h + Math.floor(c / cols) * g.pitch;
+      const x = c % cols;
+      const y = fi * rows + Math.floor(c / cols);
       const v = at(l, c);
       // a cell outside the shape keeps its unlit square under whatever
       // lights it for a moment, so it brightens from the grid's dot
@@ -148,25 +180,24 @@ function strip(spec: StripSpec): Made {
       }
     }
   });
-  const lit = [...byLevel]
-    .sort(([a], [b]) => a - b)
-    .map(
-      ([v, cells]) =>
-        `<path d='${squares(cells, g.dot)}'${v < 1 ? ` stroke-opacity='${v}'` : ""}/>`
-    )
-    .join("");
+  const lit = [...byLevel].map(([v, cells]) => ({ alpha: alphaOf(v), cells }));
+  const atlas = spec.atlas.of(g, spec.id);
+  /** A region's place in the atlas, as the mask's position: its cells at the pitch. */
+  const placed = ([x, y]: [number, number]) =>
+    `${-x * g.pitch}px ${-y * g.pitch}px`;
   const time = spec.frames.reduce((sum, f) => sum + f.d, 0);
-  const shift = (frame: number) => `translateY(${-frame * h}px)`;
+  const shift = (frame: number) => `translateY(${-frame * step}px)`;
   const props = [
     `  --dm-w: ${w}px;`,
     `  --dm-h: ${h}px;`,
     `  --dm-frames: ${count};`,
     `  --dm-rest: ${shift(rest)};`,
-    `  --dm-lit: ${svgUrl(w, h * count, g.dot, lit)};`,
+    `  --dm-step: ${step}px;`,
+    `  --dm-lit-at: ${placed(atlas.place(cols, rows * count, lit))};`,
   ];
   if (spec.unlit !== false) {
     props.push(
-      `  --dm-unlit: ${svgUrl(w, h * count, g.dot, `<path d='${squares(unlit, g.dot)}'/>`)};`
+      `  --dm-unlit-at: ${placed(atlas.place(cols, rows * count, [{ alpha: 255, cells: unlit }]))};`
     );
   }
   const keyframes: string[] = [];
@@ -266,6 +297,7 @@ const agentCss = (["dot", "row", "list"] as const).flatMap((size) =>
       return take(
         `Agent mark, ${size}, ${agent.key}, ${state}`,
         strip({
+          atlas: MARKS_ATLAS,
           id: `dm-a-${size}-${agent.key}-${state}`,
           cols: 5,
           rows: 5,
@@ -304,6 +336,7 @@ const glyphCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
     return take(
       `Status glyph, ${n}×${n} ${name === "5d" ? "dot" : "row"}, ${status}`,
       strip({
+        atlas: SHARED_ATLAS,
         id: `dm-${name}-${status}`,
         cols: n,
         rows: n,
@@ -322,20 +355,6 @@ const glyphCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
 
 const BAR = GEOMETRY.row;
 const BAR_H = sideOf(2, BAR);
-/** One column of the bar's two rows: the tile its track and its fill repeat. */
-const barTile = svgUrl(
-  BAR.pitch,
-  BAR_H,
-  BAR.dot,
-  `<path d='${squares(
-    [
-      [0, 0],
-      [0, BAR.pitch],
-    ],
-    BAR.dot
-  )}'/>`
-);
-
 const barCss = [
   "/* The bar: two rows of squares as wide as its box allows whole columns,",
   "   the last ending on a square. Its fill lights whole columns, as many as",
@@ -354,9 +373,11 @@ const barCss = [
   "  left: 0;",
   "  top: 0;",
   "  block-size: 100%;",
-  `  mask-image: ${barTile};`,
-  `  mask-size: ${BAR.pitch}px ${BAR_H}px;`,
-  "  mask-repeat: repeat-x;",
+  "  /* Its grid's tile, a dot a pitch, repeated down its two rows. */",
+  `  mask-image: ${gridTile(BAR.pitch, BAR.dot)};`,
+  `  mask-size: ${BAR.pitch}px ${BAR.pitch}px;`,
+  "  mask-repeat: repeat;",
+  "  image-rendering: pixelated;",
   "}",
   ".dm-bar-track {",
   "  inline-size: 100%;",
@@ -378,6 +399,7 @@ const barCss = [
   ...take(
     "Progress bar's leading edge",
     strip({
+      atlas: SHARED_ATLAS,
       id: "dm-bar-edge",
       cols: 1,
       rows: 2,
@@ -434,7 +456,7 @@ const SHARED = [
   "  left: 0;",
   "  top: 0;",
   "  inline-size: 100%;",
-  "  block-size: calc(var(--dm-frames) * var(--dm-h));",
+  "  block-size: calc(var(--dm-frames) * var(--dm-step));",
   "  animation-name: var(--dm-anim, none);",
   "  animation-duration: var(--dm-time, 0s);",
   "  animation-iteration-count: infinite;",
@@ -446,17 +468,21 @@ const SHARED = [
   '  content: "";',
   "  position: absolute;",
   "  inset: 0;",
-  "  mask-size: 100% 100%;",
-  "  mask-repeat: no-repeat;",
+  "  /* Its region of its grid's atlas, a cell a pitch-square block at its",
+  "     level, cut to the cell's dot square by the grid's tile; both",
+  "     unsmoothed, so each square stands on whole device pixels. */",
+  "  mask-repeat: no-repeat, repeat;",
+  "  mask-composite: intersect;",
+  "  image-rendering: pixelated;",
   "}",
   "/* The unlit squares, at the ink's off share; the lit ones over them. */",
   ".dm-strip::before {",
   "  background-color: color-mix(in oklab, currentColor var(--dot-off), transparent);",
-  "  mask-image: var(--dm-unlit);",
+  "  mask-position: var(--dm-unlit-at), 0 0;",
   "}",
   ".dm-strip::after {",
   "  background-color: currentColor;",
-  "  mask-image: var(--dm-lit);",
+  "  mask-position: var(--dm-lit-at), 0 0;",
   "}",
   ".dm-once {",
   "  animation-iteration-count: 1;",
@@ -527,6 +553,7 @@ const shared = await formatText(
     ...HEAD,
     "@layer components {",
     ...SHARED,
+    ...SHARED_ATLAS.css(),
     ...tileCss,
     ...fitCss,
     ...glyphCss,
@@ -538,7 +565,14 @@ const shared = await formatText(
 /** The agent marks: loaded with the component that draws them. */
 const marks = await formatText(
   MARKS,
-  [...HEAD, "@layer components {", ...agentCss, "}", ""].join("\n")
+  [
+    ...HEAD,
+    "@layer components {",
+    ...MARKS_ATLAS.css(),
+    ...agentCss,
+    "}",
+    "",
+  ].join("\n")
 );
 
 if (process.argv.includes("--table")) {
