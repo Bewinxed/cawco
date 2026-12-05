@@ -2939,6 +2939,9 @@ export function bootStage(page: Page): Mode {
     } finally {
       if (ask.pass === "traced") {
         performance.mark(MEASURE_MARKS.end);
+        // The trace holds them; the page's timeline lets them go.
+        performance.clearMarks(MEASURE_MARKS.start);
+        performance.clearMarks(MEASURE_MARKS.end);
       }
       giveBack(had);
     }
