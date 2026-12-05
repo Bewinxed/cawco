@@ -1013,7 +1013,11 @@
             data-offscreen={row.id !== showing || undefined}
             class="col-start-1 row-start-1 transition-fade-show data-composer-away:invisible data-composer-away:opacity-0 data-composer-away:transition-fade-hide"
           >
-            <fleet.DelegateTray {held} parentId={row.delegatesOf} />
+            <fleet.DelegateTray
+              {held}
+              parentId={row.delegatesOf}
+              onScreen={row.id === showing && paneVisible}
+            />
           </div>
         {/each}
       </div>
