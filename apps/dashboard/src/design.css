@@ -51,6 +51,21 @@
   initial-value: 0px;
 }
 
+/* The screen's side insets (a landscape notch's), on the boxes that stand
+   on the screen's sides (data-safe-sides) and nowhere else, as
+   --safe-bottom: not inherited, so a launch's kept insets letting go
+   (app.css `data-launch`) restyles those boxes and not the page. */
+@property --safe-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --safe-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* How far down the box fixed elements stand in the app's shell stands while
    iOS pans the visible area to a field (Shell, platform/visible-viewport
    `visible.top`): written on the shell at each pan and read by its own
@@ -558,6 +573,12 @@
      var(--safe-bottom), not by env() (@property --safe-bottom, above). */
   [data-safe-bottom] {
     --safe-bottom: env(safe-area-inset-bottom);
+  }
+  /* The screen's side insets, on a box that stands on the screen's sides
+     (@property --safe-left, above). */
+  [data-safe-sides] {
+    --safe-left: env(safe-area-inset-left);
+    --safe-right: env(safe-area-inset-right);
   }
   html[data-keyboard] [data-safe-bottom] {
     --safe-bottom: 0px;

@@ -56,7 +56,7 @@
   } from "./composer-dock.svelte";
   import DockComposer from "./DockComposer.svelte";
   import { dropHint, paneDropTarget } from "./dnd.svelte";
-  import { letGo, settling, slot } from "./dock.svelte";
+  import { settling, slot } from "./dock.svelte";
   import { fullSize } from "./full-size.svelte";
   import { createSwipe } from "./gesture.svelte";
   import { layoutPolicy } from "./layout-policy.svelte";
@@ -198,28 +198,7 @@
 
   /* ── Slots ─────────────────────────────────────────────────────────
      The showing tab first, then every other open tab in the background,
-     and kept, so neither a first visit nor a return waits on a mount. A
-     group that swipes builds only the neighbours a swipe draws, and keeps
-     only those and the tabs it showed last (`KEEP`). */
-
-  /**
-   * A swipe group keeps built the tabs a swipe draws (the one shown and its
-   * neighbours) and the `KEEP` it showed last, and lets the rest go. Every
-   * open tab kept built, a phone's page grew by a whole transcript each time
-   * a swipe reached a tab it had not built (22 tabs on the phone bench: 1.3MB
-   * of script heap and about 1,000 nodes a tab, each following its stream),
-   * until iOS Safari killed it. Our call: four, so going back and forth
-   * between a handful of conversations builds nothing again.
-   */
-  const KEEP = 4;
-  /** The tabs this group showed, the latest first. */
-  let lastShown: string[] = untrack(() => (leaf.active ? [leaf.active] : []));
-  /** Whether a tab stays built: every one where the group does not swipe. */
-  const kept = (id: string, at: number) =>
-    !swipeable ||
-    at < 0 ||
-    Math.abs(leaf.tabs.indexOf(id) - at) <= 1 ||
-    lastShown.includes(id);
+     and kept, so neither a first visit nor a return waits on a mount. */
 
   // Seeded with the showing tab so the server and the first client render
   // agree; later tabs are added by the effects below.
@@ -234,7 +213,6 @@
     }
     untrack(() => {
       if (!mounted.includes(id)) {
-        letGo.delete(id);
         mounted.push(id);
       }
     });
@@ -268,7 +246,7 @@
     }
     const at = leaf.tabs.indexOf(here);
     const queue = leaf.tabs
-      .filter((id) => id !== here && kept(id, at))
+      .filter((id) => id !== here)
       .sort(
         (a, b) =>
           Math.abs(leaf.tabs.indexOf(a) - at) -
@@ -281,7 +259,6 @@
         if (!id) {
           return;
         }
-        letGo.delete(id);
         mounted.push(id);
         timer = setTimeout(next, GAP);
       });
@@ -487,36 +464,6 @@
       if (keep.length !== mounted.length) {
         mounted = keep;
       }
-    });
-  });
-
-  // A swipe group lets go of each conversation it no longer keeps once its
-  // swipe has landed (never mid-settle, while a pane it moves may be one):
-  // the host takes its pane down (PaneHost), and a swipe back builds it
-  // again from what the stores hold.
-  $effect(() => {
-    const id = viewId;
-    if (!swipeable || swipe.moving) {
-      return;
-    }
-    const at = activeIndex;
-    // A far tap's pane leaving is drawn beside the new one for its settle.
-    const { leaving } = swipe;
-    untrack(() => {
-      if (id) {
-        lastShown = [id, ...lastShown.filter((one) => one !== id)].slice(
-          0,
-          KEEP
-        );
-      }
-      const far = mounted.filter((one) => !kept(one, at) && one !== leaving);
-      if (far.length === 0) {
-        return;
-      }
-      for (const one of far) {
-        letGo.add(one);
-      }
-      mounted = mounted.filter((one) => !far.includes(one));
     });
   });
 </script>

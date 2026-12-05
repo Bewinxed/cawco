@@ -42,6 +42,7 @@
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import Rail from "#lib/platform/motion/Rail.svelte";
+  import { RowsAhead } from "#lib/platform/rows-ahead.svelte.js";
   import type { LimitRow } from "../accounts/room";
   import HarnessBlock from "../HarnessBlock.svelte";
   import HarnessLogo from "../HarnessLogo.svelte";
@@ -340,6 +341,14 @@
   /** Why the harness lists nothing to pick here, when its list is unread. */
   const unread = $derived(models.unread(listHarness, machineIds));
   const noResults = $derived(rows.length === 0 && !showCustomRow);
+  /**
+   * The rows drawn: a box of them and a box more below, and more as a
+   * scroll nears the last (platform/rows-ahead), each list (a harness's, a
+   * search's) from its top. Drawn whole, OpenCode's 184 models were 3,500
+   * elements built in the tap that opened the form, for a box that shows
+   * six of them.
+   */
+  const ahead = new RowsAhead(16, () => `${swap.gen}:${q}`);
   const vendor = (id: string) => VENDOR[providerOf(id) ?? ""] ?? "";
   function pick(entry: ModelEntry) {
     if (entry.isCustom) {
@@ -546,7 +555,7 @@
               {/if}
             </div>
           {/if}
-          {#each rows as entry, i (`${swap.gen}:${entry.id}`)}
+          {#each ahead.of(rows) as entry, i (`${swap.gen}:${entry.id}`)}
             {@const picked = entry.id === selectedId}
             <!-- A row, and on the chosen one its run settings, in its flow: at
                the row's end while the row holds its name beside them, on a
@@ -580,6 +589,9 @@
               {/if}
             </div>
           {/each}
+          {#if ahead.cut(rows)}
+            <div aria-hidden="true" {@attach ahead.mark}></div>
+          {/if}
         </div>
       </div>
       {#if fix}

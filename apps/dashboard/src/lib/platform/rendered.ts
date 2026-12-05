@@ -34,9 +34,22 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
  * since, which no ResizeObserver tells apart.
  *
  * `change` hears each edge: the first only when it is not rendered.
+ *
+ * Laid out but unseen (`visibility: hidden`: the phone's sidebar resting in
+ * its closed sheet, styled and laid out so an open only slides it in) counts
+ * as not rendered too: nothing in it is seen, so nothing animates its rows or
+ * ticks its clocks. Such a box is laid out, so its ResizeObserver reports it;
+ * its first entry, not intersecting, asks `checkVisibility()` as well, in a
+ * task after the frame painted, where the page's style is already done.
  */
-/** Not rendered also where an ancestor's `content-visibility: auto` skips it. */
-const SKIPPED: CheckVisibilityOptions = { contentVisibilityAuto: true };
+/**
+ * Not rendered also where an ancestor's `content-visibility: auto` skips it,
+ * or where it is unseen (`visibility: hidden`).
+ */
+const SKIPPED: CheckVisibilityOptions = {
+  contentVisibilityAuto: true,
+  visibilityProperty: true,
+};
 
 export function watchRendered(
   node: Element,
@@ -54,24 +67,32 @@ export function watchRendered(
   };
   /** Whether its last report was of a box at a size (none: `display: none`, or nothing in it). */
   let sizedNow = false;
-  const sized = frameObserver(() => turn(sizedNow), {
-    read: (entries) => {
-      for (const entry of entries) {
-        const [box] = entry.borderBoxSize;
-        sizedNow = !!box && (box.inlineSize > 0 || box.blockSize > 0);
-      }
-    },
-    first: () => {
-      laidOut = sizedNow;
-      return () => {
-        if (laidOut) {
-          turn(true);
+  /** Whether its last intersection entry had it in view. */
+  let inView = false;
+  // A box laid out again at a size is rendered, unless it is out of view and
+  // unseen there (a resting sheet's rows, resized as they change).
+  const sized = frameObserver(
+    () => turn(sizedNow && (inView || node.checkVisibility(SKIPPED))),
+    {
+      read: (entries) => {
+        for (const entry of entries) {
+          const [box] = entry.borderBoxSize;
+          sizedNow = !!box && (box.inlineSize > 0 || box.blockSize > 0);
         }
-      };
-    },
-  });
+      },
+      first: () => {
+        laidOut = sizedNow;
+        return () => {
+          if (laidOut) {
+            turn(true);
+          }
+        };
+      },
+    }
+  );
   sized.observe(node);
   const shown = new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
     if (entry.isIntersecting) {
       first = false;
       turn(true);
@@ -79,7 +100,7 @@ export function watchRendered(
     }
     if (first) {
       first = false;
-      turn(laidOut);
+      turn(laidOut && node.checkVisibility(SKIPPED));
       return;
     }
     turn(node.checkVisibility(SKIPPED));
