@@ -9,8 +9,10 @@
    */
   import { untrack } from "svelte";
   import { Drawer, DrawerContent } from "#lib/components/ui/drawer/index.js";
+  import { keysAhead } from "#lib/platform/keys-ahead.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import type { ContinueSource } from "../continue.svelte";
-  import { afterPaint } from "../workspace/warm.svelte";
   import NewSessionForm from "./NewSessionForm.svelte";
   import type { SpawnPrefill } from "./new-session.svelte";
 
@@ -56,26 +58,69 @@
       });
     }
   });
+  /** How long the prompt waits for the sheet to rise, ms: past vaul's half second entrance and a slow phone's first frames. Our call. */
+  const RISE_MS = 1500;
   /**
-   * Opening, it stands unseen in its place for the frame its prompt takes
-   * the keys in (app.css `[data-arriving]`), then slides in. WebKit places a
-   * focused field by where it stands in the first frame drawn after the
-   * focus, and centres a contenteditable whenever its keyboard comes up: the
-   * prompt focused as the sheet began to slide stood below the screen, and
-   * the page was panned 396px with the keyboard, the sheet's head and
-   * prompt out of view until the shell had followed (iOS 27.2 Simulator,
-   * 2026-12-04; standing in place, the same focus panned nothing).
+   * Where the prompt will stand once the sheet rests, in the viewport: the
+   * sheet hangs from the visible area's foot (app.css `data-placed`), and
+   * the prompt stands in it where it stands now, whatever the entrance has
+   * moved them both by.
    */
-  let arriving = $state(false);
+  const promptAtRest = (): { top: number; left: number } => {
+    const sheet = document.querySelector<HTMLElement>("[data-ns-dialog]");
+    const prompt = sheet?.querySelector<HTMLElement>('[data-slot="editor"]');
+    if (!(sheet && prompt)) {
+      return { top: visible.top, left: 0 };
+    }
+    const box = sheet.getBoundingClientRect();
+    const field = prompt.getBoundingClientRect();
+    const foot = visible.top + (visible.height || innerHeight);
+    return { top: foot - box.height + (field.top - box.top), left: field.left };
+  };
+  /** vaul's entrance for a bottom sheet (vaul-svelte drawer.svelte). */
+  const ENTRANCE = "slideFromBottom";
+  /** The keys held for the prompt while the sheet rises (platform/keys-ahead): its call off. */
+  let keys: (() => void) | null = null;
+  /**
+   * The sheet's entrance (vaul's `slideFromBottom`) run to its end, heard as
+   * its `animationend` reaches the document. It starts a frame or more after
+   * the press focuses (bits-ui's autofocus comes as the content mounts,
+   * before vaul marks it open), so nothing read before then says where the
+   * sheet will stand: looked at, it stood untransformed with no animation
+   * yet, and the prompt took the keys below the screen. With less motion it
+   * fades in place and has risen at once. Given up on after a second and a
+   * half.
+   */
+  const risen = (): Promise<unknown> =>
+    new Promise((done) => {
+      if (!motionOk.current) {
+        done(undefined);
+        return;
+      }
+      // Heard on the document: the sheet's element is not yet bound
+      // (`card`) as the press focuses.
+      const ended = (event: AnimationEvent) => {
+        if (
+          event.animationName === ENTRANCE &&
+          event.target instanceof HTMLElement &&
+          event.target.hasAttribute("data-ns-dialog")
+        ) {
+          finish();
+        }
+      };
+      const finish = () => {
+        clearTimeout(late);
+        document.removeEventListener("animationend", ended);
+        done(undefined);
+      };
+      document.addEventListener("animationend", ended);
+      const late = setTimeout(finish, RISE_MS);
+    });
   $effect(() => {
     if (!open) {
-      arriving = false;
-      return;
+      keys?.();
+      keys = null;
     }
-    arriving = true;
-    return afterPaint(() => {
-      arriving = false;
-    });
   });
   function dismissed(value: boolean) {
     if (!value) {
@@ -97,12 +142,9 @@
        back up before it slid out. -->
   <!-- It stands at its cap from its first frame (`height="cap"`), the
        visible area less the room under the screen's top, so its head and
-       prompt stand where they end while the rest of the form builds in under
-       them (NewSessionForm `whole`) and a keyboard rising lifts its foot
-       alone. Sized by what it held, it rose with its head and prompt alone,
-       then grew up the screen as the rest came, the head moving twice. -->
+       prompt stand where they end and a keyboard rising lifts its foot
+       alone. -->
   <DrawerContent
-    data-arriving={arriving || undefined}
     data-session-card
     data-ns-dialog
     height="cap"
@@ -116,8 +158,13 @@
       event.preventDefault();
       // From a trigger the prompt takes the keys; without one the sheet
       // holds the focus, and the keyboard waits for a tap in the prompt.
+      // The press raises the keyboard, the prompt taking the keys once the
+      // sheet has risen (platform/keys-ahead).
       if (anchor) {
-        form?.focusPrompt();
+        keys?.();
+        keys = keysAhead(promptAtRest(), risen(), (typed) =>
+          form?.focusPrompt({ typed })
+        );
       } else {
         card?.focus({ preventScroll: true });
       }

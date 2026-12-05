@@ -23,15 +23,6 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
 export const slots = new SvelteMap<string, HTMLElement>();
 
 /**
- * The conversations a group let go of on purpose (PaneLeaf `REACH`: a
- * phone's swipe group keeps only the tabs near the one it shows): the host
- * takes their panes down rather than keeping them for the next slot, as it
- * keeps a pane through a split or a move. A group that builds one again
- * takes it out first.
- */
-export const letGo = new SvelteSet<string>();
-
-/**
  * How each group holds its tab's pane: showing it, on screen or mid-swipe
  * (`shown`); its chosen tab (`active`); and that, in the group the keyboard
  * is in (`focused`).

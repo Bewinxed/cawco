@@ -2099,13 +2099,21 @@ export function reflowOn(container: HTMLElement, clock: ReflowClock): void {
 
 /**
  * Whether the `reflow` container around `node` is not being rendered (an
- * ancestor skips its content: the home board put away under a conversation,
- * a kept sheet at rest). Nothing in it can be seen moving, and measuring it
- * lays it out. Asked by whatever moves rows of its own inside a container
- * (motion/branch) and by a word that would morph (MorphText), and answered
- * from what the container already knows, with nothing read off the page.
+ * ancestor skips its content: the home board put away under a conversation),
+ * or `node` stands in a surface nobody sees (`data-offscreen`, motion/rest:
+ * a kept sheet at rest, a pane put away). Nothing in it can be seen moving,
+ * and measuring it lays it out. Asked by whatever moves rows of its own
+ * inside a container (motion/branch) and by a word that would morph
+ * (MorphText), and answered from what the page already says, with nothing
+ * read off its layout. The phone's sidebar, built at rest and laid out
+ * unseen, opened each tree its idle build drew as a list in view does, its
+ * rows measured as they came: 78ms of forced layouts at 4x CPU in the
+ * seconds its build ran.
  */
 export function skippedAt(node: Element): boolean {
+  if (node.closest("[data-offscreen]")) {
+    return true;
+  }
   const container = node.closest<HTMLElement>("[data-reflow]");
   return (container && states.get(container)?.skipped) ?? false;
 }

@@ -368,7 +368,7 @@
   const NATURAL = "grid h-0 grid-cols-[minmax(0,var(--sketch-natural))]";
   /** Once the content stands, the fading bones hold the width they waited at, over it. */
   const HELD =
-    "group-busy-false/sk:absolute group-busy-false/sk:top-0 group-busy-false/sk:left-0 group-busy-false/sk:w-[var(--sketch-held,100%)]";
+    "busy-false:absolute busy-false:top-0 busy-false:left-0 busy-false:w-[var(--sketch-held,100%)]";
   const looks = (item: Item, fades: boolean): string =>
     [
       "absolute top-(--sketch-y) left-(--sketch-x) box-border h-(--sketch-h) w-(--sketch-w) rounded-(--sketch-r) text-(length:--sketch-glyph) tracking-(--sketch-track)",
@@ -486,8 +486,10 @@
       settle(() => undefined, false);
       return stop;
     }
-    if (!inView) {
-      // Nobody saw the bones: they go now, and the content is simply there.
+    if (!inView || box.closest("[data-offscreen]")) {
+      // Nobody saw the bones (out of the window, or in a surface nobody
+      // sees: a pane put away or still laid out unseen, motion/rest): they
+      // go now, and the content is simply there.
       ended = true;
       settle(() => undefined);
       return stop;
@@ -635,21 +637,22 @@
   <div class={NATURAL}></div>
 {/snippet}
 
-<!-- Its wait's state (`data-busy`) stands only while its bones do: the
-     bones' looks read it as their group's (`group-busy-*/sk`), and a
-     group's variant matches under every such ancestor. Left "false" on a
-     skeleton whose content had landed, it reached a skeleton inside that
-     content (the room before a transcript's rows, inside the pane's
-     TranscriptWaiting): its bones took the hand-over's fade and its grid
-     stood out of the flow, and nothing of it was drawn. -->
+<!-- Its wait's state (`data-busy`) is said on the bones' own box, which
+     holds bones alone: the bones' looks read it as their group's
+     (`group-busy-*/sk`), and a group's variant matches under every such
+     ancestor. Said on this root, it reached a skeleton inside the content
+     (the room before a transcript's rows, inside the pane's
+     TranscriptWaiting): through the hand-over, its bones took the fade and
+     stood out of the flow, the room above the rows 1,314px shorter, and a
+     pane put away as it handed over clamped its list's scroll by that much
+     and built the rows at its top that it could not measure. -->
 <div
   class={cn(
-    "group/sk relative",
+    "relative",
     column ? "flex min-h-0 flex-col" : "flow-root",
     fill && "h-full",
     className
   )}
-  data-busy={bonesShown ? loading : undefined}
   data-slot="skeleton-of"
   style:--sketch-least={bonesShown ? `${drawing.least}px` : undefined}
   style:--sketch-natural={bonesShown ? `${drawing.natural}px` : undefined}
@@ -678,10 +681,11 @@
       <!-- A grid of the item's copies, laid out by the screen's own grid
            classes. -->
       <div
-        class={[CONTAINER, grid, HELD]}
+        class={["group/sk", CONTAINER, grid, HELD]}
         aria-hidden="true"
         data-bones-box
         data-bones-grid
+        data-busy={loading}
         style:--sketch-held={held}
         bind:this={layersBox}
         {@attach pauseAway}
@@ -701,12 +705,13 @@
            inside the size container. -->
       <div
         class={cn(
-          "pointer-events-none",
+          "group/sk pointer-events-none",
           HELD,
           fill ? "absolute inset-(--sketch-inset)" : "relative"
         )}
         aria-hidden="true"
         data-bones-box
+        data-busy={loading}
         style:--sketch-inset={fill ? (inset ?? "0") : undefined}
         style:--sketch-held={held}
         bind:this={layersBox}

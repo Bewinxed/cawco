@@ -1368,6 +1368,7 @@
      is drawn as chosen. -->
 <Tabs
   data-session-tabs
+  data-safe-sides
   boxes={servedBoxes}
   data-strip={leaf.id}
   onValueChange={(id) => workspace.activate(id, leaf.id)}

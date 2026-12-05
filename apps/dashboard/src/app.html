@@ -105,40 +105,31 @@
       }
     </script>
     <!--
-      A launch from the home screen on iOS paints the page where it settles,
-      though WebKit sizes its window and gives it its safe area late.
+      A launch from the home screen on iOS paints at once, where the page
+      settles, though WebKit sizes its window and gives it its safe area
+      late.
 
-      The window's size. Measured in iOS 27.2's Simulator (iPhone 16 Pro, a
-      cold launch from the icon): when the head's scripts run, the window is
-      the whole screen, innerHeight and 100dvh 874; 100 to 400ms later a
-      resize takes off the status bar (innerHeight 812), and 100dvh follows
-      a frame or two after it. iOS 27.0's (iPhone 18 Pro) lays the head out
-      at 1980 and the first frame at 812. The status bar always takes its
-      room in a portrait standalone window (the status bar style below is
-      `default`), so there a dynamic viewport as tall as the screen is one
-      not sized yet.
+      What WebKit gives (iOS 27.2 Simulator, iPhone 18 Pro, 2026-12-05):
+      while the head runs and through the first frames the window is the
+      whole screen, its safe area 0 on every side: innerHeight 874 in
+      portrait, standing below the status bar, its foot 62pt past the
+      screen's; 402 in landscape. 300 to 500ms in, one resize gives it the
+      size and insets it keeps: 812 and a bottom inset of 34 in portrait;
+      340 with 62, 20 and 62 on the right, bottom and left in landscape.
+      iOS 27.0 gives the height from the first frame and the insets a frame
+      or two after it. No API says either before it comes (screen's avail
+      sizes are the whole screen too), but both are the same at every
+      launch of this window on this screen in this orientation.
 
-      The safe area. In iOS 27.0's Simulator env(safe-area-inset-bottom) is
-      0 until WebKit has put the page's first frame on screen, and the home
-      indicator's 34pt comes one or two frames after it (14 to 28ms with
-      the page hidden, 2026-12-05): painted at once, the composer and the
-      conversation stood 34pt low and climbed. Nothing the page reads
-      before that frame says what the inset will be, but it is the same at
-      every launch of this window on this screen and in this orientation:
-      each launch keeps the insets it settled on (`cawco-launch-inset`), and
-      the next one stands the boxes on the screen's foot (`data-safe-bottom`)
-      on that bottom inset from its first frame (`data-launch-inset`,
-      app.css), until the window's own arrives. A launch with nothing kept,
-      or kept insets besides the bottom one (only `--safe-bottom` can stand
-      in for env()), is not shown until the window has them.
-
-      Not shown is `data-unsized` (app.css): html's background, the launch's
-      colour, stands in for the body. The page is shown once a 100dvh box
-      has its settled height and the insets are in: a ResizeObserver is
-      called after a frame's layout and before its paint, so the frame that
-      shows the page lays it out on both. Insets still 0 four frames after
-      the document is parsed are the window's own (an iPhone with a home
-      button). A window never settled is shown a second after that.
+      So each launch keeps what its window settled on, its height and its
+      four insets (`cawco-launch-window`, by screen size and orientation),
+      and the next stands the page on them
+      from its first frame (`data-launch`, app.css: the shell no taller than
+      the kept height, the boxes on the screen's edges on the kept insets),
+      until the window's own match them or a second and a half has passed.
+      The first launch of a window on a screen in an orientation has nothing
+      kept: it paints on what WebKit gives, and moves once as the window
+      settles. Nothing of the page is ever held back from painting.
     -->
     <script>
       "use strict";
@@ -147,120 +138,122 @@
           return;
         }
         const root = document.documentElement;
-        const portrait = matchMedia("(orientation: portrait)").matches;
-        const where = `${screen.width}x${screen.height} ${portrait ? "portrait" : "landscape"}`;
-        const KEPT = "cawco-launch-inset";
+        const KEPT = "cawco-launch-window";
         const SIDES = ["top", "right", "bottom", "left"];
+        const whereNow = () =>
+          `${screen.width}x${screen.height} ${matchMedia("(orientation: portrait)").matches ? "portrait" : "landscape"}`;
+        const where = whereNow();
         let kept = {};
         try {
           kept = JSON.parse(localStorage.getItem(KEPT) ?? "{}") ?? {};
         } catch {
-          /* No storage, or not ours: nothing is kept, and the launch waits. */
+          /* No storage, or not ours: nothing is kept. */
         }
         const known = kept[where];
+        if (known) {
+          root.style.setProperty("--launch-height", `${known.height}px`);
+          for (const side of SIDES) {
+            root.style.setProperty(
+              `--launch-inset-${side}`,
+              `${known[side]}px`
+            );
+          }
+          root.setAttribute("data-launch", "");
+        }
         const box = (css) => {
           const node = document.createElement("div");
-          node.style.cssText = `position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; ${css}`;
+          node.style.cssText = `position: fixed; top: 0; left: 0; width: 0; visibility: hidden; pointer-events: none; ${css}`;
           root.append(node);
           return node;
         };
-        const tall = box("width: 0; height: 100dvh");
         const inset = box(
-          "width: 0; height: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"
+          "height: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"
         );
-        // The window has its size: not the whole screen tall in portrait.
-        const sized = () =>
-          !portrait || tall.getBoundingClientRect().height < screen.height;
-        const insetsOf = () => {
+        // The CSS viewport's height, which follows innerHeight a frame
+        // later: the shell stands on it (Shell), so the page lets go of the
+        // kept height only once this has it.
+        const tall = box("height: 100dvh");
+        /** The window as it stands: its height and its four insets. */
+        const windowNow = () => {
           const style = getComputedStyle(inset);
-          return Object.fromEntries(
-            SIDES.map((side) => [
-              side,
-              Math.round(
-                Number.parseFloat(style.getPropertyValue(`padding-${side}`)) ||
-                  0
-              ),
-            ])
-          );
+          const read = { height: innerHeight };
+          for (const side of SIDES) {
+            read[side] = Math.round(
+              Number.parseFloat(style.getPropertyValue(`padding-${side}`)) || 0
+            );
+          }
+          return read;
         };
-        const arrived = (insets) => SIDES.some((side) => insets[side] > 0);
-        // Kept insets the page can stand on before the window's arrive: a
-        // bottom one alone, which `--safe-bottom` takes.
-        const standsIn =
-          known !== undefined &&
-          SIDES.every((side) => side === "bottom" || known[side] === 0);
-        const waits = standsIn && known.bottom > 0;
-        if (waits) {
-          root.style.setProperty("--launch-inset-bottom", `${known.bottom}px`);
-          root.setAttribute("data-launch-inset", "");
-        }
-        let shown = standsIn && sized();
-        if (!shown) {
-          root.setAttribute("data-unsized", "");
-        }
-        let frames = 0;
-        let frame = 0;
-        let settled = false;
-        const done = (insets) => {
-          if (settled) {
+        const same = (a, b) =>
+          a.height === b.height && SIDES.every((side) => a[side] === b[side]);
+        const keep = (at, read) => {
+          if (kept[at] && same(kept[at], read)) {
             return;
           }
-          settled = true;
+          kept = { ...kept, [at]: read };
+          try {
+            localStorage.setItem(KEPT, JSON.stringify(kept));
+          } catch {
+            /* No storage: the next launch paints on what WebKit gives. */
+          }
+        };
+        let launching = true;
+        /** The window as it last stood, and its CSS viewport's height; null before its first layout. */
+        let last = null;
+        let quiet = 0;
+        let deadline = 0;
+        const observer = new ResizeObserver(() => heard());
+        /** The window stands where it settled: the page lets go of what was kept, and stands on its own. */
+        const letGo = (read) => {
+          if (!launching) {
+            return;
+          }
+          launching = false;
+          clearTimeout(deadline);
+          clearTimeout(quiet);
           observer.disconnect();
-          cancelAnimationFrame(frame);
-          clearTimeout(late);
-          tall.remove();
+          removeEventListener("resize", heard);
           inset.remove();
-          root.removeAttribute("data-unsized");
-          root.removeAttribute("data-launch-inset");
-          if (insets && SIDES.some((side) => insets[side] !== known?.[side])) {
-            try {
-              localStorage.setItem(
-                KEPT,
-                JSON.stringify({ ...kept, [where]: insets })
-              );
-            } catch {
-              /* No storage: the next launch waits as this one did. */
-            }
+          tall.remove();
+          root.removeAttribute("data-launch");
+          if (whereNow() === where) {
+            keep(where, read);
           }
         };
-        const observer = new ResizeObserver(() => {
-          if (!sized()) {
+        // Each change of the window's height, its CSS viewport's or its
+        // insets as it launches: the window matching what was kept, its CSS
+        // viewport as tall too, settles it; any other change settles it
+        // once half a second passes with no more. Only a launch keeps what
+        // it settled on: a window turned while it runs settles elsewhere
+        // (402 tall in landscape, where one launched in landscape is 340).
+        const heard = () => {
+          const read = windowNow();
+          const css = Math.round(tall.getBoundingClientRect().height);
+          const changed =
+            last !== null && !(same(last, read) && last.css === css);
+          last = { ...read, css };
+          if (
+            launching &&
+            known &&
+            whereNow() === where &&
+            same(read, known) &&
+            css === known.height
+          ) {
+            letGo(read);
             return;
           }
-          const insets = insetsOf();
-          if (arrived(insets)) {
-            done(insets);
-          } else if (!shown && standsIn) {
-            shown = true;
-            root.removeAttribute("data-unsized");
+          if (!changed) {
+            return;
           }
-        });
-        observer.observe(tall);
+          clearTimeout(quiet);
+          quiet = setTimeout(() => letGo(windowNow()), 500);
+        };
         observer.observe(inset, { box: "border-box" });
-        // Counted from the parsed document, which a slow link can hold back
-        // well past the head: insets still 0 four frames after it are the
-        // window's own; kept ones above 0 are waited for, up to a second.
-        const count = () => {
-          frames += 1;
-          if (!waits && frames > 4 && sized()) {
-            done(insetsOf());
-            return;
-          }
-          frame = requestAnimationFrame(count);
-        };
-        let late = 0;
-        document.addEventListener(
-          "DOMContentLoaded",
-          () => {
-            if (settled) {
-              return;
-            }
-            frame = requestAnimationFrame(count);
-            late = setTimeout(() => done(sized() ? insetsOf() : null), 1000);
-          },
-          { once: true }
-        );
+        observer.observe(tall);
+        addEventListener("resize", heard);
+        // A window that never changes (no status bar to take, no insets to
+        // give) has settled by then.
+        deadline = setTimeout(() => letGo(windowNow()), 1500);
       })();
     </script>
     <script>

@@ -106,13 +106,6 @@
     animation-duration: var(--duration-base);
     animation-timing-function: var(--ease-out);
   }
-  /* For the frame its prompt takes the keys in, the New Session sheet stands
-     unseen where it will rest, and slides in from the next
-     (spawn/NewSessionDialog `arriving`). */
-  [data-vaul-drawer][data-ns-dialog][data-arriving] {
-    animation-name: none;
-    opacity: 0;
-  }
 
   /* A kit bottom sheet rests on the bottom of what the reader can see and is
      no taller than it: on the keyboard while one is up, on the screen's edge
@@ -1343,19 +1336,23 @@
 }
 
 @layer overrides {
-  /* A home-screen launch on iOS before WebKit has sized its window or given
-     it the safe area it settles on (app.html `data-unsized`): nothing of
-     the page is shown; html's background, the launch's colour, stands in
-     for it. */
-  :root[data-unsized] body {
-    opacity: 0;
+  /* A home-screen launch on iOS before WebKit has given its window the size
+     and safe area it settles on (app.html `data-launch`): the page stands on
+     the ones this window settled on at its last launch here, so its first
+     frame is laid out where the page settles. The shell is no taller than
+     the window was (WebKit lays the window out as tall as the screen until
+     then, its foot past the screen's), and the boxes on the screen's edges
+     stand on the insets it had: the foot's (`data-safe-bottom`), not under a
+     keyboard, which takes it away (design.css `html[data-keyboard]`), and
+     the sides' (`data-safe-sides`). */
+  :root[data-launch] [data-slot="shell"] {
+    max-height: var(--launch-height);
   }
-  /* A home-screen launch on iOS before the window's own bottom inset has
-     arrived (app.html `data-launch-inset`): the boxes on the screen's foot
-     stand on the one this window settled on at its last launch, so its
-     first frame is laid out where the page settles. Not under a keyboard,
-     which takes the inset away (design.css `html[data-keyboard]`). */
-  :root[data-launch-inset]:not([data-keyboard]) [data-safe-bottom] {
+  :root[data-launch]:not([data-keyboard]) [data-safe-bottom] {
     --safe-bottom: max(env(safe-area-inset-bottom), var(--launch-inset-bottom));
+  }
+  :root[data-launch] [data-safe-sides] {
+    --safe-left: max(env(safe-area-inset-left), var(--launch-inset-left));
+    --safe-right: max(env(safe-area-inset-right), var(--launch-inset-right));
   }
 }

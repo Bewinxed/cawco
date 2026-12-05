@@ -25,13 +25,9 @@
    * - `scrollable`: hugs its items and gives way, never grows, when its row
    *   is narrower than they are; the edges fade the tabs past them
    *   (`kit-edge-fade`), and a chosen tab is brought clear of each fade.
-   *
-   * A landing track (the server's, before its first measure) is not shown
-   * until its end (`ff-tabs-end`) is parsed, so a page painted as it
-   * arrives never shows a strip of its first tabs alone.
    */
   const tabsListVariants = tv({
-    base: "relative inline-flex flex-none select-none items-center gap-(--gap) p-(--pad) [--gap:var(--spacing-space-1)] [--icon:var(--spacing-icon-md)] [--px:calc(var(--spacing)_*_3)] [--text:var(--text-base)] coarse:[--item:var(--spacing-space-8)] [&[data-landing]:not(:has(>[data-slot=ff-tabs-end]))]:invisible",
+    base: "relative inline-flex flex-none select-none items-center gap-(--gap) p-(--pad) [--gap:var(--spacing-space-1)] [--icon:var(--spacing-icon-md)] [--px:calc(var(--spacing)_*_3)] [--text:var(--text-base)] coarse:[--item:var(--spacing-space-8)]",
     variants: {
       size: {
         default: "",
@@ -1263,9 +1259,4 @@
     ></div>
   {/if}
   {@render children()}
-  <!-- The track's end, parsed after its last tab: a page that arrives a
-       piece at a time paints what is parsed, and a track painted before
-       this was a strip of its first tabs, none chosen and not snapped to
-       the chosen one. Until it is in, the landing track is not shown. -->
-  <i data-slot="ff-tabs-end" hidden></i>
 </div>

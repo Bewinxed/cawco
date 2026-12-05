@@ -12,8 +12,6 @@
    * two tasks and nothing the server drew is built again. A pane asked for
    * later is mounted into a box of its own.
    *
-   * A pane its group let go of (dock.svelte.ts `letGo`) is taken down.
-   *
    * The pen a mounted pane is born in is the surface's full box, hidden
    * rather than collapsed, so a transcript that measures before its first
    * dock measures a real viewport and not a zero one.
@@ -32,7 +30,7 @@
     takeRoot,
   } from "#lib/platform/served-root/served-root.js";
   import type { ServerTail } from "../stores/transcript-reads.svelte";
-  import { dock, letGo, paneFronts, slots } from "./dock.svelte";
+  import { dock, paneFronts, slots } from "./dock.svelte";
   import PaneRoot from "./PaneRoot.svelte";
   import { PANE_BOX, paneKey, paneProps, regionFailed } from "./pane-root";
   import { workspace } from "./workspace.svelte";
@@ -69,7 +67,7 @@
    */
   $effect.pre(() => {
     const asked = [...slots.keys()];
-    const open = new Set(workspace.openIds.filter((id) => !letGo.has(id)));
+    const open = new Set(workspace.openIds);
     const arriving = untrack(() => {
       const keep = hosted.filter((id) => open.has(id));
       if (

@@ -88,11 +88,11 @@
       titleHidden?: boolean;
       /**
        * Kept between opens: its content is built once and stays in the
-       * page while the sheet is closed, skipped and held still as a pane
-       * put away is (SheetFrame `rest`), so opening it only shows it. Built
-       * at each open, the phone's sidebar (every project, session and tree
-       * mark) cost the open its first frames: on 29 open tabs at 4x CPU in
-       * Chromium the tap's task fell from 871ms to 208ms kept. Its portal
+       * page while the sheet is closed, styled and laid out but unseen and
+       * its loops held (SheetFrame `rest`), so opening it only slides it in.
+       * Built at each open, the phone's sidebar (every project, session and
+       * tree mark) cost the open its first frames: on 29 open tabs at 4x CPU
+       * in Chromium the tap's task fell from 871ms to 208ms kept. Its portal
        * stays in the page too, before every surface opened since, which
        * only a sheet nothing else stands open over may do: the burger's,
        * which opens from under no scrim and closes as anything it opens
@@ -149,34 +149,6 @@
     }
   });
 
-  /**
-   * A kept sheet opens its surface first and its content once that frame
-   * has painted: through the frame the tap opens it in, its content stays
-   * skipped as at rest (`content-visibility: hidden`, SheetFrame
-   * `filling`), so the frame lays out and paints the sheet's own box and it
-   * starts to move; the content is styled and laid out in a task after,
-   * while it moves. Shown in the tap's frame, the phone's sidebar held that
-   * frame back while it was styled whole: 674 elements, 477ms of the tap's
-   * 826ms task at 4x CPU in Chromium on the live fleet (2026-12-04).
-   */
-  let filled = $state(false);
-  $effect(() => {
-    if (!(keep && root.present)) {
-      filled = false;
-      return;
-    }
-    let task: ReturnType<typeof setTimeout> | undefined;
-    const frame = requestAnimationFrame(() => {
-      task = setTimeout(() => {
-        filled = true;
-      });
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(task);
-    };
-  });
-
   /** Its step on the surface ladder (ui/elevated). */
   const surfaceLevel = rise();
 </script>
@@ -199,9 +171,10 @@
          the sheet's transform inline once it has landed. Asked for less
          motion, it fades in place. */
       "motion-safe:state-closed:not-data-rest:animate-sheet-out motion-safe:state-open:animate-sheet-in motion-reduce:state-closed:not-data-rest:animate-fade-out motion-reduce:state-closed:not-data-rest:anim-dur-fast motion-reduce:state-open:animate-fade-in motion-reduce:state-open:anim-dur-fast",
-      /* Kept and at rest it stands away, its leave not run again, so it is
-         never seen leaving at the page's first paint (SheetFrame `rest`). */
-      "data-rest:transform-(--sheet-away) data-rest:content-visibility-hidden data-filling:content-visibility-hidden",
+      /* Kept and at rest it stands away and unseen, its leave not run again,
+         so it is never seen leaving at the page's first paint (SheetFrame
+         `rest`). */
+      "data-rest:transform-(--sheet-away) data-rest:invisible",
       sheetContentVariants({ pad, narrow }),
       className
     )}
@@ -218,7 +191,6 @@
         away={AWAY[side]}
         {open}
         {props}
-        filling={keep && root.present && !filled}
         rest={keep && !root.present}
         room={titleHidden ? undefined : room}
       >

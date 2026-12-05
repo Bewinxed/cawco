@@ -9,6 +9,12 @@ export type HarnessModel = ModelInfo & {
   machineId: string;
 };
 
+/** A model's key on one machine: its harness and its id there. */
+const offerKey = (
+  machineId: string,
+  row: Pick<HarnessModel, "harness" | "value">
+): string => `${machineId}\u0000${row.harness}\u0000${row.value}`;
+
 /**
  * Model ids are unique within a harness; different harnesses may offer the
  * same id. Given `machineIds`, only what those machines can run: a reported
@@ -20,16 +26,16 @@ export function modelsForHarness(
   harness?: string,
   machineIds?: string[]
 ): ModelInfo[] {
+  // Each machine's rows, by harness and id, read once: asked of the whole
+  // catalog for each row, a harness's 184 models on two machines took
+  // 80,000 comparisons a read, and the form reads it several times as it
+  // opens.
+  const offered = machineIds?.length
+    ? new Set(catalog.map((row) => offerKey(row.machineId, row)))
+    : null;
   const runsOn = (row: HarnessModel): boolean =>
-    !machineIds?.length ||
-    machineIds.every((machineId) =>
-      catalog.some(
-        (other) =>
-          other.machineId === machineId &&
-          other.harness === row.harness &&
-          other.value === row.value
-      )
-    );
+    !(offered && machineIds) ||
+    machineIds.every((machineId) => offered.has(offerKey(machineId, row)));
   const seen = new Set<string>();
   return catalog.filter((row) => {
     if (

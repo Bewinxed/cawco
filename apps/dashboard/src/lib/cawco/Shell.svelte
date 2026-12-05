@@ -940,9 +940,8 @@
    * style and its boxes, about 1,800 at 29 tabs, in the frame that draws
    * the sheet's first step: 31ms at 4x CPU in Chromium at the first open
    * (sidebar-lab cprof, one tab). It is walked once the sheet's first frame
-   * has painted, after the kit has let its content be drawn (sheet-content
-   * `filled`): walked in that frame, its first `checkVisibility` styled the
-   * whole sheet before the frame could paint.
+   * has painted, so a focus ring or a control's focus style never holds
+   * that frame back.
    *
    * Under a finger it passes over the fields that raise a keyboard (the
    * rail's search): a navigation sheet that opened with the keyboard up
@@ -1573,13 +1572,19 @@
        while it still draws the server's answers (first-render.svelte.ts),
        until the release a frame after mount; `data-first-render` from that
        release on, the page drawing its own answers (what the probe kit's
-       page-ready waits for). -->
+       page-ready waits for). Never taller than the window (`100dvh`):
+       the visible area is read a frame after the window resizes, and a
+       home-screen launch's window shrinks as WebKit settles it (app.html),
+       which drew the shell at the old height for that frame, its foot past
+       the screen's. -->
   <div
     data-slot="shell"
     data-first-paint={firstRender.held || undefined}
     data-first-render={!firstRender.held || undefined}
     class="@container/shell fixed inset-x-0 top-(--shell-top) flex h-dvh bg-bg-2 overflow-hidden"
-    style:height={visibleArea.height > 0 ? `${visibleArea.height}px` : null}
+    style:height={visibleArea.height > 0
+      ? `min(${visibleArea.height}px, 100dvh)`
+      : null}
     style:--shell-top={visibleArea.top > 0 ? `${visibleArea.top}px` : null}
   >
     <!-- The rail holds the screen's leading edge, so it keeps a landscape
@@ -1594,7 +1599,8 @@
       style="--sidebar-width: var(--rail-w, {firstWidth === null
         ? 'var(--spacing-rail)'
         : `${firstWidth}px`})"
-      style:--rail-inset={"max(env(safe-area-inset-left, 0px), var(--spacing-bar-inset))"}
+      data-safe-sides
+      style:--rail-inset="max(var(--safe-left), var(--spacing-bar-inset))"
       bind:this={railBox}
     >
       {#if railed}
@@ -1736,10 +1742,11 @@
         data-hosting={hosting || undefined}
         data-under={under || undefined}
         class="group/top peer/top h-top-bar shrink-0 flex data-full:hidden data-under:relative data-under:-mbe-top-bar data-under:z-(--layer-bar) data-under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 data-hosting:@container max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
-        style:--top-end={"calc(var(--spacing-space-6) + env(safe-area-inset-right, 0px))"}
-        style:--shelf-end={"calc(var(--radius-sm) + env(safe-area-inset-right, 0px))"}
-        style:--top-inset-start="env(safe-area-inset-left, 0px)"
-        style:--top-inset-end={"calc(var(--spacing-space-3) + env(safe-area-inset-right, 0px))"}
+        data-safe-sides
+        style:--top-end={"calc(var(--spacing-space-6) + var(--safe-right))"}
+        style:--shelf-end={"calc(var(--radius-sm) + var(--safe-right))"}
+        style:--top-inset-start="var(--safe-left)"
+        style:--top-inset-end={"calc(var(--spacing-space-3) + var(--safe-right))"}
         {@attach reflow()}
         bind:this={topBar}
       >
@@ -1996,10 +2003,11 @@
         class="flex-auto min-h-0 flex flex-col overflow-x-hidden overflow-y-auto data-under:pt-top-bar data-under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-bg-2 max-desk:data-floating:to-bg-2 max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
         data-safe={!onSession || undefined}
         data-safe-bottom
+        data-safe-sides
         id="main-content"
         bind:this={content}
-        style:--content-end="env(safe-area-inset-right, 0px)"
-        style:--content-start="env(safe-area-inset-left, 0px)"
+        style:--content-end="var(--safe-right)"
+        style:--content-start="var(--safe-left)"
         style:--shelf-band-size="100% var(--spacing-top-bar)"
       >
         <!-- The page is keyed on its route, so a navigation swaps one page for
