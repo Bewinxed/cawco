@@ -5,6 +5,7 @@ import { askOpens, landingOf, type Wait } from "#lib/cawco/landing.js";
 import { resolveSessionTitle } from "#lib/cawco/links.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
 import type { ServedBoard } from "#lib/cawco/served-board.js";
+import { parseFirstScreens } from "#lib/cawco/transcript/first-screen-fit.js";
 import { routedToParent } from "#lib/cawco/transcript/present.js";
 import { parseTrayFit } from "#lib/cawco/transcript/tray-fit.js";
 import {
@@ -29,6 +30,7 @@ import { hubThrough } from "#lib/platform/hub.js";
 import { type HubRead, hubRead } from "#lib/platform/hub-read.js";
 import {
   clampRail,
+  FIRST_SCREEN_PREF,
   FOLD_BOXES_PREF,
   KEPT,
   NARROW_PREF,
@@ -237,6 +239,9 @@ export const load: LayoutServerLoad = async ({
   // The delegate tray's row and chips as last measured, so its fit is drawn
   // true from the first paint (cawco/transcript/tray-fit.ts).
   const trayFit = parseTrayFit(pref(TRAY_FIT_PREF));
+  // How much of each conversation's tail its first screen draws
+  // (cawco/transcript/first-screen-fit.ts).
+  const firstScreens = parseFirstScreens(pref(FIRST_SCREEN_PREF));
 
   let workspace = parseWorkspace(pref(WORKSPACE_PREF));
   if (workspace) {
@@ -297,6 +302,7 @@ export const load: LayoutServerLoad = async ({
       resolved: unresolved,
       foldBoxes,
       trayFit,
+      firstScreens,
       auth,
       board,
       kept,
@@ -333,6 +339,7 @@ export const load: LayoutServerLoad = async ({
       resolved: unresolved,
       foldBoxes,
       trayFit,
+      firstScreens,
       auth,
       board,
       kept,
@@ -422,6 +429,7 @@ export const load: LayoutServerLoad = async ({
     resolved,
     foldBoxes,
     trayFit,
+    firstScreens,
     auth,
     board,
     kept,
