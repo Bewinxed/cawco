@@ -855,6 +855,16 @@
     animation: none;
   }
 
+  /* A sheet on its way in (ui/sheet SheetFrame `data-coming-in`) starts its
+     loops once it stands: each running loop is a layer of its own, and one
+     made while the sheet still slid in from off screen was painted a commit
+     or more later than the sheet, its row left blank meanwhile. */
+  :where([data-coming-in]) .loops,
+  :where([data-coming-in]) .loops::before,
+  :where([data-coming-in]) .loops::after {
+    animation: none;
+  }
+
   /* A swap slot that is not the one showing (a button's spinner waits there
      between presses) carries no loop at all, over the loop's own utility.
      Held still instead, a paused spinner stayed on the compositor as a

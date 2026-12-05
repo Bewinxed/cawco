@@ -65,7 +65,14 @@ import { watchRendered } from "#lib/platform/rendered.js";
  * (`will-change`): an element lifted onto a layer of its own as its
  * transition or animation starts is drawn once before that layer is painted,
  * and the rows over it went missing for that frame (6ecede8b5). Held there,
- * the page's layers are the same at rest, mid-glide and after.
+ * the page's layers are the same at rest, mid-glide and after. A surface
+ * that does not yet stand in view (a sheet resting or on its way in, ui/sheet
+ * SheetFrame) sets `--surface-will-change` to `auto`, which the layers
+ * inherit through the shadow root: lifted while the sheet slid in from off
+ * screen, the layers, and the rows above them that WebKit lifts with them,
+ * were painted only at a later commit, and the phone's sidebar slid in
+ * with its Recent rows missing for 6 to 8 frames (iOS 27.2 Simulator,
+ * 2026-12-05). The sheet stands still before they are lifted.
  *
  * - The ghost is the one hover fill: `surface-hover`, or the container's
  *   `--ghost` where its ground is that colour (a segmented groove). Where nothing hovers (a touch screen:
@@ -98,11 +105,11 @@ const LAYERS = `
   z-index: -1;
   box-sizing: border-box;
   opacity: 0;
-  will-change: opacity;
+  will-change: var(--surface-will-change, opacity);
   background-color: var(--color-ui);
 }
 :is([data-slot="highlight-ghost"], [data-slot="highlight-pill"]) {
-  will-change: opacity, translate;
+  will-change: var(--surface-will-change, opacity, translate);
 }
 [data-slot="highlight-ghost"] {
   display: none;
@@ -947,10 +954,17 @@ export function highlight(options: HighlightOptions) {
         row !== pillRow &&
         ((row === ghostRow && same(box, ghostBox)) ||
           row.hasAttribute("data-ghosted"));
-      if (fromGhost && pillBox) {
+      // In a surface nobody sees (motion/rest `data-offscreen`: a kept sheet
+      // resting, a card kept shut) it lands at once: nothing animates that
+      // nobody can see.
+      const seen = !container.closest("[data-offscreen]");
+      if (fromGhost && pillBox && seen) {
         fadeTrail(pillBox);
       }
-      movePill(box, glide && !fromGhost && pillBox !== null && row !== pillRow);
+      movePill(
+        box,
+        seen && glide && !fromGhost && pillBox !== null && row !== pillRow
+      );
       pillBox = box;
       pillRow = row;
       watchRows();
@@ -1695,11 +1709,17 @@ export function highlight(options: HighlightOptions) {
     // A list an ancestor skips (the home board put away under a
     // conversation) has no layout to measure, and measuring it would lay it
     // out: the layers wait, and are placed afresh, without a glide, the
-    // frame it is rendered again.
-    const watching = watchRendered(line, (on) => {
-      skipped = !on;
-      onResize();
-    });
+    // frame it is rendered again. A list laid out and unseen (the phone's
+    // sidebar resting in its closed sheet) is measured as it stands, so its
+    // pill is on its row the frame the sheet is first seen.
+    const watching = watchRendered(
+      line,
+      (on) => {
+        skipped = !on;
+        onResize();
+      },
+      { seen: false }
+    );
 
     // A list that measures its rows moves the layers each time it does: the
     // ghost glides to the row under the pointer now (or its own row, or

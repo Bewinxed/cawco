@@ -25,9 +25,15 @@
     SidebarContentLooks = $props();
 </script>
 
+<!-- In a sheet that rests or is on its way in (ui/sheet SheetFrame `data-rest`,
+     `data-coming-in`) it does not scroll, and keeps where it was scrolled to:
+     a box that scrolls is a compositing layer of its own in WebKit, painted
+     only where it lay in view at the last commit, and the phone's sidebar
+     slid in from off screen with its lower rows blank for its first frames
+     (iOS 27.2 Simulator, 2026-12-05). It scrolls once the sheet stands. -->
 <div
   class={cn(
-    "no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-auto",
+    "no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-auto in-data-coming-in:overflow-hidden in-data-rest:overflow-hidden",
     sidebarContentVariants({ pad }),
     className
   )}

@@ -41,20 +41,28 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
  * ticks its clocks. Such a box is laid out, so its ResizeObserver reports it;
  * its first entry, not intersecting, asks `checkVisibility()` as well, in a
  * task after the frame painted, where the page's style is already done.
+ *
+ * `seen: false` is for a caller that needs the box's layout and not its
+ * being seen (highlight, which places its pill from the rows' boxes): laid
+ * out and unseen, the box counts as rendered, so what it measures stands
+ * ready the frame the box is first seen. Read only as the box is seen, the
+ * pill of the phone's resting sidebar was placed in a task after the open's
+ * first frame had painted, and the sheet slid in for its first frames with
+ * no selection on its row.
  */
-/**
- * Not rendered also where an ancestor's `content-visibility: auto` skips it,
- * or where it is unseen (`visibility: hidden`).
- */
-const SKIPPED: CheckVisibilityOptions = {
-  contentVisibilityAuto: true,
-  visibilityProperty: true,
-};
-
 export function watchRendered(
   node: Element,
-  change: (rendered: boolean) => void
+  change: (rendered: boolean) => void,
+  { seen = true }: { seen?: boolean } = {}
 ): { stop: () => void } {
+  /**
+   * Not rendered also where an ancestor's `content-visibility: auto` skips
+   * it, or, where it must be seen, where it is unseen (`visibility: hidden`).
+   */
+  const SKIPPED: CheckVisibilityOptions = {
+    contentVisibilityAuto: true,
+    visibilityProperty: seen,
+  };
   let rendered = true;
   /** A frame has laid it out at a size since it was observed (a ResizeObserver report). */
   let laidOut = false;
