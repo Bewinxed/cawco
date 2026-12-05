@@ -992,13 +992,15 @@
    * a level-2 float's shadow (theme.css `--edge-float-drop`) round its
    * corners, the glass's trailing flank
    * square (HangCard's `glass` recipe), drawn again for a new scheme or
-   * device ratio. Drawn once the page is idle: its style reads, run as the
-   * page hydrated, laid the whole page out in the middle of it (32ms at 1x).
+   * device ratio. Drawn in the first frame after the page hydrated, among
+   * the frame's own style: run as the page hydrated, its style reads laid
+   * the whole page out in the middle of it (32ms at 1x); left for the page
+   * to go idle, a card opened before then hung with no shadow.
    */
   $effect(() => {
     // biome-ignore lint/complexity/noVoid: read-only dependencies
     void [theme.resolved, deviceRatio.current];
-    return whenIdle(() => {
+    const frame = requestAnimationFrame(() => {
       const corner = Number.parseFloat(
         getComputedStyle(document.documentElement).getPropertyValue(
           "--radius-lg"
@@ -1013,6 +1015,7 @@
         console.error("The glass's card shadow did not draw", error);
       });
     });
+    return () => cancelAnimationFrame(frame);
   });
 
   /**
