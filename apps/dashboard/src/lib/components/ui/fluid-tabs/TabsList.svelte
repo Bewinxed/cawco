@@ -1113,7 +1113,9 @@
    * when changing scroll-snap-type or scroll-snap-align", Stack Overflow
    * 65653679). Where it stood, read in the first delivery (`scrolledAt`),
    * is written back in the flush that lets the snap go, before that frame
-   * paints.
+   * paints. A strip that stood at its start has nothing to bring back:
+   * written there, the write laid the page out in the flush that let the
+   * snap go, to put the strip where it already stood.
    */
   $effect(() => {
     const track = node;
@@ -1121,7 +1123,9 @@
       return;
     }
     untrack(() => {
-      track.scrollLeft = scrolledAt;
+      if (scrolledAt !== 0) {
+        track.scrollLeft = scrolledAt;
+      }
     });
   });
   /** Whether a tab stands past the track's viewport: there is somewhere to scroll. */
