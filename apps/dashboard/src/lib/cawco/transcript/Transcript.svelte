@@ -90,6 +90,7 @@
   import SystemLine from "./SystemLine.svelte";
   import { ScrollPin } from "./scroll-pin.svelte";
   import { SendSlides } from "./send-slides.svelte";
+  import { ServedSizes } from "./served-sizes.svelte";
   import { speakerAgent } from "./speaker";
   import Thinking from "./Thinking.svelte";
   import ToolGroup from "./ToolGroup.svelte";
@@ -503,6 +504,13 @@
   const keptFrom = untrack(() => page.data.firstScreens?.[session.instanceId]);
   const firstRows = $derived(fromKept(rowDraw.renderedRows, keptFrom));
 
+  /** The served rows' heights, which the list is made at (served-sizes.svelte.ts). */
+  const served = new ServedSizes(
+    untrack(() => fromServer && servedRows),
+    () => rowDraw.renderedRows,
+    ROW_ESTIMATE
+  );
+
   // Drawn at its tail, the row a view and a half above the tail reaches is
   // kept for the server's next first screen, read off virtua's sizes in an
   // idle moment: no layout is read.
@@ -841,66 +849,71 @@
     })}
   >
     <HighlightRoot />
-    <Virtualizer
-      bufferSize={mounted.buffer}
-      cache={keeper.cache}
-      data={rowDraw.renderedRows}
-      getKey={(r) => r.key}
-      itemProps={mounted.itemAttrs}
-      itemSize={ROW_ESTIMATE}
-      keepMounted={mounted.keepMounted}
-      onscroll={(offset) => {
-        mounted.showRows(offset);
-        older.noteScroll(offset);
-        older.readHeld();
-        pin.onListScroll(offset);
-      }}
-      onresize={() => {
-        older.readHeld();
-        pin.onresize();
-      }}
-      onscrollend={() => {
-        older.rested();
-        pin.onscrollend();
-      }}
-      scrollRef={pin.scroller}
-      shift={rowDraw.presentation.shifted}
-      startMargin={older.olderRoom + whole.spare}
-      bind:this={pin.list}
-    >
-      {#snippet children(row)}
-        {#if mounted.admits(row.key)}
-          <TranscriptRow
-            continues={rails.continued.has(row.key)}
-            handoff={rowDraw.presentation.handed.get(row.key)}
-            heightOf={rowDraw.heightOfRow}
-            id={row.kind === "tools" ? undefined : row.key}
-            leaving={rowDraw.presentation.leaving.has(row.key)}
-            marked={seek.marked?.key === row.key
-              ? seek.marked.state
-              : undefined}
-            measured={rowDraw.measureRow}
-            motion={arrivals.motionOf(row)}
-            onleft={rowDraw.leaver(row.key)}
-            rowKey={row.key}
-          >
-            {#snippet children(ticket)}
-              {@render rowBody(row, ticket, active)}
-            {/snippet}
-          </TranscriptRow>
-        {:else}
-          <!-- A row not built yet: a pane's built hidden, at the size virtua
+    <!-- Made once the server's rows in view have given their heights
+         (`served`): it starts at them, and lands where it stays. -->
+    {#if served.ready}
+      <Virtualizer
+        bufferSize={mounted.buffer}
+        cache={served.cache ?? keeper.cache}
+        data={rowDraw.renderedRows}
+        getKey={(r) => r.key}
+        itemProps={mounted.itemAttrs}
+        itemSize={ROW_ESTIMATE}
+        keepMounted={mounted.keepMounted}
+        onscroll={(offset) => {
+          mounted.showRows(offset);
+          older.noteScroll(offset);
+          older.readHeld();
+          pin.onListScroll(offset);
+        }}
+        onresize={() => {
+          older.readHeld();
+          pin.onresize();
+        }}
+        onscrollend={() => {
+          older.rested();
+          pin.onscrollend();
+        }}
+        scrollRef={pin.scroller}
+        shift={rowDraw.presentation.shifted}
+        startMargin={older.olderRoom + whole.spare}
+        bind:this={pin.list}
+      >
+        {#snippet children(row)}
+          {#if mounted.admits(row.key)}
+            <TranscriptRow
+              continues={rails.continued.has(row.key)}
+              handoff={rowDraw.presentation.handed.get(row.key)}
+              heightOf={rowDraw.heightOfRow}
+              id={row.kind === "tools" ? undefined : row.key}
+              leaving={rowDraw.presentation.leaving.has(row.key)}
+              marked={seek.marked?.key === row.key
+                ? seek.marked.state
+                : undefined}
+              measured={rowDraw.measureRow}
+              motion={arrivals.motionOf(row)}
+              onleft={rowDraw.leaver(row.key)}
+              rowKey={row.key}
+            >
+              {#snippet children(ticket)}
+                {@render rowBody(row, ticket, active)}
+              {/snippet}
+            </TranscriptRow>
+          {:else}
+            <!-- A row not built yet: a pane's built hidden, at the size virtua
                has for it (MountedRows `admitAll`), or one a scroll brought
                into the buffer, at its own size there (MountedRows `later`). -->
-          <div
-            class="h-(--row-estimate)"
-            data-unbuilt={row.key}
-            style:--row-estimate="{mounted.later.get(row.key) ??
-              ROW_ESTIMATE}px"
-          ></div>
-        {/if}
-      {/snippet}
-    </Virtualizer>
+            <div
+              class="h-(--row-estimate)"
+              data-unbuilt={row.key}
+              style:--row-estimate="{mounted.later.get(row.key) ??
+                served.sizes.get(row.key) ??
+                ROW_ESTIMATE}px"
+            ></div>
+          {/if}
+        {/snippet}
+      </Virtualizer>
+    {/if}
   </div>
   {#if afterRows && shown}
     <div class="isolate" data-slot="after-rows">{@render afterRows()}</div>
@@ -1061,6 +1074,7 @@
      in the frame the list is drawn. -->
 {#if servedRows}
   <div
+    {@attach served.read}
     data-slot="first-screen"
     style:--foot-room={FOOT_ROOM}
     class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 tx-columns not-has-data-served-end:invisible"

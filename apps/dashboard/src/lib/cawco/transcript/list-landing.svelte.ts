@@ -38,6 +38,7 @@ export interface ListLandingHost {
     atBottom: boolean;
     farFromLatest: boolean;
     following: number | null;
+    readonly list: unknown;
     readonly listing: HTMLElement | undefined;
     readonly pinBottom: () => void;
     readonly scroller: HTMLElement | undefined;
@@ -474,7 +475,9 @@ export class ListLanding {
         }
         return;
       }
-      if (this.#host.rowBuild.rows.length === 0) {
+      // The list is made once the server's rows have given their heights
+      // (Transcript `served`): it lands then, at them.
+      if (this.#host.rowBuild.rows.length === 0 || !this.#host.pin.list) {
         return;
       }
       // A pane built hidden lands once the frame that laid its list out has
