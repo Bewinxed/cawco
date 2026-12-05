@@ -200,7 +200,6 @@ function readAside(): void {
   // Same reason as the limits below: the frames that carry spend come once a
   // minute per machine, and a dashboard opened between them has none yet.
   readSpend();
-  readAccounts();
   // Off the board's wait: an offer is a quiet card, not part of the fleet.
   readProjectOffers();
   // Approved actions waiting on you: frames keep them from here.
@@ -246,6 +245,9 @@ async function refresh(): Promise<boolean> {
   // What the socket says about asks from here on is newer than the read.
   const readFrom = asksHeard();
   const mark = readLeaves();
+  // The accounts name the rail's limit lines, which the first frame draws
+  // as their skeleton: read with the limits, not left for the idle reads.
+  readAccounts();
   const [pending, usage] = await Promise.all([
     load(hubData(hub.api.pending.get())),
     // Read on connect, not only broadcast on change: a dashboard opened
