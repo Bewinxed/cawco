@@ -10,10 +10,12 @@ import type { CacheSnapshot } from "virtua";
 import type { VirtualizerHandle } from "virtua/svelte";
 import { z } from "zod";
 import { readJson, writeJson } from "#lib/platform/storage.js";
+import { page } from "$app/state";
 import type { ConversationFind } from "../find/conversation-find.svelte";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Message } from "../types";
 import { disclosure } from "./disclosure.svelte";
+import { AWAY } from "./first-screen-fit";
 import { drawnAt, seenAt } from "./list-whole.svelte";
 import { BUFFER_SCREENS } from "./mounted-rows.svelte";
 import {
@@ -118,8 +120,6 @@ export interface KeptPlaceHost {
   readonly finder: {
     readonly findHere: ConversationFind;
   };
-  /** The server drew this transcript's newest rows in the page (Transcript `firstScreen`). */
-  readonly firstScreen: boolean;
   readonly jumper: {
     readonly jumping: boolean;
   };
@@ -171,14 +171,11 @@ export class KeptPlace {
    * a row the rows do not hold yet is read back to, a page at a time (see
    * the reveal).
    *
-   * A page the server drew this transcript in (`firstScreen`: a cold load, a
-   * reload) lands where the server's rows stand, at the tail, whatever
-   * place the reader left: those rows are on screen from the HTML's first
-   * paint, and the list takes their place in one frame, moving nothing,
-   * the turns before them filling in above. Returned to instead, the page
-   * stood under a skeleton while the pages back to the place were read,
-   * one by one, and then showed all of it at once (CLS 0.25-0.52); and the
-   * server, which cannot know the place, had drawn the tail all the same.
+   * A reload returns to the place the reader left. The server draws the
+   * tail's first screen only for a conversation left at its tail: one left
+   * away from it is kept as such for the server (first-screen-fit.ts
+   * `AWAY`), which draws its pane's placeholder instead, so no tail is drawn
+   * to be replaced by the place.
    */
   resume: Landing | null;
 
@@ -595,10 +592,13 @@ export class KeptPlace {
       null,
       "session"
     );
-    if (untrack(() => this.#host.firstScreen) && this.resume?.tail === false) {
-      this.resume = null;
-    }
-    this.standsAtTail = $state(this.resume === null || this.resume.tail);
+    // With no place of this tab's own, the page's: a conversation its
+    // reader left away from its tail is drawn no first screen by the
+    // server (first-screen-fit.ts `AWAY`), and the page stands as it did.
+    const away = untrack(
+      () => page.data.firstScreens?.[this.#host.session.instanceId] === AWAY
+    );
+    this.standsAtTail = $state(this.resume === null ? !away : this.resume.tail);
     this.landingFor = untrack(() => this.#host.session.instanceId);
     this.wordsAwaited = false;
 
