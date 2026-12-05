@@ -1346,25 +1346,3 @@
     max-inline-size: none;
   }
 }
-
-@layer overrides {
-  /* A home-screen launch on iOS before WebKit has given its window the size
-     and safe area it settles on (app.html `data-launch`): the page stands on
-     the ones this window settled on at its last launch here, so its first
-     frame is laid out where the page settles. The shell is no taller than
-     the window was (WebKit lays the window out as tall as the screen until
-     then, its foot past the screen's), and the boxes on the screen's edges
-     stand on the insets it had: the foot's (`data-safe-bottom`), not under a
-     keyboard, which takes it away (design.css `html[data-keyboard]`), and
-     the sides' (`data-safe-sides`). */
-  :root[data-launch] [data-slot="shell"] {
-    max-height: var(--launch-height);
-  }
-  :root[data-launch]:not([data-keyboard]) [data-safe-bottom] {
-    --safe-bottom: max(env(safe-area-inset-bottom), var(--launch-inset-bottom));
-  }
-  :root[data-launch] [data-safe-sides] {
-    --safe-left: max(env(safe-area-inset-left), var(--launch-inset-left));
-    --safe-right: max(env(safe-area-inset-right), var(--launch-inset-right));
-  }
-}
