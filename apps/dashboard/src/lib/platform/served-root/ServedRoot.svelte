@@ -23,6 +23,7 @@
     idPrefix,
     rendered,
     still = false,
+    streamed = false,
   }: {
     boxClass?: string;
     component: Component<Props>;
@@ -33,6 +34,8 @@
     rendered?: () => void;
     /** Never taken in the browser: drawn by the server alone. */
     still?: boolean;
+    /** Painted as its HTML arrives, not once it is whole (served-root `servedBox`). */
+    streamed?: boolean;
   } = $props();
 
   async function serve(): Promise<{ body: string; head: string } | null> {
@@ -52,7 +55,9 @@
 
   const served = serverRender ? await serve() : null;
   const head = served ? served.head : UNWRITTEN;
-  const box = served ? servedBox(key, boxClass, served.body) : UNWRITTEN;
+  const box = served
+    ? servedBox(key, boxClass, served.body, streamed)
+    : UNWRITTEN;
 </script>
 
 <svelte:head>

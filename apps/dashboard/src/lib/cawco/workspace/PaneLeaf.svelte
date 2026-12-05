@@ -28,13 +28,12 @@
    * keyboard stay, and the same box then shows the new conversation's draft
    * and sends to its session.
    */
-  import { flushSync, getAllContexts, untrack } from "svelte";
+  import { getAllContexts, untrack } from "svelte";
   import type { TransitionConfig } from "svelte/transition";
   import {
     edgeVariants,
     standOnPane,
   } from "#lib/components/ui/elevated/index.js";
-  import { firstRender } from "#lib/platform/first-render.svelte.js";
   import {
     dur,
     ease,
@@ -43,13 +42,9 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
+  import OwnRoot from "#lib/platform/served-root/OwnRoot.svelte";
   import ServedRoot from "#lib/platform/served-root/ServedRoot.svelte";
-  import {
-    claimIn,
-    servedPrefix,
-    type TakenRoot,
-    takeRoot,
-  } from "#lib/platform/served-root/served-root.js";
+  import { servedPrefix } from "#lib/platform/served-root/served-root.js";
   import { browser } from "$app/env";
   import { page } from "$app/state";
   import RegionBoundary from "../RegionBoundary.svelte";
@@ -363,9 +358,6 @@
     },
   });
 
-  /** The composer's ids, the server's and the hydrated one's alike. */
-  const composerPrefix = $derived(servedPrefix(`composer:${leaf.id}`));
-
   /**
    * On the server, the composer's props once the active pane has lent its
    * binding: none for a project's tab, or a pane that takes no messages.
@@ -381,59 +373,9 @@
         return binding ? dockProps(() => binding) : null;
       })();
 
-  /** The contexts the composer is made with: this group's, as the server rendered it with. */
-  const composerContext = getAllContexts();
-  let dockHost = $state<HTMLElement>();
   const composing = $derived(Boolean(bound && lent));
-  $effect(() => {
-    const host = dockHost;
-    if (!(host && composing)) {
-      return;
-    }
-    return untrack(() => {
-      const claimed = claimIn(host);
-      const box =
-        claimed ??
-        host.appendChild(
-          Object.assign(document.createElement("div"), {
-            className: "contents",
-          })
-        );
-      let root: TakenRoot | null = null;
-      const take = () => {
-        root = takeRoot(DockComposer, {
-          about: "Group composer",
-          box,
-          context: composerContext,
-          failed: regionFailed,
-          props: dockProps(() => lent as ComposerBinding),
-          served: claimed !== null,
-        });
-      };
-      // The server's composer is hydrated in a task of its own after its
-      // pane's (PaneHost), with the page still drawing the server's
-      // answers: in the pane's task, its tray's chips and their fit took
-      // that task past 50ms.
-      let task: ReturnType<typeof setTimeout> | undefined;
-      let release = (): void => undefined;
-      if (claimed) {
-        release = firstRender.keep();
-        task = setTimeout(() => {
-          take();
-          flushSync();
-          release();
-        });
-      } else {
-        take();
-      }
-      return () => {
-        clearTimeout(task);
-        release();
-        root?.destroy();
-        box.remove();
-      };
-    });
-  });
+  /** The composer's props in the browser, its group's binding read live. */
+  const dockLive = dockProps(() => lent as ComposerBinding);
 
   // Before the switch renders, so what the settle paints is decided in the
   // same pass as the switch itself and no pane is revealed and hidden again.
@@ -767,13 +709,18 @@
   <!-- Outside the stack the swipe moves, over the transcript's share of the
        group: a side preview beside the transcript keeps the rest. The
        composer's root (DockComposer), drawn here by the server. -->
-  <div bind:this={dockHost} class="contents" data-slot="composer-root">
-    <ServedRoot
-      boxClass="contents"
-      component={DockComposer}
-      idPrefix={composerPrefix}
-      key="composer:{leaf.id}"
-      props={servedDock ?? Promise.resolve(null)}
-    />
-  </div>
+  <!-- Hydrated in a task of its own after its pane's (PaneHost), with the
+       page still drawing the server's answers: in the pane's task, its
+       tray's chips and their fit took that task past 50ms. -->
+  <OwnRoot
+    about="Group composer"
+    boxClass="contents"
+    component={DockComposer}
+    failed={regionFailed}
+    key="composer:{leaf.id}"
+    live={composing}
+    props={dockLive}
+    served={servedDock ?? Promise.resolve(null)}
+    part="composer-root"
+  />
 </section>
