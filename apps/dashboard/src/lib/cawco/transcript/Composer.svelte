@@ -851,7 +851,7 @@
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
-  class="group/dock pointer-events-none z-40 flex flex-col items-center justify-end not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-(--dock-foot) data-flush:relative"
+  class="group/dock pointer-events-none z-40 flex flex-col items-center justify-end not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-(--dock-foot) data-flush:relative not-has-[>[data-served-end]]:invisible"
   data-composer-dock
   data-keeps-draft
   data-safe-bottom
@@ -1764,4 +1764,10 @@
       </form>
     </div>
   </div>
+  <!-- Its last child: the composer is painted once the page's HTML has
+       brought it whole (`not-has-[>[data-served-end]]:invisible`). Painted
+       as it streamed in, its tray row stood alone at the dock's foot, its
+       field still to come, a frame on a slow link (the tray slot comes
+       before the field). -->
+  <i data-served-end hidden></i>
 </div>
