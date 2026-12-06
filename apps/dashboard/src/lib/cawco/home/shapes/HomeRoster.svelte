@@ -15,8 +15,8 @@
   import OsMark from "../../OsMark.svelte";
   import UsageMeter from "../../UsageMeter.svelte";
   import HomeRow from "./HomeRow.svelte";
-  import NeedDecide from "./NeedDecide.svelte";
   import type { ShapeFleet, ShapeNeed, ShapeVerdict } from "./home-shape";
+  import NeedDecide from "./NeedDecide.svelte";
 
   let {
     fleet,
@@ -39,7 +39,8 @@
       sessions: fleet.sessions.filter((one) => one.machine === machine.name),
     }))
   );
-  const count = (n: number): string => (n === 1 ? "1 session" : `${n} sessions`);
+  const count = (n: number): string =>
+    n === 1 ? "1 session" : `${n} sessions`;
 </script>
 
 <section
@@ -53,11 +54,14 @@
   <div class="flex w-full flex-col gap-space-6">
     <div class="flex w-full max-w-measure flex-col gap-space-6">
       {#if fleet.needs.length > 0}
-        <section aria-labelledby="roster-needs" class="flex flex-col gap-space-2">
+        <section
+          aria-labelledby="roster-needs"
+          class="flex flex-col gap-space-2"
+        >
           <h2 class="m-0 type-title text-tx" id="roster-needs">
             Needs you <span class="num text-tx-2">{fleet.needs.length}</span>
           </h2>
-          <RowList class="gap-y-space-4">
+          <RowList>
             {#each fleet.needs as need (need.key)}
               <HomeRow
                 age={need.wait}
@@ -115,7 +119,10 @@
                 class="m-0 flex min-w-0 items-baseline gap-space-2 type-label text-tx"
                 id="machine-{machine.id}"
               >
-                <span class="min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap">{machine.name}</span>
+                <span
+                  class="min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap"
+                  >{machine.name}</span
+                >
                 <span class="flex-none type-meta text-tx-2"
                   >{machine.online
                     ? count(sessions.length)

@@ -18,8 +18,8 @@
   import { IconPlus } from "#lib/icons.js";
   import FleetLine from "./FleetLine.svelte";
   import HomeRow from "./HomeRow.svelte";
-  import NeedDecide from "./NeedDecide.svelte";
   import type { ShapeFleet, ShapeNeed, ShapeVerdict } from "./home-shape";
+  import NeedDecide from "./NeedDecide.svelte";
 
   let {
     fleet,
@@ -65,7 +65,7 @@
         <h2 class="m-0 type-title text-tx" id="needs-head">
           Needs you <span class="num text-tx-2">{fleet.needs.length}</span>
         </h2>
-        <RowList class="gap-y-space-4">
+        <RowList>
           {#each fleet.needs as need (need.key)}
             <!-- One anatomy: who asks, where, how long, then what decides
                  it, the product's own part for that kind. The row opens
@@ -80,7 +80,10 @@
               where="{need.project} · {need.machine}"
             >
               {#snippet below()}
-                <NeedDecide {need} onsettled={(verdict) => onanswer(need.key, verdict)} />
+                <NeedDecide
+                  {need}
+                  onsettled={(verdict) => onanswer(need.key, verdict)}
+                />
               {/snippet}
             </HomeRow>
           {/each}

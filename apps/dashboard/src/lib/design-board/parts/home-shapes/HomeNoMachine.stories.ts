@@ -14,15 +14,13 @@ export default {
   async beforeEach() {
     // The workspace started as the app starts it (start.ts), so the stores
     // that follow its tabs have them to follow.
-    const { startWorkspace } = await import(
-      "#lib/cawco/workspace/workspace.svelte.js"
-    );
+    const { startWorkspace } =
+      await import("#lib/cawco/workspace/workspace.svelte.js");
     startWorkspace();
     const socket = await import("#lib/cawco/hub/socket.svelte.js");
     const board = await import("#lib/cawco/stores/board.svelte.js");
     const projects = await import("#lib/cawco/stores/projects.svelte.js");
     const { projectRows } = await import("#lib/cawco/sidebar-fixture.js");
-    const { page } = await import("$app/state");
     socket.standSocket({
       control: () => null,
       hub: () => undefined,
@@ -33,9 +31,6 @@ export default {
     board.boardState.liveRead = true;
     projects.projectsState.projects = projectRows(Date.now());
     projects.projectsState.projectsRead = true;
-    Object.assign(page, {
-      url: new URL("/session", globalThis.location.origin),
-    });
   },
 };
 

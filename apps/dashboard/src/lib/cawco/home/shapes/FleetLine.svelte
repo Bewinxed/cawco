@@ -25,7 +25,7 @@
   const onlineLine = $derived(
     online.length === machines.length
       ? `All ${machines.length} machines online`
-      : online.map((one) => one.name).join(" and ") + " online"
+      : `${online.map((one) => one.name).join(" and ")} online`
   );
 </script>
 
@@ -36,8 +36,7 @@
         {#snippet lead()}
           <LiveDot size="lg" status="away" />
         {/snippet}
-        <span class="block truncate type-label text-tx"
-          >{one.name} is away</span
+        <span class="block truncate type-label text-tx">{one.name} is away</span
         >
         <span class="type-body text-tx-2"
           >Its sessions hold their place until it answers again.</span
