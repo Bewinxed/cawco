@@ -594,7 +594,7 @@
                         ]}
                       >
                         <span
-                          class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap font-mono type-label text-tx"
+                          class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap type-code text-tx"
                           >{row.address.replace(SCHEME, "")}</span
                         >
                         <span

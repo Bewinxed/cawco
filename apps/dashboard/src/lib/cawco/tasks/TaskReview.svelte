@@ -431,7 +431,7 @@
       >
         <span class="type-label">{words.landed}</span>
         {#each landed as sha (sha)}
-          <span class="font-(family-name:--font-mono) liga-none">{sha}</span>
+          <code class="type-code">{sha}</code>
         {/each}
       </p>
     {/if}

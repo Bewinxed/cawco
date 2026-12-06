@@ -75,7 +75,7 @@
           onopen(task.id);
         }}
       >
-        <span data-slot="id" class="type-meta font-mono liga-none text-tx-2"
+        <span data-slot="id" class="type-code leading-sm text-tx-2"
           >{task.id}</span
         >
         <span data-slot="title" class="type-label truncate text-tx"

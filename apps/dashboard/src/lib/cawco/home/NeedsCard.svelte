@@ -626,7 +626,7 @@
           <dt class="text-tx-2">Tool</dt>
           <dd
             data-slot="tool"
-            class="m-0 font-(family-name:--font-mono) wrap-anywhere text-tx"
+            class="m-0 type-code leading-sm wrap-anywhere text-tx"
           >
             {call.tool}
           </dd>

@@ -33,7 +33,7 @@
   class="flex max-w-measure min-w-0 flex-col gap-space-1 text-tx-2 type-meta"
 >
   <span>{words.callbackLine}</span>
-  <code class="min-w-0 wrap-anywhere text-tx select-all font-mono"
+  <code class="min-w-0 type-code leading-sm wrap-anywhere text-tx select-all"
     >{callbackUrl}</code
   >
 </p>

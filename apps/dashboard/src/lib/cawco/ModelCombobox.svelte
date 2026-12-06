@@ -168,7 +168,7 @@
               <Command.Item forceMount onSelect={selectCustom} value={trimmed}>
                 <ProviderLogo model={trimmed} />
                 <span class="flex flex-col" data-box>
-                  <span>Use <span class="font-mono">{trimmed}</span></span>
+                  <span>Use <code class="type-code">{trimmed}</code></span>
                   <span class="type-meta text-tx-2">
                     Sent to the selected harness exactly as typed
                   </span>
@@ -193,7 +193,7 @@
               >
                 <ProviderLogo model={id} />
                 <span
-                  class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap font-mono type-meta"
+                  class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-code leading-sm"
                   >{id}</span
                 >
               </Command.Item>

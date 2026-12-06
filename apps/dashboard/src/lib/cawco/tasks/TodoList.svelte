@@ -206,7 +206,7 @@
       >
         <span>{todo.text}</span>
         {#if todo.promoted}
-          <span class="flex-none type-meta font-mono liga-none text-tx-2"
+          <span class="flex-none type-code leading-sm text-tx-2"
             >→ {todo.promoted}</span
           >
         {/if}

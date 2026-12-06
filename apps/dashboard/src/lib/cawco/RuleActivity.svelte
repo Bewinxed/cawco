@@ -96,9 +96,7 @@
               data-slot="where"
               class="flex min-w-0 items-baseline gap-space-2"
             >
-              <span
-                data-slot="path"
-                class="font-(family-name:--font-mono) text-sm wrap-anywhere text-tx"
+              <span data-slot="path" class="type-code wrap-anywhere text-tx"
                 >{row.where}</span
               >
               {#if row.harness}
