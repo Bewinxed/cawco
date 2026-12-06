@@ -59,7 +59,33 @@
 {#snippet noDrawing()}{/snippet}
 
 <div class="relative min-w-0" data-slot="decide">
-  {#if need.request}
+  {#if need.kind === "permission" && need.request}
+    <!-- A yes or no stands small, as its decision is: what it wants in a
+         line or two, then Deny and Allow as peers. Its whole call (the
+         command, the diff) is one press away in its conversation. -->
+    <div class="flex min-w-0 flex-col gap-space-2">
+      <p class="m-0 line-clamp-2 type-body text-tx text-pretty">{need.want}</p>
+      <div class="flex items-center justify-end gap-space-2">
+        <Button
+          aria-label="Deny {need.title}"
+          onclick={() => onsettled("deny")}
+          size="sm"
+          variant="neutral"
+        >
+          <span>Deny</span>
+        </Button>
+        <Button
+          aria-label="Allow {need.title}"
+          onclick={() => onsettled("approve")}
+          size="sm"
+          variant="neutral"
+        >
+          <IconTick />
+          <span>Allow</span>
+        </Button>
+      </div>
+    </div>
+  {:else if need.request}
     <!-- A permission or a question: the composer's own card. -->
     <Prompt
       asker={ASKER}

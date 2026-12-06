@@ -15,9 +15,9 @@
   import { RowList } from "#lib/components/ui/row/index.js";
   import * as Tabs from "#lib/components/ui/tabs/index.js";
   import { IconPlus } from "#lib/icons.js";
+  import { fitCells } from "./fit-cells";
   import HomeRow from "./HomeRow.svelte";
   import {
-    fitting,
     roomOf,
     type ShapeFleet,
     type ShapeNeed,
@@ -46,9 +46,8 @@
 
   const moving = $derived(fleet.work.filter((one) => one.state !== "done"));
   const back = $derived(fleet.work.filter((one) => one.state === "done"));
-  const needsShown = $derived(
-    allNeeds ? fleet.needs : fitting(fleet.needs, wide ? 4 : 3)
-  );
+  /** How many needs stand past the first screen's room (fit-cells). */
+  let needsPast = $state(0);
 
   const hrefOf = (need: ShapeNeed): string =>
     need.sessionId ? `/session/${need.sessionId}` : "/project/p-cockpit";
@@ -57,12 +56,15 @@
 <section
   aria-label="Home"
   class={[
-    "flex min-h-full min-w-0 flex-auto flex-col bg-(--ground)",
-    wide ? "px-space-6 pt-page-top pb-space-8" : "px-space-4 pt-space-4",
+    "flex min-w-0 flex-auto flex-col bg-(--ground)",
+    allNeeds ? "min-h-full" : "h-full",
+    wide ? "px-space-6 pt-page-top pb-space-6" : "px-space-4 pt-space-4",
   ]}
   data-shape="tabs"
 >
-  <div class="flex w-full max-w-desk flex-col gap-space-4 pb-space-6">
+  <div
+    class="flex min-h-0 w-full max-w-desk flex-auto flex-col gap-space-4 pb-space-4"
+  >
     <Tabs.Root bind:value={tab}>
       <Tabs.List aria-label="Your work" fill={!wide}>
         <Tabs.Trigger value="needs">
@@ -89,16 +91,31 @@
       </Tabs.List>
     </Tabs.Root>
 
-    <div class="flex min-w-0 flex-col gap-space-3" role="tabpanel">
+    <div
+      class="flex min-h-0 min-w-0 flex-auto flex-col gap-space-3"
+      role="tabpanel"
+    >
       {#if tab === "needs"}
         {#if fleet.needs.length === 0}
           <p class="m-0 type-title text-tx">Nothing needs you</p>
         {:else}
           <div
-            class="@container grid grid-flow-row-dense auto-rows-(--spacing-space-1) grid-cols-fit-60 gap-x-space-3"
+            class={[
+              "@container relative min-h-0 gap-x-space-3 data-packed:[&>*]:absolute data-packed:[&>*]:start-0 data-packed:[&>*]:top-0 data-packed:[&>*]:w-(--pack-lane)",
+              allNeeds
+                ? "h-(--pack-height)"
+                : "flex-auto overflow-clip [&>[data-past]]:invisible",
+            ]}
             data-slot="bento"
+            style:--pack-cell="var(--spacing-board-column)"
+            {@attach fitCells(
+              (count) => {
+                needsPast = count;
+              },
+              () => allNeeds
+            )}
           >
-            {#each needsShown as need (need.key)}
+            {#each fleet.needs as need (need.key)}
               <WorkCard
                 age={need.wait}
                 detail={need.detail}
@@ -119,7 +136,7 @@
               </WorkCard>
             {/each}
           </div>
-          {#if fleet.needs.length > needsShown.length}
+          {#if needsPast > 0 && !allNeeds}
             <div class="flex">
               <Button
                 onclick={() => {
@@ -128,7 +145,7 @@
                 size="sm"
                 variant="ghost"
               >
-                Show {fleet.needs.length - needsShown.length} more
+                Show {needsPast} more
               </Button>
             </div>
           {/if}
