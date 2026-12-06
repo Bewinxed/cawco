@@ -65,12 +65,12 @@
   import { hangShadow } from "../platform/motion/hung-shadow";
   import { landKey } from "../platform/motion/keyed.svelte";
   import { hold } from "../platform/page-marks";
+  import { screenLine } from "../platform/screen-line.svelte";
   import { store, stored } from "../platform/storage";
   import {
     raisesKeyboard,
     visible as visibleArea,
   } from "../platform/visible-viewport.svelte";
-  import { screenLine } from "../platform/screen-line.svelte";
   import { barGlass, type GlassCard as GlassFace } from "./bar-glass.svelte";
   import CawColumn from "./CawColumn.svelte";
   import { SECTIONS } from "./config/sections";
