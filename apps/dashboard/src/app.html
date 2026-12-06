@@ -67,8 +67,16 @@
       white status text over the light scheme's bar. The touch icon is the
       180 px opaque square iOS masks itself; the title is the name under it.
       No service worker and no push: installed, the board is this same page.
+      The manifest is fetched with the page's credentials (`use-credentials`):
+      a browser fetches it without them by default (HTML, "link type
+      manifest"), and an origin behind a sign-in (a CawCo preview's, a
+      dashboard behind its gate) refused it, 401 in the console of every load.
     -->
-    <link href="/manifest.webmanifest" rel="manifest" />
+    <link
+      crossorigin="use-credentials"
+      href="/manifest.webmanifest"
+      rel="manifest"
+    />
     <link href="/icons/apple-touch-icon.png" rel="apple-touch-icon" />
     <meta content="yes" name="mobile-web-app-capable" />
     <meta content="yes" name="apple-mobile-web-app-capable" />
