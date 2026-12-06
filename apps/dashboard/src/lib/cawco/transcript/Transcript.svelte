@@ -36,11 +36,11 @@
   import { stopWords } from "../accounts/switch.svelte";
   import { askFirst, EMPTY_LINES, firstAskLabel } from "../empty-asks";
   import { provideMarkdownBlocks } from "../markdown-blocks";
-  import { catchingUp, saidPlace } from "../pane-said.svelte";
+  import { saidPlace } from "../pane-said.svelte";
   import { measureRoom } from "../presence";
   import { provideSessionHere } from "../session-here";
   import { boardStore } from "../stores/board.svelte";
-  import type { ReadFault, SessionState } from "../stores/sessions.svelte";
+  import type { SessionState } from "../stores/sessions.svelte";
   import {
     faultMessage,
     readOlderPage,
@@ -428,14 +428,6 @@
 
   const rails = new RowRails(host);
 
-  // Its catch-up, said where the conversation says its connection
-  // (pane-said.svelte.ts), once a direction puts it there.
-  $effect(() => {
-    const id = session.instanceId;
-    catchingUp.set(id, rowBuild.catching);
-    return () => catchingUp.delete(id);
-  });
-
   const mounted = new MountedRows(host);
 
   const whole = new ListWhole(host);
@@ -599,7 +591,7 @@
      a row (35-80 rows a switch, never measured, kept while away); shown
      again, the bones were built and measured afresh. A pane put away runs
      no loop (`data-offscreen`, design.css). -->
-{#snippet olderRoom(held: number, fault: ReadFault | null = null)}
+{#snippet olderRoom(held: number)}
   <div
     data-slot="older-room"
     class="flex flex-col overflow-clip supports-[-webkit-touch-callout:none]:h-(--older-room)"
@@ -607,41 +599,15 @@
     style:--older-held="{held}px"
   >
     <div class="flex min-h-0 flex-auto flex-col justify-end">
-      <!-- The page before these couldn't be read (`fault`): said at the
-           room's foot, where its turns would have stood, over their bones
-           kept laid out unseen, so the room keeps its height and the rows
-           under it never move (pane-said.svelte.ts). -->
-      <div class="sticky bottom-0 grid grid-cols-1">
-        <div class={["col-start-1 row-start-1", fault && "invisible"]}>
-          <SkeletonOf
-            bones={transcriptTurnsBones}
-            grid="grid grid-cols-1"
-            label={waitWords.transcript}
-            loading
-            place="transcript:older"
-            typical={{ count: OLDER_TURNS, lines: TYPICAL_LINES }}
-          />
-        </div>
-        {#if fault}
-          <div
-            class="col-start-1 row-start-1 flex flex-col items-start justify-end gap-space-2 py-space-4"
-            in:crossIn
-          >
-            <p
-              class="mark-line flex items-center gap-space-2 type-meta text-tx-2"
-            >
-              <LiveDot status="failed" />
-              <span>{faultMessage(fault)}</span>
-            </p>
-            <Button
-              onclick={() => readOlderPage(session.instanceId)}
-              size="sm"
-              variant="neutral"
-            >
-              {commonWords.tryAgain}
-            </Button>
-          </div>
-        {/if}
+      <div class="sticky bottom-0">
+        <SkeletonOf
+          bones={transcriptTurnsBones}
+          grid="grid grid-cols-1"
+          label={waitWords.transcript}
+          loading
+          place="transcript:older"
+          typical={{ count: OLDER_TURNS, lines: TYPICAL_LINES }}
+        />
       </div>
     </div>
     <div
@@ -842,9 +808,7 @@
     bind:this={pin.headStrip}
     {@attach older.keepPlace}
   >
-    {#if rowDraw.renderedRows.length > 0 && session.olderFault && saidPlace.current !== null}
-      {@render olderRoom(older.held, session.olderFault)}
-    {:else if rowDraw.renderedRows.length > 0 && session.olderFault && !older.roomHeld}
+    {#if rowDraw.renderedRows.length > 0 && session.olderFault && !older.roomHeld}
       <p data-slot="transcript-empty" class="type-meta text-tx-2 py-space-4">
         {#if session.olderFault.reason !== "offline"}
           The turns before these couldn't be read:
@@ -1069,8 +1033,10 @@
       class="self-stretch flex flex-col items-center gap-space-2"
       {@attach measureDockRoom}
     >
-      <!-- The line over the pills, as on iOS: a phone gives it the whole width. -->
-      {#if region.behind && saidPlace.current === null}
+      <!-- The line over the pills, as on iOS: a phone gives it the whole width.
+           A machine away is said by the connection wave where a direction
+           puts one (pane-said.svelte.ts); a read that failed is said here. -->
+      {#if region.behind && !(saidPlace.current && region.behind.reason === "offline")}
         <Behind
           fault={region.behind}
           floating
@@ -1096,11 +1062,11 @@
         </p>
       {/if}
     </div>
-    {#if (rowBuild.catching && saidPlace.current === null) || finder.showLatest || finder.showBack}
+    {#if rowBuild.catching || finder.showLatest || finder.showBack}
       <div
         class="flex justify-center items-box-end gap-space-2 mt-(--pills-step)"
       >
-        {#if rowBuild.catching && saidPlace.current === null}
+        {#if rowBuild.catching}
           <CatchUp />
         {/if}
         {#if finder.showBack}

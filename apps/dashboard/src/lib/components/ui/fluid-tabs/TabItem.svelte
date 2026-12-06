@@ -47,7 +47,6 @@
     after,
     trail,
     over,
-    labelOver,
     onclick,
     glyphOnly = false,
     ...rest
@@ -69,12 +68,6 @@
      * the title fading out under it.
      */
     over?: Snippet;
-    /**
-     * What stands in the label's place over it, in its box, given the
-     * label to keep laid out (a conversation's connection said in its
-     * title: PaneSaidOver).
-     */
-    labelOver?: Snippet<[Snippet]>;
     onclick?: (event: MouseEvent) => void;
     /**
      * The segment draws its glyph alone: the name stays its accessible
@@ -232,18 +225,6 @@
     type={href ? undefined : "button"}
     {...rest}
   >
-    {#snippet name()}
-      <span
-        data-slot="tab-item-label"
-        class={cn("grid min-w-0", glyphOnly && "sr-only")}
-      >
-        <span
-          data-slot="text"
-          class="col-start-1 row-start-1 min-w-0 truncate leading-(--item) font-medium"
-          >{label}</span
-        >
-      </span>
-    {/snippet}
     {#if lead}
       {@render lead()}
     {:else if Icon}
@@ -252,13 +233,17 @@
     <!-- A tab's name is in the label role whatever its state; the colour and
          the pill say which one is chosen. Clipped for the ellipsis, so the
          line box is left whole — a trimmed one would lose its descenders to
-         the clip. A host may stand something in the name's place over it
-         (`labelOver`), given the name to keep laid out. -->
-    {#if labelOver}
-      {@render labelOver(name)}
-    {:else}
-      {@render name()}
-    {/if}
+         the clip. -->
+    <span
+      data-slot="tab-item-label"
+      class={cn("grid min-w-0", glyphOnly && "sr-only")}
+    >
+      <span
+        data-slot="text"
+        class="col-start-1 row-start-1 min-w-0 truncate leading-(--item) font-medium"
+        >{label}</span
+      >
+    </span>
     {#if after}
       {@render after()}
     {/if}

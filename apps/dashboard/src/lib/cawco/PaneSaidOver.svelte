@@ -1,6 +1,6 @@
 <!--
   What a conversation says of its connection (pane-said.svelte.ts), in the
-  place of a line that is already drawn: a tab's title, an ask's title, a
+  place of a line that is already drawn: an ask's title, or a
   field's hint. The line (`children`) keeps its box: it alone sizes the one
   box they share, and it stays laid out, unseen, while the state stands.
   The state is laid over that box (`absolute inset-0`) and takes no room of

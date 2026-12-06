@@ -327,20 +327,25 @@
   /** A phone's @ menu: its rows wrap, and it drags down to go. */
   const phone = new MediaQuery(NARROW_QUERY);
 
-  /** The field's hint: the full words where its own width holds them, else their first part. */
   /**
-   * The composer direction (pane-said.svelte.ts): what the conversation says
-   * of its connection stands in the field's hint, the room the hint already
-   * has, and says what becomes of what is sent.
+   * The wave from below the composer (pane-said.svelte.ts): what the
+   * conversation says of its connection stands in the field's hint, the room
+   * the hint already has, and says that what is sent waits.
    */
   const said = $derived(
-    saidPlace.current === "composer"
+    saidPlace.current === "below"
       ? paneSaid(fleet?.sessionsStore.session(showing) ?? undefined)
       : null
   );
+  /** The field's hint: the full words where its own width holds them, else their first part. */
   const fieldHint = new FieldHint({
     label: () => label,
-    placeholder: () => (said ? paneSaidWords.waits(said.words) : placeholder),
+    placeholder: () => {
+      if (!said) {
+        return placeholder;
+      }
+      return said.lost ? paneSaidWords.waits(said.words) : said.words;
+    },
   });
   /** The suggestion row, for Tab and Shift+Tab. */
   let chips = $state<ReturnType<ComposerFleet["SuggestionChips"]>>();
