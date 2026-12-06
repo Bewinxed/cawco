@@ -4,7 +4,7 @@
    * a phone the home page, on a desk the detail area beside the rail, each
    * drawing the machines guide (MachinesEmpty) as it ships, over a fleet
    * with its projects and no machine, which the story's `beforeEach` writes
-   * (HomeEmpty*.stories.ts). Two placements of the guide's block for the
+   * (HomeNoMachine.stories.ts). Two placements of the guide's block for the
    * owner's pick, both centred in their room as his pin asked ("CENTERED
    * container, centered illustration, left aligned copy"):
    *

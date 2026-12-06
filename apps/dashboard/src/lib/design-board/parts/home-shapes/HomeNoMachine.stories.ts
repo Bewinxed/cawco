@@ -1,13 +1,15 @@
 /**
- * Home with no machine yet, its guide placed as "One measure" (tsk-652), in the
- * app's shell (home-empty-live.svelte).
+ * Home with no machine yet (tsk-652), in the app's shell
+ * (home-empty-live.svelte). One live story; each placement of the guide is
+ * a direction of its graph, the value it sets on `edge`: `measure` (One
+ * measure), `edge` (One left edge).
  */
 import HomeEmptyLive from "./home-empty-live.svelte";
 
 export default {
-  title: "Home shapes/No machines, One measure",
+  title: "Home with no machine",
   component: HomeEmptyLive,
-  args: { edge: "measure" },
+  args: { edge: "measure", again: 0 },
   // The hub reached, every list read: four projects, and no machine.
   async beforeEach() {
     // The workspace started as the app starts it (start.ts), so the stores
@@ -37,5 +39,5 @@ export default {
   },
 };
 
-/** The picture centred over the column, the words on its left edge. */
-export const EmptyMeasure = {};
+/** No machine has joined yet: Home shows how to add one. */
+export const NoMachine = {};
