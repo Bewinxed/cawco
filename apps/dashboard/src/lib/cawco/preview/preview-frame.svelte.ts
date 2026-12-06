@@ -255,13 +255,19 @@ export class PreviewFrame {
       : null;
   };
 
-  /** To the page, on its own origin alone, once the current frame's page said it is ready (`hello`, the answer to it, goes at once). */
+  /**
+   * To the page, on its own origin alone, once the current frame's page
+   * said it is ready (`hello`, the answer to it, goes at once). Sent as
+   * plain data: a message built from the graph's state (a kept state, a
+   * direction's args, a story's args) holds its proxies, which no frame
+   * can be sent (`DataCloneError`).
+   */
   post = (message: object, hello = false) => {
     const origin = hello
       ? this.#deps.previewReach.paneOrigin
       : this.#readyOrigin();
     if (origin) {
-      this.iframe?.contentWindow?.postMessage(message, origin);
+      this.iframe?.contentWindow?.postMessage($state.snapshot(message), origin);
     }
   };
 

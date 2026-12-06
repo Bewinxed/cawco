@@ -49,9 +49,11 @@ import { lookUntil } from "@cawco/core/effect/poll";
 import {
   CANVAS_PATH,
   CANVAS_PLAN_ID,
+  directionsDrawnKey,
   FORMS,
   MEASURE_PARAM,
   RENDER_STATE_PARAM,
+  REPORT_DIRECTIONS_PARAM,
   REPORT_PATH,
   type RenderAsk,
   type RenderReport,
@@ -606,11 +608,16 @@ async function keptReader(
 /** The stage's report of `files`, as it keeps it now, the host's problems left out (the daemon reads them as the stage's, `ensureStage`). */
 async function stageReport(
   origin: string,
-  files: readonly string[]
+  files: readonly string[],
+  directions: RenderAsk["directions"]
 ): Promise<RenderReport> {
   const query = new URLSearchParams(
     files.map((file): [string, string] => ["file", file])
   );
+  const drawnIn = directionsDrawnKey(directions);
+  if (drawnIn) {
+    query.set(REPORT_DIRECTIONS_PARAM, drawnIn);
+  }
   const answer = await fetch(`${origin}${REPORT_PATH}?${query}`);
   if (!answer.ok) {
     throw new Error(`The stage did not answer its report (${answer.status}).`);
@@ -668,7 +675,7 @@ async function readKept(
   const asked = new Map<string, string>();
   /** When each owed file was first seen with the page reading none of it, by its file. */
   const idleSince = new Map<string, number>();
-  let report = await stageReport(pages.origin, files);
+  let report = await stageReport(pages.origin, files, directions);
   let said: SweepRead | null = null;
   let looks = 0;
   /** The report and the sweep as the last look read them: a look that reads them otherwise is the page's sign of life. */
@@ -685,10 +692,10 @@ async function readKept(
   // One look: the report read again (after the first), done once it owes nothing; else the page's sweep read, and each owed file it is not reading asked of it again.
   const look = fromPromise(async (): Promise<boolean> => {
     if (looks > 0) {
-      report = await stageReport(pages.origin, files);
+      report = await stageReport(pages.origin, files, directions);
     }
     looks += 1;
-    const owed = readerOwed(report);
+    const owed = readerOwed(report, directions);
     if (owed.length === 0) {
       return true;
     }
@@ -736,7 +743,7 @@ async function readKept(
           look
         ).pipe(
           Effect.andThen(() =>
-            readerOwed(report).length === 0
+            readerOwed(report, directions).length === 0
               ? Effect.succeed(null)
               : firstStories(page)
           )
@@ -749,7 +756,7 @@ async function readKept(
   if (kept.closed) {
     throw new Error(words.readerGone);
   }
-  const owed = new Set(readerOwed(report));
+  const owed = new Set(readerOwed(report, directions));
   if (owed.size === 0) {
     return { report, undrawn: [] };
   }
@@ -854,7 +861,7 @@ async function drawAsked(
         first: firsts?.[file] ?? null,
       }));
     // The stage's report: every section as its last draw left it, the ones this read drew and the ones it did not.
-    const report = await stageReport(pages.origin, ask.files);
+    const report = await stageReport(pages.origin, ask.files, ask.directions);
     if (ask.measure) {
       const browser = context.browser();
       if (!browser) {

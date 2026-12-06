@@ -77,6 +77,52 @@
   } = $props();
 
   let root = $state<HTMLDivElement>();
+  /**
+   * The surface itself, built once: it moves between the split's side and
+   * the sheet as the pane crosses 900px (`phone`), never built again. Built
+   * in each, a desk window narrowed past the line (DevTools opened beside
+   * it) tore the preview down and made it anew, its page with it: a design
+   * graph's whole stage page, every module of its component, loaded again
+   * at each crossing (the owner's trace of 2026-12-06: four reloads of the
+   * stage in eleven seconds of opening and closing DevTools).
+   */
+  let surfaceHost = $state<HTMLDivElement>();
+  /** Where the surface stands while neither the split's side nor the sheet holds it: unseen, its page kept. */
+  let surfaceHold = $state<HTMLDivElement>();
+
+  /**
+   * `node` into `to` as it stands: by `moveBefore`, which keeps a frame's
+   * page loaded and its state (DOM's atomic move), where the browser has
+   * it; else appended, which loads its frames again.
+   */
+  const moveInto = (to: Element, node: Element) => {
+    if (typeof to.moveBefore === "function" && node.isConnected) {
+      to.moveBefore(node, null);
+    } else {
+      to.append(node);
+    }
+  };
+
+  /**
+   * A place the surface stands in (the split's side, the sheet), while it
+   * is the place the pane asks for (`sheet`: the sheet under the line, the
+   * split's side over it): it takes the surface, and gives it back to the
+   * hold as it goes or stops being that place. The split keeps its side
+   * built under the line too, so standing alone would not say which holds
+   * it.
+   */
+  const holdsSurface = (sheet: boolean) => (place: HTMLElement) => {
+    const host = surfaceHost;
+    if (!host || (phone === true) !== sheet) {
+      return;
+    }
+    moveInto(place, host);
+    return () => {
+      if (host.parentElement === place && surfaceHold) {
+        moveInto(surfaceHold, host);
+      }
+    };
+  };
   /** The preview on show, for the sheet's Escape (its Comment mode and card). */
   let previewPane = $state<ReturnType<typeof PreviewPaneView>>();
 
@@ -192,6 +238,20 @@
   });
   const sheetMounted = $derived(sheetWanted || (standing && visible && active));
 
+  /** A place stands to hold the surface: the split's side on a desk's wide pane, the sheet as it stands on a narrow one. */
+  const placed = $derived(phone === true ? sheetMounted : phone === false);
+  /** The surface stood in a place while what it holds is open: kept built as the pane crosses the line, a sheet not yet asked for holding it unseen. */
+  let stood = $state(false);
+  $effect(() => {
+    if (placed && open) {
+      stood = true;
+    } else if (!open) {
+      stood = false;
+    }
+  });
+  /** The surface is built: a place holds it, or it stood in one and what it holds is still open. */
+  const surfaceBuilt = $derived(placed || (stood && open));
+
   const LABEL: Record<Shown, string> = {
     preview: sideWords.preview,
     task: sideWords.task,
@@ -270,7 +330,7 @@
 {/snippet}
 
 {#snippet beside()}
-  {@render bounded(false)}
+  <div class="contents" {@attach holdsSurface(false)}></div>
 {/snippet}
 
 {#snippet sheets()}
@@ -288,10 +348,20 @@
       onkeyescape={(event) => previewPane?.parentEscape(event)}
       open={sheetOpen}
     >
-      {@render bounded(true)}
+      <div class="contents" {@attach holdsSurface(true)}></div>
     </SideSheet>
   {/if}
 {/snippet}
+
+<!-- The surface, built once (`surfaceHost`), held here until the split's
+     side or the sheet takes it. -->
+<div bind:this={surfaceHold} hidden>
+  <div bind:this={surfaceHost} class="contents">
+    {#if surfaceBuilt}
+      {@render bounded(phone === true)}
+    {/if}
+  </div>
+</div>
 
 <Split
   {active}

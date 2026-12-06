@@ -44,6 +44,7 @@
   import { entryTo, turnedAwayWords } from "../preview/pass";
   import { pageMessage, previewSheet } from "../preview/wire";
   import DirectionWell, { type DirectionDrawing } from "./DirectionWell.svelte";
+  import { inTurn } from "./stage-loads";
 
   let {
     artifact,
@@ -95,9 +96,10 @@
     drawing = { state: "failed", why };
   };
 
+  /** To the page, as plain data: a direction's args come from the parked list's state, whose proxies no frame can be sent (`DataCloneError`). */
   function post(message: FrameSays | Record<string, unknown>) {
     if (origin) {
-      frame?.contentWindow?.postMessage(message, origin);
+      frame?.contentWindow?.postMessage($state.snapshot(message), origin);
     }
   }
 
@@ -126,13 +128,21 @@
   const artifactId = $derived(artifact.id);
   const stagePath = $derived(path);
 
+  /** Lets the next page on this stage load: called once this one drew, failed, or its frame went (stage-loads.ts). */
+  let endTurn: () => void = () => undefined;
+
   // Where the artifact is served, asked once per direction and again on
-  // Draw again; the page loads at the graph's own canvas address there.
+  // Draw again; the page loads at the graph's own canvas address there, in
+  // its turn among the stage's other pages framed outside a graph.
   $effect(() => {
     const id = artifactId;
     const at = stagePath;
     track(tries);
     let live = true;
+    let silent: ReturnType<typeof setTimeout> | undefined;
+    const turnDone = new Promise<void>((resolve) => {
+      endTurn = resolve;
+    });
     untrack(() => {
       origin = null;
       src = null;
@@ -155,18 +165,34 @@
         fail(graphWords.notDrawnSilent);
         return;
       }
-      ({ origin } = route);
-      src = `${route.origin}${at}`;
+      inTurn(
+        route.origin,
+        () => {
+          if (!live) {
+            return;
+          }
+          ({ origin } = route);
+          src = `${route.origin}${at}`;
+          silent = setTimeout(() => {
+            if (live && !greeted && drawing.state === "loading") {
+              fail(graphWords.notDrawnSilent);
+            }
+          }, SILENT_MS);
+        },
+        turnDone
+      );
     });
-    const silent = setTimeout(() => {
-      if (live && !greeted && drawing.state === "loading") {
-        fail(graphWords.notDrawnSilent);
-      }
-    }, SILENT_MS);
     return () => {
       live = false;
       clearTimeout(silent);
+      endTurn();
     };
+  });
+  // The page drew or failed: the stage's next page may load.
+  $effect(() => {
+    if (drawing.state !== "loading") {
+      untrack(() => endTurn());
+    }
   });
 
   // The dashboard's scheme turning tells the page.

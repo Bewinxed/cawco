@@ -367,6 +367,12 @@ export interface ArtifactRead {
  */
 export interface ComponentRead extends ArtifactRead {
   dials?: unknown;
+  /** The design's directions, in its order, each as `picked` says one: what `state.direction` names by `name`. */
+  directions?: {
+    args?: Record<string, unknown>;
+    file: string;
+    name: string;
+  }[];
   /** He dismissed the pick between its directions without picking one: when, and what a dismissal recorded before answers in his own words existed holds, null for nothing. */
   dismissed?: { at: string; note: string | null };
   errors: ReturnType<typeof errorsSaid>;

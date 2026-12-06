@@ -81,6 +81,7 @@
   import { moveOf } from "./move.svelte";
   import { paneSaid, saidPlace } from "./pane-said.svelte";
   import { ParkedQueue, provideParked } from "./parked/parked-queue.svelte";
+  import { onPhone } from "./person.svelte";
   import { planProgress, planShows } from "./plan";
   import PlanPane from "./plan/PlanPane.svelte";
   import PlanRing from "./plan/PlanRing.svelte";
@@ -1642,14 +1643,18 @@
   });
 
   /**
-   * The conversation opens on itself: what already waited on the person
-   * when it came into view (a page loaded, a tab switched to) stands folded
-   * to its bar over the tray row, and its press grows the composer into it
-   * (the phone's invariant, 2026-12-04: nothing stands over the
-   * conversation uninvited). A question or a pick asked while he is here
-   * grows the composer as it comes, and so does one a row of Needs you
-   * brought up (`bringUp`). A permission has no bar to fold to and holds
-   * its agent's turn: it grows either way. What waited is known once the
+   * On a phone the conversation opens on itself: what already waited on the
+   * person when it came into view (a page loaded, a tab switched to) stands
+   * folded to its bar over the tray row, and its press grows the composer
+   * into it (the phone's invariant, 2026-12-04: on mobile Safari a decision
+   * rose over the conversation the moment it opened). A question or a pick
+   * asked while he is here grows the composer as it comes, and so does one
+   * a row of Needs you brought up (`bringUp`). Anywhere else nothing folds
+   * on arrival: every question and pick grows the composer as it always
+   * did, the first he has not folded himself up front (the owner,
+   * 2026-12-06, on his desk: "why are these asks NEVER showing up to me?
+   * most are just hidden behind the button"). A permission has no bar to
+   * fold to and holds its agent's turn: it grows either way. What waited is known once the
    * socket's first board has landed, the page's read of what is parked
    * (`/api/pending`) has answered and the picks parked here and under its
    * delegates are read, each landed or failed; until then the composer
@@ -1675,10 +1680,14 @@
       return;
     }
     untrack(() => {
-      const up = broughtUp?.view === viewId ? broughtUp.id : null;
-      for (const one of composerAsks) {
-        if (folds(one) && one.id !== up) {
-          minimizedAsks.set(one.id, true);
+      // A phone's screen: a touch screen with no hover, under the phone
+      // breakpoint (an iPad's regular width and every desk are not).
+      if (onPhone() && layoutPolicy.compact) {
+        const up = broughtUp?.view === viewId ? broughtUp.id : null;
+        for (const one of composerAsks) {
+          if (folds(one) && one.id !== up) {
+            minimizedAsks.set(one.id, true);
+          }
         }
       }
       arrived = true;
