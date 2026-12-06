@@ -33,7 +33,7 @@
 <div
   data-slot="rail-toggle"
   data-away={away || undefined}
-  class="absolute top-0 start-0 z-(--layer-bar) flex items-center h-top-bar ps-space-2 pt-top-bar-drop pointer-events-none [&>*]:pointer-events-auto"
+  class="absolute top-0 start-0 z-(--layer-bar) flex max-desk:hidden items-center h-top-bar ps-space-2 pt-top-bar-drop pointer-events-none [&>*]:pointer-events-auto"
   style:--turn-dur="var(--duration-slow)"
   bind:this={ref}
 >
