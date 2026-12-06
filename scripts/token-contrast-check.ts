@@ -132,7 +132,14 @@ const groundOf = (name: string): string[] =>
   name.startsWith("ui") ? ["bg", name] : [name];
 
 /** An unchosen session tab's fill: the pane's ground a step down (tab-strips `--tab-fill`). */
-const TAB_FILL = "light-dark({neutral-89}, {base-black})";
+/**
+ * The session tabs' steps on the ladder (tab-strips): the chosen tab at the
+ * pane's ground (level 1), an unchosen tab a step below it at the shell's
+ * (level 0), and the shelf under them a step below that (level -1).
+ */
+const TAB_CHOSEN = "light-dark({neutral-98}, {base-950})";
+const TAB_FILL = "light-dark({neutral-95}, {base-black})";
+const TAB_SHELF = "light-dark({neutral-92}, {base-1000})";
 
 /** The inks that carry a status: fail, needs you, done, live. */
 const STATUS_INKS = ["danger", "caution", "needs", "success", "live"];
@@ -386,7 +393,7 @@ const PAIRS: Pair[] = [
     }))
   ),
   // A pane's session tabs (tab-strips): the chosen tab at the pane's ground
-  // (bg-2), an unchosen tab a step below it, the shelf under them a step
+  // (level 1), an unchosen tab a step below it, the shelf under them a step
   // below that. The chosen rim meets an unchosen tab and the shelf at its
   // edge; an unchosen tab's name and status mark stand on its fill; the "+"
   // stands on the shelf.
@@ -401,13 +408,13 @@ const PAIRS: Pair[] = [
     (
       [
         ["against an unchosen tab", TAB_FILL],
-        ["against the shelf", "shelf"],
+        ["against the shelf", TAB_SHELF],
       ] as const
     ).map(([where, against]) => ({
       label: `${ink} rim: ${where}`,
       fg: ink,
       fgOpacity: mix,
-      bg: ["bg-2"],
+      bg: [TAB_CHOSEN],
       against: [against],
       floor: UI,
       source: S.rim,
@@ -430,7 +437,7 @@ const PAIRS: Pair[] = [
   {
     label: 'tx-2 (the "+" glyph) on the shelf',
     fg: "tx-2",
-    bg: ["shelf"],
+    bg: [TAB_SHELF],
     floor: UI,
     source: S.tabs,
   },

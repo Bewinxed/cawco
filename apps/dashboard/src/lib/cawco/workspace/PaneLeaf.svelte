@@ -487,10 +487,11 @@
      inside it has to answer to the PANE, not the viewport. Viewport media
      queries are the wrong instrument here and produce exactly what they did
      before this: a full-width identity bar clipped in half. -->
-<!-- The session pane stands at its own split level on the surface ladder
-     (tokens.css `level-pane`): its ground is bg-2, level -1 by day and 1 by
-     night, so what is lifted in it (the reader's run, a chip, a control)
-     stands a real step above it in both schemes. -->
+<!-- The session pane stands at its own level on the surface ladder
+     (tokens.css `level-pane`): level 1, a step above the shell's ground (the
+     page's, level 0) in both schemes, so it reads as the one raised surface
+     between the rail and Caw's column, and what is lifted in it (the
+     reader's run, a chip, a control) stands a real step above it. -->
 <section
   data-slot="leaf"
   class="@container/leaf level-pane relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden bg-(--ground)"

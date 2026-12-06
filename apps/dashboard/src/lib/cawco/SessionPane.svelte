@@ -2416,7 +2416,7 @@
 <div
   data-slot="pane"
   data-find-view={viewId}
-  class="relative flex min-h-0 min-w-0 flex-auto flex-col @container bg-bg-2"
+  class="relative flex min-h-0 min-w-0 flex-auto flex-col @container bg-(--ground)"
   {@attach measurePane}
 >
   {#if prestart}

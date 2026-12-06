@@ -18,7 +18,6 @@
     --neutral-100: oklch(100% 0 0);
     --neutral-92: oklch(91.9% 0 0);
     --neutral-89: oklch(89.3% 0 0);
-    --neutral-87: oklch(86.7% 0 0);
     --neutral-99: oklch(99% 0 0);
     --neutral-98: oklch(98% 0 0);
     --neutral-95: oklch(95.4% 0 0);
@@ -376,7 +375,6 @@
      tabs a step down, the shelf a step under them. No ground on the ladder
      stands that low and no status words stand on it, so it is the shelf's
      alone (tab-strips, design.css `shelf-hairline`). */
-  --color-shelf: light-dark(var(--neutral-87), var(--base-1000));
   --color-ui: light-dark(
     oklch(from var(--neutral-17) l c h / 0.09),
     oklch(from var(--base-200) l c h / 0.126)
