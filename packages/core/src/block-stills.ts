@@ -13,7 +13,7 @@
 
 import { fnv1a } from "./fnv1a";
 import type { ParkedDirection } from "./parked";
-import { canvasOf } from "./stage";
+import { canvasOf, directionKey, distinctDirections } from "./stage";
 
 /** The drawings of a design as a block's Preview shows them: one alone, or its directions side by side. */
 export interface DesignDrawings {
@@ -37,17 +37,19 @@ export const designDrawings = (
 ): DesignDrawings => {
   const canvas = canvasOf(stage);
   const named = canvas.spec.named ?? {};
-  const directions = (canvas.spec.directions ?? []).map(
+  const directions = distinctDirections(canvas.spec.directions ?? []).map(
     (one): ParkedDirection => ({
       file: one.file,
+      key: directionKey(one),
       name: one.name,
       line: one.line,
       story: named[one.file]?.[0] ?? null,
+      ...(one.args ? { args: one.args } : {}),
     })
   );
   if (frame) {
     const direction = directions.find(
-      (one) => one.name === frame || one.file === frame
+      (one) => one.name === frame || one.key === frame
     );
     if (direction) {
       return { alone: true, drawings: [direction] };
@@ -60,7 +62,7 @@ export const designDrawings = (
       "";
     return {
       alone: true,
-      drawings: [{ file, name: title, line: "", story: frame }],
+      drawings: [{ file, key: file, name: title, line: "", story: frame }],
     };
   }
   if (directions.length >= 2) {
@@ -74,7 +76,13 @@ export const designDrawings = (
   return {
     alone: true,
     drawings: [
-      { file, name: title, line: "", story: named[file]?.[0] ?? null },
+      {
+        file,
+        key: file,
+        name: title,
+        line: "",
+        story: named[file]?.[0] ?? null,
+      },
     ],
   };
 };
@@ -90,11 +98,12 @@ export const blockStillWidth = (alone: boolean): number => (alone ? 768 : 390);
 export const BLOCK_STILL_SCHEMES = ["light", "dark"] as const;
 
 /**
- * One drawing, as a still's key names it: its states file and its story,
- * so two options drawing two stories of one file keep two stills.
+ * One drawing, as a still's key names it: its direction (its states file,
+ * with the args it sets) and its story, so two options drawing two
+ * stories of one file, or one story in two directions, keep two stills.
  */
 export const drawingOf = (drawing: ParkedDirection): string =>
-  drawing.story ? `${drawing.file}:${drawing.story}` : drawing.file;
+  drawing.story ? `${drawing.key}:${drawing.story}` : drawing.key;
 
 /** Hex of 32 bits, padded. */
 const hex = (value: number): string => value.toString(16).padStart(8, "0");

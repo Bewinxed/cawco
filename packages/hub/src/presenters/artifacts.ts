@@ -340,7 +340,7 @@ const pickedLines = (
   }
   return [
     picked
-      ? `The person picked the direction ${picked.name} (${picked.file}).`
+      ? `The person picked the direction ${picked.name} (${picked.args ? `${picked.file} with ${JSON.stringify(picked.args)}` : picked.file}).`
       : "The person has picked no direction yet.",
   ];
 };

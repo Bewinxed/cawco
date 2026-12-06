@@ -82,13 +82,13 @@
   const picked = $derived.by(() => {
     const value = choices.picked?.value;
     return typeof value === "string" &&
-      directions.some((one) => one.file === value)
+      directions.some((one) => one.key === value)
       ? value
       : null;
   });
 
-  function pick(file: string) {
-    refused = joined ? joined.keep("picked", file) : parkedWords.joining;
+  function pick(key: string) {
+    refused = joined ? joined.keep("picked", key) : parkedWords.joining;
   }
 
   /** Why the design didn't open in the panel; null once it did. */
@@ -105,13 +105,18 @@
 
 {#snippet drawing(direction: ParkedDirection)}
   {#if media.still}
-    <KeptStill artifact={design} file={direction.file} name={direction.name} />
+    <KeptStill
+      artifact={design}
+      file={drawingOf(direction)}
+      name={direction.name}
+    />
   {:else if Drawer}
     <Drawer {direction} />
   {:else}
     <DirectionStage
       {artifact}
-      file={drawingOf(direction)}
+      args={direction.args}
+      file={direction.file}
       name={direction.name}
       path={stage}
       story={direction.story}

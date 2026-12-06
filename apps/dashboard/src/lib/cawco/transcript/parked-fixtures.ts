@@ -41,12 +41,14 @@ const GREYS: ParkedPick = {
   directions: [
     {
       file: "apps/dashboard/src/lib/tokens/HoverOneStep.stories.ts",
+      key: "apps/dashboard/src/lib/tokens/HoverOneStep.stories.ts",
       name: "One step up",
       line: "Ghost buttons in every bar, menu rows and Sessions' rows under the pointer, at night: neutral 4, as today.",
       story: "Live",
     },
     {
       file: "apps/dashboard/src/lib/tokens/HoverTwoSteps.stories.ts",
+      key: "apps/dashboard/src/lib/tokens/HoverTwoSteps.stories.ts",
       name: "Two steps up",
       line: "The same places, a step lighter, so a hovered row still shows on a raised panel at night.",
       story: "Live",
@@ -64,6 +66,7 @@ export const THREE_DIRECTIONS: ParkedPick = {
     ...GREYS.directions,
     {
       file: "apps/dashboard/src/lib/tokens/HoverWarm.stories.ts",
+      key: "apps/dashboard/src/lib/tokens/HoverWarm.stories.ts",
       name: "Warm step",
       line: "Two steps up, leaning to the warm neutral of the page, so hover reads as the surface and never as a grey patch.",
       story: "Live",

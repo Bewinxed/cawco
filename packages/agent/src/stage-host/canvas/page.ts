@@ -383,7 +383,8 @@ export interface CanvasState extends Partial<StageMeasuring> {
    */
   stateNamed?: (
     name: string,
-    interaction?: Interaction
+    interaction?: Interaction,
+    direction?: string
   ) => Promise<{ key: string } | { refused: string }>;
   /** The section the stage's sweep is on, and its step; null before it starts and once it has swept. */
   sweepAt: SweepAt | null;

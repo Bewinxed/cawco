@@ -377,8 +377,12 @@ export interface ComponentRead extends ArtifactRead {
   /** The move a read with `measure` measured (core stage-measure.ts). */
   measured?: MeasureRead;
   moves?: ReturnType<typeof movesSaid>;
-  /** The direction the person picked, on a design with directions; null while none is. */
-  picked?: { file: string; name: string } | null;
+  /** The direction the person picked, on a design with directions: its name, its states file and the args it sets there; null while none is. */
+  picked?: {
+    args?: Record<string, unknown>;
+    file: string;
+    name: string;
+  } | null;
   render?: ReturnType<typeof renderSaid>;
   stories?: ReturnType<typeof storiesSaid>;
   story?: {
