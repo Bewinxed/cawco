@@ -2,7 +2,8 @@
  * The values the server renders the first paint from: the rail's width and
  * whether it is put away, the workspace's layout and its sessions'
  * addresses, the reader's place in each conversation left away from its
- * tail, and how the sidebar's lists are grouped, folded and pinned
+ * tail, the font set they picked, and how the sidebar's lists are grouped,
+ * folded and pinned
  * ({@link KEPT}): what the person chose, and nothing measured. The page
  * keeps each in its own
  * localStorage, which is its source; the server's copy is a cookie only the
@@ -51,6 +52,8 @@ export const FIRST_SCREEN_PREF = "cawco-first-screen";
  * paint.
  */
 export const PRESENCE_SETTLED_PREF = "cawco-presence-settled";
+/** The font set the person picked (font-set.svelte.ts): its id alone. */
+export const FONT_SET_PREF = "cawco-font-set";
 export const PREFS = [
   RAIL_PREF,
   RAIL_HIDDEN_PREF,
@@ -58,6 +61,7 @@ export const PREFS = [
   WORKSPACE_CTX_PREF,
   FIRST_SCREEN_PREF,
   PRESENCE_SETTLED_PREF,
+  FONT_SET_PREF,
   "cawco-recent-groups",
   "cawco-project-groups",
   "cawco-recent-folds",

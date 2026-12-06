@@ -518,19 +518,23 @@
   --font-wordmark:
     "Nunito Variable", "Nunito Variable Fallback", ui-rounded, system-ui,
     sans-serif;
-  /* The words' face, and the titles' (type-title, type-kpi): one face, two
-     tokens, so a font set can put a face to each alone. */
+  /* The font set's sans and mono, as every set's sheet serves them (core
+     house-faces.ts `SET_FAMILY`): the house set, Source Sans 3 with Source
+     Code Pro, or the one the person picked (lib/platform/font-set.svelte.ts),
+     its sheet linked in the house's place, so a pick restyles nothing. */
   --font-sans:
-    "Timeless Sans", "Timeless Sans Fallback", ui-sans-serif, system-ui,
+    "CawCo Sans", "CawCo Sans Fallback", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
   --font-heading: var(--font-sans);
   --font-mono:
-    "Fragment Mono", "Fragment Mono Fallback", ui-monospace, "SF Mono",
-    monospace;
-  /* The sans face's cap height, of the em (Timeless Sans's 695 of 966;
-     Fragment Mono's is 699 of 1000): `mono-figure` brings the mono face's
-     capitals to it. */
-  --cap-height-sans: 0.7195;
+    "CawCo Mono", "CawCo Mono Fallback", ui-monospace, "SF Mono", monospace;
+  /* The house sans's cap height, of the em, from its file (OS/2 sCapHeight
+     over unitsPerEm: Source Sans 3's 660 of 1000), which a menu's text inset
+     reads (`--menu-text`); IBM Plex's 0.698 and Atkinson's 0.668 stand that
+     inset within a third of a pixel of it. Each set's mono draws its
+     capitals at its sans's height, so a `mono-figure` stands at the line's
+     whole pixel size. */
+  --cap-height-sans: 0.66;
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;
