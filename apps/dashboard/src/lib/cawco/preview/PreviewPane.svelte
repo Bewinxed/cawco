@@ -1184,6 +1184,7 @@
     label={sideWords.preview}
     onclose={ownTab ? paneClose.backToSession : paneClose.close}
     placement={sheet ? "sheet" : "beside"}
+    asked={paneSheet.graphHead?.ask ?? undefined}
     subtitle={paneSheet.graphHead ? paneSheet.graphHead.line : paneDoc.headLine}
     subtitleId={`${paneId}-line`}
     {switcher}

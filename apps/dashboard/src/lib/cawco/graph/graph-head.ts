@@ -20,6 +20,15 @@ interface HeadControl {
  * decides stand apart from the states and the view at the foot.
  */
 export interface GraphHead {
+  /**
+   * What the design's pick asks (the artifact's `ask`), while it waits on
+   * him: drawn by the title, so what he decides reads where he looks first
+   * (the owner, 2026-12-06: "you can literally add what you're asking near
+   * the title area"); each direction's own line is the switch's (its
+   * segment's tip, its menu entry's description). Null with no pick
+   * waiting.
+   */
+  ask: string | null;
   /** The components under review, as a group of the title's menu; null where the ask names one, or the canvas is one design's directions. */
   components: Snippet | null;
   /** A design's directions: the switch between them, folded to the one in front opening their menu, Pick at its foot. Null with none. */

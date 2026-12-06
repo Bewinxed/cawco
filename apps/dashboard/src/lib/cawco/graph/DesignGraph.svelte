@@ -1454,6 +1454,7 @@
   // graph has no bar of its own.
   $effect(() => {
     head = {
+      ask: directed && pickedKey === null && ask ? ask : null,
       title: review?.name ?? "",
       line: keptState?.note ?? "",
       more: page ? null : moreItems,
@@ -2193,18 +2194,6 @@
           : null}
         {frame}
         {lang}
-        pick={directed && pickedKey === null
-          ? {
-              ask,
-              directions: directions.map((one) => ({
-                front: directionKey(one) === frontKey,
-                key: directionKey(one),
-                line: one.line,
-                name: one.name,
-              })),
-              onflip: flip,
-            }
-          : null}
         bind:room={stageRoom}
         ondifference={showDifference}
         onflip={() => {

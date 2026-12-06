@@ -378,6 +378,7 @@
   style:--top="calc(var(--spacing-space-2) + var(--stage-room, 0px))"
 >
   <SideSurface
+    asked={head?.ask ?? undefined}
     items={directionItems(head)}
     label="Preview"
     onclose={() => undefined}
