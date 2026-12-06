@@ -751,6 +751,8 @@
               {person.refusal.title}. {person.refusal.message}
             </p>
           {/if}
+          <!-- Neutral both: the setup is onboarding, never the act a list of
+               what needs him is for (DESIGN.md, coral is the act). -->
           <span class="flex flex-none gap-space-2 coarse:gap-space-4">
             <Button
               data-skip
@@ -769,7 +771,7 @@
                 pending={person.pending === "allow"}
                 pendingLabel={presenceWords.allowing}
                 size="sm"
-                variant="primary"
+                variant="neutral"
               />
             {/if}
           </span>

@@ -30,6 +30,16 @@
   import { projectOfTab } from "./workspace/tabs";
   import { workspace } from "./workspace/workspace.svelte";
 
+  let {
+    homeInFront = false,
+  }: {
+    /**
+     * Home is in front (Shell): it leads with what needs him, so the column
+     * holds Caw and the notices and lists none of it a second time.
+     */
+    homeInFront?: boolean;
+  } = $props();
+
   /** The project in view: the one open in front, or the conversation in front's. */
   const projectId = $derived.by(() => {
     const tab = workspace.activeTab;
@@ -87,6 +97,7 @@
     <CawPanel
       answers={liveAnswers}
       feed={liveFeed}
+      needsShown={!homeInFront}
       onchoose={() => undefined}
       quiet={cawQuiet()}
     />
