@@ -409,5 +409,5 @@
     "public-sans/PublicSansVF.ttf": "Version 2.001",
     "hanken-grotesk/HankenGroteskVF.ttf": "Version 3.013"
   },
-  "preload": ["face-353b3fbb75b8e9b9.woff2", "face-e4e9eba7cea6cb0b.woff2"]
+  "preload": ["face-353b3fbb75b8e9b9.woff2", "face-cbe6625f66acb856.woff2"]
 }

@@ -2087,12 +2087,17 @@
 /* A measured figure among the sans face's words (a time, a share left, a
    count, an hour tick): the mono face at its line's size, ligatures off,
    tabular, its capitals brought to the sans face's cap height
-   (`--cap-height-sans`) so its digits stand as tall as the words beside
-   them. Put it on the figure's own span: a role's `font` shorthand on the
+   (`--cap-height-sans`, each font set's from its file) so its digits stand
+   as tall as the words beside them; a set whose mono already draws its
+   capitals at that height leaves it at the line's whole pixel size
+   (`--mono-figure-adjust: none`, theme.css). Put it on the figure's own span: a role's `font` shorthand on the
    same element would reset the face. */
 @utility mono-figure {
   font-family: var(--font-mono);
-  font-size-adjust: cap-height var(--cap-height-sans);
+  font-size-adjust: var(
+    --mono-figure-adjust,
+    cap-height var(--cap-height-sans)
+  );
   font-variant-ligatures: none;
   font-variant-numeric: tabular-nums;
 }

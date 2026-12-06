@@ -753,12 +753,20 @@
    with the roles' parameters each face carries: the small text's figures
    tabular, the titles at SemiBold with their punctuation lifted beside
    capitals (`case`) where the face draws it, and the code's zero slashed
-   (`zero`) where the mono draws it. The `font` shorthand resets a role's
+   (`zero`) where the mono draws it; and the sans's cap height as its file
+   gives it (OS/2 sCapHeight over unitsPerEm). A measured figure is sized
+   to that cap height (design.css `mono-figure`) only where the set's mono
+   draws its capitals at another height (Roboto Mono 0.711, JetBrains Mono
+   0.73, Source Code Pro 0.66 beside Manrope's 0.72, Fragment Mono 0.699
+   beside Timeless's 0.7195); where they match (Plex, Source, Red Hat,
+   Atkinson) it stands at the line's whole pixel size. The `font` shorthand resets a role's
    features, so each role sets them again from its tokens; what no role
    sets takes the face from the box itself. A mono-led set
    (`data-face-meta="mono"`) sets the small text in its mono too. */
 @layer base {
   [data-face-body="plex"] {
+    --cap-height-sans: 0.698;
+    --mono-figure-adjust: none;
     --font-sans:
       "IBM Plex Sans", "IBM Plex Sans Fallback", ui-sans-serif, system-ui,
       sans-serif;
@@ -773,6 +781,8 @@
     --type-title-features: normal;
   }
   [data-face-body="source"] {
+    --cap-height-sans: 0.66;
+    --mono-figure-adjust: none;
     --font-sans:
       "Source Sans 3", "Source Sans 3 Fallback", ui-sans-serif, system-ui,
       sans-serif;
@@ -787,6 +797,8 @@
     --type-title-features: "case";
   }
   [data-face-body="redhat"] {
+    --cap-height-sans: 0.7;
+    --mono-figure-adjust: none;
     --font-sans:
       "Red Hat Text", "Red Hat Text Fallback", ui-sans-serif, system-ui,
       sans-serif;
@@ -801,6 +813,7 @@
     --type-title-features: "case";
   }
   [data-face-body="rubik"] {
+    --cap-height-sans: 0.7;
     --font-sans:
       "Rubik", "Rubik Fallback", ui-sans-serif, system-ui, sans-serif;
     --type-meta-numeric: tabular-nums;
@@ -813,6 +826,7 @@
     --type-title-features: "case";
   }
   [data-face-body="lato"] {
+    --cap-height-sans: 0.7165;
     --font-sans: "Lato", "Lato Fallback", ui-sans-serif, system-ui, sans-serif;
     --type-meta-numeric: tabular-nums;
     font-family: var(--font-sans);
@@ -824,6 +838,8 @@
     --type-title-features: "case";
   }
   [data-face-body="atkinson"] {
+    --cap-height-sans: 0.668;
+    --mono-figure-adjust: none;
     --font-sans:
       "Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Fallback",
       ui-sans-serif, system-ui, sans-serif;
@@ -838,6 +854,7 @@
     --type-title-features: "case";
   }
   [data-face-body="manrope"] {
+    --cap-height-sans: 0.72;
     --font-sans:
       "Manrope", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
     --type-meta-numeric: tabular-nums;
@@ -850,6 +867,7 @@
     --type-title-features: "case";
   }
   [data-face-body="public"] {
+    --cap-height-sans: 0.723;
     --font-sans:
       "Public Sans", "Public Sans Fallback", ui-sans-serif, system-ui,
       sans-serif;
@@ -864,6 +882,7 @@
     --type-title-features: normal;
   }
   [data-face-body="hanken"] {
+    --cap-height-sans: 0.697;
     --font-sans:
       "Hanken Grotesk", "Hanken Grotesk Fallback", ui-sans-serif, system-ui,
       sans-serif;
