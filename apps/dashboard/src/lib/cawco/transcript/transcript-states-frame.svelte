@@ -153,19 +153,15 @@
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
   import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
-  import { track } from "#lib/platform/track.js";
 
   let {
     connection = "Caught up",
     placement = "Today",
-    again = 0,
   }: {
     /** The connection state the dial has the conversation in. */
     connection?: ConnectionState;
     /** Where the direction on show says it: the tab's title, the composer, or as the app says it today. */
     placement?: Placement;
-    /** Counts the presses that open the conversation again from its start. */
-    again?: number;
   } = $props();
 
   const situation = $derived<TranscriptState>(
@@ -341,7 +337,6 @@
    */
   $effect(() => {
     const now = situation;
-    track(again);
     const held = sessionsState.sessions[ID];
     const none = bare;
     const was = before;
@@ -392,17 +387,15 @@
       data-slot="stack"
     >
       <div class="absolute inset-0 flex" data-slot="pane">
-        {#key again}
-          <SessionPane
-            active
-            browsing={null}
-            browsingCwd=""
-            browsingHarness="claude"
-            focused
-            viewId={ID}
-            visible
-          />
-        {/key}
+        <SessionPane
+          active
+          browsing={null}
+          browsingCwd=""
+          browsingHarness="claude"
+          focused
+          viewId={ID}
+          visible
+        />
       </div>
     </div>
     {#if lent}
