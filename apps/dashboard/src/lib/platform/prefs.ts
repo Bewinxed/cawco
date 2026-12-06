@@ -44,12 +44,20 @@ export const WORKSPACE_CTX_PREF = "cawco-workspace-ctx";
 export const RAIL_HIDDEN_PREF = "cawco-rail-hidden";
 /** The reader's place in each conversation left away from its tail (cawco/transcript/first-screen-fit.ts). */
 export const FIRST_SCREEN_PREF = "cawco-first-screen";
+/**
+ * This browser's presence setup finished or skipped (person.svelte.ts),
+ * the person's own act: the server draws Needs you's onboarding row only
+ * where it is absent, so the row and Ask Caw's count stand from the first
+ * paint.
+ */
+export const PRESENCE_SETTLED_PREF = "cawco-presence-settled";
 export const PREFS = [
   RAIL_PREF,
   RAIL_HIDDEN_PREF,
   WORKSPACE_PREF,
   WORKSPACE_CTX_PREF,
   FIRST_SCREEN_PREF,
+  PRESENCE_SETTLED_PREF,
   "cawco-recent-groups",
   "cawco-project-groups",
   "cawco-recent-folds",
