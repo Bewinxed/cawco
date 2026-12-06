@@ -10,7 +10,7 @@ a1b5bde2fb00fcecc4143f0f1d516f3bb5e5759a (2026-12-03),
 - `renderer.ts` (the WebGL 2 wave) and `model.ts` (the front, its style and
   palettes): unchanged.
 - `capture.ts` (the picture of the element the wave bends): upstream's, with
-  two fixes (2026-12-06). First, a line's width (a border side's, the outline's, a
+  three changes (2026-12-06). First, a line's width (a border side's, the outline's, a
   column rule's) is written wherever its style draws it, even where it
   equals the initial value. Upstream writes only what differs from a blank
   element's computed style, and under the initial `none` style every width
@@ -25,7 +25,13 @@ a1b5bde2fb00fcecc4143f0f1d516f3bb5e5759a (2026-12-03),
   conversation's rows put ten copies of one 112 kB PNG into the picture,
   1.30 MB of SVG escaped, encoded and decoded on the main thread as each
   run began (285 kB after; its decode 206–227 ms before, 81 ms after, at
-  1440 by 864 with the main thread at a quarter speed).
+  1440 by 864 with the main thread at a quarter speed). Third, the walk
+  gives the main thread back every 8 ms (`breathe`, `scheduler.yield()`
+  where the browser has it): upstream read every element's computed style
+  in one task, 95–115 ms for a 131-element conversation at a quarter speed,
+  a long task of 104–305 ms as each run began; sliced, the walk adds none,
+  and what is left is the SVG's decode, which Chromium does on the main
+  thread (55–80 ms).
 - `index.ts`: upstream's own, less the React component (`DistortionWave.tsx`)
   and the controller (`controller.ts`), and exporting `forgetFonts` from
   `capture.ts`, which the controller called.

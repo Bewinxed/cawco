@@ -559,6 +559,9 @@ interface Walk {
   families: Set<string>;
   /** Each long data URL a value uses, and the property naming it (`hoist`). */
   urls: Map<string, string>;
+  /** When the walk's current slice began, and how long its slices have run (`breathe`). */
+  since: number;
+  spent: number;
 }
 
 // Characters XML will not carry.
@@ -695,7 +698,8 @@ function pseudo(el: Element, which: "::before" | "::after", mine: string[], w: W
   return name;
 }
 
-function element(el: Element, parent: string[] | null, parentNS: string | null, shift: string, w: Walk) {
+async function element(el: Element, parent: string[] | null, parentNS: string | null, shift: string, w: Walk): Promise<void> {
+  await breathe(w);
   const isRoot = el === w.root;
   if (!isRoot && w.o.skip?.(el)) return;
   const ns = el.namespaceURI;
@@ -849,16 +853,40 @@ function element(el: Element, parent: string[] | null, parentNS: string | null, 
     }
     for (let i = 0; i < kids.length; i++) {
       const kid = kids[i];
-      if (kid.nodeType === 1) element(kid as Element, mine, ns, childShift, w);
+      if (kid.nodeType === 1) await element(kid as Element, mine, ns, childShift, w);
       else if (kid.nodeType === 3) w.out.push(escapeText((kid as Text).data));
     }
   }
   w.out.push(`</${tag}>`);
 }
 
-function write(root: Element, o: SnapshotOptions): Walk {
-  const w: Walk = { o, root, out: [], rules: [], classes: 0, nodes: 0, missing: new Map(), families: new Set(), urls: new Map() };
-  element(root, null, XHTML_NS, "", w);
+/* The walk reads every element's computed style, a few hundred properties
+   each, on the main thread: 115–138 ms for a conversation of 131 elements
+   with the thread at a quarter speed, in one task as the wave's run began,
+   so its first frames were dropped. It gives the thread back every
+   `SLICE_MS` (`scheduler.yield()` where the browser has it, a task where it
+   does not), so the run's frames are drawn between its slices. */
+const SLICE_MS = 8;
+
+const yieldTask = (): Promise<void> => {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  return typeof scheduler?.yield === "function" ? scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+/* The thread given back once this slice has run its time; `spent` counts
+   only the time the walk itself ran. */
+async function breathe(w: Walk): Promise<void> {
+  const now = performance.now();
+  if (now - w.since < SLICE_MS) return;
+  w.spent += now - w.since;
+  await yieldTask();
+  w.since = performance.now();
+}
+
+async function write(root: Element, o: SnapshotOptions): Promise<Walk> {
+  const w: Walk = { o, root, out: [], rules: [], classes: 0, nodes: 0, missing: new Map(), families: new Set(), urls: new Map(), since: performance.now(), spent: 0 };
+  await element(root, null, XHTML_NS, "", w);
+  w.spent += performance.now() - w.since;
   return w;
 }
 
@@ -907,14 +935,12 @@ const ZOOMS =
     pixels, with the root's padding box at the origin. */
 export async function snapshot(root: HTMLElement, o: SnapshotOptions): Promise<Snapshot> {
   if (!setup()) throw new Error("distortion-waves: no document to read styles in");
-  const t0 = performance.now();
-  let w = write(root, o);
-  let walk = performance.now() - t0;
+  let w = await write(root, o);
+  let walk = w.spent;
   if (w.missing.size) {
     await Promise.all(Array.from(w.missing, ([key, loader]) => load(key, loader)));
-    const t = performance.now();
-    w = write(root, o);
-    walk += performance.now() - t;
+    w = await write(root, o);
+    walk += w.spent;
   }
   const fonts = await fontCSS(w.families);
   const t1 = performance.now();
