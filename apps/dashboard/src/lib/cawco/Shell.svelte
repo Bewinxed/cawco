@@ -56,6 +56,8 @@
     RAIL_MIN,
     RAIL_PREF,
   } from "#lib/platform/prefs.js";
+  import OwnRoot from "#lib/platform/served-root/OwnRoot.svelte";
+  import { claimServed } from "#lib/platform/served-root/served-root.js";
   import { theme } from "#lib/theme.svelte.js";
   import { fieldKeeps } from "#lib/utils/typing.js";
   import { browser, dev } from "$app/env";
@@ -77,6 +79,7 @@
   import ConnectWindow from "./connect/ConnectWindow.svelte";
   import { connect } from "./connect/installs.svelte";
   import { continuing } from "./continue.svelte";
+  import DeskRail from "./DeskRail.svelte";
   import EdgePull from "./EdgePull.svelte";
   import FilesSheet from "./files/FilesSheet.svelte";
   import { files, filesCount, followFiles } from "./files/files.svelte";
@@ -103,6 +106,7 @@
   import { composerBindings } from "./workspace/composer-dock.svelte";
   import { fullSize } from "./workspace/full-size.svelte";
   import PaneTabs from "./workspace/PaneTabs.svelte";
+  import { regionFailed } from "./workspace/pane-root";
   import { projectOfTab, tabOfPath } from "./workspace/tabs";
   import { workspace } from "./workspace/workspace.svelte";
 
@@ -922,9 +926,8 @@
       clearTimeout(timer);
     };
   });
-  // The narrow line: no cookie says it any more (prefs.ts RETIRED_PREFS),
-  // so while the server's paint stands the shell draws the desk's.
-  const narrow = $derived(screenLine.narrow ?? false);
+  /** Under the app's narrow line; null while the server's paint stands (screen-line.svelte.ts). */
+  const narrow = $derived(screenLine.narrow);
 
   /* ── One rail ────────────────────────────────────────────────────────
      The server cannot know the width, so it always draws the rail and the
@@ -946,8 +949,32 @@
      Svelte's block repair, rather than hydrated for a frame. It is stored
      nowhere, so nothing the reader kept is lost, and it is never seen. The
      probe kit holds it to that (tabs-region-errors (g)). */
-  const drawerQuery = new MediaQuery(DRAWER_QUERY);
-  const railed = $derived(browser ? !drawerQuery.current : true);
+  /** The wide screen's rail is drawn (true), the drawer's (false), or both stand to the stylesheet (null, the server's paint). */
+  const railed = $derived(
+    screenLine.drawer === null ? null : !screenLine.drawer
+  );
+  /**
+   * The wide rail's root (DeskRail) is live where the window is at the
+   * drawer's line or over, asked of the window itself from the page's first
+   * render: taken in the page's own hydration while the first paint still
+   * holds (so its lists draw the server's answers and its nodes are kept),
+   * and never on a phone, whose page drops the server's copy once it has
+   * asked its line.
+   */
+  const DESK_RAIL = "desk-rail";
+  const drawerNow = new MediaQuery(DRAWER_QUERY);
+  const deskRailShown = $derived(browser && !drawerNow.current);
+  const deskRailProps = {
+    get narrow() {
+      return narrow;
+    },
+    scroller: (node: HTMLElement) => keepScroll(node),
+  };
+  $effect(() => {
+    if (railed === false) {
+      claimServed(DESK_RAIL)?.remove();
+    }
+  });
 
   /**
    * The drawer's rail is kept, under the drawer's line: closed, it stands
@@ -1012,7 +1039,7 @@
     });
   }
   $effect(() => {
-    if (railed) {
+    if (railed !== false) {
       railBuild.reset();
     } else if (railOpen) {
       railBuild.finish();
@@ -1052,7 +1079,7 @@
    * twice.
    */
   $effect(() => {
-    navSheet.open = railOpen && !railed;
+    navSheet.open = railOpen && railed === false;
   });
 
   /** Where each of the rail's scroll boxes stood, by name ("" its own). */
@@ -1082,7 +1109,9 @@
   };
 
   /** The groups whose tabs the bar carries, once the session has shown, on any route: those along the workspace's top edge. */
-  const barLeaves = $derived(surfaceMounted && !narrow ? gridView.tops : []);
+  const barLeaves = $derived(
+    surfaceMounted && narrow !== true ? gridView.tops : []
+  );
   /** Groups to tell apart: the focus rail marks one of two or more. */
   const groupsApart = $derived(barLeaves.length >= 2);
   /** Whether the bar shows them: on a session page. */
@@ -1313,7 +1342,7 @@
      bar floats over its two ends (the strip leaves them room); anywhere
      else the bar is the row, with the page's name where tabs would be. */
   const floating = $derived(
-    !railed && onSession && workspace.activeTab !== null
+    railed !== true && onSession && workspace.activeTab !== null
   );
   /**
    * The bar floats over the page (DESIGN.md, The Title Bars Follow Liquid
@@ -1325,6 +1354,21 @@
    * conversation under it (DESIGN.md, Shapes, Folder tabs).
    */
   const under = $derived(!(full || floating || hosting));
+  /**
+   * While the server's paint stands (`narrow` null), whether the bar floats
+   * over the page on each side (the `under:` variant): the wide screen's
+   * where it hosts no tabs, the drawer's where no conversation's row stands
+   * under it, and a touch screen held upright, which hosts none.
+   */
+  const underSides = $derived(
+    narrow === null
+      ? {
+          wide: !(full || hosting),
+          drawer: !(full || floating),
+          upright: !full,
+        }
+      : null
+  );
   /* While the shell stands, the document scrolls nothing of its own
      (design.css `html[data-shell]`). */
   onMount(() => hold("root", "data-shell", "standing"));
@@ -1347,7 +1391,7 @@
   /* The home's Check machines opens the machines where a phone keeps them:
      the sidebar. */
   $effect(() => {
-    if (!railed && barGlass.open === "machines") {
+    if (railed === false && barGlass.open === "machines") {
       untrack(() => {
         barGlass.open = null;
         railOpen = true;
@@ -1378,7 +1422,7 @@
   // Files is a card of the wide bar's glass, and a drawer on a phone: one
   // asked for across the drawer's line goes where that width keeps it.
   $effect(() => {
-    if (!railed && barGlass.open === "files") {
+    if (railed === false && barGlass.open === "files") {
       untrack(() => {
         barGlass.open = null;
         files.sheet = true;
@@ -1395,7 +1439,7 @@
       return;
     }
     untrack(() => {
-      if (railOpen && !railed) {
+      if (railOpen && railed === false) {
         if (connect.anchor?.closest("[data-rail-sheet]")) {
           connect.anchor = burger;
         }
@@ -1417,7 +1461,7 @@
     // biome-ignore lint/complexity/noVoid: read-only dependency, a reopen while open
     void spawning.opening;
     untrack(() => {
-      if (railOpen && !railed) {
+      if (railOpen && railed === false) {
         if (!spawning.anchor || spawning.anchor.closest("[data-rail-sheet]")) {
           spawning.anchor = burger;
         }
@@ -1520,6 +1564,28 @@
      therefore emits no committed width of its own, and there is nothing to
      snap away from on hydration. -->
 <!-- The tooltip provider and the lightbox, shared with an artifact's own tab. -->
+<!-- The page's name in the bar. Padding, not margin: the crumb leaving is
+     pinned where its border box stands (crossOut), and a margin would carry
+     it along. A long name (a session's, a project's) ends in an ellipsis and
+     keeps clear of the cluster beside it: the bar's own gap plus
+     --spacing-space-3 of margin, outside the box its text is clipped to,
+     past the 16px a name needs from a control. `side` stands it on one side
+     of a line only, while the server's paint stands for both. -->
+{#snippet crumbName(side?: string)}
+  <span
+    data-slot="crumb"
+    data-led={railed !== false || undefined}
+    class={[
+      "min-w-0 truncate ps-space-6 data-led:ps-space-1 me-space-3 max-desk:ps-0 coarse:portrait:ps-0",
+      side,
+    ]}
+    in:riseIn
+    out:crossOut
+  >
+    <MorphText text={crumb} />
+  </span>
+{/snippet}
+
 <Overlays>
   <!-- As tall as the visible area and standing where it starts, so the
        composer and a page's footer stand on a keyboard and a pan iOS makes
@@ -1537,8 +1603,11 @@
     data-slot="shell"
     data-first-paint={firstRender.held || undefined}
     data-first-render={!firstRender.held || undefined}
-    data-under={under || undefined}
-    class="@container/shell relative top-(--shell-top) flex flex-col h-dvh w-full bg-bg-2 overflow-hidden data-under:timeline-scope-transcript-head"
+    data-under={(!underSides && under) || undefined}
+    data-under-wide={underSides?.wide || undefined}
+    data-under-drawer={underSides?.drawer || undefined}
+    data-under-upright={underSides?.upright || undefined}
+    class="@container/shell relative top-(--shell-top) flex flex-col h-dvh w-full bg-bg-2 overflow-hidden under:timeline-scope-transcript-head"
     style:height={visibleArea.height > 0
       ? `min(${visibleArea.height}px, 100dvh)`
       : null}
@@ -1582,8 +1651,11 @@
       data-peek-beside={peekBeside() || undefined}
       data-floating={floating || undefined}
       data-hosting={hosting || undefined}
-      data-under={under || undefined}
-      class="group/top peer/top relative h-top-bar shrink-0 flex data-peek-beside:me-96 data-full:hidden data-under:relative data-under:-mbe-top-bar data-under:z-(--layer-bar) data-under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
+      data-under={(!underSides && under) || undefined}
+      data-under-wide={underSides?.wide || undefined}
+      data-under-drawer={underSides?.drawer || undefined}
+      data-under-upright={underSides?.upright || undefined}
+      class="group/top peer/top relative h-top-bar shrink-0 flex data-peek-beside:me-96 data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
       style:--top-end={"calc(var(--spacing-space-6) + env(safe-area-inset-right, 0px))"}
       style:--shelf-end={"calc(var(--radius-sm) + env(safe-area-inset-right, 0px))"}
       style:--top-inset-start="env(safe-area-inset-left, 0px)"
@@ -1615,7 +1687,7 @@
       >
         <IconSidebar class="size-icon-lg max-desk:size-4.5" />
       </button>
-      {#if railed}
+      {#if railed !== false}
         <!-- On a desk the bar keeps the room
              its toggle stands over at the page's leading edge, in the
              shell's corner (`rail-toggle`), as wide as the toggle (the bar's
@@ -1625,7 +1697,7 @@
         <div
           data-slot="rail-show"
           aria-hidden="true"
-          class="box-content flex-none w-control-xs h-control-xs ps-space-2 coarse:portrait:desk:-ms-space-6"
+          class="box-content flex-none w-control-xs h-control-xs ps-space-2 max-desk:hidden coarse:portrait:desk:-ms-space-6"
         ></div>
         <!-- The app's mark and wordmark beside the toggle, over the rail,
              and what is started from anywhere at the rail's end: a session
@@ -1639,7 +1711,7 @@
              icon is misaligned with the rest of the tab bar"). The phone's
              sheet carries its own (Sidebar). -->
         <div
-          class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:w-(--brand-w) data-railed:pe-rail-pad-x"
+          class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:w-(--brand-w) data-railed:pe-rail-pad-x"
           data-railed={!railHidden || undefined}
           data-slot="brand"
           style:--brand-start={"calc(var(--spacing-control-xs) + 2 * var(--spacing-space-2))"}
@@ -1746,15 +1818,23 @@
             {/each}
           </div>
         {/if}
-        {#if hosting || (!railed && onSession)}
+        {#if hosting || (railed === false && onSession)}
           <!-- The tabs above have the slot; on a phone the workspace's tabs
              are its own row, and the board needs no name over it. -->
-        {:else if narrow && page.url.pathname.startsWith("/config/")}
+        {:else if narrow !== false && page.url.pathname.startsWith("/config/")}
           <!-- Inside a section on a phone the rail is its own page, so the bar
              leads back to it: Back, the chevron alone in its glass group,
              named by where it goes (DESIGN.md, The Title Bars Follow
              Liquid Glass Rule: "Back and Close are symbols"). -->
-          <div data-slot="crumb" class="flex min-w-0" in:riseIn out:crossOut>
+          <!-- Before the page asks the line (`narrow` null) the wide
+               screen's crumb stands beside it, each shown on its own side
+               of the line by the stylesheet. -->
+          <div
+            data-slot="crumb"
+            class={["flex min-w-0", narrow === null && "wide:hidden"]}
+            in:riseIn
+            out:crossOut
+          >
             <BarGlass form="group">
               <BarItem
                 href="/config"
@@ -1770,22 +1850,15 @@
               >
             {/if}
           </div>
+          {#if narrow === null}
+            {@render crumbName("narrow:hidden")}
+          {/if}
         {:else}
-          <!-- Padding, not margin: the crumb leaving is pinned where its
-               border box stands (crossOut), and a margin would carry it
-               along. A long name (a session's, a project's) ends in an
-               ellipsis and keeps clear of the cluster beside it: the bar's
-               own gap plus --spacing-space-3 of margin, outside the box its text
-               is clipped to, past the 16px a name needs from a control. -->
-          <span
-            data-slot="crumb"
-            data-led={railed || undefined}
-            class="min-w-0 truncate ps-space-6 data-led:ps-space-1 me-space-3 max-desk:ps-0 coarse:portrait:ps-0"
-            in:riseIn
-            out:crossOut
-          >
-            <MorphText text={crumb} />
-          </span>
+          <!-- Before the page asks the line, a conversation's address on a
+               phone shows no name: the workspace's tabs are its row. -->
+          {@render crumbName(
+            railed === null && onSession ? "max-desk:hidden" : undefined
+          )}
         {/if}
       </div>
 
@@ -1808,45 +1881,53 @@
              place. A phone keeps the glass (kit
              BarGlass), Caw's head on it and his panel hanging from it as one
              shape with it. -->
-        {#if railed}
-          <!-- On the bar's floor, as the tabs stand, at their height. -->
-          {#if files.session}
+        <!-- The desk's items and the phone's glass, each drawn on its own
+             side of the drawer's line; while the server's paint stands
+             (`railed` null) both are drawn and the stylesheet shows one. -->
+        {#if railed !== false}
+          <div class="hidden desk:contents">
+            <!-- On the bar's floor, as the tabs stand, at their height. -->
+            {#if files.session}
+              <TopBarItem
+                count={filesCount(files.session) ?? 0}
+                label="Files"
+                onclick={() => barGlass.toggle("files")}
+              />
+            {/if}
             <TopBarItem
-              count={filesCount(files.session) ?? 0}
-              label="Files"
-              onclick={() => barGlass.toggle("files")}
-            />
-          {/if}
-          <TopBarItem
-            controls="caw-column"
-            count={askCount(home.needs)}
-            label={projectWords.askCaw}
-            onclick={() => {
-              cawOpen = !cawOpen;
-            }}
-          />
-        {:else}
-          <BarGlass joined={barGlass.joined}>
-            {#snippet head()}
-              <!-- Caw's head: what needs you, and its drawer. -->
-              <NeedsCaw />
-            {/snippet}
-            <BarItem
-              aria-haspopup="dialog"
-              data-glass-opens="jump"
-              data-share="jump"
-              expanded={barGlass.open === "jump"}
-              keys="⌘K"
-              label={shellWords.jumpToSession}
-              layout="desk"
+              controls="caw-column"
+              count={askCount(home.needs)}
+              label={projectWords.askCaw}
               onclick={() => {
-                barGlass.toggle("jump");
+                cawOpen = !cawOpen;
               }}
-            >
-              <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
-            </BarItem>
-            <MachinesButton />
-          </BarGlass>
+            />
+          </div>
+        {/if}
+        {#if railed !== true}
+          <div class="contents desk:hidden">
+            <BarGlass joined={barGlass.joined}>
+              {#snippet head()}
+                <!-- Caw's head: what needs you, and its drawer. -->
+                <NeedsCaw />
+              {/snippet}
+              <BarItem
+                aria-haspopup="dialog"
+                data-glass-opens="jump"
+                data-share="jump"
+                expanded={barGlass.open === "jump"}
+                keys="⌘K"
+                label={shellWords.jumpToSession}
+                layout="desk"
+                onclick={() => {
+                  barGlass.toggle("jump");
+                }}
+              >
+                <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
+              </BarItem>
+              <MachinesButton />
+            </BarGlass>
+          </div>
         {/if}
         <!-- No always-on hub dot: a green light that is green 99% of the time
            says nothing. Connection health is the band below (HubBand), which
@@ -1871,19 +1952,18 @@
         style:--rail-notch="env(safe-area-inset-left, 0px)"
         bind:this={railBox}
       >
-        {#if railed}
-          <RegionBoundary face="line" part="sidebar">
-            <!-- The rail stands on the page's ground, no card of its own,
-               under the top bar's corner glass: the pane beside it is the
-               surface one step up. Jump and Files open from its tools, as
-               cards hanging from the bar's glass. -->
-            <Sidebar
-              {narrow}
-              onsearch={() => barGlass.toggle("jump")}
-              scroller={keepScroll}
-            />
-          </RegionBoundary>
-        {/if}
+        <!-- A root of its own (DeskRail): the server draws it on every
+             screen, and the page makes it live only where it is shown, so a
+             phone neither hydrates nor builds the rail it never shows. -->
+        <OwnRoot
+          about="Desk rail"
+          boxClass="contents"
+          component={DeskRail}
+          failed={regionFailed}
+          key={DESK_RAIL}
+          live={deskRailShown}
+          props={deskRailProps}
+        />
         <!-- A grip's width on the rail's edge, drawing nothing of its own:
            under the pointer, while it drags and while it has the keyboard,
            the pane's own edge beside it lights (`gripLit`, the pane's
@@ -1921,57 +2001,59 @@
       <!-- Open only under the drawer's line: widened past it while open, the
          sheet's scrim stood over the whole wide screen with nothing in it.
          Narrowed again, it is open as it was left. -->
-      <Sheet.Root
-        bind:open={
-          () => railOpen && !railed,
-          (open) => {
-            railOpen = open;
-          }
-        }
-      >
-        <!-- Closed by its search field, the focus stays in the Jump palette
-           it opened, which hangs from the bar's glass; closed by New
-           Session rising from it, the focus is the form's, which puts it in
-           the prompt in the same press. Given back to the burger first, a
-           field's keyboard was put away and raised again under the sheet
-           as it opened. Its brand row names it on screen, so no header row
-           stands and the row draws the kit's Close as its last control,
-           after Start session (Sidebar). -->
-        <Sheet.Content
-          data-rail-sheet
-          class="w-rail-sheet"
-          keep
-          narrow
-          pad="none"
-          bind:ref={railSheet}
-          onOpenAutoFocus={focusRailFirst}
-          onCloseAutoFocus={(event) => {
-            if (
-              barGlass.open === "jump" ||
-              spawning.open ||
-              continuing.source !== null
-            ) {
-              event.preventDefault();
+      {#if railed === false}
+        <Sheet.Root
+          bind:open={
+            () => railOpen && railed === false,
+            (open) => {
+              railOpen = open;
             }
-          }}
-          side="left"
-          title="Navigation"
-          titleHidden
+          }
         >
-          {#if !railed && railBuild.has(0)}
-            <RegionBoundary face="line" part="sidebar">
-              <Sidebar
-                build={railBuild}
-                held={!railOpen}
-                {narrow}
-                onfiles={openFilesSheet}
-                onsearch={() => fromSheet("jump")}
-                sheet
-              />
-            </RegionBoundary>
-          {/if}
-        </Sheet.Content>
-      </Sheet.Root>
+          <!-- Closed by its search field, the focus stays in the Jump palette
+             it opened, which hangs from the bar's glass; closed by New
+             Session rising from it, the focus is the form's, which puts it in
+             the prompt in the same press. Given back to the burger first, a
+             field's keyboard was put away and raised again under the sheet
+             as it opened. Its brand row names it on screen, so no header row
+             stands and the row draws the kit's Close as its last control,
+             after Start session (Sidebar). -->
+          <Sheet.Content
+            data-rail-sheet
+            class="w-rail-sheet"
+            keep
+            narrow
+            pad="none"
+            bind:ref={railSheet}
+            onOpenAutoFocus={focusRailFirst}
+            onCloseAutoFocus={(event) => {
+              if (
+                barGlass.open === "jump" ||
+                spawning.open ||
+                continuing.source !== null
+              ) {
+                event.preventDefault();
+              }
+            }}
+            side="left"
+            title="Navigation"
+            titleHidden
+          >
+            {#if railed === false && railBuild.has(0)}
+              <RegionBoundary face="line" part="sidebar">
+                <Sidebar
+                  build={railBuild}
+                  held={!railOpen}
+                  {narrow}
+                  onfiles={openFilesSheet}
+                  onsearch={() => fromSheet("jump")}
+                  sheet
+                />
+              </RegionBoundary>
+            {/if}
+          </Sheet.Content>
+        </Sheet.Root>
+      {/if}
 
       <!-- While the peek stands open beside the page (a fine pointer's sheet
          from the right, peek.svelte.ts `peekBeside`) the page, its bar
@@ -1982,10 +2064,13 @@
         data-slot="shell-main"
         class="relative flex-auto min-w-0 flex flex-col overflow-hidden data-peek-beside:pe-96"
         data-peek-beside={peekBeside() || undefined}
-        data-under={under || undefined}
+        data-under={(!underSides && under) || undefined}
+        data-under-wide={underSides?.wide || undefined}
+        data-under-drawer={underSides?.drawer || undefined}
+        data-under-upright={underSides?.upright || undefined}
         bind:this={mainBox}
       >
-        {#if !railed}
+        {#if railed === false}
           <!-- The screen's left edge, where a finger pulls the sidebar out,
              and its right edge, where one pulls Files out of a
              conversation, the same gesture mirrored. -->
@@ -2038,8 +2123,11 @@
             data-slot="shell-content"
             data-floating={floating || undefined}
             data-grip-lit={gripLit || undefined}
-            data-under={under || undefined}
-            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line desk:data-grip-lit:border-tx-2 motion-safe:transition-[border-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out data-under:pt-top-bar data-under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-bg-2 max-desk:data-floating:to-bg-2 max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
+            data-under={(!underSides && under) || undefined}
+            data-under-wide={underSides?.wide || undefined}
+            data-under-drawer={underSides?.drawer || undefined}
+            data-under-upright={underSides?.upright || undefined}
+            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line desk:data-grip-lit:border-tx-2 motion-safe:transition-[border-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out under:pt-top-bar under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-bg-2 max-desk:data-floating:to-bg-2 max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
             data-safe={!onSession || undefined}
             data-safe-bottom
             id="main-content"
@@ -2087,8 +2175,8 @@
               {/if}
             </div>
           </main>
-          {#if railed && cawOpen && !full}
-            <div class="contents" id="caw-column">
+          {#if railed !== false && cawOpen && !full}
+            <div class="hidden desk:contents" id="caw-column">
               <RegionBoundary face="line" part="caw">
                 <CawColumn />
               </RegionBoundary>
@@ -2099,7 +2187,7 @@
     </div>
     <!-- The desk's one sidebar toggle (RailToggle), over the rail and the
          page in the shell's top leading corner. -->
-    {#if railed && !full}
+    {#if railed !== false && !full}
       <RailToggle
         away={railHidden}
         onclick={toggleRail}
@@ -2127,7 +2215,7 @@
   >
     <GlassCard />
   </div>
-  {#if !railed}
+  {#if railed === false}
     <!-- Files on a phone: the house bottom drawer. -->
     <FilesSheet />
   {/if}

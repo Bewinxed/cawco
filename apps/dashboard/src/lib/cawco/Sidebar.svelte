@@ -164,7 +164,7 @@
     /** Opens Files for the conversation on screen, from its row (Shell owns its drawer and its card). */
     onfiles?: () => void;
     /** The Shell's live narrow answer: a phone opens Configure on its list. */
-    narrow: boolean;
+    narrow: boolean | null;
     /**
      * The phone's sidebar, a sheet under the drawer's line: its bar holds
      * only the toggle, the tabs and Caw, so Search leads the sheet and the
