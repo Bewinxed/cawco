@@ -1359,29 +1359,35 @@ class Home {
     // its tick a moment after; a press's refusal stands on it until Skip.
     // While a press stands, the row says what that press asked for.
     const ask = person.asked ?? rowAsks();
-    const desk: NeedsItem[] =
-      person.permissions &&
-      (asksHere() ||
-        person.ticked ||
-        (!person.skipped && person.refusal?.blocked))
-        ? [
-            {
-              kind: "desk",
-              key: "desk:this-browser",
-              idle: ask.idle,
-              notify: ask.notify,
-              unavailable: ask.unavailable,
-              agent: ask.agent,
-              done: person.ticked,
-              title: presenceWords.title(
-                ask.agent !== null || ask.idle || ask.unavailable,
-                onPhone()
-              ),
-              place: "Onboarding",
-              raisedAt: undefined,
-            },
-          ]
-        : [];
+    // Until this browser's permissions are read (the server's paint, and the
+    // page's first moments), the row stands where its setup is not settled
+    // (person `settled`, the pref the server read), so the first paint
+    // already holds it and Ask Caw's count.
+    const desk: NeedsItem[] = (
+      person.permissions
+        ? asksHere() ||
+          person.ticked ||
+          (!person.settled && person.refusal?.blocked)
+        : !person.settled
+    )
+      ? [
+          {
+            kind: "desk",
+            key: "desk:this-browser",
+            idle: ask.idle,
+            notify: ask.notify,
+            unavailable: ask.unavailable,
+            agent: ask.agent,
+            done: person.ticked,
+            title: presenceWords.title(
+              ask.agent !== null || ask.idle || ask.unavailable,
+              onPhone()
+            ),
+            place: "Onboarding",
+            raisedAt: undefined,
+          },
+        ]
+      : [];
     // The stream relay's journey: its row while it asks, its tick a moment after.
     const journey = relayStore.relayJourney;
     const relaying: NeedsItem[] =
