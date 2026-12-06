@@ -643,6 +643,12 @@ export interface ArtifactServiceDeps {
   stranded: (instance: InstanceRow) => boolean;
   /** Why the hub knows artifact `row` can't be shown now (preview-unavailable.ts); null while nothing stands in the way. */
   unavailable: (row: ArtifactRow | undefined) => PreviewUnavailable | null;
+  /**
+   * `instance` and every session under it (delegation-tree.ts
+   * `sessionsUnder`): its delegation tree, whose questions to the person
+   * its screen and its `open_items` list (service.ts `askedBy`).
+   */
+  under: (instance: InstanceRow) => Set<string>;
   /** `then` once the last dashboard (or app) following the session's stream lets it go; the returned call stops listening. */
   unfollowed: (instanceId: string, then: () => void) => () => void;
   /**

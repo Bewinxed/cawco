@@ -1,16 +1,28 @@
 /**
- * The open questions to the person a session can settle, said to it with
- * each turn (sends.ts `presenced`): every question its project holds open,
- * newest first, each one line with its link, its request id, what it is
- * about and how long it has waited. Its session's own questions are there
- * too, so it withdraws one that stopped applying. A session that hears the
- * person answer one, anywhere, records his words with `record_pick`; one
- * that sees the work a question held move on closes it with
- * `question_close` and the evidence (ask-closes.ts).
+ * The open questions to the person, as a session hears them with each turn
+ * (sends.ts `presenced`) and reads them in `open_items` (open-items.ts).
+ *
+ * - **Its turn** ({@link OpenAsks.block}) lists the open questions it and
+ *   the sessions under it (delegation-tree.ts `sessionsUnder`: its
+ *   delegates and theirs, an ended one's included) put to him, newest
+ *   first, each one line with its link, its request id, what it is about,
+ *   whose it is and how long it has waited; the rest of its project's are
+ *   one count, pointing at `open_items`. The owner's pick of 2026-12-06
+ *   (ask_87676f36, "Only this chat's"): his orchestrator was told every
+ *   question of the project and brought him ones from unrelated sessions,
+ *   weeks old, with nothing saying where they came from.
+ * - **The project's list** ({@link OpenAsks.of}, `open_items`) keeps every
+ *   question its project holds open, each naming the session that asked.
+ *
+ * A session that hears the person answer one, anywhere, records his words
+ * with `record_pick`; one that sees the work a question held move on closes
+ * it with `question_close` and the evidence (ask-closes.ts); its own that
+ * stopped applying it withdraws.
  *
  * Questions are the project's: its sessions' `ask` questions (pins' among
  * them) and the decision pages and design graphs waiting on him in Needs
- * you (artifacts/needs.ts).
+ * you (artifacts/needs.ts). An ask is its asker's; a page is the tree's of
+ * the session whose panel holds it and of the one that made it there.
  */
 
 import type { ArtifactNeed } from "@cawco/core/artifact-needs";
@@ -19,6 +31,8 @@ import { type AskRecord, askLink } from "@cawco/core/asks";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { reasonLine } from "@cawco/core/words/artifact-needs";
 import type { DbShape } from "./db";
+import { sessionsUnder } from "./delegation-tree";
+import { boardTitle } from "./labels";
 import { ago } from "./presenters/words";
 import { recordsProjectOf } from "./records-project";
 
@@ -36,16 +50,26 @@ export interface OpenAsk {
   at: number;
   /** Its line, without its age. */
   line: string;
+  /** The reader or a session under it asked it (delegation-tree.ts `sessionsUnder`). */
+  ours: boolean;
 }
 
 export interface OpenAsksDeps {
-  readonly db: Pick<DbShape, "asks" | "getInstancesByIds" | "workItem">;
+  readonly db: Pick<
+    DbShape,
+    | "artifacts"
+    | "asks"
+    | "childIdsOfParents"
+    | "getInstancesByIds"
+    | "itemSessionsOfParents"
+    | "workItem"
+  >;
   /** Needs you's artifacts as they stand (artifacts/lane.ts). */
   readonly needs: () => readonly ArtifactNeed[];
 }
 
-/** A question's line: its link, request id, what it is about, and whose it is when not the reader's. */
-const questionLine = (ask: AskRecord, reader: string): string => {
+/** A question's line: its link, request id, what it is about, and whose it is (`whose`). */
+const questionLine = (ask: AskRecord, whose: string): string => {
   const { asked } = ask;
   const about =
     asked.kind === "question"
@@ -55,23 +79,34 @@ const questionLine = (ask: AskRecord, reader: string): string => {
           asked.blocks ? "blocks work" : "",
         ].filter(Boolean)
       : [];
-  const whose = ask.instanceId === reader ? ["yours"] : [];
-  return `- ${askLink(ask)} (${[ask.id, ...about, ...whose].join(", ")})`;
+  return `- ${askLink(ask)} (${[ask.id, ...about, whose].join(", ")})`;
 };
 
 export const createOpenAsks = (deps: OpenAsksDeps) => {
-  /** Every question the project `reader`'s records live in holds open, newest first. */
+  /**
+   * Every question the project `reader`'s records live in holds open, and
+   * every one `reader` or a session under it asked wherever it was asked
+   * (`ours`), newest first, each saying whose it is: `yours`, else the
+   * session that asked by its name.
+   */
   const of = (reader: InstanceRow): OpenAsk[] => {
     const projectId = recordsProjectOf(deps.db, reader);
+    const tree = sessionsUnder(deps.db, reader.id);
     const open = deps.db.asks
       .open()
       .filter((ask) => ask.asked.kind === "question");
+    const needs = unparked(deps.needs()).map((need) => ({
+      need,
+      maker: deps.db.artifacts.get(need.artifactId)?.madeBy ?? null,
+    }));
     const askers = new Map(
       deps.db
         .getInstancesByIds([
           ...new Set([
             ...open.map((ask) => ask.instanceId),
-            ...deps.needs().map((need) => need.instanceId),
+            ...needs.flatMap(({ need, maker }) =>
+              maker ? [need.instanceId, maker] : [need.instanceId]
+            ),
           ]),
         ])
         .map((row) => [row.id, row] as const)
@@ -83,36 +118,69 @@ export const createOpenAsks = (deps: OpenAsksDeps) => {
       const row = askers.get(instanceId);
       return !!row && recordsProjectOf(deps.db, row) === projectId;
     };
+    /** Whose a question is, said: the reader's own, else its asker's name. */
+    const whose = (instanceId: string): string => {
+      if (instanceId === reader.id) {
+        return "yours";
+      }
+      const row = askers.get(instanceId);
+      return `asked by ${row ? boardTitle(row) : "a session since removed"}`;
+    };
+    // Its tree's are its own wherever they were asked, a removed
+    // session's included; the rest are its project's.
     const questions = open
-      .filter((ask) => inProject(ask.instanceId))
-      .map((ask) => ({ at: ask.raisedAt, line: questionLine(ask, reader.id) }));
-    const pages = unparked(deps.needs())
-      .filter((need) => inProject(need.instanceId, need.project))
-      .map((need) => ({
-        at: need.raisedAt,
-        line: `- ${need.link}: ${reasonLine(need.pending)}${need.instanceId === reader.id ? " (yours)" : ""}`,
+      .filter((ask) => tree.has(ask.instanceId) || inProject(ask.instanceId))
+      .map((ask): OpenAsk => ({
+        at: ask.raisedAt,
+        line: questionLine(ask, whose(ask.instanceId)),
+        ours: tree.has(ask.instanceId),
       }));
+    const pages = needs.flatMap(({ need, maker }): OpenAsk[] => {
+      const asker = maker ?? need.instanceId;
+      const ours = tree.has(need.instanceId) || tree.has(asker);
+      return ours || inProject(need.instanceId, need.project)
+        ? [
+            {
+              at: need.raisedAt,
+              line: `- ${need.link}: ${reasonLine(need.pending)} (${whose(asker)})`,
+              ours,
+            },
+          ]
+        : [];
+    });
     return [...questions, ...pages].sort((a, b) => b.at - a.at);
   };
 
   return {
     of,
     /**
-     * The block a turn of `reader` carries: its project's open questions to
-     * the person, newest first, and what to do with one; undefined when
-     * none is open.
+     * The block a turn of `reader` carries: the open questions to the
+     * person it and the sessions under it asked, newest first, and what to
+     * do with one; the rest of its project's counted, read in `open_items`;
+     * undefined when its project holds none open.
      */
     block(reader: InstanceRow, now = Date.now()): string | undefined {
       const asks = of(reader);
       if (asks.length === 0) {
         return;
       }
-      const listed = asks.slice(0, LISTED_MAX);
-      const more = asks.length - listed.length;
+      const ours = asks.filter((one) => one.ours);
+      const listed = ours.slice(0, LISTED_MAX);
+      const more = ours.length - listed.length;
+      const others = asks.length - ours.length;
       return [
-        "Open questions to the person in this project, newest first. When his words anywhere answer one, record them with record_pick; when the work one held has moved on, close it with question_close and the evidence; withdraw your own that stopped applying.",
-        ...listed.map((one) => `${one.line} · ${ago(one.at, now)}`),
-        ...(more > 0 ? [`${more} more in open_items.`] : []),
+        ...(listed.length > 0
+          ? [
+              "Open questions to the person from you and your delegates, newest first. When his words anywhere answer one, record them with record_pick; when the work one held has moved on, close it with question_close and the evidence; withdraw your own that stopped applying.",
+              ...listed.map((one) => `${one.line} · ${ago(one.at, now)}`),
+              ...(more > 0 ? [`${more} more of yours in open_items.`] : []),
+            ]
+          : []),
+        ...(others > 0
+          ? [
+              `${others} more open in this project, asked by other sessions: open_items lists every one with the session that asked it.`,
+            ]
+          : []),
       ].join("\n");
     },
   };

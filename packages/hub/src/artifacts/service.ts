@@ -795,11 +795,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const store = createPageStore(deps.root);
   const {
     above,
-    answerable,
     deletable,
     embeds,
     holder,
-    holdersInLine,
     inItsSession,
     leftInProject,
     nameable,
@@ -3870,22 +3868,20 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   /**
    * Every question `instance`'s delegation tree put to the person
    * ({@link questionsAsked}): its own artifacts first (those it holds and those it
-   * made into another's panel), then those of the sessions under it in its
-   * project, an ended delegate's included (its parent takes them up), each
-   * part newest first.
+   * made into another's panel), then those the sessions under it hold
+   * (delegation-tree.ts `sessionsUnder`: its delegates and theirs, an ended
+   * one's included, its parent taking them up), each part newest first.
+   * Never a session's above it, nor its project's other sessions': a
+   * conversation shows what it and its tree asked, and no others (the
+   * owner's pick of 2026-12-06, ask_87676f36, "Only this chat's").
    */
   const askedBy = (instance: InstanceRow): AskedOf[] => {
-    const holders = holdersInLine(instance);
     const mine = [...db.ofInstance(instance.id), ...db.ofMaker(instance.id)];
+    const under = [...deps.under(instance)].filter((id) => id !== instance.id);
     const seen = new Set<string>();
     const rows = [
       ...mine.sort(newestFirst),
-      ...[
-        ...ofLine(instance, holders),
-        ...answerable(instance, holders).filter(
-          (row) => row.instanceId !== instance.id
-        ),
-      ].sort(newestFirst),
+      ...db.ofInstances(under).sort(newestFirst),
     ].filter((row) => {
       const first = !seen.has(row.id);
       seen.add(row.id);
