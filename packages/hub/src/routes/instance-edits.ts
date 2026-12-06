@@ -1,5 +1,6 @@
 import { harnessesWith, traitsOf } from "@cawco/core/harness/traits";
 import type { SessionAttachments } from "@cawco/core/protocol";
+import { isHubParent } from "@cawco/core/triggers";
 import { harnessWords } from "@cawco/core/words/harness";
 import { Elysia, problem, t } from "elysia";
 import type { HubContext } from "../hub-context";
@@ -85,6 +86,15 @@ export const instanceEditRoutes = (
           }),
         },
         async ({ params, query }) => {
+          // A hub's own parent id (a task's fresh session's, a routine's, a
+          // verifier's) names no session and no stored key: refused at once,
+          // never located on every machine until the read gives up (504).
+          if (isHubParent(params.id)) {
+            return problem(404, {
+              code: "no-transcript",
+              detail: `${params.id} names a ${params.id.split(":")[0]}, not a session: it has no transcript.`,
+            });
+          }
           const limit =
             Number(query.limit) > 0
               ? Math.floor(Number(query.limit))
