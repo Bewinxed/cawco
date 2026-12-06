@@ -11,4 +11,13 @@ export default {
 };
 
 /** Every live kit component in its states, light beside dark. */
-export const Board = {};
+export const Board = {
+  // The workspace started as the app starts it (start.ts), so the stores
+  // that follow its tabs have them to follow when the conversation frame
+  // reads its transcript.
+  async beforeEach() {
+    const { startWorkspace } =
+      await import("#lib/cawco/workspace/workspace.svelte.js");
+    startWorkspace();
+  },
+};
