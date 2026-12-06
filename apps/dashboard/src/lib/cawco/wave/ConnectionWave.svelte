@@ -13,8 +13,8 @@
   import type { WaveNumbers } from "./distortion-wave.svelte";
 
   /**
-   * The wave, made quiet: the mono palette's colour at little strength, a
-   * small pull before it leaves, no dots, a thin rim.
+   * The wave, made quiet: its tint at little strength, a small pull before
+   * it leaves, no dots, a thin rim whose hairline keeps the tint.
    */
   export const CONNECTION_WAVE: WaveNumbers = {
     anticipation: 0.3,
@@ -29,8 +29,26 @@
     rimStrength: 0.35,
     rimWidth: 10,
     hairlineOpacity: 0.5,
+    hairlineWhite: 0,
     particleCount: 0,
   };
+
+  /**
+   * The wave on a dark page: its band at less strength, so it lifts the
+   * dark ground by about as much as it lifts a light one.
+   */
+  export const CONNECTION_WAVE_NIGHT: WaveNumbers = {
+    strength: 0.25,
+    gatherGlow: 0.06,
+  };
+
+  /**
+   * The wave's colour: white by day, where it lies on a pale page as a
+   * sheen; by night the muted text grey, so its rim reads as a quiet edge
+   * on the dark page and never as a white glow around it.
+   */
+  export const CONNECTION_WAVE_TINT =
+    "light-dark(var(--color-on-fill), var(--color-tx-3))";
 </script>
 
 <script lang="ts">
@@ -77,7 +95,7 @@
 <div
   aria-hidden="true"
   class={[
-    "pointer-events-none absolute inset-0 z-0 backdrop-grayscale-70 backdrop-brightness-90 mask-(--wave-mask) mask-intersect",
+    "pointer-events-none absolute inset-0 z-0 backdrop-grayscale-70 backdrop-brightness-90 dark:backdrop-brightness-50 mask-(--wave-mask) mask-intersect",
     shown ? "opacity-100" : "opacity-0",
     wave.mode === "fade" &&
       "transition-opacity duration-(--duration-slow) ease-out",

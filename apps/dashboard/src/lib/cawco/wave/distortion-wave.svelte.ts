@@ -26,6 +26,7 @@ import type {
   Front,
   Particle,
   Rect,
+  RGB,
   Spot,
   WaveRenderer,
   WaveStyle,
@@ -47,12 +48,23 @@ export interface WaveSettings {
   backMs: number;
   /** The edge it leaves from. */
   from: "top" | "bottom";
+  /**
+   * Its numbers on a dark page, over `numbers`: what the wave brightens
+   * stands out far more on a dark ground than on a light one.
+   */
+  night?: WaveNumbers;
   /** Its numbers, over the vertical wave's own. */
   numbers: WaveNumbers;
   /** True: the wave goes out over the element and holds there. False: it comes back. */
   out: boolean;
   /** Milliseconds out. */
   outMs: number;
+  /**
+   * The wave's colour, any CSS colour, read on the element as each run
+   * starts: a token's `light-dark()` takes the scheme the element stands
+   * in, so the rim lies on a dark page as quietly as on a light one.
+   */
+  tint: string;
 }
 
 /** The front as it crosses: its centre and radii in the element's CSS pixels. */
@@ -118,6 +130,25 @@ const MAX_PIXELS = 9_000_000;
 /** Milliseconds for the lens to ease in when its picture lands after the run began. */
 const LENS_IN = 150;
 const LINEAR = (x: number): number => x;
+
+/** One pixel to read a colour back through, made once a page. */
+let probe: OffscreenCanvasRenderingContext2D | null = null;
+
+/** `colour` as `el` draws it, in sRGB: its variables and `light-dark()` resolved in the element's scheme. */
+function rgbOn(el: HTMLElement, colour: string): RGB {
+  el.style.color = colour;
+  probe ??= new OffscreenCanvas(1, 1).getContext("2d", {
+    willReadFrequently: true,
+  });
+  if (!probe) {
+    return [255, 255, 255];
+  }
+  probe.clearRect(0, 0, 1, 1);
+  probe.fillStyle = getComputedStyle(el).color;
+  probe.fillRect(0, 0, 1, 1);
+  const [r = 255, g = 255, b = 255] = probe.getImageData(0, 0, 1, 1).data;
+  return [r, g, b];
+}
 
 const clamp = (v: number, lo: number, hi: number): number =>
   Math.min(Math.max(v, lo), hi);
@@ -471,13 +502,17 @@ class Engine {
 
   #restyle(lib: Lib, g: Geometry): void {
     const settings = this.#settings;
-    if (!settings) {
+    const canvas = this.#canvas;
+    if (!(settings && canvas)) {
       return;
     }
+    // The scheme the element stands in, read as its `light-dark()` answers.
+    const [ink = 0] = rgbOn(canvas, "light-dark(#000, #fff)");
     const s: WaveStyle = {
       ...lib.defaultStyle("vertical"),
       ...settings.numbers,
-      palette: lib.PALETTES.mono,
+      ...(ink > 127 ? settings.night : undefined),
+      palette: lib.singlePalette(rgbOn(canvas, settings.tint)),
     };
     s.cornerRadius = g.radius / g.k;
     // Hairline and dots grow with the square root of the scale: twice the
