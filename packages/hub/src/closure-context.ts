@@ -129,7 +129,7 @@ import type { ContinuationRow, ContinuationSlip } from "./db/continuations";
 import type { DelegateTypesShape } from "./db/delegate-types";
 import type { PublicInstanceRow } from "./db/instances";
 import type { OwedCarry, OwedMove } from "./db/owed-moves";
-import type { WorkItemRow, WorkspaceRow } from "./db/project-work";
+import type { WorkspaceRow } from "./db/project-work";
 import type { ProjectRow } from "./db/projects";
 import type { SentMessageRow } from "./db/sends";
 import type {
@@ -1154,7 +1154,6 @@ export interface ClosureContext {
     paced?: boolean
   ) => void;
   retireSession: (instanceId: string) => void;
-  retryFromTray: (item: WorkItemRow) => Promise<string | undefined>;
   rewinds: Map<string, string>;
   ridingReported: (
     machineId: string,

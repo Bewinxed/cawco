@@ -6,9 +6,8 @@
 
 import { detach } from "@cawco/core/detach";
 import type { WorkItemSummary } from "@cawco/core/protocol";
-import { workWords } from "@cawco/core/words/work";
 import { hub } from "#lib/platform/hub.js";
-import { hubData, hubRefusal } from "#lib/platform/hub-read.js";
+import { hubData } from "#lib/platform/hub-read.js";
 import { browser } from "$app/env";
 import { page as servedPage } from "$app/state";
 import { heardFrame, heardSince, readLeaves } from "../heard";
@@ -120,38 +119,6 @@ function keepWorkItem(item: WorkItemSummary, mark: number): void {
   if (!heardSince(`work_item:${item.id}`, mark)) {
     workItemsState.workItems[item.id] = item;
   }
-}
-
-/**
- * Takes a failed chip off its tray on every screen, with why: the reader's
- * reason, or the later item that replaced it. The hub records both.
- */
-export function dismissWorkItem(
-  id: string,
-  why: { reason: string } | { replacedBy: string }
-): Promise<void> {
-  return workItemAct(
-    hubData(hub.api["work-items"]({ id }).dismiss.post(why), (refused) =>
-      hubRefusal(refused, workWords.notDismissedThen)
-    )
-  );
-}
-
-/**
- * Retry: the reader's word to the failed delegate's own session, which
- * reopens the same item there; answered once the session has read it.
- */
-export function retryWorkItem(id: string): Promise<void> {
-  return workItemAct(
-    hubData(hub.api["work-items"]({ id }).retry.post(), (refused) =>
-      hubRefusal(refused, workWords.notRetriedThen)
-    )
-  );
-}
-
-async function workItemAct(answered: Promise<WorkItemSummary>): Promise<void> {
-  const mark = readLeaves();
-  keepWorkItem(await answered, mark);
 }
 
 export function takeWorkItem(frame: FrameOf<"work_item">): void {

@@ -5,8 +5,8 @@
  *
  * The owner's rule: a delegate's chip enters the tray the FIRST time its card
  * in the transcript leaves the view, its mark flying from the card to the
- * chip. From then on the chip stays (until its work is done, or its failure
- * dismissed) and never flies again, even with the card back on screen. A
+ * chip. From then on the chip stays (until its work has ended and held its
+ * moment) and never flies again, even with the card back on screen. A
  * delegate whose card was never on screen when it started simply appears in
  * the tray, and one already running when the page loads is just there.
  *
@@ -29,19 +29,17 @@ export const flightKey = (instanceId: string) => `tray:${instanceId}`;
 /** Chips that have entered the tray, by delegate instance id. */
 export const entered = new SvelteMap<string, Entry>();
 
-/** Chips (by TrayChild id) that have had their time on screen as done or cancelled, and left. */
+/** Chips (by TrayChild id) that have had their time on screen as done, cancelled or failed, and left. */
 export const left = new SvelteSet<string>();
 
 /**
- * Whether a child's chip stands in its parent's tray: it has entered, has
- * not had its time on screen and left, and was not dismissed. The tray draws
+ * Whether a child's chip stands in its parent's tray: it has entered and has
+ * not had its time on screen and left. The tray draws
  * these (DelegateTray `chips`); a pane keeps the tray row's room clear at
  * its transcript's foot only while one stands (SessionPane `trayStands`).
  */
 export const inTray = (item: TrayChild): boolean =>
-  hasEntered(item.instanceId) &&
-  !left.has(item.id) &&
-  item.dismissedAt === null;
+  hasEntered(item.instanceId) && !left.has(item.id);
 
 /**
  * Whether a chip has entered: in the page, `entered`; on the server, which
@@ -79,19 +77,11 @@ const cards = new SvelteMap<string, "visible" | "hidden">();
 
 /**
  * Whether a child (a delegate, or a session started with `start_session`)
- * may enter the tray now: live work, or a work item's failure not yet
- * dismissed.
+ * may enter the tray now: live work.
  */
 function admissible(instanceId: string): boolean {
   const child = delegatesStore.trayChildFor(instanceId);
-  return (
-    !!child &&
-    (child.state === "starting" ||
-      child.state === "running" ||
-      (child.state === "failed" &&
-        child.work !== null &&
-        child.dismissedAt === null))
-  );
+  return !!child && (child.state === "starting" || child.state === "running");
 }
 
 /** Admissions in one burst go 50ms apart, so several chips never land as one block. */

@@ -62,7 +62,6 @@ export const workItemOut = (
             ...(landedAt ? { at: landedAt.getTime() } : {}),
           },
     createdAt: item.createdAt.toISOString(),
-    dismissedAt: iso(item.dismissedAt),
     endedAt: iso(item.endedAt),
     groupReportedAt: iso(item.groupReportedAt),
     heldAsleepAt: iso(item.heldAsleepAt),

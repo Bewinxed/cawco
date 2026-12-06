@@ -23,14 +23,12 @@ import { workItemsNow } from "./work-items.svelte";
 /**
  * One child a session's tray lists (DelegateTray): a delegate, by its work
  * item, or a session it started with `start_session`, which runs none. The
- * chip and its panel read only this; the acts on a failure (retry, replaced
- * by, dismiss) are a work item's, and only a chip with `work` offers them.
+ * chip and its panel read only this.
  */
 export interface TrayChild {
   /** The work item's landing wait (WorkItemSummary `checkQueue`); null on a started session. */
   checkQueue: WorkItemSummary["checkQueue"];
   createdAt: number;
-  dismissedAt: number | null;
   endedAt: number | null;
   /** Why it failed, first lines; "" when it has not, or said nothing. */
   error: string;
@@ -81,7 +79,6 @@ const itemChild = (item: WorkItemSummary): TrayChild => ({
   state: item.state,
   createdAt: item.createdAt,
   endedAt: item.endedAt,
-  dismissedAt: item.dismissedAt,
   error: item.firstLines.error,
   queued: item.queued,
   checkQueue: item.checkQueue,
@@ -94,7 +91,7 @@ const itemChild = (item: WorkItemSummary): TrayChild => ({
  * A started session as its tray says it: what its turn is doing. It is
  * persistent, so its "done" is a turn that ended (and a later turn takes
  * the chip back, DelegateTray `admitWaiting`); stopped is "cancelled", and
- * a session that errored "failed", with no work item to retry or dismiss.
+ * a session that errored "failed".
  */
 const sessionChild = (row: InstanceRow): TrayChild => {
   const state = ((): TrayChild["state"] => {
@@ -131,7 +128,6 @@ const sessionChild = (row: InstanceRow): TrayChild => {
         ? null
         : (state === "done" && epochMs(row.turnEndedAt)) ||
           epochMs(row.updatedAt),
-    dismissedAt: null,
     error: state === "failed" ? (row.lastError ?? "") : "",
     queued: null,
     checkQueue: null,

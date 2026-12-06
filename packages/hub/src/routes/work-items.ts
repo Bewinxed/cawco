@@ -26,14 +26,13 @@ export const workItemRoutes = (
     | "discarded"
     | "identities"
     | "placeWhere"
-    | "retryFromTray"
     | "sessionName"
     | "places"
     | "treeStops"
     | "workItems"
   >
 ) => {
-  const { identities, retryFromTray, workItems } = ctx;
+  const { identities, workItems } = ctx;
   // The same calls a session's tools make (work-item-calls.ts), after this
   // door's checks of who calls and what the body holds.
   const calls = workItemCalls(ctx);
@@ -46,53 +45,6 @@ export const workItemRoutes = (
         ({ query }) => workItems.trayOf(query.parent)
       )
 
-      // Dismissed from the tray: gone from it on every screen, and after
-      // reload, with why: the reader's reason, or the later item that
-      // replaced it.
-      .post(
-        "/api/work-items/:id/dismiss",
-        {
-          body: t.Union([
-            t.Object({ reason: t.String({ minLength: 1 }) }),
-            t.Object({ replacedBy: t.String({ minLength: 1 }) }),
-          ]),
-        },
-        ({ params, body }) => {
-          const why = "reason" in body ? { reason: body.reason.trim() } : body;
-          if ("reason" in why && !why.reason) {
-            return problem(400, {
-              code: "say-why-no-longer",
-              detail: "Say why it is no longer owed.",
-            });
-          }
-          const item = workItems.dismiss(params.id, why);
-          return (
-            item ??
-            problem(404, {
-              code: "no-work-item",
-              detail: `no work item ${params.id}`,
-            })
-          );
-        }
-      )
-      // Retry from the tray: the reader's word to the failed delegate's own
-      // session, through the one send path, which reopens the same item once
-      // its process reads it (workItems.reopen). Answers when the send has
-      // been read (the item running again) or has failed, with why.
-      .post("/api/work-items/:id/retry", async ({ params }) => {
-        const item = workItems.item(params.id);
-        if (!item) {
-          return problem(404, {
-            code: "no-work-item",
-            detail: `no work item ${params.id}`,
-          });
-        }
-        const refused = await retryFromTray(item);
-        return refused
-          ? problem(409, { code: "work-item-not-retried", detail: refused })
-          : (workItems.summary(item.id) ??
-              problem(404, { code: "no-work-item", detail: "gone" }));
-      })
       // Delegation: one work item, in a new workspace or as the follow-up in
       // an existing one. The hub validates, files and spawns it all here —
       // `delegate` is nothing but this request (see work-items.ts).
