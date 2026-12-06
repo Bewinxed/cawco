@@ -15,7 +15,7 @@ import { tv } from "#lib/utils.js";
  * its meta line is trimmed to its baseline (CardFace).
  */
 export const iconCardVariants = tv({
-  base: "control relative flex flex-col gap-space-1 rounded-sm p-space-4 text-start text-tx focus-inset control-outline type-meta",
+  base: "control relative flex flex-col gap-space-1 rounded-sm p-space-4 text-start type-meta text-tx focus-inset control-outline",
 });
 
 /**
