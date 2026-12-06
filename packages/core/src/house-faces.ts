@@ -22,7 +22,7 @@
  *   reaches through the layout features the face keeps (all of the sans
  *   face's that a browser can apply; {@link HouseFace.leaves}). The cut is
  *   HarfBuzz's subsetter (subset-font 2.9.0, which keeps the `wght` axis
- *   and each face's hinting), the compression Google's woff2
+ *   and drops the mono face's hinting), the compression Google's woff2
  *   encoder (woff2-encoder 2.0.0), both WebAssembly.
  * - The decision host serves them on every preview origin (decision-host.ts),
  *   the stage host beside the canvas page (agent stage-host/build.ts), the
@@ -130,10 +130,8 @@ const HOUSE_FACES: readonly HouseFace[] = [
     family: "Geist Mono Variable",
     file: "GeistMono.ttf",
     dir: "assets",
-    // Geist Mono carries no glyph instructions, only `prep` and `gasp`
-    // (symmetric smoothing at every size), as Geist does: kept, so Windows
-    // and FreeType render its small code as they render the words.
-    hinting: true,
+    // Dropped by the owner's pick on decision page small-calls-1029.
+    hinting: false,
     axis: "100 900",
     fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
     // Every weight a house surface sets code in: 400 and 500 from the
