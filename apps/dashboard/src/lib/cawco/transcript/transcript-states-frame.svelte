@@ -10,10 +10,8 @@
   import type { Message } from "#lib/cawco/types.js";
   import { SESSIONS, seedParts } from "#lib/design-board/parts/fleet.js";
 
-  // The parts' fleet, once a page (fleet.ts), and a hub this page has had:
-  // the band speaks of a drop only on a page that once reached the hub.
+  // The parts' fleet, once a page (fleet.ts).
   seedParts();
-  connectionState.status = "connected";
 
   /**
    * The conversation on show: the fleet's idle one, "Usage tracker cleanup"
@@ -135,7 +133,7 @@
    * pane reads, so each turn of its dial plays the pane's own move from the
    * state before; `placement` is where the direction on show says it.
    */
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import HubBand from "#lib/cawco/HubBand.svelte";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
@@ -331,7 +329,46 @@
   }
 
   /**
-   * What the hub, the machine and the reader's scroll have brought the
+   * The band has seen the hub (HubBand's `everConnected`): a graph draws
+   * several frames on one page, over one socket store, so a frame mounting
+   * after another wrote a drop would find the hub gone and its band would
+   * read it as an address never reached. Each frame starts on a hub the
+   * page holds, and writes its situation's hub only once its band's effects
+   * have run, so a drop is said as a page that had the hub says it.
+   */
+  connectionState.status = "connected";
+  connectionState.failed = false;
+  connectionState.retryAt = null;
+  connectionState.restart = null;
+  let heard = $state(false);
+  onMount(() => {
+    tick().then(() => {
+      heard = true;
+    });
+  });
+
+  /** The situation the hub was last written for. */
+  let hubBefore: TranscriptState | null = null;
+
+  // The hub, once the band has seen it.
+  $effect(() => {
+    const now = situation;
+    if (!heard) {
+      return;
+    }
+    const was = hubBefore;
+    hubBefore = now;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    untrack(() => writeHub(now, was, Date.now(), timers));
+    return () => {
+      for (const timer of timers) {
+        clearTimeout(timer);
+      }
+    };
+  });
+
+  /**
+   * What the machine and the reader's scroll have brought the
    * pane to, written whole into the stores the pane reads each time it
    * changes: only what differs from the state before moves, as it would.
    */
@@ -341,7 +378,6 @@
     const none = bare;
     const was = before;
     before = now;
-    const timers: ReturnType<typeof setTimeout>[] = [];
     let unscroll = (): void => undefined;
     untrack(() => {
       if (!(held && SAID)) {
@@ -349,7 +385,6 @@
       }
       const at = Date.now();
       unscroll = writeOlder(held, now, was, none);
-      writeHub(now, was, at, timers);
       // The machine, and the read of the newest turns.
       const fault = faultIn(now, at);
       held.behind = none ? null : fault;
@@ -362,12 +397,7 @@
             }
           : null;
     });
-    return () => {
-      unscroll();
-      for (const timer of timers) {
-        clearTimeout(timer);
-      }
-    };
+    return () => unscroll();
   });
 </script>
 
