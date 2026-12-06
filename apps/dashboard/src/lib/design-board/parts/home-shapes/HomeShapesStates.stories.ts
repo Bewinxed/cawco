@@ -1,24 +1,37 @@
 /**
- * Home's queue at each stop of its Waiting dial (home-shape-live.svelte):
- * the shaper's reading, never the person's graph, which holds only
- * HomeShapes.stories.ts's one story.
+ * Home with fewer things waiting (home-shape-live.svelte): the builder's
+ * reading, never the person's graph, which holds only
+ * HomeShapes.stories.ts's one story. Each story imports the scenario in
+ * its own `beforeEach`, so the stage evaluates it in modules of its own.
  */
 import HomeShapeLive from "./home-shape-live.svelte";
 
 export default {
-  title: "Home shapes/By what waits",
+  title: "Home/By what waits",
+  parameters: { viewport: 1440 },
   component: HomeShapeLive,
-  args: { shape: "board", waiting: "all", again: 0 },
 };
 
 /** Only the sessions' asks wait on me: two permissions, a question with one answer and one with several. */
-export const OnlyAsks = { args: { waiting: "asks" } };
+export const OnlyAsks = {
+  async beforeEach() {
+    const { homeScenario } = await import("./home-scenario.svelte");
+    homeScenario.waiting = "asks";
+  },
+};
 
 /** Only the migration check's ask waits on me. */
-export const OneWaiting = { args: { waiting: "one" } };
+export const OneWaiting = {
+  async beforeEach() {
+    const { homeScenario } = await import("./home-scenario.svelte");
+    homeScenario.waiting = "one";
+  },
+};
 
 /** Nothing waits on me: the fleet is just running. */
-export const NothingWaiting = { args: { waiting: "none" } };
-
-/** The Tabs shape, every thing waiting on me. */
-export const Tabs = { args: { shape: "tabs" } };
+export const NothingWaiting = {
+  async beforeEach() {
+    const { homeScenario } = await import("./home-scenario.svelte");
+    homeScenario.waiting = "none";
+  },
+};

@@ -3,14 +3,15 @@
  * (cawco/home/shapes/home-shape.ts), as pieces of work: what was asked,
  * what came of it or what it is doing in one plain sentence, and where it
  * ran as small print. Seven things wait on the person, each answered where it
- * stands on Home: the migration check's Bash ask and its delegate's, a
- * question of one answer and one of several, a decision page's card, and
- * a finished task to review, and work that failed. Two pieces are moving,
+ * stands on Home: work that failed with its last line, a finished task to
+ * review with its diff, a design's three directions to pick between, drawn
+ * (PricingHeroStandIn), a question of several answers and one of one, and
+ * the migration check's Bash ask and its delegate's. Two pieces are moving,
  * one is held by a machine that went away, and two came back. `waiting` sets how
  * many of the seven stand.
  */
 
-import type { ParkedCard } from "@cawco/core/parked";
+import type { ParkedPick } from "@cawco/core/parked";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import { MINUTE_MS } from "@cawco/core/time";
 import type {
@@ -101,65 +102,87 @@ const parked = (
   toolName,
 });
 
-/** The pricing page's headline card, as its decision page holds it parked. */
-const HEADLINE: ParkedCard = {
-  kind: "card",
-  key: "card:headline",
+/** The pricing page's hero, as its design graph parks the pick between its three directions. */
+const HERO: ParkedPick = {
+  kind: "directions",
+  key: "judge",
   artifact: {
     id: "7d1e4b20-5c3a-4e8f-9a61-2b0c3d4e5f60",
-    name: "pricing-headline",
-    title: "The pricing page's headline",
+    name: "pricing-hero",
+    title: "The pricing page's hero",
   },
   askedAt: new Date(Date.now() - 25 * MINUTE_MS).toISOString(),
   askedBy: idOf(8),
   state: "open",
   dismissed: null,
   words: null,
-  answer: null,
-  card: {
-    id: "headline",
-    question: "Which headline leads the pricing page?",
-    why: "Visitors land on pricing from the comparison post, so the headline answers what the post left open: what a seat costs.",
-    kind: "look",
-    mockup: null,
-    multiple: false,
-    section: null,
-    after: [],
-    options: [
-      {
-        id: "seat",
-        keycap: 1,
-        label: "One price a seat, every agent included",
-        line: "Says the price model before the table does.",
-        cost: "Longest of the four; wraps to two lines on a phone.",
-        recommended: true,
-      },
-      {
-        id: "machines",
-        keycap: 2,
-        label: "Your machines, our board",
-        line: "Leads with self-hosting, the comparison post's point.",
-        cost: "Says nothing about the price on a pricing page.",
-        recommended: false,
-      },
-      {
-        id: "free",
-        keycap: 3,
-        label: "Free for one machine",
-        line: "The free tier first, the paid tiers under it.",
-        cost: "Reads as a free tool to teams it is priced for.",
-        recommended: false,
-      },
-    ],
-  },
+  ask: "Which hero leads the pricing page?",
+  path: "/__cawco/canvas?file=apps/landing/src/lib/pricing/HeroSeat.stories.ts",
+  pick: "quick",
+  picked: null,
+  pickedAt: null,
+  directions: [
+    {
+      file: "apps/landing/src/lib/pricing/HeroSeat.stories.ts",
+      key: "apps/landing/src/lib/pricing/HeroSeat.stories.ts",
+      name: "Price first",
+      line: "The seat price leads, the three tiers under it.",
+      story: "Live",
+    },
+    {
+      file: "apps/landing/src/lib/pricing/HeroMachines.stories.ts",
+      key: "apps/landing/src/lib/pricing/HeroMachines.stories.ts",
+      name: "Machines first",
+      line: "Self-hosting leads, as the comparison post did.",
+      story: "Live",
+    },
+    {
+      file: "apps/landing/src/lib/pricing/HeroFree.stories.ts",
+      key: "apps/landing/src/lib/pricing/HeroFree.stories.ts",
+      name: "Free tier first",
+      line: "The free tier leads, the paid tiers a line under it.",
+      story: "Live",
+    },
+  ],
 };
 
-/** The seven things waiting, longest-waiting first: two permissions, a question, a question of several answers, a decision card, a task to review and work that failed. */
+/** The migration check's file before and after the task changed it. */
+const CHECK_BEFORE = `export async function checkMigrations(branch: string) {
+  const db = openHub(HUB_DB);
+  const pending = await pendingOn(branch, db);
+  for (const migration of pending) {
+    await migration.run(db);
+  }
+  return report(pending);
+}
+`;
+const CHECK_AFTER = `export async function checkMigrations(branch: string) {
+  const copy = await copyHub(HUB_DB, tmpPath("hub-copy.db"));
+  const db = openHub(copy);
+  const pending = await pendingOn(branch, db);
+  for (const migration of pending) {
+    await migration.run(db);
+  }
+  await rm(copy);
+  return report(pending);
+}
+`;
+
+/** The seven things waiting, longest-waiting first: work that failed, a task to review, a design's directions, a question of several answers, one of one, and two permissions. */
 function allNeeds(): ShapeNeed[] {
-  const none = { request: null, card: null, review: null };
   return [
     {
-      ...none,
+      key: "failed-ledger",
+      kind: "failed",
+      title: "Reconcile the ledger export",
+      want: "The export ran out of memory at 2.1 GB, on row 418,204.",
+      log: "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+      wait: "2h",
+      detail: "Northwind onboarding and billing migration",
+      sessionId: SESSIONS.failed,
+      stale: false,
+    },
+    {
       key: "review-tsk-142",
       kind: "review",
       title: "Copy the hub's database before every migration check",
@@ -168,33 +191,29 @@ function allNeeds(): ShapeNeed[] {
       detail: "cockpit",
       sessionId: null,
       review: { approveTo: "Done", backTo: "Doing" },
+      changes: [
+        {
+          path: "scripts/check-migrations.ts",
+          before: CHECK_BEFORE,
+          after: CHECK_AFTER,
+        },
+        { path: "scripts/hub-copy.ts", before: "", after: "" },
+        { path: "docs/migrations.md", before: "", after: "" },
+      ],
       stale: false,
     },
     {
-      ...none,
-      key: "failed-ledger",
-      kind: "failed",
-      title: "Reconcile the ledger export",
-      want: "The export ran out of memory at 2.1 GB, on row 418,204.",
-      wait: "2h",
-      detail: "Northwind onboarding and billing migration",
-      sessionId: SESSIONS.failed,
-      stale: false,
-    },
-    {
-      ...none,
       key: "pick-pricing",
-      kind: "pick",
+      kind: "preview",
       title: "Pricing page copy pass",
-      want: "Which headline leads the pricing page?",
+      want: HERO.ask,
       wait: "25m",
       detail: "caw-landing",
       sessionId: idOf(8),
-      card: HEADLINE,
+      pick: HERO,
       stale: false,
     },
     {
-      ...none,
       key: "ask-checkout-tests",
       kind: "question",
       title: "Checkout returns 404 after payment",
@@ -240,7 +259,6 @@ function allNeeds(): ShapeNeed[] {
       stale: false,
     },
     {
-      ...none,
       key: "ask-hero-cut",
       kind: "question",
       title:
@@ -280,7 +298,6 @@ function allNeeds(): ShapeNeed[] {
       stale: false,
     },
     {
-      ...none,
       key: "ask-fleet-versions",
       kind: "permission",
       title: "Check which hubs in the fleet still stand at 0141",
@@ -303,7 +320,6 @@ function allNeeds(): ShapeNeed[] {
       stale: false,
     },
     {
-      ...none,
       key: "ask-migration-check",
       kind: "permission",
       title: "Why does the hub's migration check refuse a nightly branch",
@@ -343,7 +359,7 @@ export function shapeFleet(
       return need.key === "ask-migration-check";
     }
     if (waiting === "asks") {
-      return need.request !== null;
+      return need.kind === "permission" || need.kind === "question";
     }
     return true;
   });

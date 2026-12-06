@@ -6,15 +6,17 @@
   type RowState = WorkState | "needs";
 
   /**
-   * Each state's mark on Home: only what needs him carries the loud one,
-   * and a piece held by a machine that went away its muted away glyph;
-   * what moves and what came back carry none, so the loud one is found.
+   * Each state's mark on Home, in its row's lead column (DESIGN.md, State:
+   * "Running work shows a live mark"; finished things are still): what
+   * moves turns its working glyph, what a machine that went away holds its
+   * muted away glyph, what came back its done glyph, drawn once and held,
+   * and what needs him the loud one.
    */
-  const MARK: Record<RowState, GlyphStatus | null> = {
+  const MARK: Record<RowState, GlyphStatus> = {
     needs: "needs",
-    moving: null,
+    moving: "working",
     held: "away",
-    done: null,
+    done: "done",
   };
 
   /** Each state in words, for a screen reader: the mark never says it alone. */
@@ -33,8 +35,9 @@
    * where it runs, and its age at the trailing edge, on the kit's row grid
    * (ui/row), so marks, words and ages share rails down the list. The
    * whole row opens it; what stands under it (`below`, a permission's
-   * Deny and Approve) takes its own presses. A row that is fine carries no
-   * mark, so the one that needs you is the one the eye finds.
+   * Deny and Approve) takes its own presses. Its age stands on its name's
+   * baseline: the trailing cell takes its baseline from the age's words
+   * (`self-baseline`) rather than centring it as a mark.
    */
   import type { Snippet } from "svelte";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -48,6 +51,7 @@
     age = "",
     href,
     held = false,
+    brief = false,
     below,
   }: {
     state: RowState;
@@ -60,6 +64,8 @@
     href: string;
     /** Its machine is away: it stands dimmed. */
     held?: boolean;
+    /** Two lines, its name and its sentence: where it runs is read out but not drawn (a desk's narrow column). */
+    brief?: boolean;
     below?: Snippet;
   } = $props();
 
@@ -68,18 +74,24 @@
   const unread = $derived(state !== "moving" && state !== "held");
 </script>
 
-<Row class="relative" data-held={held || undefined} data-state={state} {below}>
+<Row
+  class="relative [&_[data-slot=row-trail]>span]:self-baseline"
+  data-held={held || undefined}
+  data-state={state}
+  {below}
+>
   {#snippet lead()}
-    {#if mark}
-      <span class="pointer-events-none relative in-data-held:opacity-55">
-        <LiveDot size="lg" status={mark} />
-      </span>
-    {/if}
+    <span class="pointer-events-none relative in-data-held:opacity-55">
+      <LiveDot size="lg" status={mark} />
+    </span>
   {/snippet}
   <a
     data-slot="cover"
     class="press-tint focus-inset absolute -inset-x-space-2 inset-y-0 rounded-sm hover:bg-ui"
-    {href}><span class="sr-only">{WORD[state]}: {title}. {doing}</span></a
+    {href}
+    ><span class="sr-only"
+      >{WORD[state]}: {title}. {doing}{brief && where ? ` ${where}` : ""}</span
+    ></a
   >
   <span
     class="pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-label text-tx in-data-held:opacity-55"
@@ -94,7 +106,7 @@
       data-slot="doing">{doing}</span
     >
   {/if}
-  {#if where}
+  {#if where && !brief}
     <span
       class="pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-meta text-tx-2 in-data-held:opacity-55"
       data-slot="where">{where}</span

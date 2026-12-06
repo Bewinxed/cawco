@@ -1,10 +1,14 @@
 /**
  * Home's grid of what needs him, packed into the room its screen has: the
  * box splits into as many columns as its width takes at the cell's least
- * width (`--pack-cell`, design.css), and each cell, longest-waiting first,
- * stands in the column whose foot is highest, its own height, so no column
- * holds a hole while more wait. A cell that fits no column above the box's
- * foot stands unseen (`data-past`, `invisible`) and the cells after it go
+ * width (`--pack-cell`), and each cell, longest-waiting first, stands its
+ * own height where its columns' feet are highest: one column, or two side
+ * by side for a cell that shows a picture (`data-room="2"`, as wide as two
+ * columns and their gap, `--pack-pair`), at the highest place it fits,
+ * a hole beside a wider cell included. A cell pinned to the grid's end
+ * (`data-pin`: Home's quiet column on a desk) stands at the last column's
+ * top before any other is placed. A cell that fits no column above the box's
+ * foot stands unseen at the box's top (`data-past`, `invisible`) and the cells after it go
  * on filling the room, so a small decision that waited less still shows
  * where a large one does not fit. Opened (`open`), nothing is past and
  * the box takes the height its columns need. How many stand past is
@@ -19,45 +23,153 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
 const EDGE = 0.5;
 
 interface Measure {
+  asks: Ask[];
   gap: number;
-  heights: number[];
   least: number;
   room: number;
   width: number;
 }
 
-/** Where each cell stands: its column and top, or null past the room. */
+/** Where each cell stands: its first column and top, or null past the room. */
 type Place = { lane: number; top: number } | null;
 
-/** The column whose foot is highest that still holds `tall` under `limit`, or -1. */
-function laneFor(feet: number[], tall: number, limit: number): number {
-  let at = -1;
-  feet.forEach((foot, i) => {
-    const fits = foot + tall <= limit + EDGE;
-    if (fits && (at < 0 || foot < (feet[at] ?? 0))) {
-      at = i;
+/** A cell's ask of the grid: its height, how many columns, and whether it is pinned to the last column's top. */
+interface Ask {
+  pin: boolean;
+  span: number;
+  tall: number;
+}
+
+/** What stands in one column so far: each placed cell's top and foot. */
+type Taken = { top: number; foot: number }[];
+
+/** Whether `top` to `top + tall` is free in every column from `lane` for `span`. */
+const freeAt = (
+  taken: Taken[],
+  lane: number,
+  span: number,
+  top: number,
+  tall: number
+): boolean =>
+  taken
+    .slice(lane, lane + span)
+    .every((column) =>
+      column.every(
+        (box) => top + tall <= box.top + EDGE || top >= box.foot - EDGE
+      )
+    );
+
+/**
+ * The highest place `span` columns side by side hold `tall` under `limit`,
+ * the leftmost of equals: at the grid's top or on any placed cell's foot,
+ * so a cell that fits a hole a wider one left beside a shorter one takes
+ * it, and no hole stands while a cell after it would fit there.
+ */
+function placeFor(
+  taken: Taken[],
+  span: number,
+  tall: number,
+  limit: number
+): Place {
+  const tops = [0, ...taken.flat().map((box) => box.foot)].sort(
+    (a, b) => a - b
+  );
+  for (const top of tops) {
+    if (top + tall > limit + EDGE) {
+      return null;
     }
-  });
-  return at;
+    for (let lane = 0; lane + span <= taken.length; lane += 1) {
+      if (freeAt(taken, lane, span, top, tall)) {
+        return { lane, top };
+      }
+    }
+  }
+  return null;
 }
 
 /** Each cell's place in `lanes` columns under `limit`, and the columns' feet. */
 function pack(
-  heights: number[],
+  asks: Ask[],
   lanes: number,
   limit: number
 ): { feet: number[]; places: Place[] } {
-  const feet = new Array<number>(lanes).fill(0);
-  const places = heights.map((tall): Place => {
-    const lane = laneFor(feet, tall, limit);
-    if (lane < 0) {
-      return null;
+  const taken: Taken[] = Array.from({ length: lanes }, () => []);
+  const places = asks.map(({ pin, span: asked, tall }): Place => {
+    const span = Math.min(asked, lanes);
+    const place = pin
+      ? { lane: lanes - span, top: 0 }
+      : placeFor(taken, span, tall, limit);
+    if (place) {
+      for (const column of taken.slice(place.lane, place.lane + span)) {
+        column.push({ top: place.top, foot: place.top + tall });
+      }
     }
-    const top = feet[lane] ?? 0;
-    feet[lane] = top + tall;
-    return { lane, top };
+    return place;
   });
+  const feet = taken.map((column) =>
+    Math.max(0, ...column.map((box) => box.foot))
+  );
   return { feet, places };
+}
+
+/** How many cells of `asks` stand past the room in `places`, pinned ones aside. */
+const pastOf = (asks: Ask[], places: Place[]): number =>
+  places.filter((place, i) => place === null && !asks[i]?.pin).length;
+
+/**
+ * `asks` packed in the order that leaves the fewest past the room: the
+ * order they wait in first, then, while one stands past, each cell tried
+ * at each other place in the order, an order kept only where fewer stand
+ * past. So the longest-waiting lead wherever every one fits as they wait,
+ * and a cell moves only where that brings one more into the room.
+ * Pinned cells are placed before any other in every order. The places
+ * answer in `asks`' own order, as the cells stand in the page.
+ */
+function arrange(
+  asks: Ask[],
+  lanes: number,
+  limit: number
+): { feet: number[]; places: Place[] } {
+  const run = (order: number[]) => {
+    const pinned = [
+      ...order.filter((i) => asks[i]?.pin),
+      ...order.filter((i) => !asks[i]?.pin),
+    ];
+    const packed = pack(
+      pinned.map((i) => asks[i] as Ask),
+      lanes,
+      limit
+    );
+    const places: Place[] = new Array<Place>(asks.length).fill(null);
+    pinned.forEach((i, at) => {
+      places[i] = packed.places[at] ?? null;
+    });
+    return { order, feet: packed.feet, places, past: pastOf(asks, places) };
+  };
+  let best = run(asks.map((_, i) => i));
+  let moved = true;
+  while (best.past > 0 && moved) {
+    moved = false;
+    const { order } = best;
+    for (let from = 0; from < order.length && !moved; from += 1) {
+      for (let to = 0; to < order.length && !moved; to += 1) {
+        if (to === from) {
+          continue;
+        }
+        const rest = order.filter((_, at) => at !== from);
+        const tried = run([
+          ...rest.slice(0, to),
+          order[from] as number,
+          ...rest.slice(to),
+        ]);
+        if (tried.past < best.past) {
+          best = tried;
+          moved = true;
+        }
+      }
+    }
+  }
+  return { feet: best.feet, places: best.places };
 }
 
 export function fitCells(
@@ -75,19 +187,25 @@ export function fitCells(
         if (!read) {
           return;
         }
-        const { gap, heights, least, room, width } = read;
+        const { asks, gap, least, room, width } = read;
         const lanes = Math.max(1, Math.floor((width + gap) / (least + gap)));
         const lane = (width - gap * (lanes - 1)) / lanes;
         const limit = open() ? Number.POSITIVE_INFINITY : room;
-        const { feet, places } = pack(heights, lanes, limit);
+        const { feet, places } = arrange(asks, lanes, limit);
         cellsOf().forEach((cell, i) => {
           const place = places[i] ?? null;
           cell.toggleAttribute("data-past", place === null);
-          if (place) {
-            cell.style.translate = `${place.lane * (lane + gap)}px ${place.top}px`;
-          }
+          // A cell past the room waits unseen at the box's top, inside it,
+          // so the box needs no clip (which would cut the edge cards' rings).
+          cell.style.translate = place
+            ? `${place.lane * (lane + gap)}px ${place.top}px`
+            : "0px 0px";
         });
         grid.style.setProperty("--pack-lane", `${lane}px`);
+        grid.style.setProperty(
+          "--pack-pair",
+          `${lanes > 1 ? lane * 2 + gap : lane}px`
+        );
         grid.style.setProperty(
           "--pack-height",
           open() ? `${Math.max(...feet)}px` : "auto"
@@ -95,7 +213,7 @@ export function fitCells(
         // Until the first pack the cells stand in the page's flow, one under
         // another; packed, each stands where its column puts it.
         grid.toggleAttribute("data-packed", true);
-        past(places.filter((place) => place === null).length);
+        past(pastOf(asks, places));
       },
       {
         read: () => {
@@ -106,7 +224,11 @@ export function fitCells(
             gap: Number.parseFloat(style.columnGap) || 0,
             least:
               Number.parseFloat(style.getPropertyValue("--pack-cell")) || 1,
-            heights: cellsOf().map((cell) => cell.offsetHeight),
+            asks: cellsOf().map((cell) => ({
+              tall: cell.offsetHeight,
+              span: Number(cell.dataset.room) || 1,
+              pin: cell.hasAttribute("data-pin"),
+            })),
           };
         },
       }
