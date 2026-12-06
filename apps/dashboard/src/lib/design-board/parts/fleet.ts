@@ -339,9 +339,7 @@ const item = (
   state,
   createdAt: Date.now() - minutes * MINUTE_MS,
   endedAt: state === "done" ? Date.now() - MINUTE_MS : null,
-  dismissedAt: null,
-  dismissReason: null,
-  replacedBy: null,
+
   firstLines: { brief: title, result, error: "" },
   machinePaused: null,
   stalled: null,

@@ -1510,9 +1510,6 @@ export interface WorkItemSummary {
    */
   checkQueue: { words: string; since: number } | null;
   createdAt: number;
-  dismissedAt: number | null;
-  /** Why the reader dismissed it, in their words; null unless dismissed with a reason. */
-  dismissReason: string | null;
   endedAt: number | null;
   /**
    * The glance of each: what it was asked, what it reported (its
@@ -1536,8 +1533,6 @@ export interface WorkItemSummary {
    * does not read as a delegate call (hub queued_work_items.request_unread).
    */
   queued: { owns: string[]; paused: string | null; unread?: string } | null;
-  /** The later item of the same tray the reader said took over its work; null otherwise. */
-  replacedBy: string | null;
   /**
    * While its account's limit (or a refused sign-in) has stopped its
    * session: "Stopped at A's limit; continues on B", "…; continues at

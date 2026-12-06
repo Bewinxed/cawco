@@ -172,9 +172,7 @@ export const RUNNING: WorkItemSummary = {
   state: "running",
   createdAt: Date.parse("2026-11-16T09:40:00.000Z"),
   endedAt: null,
-  dismissedAt: null,
-  dismissReason: null,
-  replacedBy: null,
+
   firstLines: {
     brief: "Design the Comments rail and sheet whole, at 1440 and at 390.",
     result: "",

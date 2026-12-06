@@ -326,13 +326,12 @@ const touches = (session: Session, query: DelegateListQuery): boolean =>
 const within = (at: Date, query: DelegateListQuery): boolean =>
   (!query.since || at >= query.since) && (!query.before || at < query.before);
 
-/** In a `live` read: not dismissed (work-items `dismiss`), and not ended, or ended within the hour. */
+/** In a `live` read: not ended, or ended within the hour. */
 const isLive = (item: WorkItemRow, now: number): boolean =>
-  item.dismissedAt === null &&
-  (!item.endedAt ||
-    item.state === "starting" ||
-    item.state === "running" ||
-    now - item.endedAt.getTime() < ENDED_LIVE_MS);
+  !item.endedAt ||
+  item.state === "starting" ||
+  item.state === "running" ||
+  now - item.endedAt.getTime() < ENDED_LIVE_MS;
 
 /**
  * `caller`'s line, `caller` included: the sessions above it (its row's

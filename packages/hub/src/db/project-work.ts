@@ -261,9 +261,6 @@ export type WorkItemChange = Partial<
       | "error"
       | "endedBlocked"
       | "endedAt"
-      | "dismissedAt"
-      | "dismissReason"
-      | "replacedBy"
       | "landingSince"
       | "landingPhase"
       | "blockedKind"
@@ -1073,9 +1070,8 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         .where(
           and(
             eq(workItems.parentInstanceId, sessionId),
-            isNull(workItems.dismissedAt),
             or(
-              inArray(workItems.state, ["starting", "running", "failed"]),
+              inArray(workItems.state, ["starting", "running"]),
               gte(workItems.endedAt, endedSince)
             )
           )

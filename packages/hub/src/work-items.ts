@@ -1717,9 +1717,6 @@ export const createWorkItems = ({
     queued: null,
     createdAt: item.createdAt.getTime(),
     endedAt: item.endedAt?.getTime() ?? null,
-    dismissedAt: item.dismissedAt?.getTime() ?? null,
-    dismissReason: item.dismissReason,
-    replacedBy: item.replacedBy,
     waitUntil: item.waitUntil?.getTime() ?? null,
     waitReason: item.waitReason,
     checkQueue: landingRun.landingWaitOf(item.id),
@@ -1727,40 +1724,14 @@ export const createWorkItems = ({
   });
 
   /**
-   * The item the reader says took over `item`'s work: a later one of the
-   * same parent, or of the same project. Its id, or why not.
-   */
-  const replacementOf = (
-    item: WorkItemRow,
-    { replacedBy }: { replacedBy: string }
-  ) => {
-    const by = replacedBy === item.id ? undefined : db.workItem(replacedBy);
-    if (!by) {
-      return problem(409, {
-        code: "work-item-replacement-unknown",
-        detail: `There is no later work item ${replacedBy}.`,
-      });
-    }
-    const kin =
-      by.parentInstanceId === item.parentInstanceId ||
-      (item.projectId !== null && by.projectId === item.projectId);
-    if (!kin || by.createdAt.getTime() <= item.createdAt.getTime()) {
-      return problem(409, {
-        code: "work-item-replacement-not-later",
-        detail: `${by.title} (${by.id}) was not delegated after ${item.title} by the same session, so it cannot have replaced it.`,
-      });
-    }
-    return by.id;
-  };
-
-  /**
    * A queued `delegate` as the trays read it: starting, under the ids its
-   * item takes, with the files it owns; `dismissedAt` once it leaves the
-   * queue without starting.
+   * item takes, with the files it owns; cancelled at `endedAt` once it
+   * leaves the queue without starting, so its chip holds and leaves as any
+   * ended item's does.
    */
   const queuedSummaryOf = (
     queued: QueuedWorkItemRow,
-    dismissedAt: Date | null = null
+    endedAt: Date | null = null
   ): WorkItemSummary => {
     const { request } = queued;
     // A held one's call did not read: it starts on no machine of its own.
@@ -1774,21 +1745,20 @@ export const createWorkItems = ({
       parentInstanceId: queued.parentInstanceId,
       instanceId: request.queuedAs.instanceId,
       title: queued.title,
-      state: "starting",
+      state: endedAt ? "cancelled" : "starting",
       machinePaused: null,
       stalled: null,
-      queued: {
-        owns: [...new Set((request.owns ?? []).map(globOf))],
-        paused: (machineId && machinePaused(machineId)) || null,
-        ...(queued.requestUnread === null
-          ? {}
-          : { unread: queued.requestUnread }),
-      },
+      queued: endedAt
+        ? null
+        : {
+            owns: [...new Set((request.owns ?? []).map(globOf))],
+            paused: (machineId && machinePaused(machineId)) || null,
+            ...(queued.requestUnread === null
+              ? {}
+              : { unread: queued.requestUnread }),
+          },
       createdAt: queued.queuedAt.getTime(),
-      endedAt: null,
-      dismissedAt: dismissedAt?.getTime() ?? null,
-      dismissReason: null,
-      replacedBy: null,
+      endedAt: endedAt?.getTime() ?? null,
       waitUntil: null,
       waitReason: null,
       checkQueue: null,
@@ -5014,7 +4984,6 @@ export const createWorkItems = ({
         endedBlocked: false,
         stoppedBy: null,
         endedAt: null,
-        dismissedAt: null,
         heldAt: null,
         heldAsleepAt: null,
       }) ?? item
@@ -6694,8 +6663,8 @@ export const createWorkItems = ({
 
     /**
      * What a session's delegate tray shows when it opens: the items it
-     * delegated, and only those — live work, failures nobody has dismissed
-     * yet, what finished within the tray's hold — and its delegations still
+     * delegated, and only those — live work and what ended (done, cancelled
+     * or failed) within the tray's hold — and its delegations still
      * queued for owned files. A project's conversation co-parents its
      * project's items (it may reopen them, hand them files, withdraw their
      * queue), but its tray holds what it made: read as the project's, a new
@@ -6714,55 +6683,6 @@ export const createWorkItems = ({
         .filter((row) => row.parentInstanceId === sessionId)
         .map((row) => queuedSummaryOf(row));
       return [...items, ...queued].sort((a, b) => a.createdAt - b.createdAt);
-    },
-
-    /**
-     * The reader dismissed its chip: gone from the tray and from
-     * `delegate_list`'s live read on every screen, with why: their reason in
-     * their words, or the later item of the same parent that took over its
-     * work (`replacedBy`), which must exist and have been made after it. A
-     * dismissed item that is still live is over: cancelled, and its session
-     * ended if it still has a process. One whose landing this hub runs now
-     * ended with it. Answers the problem when the replacement is not one.
-     */
-    dismiss(id: string, why: { reason: string } | { replacedBy: string }) {
-      const item = db.workItem(id);
-      if (!item) {
-        return;
-      }
-      const replacement = "reason" in why ? null : replacementOf(item, why);
-      if (replacement instanceof ElysiaStatus) {
-        return replacement;
-      }
-      const said =
-        "reason" in why
-          ? { dismissReason: why.reason, replacedBy: null }
-          : { dismissReason: null, replacedBy: replacement };
-      const dismissedAt = new Date();
-      if (!LIVE.has(item.state) || landingRun.landingRuns(item.id)) {
-        const kept = update(id, { dismissedAt, ...said });
-        return kept ? summaryOf(kept) : undefined;
-      }
-      quiet.delete(item.id);
-      const cancelled = finish(item, {
-        state: "cancelled",
-        stoppedBy: { kind: "person" },
-        dismissedAt,
-        ...said,
-        ...LANDING_ENDED,
-      });
-      console.log(`[work-items] ${item.id}: dismissed while live; cancelled`);
-      lifetime.fork(
-        "dismissed session end",
-        Effect.tryPromise(() =>
-          end(item.instanceId).catch((error: unknown) =>
-            console.warn(
-              `[work-items] ${item.id} was dismissed, and its session did not end: ${error instanceof Error ? error.message : String(error)}`
-            )
-          )
-        )
-      );
-      return summaryOf(cancelled);
     },
   };
 };
