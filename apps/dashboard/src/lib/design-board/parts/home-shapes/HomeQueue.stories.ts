@@ -6,10 +6,10 @@
 import HomeShapeLive from "./home-shape-live.svelte";
 
 export default {
-  title: "Home",
+  title: "Home shapes/Queue first",
   component: HomeShapeLive,
-  args: { waiting: "all", again: 0 },
+  args: { shape: "queue", waiting: "all", again: 0 },
 };
 
 /** Six things wait on me at the top of Home, and I decide each one where it stands. */
-export const Home = {};
+export const Queue = {};
