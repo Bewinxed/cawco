@@ -122,7 +122,7 @@
       >
         <span
           data-slot="name"
-          class="flex-none font-(family-name:--font-mono) text-tx whitespace-nowrap"
+          class="flex-none type-code leading-sm text-tx whitespace-nowrap"
           >{branch.subagentType}</span
         >
         <!-- The disclosure affordance: one glyph in currentColor, rotated by

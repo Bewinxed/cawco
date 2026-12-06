@@ -102,8 +102,7 @@
            and copy, wrapping where it runs long. -->
       <bdi
         data-slot="page-path"
-        class="type-meta font-mono liga-none wrap-anywhere text-tx-2"
-        >{path}</bdi
+        class="type-code leading-sm wrap-anywhere text-tx-2">{path}</bdi
       >
       {#if media}
         <TaskOutput

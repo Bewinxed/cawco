@@ -173,7 +173,7 @@
         pressed: "",
       },
       /** A path, in the mono face at the label size. */
-      face: { path: "font-mono font-normal type-label" },
+      face: { path: "type-code" },
       /** The last of a row of actions: its end padding moved to its start
           (`--toggle-start`, `--end`), over the size's icon-side pads. */
       toggle: {

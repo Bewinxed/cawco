@@ -204,7 +204,7 @@
           data-slot="command"
         >
           <code
-            class="min-w-0 flex-1 py-space-1 font-mono type-code text-tx whitespace-pre-wrap wrap-anywhere"
+            class="min-w-0 flex-1 py-space-1 type-code text-tx whitespace-pre-wrap wrap-anywhere"
             >{command}</code
           >
           <CopyButton
@@ -220,7 +220,7 @@
         <p
           id={detailsId}
           data-slot="details"
-          class="m-0 ps-(--fault-indent) pe-(--fault-end) pb-space-1 type-meta font-mono whitespace-pre-wrap wrap-anywhere text-tx-2"
+          class="m-0 ps-(--fault-indent) pe-(--fault-end) pb-space-1 type-code leading-sm whitespace-pre-wrap wrap-anywhere text-tx-2"
           transition:unfold
         >
           {details}

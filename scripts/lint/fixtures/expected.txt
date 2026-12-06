@@ -76,3 +76,5 @@ scripts/lint/fixtures/design/planted-render-dom.svelte:14:29 house/typed-propert
 scripts/lint/fixtures/design/planted-render-dom.svelte:25:10 house/typed-property-read
 scripts/lint/fixtures/design/planted.svelte:49:13 design/no-arbitrary-values
 scripts/lint/fixtures/design/planted.svelte:49:13 house/no-raw-class-values
+scripts/lint/fixtures/design/planted.svelte:50:14 house/mono-in-code-role
+scripts/lint/fixtures/design/planted.svelte:51:14 house/mono-in-code-role

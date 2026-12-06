@@ -657,7 +657,7 @@
                     /></span
                   ><span
                     data-slot="artifact-path"
-                    class="truncate text-tx-2 contain-inline-size type-meta font-(family-name:--font-mono)"
+                    class="truncate text-tx-2 contain-inline-size type-code leading-sm"
                     >{preview?.source
                       ? previewPlace(preview.source)
                       : (called?.kind ?? "")}</span
