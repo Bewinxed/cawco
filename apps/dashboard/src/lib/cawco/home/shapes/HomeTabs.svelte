@@ -58,7 +58,7 @@
   class={[
     "flex min-w-0 flex-auto flex-col bg-(--ground)",
     allNeeds ? "min-h-full" : "h-full",
-    wide ? "px-space-6 pt-page-top pb-space-6" : "px-space-4 pt-space-4",
+    wide ? "px-space-6 pt-space-6 pb-space-6" : "px-space-4 pt-space-4",
   ]}
   data-shape="tabs"
 >

@@ -10,6 +10,8 @@ import HomeShapeLive from "./home-shape-live.svelte";
 
 export default {
   title: "Home shapes",
+  // A desk window wide, as the shell lays the screen out (Shell.stories.ts).
+  parameters: { viewport: 1440 },
   component: HomeShapeLive,
   args: { shape: "board", waiting: "all", again: 0 },
 };

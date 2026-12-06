@@ -6,6 +6,8 @@ import HomeEmptyLive from "./home-empty-live.svelte";
 
 export default {
   title: "Home with no machine",
+  // A desk window wide, as the shell lays the screen out (Shell.stories.ts).
+  parameters: { viewport: 1440 },
   component: HomeEmptyLive,
   args: { again: 0 },
   // The hub reached, every list read: four projects, and no machine.

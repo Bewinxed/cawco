@@ -88,7 +88,7 @@
   {#if doing}
     <span
       class={[
-        "pointer-events-none relative line-clamp-2 line-clamp-std-2 type-body wrap-anywhere in-data-held:opacity-55",
+        "pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-body in-data-held:opacity-55",
         unread ? "text-tx" : "text-tx-2",
       ]}
       data-slot="doing">{doing}</span

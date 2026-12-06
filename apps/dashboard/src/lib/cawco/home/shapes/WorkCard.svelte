@@ -79,7 +79,8 @@
   <Elevated aria-label={title} as="article" look="panel">
     <div class="flex min-w-0 flex-col gap-space-3 in-data-held:opacity-55">
       <header class="mark-line flex min-w-0 items-start gap-space-2">
-        <span class="flex-none">
+        <!-- The glyph centred on the title's first line, beside it. -->
+        <span class="flex h-(--leading-base) flex-none items-center">
           <LiveDot size="md" status={mark} />
           <span class="sr-only">{word}</span>
         </span>
