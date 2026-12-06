@@ -57,6 +57,7 @@
     type DecisionHost,
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
+  import { openDirection } from "../graph/direction-open.svelte";
   import { sessionAgentMark } from "../session-status";
 
   let {
@@ -112,6 +113,14 @@
     pick: words.notKept,
     words: words.wordsNotKept,
   };
+
+  /** The pick opened at full size on its graph, at direction `key` (none: as it stands): the card's one open and each option's expand. Why it didn't open stands under the card. */
+  async function openOn(key: string | null) {
+    const why = await openDirection(item.artifact.id, key);
+    if (why) {
+      refused = why;
+    }
+  }
 
   /** A direction's pick, by its key, as its graph keeps it. */
   const pickedKey = $derived.by(() => {
@@ -397,6 +406,9 @@
       <DirectionPick
         artifact={item.artifact}
         directions={item.directions}
+        enlarged={item.pick === "enlarged"}
+        ondecide={() => openOn(null)}
+        onopen={(direction) => openOn(direction.key)}
         onpick={pick}
         picked={pickedKey}
         question={item.ask}

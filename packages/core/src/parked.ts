@@ -13,6 +13,7 @@
  * on each `artifact.needs` frame, as it does the session's questions.
  */
 
+import type { ArtifactPick } from "./artifact-kinds";
 import type { AskState } from "./asks";
 import type { DecisionCard } from "./decisions";
 
@@ -76,6 +77,13 @@ export interface ParkedPick extends ParkedBase {
   kind: "directions";
   /** Where its graph's stage page is served on the artifact's origin (core stage.ts `canvasPath`): each direction is drawn there, live. */
   path: string;
+  /**
+   * How its agent judged the pick (core `ARTIFACT_PICKS`): `quick`, small
+   * parts the card draws side by side; `enlarged`, whole screens, layouts
+   * or flows, which the card names with their lines and opens on the graph
+   * at full size, drawing none of them.
+   */
+  pick: ArtifactPick;
   /** The direction he picked, by its key ({@link ParkedDirection}); null while none is. */
   picked: string | null;
   /** When he picked it, ISO; null while none is. */

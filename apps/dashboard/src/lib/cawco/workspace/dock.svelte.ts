@@ -13,8 +13,10 @@
  * only the scroll offsets need carrying across, because a scrolling box is
  * destroyed with the layout box and comes back at zero.
  */
+
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { moveInto } from "#lib/platform/move-node.js";
 
 /**
  * Each tab's slot, by conversation id: where its pane is docked. Changes only
@@ -178,7 +180,9 @@ export function dock(node: HTMLElement, id: string) {
     if (!into || into === node.parentElement) {
       return;
     }
-    into.appendChild(node);
+    // Moved, never appended: the pane's frames (a pick's live directions,
+    // its preview's stage) keep their pages across the layout's line.
+    moveInto(into, node);
     for (const [el, at] of scrolled) {
       if (!el.isConnected) {
         scrolled.delete(el);
