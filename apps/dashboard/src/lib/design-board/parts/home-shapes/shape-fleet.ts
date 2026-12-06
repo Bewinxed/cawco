@@ -150,6 +150,7 @@ const HEADLINE: ParkedCard = {
     title: "The pricing page's headline",
   },
   askedAt: new Date(Date.now() - 25 * MINUTE_MS).toISOString(),
+  askedBy: idOf(8),
   state: "open",
   dismissed: null,
   words: null,
