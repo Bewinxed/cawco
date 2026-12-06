@@ -4,6 +4,7 @@ import { gateWords } from "@cawco/core/words/gate";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { ownOrigin } from "#lib/cawco/own-origin.js";
 import { RESTING_TAB_ICON } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
+import { RETIRED_PREFS } from "#lib/platform/prefs.js";
 
 /**
  * Every request the dashboard's server answers:
@@ -38,8 +39,13 @@ import { RESTING_TAB_ICON } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
  *   the first paint sets its text in, Nunito's among them, are inlined in the
  *   stylesheet (vite.config.ts `houseFaces`), so it is laid out in them and
  *   not in a fallback; laid out in Nunito's fallback, every tab stood at
- *   another width than the one its shape was measured at
- *   (fluid-tabs/fold-memory.ts).
+ *   another width than the one the page lays it out at.
+ * - **Retired prefs** (prefs.ts `RETIRED_PREFS`): a request still carrying
+ *   one is answered with its deletion, under either name it was set by
+ *   (`__Host-` and Secure where the scheme allowed it), so a browser sheds
+ *   them on its next request. One whose headers already pass the server's
+ *   limit is refused before this runs (431), and sheds them only once its
+ *   person clears this site's cookies.
  * - **Compression** (core compress-answer.ts): every answer this server
  *   renders or relays (pages, their data, remote functions, `/api`) goes
  *   compressed to a browser that accepts it, once, here; the client's built
@@ -61,6 +67,18 @@ export const handle: Handle = async ({ event, resolve }) => {
       gateWords.refused(refused, event.request.method, event.url.pathname)
     );
     return new Response(gateWords.answer, { status: 403 });
+  }
+  for (const pref of RETIRED_PREFS) {
+    for (const name of [`__Host-${pref}`, pref]) {
+      if (event.cookies.get(name) !== undefined) {
+        event.cookies.delete(name, {
+          path: "/",
+          httpOnly: true,
+          sameSite: "lax",
+          secure: name !== pref,
+        });
+      }
+    }
   }
   const resolved = await resolve(event, {
     preload: (input) => input.type === "js" || input.type === "css",

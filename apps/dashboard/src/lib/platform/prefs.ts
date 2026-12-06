@@ -1,11 +1,10 @@
 /**
  * The values the server renders the first paint from: the rail's width and
- * whether it is put away, the
- * last narrow-or-wide, the config page's card heights, the workspace's
- * layout and its sessions' places, the folder tabs' measured shapes
- * (fluid-tabs/fold-memory.ts), the shapes the kit's skeletons last showed
- * (skeleton/shape.ts), and how the sidebar's lists are grouped,
- * folded and pinned ({@link KEPT}). The page keeps each in its own
+ * whether it is put away, the workspace's layout and its sessions'
+ * addresses, the reader's place in each conversation left away from its
+ * tail, and how the sidebar's lists are grouped, folded and pinned
+ * ({@link KEPT}): what the person chose, and nothing measured. The page
+ * keeps each in its own
  * localStorage, which is its source; the server's copy is a cookie only the
  * server writes and reads (`/prefs`, HttpOnly), so no page script reads or
  * writes one. A previewed app shares this host in port mode, and cookies are
@@ -31,8 +30,6 @@ export const RAIL_MAX = 520;
 export const clampRail = (px: number): number =>
   Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(px)));
 
-export const NARROW_PREF = "cawco-narrow";
-export const CONFIG_CARDS_PREF = "cawco-config-cards";
 /**
  * The server's copy of the workspace localStorage keeps (workspace.svelte.ts,
  * Persistence): the whole tree or none, never a part. The first client render
@@ -43,20 +40,16 @@ export const CONFIG_CARDS_PREF = "cawco-config-cards";
 export const WORKSPACE_PREF = "cawco-workspace";
 /** The addresses of what the workspace's tree holds, kept apart from it. */
 export const WORKSPACE_CTX_PREF = "cawco-workspace-ctx";
-export const FOLD_BOXES_PREF = "cawco-tab-boxes";
 /** The sidebar put away on a desk (Shell's Hide sidebar). */
 export const RAIL_HIDDEN_PREF = "cawco-rail-hidden";
-/** The shape each kit skeleton's slot last showed (skeleton/shape.ts). */
-export const SKELETON_SHAPES_PREF = "cawco-skeleton-shapes";
+/** The reader's place in each conversation left away from its tail (cawco/transcript/first-screen-fit.ts). */
+export const FIRST_SCREEN_PREF = "cawco-first-screen";
 export const PREFS = [
   RAIL_PREF,
   RAIL_HIDDEN_PREF,
-  NARROW_PREF,
-  CONFIG_CARDS_PREF,
   WORKSPACE_PREF,
   WORKSPACE_CTX_PREF,
-  FOLD_BOXES_PREF,
-  SKELETON_SHAPES_PREF,
+  FIRST_SCREEN_PREF,
   "cawco-recent-groups",
   "cawco-project-groups",
   "cawco-recent-folds",
@@ -65,8 +58,33 @@ export const PREFS = [
   "cawco-open-trees-rail-recent",
   "cawco-open-trees-home-recent",
   "cawco-open-trees-rail-projects",
+  "cawco-minimized-asks",
 ] as const;
 export type Pref = (typeof PREFS)[number];
+
+/**
+ * Prefs this server no longer keeps, each a measurement of a device or of
+ * a last visit's layout whose screen now draws right with nothing
+ * remembered: the desk rail's row budget (rail-build `DeskScreen`), the
+ * kit skeletons' shapes and fitted layers (skeleton/shape.ts), Configure's
+ * card heights (config/SectionFrame), the last narrow-or-wide (the CSS's
+ * `narrow:` and `wide:`, screen-line.svelte.ts), the desk rail's foot
+ * height (Sidebar `footReserve`), the delegate tray's fit (its row's
+ * container queries, DelegateTray `foldRules`) and the folder tabs' shapes
+ * (drawn by the stylesheet, design.css `clip-tab-fold`). A request still carrying
+ * one has it deleted (hooks.server.ts), and the page forgets its
+ * localStorage copy (hooks.client.ts), so no browser carries them again.
+ */
+export const RETIRED_PREFS = [
+  "cawco-rail-rows",
+  "cawco-skeleton-shapes",
+  "cawco-skeleton-layers",
+  "cawco-config-cards",
+  "cawco-narrow",
+  "cawco-rail-foot",
+  "cawco-tray-fit",
+  "cawco-tab-boxes",
+] as const;
 
 /**
  * The localStorage documents the sidebar's lists are drawn by (their
@@ -85,6 +103,7 @@ export const KEPT: Readonly<Record<string, Pref>> = {
   "cawco-open-trees:rail-recent": "cawco-open-trees-rail-recent",
   "cawco-open-trees:home-recent": "cawco-open-trees-home-recent",
   "cawco-open-trees:rail-projects": "cawco-open-trees-rail-projects",
+  "cawco-minimized-asks": "cawco-minimized-asks",
 };
 
 /** 400 days, the longest a browser keeps a cookie: these are preferences, kept until changed. */

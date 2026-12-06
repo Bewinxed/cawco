@@ -195,6 +195,7 @@ export async function hangShadow(
   // so none of its shadow is left under the cut.
   sheet.textContent = `${selector} {
   --hang-reach: ${outBottom}px;
+  box-shadow: var(--edge);
   border-style: solid;
   border-image: url("${url}") ${px(top)} ${px(right)} ${px(bottom)} ${px(left)} / ${top}px ${right}px ${bottom}px ${left}px / 0 ${outRight}px ${outBottom}px ${outLeft}px stretch;
 }`;

@@ -166,6 +166,9 @@
      draws its options compact (OptionCard). Written out, as a container
      query reads no variable. */
   --container-tiles-pair: 520px;
+  /* The composer field's width that holds its full hint on one line, in the
+     field's own face (design.css `hint-fit`): the hint stands some 35ch. */
+  --container-hint-full: 36ch;
 
   --layer-bar: 50;
   --layer-sheet: 80;

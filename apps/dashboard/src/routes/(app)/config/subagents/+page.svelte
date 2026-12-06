@@ -173,7 +173,6 @@
 <SectionFrame
   problem={store.fleet.error}
   ready={store.fleet.value !== null}
-  settling={Object.keys(reading).length > 0}
   {section}
 >
   {#snippet actions(down, look)}

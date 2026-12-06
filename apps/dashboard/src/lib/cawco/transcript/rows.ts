@@ -1579,7 +1579,8 @@ export const opensTurn = (m: Message): boolean =>
  * Where a fold of `messages` may restart given what `memo` was folded from,
  * or -1 where it has to start over. The transcript must still be the memo's
  * — same first message, same message at the old end, no new branch. The cut
- * is then the last turn opener at or before the old end.
+ * is then the last turn opener at or before the old end, or before the
+ * first message the hub has changed since.
  */
 function cutFor(messages: Message[], memo: FoldMemo, branches: number): number {
   if (
@@ -1591,7 +1592,16 @@ function cutFor(messages: Message[], memo: FoldMemo, branches: number): number {
   ) {
     return -1;
   }
-  let cut = Math.min(memo.count, messages.length - 1);
+  // A block the hub changed is a new object in its old place (stores'
+  // `adopted`): the fold restarts at or before the first of them, so its row
+  // is drawn again with what it says now.
+  const before = memo.drawn.messages;
+  let same = 0;
+  const upTo = Math.min(memo.count, messages.length - 1, before.length);
+  while (same < upTo && messages[same] === before[same]) {
+    same += 1;
+  }
+  let cut = same;
   while (cut > 0 && !opensTurn(messages[cut])) {
     cut -= 1;
   }
@@ -1843,7 +1853,7 @@ export function stepFold(
       branches,
       // Drawn again by the build that takes this memo (`stillDrawn` never
       // holds for a list it was not drawn from).
-      drawn: { ...memo.drawn, list: [], rev: -1 },
+      drawn: { ...memo.drawn, list: [], messages, rev: -1 },
     }),
   };
 }

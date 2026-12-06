@@ -1762,6 +1762,7 @@ export function bootStage(page: Page): Mode {
     const laidOut: StageLaid = {
       tall: Math.ceil(drawing.offsetHeight * scale),
       scale,
+      whole: wholeOf(drawn),
       width: drawn,
     };
     const said = JSON.stringify(laidOut);
@@ -1807,21 +1808,26 @@ export function bootStage(page: Page): Mode {
   }
 
   /**
-   * How much the drawing is scaled down to stand whole on the stage: a
-   * width he picked wider than the page's room is drawn at that width and
-   * scaled to fit it (CSS `zoom`, so the frame takes the scaled room), his
-   * view's `fit`; 1 at its own width, and with Actual size (`fit` off),
-   * where it is drawn 1:1 and the page scrolls across it. Drawn 1:1, a
-   * 1440 desk in a 461px stage stood cut at its right, a thin scrollbar
-   * the only sign.
+   * How much the drawing would be scaled down to stand whole on the stage:
+   * a width he picked wider than the page's room, its room over that
+   * width; 1 at its own width or one that fits.
    */
-  function scaleOf(drawn: number): number {
-    if (!view.fit || view.widths?.[0] === undefined) {
+  function wholeOf(drawn: number): number {
+    if (view.widths?.[0] === undefined) {
       return 1;
     }
     const across = roomNow();
     return across > 0 && drawn > across ? across / drawn : 1;
   }
+
+  /**
+   * How much the drawing stands scaled down: drawn 1:1, a width wider than
+   * the room scrolling across the page, until he turns Fit on (his view's
+   * `fit`), which scales it to stand whole ({@link wholeOf}; CSS `zoom`, so
+   * the frame takes the scaled room). His pick on 2026-12-06: scaled by
+   * default, a 1440 frame in a 1300px panel drew a 14px word at 12.6px.
+   */
+  const scaleOf = (drawn: number): number => (view.fit ? wholeOf(drawn) : 1);
 
   /**
    * The drawing laid out again at the width the page's room or his pick now
@@ -2939,6 +2945,9 @@ export function bootStage(page: Page): Mode {
     } finally {
       if (ask.pass === "traced") {
         performance.mark(MEASURE_MARKS.end);
+        // The trace holds them; the page's timeline lets them go.
+        performance.clearMarks(MEASURE_MARKS.start);
+        performance.clearMarks(MEASURE_MARKS.end);
       }
       giveBack(had);
     }

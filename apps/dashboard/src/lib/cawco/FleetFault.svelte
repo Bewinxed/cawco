@@ -355,7 +355,7 @@
             >
             {#if toolchain.used}
               <span class="flex flex-wrap items-baseline gap-space-2">
-                <code class="type-code wrap-anywhere text-tx"
+                <code class="type-code font-medium wrap-anywhere text-tx"
                   >{toolchain.used.path}</code
                 >
                 <span class="num text-sm font-normal text-tx-2"

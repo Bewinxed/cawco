@@ -912,10 +912,10 @@
     }
   }
 
-  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  /** Where this skeleton stands on its screen. */
   const PICKERS_REPO_IMAGE_SLOT = "pickers:repo-image";
 
-  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  /** Where this skeleton stands on its screen. */
   const PICKERS_REPO_ROWS_SLOT = "pickers:repo-rows";
 </script>
 
@@ -1177,7 +1177,6 @@
     <SkeletonOf
       label={waitWords.repositories}
       class="col-span-full row-start-1"
-      count={rows.length}
       loading={reading}
       bones={pickersRepoRowsBones}
       place={PICKERS_REPO_ROWS_SLOT}

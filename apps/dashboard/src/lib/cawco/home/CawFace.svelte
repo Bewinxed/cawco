@@ -32,6 +32,31 @@
         }
       : undefined;
   }
+
+  /**
+   * The faces a first paint draws, pictured ahead by the mascot's
+   * `faces.mjs` on Rive's own runtime as `cawStill` pictures them: each
+   * file at each side, light and dark, at 1x, 2x and 3x. Files, not inlined:
+   * only the scheme's and the display's are fetched.
+   */
+  const SERVED = import.meta.glob<string>("../../assets/caw-faces/*.png", {
+    query: "?no-inline",
+    import: "default",
+    eager: true,
+  });
+  /** A face's served picture for a scheme, as a CSS image; none where none was pictured. */
+  const servedFace = (
+    file: string,
+    px: number,
+    scheme: "light" | "dark"
+  ): string | undefined => {
+    const at = (ratio: number) =>
+      SERVED[`../../assets/caw-faces/${file}-${px}-${scheme}@${ratio}x.png`];
+    const [one, two, three] = [at(1), at(2), at(3)];
+    return one && two && three
+      ? `image-set(url("${one}") 1x, url("${two}") 2x, url("${three}") 3x)`
+      : undefined;
+  };
 </script>
 
 <script lang="ts">
@@ -61,10 +86,18 @@
   let {
     status,
     size = 18,
+    inherit = false,
   }: {
     status: CawFile;
-    /** Side of his still's box in px: the face's layout box. */
+    /** Side of his still's box in px: the face's layout box, and the size his still is drawn at. */
     size?: number;
+    /**
+     * The face's layout box takes its side from where it stands (`--side`
+     * on its parent, where a container query decides it): the box stands
+     * at its size from the first paint, and `size` is only the size his
+     * still is drawn at, the box's as last read.
+     */
+    inherit?: boolean;
   } = $props();
 
   function paint(canvas: HTMLCanvasElement) {
@@ -72,6 +105,8 @@
     const still = cawStill(file, size);
     const put = (picture: HTMLCanvasElement) => {
       copyStill(canvas, still, picture);
+      // His own copy stands now: the served picture under it goes.
+      canvas.dataset.painted = "";
     };
     const { picture: ready } = still;
     if (ready) {
@@ -93,17 +128,22 @@
   class="relative inline-block flex-none size-(--side) pointer-events-none select-none"
   data-box
   style:--bleed="{CAW_STILL_BLEED}px"
-  style:--side="{size}px"
+  style:--side={inherit ? undefined : `${size}px`}
 >
   <!-- A canvas is painted on whole device pixels wherever its row's layout
        puts it: the browser snaps a replaced box's painted rectangle to the
        grid, and the picture is copied one to one. So nothing moves it here: a
        sub-pixel translate to "align" it is a transform, which is not snapped,
        and it resamples the picture it was meant to sharpen. -->
+  <!-- Under the canvas until it is painted, his picture served for the
+       scheme (`servedFace`): the server's page draws him, where the canvas
+       stood empty until the runtime had drawn him after takeover. -->
   <canvas
-    class="absolute inset-(--canvas-inset) size-(--canvas-side)"
+    class="absolute inset-(--canvas-inset) size-(--canvas-side) bg-contain bg-no-repeat bg-(image:--face-light) dark:bg-(image:--face-dark) data-painted:bg-none"
     style:--canvas-inset="calc(var(--bleed) * -1)"
     style:--canvas-side="calc(var(--side) + 2 * var(--bleed))"
+    style:--face-light={servedFace(status, size, "light")}
+    style:--face-dark={servedFace(status, size, "dark")}
     {@attach paint}
   ></canvas>
 </span>

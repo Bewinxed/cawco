@@ -78,6 +78,7 @@
     skills = null,
     phone = false,
     placeholder = "Message the agent…",
+    placeholderFull,
     label = "Message the agent",
     onsubmit,
     editor = $bindable(null),
@@ -109,6 +110,8 @@
     } | null;
     phone?: boolean;
     placeholder?: string;
+    /** The hint in full, drawn instead of `placeholder` where the field holds it on one line (design.css `hint-fit`). */
+    placeholderFull?: string;
     label?: string;
     onsubmit?: (text: string) => void;
     editor?: HTMLDivElement | null;
@@ -1010,6 +1013,7 @@
   aria-label={label}
   contenteditable="true"
   data-placeholder={placeholder}
+  data-placeholder-full={placeholderFull}
   {oninput}
   onblur={(event) => {
     hideTip();

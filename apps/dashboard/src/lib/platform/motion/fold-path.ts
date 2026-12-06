@@ -1,7 +1,8 @@
 /**
- * A folder tab's outline as one SVG path, and its rim's taper as a
- * gradient's stops (TabItem draws both: the sheet fills the path, the rim
- * strokes it inside its edge).
+ * A folder tab's outline as one SVG path, as a hang draws it about its tab
+ * (motion/hang-shape). The tab itself draws the same outline in CSS
+ * (design.css `clip-tab-fold`, `clip-tab-rim`, `mask-tab-taper`): a change
+ * here is a change there.
  *
  * The path stands on a box one flare wider than the tab each side (x from
  * 0 to width + 2 flare, y from 0 at the top to height on the shelf): from
@@ -120,55 +121,4 @@ export function foldPath(
     `L ${pt(right, foot)}`,
     `C ${pt(right, foot + QUARTER * turn1)} ${pt(endTip - QUARTER * turn1, tipYEnd)} ${pt(endTip, tipYEnd)}`,
   ].join(" ");
-}
-
-/**
- * A rim's ink `along` px from its tip: `1 - (1 - s/taper)^ease`
- * (`tab-rim-taper`, `tab-rim-taper-ease`), whole past the taper. Every rim
- * tapers from its tips by it: a folder tab's from each foot (taperStops), a
- * comment pin's from the two ends of its far curve.
- */
-const taperInk = (along: number, taper: number, ease: number): number =>
-  taper <= 0 ? 1 : 1 - (1 - Math.min(1, Math.max(0, along) / taper)) ** ease;
-
-export interface TaperStop {
-  /** The stroke's ink there, 0 to 1. */
-  ink: number;
-  /** Up from the shelf, as a share of the tab's height. */
-  offset: number;
-}
-
-/**
- * The rim's taper as a gradient up from the shelf: at each height, the ink
- * of the stroke that far along it from the foot's tip, `1 - (1 - s/taper)^ease`
- * (`tab-rim-taper`, `tab-rim-taper-ease`), whole at the taper's end or the
- * shoulder, whichever comes first. Along a flared foot the stroke's middle
- * runs round the flare at `flare + stroke / 2`, so a height on the turn
- * stands that arc's length along it, and the run above it the turn's length
- * and its own height past the flare.
- */
-export function taperStops(
-  box: Pick<FoldBox, "flare" | "height" | "radius">,
-  stroke: number,
-  taper: number,
-  ease: number
-): TaperStop[] {
-  const { flare: f, height: h, radius: r } = box;
-  const mid = f + stroke / 2;
-  const turn = (mid * Math.PI) / 2;
-  const along = (y: number) =>
-    y <= f ? mid * Math.acos(Math.max(-1, 1 - y / f)) : turn + (y - f);
-  const whole = Math.max(0, h - r);
-  const ink = (y: number) => (y >= whole ? 1 : taperInk(along(y), taper, ease));
-  const heights = new Set<number>([0, whole, h]);
-  for (let y = 0.25; y < whole; y += y < f ? 0.75 : 2) {
-    heights.add(r2(y));
-  }
-  return [...heights]
-    .filter((y) => y >= 0 && y <= h)
-    .sort((a, b) => a - b)
-    .map((y) => ({
-      offset: h > 0 ? r2((y / h) * 10_000) / 10_000 : 0,
-      ink: r2(ink(y) * 1000) / 1000,
-    }));
 }

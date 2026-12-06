@@ -12,15 +12,6 @@
     }
     return page.state === "sent" ? "sent" : "decided";
   };
-
-  /** The rows the list shows with no search: every page that needs him, six of each other group at most. */
-  export const rowsShown = (pages: DecisionPageSummary[]): number => {
-    const of = (group: Group) =>
-      pages.filter((page) => groupOf(page) === group).length;
-    return (
-      of("open") + Math.min(of("sent"), SHOWN) + Math.min(of("decided"), SHOWN)
-    );
-  };
 </script>
 
 <script lang="ts">

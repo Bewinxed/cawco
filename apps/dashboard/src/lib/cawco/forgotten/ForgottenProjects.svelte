@@ -323,7 +323,7 @@
     });
   });
 
-  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  /** Where this skeleton stands on its screen. */
   const PICKERS_FORGOTTEN_LEDGER_SLOT = "pickers:forgotten-ledger";
 </script>
 
@@ -354,7 +354,6 @@
   {:else}
     <SkeletonOf
       label={waitWords.projects}
-      count={rows.length}
       loading={list === null}
       bones={pickersForgottenLedgerBones}
       empty={pickersForgottenLedgerEmptyBones}

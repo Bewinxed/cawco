@@ -34,14 +34,35 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
  * since, which no ResizeObserver tells apart.
  *
  * `change` hears each edge: the first only when it is not rendered.
+ *
+ * Laid out but unseen (`visibility: hidden`: the phone's sidebar resting in
+ * its closed sheet, styled and laid out so an open only slides it in) counts
+ * as not rendered too: nothing in it is seen, so nothing animates its rows or
+ * ticks its clocks. Such a box is laid out, so its ResizeObserver reports it;
+ * its first entry, not intersecting, asks `checkVisibility()` as well, in a
+ * task after the frame painted, where the page's style is already done.
+ *
+ * `seen: false` is for a caller that needs the box's layout and not its
+ * being seen (highlight, which places its pill from the rows' boxes): laid
+ * out and unseen, the box counts as rendered, so what it measures stands
+ * ready the frame the box is first seen. Read only as the box is seen, the
+ * pill of the phone's resting sidebar was placed in a task after the open's
+ * first frame had painted, and the sheet slid in for its first frames with
+ * no selection on its row.
  */
-/** Not rendered also where an ancestor's `content-visibility: auto` skips it. */
-const SKIPPED: CheckVisibilityOptions = { contentVisibilityAuto: true };
-
 export function watchRendered(
   node: Element,
-  change: (rendered: boolean) => void
+  change: (rendered: boolean) => void,
+  { seen = true }: { seen?: boolean } = {}
 ): { stop: () => void } {
+  /**
+   * Not rendered also where an ancestor's `content-visibility: auto` skips
+   * it, or, where it must be seen, where it is unseen (`visibility: hidden`).
+   */
+  const SKIPPED: CheckVisibilityOptions = {
+    contentVisibilityAuto: true,
+    visibilityProperty: seen,
+  };
   let rendered = true;
   /** A frame has laid it out at a size since it was observed (a ResizeObserver report). */
   let laidOut = false;
@@ -54,24 +75,32 @@ export function watchRendered(
   };
   /** Whether its last report was of a box at a size (none: `display: none`, or nothing in it). */
   let sizedNow = false;
-  const sized = frameObserver(() => turn(sizedNow), {
-    read: (entries) => {
-      for (const entry of entries) {
-        const [box] = entry.borderBoxSize;
-        sizedNow = !!box && (box.inlineSize > 0 || box.blockSize > 0);
-      }
-    },
-    first: () => {
-      laidOut = sizedNow;
-      return () => {
-        if (laidOut) {
-          turn(true);
+  /** Whether its last intersection entry had it in view. */
+  let inView = false;
+  // A box laid out again at a size is rendered, unless it is out of view and
+  // unseen there (a resting sheet's rows, resized as they change).
+  const sized = frameObserver(
+    () => turn(sizedNow && (inView || node.checkVisibility(SKIPPED))),
+    {
+      read: (entries) => {
+        for (const entry of entries) {
+          const [box] = entry.borderBoxSize;
+          sizedNow = !!box && (box.inlineSize > 0 || box.blockSize > 0);
         }
-      };
-    },
-  });
+      },
+      first: () => {
+        laidOut = sizedNow;
+        return () => {
+          if (laidOut) {
+            turn(true);
+          }
+        };
+      },
+    }
+  );
   sized.observe(node);
   const shown = new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
     if (entry.isIntersecting) {
       first = false;
       turn(true);
@@ -79,7 +108,7 @@ export function watchRendered(
     }
     if (first) {
       first = false;
-      turn(laidOut);
+      turn(laidOut && node.checkVisibility(SKIPPED));
       return;
     }
     turn(node.checkVisibility(SKIPPED));

@@ -139,7 +139,6 @@
   {:else}
     <SkeletonOf
       label={waitWords.routines}
-      count={page?.routines.length}
       loading={page === null}
       bones={viewsRoutinesBones}
       empty={viewsRoutinesEmptyBones}

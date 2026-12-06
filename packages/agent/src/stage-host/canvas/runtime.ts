@@ -152,7 +152,7 @@ function viewOf(params: URLSearchParams): View {
     screen: "device",
     widths: widths.length > 0 ? widths : null,
     motion: params.get("motion") === "reduce" ? "reduce" : "on",
-    fit: params.get("fit") !== "0",
+    fit: params.get("fit") === "1",
   };
 }
 

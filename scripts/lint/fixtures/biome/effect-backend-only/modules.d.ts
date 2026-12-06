@@ -1,5 +1,6 @@
-// The modules as the fixtures name them: the scripts' project resolves none
-// of them, and Biome reads these files, nothing runs them.
+// The modules as the fixtures name them, each mapped to this file by the
+// fixtures' project (../tsconfig.json). Biome reads these files; nothing runs
+// them.
 declare module "effect" {
   export const Effect: unknown;
 }

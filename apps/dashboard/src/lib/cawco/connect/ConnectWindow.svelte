@@ -87,15 +87,11 @@
 
   /**
    * On a phone the sheet stands on the visual viewport's foot, so a
-   * keyboard coming up lifts it rather than covering it, and it is never
-   * taller than the room the keyboard leaves: the visible area as
-   * visible-viewport measures it, a keyboard followed to its end.
+   * keyboard coming up lifts it by as much of the screen's foot as the
+   * keyboard covers, and it is never taller than the room the keyboard
+   * leaves: the visible area as visible-viewport measures it.
    */
-  const keyboard = $derived(
-    visible.height > 0
-      ? Math.max(0, innerHeight - (visible.top + visible.height))
-      : 0
-  );
+  const keyboard = $derived(Math.round(visible.covered));
   const room = $derived(visible.height);
   /**
    * As tall as it holds, up to the room under the screen's top (its safe

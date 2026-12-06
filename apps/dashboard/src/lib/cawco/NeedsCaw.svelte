@@ -72,13 +72,12 @@
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import {
     dur,
     easeOut,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { page } from "$app/state";
   import { barGlass } from "./bar-glass.svelte";
   import { type CawFile, type CawHead, stageCaw } from "./home/Caw.svelte";
   import CawFace from "./home/CawFace.svelte";
@@ -97,23 +96,24 @@
    * glass less the same 4px margin (`--spacing-space-6`). The script
    * reads the box back (`faceSide`), since a container query is the
    * stylesheet's alone. Before the box is read (the first paint, both
-   * sides), the width cookie's guess (`narrow`; first-render.svelte.ts).
+   * sides), the phone glass's 24px, the larger, so his still is sharp
+   * at either side's box.
    * Whether his panel opens as the bottom drawer stays on the window
    * (GlassCard's `DRAWER_QUERY`): the drawer stands on the screen, not in the bar.
    */
   let measured = $state<number | null>(null);
-  const head = $derived(measured ?? (page.data.narrow ? 24 : 16));
-  const faceSide: Attachment<HTMLElement> = (node) => {
-    // Read now, and a change in the next frame (frameObserver): his face is
-    // drawn at the side its box lays out at (a border box, unscaled).
-    const read = () => {
-      measured = node.offsetWidth;
-    };
-    read();
-    const sizes = frameObserver(read);
-    sizes.observe(node);
-    return () => sizes.disconnect();
-  };
+  const head = $derived(measured ?? 24);
+  // Read in the frame deliveries (frameSize), on the layout each frame has
+  // done, never as it mounts: read in the mount, and again in a frame's
+  // callbacks after other writes, each read laid the page out on its own
+  // (48 ms of a 209 ms task on a session page's load at 4x). His face is
+  // drawn at the side its box lays out at (a border box, unscaled).
+  const faceSide: Attachment<HTMLElement> = frameSize(
+    (node: HTMLElement) => node.offsetWidth,
+    (side) => {
+      measured = side;
+    }
+  );
 
   const needs = $derived(home.needs);
   const count = $derived(askCount(needs));
@@ -723,7 +723,7 @@
              under it for the frame the clip lands. -->
     <span
       data-needs-caw-covered={covering || undefined}
-      class="group/face relative col-start-1 row-start-1 start-(--face-x) top-(--face-y) grid size-icon-md data-needs-caw-covered:invisible @max-desk/shell:size-space-6"
+      class="group/face relative col-start-1 row-start-1 start-(--face-x) top-(--face-y) grid size-(--side) caw-head-side data-needs-caw-covered:invisible"
       data-caw-phase={phase}
       {@attach faceSide}
       style:--bleed="{CAW_STILL_BLEED}px"
@@ -731,9 +731,14 @@
       style:--dy={0.5 - CAW_HEAD_CENTRE.y}
       style:--face-x="calc(var(--dx) * var(--side))"
       style:--face-y="calc(var(--dy) * var(--side))"
-      style:--side="{head}px"
     >
-      <CawFace size={head} status={face} />
+      <!-- His box, its offsets and his canvas at the side the bar's form
+           gives (`--side`, design.css `caw-head-side`), from the first
+           paint, whatever the side: sized from `head` until the box was
+           read, the desk's 16px face stood at the phone's 24px for a frame
+           and moved (a layout shift on every load). `head` is only the size
+           his still is drawn at. -->
+      <CawFace inherit size={head} status={face} />
       <!-- The clip, on his face's own canvas box: his box and its
                bleed. Shown only while a clip's frame is drawn on it: between
                clips it holds the last one's. -->

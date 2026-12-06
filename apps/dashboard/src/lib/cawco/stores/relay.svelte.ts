@@ -1,6 +1,7 @@
 /**
- * The stream relay's journey: read on connect, then kept by each
- * `stream_relay.journey` frame, and moved by the person's acts on it.
+ * The stream relay's journey: whole in the hub's greeting with this page's
+ * domain, then kept by each `stream_relay.journey` frame, and moved by the
+ * person's acts on it.
  */
 
 import type {
@@ -11,12 +12,14 @@ import type {
 } from "@cawco/core/stream-relay";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, refusedOrUnreached } from "#lib/platform/hub-read.js";
+import type { FrameOf } from "../hub/frames";
 
 const relayState = $state<{
   /**
-   * The stream relay's journey (`GET /api/stream-relay`, then each
+   * The stream relay's journey (the hub's greeting, then each
    * `stream_relay.journey` frame): Needs you shows its row while it asks,
-   * Settings › Browsers its card or its summary; undefined until read.
+   * Settings › Browsers its card or its summary; undefined until the
+   * greeting.
    */
   relayJourney: RelayJourneyView | undefined;
 
@@ -32,7 +35,7 @@ const relayState = $state<{
 });
 
 /** The journey as the hub has it now (none older than the one held), and whether it ticked while this page stood (asking, then done). */
-export function keepRelayJourney(journey: RelayJourneyView): void {
+function keepRelayJourney(journey: RelayJourneyView): void {
   const before = relayState.relayJourney;
   if (before && journey.revision < before.revision) {
     return;
@@ -41,6 +44,14 @@ export function keepRelayJourney(journey: RelayJourneyView): void {
   if (before?.asks && !journey.asks && journey.done) {
     relayState.relayTicked = true;
   }
+}
+
+/** A `stream_relay.journey` frame: the greeting's names this page's domain too. */
+export function takeRelayJourney(frame: FrameOf<"stream_relay.journey">): void {
+  if (frame.domain !== undefined) {
+    relayState.relayDomain = frame.domain;
+  }
+  keepRelayJourney(frame.journey);
 }
 
 /** The stream relay's journey as the hub has it now, with this page's domain; a failed read throws its words. */

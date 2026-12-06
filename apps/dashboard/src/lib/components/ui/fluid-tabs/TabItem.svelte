@@ -1,41 +1,10 @@
 <script lang="ts" module>
-  import {
-    type FrameObserver,
-    frameObserver,
-  } from "#lib/platform/frame-observer.js";
-  import type { FoldMeasure } from "./fold-memory";
-
-  /** A folder tab's measure and what it draws from it, by its box. */
-  interface Folded {
-    measure: () => FoldMeasure;
-    take: (measure: FoldMeasure) => void;
-  }
-  const folded = new Map<Element, Folded>();
-  /**
-   * One size observer for every folder tab. Every tab it reports is read,
-   * then every one drawn: read and drawn a tab at a time, each tab's new
-   * shape laid the page out again for the next tab's read.
-   */
-  let foldSizes: FrameObserver | undefined;
-  /** Every tab of `targets` read; answers the drawing of them all. */
-  const measureAll = (targets: Iterable<Element>): (() => void) => {
-    const read: [Folded, FoldMeasure][] = [];
-    for (const target of targets) {
-      const tab = folded.get(target);
-      if (tab) {
-        read.push([tab, tab.measure()]);
-      }
-    }
-    return () => {
-      for (const [tab, measure] of read) {
-        tab.take(measure);
-      }
-    };
-  };
-  /** Tabs whose first report has been drawn: a resize after it is read in `read`. */
   /**
    * Whether something follows the box's hit, as the box's `data-trailed`,
-   * read as its children come and go: the end padding keys on it. Asked as
+   * read as its children come and go: the end padding keys on it. The
+   * server draws it from the tab's `trail`, so the padding stands from the
+   * first paint; set only as the box mounted, every tab with a close
+   * button widened by its end padding as the page hydrated. Asked as
    * `:not(:has([data-slot=hit]:last-child))` in the box's own class, Blink
    * tested that `:has()` for every element it restyled under a tab, 5,285
    * attempts over four tab switches (work item 01a3cc2e).
@@ -51,54 +20,6 @@
     watch.observe(box, { childList: true });
     return () => watch.disconnect();
   };
-
-  const drawnOnce = new WeakSet<Element>();
-  /** The drawings a delivery's reads answered, made in the next frame. */
-  const resized: (() => void)[] = [];
-  /**
-   * The folder tabs' one observer, made by the first tab to watch. A first
-   * report's drawing is answered to the shared delivery, which runs it once
-   * every site there has read (frameObserver). A resize after it is read
-   * there too, on the layout the frame has just done, and drawn in the next
-   * frame: read in the next frame's callbacks instead, every frame of a rail
-   * drag laid the page out for it. Made here, not in `watchFold`: its
-   * callbacks, made there, shared the scope that held the first tab's
-   * element, and the page's one observer kept that tab for good.
-   */
-  const foldObserver = (): FrameObserver =>
-    frameObserver(
-      () => {
-        for (const draw of resized.splice(0)) {
-          draw();
-        }
-      },
-      {
-        read: (entries) => {
-          const again = entries
-            .map((entry) => entry.target)
-            .filter((target) => drawnOnce.has(target));
-          if (again.length > 0) {
-            resized.push(measureAll(again));
-          }
-        },
-        first: (entries) => {
-          const targets = entries.map((entry) => entry.target);
-          for (const target of targets) {
-            drawnOnce.add(target);
-          }
-          return measureAll(targets);
-        },
-      }
-    );
-  const watchFold = (el: Element, tab: Folded): (() => void) => {
-    folded.set(el, tab);
-    foldSizes ??= foldObserver();
-    foldSizes.observe(el);
-    return () => {
-      folded.delete(el);
-      foldSizes?.unobserve(el);
-    };
-  };
 </script>
 
 <script lang="ts">
@@ -109,8 +30,9 @@
    * strong weight, so choosing it changes nothing but the weight: the box
    * the indicator was aimed at is the box it lands on.
    *
-   * A folder tab draws its own shape: one SVG path (fold-path.ts), its sheet
-   * and its rim.
+   * A folder tab draws its own shape (fold-path.ts's outline, drawn by the
+   * stylesheet: design.css `clip-tab-fold`): its sheet and its rim, at any
+   * width from the server's HTML on, nothing measured.
    *
    * `href` makes the item a link — the row keeps a real address for
    * middle-click and copy — with a plain click still choosing in place.
@@ -118,19 +40,10 @@
   import type { Component, Snippet } from "svelte";
   import { untrack } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
-  import {
-    type FoldPose,
-    foldPath,
-    restPose,
-    taperStops,
-  } from "#lib/platform/motion/fold-path.js";
+  import { type FoldPose, restPose } from "#lib/platform/motion/fold-path.js";
   import { HALF } from "#lib/platform/motion/hang-shape.js";
   import { cn } from "#lib/utils.js";
   import { restRank, useList, useTabs } from "./context.svelte";
-  import { rememberFoldBox } from "./fold-memory";
-
-  /** How long a box holds still before its measure is kept, ms (a resize settling). */
-  const KEEP_AFTER = 400;
 
   let {
     value,
@@ -186,7 +99,6 @@
 
   const tabs = useTabs();
   const list = useList();
-  const uid = $props.id();
 
   let node = $state<HTMLElement | undefined>();
   /**
@@ -205,6 +117,21 @@
     if (node) {
       return list.rects.register(node, registeredAs);
     }
+  });
+  // What the strip keeps by this tab's element (its folds, its pose in a
+  // come-forward) goes with the element: kept, every tab that left a strip
+  // (closed, moved to another group, its strip rebuilt) stayed in the
+  // list's maps with its whole subtree, its menu, focus scope and
+  // listeners, 1,062 nodes and 2.2 MB a split, move and join.
+  $effect(() => {
+    const item = node;
+    if (!item) {
+      return;
+    }
+    return () => {
+      list.folds.delete(item);
+      list.poses.delete(item);
+    };
   });
   /** Where this item stands now, not where it stood when it mounted. */
   const index = $derived(node ? list.rects.items.indexOf(node) : -1);
@@ -274,60 +201,10 @@
   });
 
   /* ── A folder tab's shape ─────────────────────────────────────────
-     Measured from the tab's own box whenever it resizes, the tokens the
-     outline is drawn to read where it stands (the phone's row rounds them
-     up), and each measure kept (fold-memory.ts) so the server's next render
-     draws the same shape before anything runs. A tab with neither a
-     measure nor a kept one draws no shape until it is measured: never a
-     guess stretched to its box. */
+     Drawn by the stylesheet from the tokens where it stands (the phone's
+     row rounds them up) and its pose (`pose`), at whatever width its label
+     lays it out at: nothing is measured or kept. */
   const folder = $derived(tabs.variant === "folder");
-  let measured = $state<FoldMeasure | null>(null);
-  /** The measure waiting to be kept, a beat after the box stops changing. */
-  let keep: ReturnType<typeof setTimeout> | undefined;
-  $effect(() => {
-    const el = node;
-    if (!(el && folder)) {
-      return;
-    }
-    const measure = (): FoldMeasure => {
-      const style = getComputedStyle(el);
-      const px = (name: string) =>
-        Number.parseFloat(style.getPropertyValue(name)) || 0;
-      return {
-        box: {
-          width: el.offsetWidth,
-          height: el.offsetHeight,
-          flare: px("--flare"),
-          radius: px("--radius"),
-          slopeStart: px("--slope-start"),
-          slopeEnd: px("--slope-end"),
-        },
-        ink: {
-          stroke: px("--rim-w") || 1,
-          taper: px("--tab-rim-taper"),
-          ease: 6,
-        },
-      };
-    };
-    const take = (now: FoldMeasure) => {
-      measured = now;
-      clearTimeout(keep);
-      keep = setTimeout(() => rememberFoldBox(value, now), KEEP_AFTER);
-    };
-    // Measured as the frame it mounts in has laid it out, inside its size
-    // observer's first report (frameObserver `first`): the shape is in that
-    // frame's paint, and is an overlay inside the tab, so drawing it resizes
-    // nothing an observer watches. Measured here as it mounted, in the
-    // effect, it laid the page out between the writes of the flush that
-    // mounted it (a turn's Working tab arriving in the rail: 29ms of layout
-    // at 4x for its two tabs). A change after that, in the next frame.
-    const unwatch = watchFold(el, { measure, take });
-    return () => {
-      unwatch();
-      clearTimeout(keep);
-    };
-  });
-  const shape = $derived(measured ?? tabs.boxes[value] ?? null);
   /**
    * Which of its sides a tab above it covers, as the track reads them where
    * they are drawn (TabsList `fold`); until it has, the neighbour above it
@@ -370,21 +247,6 @@
       ],
     };
   });
-  /**
-   * Its outline; while a hang stands drawn out of it (`hung`), in by half
-   * the hang's stroke all round (motion/hang-shape `HALF`): the sheet stops
-   * where the one outline over tab and hang is centred, so no edge of the
-   * sheet's lies under that stroke's edge, and the tab draws no rim of its
-   * own (the outline is the rim).
-   */
-  const outline = $derived(
-    shape ? foldPath(shape.box, pose, hung ? { inset: HALF } : {}) : ""
-  );
-  const stops = $derived(
-    shape
-      ? taperStops(shape.box, shape.ink.stroke, shape.ink.taper, shape.ink.ease)
-      : []
-  );
   // The list's props land on the hit, not the box; `class` is the box's.
 
   function choose(event: MouseEvent): void {
@@ -454,6 +316,7 @@
   data-tab-index={index}
   data-tab-last={(index >= 0 && index === list.rects.items.length - 1) ||
     undefined}
+  data-trailed={trail ? "" : undefined}
   bind:this={node}
   {@attach trailed}
   style:--pick={pick}
@@ -461,48 +324,30 @@
   style:--end-pad="calc(var(--px) - var(--spacing-space-2))"
   style:--fold-end-pad="var(--px-end, var(--px))"
 >
-  {#if folder && shape}
-    <!-- The tab's shape: one path, its sheet filled and its rim stroked
-         inside its edge (clipped to it), the stroke's ink tapering up from
-         each foot's tip (the gradient), drawn to the tab's measured box.
-         The rim's glow stops at the shelf's line, and draws as far as
+  {#if folder}
+    <!-- The tab's shape (design.css `clip-tab-fold`), its sheet filled and
+         its rim the band inside its edge (`clip-tab-rim`), the rim's ink
+         tapering up from each foot's tip (`mask-tab-taper`), on a box one
+         flare wider than the tab each side. Its pose is its sides' spread
+         and tuck; while a hang stands drawn out of it (`hung`), in by half
+         the hang's stroke all round (motion/hang-shape `HALF`): the sheet
+         stops where the one outline over tab and hang is centred, and the
+         tab draws no rim of its own (the outline is the rim). The rim's
+         glow stops at the shelf's line, and draws as far as
          `--spacing-space-6` past the tab's top and sides. -->
-    <svg
+    <div
       data-slot="fold"
       aria-hidden="true"
-      class="pick-inherit pointer-events-none absolute inset-y-0 start-(--fold-start) z-1 h-full w-(--fold-w) overflow-visible clip-path-(--fold-clip)"
+      class="tab-fold-geometry pick-inherit pointer-events-none absolute inset-y-0 start-(--fold-start) z-1 h-full w-(--fold-box) clip-path-(--fold-clip)"
       style:--fold-start="calc(-1 * var(--flare))"
-      style:--fold-w="calc(100% + 2 * var(--flare))"
+      style:--fold-box="calc(100% + 2 * var(--flare))"
       style:--fold-clip={"inset(calc(-1 * var(--spacing-space-6)) calc(-1 * var(--spacing-space-6)) 0)"}
-      preserveAspectRatio="none"
-      viewBox="0 0 {shape.box.width + 2 * shape.box.flare} {shape.box.height}"
+      style:--spread-start={pose.spread[0]}
+      style:--spread-end={pose.spread[1]}
+      style:--tuck-start="{pose.tuck[0]}px"
+      style:--tuck-end="{pose.tuck[1]}px"
+      style:--fold-in={hung ? `${HALF}px` : undefined}
     >
-      <!-- The outline is written on each path that draws it, never cloned
-           from one in the defs: a `<use>` rebuilds its copy whenever the
-           path it names changes, and a come-forward changes every tab's
-           outline on every frame of a switch (three clones a tab, 2-4ms of
-           style a frame on a strip of 29). -->
-      <defs>
-        <clipPath id="{uid}-inside">
-          <path d={outline} />
-        </clipPath>
-        <linearGradient
-          gradientUnits="userSpaceOnUse"
-          id="{uid}-taper"
-          x1="0"
-          x2="0"
-          y1={shape.box.height}
-          y2="0"
-        >
-          {#each stops as stop (stop.offset)}
-            <stop
-              class="stop-rim-ink"
-              offset={stop.offset}
-              stop-opacity={stop.ink}
-            />
-          {/each}
-        </linearGradient>
-      </defs>
       <!-- The sheet: a host's rim and fill (PaneTabs: `--sheet`, `--tab-fill`)
            at the strength the tab is chosen at now. Under the pointer an
            unchosen tab lights its own shape in the hover tint (the track's
@@ -514,32 +359,25 @@
            (`data-ff-sheet`, `data-hit`): Chrome keys an attribute selector's
            invalidation to the attribute's name alone, so a `data-slot` there
            restyled every `data-slot` in the tab under each state change. -->
-      <path
-        d={outline}
+      <div
         data-ff-sheet
-        class="pick-inherit paint-tab-sheet hover-hover:group-data-ghosted/ff-tab:not-group-data-tab-item-selected/ff-tab:paint-tab-hover"
-      />
+        class="pick-inherit absolute inset-0 clip-tab-fold bg-tab-sheet hover-hover:group-data-ghosted/ff-tab:not-group-data-tab-item-selected/ff-tab:bg-tab-hover"
+      ></div>
       {#if !hung}
         <!-- The rim (PaneTabs: `--rim-ink`, its strength unchosen
              `--rim-rest` and chosen `--rim-full`), none where the host draws
-             none. The stroke is twice the rim's width, clipped to the shape:
-             the half inside it, at its own width even where a kept shape is
-             stretched to a box that has since moved, until it is measured
-             again. -->
-        <g
+             none; its glow drawn round the band, past its clip. -->
+        <div
           data-slot="rim"
-          class="pick-inherit rim-strength rim-glow contrast-more:filter-none reduced-transparency:filter-none"
+          class="pick-inherit absolute inset-0 rim-strength rim-glow contrast-more:filter-none reduced-transparency:filter-none"
         >
-          <path
-            d={outline}
+          <div
             data-slot="stroke"
-            class="fill-none rim-stroke-w vector-non-scaling"
-            clip-path="url(#{uid}-inside)"
-            stroke="url(#{uid}-taper)"
-          />
-        </g>
+            class="absolute inset-0 clip-tab-rim mask-tab-taper bg-rim-ink"
+          ></div>
+        </div>
       {/if}
-    </svg>
+    </div>
   {/if}
   <!-- The whole segment chooses, not only the label: the hit's area spans
        the box, end padding included. Not positioned, so the box is the

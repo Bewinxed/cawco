@@ -20,7 +20,11 @@ import { AGY_PROVIDER } from "@cawco/core/harness/agy-account";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { hub } from "#lib/platform/hub.js";
 import { hubAsk } from "#lib/platform/hub-read.js";
-import { accountsStore, followAccounts } from "../stores/accounts.svelte";
+import {
+  accountsStore,
+  followAccounts,
+  servedUsage,
+} from "../stores/accounts.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { usageStore } from "../stores/usage.svelte";
 import { speakingReading } from "../usage";
@@ -64,6 +68,17 @@ async function readForecast(): Promise<void> {
   }
 }
 
+/** The forecast drawn: the page's own reading, else the server's for this page. */
+const forecastNow = (): ProviderForecast | null =>
+  state.read ? state.forecast : (servedUsage()?.forecast ?? null);
+
+/**
+ * The minute clock's time; on the server, the request's own: its module
+ * outlives every request, and its clock never moves there.
+ */
+const nowRead = (): number =>
+  typeof window === "undefined" ? Date.now() : state.now;
+
 let started = false;
 
 /** Starts the reader and its minute clock; every Rings surface calls it as it mounts. */
@@ -84,7 +99,7 @@ export function startForecast(): void {
 
 const claude = $derived.by((): ClaudeRings | null => {
   const view = accountsStore.accounts;
-  const { forecast } = state;
+  const forecast = forecastNow();
   if (!(view && forecast)) {
     return null;
   }
@@ -97,7 +112,7 @@ const claude = $derived.by((): ClaudeRings | null => {
     // The live rows, which are all an account's rings count: the board's
     // two thousand, filtered once per account, ran on every row's change.
     instances: boardStore.runningInstances,
-    now: state.now,
+    now: nowRead(),
     routing: view.routing.find((one) => one.provider === forecast.provider),
   });
   // An account nothing has reported on yet has no rings to draw.
@@ -117,7 +132,7 @@ const openCode = $derived.by((): RingAccount | null => {
         traitsOf(row.harness).providerLimit === "go" &&
         (row.status === "running" || row.status === "starting")
     ),
-    state.now,
+    nowRead(),
     // Shown beside Claude's accounts: never in a hue one of them wears.
     claude?.accounts.map((ring) => ring.hue) ?? []
   );
@@ -151,7 +166,7 @@ const antigravity = $derived.by((): RingAccount[] => {
         ]
       : [];
   });
-  return antigravityRings(read, boardStore.runningInstances, state.now, [
+  return antigravityRings(read, boardStore.runningInstances, nowRead(), [
     ...(claude?.accounts.map((ring) => ring.hue) ?? []),
     ...(openCode ? [openCode.hue] : []),
   ]);
@@ -172,14 +187,23 @@ export const usage = {
   },
   /** Who carries your new sessions across the 5-hour horizon, span by span. */
   get spans(): CarrySpan[] {
-    return state.forecast?.yours ?? [];
+    return forecastNow()?.yours ?? [];
   },
+  /**
+   * Everything the view is drawn from has been read once: the forecast and
+   * the accounts (`/api/accounts`), which name every ring. Before the
+   * accounts land, `claude` is null for want of them, not for want of a
+   * reading: the rail's lines read as none then, and a strip read as empty
+   * where eight accounts were about to stand (0.0083 of a desk load's CLS).
+   */
   get read() {
-    return state.read;
+    return (
+      (state.read || servedUsage() !== null) && accountsStore.accounts !== null
+    );
   },
   /** The minute clock. */
   get now() {
-    return state.now;
+    return nowRead();
   },
   /** Why the view last moved. */
   get cause() {

@@ -194,9 +194,6 @@
     caw.number("pixel").value = pixelFor(box.side);
     const entered = caw.trigger("entered");
     const renderer = rive.makeRenderer(canvas);
-    // Counted on the page's own timeline: how many are alive is a mark's
-    // open count less its gone count.
-    performance.mark(`caw stage ${status}`);
     const unit = box.side / BOX.side;
     const frame = {
       minX: box.x - BOX.x * unit,
@@ -235,7 +232,6 @@
         return () => rive.cancelAnimationFrame(request);
       },
       dispose() {
-        performance.mark(`caw stage ${status} gone`);
         // The file stays parsed for the next stage (`parsed`). Every
         // instance the runtime made for this stage goes ("Call the
         // `.delete()` API on any instances created from the Rive runtime
@@ -336,8 +332,6 @@
   } = $props();
 
   interface Layer {
-    /** When the status was asked for, for the performance marks. */
-    asked: number;
     canvas?: HTMLCanvasElement;
     /** Its fade, while one runs: in with no drawn enter or with less motion, or out. */
     fade?: Animation;
@@ -460,7 +454,6 @@
     return {
       id: nextId,
       status: incoming,
-      asked: performance.now(),
       landed: false,
       leaving: false,
       shown: false,
@@ -534,7 +527,6 @@
     });
     (layer.fade?.finished ?? Promise.resolve())
       .then(() => {
-        performance.measure(`caw ${layer.status} gone`);
         layers = present ? [layerFor(fileFor(status))] : [];
         if (!present) {
           ongone?.();
@@ -586,12 +578,11 @@
     }
   }
 
-  function reportEntered(layer: Layer) {
+  function reportEntered() {
     if (entered) {
       return;
     }
     entered = true;
-    performance.measure(`caw ${layer.status} entered`, { start: layer.asked });
     onentered?.();
   }
 
@@ -603,7 +594,7 @@
       const failed = (error?: unknown) => {
         console.error(`Caw ${layer.status} did not load`, error ?? "");
         if (!layers.some((l) => l.shown)) {
-          reportEntered(layer);
+          reportEntered();
         }
       };
       Promise.all([riveRuntime(), fileBytes(layer.status)])
@@ -632,7 +623,7 @@
               write(rive, valuesFor(layer));
               caw?.trigger("entered")?.on(() => {
                 layer.landed = true;
-                reportEntered(layer);
+                reportEntered();
                 if (layer.status === "peek") {
                   peekLanded();
                 }
@@ -673,12 +664,6 @@
         });
       }
     }
-    // Rive's render loop draws him in the next frame.
-    requestAnimationFrame(() => {
-      performance.measure(`caw ${layer.status} first drawn`, {
-        start: layer.asked,
-      });
-    });
     const enters =
       layer.rive?.viewModelInstance?.boolean("enters")?.value ?? false;
     if (enters && !reducedMotion) {
@@ -700,7 +685,7 @@
       .then(() => {
         layer.fade = undefined;
         layers = layers.filter((l) => l.id >= layer.id);
-        reportEntered(layer);
+        reportEntered();
       })
       .catch(() => {
         // Cancelled: he was asked to go, or the canvas left the page, before the fade ended.

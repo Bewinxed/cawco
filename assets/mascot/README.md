@@ -311,6 +311,10 @@ them (the editor cannot import `.riv` files). From `assets/mascot/scripts` (`bun
   px, the share of the first ring of pixels round his body at 3:1 or more against the page,
   and that ring's tenth-percentile contrast. `--light` adds a digest of each light picture, to
   show a change left light alone.
+- `node faces.mjs` pictures each face the dashboard's first paint draws (its `SERVED_FACES`:
+  the bar's compacted head at 16 and 24 px) as `cawStill` pictures it, light and dark, at 1x,
+  2x and 3x, into `apps/dashboard/src/lib/assets/caw-faces/`. The server's page draws them under
+  each face's canvas (CawFace). Run it after a change to one of those files.
 - `uv run regress.py [--old <git ref>] [--mascot <folder>] [--only name,…]` runs every source the
   pipeline traces (the loops, the clips, the ledges, every still) through a ref's `trace.py`
   (default `origin/main`) and the working one, down to the final labels vtracer traces, and

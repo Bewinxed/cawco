@@ -12,6 +12,7 @@ import type { SessionState } from "../stores/sessions.svelte";
 import { afterPaint, warm } from "../workspace/warm.svelte";
 import { drawnAt } from "./list-whole.svelte";
 import type { Row } from "./rows";
+import { rowsBox } from "./rows-box";
 
 /** What every list item carries: the name its drawn rule finds it by (the style's `[data-item]`). */
 const ITEM_ATTRS = { "data-item": "" };
@@ -96,6 +97,8 @@ const STAGE_ROWS = 6;
 /** How many views of rows from the end a far landing stages: its view, and the screen above it the buffer mounts. */
 const ABOVE_LANDING = 2;
 export interface MountedRowsHost {
+  /** Made on the server's markup (Transcript `fromServer`): its first screen may stand over the list. */
+  readonly fromServer: boolean;
   readonly landed: boolean;
   readonly pin: {
     readonly atBottom: boolean;
@@ -115,6 +118,8 @@ export interface MountedRowsHost {
   };
   readonly session: SessionState;
   readonly shown: boolean;
+  /** The server's first screen stands over the list, its rows static: the list builds under it a row a task. */
+  readonly standsIn: boolean;
   readonly visible: boolean;
 }
 
@@ -216,7 +221,7 @@ export class MountedRows {
    * page's layout.
    */
   rowsAside(): ReadonlyMap<string, number> {
-    const container = this.#host.pin.listing?.firstElementChild;
+    const container = rowsBox(this.#host.pin.listing);
     if (!(container && this.#host.pin.list)) {
       return new Map();
     }
@@ -314,7 +319,7 @@ export class MountedRows {
   parkings = 0;
 
   parkRows = (): void => {
-    const container = this.#host.pin.listing?.firstElementChild;
+    const container = rowsBox(this.#host.pin.listing);
     if (!(container && this.#host.pin.list)) {
       return;
     }
@@ -377,8 +382,7 @@ export class MountedRows {
   /** How long each mounted row's text is, by key. */
   textOfRows(): Map<string, number> {
     const lengths = new Map<string, number>();
-    for (const item of this.#host.pin.listing?.firstElementChild?.children ??
-      []) {
+    for (const item of rowsBox(this.#host.pin.listing)?.children ?? []) {
       const row = item.querySelector<HTMLElement>(":scope > [data-row]");
       if (row?.dataset.row) {
         lengths.set(row.dataset.row, row.textContent?.length ?? 0);
@@ -421,8 +425,7 @@ export class MountedRows {
   /** The keys of the rows virtua has mounted, read off their attributes. */
   onList = (): Set<string> => {
     const keys = new Set<string>();
-    for (const item of this.#host.pin.listing?.firstElementChild?.children ??
-      []) {
+    for (const item of rowsBox(this.#host.pin.listing)?.children ?? []) {
       const key = item.querySelector<HTMLElement>(":scope > [data-row]")
         ?.dataset.row;
       if (key) {
@@ -699,6 +702,10 @@ export class MountedRows {
    * the view holds built rows alone, every row is built as it comes
    * (`admitAll`), and the list is drawn (ListLanding's reveal waits for it).
    * Shown before then, the pane builds what its view holds at once.
+   *
+   * A pane hydrated on the server's markup builds its list so too, under the
+   * server's first screen, which it keeps static until the list stands
+   * where its rows do (`standsIn`): the page's load carries no list build.
    */
   admitAll: boolean;
 
@@ -727,6 +734,23 @@ export class MountedRows {
         return true;
       }
     }
+    // Under the server's first screen, the rows virtua holds beyond the
+    // view are built too, newest first, before the list is drawn: built
+    // after it, each one virtua measured at its real size moved what was
+    // drawn (on iOS WebKit, where virtua holds its scroll until the scroll
+    // rests, every row in view stood that much off, 0.35 of a phone's
+    // load at 4x CPU).
+    const unbuilt = this.#host.standsIn
+      ? [
+          ...(this.#host.pin.listing?.querySelectorAll<HTMLElement>(
+            "[data-unbuilt]"
+          ) ?? []),
+        ].at(-1)?.dataset.unbuilt
+      : undefined;
+    if (unbuilt !== undefined) {
+      this.admitted.add(unbuilt);
+      return true;
+    }
     this.admitAll = true;
     return false;
   }
@@ -739,15 +763,19 @@ export class MountedRows {
     this.unwinding = false;
     this.stagedReady = false;
     this.staging = false;
-    this.admitAll = $state(untrack(() => this.#host.visible));
+    // Made on the server's markup, whether its first screen stands over the
+    // list is known once the transcript is made: the effect below answers.
+    this.admitAll = $state(
+      untrack(() => this.#host.visible && !this.#host.fromServer)
+    );
 
-    // A pane built hidden, once it has landed: a row a task (`admitAll`).
-    // Shown, at once.
+    // A pane built hidden, or under the server's first screen, once it has
+    // landed: a row a task (`admitAll`). Shown with nothing over it, at once.
     $effect(() => {
       if (this.admitAll) {
         return;
       }
-      if (this.#host.visible) {
+      if (this.#host.visible && !this.#host.standsIn) {
         this.admitAll = true;
         return;
       }

@@ -1,5 +1,6 @@
-// The hub's modules as the fixtures name them: the scripts' project resolves
-// no workspace package by name, and Biome reads these files, nothing runs them.
+// The hub's modules as the fixtures name them, each mapped to this file by
+// the fixtures' project (../tsconfig.json). Biome reads these files; nothing
+// runs them.
 declare module "@cawco/hub" {
   export const createServer: () => string;
   export const startHub: () => Promise<void>;

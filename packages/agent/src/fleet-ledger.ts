@@ -185,7 +185,9 @@ const ledgerPaths = (): LedgerPaths => ({
 });
 
 /** An item value's files, when it carries them: a skill's or a plugin's. */
-const CarriesFiles = z.object({ files: z.array(SkillFileSchema.loose()) });
+const CarriesFiles = z.object({
+  files: z.array(SkillFileSchema.unwrap().loose()),
+});
 
 /**
  * Item `value`, of hash `hash`, as the agent holds it: one that carries

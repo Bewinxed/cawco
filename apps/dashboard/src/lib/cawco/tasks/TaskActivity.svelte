@@ -245,7 +245,6 @@
   {/if}
   <SkeletonOf
     label={waitWords.activity}
-    count={pieces.length}
     loading={history === null && historyProblem === null && only === "all"}
     bones={tasksActivityBones}
     empty={tasksActivityEmptyBones}

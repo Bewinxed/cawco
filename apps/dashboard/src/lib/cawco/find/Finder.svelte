@@ -911,7 +911,6 @@
   {:else if item.t === "rows"}
     <FindRowsBones
       class="flex-none"
-      count={item.count}
       loading={item.loading}
       {phone}
       place={`find:${item.key}`}
@@ -1035,7 +1034,6 @@
     {:else}
       <FindRowsBones
         class="flex-none"
-        count={waitingCount}
         loading={finder.waiting.state === "asking" ||
           finder.waiting.state === "idle"}
         {phone}

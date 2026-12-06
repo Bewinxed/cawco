@@ -284,7 +284,6 @@
       {:else}
         <SkeletonOf
           label={waitWords.choiceKinds}
-          count={who.kinds.length}
           loading={who.read.state === "reading"}
           bones={decisionsKindsBones}
           place={"decisions:kinds"}

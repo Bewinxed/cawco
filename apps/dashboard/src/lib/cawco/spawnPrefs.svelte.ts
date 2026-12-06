@@ -49,7 +49,11 @@ const FALLBACK: SpawnPrefs = {
 };
 
 const load = (): SpawnPrefs => {
-  const parsed = readJson(KEY, SpawnPrefsShape.partial().nullable(), null);
+  const parsed = readJson(
+    KEY,
+    SpawnPrefsShape.unwrap().partial().nullable(),
+    null
+  );
   if (!parsed || typeof parsed !== "object") {
     return FALLBACK;
   }

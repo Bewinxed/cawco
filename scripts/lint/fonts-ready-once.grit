@@ -1,0 +1,13 @@
+language js
+
+// Reading `document.fonts.ready` updates style and layout at once in
+// Chromium when no face is loading: a part that asked it as it mounted laid
+// the page out inside hydration (26ms for the composer's hint). The page
+// asks it once, in the next frame (apps/dashboard/src/lib/platform/fonts-ready.ts).
+// The dashboard's own pages alone: a script driving a browser, or a page
+// the agent injects, has no hydration to hold up.
+`document.fonts.ready` as $hit where {
+  $filename <: includes "apps/dashboard/src/",
+  $filename <: not includes "apps/dashboard/src/lib/platform/fonts-ready.ts",
+  register_diagnostic(span=$hit, message="Ask fontsReady() from #lib/platform/fonts-ready.js: reading document.fonts.ready lays the page out at once in Chromium.")
+}

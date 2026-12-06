@@ -27,6 +27,18 @@
       closePeek();
     }
   });
+
+  // The sheet is made the first time a peek opens, and kept from then on so
+  // it closes on its own curve. vaul's Root reads the window's scroll as it
+  // mounts (usePositionFixed), which laid the whole page out in the middle
+  // of a session page's hydration (35ms at 1x); the kit's Root opens a sheet
+  // made already open as a click would (root-open).
+  let opened = $state(false);
+  $effect(() => {
+    if (peek.open) {
+      opened = true;
+    }
+  });
 </script>
 
 <!-- With a fine pointer the peek stands beside the home and holds nothing
@@ -34,35 +46,37 @@
      the page lands there while the peek waits (vaul lets a press outside a
      sheet that is not modal through); Close, Esc or leaving the place put it
      away. An iPad's touch screen keeps the drawer's recipe. -->
-<Drawer.Root
-  direction={peekRises() ? "bottom" : "right"}
-  modal={peekRises()}
-  onOpenChange={(open) => {
-    peek.open = open;
-  }}
-  open={peek.open}
->
-  <!-- The peek holds its size from the first frame: it opens on "Reading…" and
+{#if peek.open || opened}
+  <Drawer.Root
+    direction={peekRises() ? "bottom" : "right"}
+    modal={peekRises()}
+    onOpenChange={(open) => {
+      peek.open = open;
+    }}
+    open={peek.open}
+  >
+    <!-- The peek holds its size from the first frame: it opens on "Reading…" and
        the tail arrives into a sheet already its height, instead of the sheet
        growing under the reader as the transcript lands. Its pane's bar is
        the sheet's one bar, Close included (`ownHead`); the name here is
        read out. -->
-  <Drawer.Content
-    data-peek-sheet
-    height="cap"
-    modal={peekRises()}
-    pad="sheet-safe-bottom"
-    style="--drawer-max-height: 80dvh"
-    ownHead
-    title="Peek"
-    trapFocus={peekRises()}
-    width="peek"
-  >
-    <Drawer.Description visible={false}
-      >The tail of one session. Open dives into it; closing keeps your place.</Drawer.Description
+    <Drawer.Content
+      data-peek-sheet
+      height="cap"
+      modal={peekRises()}
+      pad="sheet-safe-bottom"
+      style="--drawer-max-height: 80dvh"
+      ownHead
+      title="Peek"
+      trapFocus={peekRises()}
+      width="peek"
     >
-    {#if peek.target}
-      <PeekPane onclose={closePeek} target={peek.target} />
-    {/if}
-  </Drawer.Content>
-</Drawer.Root>
+      <Drawer.Description visible={false}
+        >The tail of one session. Open dives into it; closing keeps your place.</Drawer.Description
+      >
+      {#if peek.target}
+        <PeekPane onclose={closePeek} target={peek.target} />
+      {/if}
+    </Drawer.Content>
+  </Drawer.Root>
+{/if}

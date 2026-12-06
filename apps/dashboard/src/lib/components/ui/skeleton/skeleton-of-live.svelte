@@ -66,13 +66,11 @@
   import pictureBones from "./bones/kit-picture.bones.json";
   import rowsBones from "./bones/kit-rows.bones.json";
   import rowsEmpty from "./bones/kit-rows.empty.bones.json";
-  import { setSkeletonShapes } from "./shape.js";
   /**
    * The kit's SkeletonOf as a screen holds it: a piece waiting for its data
-   * in the shape this place last showed, then handing over to the piece as
-   * it lands. The last-seen shape stands where the screen's server would
-   * hand it (setSkeletonShapes): the list's row count, and the card's lines
-   * as captured, since its words are the capture's own length.
+   * in the typical shape its screen passes in (`typical`), then handing
+   * over to the piece as it lands: the list's row count, and the card's
+   * lines as captured, since its words are the capture's own length.
    *
    * The framed page stands in a box `tall` px high, its skeleton filling it
    * (`fill`): its well takes the room the box gives. `grid` draws session
@@ -97,7 +95,7 @@
   }: {
     /** What waits: the list of machines, a session's card, a file's picture card, or a framed page. */
     piece: PieceName;
-    /** How many machines (or cards in a grid) it held when it was last seen, and holds when it lands. */
+    /** How many machines (or cards in a grid) it draws while it waits, and holds when it lands. */
     rows?: number;
     /** The data is still coming. */
     loading?: boolean;
@@ -121,9 +119,8 @@
   const CARD_COLS = "repeat(auto-fill, minmax(calc(var(--spacing) * 60), 1fr))";
 
   const place = $derived(`kit:${piece}${grid ? ":grid" : ""}`);
-  setSkeletonShapes(() =>
-    piece === "rows" || grid ? { [place]: { count: rows } } : {}
-  );
+  /** The rows or cards it draws: `rows` of them. */
+  const typical = $derived(piece === "rows" || grid ? { count: rows } : {});
 </script>
 
 {#if grid}
@@ -132,10 +129,10 @@
       <SkeletonOf
         label={"Loading sessions"}
         bones={BONES[piece]}
-        count={rows}
         grid={CARDS}
         {loading}
         {place}
+        {typical}
       >
         <div class={CARDS}>
           {#each Array.from({ length: rows }, (_, k) => k) as k (k)}
@@ -154,6 +151,7 @@
         fill
         {loading}
         {place}
+        {typical}
       >
         <SkeletonPieces piece="frame" />
       </SkeletonOf>
@@ -165,10 +163,10 @@
       <SkeletonOf
         label={`Loading ${piece}`}
         bones={BONES[piece]}
-        count={rows}
         empty={piece === "rows" ? rowsEmpty : undefined}
         {loading}
         {place}
+        {typical}
       >
         <SkeletonPieces
           file={CAPTURE_FILE}

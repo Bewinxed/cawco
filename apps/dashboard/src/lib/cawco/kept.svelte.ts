@@ -20,16 +20,38 @@ function servedRaw(key: string): string | null {
 }
 
 /**
+ * Each document's server copy as `parse` read it, by key, with the copy it
+ * was read from. A store's getter is read once a row in the lists it draws
+ * (the session filter, once per delegate in Recent's and the rail's walks
+ * over the board), and parsed afresh each time while the first paint held,
+ * the copy was read as many times as the board has rows: 30 ms of the task
+ * that hydrates a conversation pane on a fleet of two thousand sessions.
+ * A read is a pure function of the copy, so one request's never differs
+ * from another's that sent the same copy.
+ */
+const servedReads = new Map<string, { raw: string | null; value: unknown }>();
+
+/**
  * What a store draws for its document `key`: `own` (its localStorage
  * answer), or while the first paint holds, the server's copy read by
- * `parse` (which takes null for none).
+ * `parse` (which takes null for none), once per copy.
  */
 export function drawnFrom<T>(
   key: string,
   own: T,
   parse: (raw: string | null) => T
 ): T {
-  return firstRender.held ? parse(servedRaw(key)) : own;
+  if (!firstRender.held) {
+    return own;
+  }
+  const raw = servedRaw(key);
+  const read = servedReads.get(key);
+  if (read && read.raw === raw) {
+    return read.value as T;
+  }
+  const value = parse(raw);
+  servedReads.set(key, { raw, value });
+  return value;
 }
 
 /**

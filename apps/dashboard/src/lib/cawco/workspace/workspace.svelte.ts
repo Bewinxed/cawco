@@ -130,6 +130,17 @@ const emptyLeaf = (): LeafNode => ({
 
 const held = $state<WorkspaceV1>(blankWorkspace());
 
+/**
+ * The groups, left to right, and the tabs they hold, walked once per change
+ * to the tree rather than once per read: every row of the board asks
+ * whether its session is open (follows.svelte.ts `isSubscribed`), and each
+ * ask walked the tree's proxies again, 12 ms of a pane's hydration on a
+ * fleet of two thousand sessions.
+ */
+const groups = $derived(leavesOf(held.root));
+const openTabs = $derived(groups.flatMap((leaf) => leaf.tabs));
+const openIds = $derived(openTabs.filter(isSessionTab));
+
 /* ── Naming the tabs ──────────────────────────────────────────────────
    A tab kept from an earlier visit (the tree localStorage and the cookie
    keep), or one entering a group (an address, a link, a row dragged onto a
@@ -290,13 +301,11 @@ export function topLeaves(node: PaneNode): LeafNode[] {
 }
 
 function leafById(id: string): LeafNode | null {
-  return leavesOf(held.root).find((leaf) => leaf.id === id) ?? null;
+  return groups.find((leaf) => leaf.id === id) ?? null;
 }
 
 function leafHolding(sessionId: string): LeafNode | null {
-  return (
-    leavesOf(held.root).find((leaf) => leaf.tabs.includes(sessionId)) ?? null
-  );
+  return groups.find((leaf) => leaf.tabs.includes(sessionId)) ?? null;
 }
 
 /* ── Where a tab opens, and where closing it goes back to ─────────────
@@ -598,19 +607,17 @@ function remove(sessionId: string, mode: "push" | "replace"): void {
 export const workspace = {
   /** Every open conversation, in tab order, across every group: no project's tab. */
   get openIds(): string[] {
-    return leavesOf(held.root).flatMap((leaf) =>
-      leaf.tabs.filter(isSessionTab)
-    );
+    return openIds;
   },
 
   /** Every open tab, conversations and projects, in tab order across every group. */
   get openTabs(): string[] {
-    return leavesOf(held.root).flatMap((leaf) => leaf.tabs);
+    return openTabs;
   },
 
   /** The groups, left to right, for the grid and the mobile pager. */
   get leaves(): LeafNode[] {
-    return leavesOf(held.root);
+    return groups;
   },
 
   get root(): PaneNode {

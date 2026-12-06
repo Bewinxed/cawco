@@ -28,7 +28,7 @@
    * left, because nothing was rebuilt.
    */
   import { onMount, untrack } from "svelte";
-  import { MediaQuery, SvelteSet } from "svelte/reactivity";
+  import { SvelteSet } from "svelte/reactivity";
   import Caw from "#lib/cawco/home/Caw.svelte";
   import FirstRunHere from "#lib/cawco/home/FirstRunHere.svelte";
   import { firstRunSteps } from "#lib/cawco/home/first-run.svelte.js";
@@ -52,6 +52,8 @@
     readTranscript,
     type ServerTail,
   } from "#lib/cawco/stores/transcript-reads.svelte.js";
+  import { seedWorkItems } from "#lib/cawco/stores/work-items.svelte.js";
+  import { admitServed } from "#lib/cawco/transcript/tray.svelte.js";
   import { fullSize } from "#lib/cawco/workspace/full-size.svelte.js";
   import { layoutPolicy } from "#lib/cawco/workspace/layout-policy.svelte.js";
   import PaneDeck from "#lib/cawco/workspace/PaneDeck.svelte";
@@ -65,7 +67,6 @@
     tabOfPath,
   } from "#lib/cawco/workspace/tabs.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
-  import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import {
     crossIn,
@@ -74,6 +75,7 @@
     ease,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
+  import { screenLine } from "#lib/platform/screen-line.svelte.js";
   import { browser } from "$app/env";
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
@@ -88,17 +90,12 @@
    * surface. The same query the Shell asks, so the two never disagree about
    * which of them is drawing the home.
    *
-   * The media query cannot run on the server, so its answer there is the
-   * `NARROW_PREF` cookie (platform/prefs.ts) this browser wrote last time (or, on a first
-   * visit, what its headers suggest). The first client render keeps that
-   * answer, so hydration keeps the page the server drew; the query's own
-   * answer takes over a frame after mount (first-render.svelte.ts).
+   * The server is told nothing of the screen, so until the page asks the
+   * line itself (screen-line.svelte.ts) this is null, and the surface stands
+   * as both sides would by the stylesheet: the board in front on the narrow
+   * side, the conversations on the wide one (`sides`).
    */
-  const narrowQuery = new MediaQuery(NARROW_QUERY);
-
-  const homePage = $derived(
-    firstRender.held ? Boolean(page.data.narrow) : narrowQuery.current
-  );
+  const homePage = $derived(screenLine.narrow);
 
   /**
    * A wide screen asked for the board: the reader went to Fleet (or walked
@@ -117,15 +114,13 @@
     }
   });
   /** The board is this surface's page: always on a phone, on a desk when asked. */
-  const boardPage = $derived(homePage || deskBoard);
+  const boardPage = $derived(homePage === true || deskBoard);
 
   /**
    * Whether the conversations are a deck (one group, paged) or a grid: the
    * phone always, a tablet held upright as the `ipad` choice says.
    */
-  const narrow = $derived(
-    firstRender.held ? Boolean(page.data.narrow) : layoutPolicy.deck
-  );
+  const narrow = $derived(firstRender.held ? null : layoutPolicy.deck);
 
   /** What a wide screen's detail area says while nothing is open. */
   const detailState = $derived.by(() => {
@@ -167,7 +162,9 @@
      never cut off mid-entrance. After that what lands is not kept waiting:
      he fades out over it. Ready with nothing to open is no wait: it
      is where to start, and shows at once. */
-  const detailEmpty = $derived(!boardPage && workspace.activeTab === null);
+  const detailEmpty = $derived(
+    homePage !== true && !deskBoard && workspace.activeTab === null
+  );
   const nothingToOpen = $derived(fleetHome.ready && !fleetHome.landing);
   const waiting = $derived(detailEmpty && !atRest);
   /** The wait outlasted its grace and Caw stands in for it. */
@@ -206,8 +203,24 @@
   const firstRunning = $derived(
     detailEmpty && atRest && nothingToOpen && firstRunSteps() !== null
   );
-  /** The fleet state it shows: from the moment it is wanted until it has gone. */
-  let machinesThere = $state<"none" | "offline" | null>(null);
+  /**
+   * The fleet state it shows: from the moment it is wanted until it has gone,
+   * from the first render where the fleet's state is known then (the
+   * server's, from its read of the hub's machines), so the server draws the
+   * guide where it stands.
+   */
+  let machinesThere = $state<"none" | "offline" | null>(
+    untrack(() =>
+      detailEmpty &&
+      atRest &&
+      nothingToOpen &&
+      machineless &&
+      !firstRunning &&
+      (fleetHome.machines === "none" || fleetHome.machines === "offline")
+        ? fleetHome.machines
+        : null
+    )
+  );
 
   const cawShown = $derived(
     !(machinesThere || firstRunning) &&
@@ -246,6 +259,30 @@
 
   /** The home page is in front: a narrow screen with no conversation open. */
   const onBoard = $derived(boardPage && workspace.activeTab === null);
+
+  /**
+   * While the server's paint stands (`homePage` null), what each side of the
+   * narrow line shows, said to the stylesheet: the wide side the
+   * conversations (or the detail area), and the narrow side the board unless
+   * a conversation the reader chose is open. A tab the server put in front
+   * itself (`landed`, the desk's landing) is the wide side's alone: the
+   * narrow side's address shows the board under it, and the page takes it
+   * back once it has asked the line (below).
+   */
+  const narrowOnBoard = $derived(
+    workspace.activeTab === null ||
+      untrack(() => page.data.landed ?? []).includes(workspace.activeTab)
+  );
+  $effect(() => {
+    if (homePage !== true) {
+      return;
+    }
+    const active = workspace.activeTab;
+    const landed = untrack(() => page.data.landed ?? []);
+    if (active !== null && landed.includes(active) && picked.has(active)) {
+      untrack(() => workspace.reveal(null));
+    }
+  });
 
   /**
    * What the app put in front on its own (`land`, `fillGroups`), not the
@@ -321,7 +358,7 @@
   });
   /** What stands on screen here: its group's chosen tab on a grid, the focused one on a deck. */
   const drawnChats = $derived(
-    (narrow
+    (narrow === true
       ? [workspace.activeSessionId]
       : workspace.leaves.map((leaf) => leaf.active)
     ).filter((id): id is string => id !== null && isSessionTab(id))
@@ -369,13 +406,14 @@
 
   interface EntryData {
     id: string;
-    tail: ServerTail | null;
+    /** The first screens the server drew, the address's first, one a pane (+page.server.ts). */
+    tails: ServerTail[];
   }
 
-  /** Keyed by the tail's own conversation: the board's address on a desk carries the landed one's (+page.server.ts). */
+  /** Keyed by the first tail's own conversation: the board's address on a desk carries the landed one's (+page.server.ts). */
   const captureEntry = (): EntryData => {
-    const tail = page.data.tail ?? null;
-    return { id: tail?.viewId ?? page.params.id ?? "", tail };
+    const tails = page.data.tails ?? [];
+    return { id: tails[0]?.viewId ?? page.params.id ?? "", tails };
   };
 
   let entry = $state<EntryData>(captureEntry());
@@ -383,6 +421,9 @@
   // tab to claim once (project-seed.ts).
   if (browser) {
     holdProjectSeed(page.data.seed);
+    // The delegate tray the server read and drew, held before any pane
+    // draws it (work-items.svelte.ts `seedWorkItems`).
+    admitServed(seedWorkItems());
   }
   // Only a `/session` page carries a conversation's server answer; a trip to
   // another spoke leaves the one this surface holds alone.
@@ -403,7 +444,7 @@
       picked.delete(opened);
     }
     if (type !== "enter" && to && tabOfPath(to.url.pathname) === null) {
-      deskBoard = !homePage;
+      deskBoard = homePage === false;
     }
     workspace.followUrl(location.href);
   });
@@ -492,7 +533,16 @@
     while (preloadReady && historyQueue.length > 0) {
       const [id] = historyQueue;
       historyQueue.shift();
-      if (id !== workspace.activeSessionId && workspace.openIds.includes(id)) {
+      // A conversation the server drew a pane for is read already: its
+      // pane takes the server's page as its newest read (SessionPane,
+      // `keepServedPage`). Read again here, it was taken from under the
+      // pane, which then pinned to the read's tail and built its rows in
+      // one task (a split's second pane, 65-73ms).
+      if (
+        id !== workspace.activeSessionId &&
+        workspace.openIds.includes(id) &&
+        !entry.tails.some((tail) => tail.viewId === id)
+      ) {
         await readTranscript(id);
       }
       await new Promise<void>((resolve) => {
@@ -552,6 +602,8 @@
   let groupsEl = $state<HTMLElement | null>(null);
   let boardHidden = $state(untrack(() => !onBoard));
   let groupsHidden = $state(untrack(() => onBoard));
+  /** The server's paint, each side shown by the stylesheet (`narrowOnBoard`), until the page asks the line: the first answer then is set, never slid to. */
+  const sides = $derived(homePage === null);
   let pushing: Animation[] = [];
 
   /** A surface's drawn transform and opacity, a slide in flight included. */
@@ -610,15 +662,17 @@
     );
   }
 
-  let seenBoard = untrack(() => onBoard);
+  let seenBoard: boolean | null = untrack(() => (sides ? null : onBoard));
   $effect(() => {
     const toBoard = onBoard;
+    const known = !sides;
     untrack(() => {
-      if (toBoard === seenBoard) {
+      if (!known || toBoard === seenBoard) {
         return;
       }
+      const from = seenBoard;
       seenBoard = toBoard;
-      if (shown && motionOk.current && boardEl && groupsEl) {
+      if (from !== null && shown && motionOk.current && boardEl && groupsEl) {
         push(toBoard, boardEl, groupsEl);
         return;
       }
@@ -638,21 +692,27 @@
        groups rather than being rebuilt on every visit. -->
   <div
     data-slot="board"
-    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:pointer-events-none data-hidden:content-visibility-hidden"
-    data-hidden={boardHidden || undefined}
-    inert={!onBoard}
+    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:pointer-events-none data-hidden:content-visibility-hidden wide:data-hidden-wide:pointer-events-none wide:data-hidden-wide:content-visibility-hidden narrow:data-hidden-narrow:pointer-events-none narrow:data-hidden-narrow:content-visibility-hidden"
+    data-hidden={(!sides && boardHidden) || undefined}
+    data-hidden-wide={sides || undefined}
+    data-hidden-narrow={(sides && !narrowOnBoard) || undefined}
+    inert={!(sides || onBoard)}
     bind:this={boardEl}
   >
-    <!-- A desk's board stays drawn while the groups push in over it. -->
-    {#if boardPage || !boardHidden}
-      <Home variant="page" wide={!homePage} />
+    <!-- A desk's board stays drawn while the groups push in over it. While
+         the server's paint stands it is the narrow side's alone, and drawn
+         only where that side shows it: under a conversation the page builds
+         it once it has asked its line, as it did before. -->
+    {#if (sides && narrowOnBoard) || boardPage || !boardHidden}
+      <Home variant="page" wide={homePage === false} />
     {/if}
   </div>
 
   <div
-    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:pointer-events-none data-hidden:invisible"
-    data-hidden={groupsHidden || undefined}
-    inert={onBoard}
+    class="absolute inset-0 flex min-h-0 min-w-0 data-hidden:pointer-events-none data-hidden:invisible narrow:data-hidden-narrow:pointer-events-none narrow:data-hidden-narrow:invisible"
+    data-hidden={(!sides && groupsHidden) || undefined}
+    data-hidden-narrow={(sides && narrowOnBoard) || undefined}
+    inert={!sides && onBoard}
     bind:this={groupsEl}
   >
     <!-- A phone shows one group at a time; the grid is a desktop arrangement.
@@ -732,7 +792,7 @@
     {/if}
     {#if detailShown}
       <!-- The detail area stands in for the groups. -->
-    {:else if narrow}
+    {:else if narrow === true}
       <PaneDeck />
     {:else if fullSize.on && workspace.leaves.length > 1}
       <!-- Full size in a split: the project's group alone fills the
@@ -746,7 +806,7 @@
     {/if}
     <!-- After the groups on purpose: their slots register first, so a pane
          is born straight into the group that asked for it. -->
-    <PaneHost entryId={entry.id} entryTail={entry.tail} />
+    <PaneHost tails={entry.tails} />
   </div>
 </div>
 

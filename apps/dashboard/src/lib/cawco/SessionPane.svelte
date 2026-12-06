@@ -116,6 +116,7 @@
   import type { ForkSource } from "./stores/session-start.svelte";
   import { holdForStart } from "./stores/session-start.svelte";
   import {
+    hydrate as fillKnown,
     type PendingPermission,
     type ReadFault,
     type SessionState,
@@ -176,12 +177,14 @@
   import { trayHasChips } from "./transcript/tray.svelte";
   import { setVoice } from "./turn/voice";
   import type { WaitingAsk } from "./waiting/rows";
+  import { servedWaitsOf } from "./waiting/served-waits";
   import { SessionWaiting } from "./waiting/session-waiting.svelte";
   import WaitingCard from "./waiting/WaitingCard.svelte";
   import WaitingChip from "./waiting/WaitingChip.svelte";
   import {
     type ComposerBinding,
     composerBindings,
+    servedBindings,
   } from "./workspace/composer-dock.svelte";
   import { settleWhile } from "./workspace/dock.svelte";
   import { layoutPolicy } from "./workspace/layout-policy.svelte";
@@ -301,8 +304,15 @@
         : []
     )
   );
-  /** How far what stands on the composer rises past it: the transcript keeps that much room past its end. */
+  /** How far what stands on the composer rises past its rows (the grown ask, find's places): the transcript keeps that much room past its end. */
   let parkedRoom = $state(0);
+  /**
+   * The composer's rows over this conversation's foot as last drawn while it
+   * was in front (Composer's `rows`: its panel, a minimized question's bar
+   * and a longer draft included, and the offers over the tray row); 0 until
+   * then.
+   */
+  let composerRows = $state(0);
   /** The session's plan has something to show: its ring opens it (SideSplit). */
   const plan = $derived(plansStore.planOf(viewId));
   const planProgressNow = $derived(
@@ -687,7 +697,11 @@
     if (!tail?.ok || tail.page.blocks.length === 0) {
       return null;
     }
-    return seededSession(viewId, tail.page);
+    // Who runs it and where, as the board knows it (the served board's on
+    // the server): what its turns offer reads them (`userTurnActions`).
+    const standIn = seededSession(viewId, tail.page);
+    fillKnown(standIn);
+    return standIn;
   });
 
   /**
@@ -1441,7 +1455,10 @@
    * row, so a conversation it holds no row for (a stored transcript, one
    * deleted) asks it for nothing: the read would only be refused.
    */
+  /** What it waits on as the page's server load read it, the pane's own lists' first read (waiting/served-waits.ts). */
+  const servedWaits = untrack(() => servedWaitsOf(viewId));
   const waitList = new SessionWaiting({
+    served: servedWaits?.questions,
     instanceId: () => viewId,
     onScreen: () => visible && isLive,
     asks: () => waitingAsks,
@@ -1494,6 +1511,7 @@
       .join("\n")
   );
   const parkedQueue = new ParkedQueue({
+    served: servedWaits?.parked,
     instanceId: () => viewId,
     others: () => (delegatesKey ? delegatesKey.split("\n") : []),
     onScreen: () => visible && isLive,
@@ -1907,25 +1925,33 @@
   );
   /**
    * The room this pane's transcript keeps clear at its foot for the
-   * composer standing over it: the composer's one-line box, and the tray
-   * row on it while something stands in that row (`trayStands`; app.css
-   * `--composer-panel`, `--tray-row`). An empty row's room kept was a
-   * blank band under the last row (42px in Caw's column), as the
-   * suggestion row's was (59px). Everything else the composer holds — a
-   * longer draft, attachments, the suggestion chips while one is typed, a
-   * failed send's line, the ask it grows into — stands over the
-   * transcript's foot and moves no row. A chip arriving or leaving changes
-   * only the foot: a reader scrolled up keeps the rows where they stand,
-   * and a tail pinned at the end is made whole for it in the same delivery
-   * (Transcript `rooms`). A conversation that cannot be written to has no
-   * composer.
+   * composer standing over it: the composer's rows as last drawn over this
+   * conversation (Composer's `rows`: its panel with a minimized question's
+   * bar, a longer draft and its attachments, and the offers over the tray
+   * row), and the tray row while something stands in it (`trayStands`;
+   * app.css `--tray-row`). Kept from the one-line box alone (`--composer-panel`),
+   * the transcript's last rows scrolled under the question's bar and the
+   * tray's chips (the owner's phone, 2026-12-04). An empty row's room kept
+   * was a blank band under the last row (42px in Caw's column), as the
+   * suggestion row's was (59px), so neither is counted: the suggestion chips
+   * while a word is typed, a failed send's line and the ask it grows into
+   * stand over the transcript's foot and move no row. A row arriving or
+   * leaving changes only the foot: a reader scrolled up keeps the rows where
+   * they stand, and a tail pinned at the end is made whole for it in the
+   * same delivery (Transcript `rooms`). A conversation that cannot be
+   * written to has no composer.
    *
-   * CSS, from this conversation's own state, not a measurement: it holds
-   * while the pane is off screen and is the same when it comes on screen.
-   * Measured off the group's one composer and copied down, the room was the
-   * showing conversation's in every pane, and changed under the arriving
-   * one after it had started to draw (the rows under a pinned tail moved
-   * 35px as a switch's glide ended, when two tabs' trays differed).
+   * Each pane keeps the rows the composer last drew over it, so the room
+   * holds while the pane is off screen and is the same when it comes on
+   * screen; before its first, the one-line box. Measured off the group's one
+   * composer and copied down to every pane, the room was the showing
+   * conversation's in all of them, and changed under the arriving one after
+   * it had started to draw (the rows under a pinned tail moved 35px as a
+   * switch's glide ended, when two tabs' trays differed).
+   *
+   * The rows go in as a length of their own (`--composer-room`, design.css),
+   * so a measure equal to the one-line box leaves the clearance every
+   * element of the pane inherits as it was.
    *
    * The composer stands on the screen's bottom inset (Composer `--dock-foot`:
    * `space-4` and `--safe-bottom`), so the room under it counts the same
@@ -1936,7 +1962,7 @@
    */
   const composerRoom = $derived(
     writable
-      ? `var(--composer-panel)${trayStands ? " + var(--tray-row)" : ""}`
+      ? `var(--composer-room)${trayStands ? " + var(--tray-row)" : ""}`
       : "0px"
   );
   /**
@@ -2011,15 +2037,22 @@
       return composerAsk;
     },
     onfoot: (next) => {
-      parkedRoom = next.parked;
+      parkedRoom = next.rises;
+      composerRows = next.rows;
     },
     get planRing() {
       return planProgressNow || waitList.rows.length > 0 ? planRing : undefined;
     },
   };
 
+  // On the server, the group draws the composer this pane lends over it
+  // (PaneLeaf, `ServedBindings`), as it will in the browser.
+  if (!browser) {
+    servedBindings()?.lend(viewId, writable && !docked ? binding : null);
+  }
+
   $effect(() => {
-    if (!(browser && writable) || docked) {
+    if (!writable || docked) {
       return;
     }
     const id = viewId;
@@ -2222,8 +2255,7 @@
   </EmptyState>
 {/snippet}
 
-<!-- The composer this pane draws itself: docked, where no group lends one;
-     and in the server's first paint, before the group's exists. -->
+<!-- The composer this pane draws itself: docked, where no group lends one. -->
 {#snippet ownComposer()}
   <Composer
     fleet={composerFleet}
@@ -2237,7 +2269,8 @@
     {find}
     mentionsFrom={viewId}
     onfoot={(foot) => {
-      parkedRoom = foot.parked;
+      parkedRoom = foot.rises;
+      composerRows = foot.rows;
     }}
     onmenu={refreshMenu}
     {onstop}
@@ -2261,6 +2294,9 @@
     style:--composer-clearance={reserved
       ? "var(--spacing-space-4)"
       : `calc(var(--float-foot) + ${composerRoom} + var(--spacing-space-4))`}
+    style:--composer-room={composerRows > 0
+      ? `${composerRows}px`
+      : "var(--composer-panel)"}
     style:--reserved={reserved}
   >
     <!-- The transcript area. Movement between conversations is owned by the
@@ -2333,13 +2369,12 @@
           <HeadFade />
         {/if}
       {/if}
-      {#if writable && browser}
+      {#if writable}
         <FootFade />
       {/if}
     </div>
 
-    <!-- The group draws the composer; only the server's first paint,
-             before any group composer exists, draws one here. -->
+    <!-- The group draws the composer (PaneLeaf), on the server too. -->
     {#if continuedTo}
       <p
         data-slot="continued"
@@ -2362,7 +2397,7 @@
       >
         This transcript is stored; the session isn't reachable from here.
       </p>
-    {:else if docked && writable && browser}
+    {:else if docked && writable}
       <!-- No group lends a docked pane a composer: it draws its own, where
            the group's stands (PaneLeaf `.dock`), over the pane, taking no
            press but the composer's own. -->
@@ -2374,8 +2409,6 @@
           {@render ownComposer()}
         </RegionBoundary>
       </div>
-    {:else if writable && !browser}
-      {@render ownComposer()}
     {/if}
   </div>
 {/snippet}

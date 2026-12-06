@@ -600,6 +600,16 @@ export class TranscriptBuilder {
    * what is held reaches the conversation's start. False too when `before`
    * names a block not read yet.
    */
+  /**
+   * How many blocks the newest page takes to reach `through` and `limit`
+   * more before it (a reader's place, and the page above it): undefined
+   * while `through` is not held.
+   */
+  spanThrough(through: string, limit: number): number | undefined {
+    const at = this.indexOf(through);
+    return at < 0 ? undefined : this.placed.length - at + limit;
+  }
+
   holds(limit: number, before?: string): boolean {
     const end =
       before === undefined ? this.placed.length : this.indexOf(before);

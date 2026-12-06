@@ -17,10 +17,11 @@
 //
 // usage: node measure-rim.mjs [--dir ../caw] [--sizes 14,18,34,48,80] [--files a,b] [--light]
 //   --light also renders the light pictures and prints a digest of each, to compare two builds.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { chromiumPath } from "./chromium-path.mjs";
 import { FILES, fileName } from "./scene.mjs";
 
 const args = {};
@@ -38,7 +39,6 @@ const files = args.files ? args.files.split(",") : FILES.map(fileName);
 const RATIOS = [1, 2];
 const BLEED = 2;
 const PAGE_DARK = "oklch(18.4% 0.004 70)";
-const CHROMIUM_DIR = /^chromium-\d+$/u;
 const runtimeDir = here("./node_modules/@rive-app/canvas-advanced/");
 
 const PAGE = `
@@ -142,33 +142,6 @@ window.measure = async (b64, job) => {
 };
 window.ready = true;
 `;
-
-function chromiumPath() {
-  // Where Playwright installs its browsers (playwright-core registry): PLAYWRIGHT_BROWSERS_PATH,
-  // else the XDG cache home ($XDG_CACHE_HOME, or ~/.cache when it is unset) and ms-playwright.
-  const root =
-    process.env.PLAYWRIGHT_BROWSERS_PATH ||
-    join(
-      process.env.XDG_CACHE_HOME || join(process.env.HOME, ".cache"),
-      "ms-playwright"
-    );
-  const revs = existsSync(root)
-    ? readdirSync(root)
-        .filter((d) => CHROMIUM_DIR.test(d))
-        .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]))
-    : [];
-  for (const rev of revs) {
-    for (const sub of ["chrome-linux64", "chrome-linux"]) {
-      const exe = join(root, rev, sub, "chrome");
-      if (existsSync(exe)) {
-        return exe;
-      }
-    }
-  }
-  throw new Error(
-    `No cached Chromium under ${root}; run: npx playwright-core install chromium`
-  );
-}
 
 const ORIGIN = "http://caw.local";
 const browser = await chromium.launch({

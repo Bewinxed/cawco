@@ -39,7 +39,7 @@ export const readFleetHarnessSet = async (): Promise<FleetHarnessSet> => {
   try {
     const stored = await readRecord(
       fleetHarnessSetFile(),
-      FleetHarnessSetShape.partial()
+      FleetHarnessSetShape.unwrap().partial()
     );
     return { ...EMPTY, ...stored };
   } catch (error) {

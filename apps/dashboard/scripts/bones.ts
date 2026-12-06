@@ -31,8 +31,9 @@
  *                                  one; every other piece's bones stay as
  *                                  committed
  *
- * Playwright's Chromium is installed once with `bunx playwright install
- * chromium`.
+ * Its Chromium is the one the repo's playwright-core drives, fetched by
+ * that same package (`bunx playwright-core install chromium`) the first
+ * time this machine lacks it.
  */
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -130,6 +131,20 @@ if (!origin) {
 // off are not enough in the new headless mode (59 frames a second
 // measured); with every compositor stage run before each draw, it gave
 // 43,000.
+// The installer is playwright-core's own: `bunx playwright` ran another
+// package's Playwright (boneyard-js's), whose Chromium revision this
+// playwright-core did not launch when the two versions parted.
+if (!existsSync(chromium.executablePath())) {
+  const fetched = Bun.spawnSync(
+    ["bun", "x", "playwright-core", "install", "chromium"],
+    { cwd: root, env: process.env, stdout: "inherit", stderr: "inherit" }
+  );
+  if (fetched.exitCode !== 0) {
+    throw new Error(
+      `bones: playwright-core could not install its Chromium (exit ${fetched.exitCode})`
+    );
+  }
+}
 const browser = await chromium.launch({
   channel: "chromium",
   args: [

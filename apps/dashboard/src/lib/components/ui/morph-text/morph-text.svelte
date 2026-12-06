@@ -141,14 +141,29 @@
 </script>
 
 {#snippet morph()}
-  <TextMorph
-    class={wrap ? "block" : undefined}
-    {disabled}
-    duration={morphMs}
-    ease={morphEase}
-    {text}
-    {@attach hold}
-  />
+  {#if browser}
+    <TextMorph
+      class={wrap ? "block" : undefined}
+      {disabled}
+      duration={morphMs}
+      ease={morphEase}
+      {text}
+      {@attach hold}
+    />
+  {:else}
+    <!-- The server's draw: the words as torph holds them at rest, one text
+         node in its root's box (its stylesheet: an inline-block, top-aligned
+         and unbroken), for torph's root draws them only once it mounts.
+         Drawn empty, every button's and every name's words stood at no
+         width in the first paint and pushed what stood beside them along
+         as the page hydrated. The page's first render puts torph in its
+         place, holding the same words. -->
+    <span
+      class={wrap
+        ? "block"
+        : "relative inline-block align-top whitespace-nowrap"}>{text}</span
+    >
+  {/if}
 {/snippet}
 
 {#if steady && !wrap}

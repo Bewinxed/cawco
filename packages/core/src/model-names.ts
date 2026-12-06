@@ -113,7 +113,26 @@ const plain = (row: ModelInfo): Draft => ({
  * `rows` (one harness's list, possibly several machines' or accounts' copies)
  * once per id, in the order first listed, each with its name.
  */
-export const namedModels = (rows: readonly ModelInfo[]): NamedModel[] => {
+export const namedModels = (
+  rows: readonly ModelInfo[]
+): readonly NamedModel[] => {
+  let named = namedOf.get(rows);
+  if (!named) {
+    named = nameRows(rows);
+    namedOf.set(rows, named);
+  }
+  return named;
+};
+
+/**
+ * Each list's names, made once a list: a transcript names a model on every
+ * delegate card it builds (models.svelte.ts `modelLabel`), and naming the
+ * whole list again for each card ran inside the scroll that brought the
+ * cards into view.
+ */
+const namedOf = new WeakMap<readonly ModelInfo[], readonly NamedModel[]>();
+
+const nameRows = (rows: readonly ModelInfo[]): NamedModel[] => {
   const byValue = new Map<string, ModelInfo>();
   for (const row of rows) {
     if (!byValue.has(row.value)) {

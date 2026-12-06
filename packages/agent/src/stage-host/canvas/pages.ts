@@ -18,9 +18,9 @@
  *   origin, so Comment mode points into it element by element and a pin
  *   anchors by selector there (overlay frames.ts);
  * - the view's width is the frame's: the page's viewport, its media queries
- *   and its `vw` answer it; a width wider than the room is scaled to stand
- *   whole (a transform the overlay maps its pins through), or drawn 1:1 with
- *   Actual size, the page scrolling across it;
+ *   and its `vw` answer it; a width wider than the room is drawn 1:1, the
+ *   page scrolling across it, or with Fit scaled to stand whole (a
+ *   transform the overlay maps its pins through);
  * - its scheme is the frame's `color-scheme`, which Firefox and WebKit give
  *   an embedded document as its preferred one (CSS Color Adjustment 1,
  *   "Opting Into a Preferred Color Scheme"); Chromium gives it the
@@ -134,7 +134,7 @@ const view: {
   scheme: MediaScheme | null;
   screen: ViewScreen;
   width: number | null;
-} = { fit: true, scheme: null, screen: "device", width: null };
+} = { fit: false, scheme: null, screen: "device", width: null };
 /** The room the panel's head takes over the page's top, px. */
 let room = 0;
 /** The page the frame shows, by its file; null before the first reach. */
@@ -170,6 +170,7 @@ const adapted = new ResizeObserver(([entry]) => {
     tellLaid({
       tall: Math.ceil(box.blockSize),
       scale: 1,
+      whole: 1,
       width: Math.ceil(box.inlineSize),
     });
   }
@@ -202,17 +203,16 @@ function laid(): void {
   // @limit measured: the desk form's width on screen, FORMS.desk; a window wider than it draws the form, not the window
   const width =
     view.width ?? Math.min(FORMS.desk, Math.max(0, wide - 2 * GUTTER));
-  const scale =
-    view.fit && view.width !== null && wide > 0 && width > wide
-      ? wide / width
-      : 1;
+  const whole =
+    view.width !== null && wide > 0 && width > wide ? wide / width : 1;
+  const scale = view.fit ? whole : 1;
   const tall = Math.max(0, innerHeight - room);
   frame.style.width = `${width}px`;
   frame.style.height = `${tall / scale}px`;
   frame.style.transform = scale < 1 ? `scale(${scale})` : "";
   holder.style.width = `${width * scale}px`;
   holder.style.height = `${tall}px`;
-  tellLaid({ tall: Math.ceil(tall), scale, width });
+  tellLaid({ tall: Math.ceil(tall), scale, whole, width });
 }
 
 /* --- The scheme ------------------------------------------------------------ */

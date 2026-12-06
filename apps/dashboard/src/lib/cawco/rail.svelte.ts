@@ -29,7 +29,11 @@ const isPin = (value: Pin | undefined): value is Pin =>
   typeof value?.id === "string" && value.kind === "project";
 
 function layoutOf(raw: string | null): RailLayout {
-  const kept = parseJson(raw, RailLayoutShape.partial().nullable(), null);
+  const kept = parseJson(
+    raw,
+    RailLayoutShape.unwrap().partial().nullable(),
+    null
+  );
   const read = kept && typeof kept === "object" ? kept : {};
   return {
     pins: Array.isArray(read.pins) ? read.pins.filter(isPin) : [],

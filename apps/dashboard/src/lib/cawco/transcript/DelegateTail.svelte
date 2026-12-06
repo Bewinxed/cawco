@@ -367,7 +367,6 @@
     empty={transcriptDelegateTailEmptyBones}
     place={`transcript:delegate-tail:${instanceId}`}
     loading={waiting}
-    count={Math.min(SLOTS, shown.length)}
     typical={{ count: 3 }}
   >
     <DelegateTailView

@@ -94,7 +94,14 @@
   {#if icon || TONE_STATUS[tone]}
     <IconTile class="type-title" {icon} {tone} />
   {/if}
-  <div class="lead-words min-w-0 flex-1 [&>*+*]:mt-2" data-slot="dialog-words">
+  <!-- Its words a step apart, each after the first (not `* + *`: a rule
+       ending in a universal sibling made every element put into or taken
+       out of the page restyle its parent's whole subtree, the body's
+       included: 31ms of a session page's load at 1x). -->
+  <div
+    class="lead-words min-w-0 flex-1 [&>:not(:first-child)]:mt-2"
+    data-slot="dialog-words"
+  >
     {@render children?.()}
   </div>
 </div>

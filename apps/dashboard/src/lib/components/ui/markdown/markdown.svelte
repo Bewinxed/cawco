@@ -195,22 +195,26 @@
         }
       : false
   );
+
+  const rootClass = $derived(cn(PROSE, markdownVariants({ look }), className));
+  /** What Words is given to render with. */
+  const options = () => ({
+    components,
+    controls: false,
+    lineNumbers: false,
+    plugins: { mermaid: mermaidFor(content) },
+    urlTransform,
+  });
 </script>
 
 <div data-slot="md" class="contents">
   <Markdown
-    class={cn(PROSE, markdownVariants({ look }), className)}
+    class={rootClass}
     {animated}
     {code}
     {inlineCode}
     {link}
-    options={{
-      components,
-      controls: false,
-      lineNumbers: false,
-      plugins: { mermaid: mermaidFor(content) },
-      urlTransform,
-    }}
+    options={options()}
     source={content}
     {streaming}
     {when}

@@ -260,15 +260,42 @@ export function dragSession(
     };
   }
 
+  // Made draggable as a pointer first comes over it, which every drag
+  // starts with: Pragmatic writes `draggable` on the row as it registers,
+  // and Blink restyles an element for that write even where the value
+  // stands already, so registered as the rail hydrated, every row was
+  // restyled (46 of them in the rail's task).
+  let cleanup: (() => void) | null = null;
+  const register = () => {
+    cleanup ??= dragFrom(node, () => current);
+  };
+  node.addEventListener("pointerenter", register, { once: true });
+
+  return {
+    update: (next: typeof params) => {
+      current = next;
+    },
+    destroy: () => {
+      node.removeEventListener("pointerenter", register);
+      cleanup?.();
+    },
+  };
+}
+
+/** Registers `node` as a session row's drag source (`dragSession`); returns its removal. */
+function dragFrom(
+  node: HTMLElement,
+  read: () => { sessionId: string; ctx?: () => AskedContext | null }
+): () => void {
   // A row is a link: the browser would carry its address as text, and a
   // field let go over would type it (internal-drag.ts).
-  const cleanup = combine(
+  return combine(
     bareDrag(node),
     draggable({
       element: node,
       getInitialData: (): Record<string, unknown> => ({
         kind: "cawco/session",
-        sessionId: current.sessionId,
+        sessionId: read().sessionId,
         from: null,
       }),
       getInitialDataForExternal: internalData,
@@ -277,6 +304,7 @@ export function dragSession(
         // machine and folder it is addressed by have to be recorded BEFORE it
         // lands — a stored session without them resolves to a different
         // conversation that happens to share an id.
+        const current = read();
         const ctx = current.ctx?.();
         if (ctx) {
           workingSet.visit(current.sessionId, ctx);
@@ -285,13 +313,6 @@ export function dragSession(
       onDrop: clearHints,
     })
   );
-
-  return {
-    update: (next: typeof params) => {
-      current = next;
-    },
-    destroy: cleanup,
-  };
 }
 
 /**

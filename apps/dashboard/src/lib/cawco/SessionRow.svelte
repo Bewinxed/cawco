@@ -23,6 +23,9 @@
    * width on its row as `--trail-w` (`trailWidth`).
    */
   let trailSizes: FrameObserver | undefined;
+
+  /** The focus has been in a row: every row draws its Archive button (`armed`). */
+  const rowFocus = $state({ reached: false });
   /** Each trailing column's border box inline size, as its observer last reported it. */
   const trailWidths = new WeakMap<Element, number>();
   /** Writes a trailing column's laid-out width on its row (a border box, unscaled). */
@@ -60,8 +63,38 @@
         }
       },
     });
-    trailSizes.observe(node);
-    return () => trailSizes?.unobserve(node);
+    // Watched only while the row is hovered or holds the focus, the only
+    // times what stands left of the column (Peek, Archive) is drawn: watched
+    // from its mount, every row of the rail wrote its width as the page
+    // hydrated, and each write restyled its row (43 rows, the first frame
+    // after a session page's hydration). Its first report comes in the
+    // delivery of the frame the pointer or the focus arrives in, and is
+    // written before that frame paints.
+    const row = node.closest<HTMLElement>('[data-slot="item"]') ?? node;
+    let watching = false;
+    const watch = () => {
+      if (!watching) {
+        watching = true;
+        trailSizes?.observe(node);
+      }
+    };
+    const unwatch = () => {
+      if (watching && !row.matches(":hover, :focus-within")) {
+        watching = false;
+        trailSizes?.unobserve(node);
+      }
+    };
+    row.addEventListener("pointerenter", watch);
+    row.addEventListener("focusin", watch);
+    row.addEventListener("pointerleave", unwatch);
+    row.addEventListener("focusout", unwatch);
+    return () => {
+      row.removeEventListener("pointerenter", watch);
+      row.removeEventListener("focusin", watch);
+      row.removeEventListener("pointerleave", unwatch);
+      row.removeEventListener("focusout", unwatch);
+      trailSizes?.unobserve(node);
+    };
   };
 </script>
 
@@ -279,6 +312,25 @@
    * the machine's catalog), and Escape puts the name back. A refusal leaves
    * the field with what was typed and the reason under the row.
    */
+  /** A finger is drawing the row away (home/swipe-archive). */
+  let swiping = $state(false);
+  /**
+   * A pointer has reached the row, or the focus any row: its Archive button
+   * is drawn from then on. It shows only under a pointer that hovers, while
+   * the row is hovered or holds the focus (a finger swipes the row away
+   * instead), so a row nobody reaches never needs it: drawn with every
+   * row, Recent made 40 buttons, tips and glyphs no one saw as it
+   * hydrated. The focus draws every row's (`rowFocus`), so Tab and Shift+Tab
+   * meet each row's button in its place.
+   */
+  let reached = $state(false);
+  const armed = $derived(reached || rowFocus.reached);
+  const reach = () => {
+    reached = true;
+  };
+  const reachAll = () => {
+    rowFocus.reached = true;
+  };
   let draft = $state<string | null>(null);
   let renaming = $state<string | null>(null);
   let renameFault = $state<string | null>(null);
@@ -503,6 +555,8 @@
     data-peek={showPeek || undefined}
     data-stale={stale || undefined}
     data-regroup={regroup}
+    onfocusin={onarchive && !armed ? reachAll : undefined}
+    onpointerenter={onarchive && !armed ? reach : undefined}
     style:--action-size="var(--spacing-control-xs)"
     style:--row-end={compact
       ? "var(--spacing-space-2)"
@@ -512,10 +566,14 @@
       : "var(--spacing-space-1)"}
     style:--action-end={"calc(var(--row-end) - (var(--action-size) - var(--spacing-icon-md)) / 2)"}
     style:--swipe-x="calc(var(--swipe, 0px) * -1)"
-    {@attach onarchive ? swipeToArchive(onarchive) : undefined}
+    {@attach onarchive
+      ? swipeToArchive(onarchive, (now) => {
+          swiping = now;
+        })
+      : undefined}
     {@attach regroup ? landRegroup(() => regroup ?? "") : undefined}
   >
-    {#if onarchive}
+    {#if onarchive && swiping}
       <!-- What a finger uncovers as it draws the row away: a step under
            the row on the ladder (`recess`), cut into the list. Drawn only
            while the row is drawn away (`data-swiping`): at rest its edge
@@ -584,7 +642,7 @@
         {@render inner()}
       </a>
     {/if}
-    {#if onarchive}
+    {#if onarchive && armed}
       <!-- They stand on the row's ghost, by day the hover step itself: their
            own hover is the step past it. The row's corner is --radius-sm;
            they stand further in from its edges than that, so they keep the
@@ -594,7 +652,7 @@
            (as light-dark() picks it, by the root's scheme), not on the row in
            front, whose buttons keep the selection's fill; the row and its
            buttons slide back at the exit's pace once the finger lets go. -->
-      <Tip label="Archive">
+      <Tip label="Archive" lazy>
         {#snippet children(tip)}
           <button
             data-archive
@@ -618,7 +676,7 @@
       {@const live = instance}
       <!-- Glance → peek → dive: the tail of this one, without leaving the
            list. -->
-      <Tip disabled={peekTipOff()} label="Peek">
+      <Tip disabled={peekTipOff()} label="Peek" lazy>
         {#snippet children(tip)}
           <!-- A fine pointer finds it on hover or focus; a touch screen
                always shows it, in the row's flow at its end, with the

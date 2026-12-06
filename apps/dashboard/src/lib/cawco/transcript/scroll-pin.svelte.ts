@@ -18,6 +18,7 @@ import { noteChange } from "../repeated-keys";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Ticket } from "./arrivals.svelte";
 import type { Row } from "./rows";
+import { rowsBox } from "./rows-box";
 
 /** How many screens from the tail the reader goes before "Jump to latest"
       shows; our own call, no source sets it. */
@@ -348,7 +349,7 @@ export class ScrollPin {
     const shrank = height < this.lastHeight;
     this.lastHeight = height;
     this.listStart =
-      (this.listing?.firstElementChild?.getBoundingClientRect().top ?? 0) -
+      (rowsBox(this.listing)?.getBoundingClientRect().top ?? 0) -
       this.scroller.getBoundingClientRect().top +
       offset;
     // Until the reveal the list is laid out but not painted: nothing on it

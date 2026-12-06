@@ -32,16 +32,15 @@ const KEY = "cawco-session-filter";
 /** Until the reader picks: delegates hidden under their sessions, unattended sessions listed. */
 const DEFAULT: SessionFilter = { delegates: false, unattended: true };
 
+/** What a kept filter may say: either switch, or neither. */
+const Kept = z.object({
+  delegates: z.boolean().optional(),
+  unattended: z.boolean().optional(),
+});
+
 const filterOf = (raw: string | null): SessionFilter => ({
   ...DEFAULT,
-  ...parseJson(
-    raw,
-    z.object({
-      delegates: z.boolean().optional(),
-      unattended: z.boolean().optional(),
-    }),
-    {}
-  ),
+  ...parseJson(raw, Kept, {}),
 });
 
 const state = $state({ filter: filterOf(stored("local", KEY)) });

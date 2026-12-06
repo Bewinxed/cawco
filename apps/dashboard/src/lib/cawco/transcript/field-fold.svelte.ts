@@ -19,8 +19,10 @@ export interface FieldFoldParts {
 }
 
 export class FieldFold {
-  floor = $state(0);
-  lineHeight = $state(0);
+  readonly #parts: FieldFoldParts;
+  /** The field the one-line height and line height were read off, and them. */
+  #read: { field: HTMLDivElement; floor: number; lineHeight: number } | null =
+    null;
   natural = $state(0);
   focused = $state(false);
   /** How many lines the draft runs to at the field's width. */
@@ -34,18 +36,14 @@ export class FieldFold {
         )
       : 1
   );
-  readonly folds = (whole: number) => !this.focused && whole > this.floor + 0.5;
+  // A field with no height reported yet folds nothing: its stylesheet is
+  // read only once there is a height to weigh against it.
+  readonly folds = (whole: number) =>
+    !this.focused && whole > 0 && whole > this.floor + 0.5;
   readonly folded = $derived(this.folds(this.natural));
 
   constructor(parts: FieldFoldParts) {
-    $effect(() => {
-      const field = parts.field();
-      if (field) {
-        const style = getComputedStyle(field);
-        this.floor = Number.parseFloat(style.minHeight);
-        this.lineHeight = Number.parseFloat(style.lineHeight);
-      }
-    });
+    this.#parts = parts;
     // The focus the field has as it comes in, which no focus event will say:
     // given before the page woke, or by a caller on arrival.
     $effect(() => {
@@ -54,5 +52,37 @@ export class FieldFold {
         this.focused = true;
       }
     });
+  }
+
+  /**
+   * The field's one-line height and line height, off its stylesheet: read
+   * the first time a fit or the wheel asks, once per field. Read as the
+   * field mounted, it styled the page in the middle of the pane's
+   * hydration, for a fold an empty or one-line draft never asks about.
+   */
+  #metrics(): { floor: number; lineHeight: number } {
+    const field = this.#parts.field();
+    if (!field) {
+      return { floor: 0, lineHeight: 0 };
+    }
+    if (this.#read?.field !== field) {
+      const style = getComputedStyle(field);
+      this.#read = {
+        field,
+        floor: Number.parseFloat(style.minHeight),
+        lineHeight: Number.parseFloat(style.lineHeight),
+      };
+    }
+    return this.#read;
+  }
+
+  /** The field's one-line height, px. */
+  get floor(): number {
+    return this.#metrics().floor;
+  }
+
+  /** The field's line height, px. */
+  get lineHeight(): number {
+    return this.#metrics().lineHeight;
   }
 }

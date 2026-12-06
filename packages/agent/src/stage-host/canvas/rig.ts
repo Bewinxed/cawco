@@ -109,6 +109,8 @@ function probePhase<T>(
       end: performance.now(),
       detail: { interaction, phase },
     });
+    // The trace holds it; the page's timeline lets it go.
+    performance.clearMeasures("cawco probe");
   }
 }
 

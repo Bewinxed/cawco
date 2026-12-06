@@ -6,6 +6,7 @@
  * read off a row's status here.
  */
 
+import type { HarnessCapabilities } from "@cawco/core/harness";
 import { machineLabel } from "@cawco/core/machine-names";
 import type {
   AgentRow,
@@ -464,6 +465,48 @@ export function machineConnected(machineId: string): boolean {
         machine.machineId === machineId && machine.status === "online"
     )
   );
+}
+
+/**
+ * Whether `machineId` answers as far as the page knows: online on the board,
+ * and the hub connected, or not yet reached on a cold load. Before the
+ * socket's first answer the board is the server's read of the hub a moment
+ * ago, and the page draws what it says (a turn's Edit and Fork, which take
+ * their room on its speaker line); a failed attempt or an outage says
+ * otherwise. What sends on the socket asks `machineConnected`.
+ */
+export function machineAnswers(machineId: string): boolean {
+  const hub =
+    connectionState.status === "connected" ||
+    !(connectionState.failed || connectionState.outageAt !== null);
+  return (
+    hub &&
+    machinesNow().some(
+      (machine) =>
+        machine.machineId === machineId && machine.status === "online"
+    )
+  );
+}
+
+/**
+ * What `harness` can do on `machineId`, as drawn: the served board's word
+ * until the socket's first snapshot (`servedLive`), its machine's report
+ * after. None before its report has come.
+ */
+export function harnessCapabilities(
+  machineId: string,
+  harness: string | null
+): HarnessCapabilities | undefined {
+  const served = servedLive();
+  if (served) {
+    return served.machines
+      .find((machine) => machine.machineId === machineId)
+      ?.harnessCapabilities.find((entry) => entry.harness === harness)
+      ?.capabilities;
+  }
+  return boardState.machines
+    .find((machine) => machine.machineId === machineId)
+    ?.harnesses?.find((entry) => entry.harness === harness)?.capabilities;
 }
 
 /** A machine as the fleet list names it (its label), else its id. */

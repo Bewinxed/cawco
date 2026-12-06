@@ -8,8 +8,9 @@
    * at a row's (3px on 4px, 19px, a row's agent mark) from 19px, centred on
    * a whole pixel. Each grid is a window on a strip of its
    * frames, stepped by transform in the element's own ink. A loop stands
-   * where the wall clock does in it (motion/in-step), carries `loops` so a
-   * glyph nobody sees holds still (motion/rest.ts), and holds its rest
+   * where the wall clock does in it (motion/in-step), carries `loops` and
+   * marks itself out of view (motion/rest.ts `restOffscreen`) so a glyph
+   * nobody sees runs no loop, and holds its rest
    * frame under reduced motion unless it keeps turning; a done or failed
    * mark waves in once from its start, then breathes its lit squares on a
    * long beat (dot-matrix.css `dm-settled`), still under reduced motion
@@ -17,6 +18,7 @@
    */
   import type { HTMLAttributes } from "svelte/elements";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
+  import { restOffscreen } from "#lib/platform/motion/rest.js";
   import { cn } from "#lib/utils.js";
   import { type GlyphStatus, KEEPS, ONCE } from "./glyph.js";
 
@@ -39,6 +41,7 @@
   data-status={status}
   {...rest}
   style:--loop-at={once ? undefined : step.delay}
+  {@attach restOffscreen}
 >
   {#each GRIDS as grid (grid)}
     <span class="dm-win dm-at-{grid} dm-{grid}-{status}">

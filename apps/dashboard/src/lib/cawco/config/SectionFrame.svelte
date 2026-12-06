@@ -6,8 +6,8 @@
    * actions; an optional toolbar row, above the rows, holds the controls
    * that act on them. An error sits above whatever rows were last read.
    *
-   * Loading stands the card at the height it settled at last time (cards),
-   * with the section rows' captured skeleton in it (SkeletonOf,
+   * The card fills the page from its first paint, loading or not, with the
+   * section rows' captured skeleton in it while they load (SkeletonOf,
    * `views-config-rows`), which hands its place to the rows as they land,
    * in the same place: the card does not move.
    */
@@ -19,14 +19,11 @@
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import viewsConfigRowsBones from "#lib/components/ui/skeleton/bones/views-config-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { page } from "$app/state";
-  import { connectionStore } from "../hub/socket.svelte";
 
   import RowFault from "../RowFault.svelte";
   import { refusals } from "../refusals.svelte";
-  import { rememberCard } from "./cards";
   import { hubDown } from "./hub.svelte";
   import type { ConfigSection } from "./sections";
   import { configStore } from "./store.svelte";
@@ -39,7 +36,6 @@
     actions,
     toolbar,
     children,
-    settling = false,
   }: {
     /**
      * The section it frames (sections.ts): its label is the title, its
@@ -57,8 +53,6 @@
     actions?: Snippet<[string | null, "primary" | "neutral"]>;
     toolbar?: Snippet;
     children: Snippet;
-    /** Rows are read, and more are still arriving (each machine's, say). */
-    settling?: boolean;
   } = $props();
 
   /** The card's step on the surface ladder: one panel above the page. */
@@ -66,33 +60,6 @@
   const down = $derived(hubDown());
   /** The section's one primary: its head's prominent action, or its empty's way on while that stands. */
   const seat = provideSeat();
-  /**
-   * The card holds the height it settled at last time from the moment the
-   * page loads until its rows have stopped arriving (a section can read in
-   * two steps: its own rows, then each machine's), so the card does not dip
-   * to a half-built size and grow back. A page whose rows are already there
-   * holds nothing.
-   */
-  let holding = $state(untrack(() => !ready));
-  const card = $derived(
-    holding && !problem ? (page.data.cards?.[page.url.pathname] ?? null) : null
-  );
-  /** Attachment on the arrived rows, once nothing more is on its way: lets go once they keep still for 300ms. */
-  const settleThen = (node: HTMLElement) => {
-    const release = () => {
-      holding = false;
-    };
-    let timer = setTimeout(release, 300);
-    const sizes = frameObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(release, 300);
-    });
-    sizes.observe(node);
-    return () => {
-      clearTimeout(timer);
-      sizes.disconnect();
-    };
-  };
   /** The section this page is: `/config/<section>`, its list or an editor under it. */
   const sectionOf = (path: string) => `/config/${path.split("/")[2] ?? ""}`;
   const store = configStore();
@@ -122,13 +89,9 @@
         }
       });
   });
-  /** This section's skeleton slot: its path, the shape its rows last landed in kept under it. */
+  /** This section's skeleton slot: its path. */
   const rowsSlot = $derived(
     `views:config-rows:${page.url.pathname.replace(/[^\w:./-]/gu, "-")}`
-  );
-  /** Rows read, nothing wrong, the hub up: the size worth keeping. */
-  const settled = $derived(
-    ready && !problem && connectionStore.hub === "connected"
   );
 </script>
 
@@ -150,12 +113,10 @@
     class={elevatedVariants({
       look: "panel",
       class:
-        "flex max-w-245 min-h-(--card-h) shrink-0 grow basis-auto flex-col gap-space-6 p-space-6",
+        "flex max-w-245 shrink-0 grow basis-auto flex-col gap-space-6 p-space-6",
     })}
     data-level={level}
-    style:--card-h={card === null ? undefined : `${card}px`}
     {@attach morph()}
-    {@attach settled ? rememberCard(page.url.pathname) : undefined}
   >
     <!-- No head of its own (DESIGN.md, Layout: "A page has no head under
          the bar"; The Title Bars Follow Liquid Glass Rule): the
@@ -193,11 +154,7 @@
         bones={viewsConfigRowsBones}
         place={rowsSlot}
       >
-        <div
-          data-slot="slot"
-          class="flex min-w-0 flex-col gap-space-4"
-          {@attach holding && !settling ? settleThen : undefined}
-        >
+        <div data-slot="slot" class="flex min-w-0 flex-col gap-space-4">
           {#if toolbar}
             <div class="flex flex-wrap items-center gap-space-2">
               {@render toolbar()}

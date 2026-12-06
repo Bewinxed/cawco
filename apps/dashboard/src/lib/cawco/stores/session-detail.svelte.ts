@@ -21,7 +21,11 @@ import { SvelteMap } from "svelte/reactivity";
 import { failureWords as messageOf } from "#lib/platform/hub-read.js";
 import { askMachine, didntAnswer } from "../hub/control";
 import { answeredCommands } from "../slash-commands";
-import { boardState, machineConnected, machineName } from "./board.svelte";
+import {
+  harnessCapabilities,
+  machineConnected,
+  machineName,
+} from "./board.svelte";
 import {
   type ContextUsage,
   type SessionState,
@@ -67,11 +71,7 @@ export const harnessCan = (
   where: { harness: HarnessKind | null; machineId: string },
   capability: HarnessCapability
 ): boolean =>
-  boardState.machines
-    .find((entry) => entry.machineId === where.machineId)
-    ?.harnesses?.find((entry) => entry.harness === where.harness)?.capabilities[
-    capability
-  ] === true;
+  harnessCapabilities(where.machineId, where.harness)?.[capability] === true;
 
 /** How many surfaces in this tab draw each session's context reading now, by instance id. */
 export const contextShown = new Map<string, number>();

@@ -15,11 +15,15 @@
  * roughly 14ms of row-building inside single frames, which is a dropped frame
  * every time two of them are busy at once.
  *
- * So the unfocused ones take turns. One timer wakes on a fixed cadence and
- * bumps AT MOST ONE registrant, round-robin, and only if that pane's session
- * actually changed since it last built. The cost is therefore bounded by the
- * cadence rather than by how many panes are open or how fast their agents are
- * talking: one ~3.6ms rebuild per slot, whatever else is happening.
+ * So the unfocused ones take turns. A pane's turn is asked for when its
+ * session changes (its fingerprint, watched), and turns come round no closer
+ * than the cadence, each bumping AT MOST ONE pane, round-robin, and only if
+ * its session actually changed since it last built. The cost is therefore
+ * bounded by the cadence rather than by how many panes are open or how fast
+ * their agents are talking: one ~3.6ms rebuild per slot, whatever else is
+ * happening. While nothing changes, nothing runs: a timer polling every
+ * pane four times a second for nothing new woke an idle page 40 times in
+ * 10 s with one pane unfocused.
  *
  * What deliberately does NOT wait for a turn: anything the reader needs to
  * notice. A parked permission renders from `session.pending` outside the
@@ -62,26 +66,70 @@ export type Tier = "visible" | "hidden";
 interface Registrant {
   /** Invalidate this pane's rows, once. */
   bump: () => void;
+  /** Its fingerprint has moved since it last built: it wants a turn. */
+  dirty: boolean;
   /** Cheap state summary; a rebuild is skipped unless this changed. */
   fingerprint: () => string;
   last: string;
   tier: Tier;
+  /** Stops watching its fingerprint. */
+  unwatch: () => void;
 }
 
 const registry = new Map<string, Registrant>();
-let timer: ReturnType<typeof setInterval> | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+/** When the last turn came round, so the next is no sooner than the cadence. */
+let lastTurn = Number.NEGATIVE_INFINITY;
 /** Where the round-robin got to, so one busy pane cannot starve the rest. */
 let cursor = 0;
 /** Which round this is, so the hidden tier can be considered every Nth. */
 let round = 0;
 
+/** A turn, the cadence after the last one, while any pane wants one; none while none does. */
+function schedule(): void {
+  if (timer !== null || typeof window === "undefined") {
+    return;
+  }
+  if (![...registry.values()].some((entry) => entry.dirty)) {
+    return;
+  }
+  timer = setTimeout(tick, Math.max(0, lastTurn + CADENCE - performance.now()));
+}
+
+/**
+ * Watches `entry`'s fingerprint: as it moves from what the pane last built
+ * from, the pane wants a turn. Read in a root of its own, so the
+ * transcript's joining effect never depends on what the fingerprint reads
+ * (`join`).
+ */
+function watch(entry: Registrant): () => void {
+  return $effect.root(() => {
+    $effect(() => {
+      const now = entry.fingerprint();
+      untrack(() => {
+        if (now !== entry.last && !entry.dirty) {
+          entry.dirty = true;
+          schedule();
+        }
+      });
+    });
+  });
+}
+
 function tick(): void {
+  timer = null;
+  lastTurn = performance.now();
   const ids = [...registry.keys()];
   if (ids.length === 0) {
     return;
   }
   round += 1;
   const hiddenToo = round % HIDDEN_EVERY === 0;
+  turn(ids, hiddenToo);
+  schedule();
+}
+
+function turn(ids: string[], hiddenToo: boolean): void {
   // One pass, one rebuild: walk from where we left off and stop at the first
   // pane with something new to show. Walking the whole ring would hand every
   // dirty pane a rebuild in the same tick, which is the spike this exists to
@@ -92,10 +140,11 @@ function tick(): void {
     if (!entry) {
       continue;
     }
-    if (entry.tier === "hidden" && !hiddenToo) {
+    if (!entry.dirty || (entry.tier === "hidden" && !hiddenToo)) {
       continue;
     }
-    const now = entry.fingerprint();
+    entry.dirty = false;
+    const now = untrack(entry.fingerprint);
     if (now === entry.last) {
       continue;
     }
@@ -107,19 +156,17 @@ function tick(): void {
   cursor = 0;
 }
 
-function start(): void {
-  if (timer !== null || typeof window === "undefined") {
+/** Lets go of `entry` under `id`, if it is still the one there; the timer stops with the last want. */
+function leave(id: string, entry: Registrant): void {
+  if (registry.get(id) !== entry) {
     return;
   }
-  timer = setInterval(tick, CADENCE);
-}
-
-function stop(): void {
-  if (timer === null) {
-    return;
+  registry.delete(id);
+  entry.unwatch();
+  if (timer !== null && ![...registry.values()].some((one) => one.dirty)) {
+    clearTimeout(timer);
+    timer = null;
   }
-  clearInterval(timer);
-  timer = null;
 }
 
 export const rebuildScheduler = {
@@ -154,17 +201,13 @@ export const rebuildScheduler = {
       bump,
       last: untrack(fingerprint),
       tier,
+      dirty: false,
+      unwatch: () => undefined,
     };
+    registry.get(id)?.unwatch();
     registry.set(id, entry);
-    start();
-    return () => {
-      if (registry.get(id) === entry) {
-        registry.delete(id);
-        if (registry.size === 0) {
-          stop();
-        }
-      }
-    };
+    entry.unwatch = watch(entry);
+    return () => leave(id, entry);
   },
 
   /**
@@ -175,26 +218,21 @@ export const rebuildScheduler = {
    * read comes in. The returned function withdraws it before its turn.
    */
   once(id: string, run: () => void, tier: Tier = "hidden"): () => void {
-    const leave = () => {
-      if (registry.get(id) === entry) {
-        registry.delete(id);
-        if (registry.size === 0) {
-          stop();
-        }
-      }
-    };
     const entry: Registrant = {
       fingerprint: () => "due",
       last: "",
       tier,
+      dirty: true,
+      unwatch: () => undefined,
       bump: () => {
-        leave();
+        leave(id, entry);
         run();
       },
     };
+    registry.get(id)?.unwatch();
     registry.set(id, entry);
-    start();
-    return leave;
+    schedule();
+    return () => leave(id, entry);
   },
 
   /**
@@ -209,7 +247,8 @@ export const rebuildScheduler = {
     if (!entry) {
       return;
     }
-    const now = entry.fingerprint();
+    entry.dirty = false;
+    const now = untrack(entry.fingerprint);
     if (now === entry.last) {
       return;
     }

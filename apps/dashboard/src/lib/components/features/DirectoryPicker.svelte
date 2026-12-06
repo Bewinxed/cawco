@@ -167,7 +167,7 @@
     collapse();
   }
 
-  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  /** Where this skeleton stands on its screen. */
   const PICKERS_DIRECTORY_ROWS_SLOT = "pickers:directory-rows";
 </script>
 
@@ -214,7 +214,6 @@
             {:else}
               <SkeletonOf
                 label={waitWords.directory}
-                count={dirs.length}
                 {loading}
                 bones={pickersDirectoryRowsBones}
                 empty={pickersDirectoryRowsEmptyBones}

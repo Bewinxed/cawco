@@ -7,7 +7,9 @@
    * the two lines', whichever details it has; a row with no second line
    * (empty `detail`) is its name alone. Its whole name and second
    * line are its tooltip, the list's one tooltip gliding to it (focus opens
-   * it too). The hover ghost is the popover's (NsPopover `rows`
+   * it too), its trigger built as a pointer first enters the row or the
+   * focus first lands on it (Tip `lazy`): a list's rows are built in the
+   * press that opens it, and a touch never asks for a tooltip. The hover ghost is the popover's (NsPopover `rows`
    * `[data-pick-row]`), so the row draws none of its own.
    *
    * With `meter` (an account's room) the second line leads with the room
@@ -150,7 +152,7 @@
      so every row's lead, body, force button, and trailing check stay locked to
      the same vertical rails across the list. -->
 <div data-slot="pick-row" class="row-cells">
-  <Tip {glide} label={full} side="right" title={name}>
+  <Tip {glide} label={full} lazy side="right" title={name}>
     {#snippet children(tip)}
       {#if inMenu}
         <ContextMenu.RadioItem

@@ -55,6 +55,7 @@
    *     As it closes they come back on the scrim's way out.
    * An edge under a scrim follows it in and out on the scrim's own clock.
    */
+  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { theme } from "#lib/theme.svelte.js";
 
   let top = $state<HTMLElement | null>(null);
@@ -72,11 +73,33 @@
       topColour = getComputedStyle(top).backgroundColor;
     }
   };
+  /**
+   * The first reading, and one at each change of the scheme drawn, taken in
+   * a frame's delivery on the style that frame has resolved (frameObserver
+   * `readNext`): read as the effect ran, its computed style resolved the
+   * page the hydration was still building.
+   */
   $effect(() => {
     // Again whenever the scheme drawn changes: the theme class is set by then.
-    if (theme.resolved) {
-      read();
+    if (!(theme.resolved && top)) {
+      return;
     }
+    const edge = top;
+    let drawn: string | undefined;
+    const site = frameObserver(
+      () => {
+        if (drawn !== undefined) {
+          topColour = drawn;
+        }
+      },
+      {
+        read: () => {
+          drawn = getComputedStyle(edge).backgroundColor;
+        },
+      }
+    );
+    site.readNext();
+    return () => site.disconnect();
   });
 </script>
 

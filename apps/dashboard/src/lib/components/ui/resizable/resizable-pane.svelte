@@ -19,6 +19,8 @@
           "flex min-h-0 min-w-0 motion-safe:data-sliding:data-opening:ease-drawer motion-safe:data-sliding:transition-[flex-grow] motion-safe:data-sliding:duration-(--duration-slow) motion-safe:data-sliding:ease-in-out",
         grid: "flex min-h-0 min-w-0 overflow-hidden motion-safe:pane-keyed:transition-[flex-grow] motion-safe:pane-keyed:duration-(--duration-fast) motion-safe:pane-keyed:ease-out",
       },
+      /** Put away on the narrow side of the app's line (`narrow:`): a grid's group the deck does not show while the server's paint stands (PaneGrid `sides`). */
+      narrowAway: { true: "narrow:hidden" },
     },
   });
 
@@ -33,6 +35,7 @@
     ref = $bindable(null),
     class: className,
     look,
+    narrowAway,
     ...restProps
   }: PaneProps & ResizablePaneLooks = $props();
 
@@ -49,7 +52,7 @@
 </script>
 
 <Pane
-  class={cn(resizablePaneVariants({ look }), className)}
+  class={cn(resizablePaneVariants({ look, narrowAway }), className)}
   data-slot="resizable-pane"
   bind:ref
   bind:this={pane}

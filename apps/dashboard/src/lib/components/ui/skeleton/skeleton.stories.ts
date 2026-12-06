@@ -1,6 +1,6 @@
 /**
  * The kit's skeletons (Component Story Format 3, live components): a piece
- * waiting for its data in the shape it last showed, its bones drawn in the
+ * waiting for its data in its screen's typical shape, its bones drawn in the
  * first frame with the light already crossing it, then handing over to the
  * piece as its data lands. The meta's args are every story's; a story's own
  * args are what it changes.

@@ -1,3 +1,15 @@
+<script lang="ts" module>
+  /**
+   * A project's page, loaded as a project's tab first draws it: its views
+   * (the board's flow, the calendar, the tables, the media players) are
+   * 2.7 MB of source no conversation draws, which the session page loaded
+   * and ran before its first frame. The server awaits it as it draws a
+   * project's tab (the template's `await`), so its first paint stands as
+   * before, and the page keeps the server's while it loads.
+   */
+  const projectPage = () => import("../project/ProjectPage.svelte");
+</script>
+
 <script lang="ts">
   /**
    * One group: a strip of tabs, the identity bar for whichever is showing,
@@ -16,7 +28,7 @@
    * keyboard stay, and the same box then shows the new conversation's draft
    * and sends to its session.
    */
-  import { untrack } from "svelte";
+  import { getAllContexts, untrack } from "svelte";
   import type { TransitionConfig } from "svelte/transition";
   import {
     edgeVariants,
@@ -30,37 +42,56 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
+  import OwnRoot from "#lib/platform/served-root/OwnRoot.svelte";
+  import ServedRoot from "#lib/platform/served-root/ServedRoot.svelte";
+  import { servedPrefix } from "#lib/platform/served-root/served-root.js";
   import { browser } from "$app/env";
   import { page } from "$app/state";
-  import ProjectPage from "../project/ProjectPage.svelte";
   import RegionBoundary from "../RegionBoundary.svelte";
-  import SessionPane from "../SessionPane.svelte";
-  import Composer from "../transcript/Composer.svelte";
-  import { composerFleet } from "../transcript/composer-fleet";
   import type { TrayRow } from "../transcript/offer-stack.svelte";
   import {
     type ComposerBinding,
     composerBindings,
-    composerOf,
+    provideServedBindings,
   } from "./composer-dock.svelte";
+  import DockComposer from "./DockComposer.svelte";
   import { dropHint, paneDropTarget } from "./dnd.svelte";
-  import { letGo, settling, slot } from "./dock.svelte";
+  import { settling, slot } from "./dock.svelte";
   import { fullSize } from "./full-size.svelte";
   import { createSwipe } from "./gesture.svelte";
   import { layoutPolicy } from "./layout-policy.svelte";
+  import PaneRoot from "./PaneRoot.svelte";
   import PaneTabs from "./PaneTabs.svelte";
+  import { PANE_BOX, paneKey, paneProps, regionFailed } from "./pane-root";
   import { type ProjectSeed, takeProjectSeed } from "./project-seed";
   import { projectOfTab } from "./tabs";
   import { warm } from "./warm.svelte";
-  import { contextOf, type LeafNode, workspace } from "./workspace.svelte";
+  import { type LeafNode, workspace } from "./workspace.svelte";
 
   let {
     leaf,
     /** Only the phone's single group takes the swipe. */
     swipeable = false,
-    /** The top bar is drawing this group's tabs; the group draws none of its own. */
+    /**
+     * The top bar is drawing this group's tabs, and the group draws none of
+     * its own; `"wide"`, only on the wide side of the narrow line, the group
+     * drawing its own on the narrow side (the server's paint, before the
+     * page has asked the line: PaneGrid `sides`).
+     */
     hosted = false,
-  }: { leaf: LeafNode; swipeable?: boolean; hosted?: boolean } = $props();
+  }: {
+    leaf: LeafNode;
+    swipeable?: boolean;
+    hosted?: boolean | "wide";
+  } = $props();
+
+  /**
+   * The contexts a pane is rendered with on the server: the surface's, as
+   * `PaneHost` hydrates it with in the browser, so read before this group
+   * adds its own.
+   */
+  const served = browser ? undefined : provideServedBindings();
+  const paneContext = browser ? undefined : new Map(getAllContexts());
 
   // What rises in the pane climbs from its own split level (`level-pane`).
   standOnPane();
@@ -87,11 +118,11 @@
   };
 
   /**
-   * The server's first screen of a conversation, for the pane it names on
-   * the server: the address's, or the one the layout landed the board's
-   * address on (+page.server.ts).
+   * The server's first screens, one a conversation it draws a pane for: the
+   * address's (or the one the layout landed the board's address on), and
+   * each other group's chosen tab beside it (+page.server.ts).
    */
-  const servedTail = $derived(page.data.tail ?? null);
+  const servedTails = $derived(page.data.tails ?? []);
 
   /** The active conversation, as this group's composer writes to it; none when it cannot be written to. */
   const bound = $derived(
@@ -117,17 +148,12 @@
   const trayRows = $derived(
     leaf.tabs.flatMap((id): TrayRow[] => {
       const binding = composerBindings.get(id);
-      return binding
-        ? [
-            {
-              id,
-              prompts: binding.prompts,
-              delegatesOf: binding.delegatesOf,
-            },
-          ]
-        : [];
+      return binding ? [trayRowOf(id, binding)] : [];
     })
   );
+  function trayRowOf(id: string, binding: ComposerBinding): TrayRow {
+    return { id, prompts: binding.prompts, delegatesOf: binding.delegatesOf };
+  }
 
   /**
    * What a drop hovering this group would do, as the box it would fill:
@@ -181,28 +207,7 @@
 
   /* ── Slots ─────────────────────────────────────────────────────────
      The showing tab first, then every other open tab in the background,
-     and kept, so neither a first visit nor a return waits on a mount. A
-     group that swipes builds only the neighbours a swipe draws, and keeps
-     only those and the tabs it showed last (`KEEP`). */
-
-  /**
-   * A swipe group keeps built the tabs a swipe draws (the one shown and its
-   * neighbours) and the `KEEP` it showed last, and lets the rest go. Every
-   * open tab kept built, a phone's page grew by a whole transcript each time
-   * a swipe reached a tab it had not built (22 tabs on the phone bench: 1.3MB
-   * of script heap and about 1,000 nodes a tab, each following its stream),
-   * until iOS Safari killed it. Our call: four, so going back and forth
-   * between a handful of conversations builds nothing again.
-   */
-  const KEEP = 4;
-  /** The tabs this group showed, the latest first. */
-  let lastShown: string[] = untrack(() => (leaf.active ? [leaf.active] : []));
-  /** Whether a tab stays built: every one where the group does not swipe. */
-  const kept = (id: string, at: number) =>
-    !swipeable ||
-    at < 0 ||
-    Math.abs(leaf.tabs.indexOf(id) - at) <= 1 ||
-    lastShown.includes(id);
+     and kept, so neither a first visit nor a return waits on a mount. */
 
   // Seeded with the showing tab so the server and the first client render
   // agree; later tabs are added by the effects below.
@@ -217,7 +222,6 @@
     }
     untrack(() => {
       if (!mounted.includes(id)) {
-        letGo.delete(id);
         mounted.push(id);
       }
     });
@@ -251,7 +255,7 @@
     }
     const at = leaf.tabs.indexOf(here);
     const queue = leaf.tabs
-      .filter((id) => id !== here && kept(id, at))
+      .filter((id) => id !== here)
       .sort(
         (a, b) =>
           Math.abs(leaf.tabs.indexOf(a) - at) -
@@ -264,7 +268,6 @@
         if (!id) {
           return;
         }
-        letGo.delete(id);
         mounted.push(id);
         timer = setTimeout(next, GAP);
       });
@@ -311,6 +314,54 @@
     ms: () => 0,
   });
   let landed: () => void = () => undefined;
+
+  /* ── The composer ──────────────────────────────────────────────────
+     A root of its own (DockComposer), drawn by the server from the binding
+     its active pane lent there (`ServedBindings`), and made live here once
+     the pane, hydrated after the page, lends it again: on the server's
+     nodes, so the composer the first paint showed is the one typed in. A
+     binding lent later is mounted; one withdrawn takes it down. */
+
+  /** What the composer is handed, read live; `binding` the conversation it writes to. */
+  const dockProps = (binding: () => ComposerBinding) => ({
+    get lent() {
+      return binding();
+    },
+    get held() {
+      return swipe.moving;
+    },
+    get landing() {
+      return landing;
+    },
+    get trayRows() {
+      return browser ? trayRows : [trayRowOf(viewId, binding())];
+    },
+    get showing() {
+      return viewId;
+    },
+    get switchDir() {
+      return switchDir;
+    },
+  });
+
+  /**
+   * On the server, the composer's props once the active pane has lent its
+   * binding: none for a project's tab, or a pane that takes no messages.
+   */
+  const servedDock = browser
+    ? null
+    : (async () => {
+        const id = untrack(() => leaf.active);
+        if (!(served && id) || projectOfTab(id)) {
+          return null;
+        }
+        const binding = await served.when(id);
+        return binding ? dockProps(() => binding) : null;
+      })();
+
+  const composing = $derived(Boolean(bound && lent));
+  /** The composer's props in the browser, its group's binding read live. */
+  const dockLive = dockProps(() => lent as ComposerBinding);
 
   // Before the switch renders, so what the settle paints is decided in the
   // same pass as the switch itself and no pane is revealed and hidden again.
@@ -424,36 +475,6 @@
       }
     });
   });
-
-  // A swipe group lets go of each conversation it no longer keeps once its
-  // swipe has landed (never mid-settle, while a pane it moves may be one):
-  // the host takes its pane down (PaneHost), and a swipe back builds it
-  // again from what the stores hold.
-  $effect(() => {
-    const id = viewId;
-    if (!swipeable || swipe.moving) {
-      return;
-    }
-    const at = activeIndex;
-    // A far tap's pane leaving is drawn beside the new one for its settle.
-    const { leaving } = swipe;
-    untrack(() => {
-      if (id) {
-        lastShown = [id, ...lastShown.filter((one) => one !== id)].slice(
-          0,
-          KEEP
-        );
-      }
-      const far = mounted.filter((one) => !kept(one, at) && one !== leaving);
-      if (far.length === 0) {
-        return;
-      }
-      for (const one of far) {
-        letGo.add(one);
-      }
-      mounted = mounted.filter((one) => !far.includes(one));
-    });
-  });
 </script>
 
 <!-- The whole group answers to a click by taking focus, so typing goes where
@@ -490,10 +511,12 @@
   ></span>
 
   <!-- Full size puts the strip away with the rail (full-size.svelte.ts). -->
-  {#if !(hosted || bare)}
-    <RegionBoundary barOver face="strip" part="tabs">
-      <PaneTabs {leaf} travel={swipe.travel} />
-    </RegionBoundary>
+  {#if !(hosted === true || bare)}
+    <div class={["contents", hosted === "wide" && "wide:hidden"]}>
+      <RegionBoundary barOver face="strip" part="tabs">
+        <PaneTabs {leaf} travel={swipe.travel} />
+      </RegionBoundary>
+    </div>
   {/if}
 
   <!-- Where a dropped conversation would go, shown as the shape it would
@@ -552,7 +575,6 @@
         (swipeable &&
           ((Math.abs(delta) <= 1 && !swipe.veiled.includes(paneId)) ||
             paneId === swipe.leaving))}
-      {@const ctx = contextOf(paneId)}
       {@const laidOut = settling.has(paneId) || warm.holds(leaf.id, paneId)}
       <!-- Inert only where it is drawn and not the one being worked in: a
            swipe's neighbours. A pane put away is out of reach already —
@@ -597,11 +619,6 @@
           mode: "clip",
         })}
       >
-        <!-- The server paints the conversation here so a reload shows it
-             before the bundle runs; on hydration this branch is dropped and
-             PaneHost mounts the live pane into the slot. The server has no
-             group composer to lend a session to, so its pane paints its own
-             in the same place. -->
         {#if projectOfTab(paneId)}
           <!-- A project's tab: its page, drawn here while it is shown and
                read again as it comes back, as it was left (ProjectPage
@@ -609,6 +626,7 @@
                once (project-seed.ts). -->
           {#if shown}
             {@const projectId = projectOfTab(paneId) ?? ""}
+            {@const ProjectPage = (await projectPage()).default}
             <div class="flex min-h-0 min-w-0 flex-1 flex-col">
               <RegionBoundary face="page" part="page">
                 <ProjectPage
@@ -619,16 +637,27 @@
               </RegionBoundary>
             </div>
           {/if}
-        {:else if !browser}
-          <SessionPane
-            active={isActive}
-            browsing={ctx?.machine ?? null}
-            browsingCwd={ctx?.cwd ?? ""}
-            browsingHarness={ctx?.harness}
-            focused={false}
-            serverTail={servedTail?.viewId === paneId ? servedTail : null}
-            viewId={paneId}
-            visible={shown}
+        {:else}
+          <!-- A conversation: the server draws its pane here as a root of
+               its own (ServedRoot), which PaneHost hydrates on these nodes
+               and docks; a pane opened later PaneHost mounts. -->
+          <ServedRoot
+            boxClass={PANE_BOX}
+            component={PaneRoot}
+            context={paneContext}
+            idPrefix={servedPrefix(paneKey(paneId))}
+            key={paneKey(paneId)}
+            rendered={() => served?.settle(paneId)}
+            props={paneProps(paneId, {
+              front: () => ({
+                shown,
+                active: isActive,
+                focused: isActive && isFocusedLeaf,
+              }),
+              held: () => true,
+              tail: () =>
+                servedTails.find((tail) => tail.viewId === paneId) ?? null,
+            })}
           />
         {/if}
       </div>
@@ -636,31 +665,18 @@
   </div>
 
   <!-- Outside the stack the swipe moves, over the transcript's share of the
-       group: a side preview beside the transcript keeps the rest. -->
-  {#if bound && lent}
-    <!-- A side surface expanded over the whole conversation (SideSplit)
-         leaves the transcript no share: its composer is put away with it. -->
-    <!-- The composer's box: it positions itself at the foot of this, and
-         lets every touch outside itself through to the transcript. Above the
-         panes, under a drop preview, as a pane's own composer was. -->
-    <div
-      data-slot="dock"
-      data-pane-leaf-away={lent.transcriptShare === 0 || undefined}
-      class="pointer-events-none absolute inset-y-0 start-0 z-1 data-pane-leaf-away:invisible"
-      inert={lent.transcriptShare === 0}
-      style:width="{lent.transcriptShare * 100}%"
-    >
-      <RegionBoundary face="composer" part="composer">
-        <Composer
-          fleet={composerFleet}
-          {...composerOf(lent)}
-          held={swipe.moving}
-          {landing}
-          {trayRows}
-          showing={viewId}
-          {switchDir}
-        />
-      </RegionBoundary>
-    </div>
-  {/if}
+       group: a side preview beside the transcript keeps the rest. The
+       composer's root (DockComposer), drawn here by the server and hydrated
+       in its pane's task (PaneHost), as the pane lends it its binding. -->
+  <OwnRoot
+    about="Group composer"
+    boxClass="contents"
+    component={DockComposer}
+    failed={regionFailed}
+    key="composer:{leaf.id}"
+    live={composing}
+    props={dockLive}
+    served={servedDock ?? Promise.resolve(null)}
+    part="composer-root"
+  />
 </section>

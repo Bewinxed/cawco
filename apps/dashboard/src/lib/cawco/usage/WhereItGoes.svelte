@@ -227,9 +227,6 @@
   });
   const plan = $derived(relayed.plan);
   const drawn = $derived(relayed.drawn);
-  const rowCount = $derived(
-    drawn.reduce((rows, entry) => rows + entry.rows.length, 0)
-  );
   const { swap, enterAnim, leaveAnim, headAnim, headUnseen } = relayed;
 
   /** Shows `next`: in place for a new range, in a relay for a new list. */
@@ -403,7 +400,6 @@
   {:else}
     <SkeletonOf
       label={waitWords.spend}
-      count={empty ? 0 : rowCount}
       loading={!view}
       bones={usageWhereItGoesBones}
       empty={usageWhereItGoesEmptyBones}
