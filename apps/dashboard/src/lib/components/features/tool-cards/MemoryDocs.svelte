@@ -30,7 +30,7 @@
       <Collapsible.Trigger data-doc class="group w-full" look="head">
         <span
           data-slot="path"
-          class="flex-auto min-w-0 overflow-clip text-ellipsis whitespace-nowrap font-(family-name:--font-mono) text-tx"
+          class="flex-auto min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-code text-tx"
           >{doc.path}</span
         >
         {#if doc.updatedAt}

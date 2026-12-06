@@ -427,9 +427,9 @@
       >
         <span class="shrink-0">{toolWord(tool.name)}</span>
         <span class="shrink-0">·</span>
-        <span
-          class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap font-(family-name:--font-mono)"
-          >{tool.glance}</span
+        <code
+          class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-code"
+          >{tool.glance}</code
         >
       </span>
     {/if}
@@ -599,8 +599,8 @@
               >
               {#if glanceOf(message)}
                 <span class="shrink-0">·</span>
-                <span class="truncate font-(family-name:--font-mono)"
-                  >{glanceOf(message)}</span
+                <code class="truncate type-code leading-sm"
+                  >{glanceOf(message)}</code
                 >
               {/if}
             </p>

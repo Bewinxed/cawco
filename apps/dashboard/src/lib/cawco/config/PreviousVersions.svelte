@@ -93,7 +93,7 @@
               {new Date(version.createdAt).toLocaleString()}
               · from {versionSource(version.source)}
               ·
-              <span class="font-mono">{shortId(version.hash)}</span>
+              <code class="type-code leading-sm">{shortId(version.hash)}</code>
             </span>
           </span>
           <Button

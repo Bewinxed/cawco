@@ -70,7 +70,8 @@
   <p
     class={wellVariants({
       look: "code",
-      class: "min-w-0 text-start type-title font-mono wrap-anywhere select-all",
+      class:
+        "min-w-0 text-start type-code text-lg leading-lg wrap-anywhere select-all",
     })}
     data-slot="answers-address"
   >
@@ -119,7 +120,7 @@
       class={wellVariants({
         look: "code",
         class:
-          "min-w-0 flex-1 text-start type-label font-mono wrap-anywhere select-all",
+          "min-w-0 flex-1 text-start type-code text-base wrap-anywhere select-all",
       })}
       data-box
     >
@@ -138,7 +139,7 @@
       data-slot="live-address"
     >
       <code
-        class="min-w-0 flex-1 type-title font-mono wrap-anywhere text-tx select-all"
+        class="min-w-0 flex-1 type-code text-lg leading-lg wrap-anywhere text-tx select-all"
         >{flow.address}</code
       >
       <span class="flex flex-none gap-space-1">

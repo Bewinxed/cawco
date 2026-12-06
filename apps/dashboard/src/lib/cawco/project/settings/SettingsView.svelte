@@ -218,7 +218,7 @@
   {@const [first, ...rest] = record.repos}
   {#if first}
     <a
-      class="ms-auto min-w-0 truncate text-tx-2 underline-offset-2 type-meta font-mono liga-none hover:text-tx hover:underline"
+      class="ms-auto min-w-0 truncate text-tx-2 underline-offset-2 type-code leading-sm hover:text-tx hover:underline"
       href={first.url}
       rel="noreferrer"
       target="_blank">{first.owner}/{first.name}</a

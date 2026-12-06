@@ -327,9 +327,7 @@
             {group.faults.length === 1 ? "" : "s"}:</span
           >
           {#each shown as fault (fault.scope + fault.key)}
-            <code class="font-mono text-sm wrap-anywhere"
-              >{faultLabel(fault)}</code
-            >
+            <code class="type-code wrap-anywhere">{faultLabel(fault)}</code>
           {/each}
           {#if extra > 0}
             <span data-slot="more" class="text-sm font-normal opacity-80"
@@ -357,8 +355,7 @@
             >
             {#if toolchain.used}
               <span class="flex flex-wrap items-baseline gap-space-2">
-                <code
-                  class="font-mono text-sm font-medium wrap-anywhere text-tx"
+                <code class="type-code font-medium wrap-anywhere text-tx"
                   >{toolchain.used.path}</code
                 >
                 <span class="num text-sm font-normal text-tx-2"
@@ -372,8 +369,7 @@
             {/if}
             {#each toolchain.others as other (other.path)}
               <span class="flex flex-wrap items-baseline gap-space-2">
-                <code class="font-mono text-sm wrap-anywhere text-tx"
-                  >{other.path}</code
+                <code class="type-code wrap-anywhere text-tx">{other.path}</code
                 >
                 <span class="num text-sm font-normal text-tx-2"
                   >{other.version ?? "version unknown"}</span
@@ -471,7 +467,7 @@
           {:else if copy.action === "settle" && group.scope === "skills"}
             {#each shown as fault (fault.key)}
               {#if group.faults.length > 1}
-                <code class="font-mono text-sm wrap-anywhere">{fault.key}</code>
+                <code class="type-code wrap-anywhere">{fault.key}</code>
               {/if}
               <Button
                 disabled={!online || settling[fault.key] === "push"}

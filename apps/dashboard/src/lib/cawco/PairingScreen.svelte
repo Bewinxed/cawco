@@ -72,7 +72,7 @@
           <p
             class={wellVariants({
               look: "code",
-              class: "num type-kpi font-(family-name:--font-mono) select-all",
+              class: "num type-code text-xl leading-lg select-all",
             })}
             data-num
             data-slot="code"

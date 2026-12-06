@@ -47,3 +47,7 @@
 <p out:fade={{ duration: dur("--duration-exit") }}>Svelte's curve</p>
 <p in:fade={{ duration: dur("--duration-fade"), easing: easeOut }}>House</p>
 <div class="pt-[calc(--spacing(2)+1px)]"></div>
+<span class="font-mono type-meta">id-12</span>
+<span class="data-mono:font-(family-name:--font-mono)">src/app.ts</span>
+<input class="font-mono type-body" aria-label="Path" />
+<code class="type-code leading-sm">tsk-12</code>

@@ -88,7 +88,7 @@
     <!-- A folder is a path, set in the mono face; a repository is a name. -->
     <span
       data-slot="chip-label"
-      class="data-mono:font-(family-name:--font-mono)"
+      class="data-mono:type-code"
       data-mono={(mode === "dir" && !empty) || undefined}
       title={mode === "repo" ? picked : dir}
       {@attach morph({ width: true, on: ["data-mono"] })}
