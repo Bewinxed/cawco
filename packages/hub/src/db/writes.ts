@@ -7,12 +7,13 @@
  * - it is a comment CawCo posted: its own id is a `comment` row's;
  * - its key is one a write of CawCo's named as its own doing (`events`): the
  *   close at the `closed_at` CawCo's update set, a label it put on, an item
- *   it opened. An opening counts only for an item made for a task: one
- *   CawCo made with no task behind it (usability feedback) opens as
- *   anyone's would, so on a synced repository it becomes a task, and its
- *   opening follows the project's trigger settings. A person's close of the
- *   same issue a moment later carries its own `closed_at`, its own key, and
- *   is theirs.
+ *   it opened, with a task behind it or none (usability feedback's issue,
+ *   fleet watch's cause). Its own issue coming back is no one's news: it
+ *   starts no session (event-routes.ts) and files no task (sync.ts
+ *   `takeIssue`). 2026-12-06: a cause's triage filed CawCo's issue, whose
+ *   opening came back, filed a task and started a session that found the
+ *   task was its own source. A person's close of the same issue a moment
+ *   later carries its own `closed_at`, its own key, and is theirs.
  */
 import type {
   MirroredRef,
@@ -99,13 +100,9 @@ export const originOf = (db: Reader, event: OriginOf): InboundOrigin => {
       ? "ours"
       : "outside";
   }
-  const caused = rowsOf(db, written).filter((row) =>
-    row.events.includes(event.key)
-  );
-  const theirs = event.kind.endsWith(".opened")
-    ? caused.some((row) => row.taskId !== null)
-    : caused.length > 0;
-  return theirs ? "ours" : "outside";
+  return rowsOf(db, written).some((row) => row.events.includes(event.key))
+    ? "ours"
+    : "outside";
 };
 
 /** The ledger's rows the door reads and the sync writes. */

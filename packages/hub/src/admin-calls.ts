@@ -25,6 +25,7 @@ import { HARNESS_CONFIG_BODY } from "./harness-config-body";
 import type { HubContext } from "./hub-context";
 import { previewSettings, previewSettingsBody } from "./preview-routes";
 import { accountsListed } from "./routes/accounts";
+import { deniedToolBody, deniedToolCalls } from "./routes/denied-tools";
 import { fleetCalls } from "./routes/fleet";
 import { agentBody, fleetAgentCalls } from "./routes/fleet-agents";
 import { fleetHookCalls, hookBody } from "./routes/fleet-hooks";
@@ -43,6 +44,7 @@ import { ruleBody, ruleCalls } from "./routes/rules";
 /** What the admin calls read of the hub's context. */
 export type AdminCallsDeps = Parameters<typeof accountsListed>[0] &
   Parameters<typeof delegateTypeCalls>[0] &
+  Parameters<typeof deniedToolCalls>[0] &
   Parameters<typeof fleetAgentCalls>[0] &
   Parameters<typeof fleetCalls>[0] &
   Parameters<typeof fleetHookCalls>[0] &
@@ -123,6 +125,7 @@ const shaped = <S extends TSchema>(
 
 export const adminCalls = (deps: AdminCallsDeps, extra: AdminCallsExtra) => {
   const delegateTypes = delegateTypeCalls(deps);
+  const deniedTools = deniedToolCalls(deps);
   const skills = fleetSkillCalls(deps);
   const plugins = fleetPluginCalls(deps);
   const marketplaces = fleetMarketplaceCalls(deps);
@@ -151,6 +154,16 @@ export const adminCalls = (deps: AdminCallsDeps, extra: AdminCallsExtra) => {
           : delegateTypes.put(name, body);
       },
       remove: delegateTypes.remove,
+    },
+    deniedTools: {
+      list: deniedTools.list,
+      put: (tool: string, asked: unknown) => {
+        const body = shaped(deniedToolBody, asked);
+        return body instanceof ElysiaStatus
+          ? body
+          : deniedTools.put(tool, body);
+      },
+      remove: deniedTools.remove,
     },
     connections: {
       list: connections.list,

@@ -54,7 +54,11 @@ import type {
   ControlName,
 } from "@cawco/core/control-table";
 import { BUILT_IN, decidesFileProblems, doneByYou } from "@cawco/core/decides";
-import { type StartingSet, startsAny } from "@cawco/core/delegate-types";
+import {
+  type StartingSet,
+  startsAny,
+  typeDenials,
+} from "@cawco/core/delegate-types";
 import { detach } from "@cawco/core/detach";
 import { docMeta } from "@cawco/core/doc-meta";
 import type {
@@ -683,6 +687,7 @@ import { agentListRoutes, agentMediaRoutes } from "./routes/agents";
 import { continuationRoutes } from "./routes/continuations";
 import { delegateEventRoutes } from "./routes/delegate-events";
 import { delegationRoutes } from "./routes/delegation";
+import { deniedToolRoutes } from "./routes/denied-tools";
 import { fileRoutes } from "./routes/files";
 import { findRoutes } from "./routes/find";
 import { fleetRoutes } from "./routes/fleet";
@@ -1494,7 +1499,6 @@ export const createServer = (
     readMachineMedia: () => readMachineMedia,
     readMarketplaceSource: () => readMarketplaceSource,
     registry: () => registry,
-    retryFromTray: () => retryFromTray,
     sessionName: () => sessionName,
     sharedProblem: () => sharedProblem,
     skillChoices: () => skillChoices,
@@ -1850,7 +1854,6 @@ export const createServer = (
     releaseLimitHeld,
     releaseOne,
     releaseOwed,
-    retryFromTray,
     sendLines,
     sentFrame,
     sessionSend,
@@ -2242,6 +2245,7 @@ export const createServer = (
     endLeak,
     leaksTold,
     noteAtLimit,
+    noteConcluded,
     noteMovedHere,
     noteProject,
     noteWatch,
@@ -8438,7 +8442,7 @@ export const createServer = (
    */
   function typeSettingsOf(
     row: Pick<InstanceRow, "delegateType" | "delegateTypeProject">
-  ): Pick<SpawnPayload, "delegateType" | "denyTools"> {
+  ): Pick<SpawnPayload, "delegateType" | "denyTools" | "useInstead"> {
     if (!row.delegateType) {
       return {};
     }
@@ -8453,7 +8457,7 @@ export const createServer = (
           ? { projectId: row.delegateTypeProject }
           : {}),
       },
-      ...(type?.denyTools?.length ? { denyTools: type.denyTools } : {}),
+      ...typeDenials(type),
     };
   }
   /**
@@ -8638,6 +8642,8 @@ export const createServer = (
   };
   const workItems = createWorkItems({
     workPlace: workPlaceOf,
+    // A hub-started session's conclusion, its transcript's last line.
+    concluded: noteConcluded,
     // A delegate whose tools reach the fleet's chrome-devtools is told the
     // dashboard's address off this machine (core `withDashboardLine`).
     browserDashboard: (machineId, projectId) => {
@@ -9600,6 +9606,10 @@ export const createServer = (
     place: (project) => caw.placeFor(project),
     refusal: (row) =>
       inputRefusal(row.id, { kind: "system", name: PROJECT_ORIGIN })?.reason,
+    showing: (artifactId) =>
+      [...previewTargets.entries()].flatMap(([instanceId, target]) =>
+        target.artifact.id === artifactId ? [instanceId] : []
+      ),
     send: (row, said) => {
       const sent = deliverToSession(
         byIdNow({
@@ -9991,7 +10001,7 @@ export const createServer = (
             id: task.id,
             name: taskLink(projectId, task.id, task.title),
           },
-          what: `${sessionLink(item.instanceId, item.title)}, an attempt at ${taskLink(projectId, task.id, task.title)}, passed its checks.`,
+          what: `${sessionLink(item.instanceId, item.title)} passed checks on ${taskLink(projectId, task.id, task.title)} and needs acceptance judgement.`,
           delta: text,
           who: "the hub",
         }),
@@ -10035,10 +10045,10 @@ export const createServer = (
       thing: { kind: "task", id: taskId, name: `${taskId} (${item.title})` },
       what:
         kind === "delegate-report"
-          ? `${attempt}, an attempt at ${taskId}, ended ${item.state}.`
-          : `${attempt}, an attempt at ${taskId}, was judged.`,
+          ? `${attempt} (attempt at ${taskId}) ended ${item.state}.`
+          : `Acceptance check finished for ${attempt} on ${taskId}.`,
       delta: text,
-      who: attempt,
+      who: kind === "delegate-report" ? attempt : "the hub",
     });
   };
   /** An attempt under its task ended: its report, a trigger on the task. */
@@ -13217,6 +13227,7 @@ export const createServer = (
   const settingRoutes = new Elysia().use([
     imageSettingRoutes(ctx),
     ownToolRoutes(ctx),
+    deniedToolRoutes(ctx),
     usabilityFeedbackRoutes(ctx),
   ]);
   const hubRoutes = hubRoutesPart1.use([

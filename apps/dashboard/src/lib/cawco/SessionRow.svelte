@@ -249,7 +249,15 @@
   const sessionId = $derived(instance?.id ?? info?.sessionId ?? "");
   /** What started it, where the hub or Caw did on their own: its mark after the words. */
   const startedBy = $derived(startedByOf(instance?.parentInstanceId));
-  const status = $derived(mark ?? sessionStatus(instance, done));
+  /**
+   * What a session the hub started on a project's thing concluded, once its
+   * work ended (core `InstanceRow.concluded`): its row is done, and says it
+   * to a pointer that rests on its title.
+   */
+  const concluded = $derived(instance?.concluded);
+  const status = $derived(
+    mark ?? sessionStatus(instance, done || concluded !== undefined)
+  );
   /** Stopped at its account's limit: the error its meta line says (switch.svelte.ts `stopWords`). */
   const stopped = $derived(instance ? stopWords(instance) : undefined);
   /** The harness it runs on, whose mark leads the row. */
@@ -439,6 +447,7 @@
       <span
         data-slot="title"
         data-stopped={stopped ? true : undefined}
+        title={concluded}
         class={[
           "block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-body",
           quiet && "font-normal",

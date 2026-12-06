@@ -617,12 +617,17 @@ import type { TailnetServing } from "./tailnet-https";
  *    write now carries (`tune`) beside a word to the session
  *    (`/tune-told`). A page built for 122 sends and reads the old target,
  *    so it reloads first.
+ * 124: a work item's summary drops `dismissedAt`, `dismissReason` and
+ *    `replacedBy`: every ended item (done, cancelled, failed) leaves the
+ *    tray after its hold, and a queued delegate that leaves the queue
+ *    without starting is said `cancelled` with its `endedAt`. A page built
+ *    for 123 keeps a withdrawn queued chip, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 123;
+export const WIRE_PROTOCOL = 124;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

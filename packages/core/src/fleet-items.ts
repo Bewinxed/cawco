@@ -128,6 +128,7 @@ export const fleetItemsOf = (config: MachineFleetConfig): FleetItems => {
   const items: FleetItems = new Map();
   items.set("policy", {
     deniedTools: config.deniedTools,
+    deniedInstead: config.deniedInstead,
     ownTools: config.ownTools,
     usabilityFeedback: config.usabilityFeedback,
   });
@@ -273,8 +274,10 @@ const rowsOf = (
 const ITEMS = {
   // A hub before the switches sends no `ownTools`: CawCo's own way on both.
   // One before usability feedback sends no `usabilityFeedback`: off.
+  // One before replacements sends no `deniedInstead`: none.
   policy: z.object({
     deniedTools: z.array(z.string()),
+    deniedInstead: z.record(z.string(), z.string()).default({}),
     ownTools: OwnToolsSchema.default(OWN_TOOLS_DEFAULT),
     usabilityFeedback: z.boolean().default(false),
   }),
@@ -313,6 +316,7 @@ const itemAs = <T>(id: string, schema: z.ZodType<T>, value: unknown): T => {
 export const fleetConfigOf = (items: FleetItems): MachineFleetConfig => {
   const config: MachineFleetConfig = {
     deniedTools: [],
+    deniedInstead: {},
     ownTools: OWN_TOOLS_DEFAULT,
     usabilityFeedback: false,
     harnessConfig: [],
@@ -336,6 +340,7 @@ export const fleetConfigOf = (items: FleetItems): MachineFleetConfig => {
         // Parsed for its default: held whole, a hub before the switches
         // sent none.
         config.ownTools = ITEMS.policy.parse(value).ownTools;
+        config.deniedInstead = ITEMS.policy.parse(value).deniedInstead;
         config.usabilityFeedback = ITEMS.policy.parse(value).usabilityFeedback;
         break;
       case "mcp":

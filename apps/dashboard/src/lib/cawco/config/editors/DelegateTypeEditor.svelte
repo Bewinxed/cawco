@@ -153,6 +153,20 @@
     return skills.length || servers.length ? { skills, servers } : undefined;
   });
 
+  /** The denied tools as the field lists them, each of which may name a replacement. */
+  const deniedNow = $derived(parsedList(denyToolsText) ?? []);
+
+  /** Each listed denied tool's replacement, trimmed; a blank one or a tool no longer denied is none. */
+  const useInstead = $derived.by((): Record<string, string> | undefined => {
+    const named = Object.fromEntries(
+      deniedNow.flatMap((tool) => {
+        const instead = draft.useInstead?.[tool]?.trim();
+        return instead ? [[tool, instead]] : [];
+      })
+    );
+    return Object.keys(named).length > 0 ? named : undefined;
+  });
+
   const submission = $derived<DelegateType>({
     ...draft,
     name: draft.name.trim(),
@@ -160,6 +174,7 @@
     model: draft.model.trim(),
     skills: parsedList(skillsText),
     denyTools: parsedList(denyToolsText),
+    useInstead,
     mayStart: parsedList(mayStartText),
     startingSet,
   });
@@ -401,6 +416,22 @@
         bind:value={denyToolsText}
       />
     </Field>
+    {#each deniedNow as tool, index (tool)}
+      <Field id={`type-instead-${index}`} label={words.useInsteadOf(tool)}>
+        <Input
+          autocomplete="off"
+          id={`type-instead-${index}`}
+          oninput={(event) => {
+            draft.useInstead = {
+              ...draft.useInstead,
+              [tool]: event.currentTarget.value,
+            };
+          }}
+          spellcheck="false"
+          value={draft.useInstead?.[tool] ?? ""}
+        />
+      </Field>
+    {/each}
     <Field
       hint={words.mayStartHint}
       id="type-may-start"

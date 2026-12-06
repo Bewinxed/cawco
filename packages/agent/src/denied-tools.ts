@@ -70,6 +70,8 @@ const said = (error: unknown): string =>
 
 const OBJECT = z.record(z.string(), z.unknown());
 
+const INSTEAD = z.record(z.string(), z.string());
+
 const asRecord = (value: unknown): Record<string, unknown> | undefined => {
   const object = OBJECT.safeParse(value);
   return object.success ? object.data : undefined;
@@ -77,6 +79,8 @@ const asRecord = (value: unknown): Record<string, unknown> | undefined => {
 
 /** The fleet's denials as this machine last heard them. */
 interface FleetDenials {
+  /** The tool a session is told to use instead of one of {@link deniedTools}, by that denied name. */
+  deniedInstead: Readonly<Record<string, string>>;
   /** The baseline. */
   deniedTools: readonly string[];
   /** Whether sessions use CawCo's delegates and plan list or their agent's own. */
@@ -149,9 +153,21 @@ export const readFleetDenials = async (): Promise<FleetDenialsRead> => {
       reason: `${SIDECAR}: ownTools is not the fleet's helpers and step lists`,
     };
   }
+  // A sidecar a version before replacements wrote holds none.
+  const instead = INSTEAD.safeParse(sidecar.deniedInstead ?? {});
+  if (!instead.success) {
+    return {
+      kind: "unreadable",
+      reason: `${SIDECAR}: deniedInstead is not each denied tool's replacement`,
+    };
+  }
   return {
     kind: "known",
-    denials: { deniedTools: list, ownTools: own.data },
+    denials: {
+      deniedTools: list,
+      deniedInstead: instead.data,
+      ownTools: own.data,
+    },
   };
 };
 
@@ -180,10 +196,11 @@ export const sidecarTurn = <T>(work: () => Promise<T>): Promise<T> =>
  * be written: the agent refuses the delta with them (NACK), and a spawn
  * refuses with them too.
  */
-export const applyFleetDenials = (
-  deniedTools: readonly string[],
-  ownTools: OwnTools
-): Promise<DeniedCleanup> => {
+export const applyFleetDenials = ({
+  deniedTools,
+  deniedInstead,
+  ownTools,
+}: FleetDenials): Promise<DeniedCleanup> => {
   const write = (async () => {
     try {
       await sidecarTurn(async () => {
@@ -201,6 +218,7 @@ export const applyFleetDenials = (
             {
               ...stored,
               deniedTools: [...deniedTools],
+              deniedInstead: { ...deniedInstead },
               ownTools,
               ...(written.kind === "known"
                 ? { deniedWritten: [...written.names] }
@@ -289,6 +307,16 @@ export const sessionFleetDenials = async (): Promise<string[]> => {
     ]),
   ];
 };
+
+/**
+ * The tool a session is told to use instead of one of the fleet's denied
+ * tools, by that denied name in Claude Code's names, as a spawn reads the
+ * denials ({@link sessionFleetDenials}): what a harness that refuses a
+ * denied call at call time names (agy's judge).
+ */
+export const sessionFleetInstead = async (): Promise<
+  Readonly<Record<string, string>>
+> => (await resolvedFleetDenials()).deniedInstead;
 
 /**
  * Whether sessions use CawCo's delegates and plan list or their agent's own,

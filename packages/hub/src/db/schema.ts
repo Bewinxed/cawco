@@ -1714,6 +1714,8 @@ export const delegateTypeDenyTools = sqliteTable(
   {
     typeName: delegateTypeName(),
     tool: text("tool").notNull(),
+    /** The tool its sessions are told to use instead (core `DelegateType.useInstead`). Null: none. */
+    useInstead: text("use_instead"),
   },
   (table) => [primaryKey({ columns: [table.typeName, table.tool] })]
 );
@@ -2195,21 +2197,6 @@ export const workItems = sqliteTable(
       .default(false),
     createdAt: stampedNow("created_at"),
     endedAt: timestamp("ended_at"),
-    /**
-     * When the reader dismissed its chip from the parent's delegate tray: a
-     * failed item stays there until then, on every screen at once.
-     */
-    dismissedAt: timestamp("dismissed_at"),
-    /**
-     * Why a failed item is no longer owed, in the reader's words, when they
-     * dismissed it with a reason. Null otherwise.
-     */
-    dismissReason: text("dismiss_reason"),
-    /**
-     * The later item of the same tray that took over a failed one's work,
-     * when the reader dismissed it as replaced by that one. Null otherwise.
-     */
-    replacedBy: text("replaced_by"),
     /**
      * The group it was delegated in, under its parent: the parent hears one
      * combined report once every item of the group has ended (a failure
@@ -4426,6 +4413,8 @@ export const supervisorConfig = sqliteTable("supervisor_config", {
  */
 export const fleetDeniedTools = sqliteTable("fleet_denied_tools", {
   tool: text("tool").primaryKey(),
+  /** The tool a session is told to use instead (core `FleetConfig.deniedInstead`). Null: none. */
+  useInstead: text("use_instead"),
 });
 /** The one row of {@link spendSettings}. */
 export const SPEND_SETTINGS_ID = "spend";

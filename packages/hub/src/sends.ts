@@ -47,15 +47,13 @@ import { SEND_STATES } from "@cawco/core/session-messages";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
-import { noticeWords } from "@cawco/core/words/notices";
 import { type UnsentWhy, unsentWords } from "@cawco/core/words/unsent";
-import { Deferred, Effect, Exit, Semaphore } from "effect";
+import { Effect, Semaphore } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { PersonsSend } from "./caw";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
 import type { PublicInstanceRow } from "./db/instances";
-import type { WorkItemRow } from "./db/project-work";
 import { keptSend, type SentMessageRow } from "./db/sends";
 import type { SendHold, StoredSendRefusal } from "./db/stored-types";
 import type { TurnChoice } from "./decide";
@@ -556,76 +554,9 @@ export const createSends = (ctx: SendsContext) => {
       // A wait on it while its machine holds it is answered
       // (machine-calls.ts `untilAnswered`, by its uuid).
       ctx.machineCalls.sentAnswered(moved.uuid);
-      const settles = sendSettles.get(moved.uuid);
-      if (settles) {
-        Deferred.doneUnsafe(settles, Exit.succeed(moved));
-      }
     }
     return moved;
   };
-  /** Who waits on a send leaving `pending`, by its uuid (a tray's Retry). */
-  const sendSettles = new Map<string, Deferred.Deferred<SentMessageRow>>();
-
-  /**
-   * A tray's Retry: the reader's word to the failed delegate's own session,
-   * through the one send path ({@link deliverSend}), which reopens the same
-   * item once its process reads it (workItems.reopen). Settles when the
-   * send has been read, or is owed (its machine away in its grace, an update
-   * installing: it is the session's next send once the hold ends, and the
-   * item reopens then). Answers why not, when it does not go.
-   */
-  const retryFromTray = async (
-    item: WorkItemRow
-  ): Promise<string | undefined> => {
-    if (item.state !== "failed") {
-      return `${item.title} is ${item.state}, not failed.`;
-    }
-    const [row] = ctx.db.getInstancesByIds([item.instanceId]);
-    const refused = ctx.inputRefusal(item.instanceId, {
-      kind: "system",
-      name: ACT_ORIGIN,
-    });
-    if (!row || refused) {
-      return refused?.reason ?? "This session is gone.";
-    }
-    const uuid = crypto.randomUUID();
-    const settled = Deferred.makeUnsafe<SentMessageRow>();
-    sendSettles.set(uuid, settled);
-    const error = item.error?.split("\n")[0]?.trim();
-    const sent = deliverSend({
-      verb: "send",
-      machineId: row.machineId,
-      instanceId: row.id,
-      payload: {
-        instanceId: row.id,
-        message: personsMessage(
-          {
-            by: "act",
-            line: noticeWords.retried,
-            text: error
-              ? `Your work failed: ${error}\nTry it again.`
-              : "Your work failed. Try it again.",
-          },
-          uuid
-        ),
-      },
-    });
-    if (sent instanceof ElysiaStatus) {
-      sendSettles.delete(uuid);
-      return sent.response.detail;
-    }
-    const owed = sent?.state === "pending" && sent.owedHeld;
-    const outcome =
-      owed || (sent && sent.state !== "pending")
-        ? sent
-        : await ctx.lifetime.run(Deferred.await(settled));
-    sendSettles.delete(uuid);
-    if (!outcome || owed || outcome.state === "read") {
-      return undefined;
-    }
-    return outcome.reason ?? `The retry was not read (${outcome.state}).`;
-  };
-
   /**
    * Where a failed send goes: after the last thing the session said — or,
    * when that is this send itself (it read it, then failed on it), after
@@ -3441,7 +3372,6 @@ export const createSends = (ctx: SendsContext) => {
     unanswered,
     publishSend,
     changeSend,
-    retryFromTray,
     sendsPending,
     failSend,
     interruptedTurns,

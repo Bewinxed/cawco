@@ -38,6 +38,7 @@ import { type Answered, answered, type Presenter, toolOn } from "./mcp-tool";
 import {
   connectionSettingsWords,
   delegateTypeSettingsWords,
+  deniedToolSettingsWords,
   HASH_HANDLE,
   harnessConfigSettingsWords,
   hookSettingsWords,
@@ -540,6 +541,12 @@ export function adminTools() {
           .array(z.string())
           .optional()
           .describe("Tools its delegates are denied."),
+        useInstead: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe(
+            'The tool to use instead of a denied one, by the denied name: { "WebSearch": "crw_search" }. A refused call names it.'
+          ),
         mayStart: z
           .array(z.string())
           .optional()
@@ -574,6 +581,7 @@ export function adminTools() {
           effort,
           skills,
           denyTools,
+          useInstead,
           mayStart,
           connections,
           account,
@@ -605,6 +613,7 @@ export function adminTools() {
             effort,
             skills,
             denyTools,
+            useInstead,
             mayStart,
             connections,
             account,
@@ -617,6 +626,51 @@ export function adminTools() {
           : withAccountNames(on, saved);
       },
       delegateTypeSettingsWords
+    ),
+
+    // ── denied tools ─────────────────────────────────────────────────────
+    ...admin(
+      "denied_tools",
+      {
+        read: "The tools the fleet denies every session, each with the tool a session is told to use instead. Use it before changing them.",
+        write:
+          "Changes the tools the fleet denies every session. Use it when the person asks for a tool denied, allowed again, or given a replacement.",
+        writeActions:
+          "put: deny `tool`, or set its use_instead where it is denied already. remove: allow it again.",
+      },
+      ["list"],
+      ["put", "remove"],
+      {
+        tool: z
+          .string()
+          .optional()
+          .describe(
+            "The tool, in Claude Code's names: WebSearch, mcp__server__tool, mcp__server__*. Required for put and remove."
+          ),
+        use_instead: z
+          .string()
+          .optional()
+          .describe(
+            "The tool a session that calls the denied one is told to use: crw_search. Omitted on put: none."
+          ),
+      },
+      async ({ action, tool, use_instead }, on) => {
+        if (action === "list") {
+          return await Promise.resolve(on.deniedTools.list());
+        }
+        if (!tool) {
+          throw new Error("tool is required for put and remove");
+        }
+        if (action === "remove") {
+          return await Promise.resolve(on.deniedTools.remove(tool));
+        }
+        return await Promise.resolve(
+          on.deniedTools.put(tool, {
+            ...(use_instead === undefined ? {} : { useInstead: use_instead }),
+          })
+        );
+      },
+      deniedToolSettingsWords
     ),
 
     // ── connections ──────────────────────────────────────────────────────

@@ -7902,6 +7902,14 @@
                       "servers",
                       "skills"
                     ]
+                  },
+                  "useInstead": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {
+                        "type": "string"
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -7986,6 +7994,140 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/deleteApiDelegateTypesByName422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/denied-tools": {
+      "get": {
+        "operationId": "getApiDeniedTools",
+        "responses": {
+          "200": {
+            "description": "getApiDeniedTools 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiDeniedTools200"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiDeniedTools 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiDeniedTools422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/denied-tools/{tool}": {
+      "put": {
+        "parameters": [
+          {
+            "name": "tool",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "useInstead": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "putApiDeniedToolsByTool",
+        "responses": {
+          "200": {
+            "description": "putApiDeniedToolsByTool 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetDeniedTool"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "putApiDeniedToolsByTool 400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiDeniedToolsByTool400"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "putApiDeniedToolsByTool 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiDeniedToolsByTool422"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "parameters": [
+          {
+            "name": "tool",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "deleteApiDeniedToolsByTool",
+        "responses": {
+          "200": {
+            "description": "deleteApiDeniedToolsByTool 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deleteApiDeniedToolsByTool200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "deleteApiDeniedToolsByTool 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deleteApiDeniedToolsByTool404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "deleteApiDeniedToolsByTool 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deleteApiDeniedToolsByTool422"
                 }
               }
             }
@@ -34892,165 +35034,6 @@
         }
       }
     },
-    "/api/work-items/{id}/dismiss": {
-      "post": {
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "reason": {
-                        "minLength": 1,
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "reason"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "replacedBy": {
-                        "minLength": 1,
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "replacedBy"
-                    ]
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "operationId": "postApiWorkItemsByIdDismiss",
-        "responses": {
-          "200": {
-            "description": "postApiWorkItemsByIdDismiss 200",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkItemSummary"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "postApiWorkItemsByIdDismiss 400",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiWorkItemsByIdDismiss400"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "postApiWorkItemsByIdDismiss 404",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiWorkItemsByIdDismiss404"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "postApiWorkItemsByIdDismiss 409",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiWorkItemsByIdDismiss409"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "postApiWorkItemsByIdDismiss 422",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiWorkItemsByIdDismiss422"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/work-items/{id}/retry": {
-      "post": {
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "operationId": "postApiWorkItemsByIdRetry",
-        "responses": {
-          "200": {
-            "description": "postApiWorkItemsByIdRetry 200",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkItemSummary"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "postApiWorkItemsByIdRetry 404",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiWorkItemsByIdRetry404"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "postApiWorkItemsByIdRetry 409",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiWorkItemsByIdRetry409"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "postApiWorkItemsByIdRetry 422",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiWorkItemsByIdRetry422"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/workspaces/{id}/archive": {
       "post": {
         "parameters": [
@@ -43168,6 +43151,10 @@
           "startingSet": {
             "$ref": "#/components/schemas/StartingSet",
             "description": "The skills and MCP servers its sessions start with, and no others\n({@link StartingSet}). Absent: everything installed, as before any set."
+          },
+          "useInstead": {
+            "type": "object",
+            "description": "The tool a session is told to use instead of one of {@link denyTools},\nby that denied name (Claude Code's, as `denyTools` writes it): any tool\nname, an MCP tool's included. A harness that refuses a denied call names\nit ({@link deniedInsteadBy}); a denied tool with none is refused alone."
           }
         },
         "required": [
@@ -45643,6 +45630,21 @@
           "members",
           "pictures",
           "routes"
+        ]
+      },
+      "FleetDeniedTool": {
+        "description": "One of the fleet's denied tools, and the tool a session is told to use instead, if any.",
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string"
+          },
+          "useInstead": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
         ]
       },
       "FleetFaultCause": {
@@ -50171,6 +50173,10 @@
           "clean": {
             "description": "Started clean ({@link SpawnPayload.clean}): written by its first spawn\nand kept, so every launch of it is clean and a comparison can tell it\nfrom a session started with its context.",
             "type": "boolean"
+          },
+          "concluded": {
+            "description": "What a session the hub started on a project's thing (core\ntriggers.ts `isThingParent`) concluded, once its work item ended done:\nthe item's headline, which its transcript ends with as CawCo's notice.\nLaid over by the hub (board.ts), never stored; absent on any other.\nIts row is drawn done, and says it to a pointer that rests on it.",
+            "type": "string"
           },
           "continuedInto": {
             "description": "The session a continuation moved this one's work item to: this one never\nruns again ({@link relaunchOf} refuses it), and what is sent to it goes\nthere. Null on every other session.",
@@ -63734,6 +63740,10 @@
             "description": "What the session is for, one line — a delegate's brief headline. Display\nonly.",
             "type": "string"
           },
+          "useInstead": {
+            "type": "object",
+            "description": "The tool to use instead of one of {@link denyTools}, by that denied name\n(its type's `useInstead`): what a harness that refuses the call at call\ntime names in its refusal."
+          },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceRef",
             "description": "The workspace whose boundary every shell command of this session runs\ninside. Set on each spawn of a work item's session — the first, and every\nrestore, revive and relaunch after it — and on no other session. A\nmachine that cannot hold the boundary refuses the spawn and says why."
@@ -69857,13 +69867,6 @@
           "createdAt": {
             "type": "number"
           },
-          "dismissReason": {
-            "description": "Why the reader dismissed it, in their words; null unless dismissed with a reason.",
-            "type": "string"
-          },
-          "dismissedAt": {
-            "type": "number"
-          },
           "endedAt": {
             "type": "number"
           },
@@ -69920,10 +69923,6 @@
             "required": [
               "owns"
             ]
-          },
-          "replacedBy": {
-            "description": "The later item of the same tray the reader said took over its work; null otherwise.",
-            "type": "string"
           },
           "stalled": {
             "description": "While its account's limit (or a refused sign-in) has stopped its\nsession: \"Stopped at A's limit; continues on B\", \"…; continues at\n15:40\" (core `accountsWords.stalled`). It runs no turn until then; null\notherwise.",
@@ -74847,6 +74846,89 @@
         ]
       },
       "deleteApiDelegateTypesByName422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "deleteApiDeniedToolsByTool200": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "removed"
+        ]
+      },
+      "deleteApiDeniedToolsByTool404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-denied-tool"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "deleteApiDeniedToolsByTool422": {
         "type": "object",
         "properties": {
           "code": {
@@ -92421,6 +92503,48 @@
           "type"
         ]
       },
+      "getApiDeniedTools200": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/FleetDeniedTool"
+        }
+      },
+      "getApiDeniedTools422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
       "getApiDevices200": {
         "type": "object",
         "properties": {
@@ -94361,6 +94485,10 @@
             },
             "clean": {
               "type": "boolean"
+            },
+            "concluded": {
+              "description": "What a session the hub started on a project's thing (core\ntriggers.ts `isThingParent`) concluded, once its work item ended done:\nthe item's headline, which its transcript ends with as CawCo's notice.\nLaid over by the hub (board.ts), never stored; absent on any other.\nIts row is drawn done, and says it to a pointer that rests on it.",
+              "type": "string"
             },
             "continuedInto": {
               "type": "string"
@@ -119477,12 +119605,6 @@
           "createdAt": {
             "type": "string"
           },
-          "dismissReason": {
-            "type": "string"
-          },
-          "dismissedAt": {
-            "type": "string"
-          },
           "effort": {
             "type": "string"
           },
@@ -119573,9 +119695,6 @@
             "type": "string"
           },
           "projectId": {
-            "type": "string"
-          },
-          "replacedBy": {
             "type": "string"
           },
           "spendBaseUsd": {
@@ -120116,12 +120235,6 @@
                   "createdAt": {
                     "type": "string"
                   },
-                  "dismissReason": {
-                    "type": "string"
-                  },
-                  "dismissedAt": {
-                    "type": "string"
-                  },
                   "effort": {
                     "type": "string"
                   },
@@ -120212,9 +120325,6 @@
                     "type": "string"
                   },
                   "projectId": {
-                    "type": "string"
-                  },
-                  "replacedBy": {
                     "type": "string"
                   },
                   "spendBaseUsd": {
@@ -226377,362 +226487,6 @@
           }
         ]
       },
-      "postApiWorkItemsByIdDismiss400": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "say-why-no-longer"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              400
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "postApiWorkItemsByIdDismiss404": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "no-work-item"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              404
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "postApiWorkItemsByIdDismiss409": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "work-item-replacement-not-later"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  409
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "work-item-replacement-unknown"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  409
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          }
-        ]
-      },
-      "postApiWorkItemsByIdDismiss422": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "unknown-fields"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  422
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "validation"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "errors": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": {},
-                  "properties": {
-                    "message": {
-                      "type": "string"
-                    }
-                  }
-                }
-              },
-              "expected": {},
-              "found": {},
-              "on": {
-                "type": "string"
-              },
-              "property": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  422
-                ]
-              },
-              "title": {
-                "type": "string",
-                "enum": [
-                  "Validation Error"
-                ]
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "validation"
-                ]
-              }
-            },
-            "required": [
-              "code",
-              "on",
-              "status",
-              "title",
-              "type"
-            ]
-          }
-        ]
-      },
-      "postApiWorkItemsByIdRetry404": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "no-work-item"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              404
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "postApiWorkItemsByIdRetry409": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "work-item-not-retried"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              409
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "postApiWorkItemsByIdRetry422": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "unknown-fields"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              422
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
       "postApiWorkspacesByIdArchive200": {
         "type": "object",
         "properties": {
@@ -230909,6 +230663,142 @@
         ]
       },
       "putApiDelegateTypesByName422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "putApiDeniedToolsByTool400": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "denied-tool-invalid"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              400
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "putApiDeniedToolsByTool422": {
         "anyOf": [
           {
             "type": "object",

@@ -52,6 +52,8 @@ export const triageWords = {
   started: "triage started",
   /** It decided after the session moved on: nothing was done. */
   movedOn: "Moved on before triage decided",
+  /** The run's name, by the session it is on: what the router names it, and every line's link to it. */
+  title: (session: string): string => `Fleet watch · ${session}`,
 } as const;
 
 /** What a rung of the ladder did, as the tail of a fleet-watch line. */
@@ -80,6 +82,19 @@ export const watchWords = {
   ],
 } as const;
 
+/** A cause's signal, as its name says it ({@link causeWords}`.name`). */
+const CAUSE_SIGNALS: Record<Exclude<FleetWatchSignal, "repeat">, string> = {
+  error: "Same error",
+  flip: "File changed back and forth",
+  failure: "Same failed turn",
+  stall: "No output",
+  semantic: "Loop",
+};
+
+/** A tool as a person reads its name: an MCP tool's own name past its server, its underscores spaces (`mcp__chrome-devtools__press_key` → "press key"). */
+const toolLabel = (tool: string): string =>
+  (tool.split("__").at(-1) ?? tool).replaceAll("_", " ");
+
 /** What fleet watch says of a cause, as the tail of a line or a wake's words. */
 export const causeWords = {
   /** Its task was filed. */
@@ -88,6 +103,14 @@ export const causeWords = {
   regressed: "reopened existing task",
   /** An unclear or impossible brief went back to its writer. */
   brief: "sent its brief back",
+  /**
+   * A cause as its run's brief and a task filed for it name it, by its
+   * signal and its tool: never its fingerprint's key.
+   */
+  name: (signal: FleetWatchSignal, tool: string): string =>
+    signal === "repeat"
+      ? `Repeated ${toolLabel(tool)} calls`
+      : `${CAUSE_SIGNALS[signal]} in ${toolLabel(tool)}`,
   /** Why a cause's overseer run was woken, after the session's link. */
   woke: {
     second: "is the second session on a cause not yet diagnosed",

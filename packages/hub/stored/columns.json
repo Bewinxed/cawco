@@ -7328,6 +7328,15 @@
           "title": {
             "type": "string"
           },
+          "useInstead": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "workspace": {
             "type": "object",
             "properties": {
@@ -13963,7 +13972,8 @@
       "room",
       "context",
       "unsent",
-      "recap"
+      "recap",
+      "concluded"
     ]
   },
   "session_plan_steps.priority": {

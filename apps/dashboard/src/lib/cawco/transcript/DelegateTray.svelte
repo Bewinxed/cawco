@@ -14,24 +14,18 @@
    * starts again (a started session's next turn, a delegate's item reopened
    * after it reported) brings its chip back.
    *
-   * The row has two zones. Working delegates stand at its start in the order
-   * they were made, never reordered as their state changes, and those that
-   * do not fit stand behind a "+N" chip at the zone's end. Failures leave
-   * that zone: they stand at the row's end as one chip ("N failed", or the
-   * one failure's own chip), so a failure never takes a working slot and is
-   * never counted in "+N".
+   * The chips stand in one row in the order they were made, never
+   * reordered as their state changes, and those that do not fit stand
+   * behind a "+N" chip at the row's end. A chip whose work ended (done,
+   * cancelled or failed) holds for its moment and leaves: a failure is
+   * already reported to the parent session, which decides what follows.
    *
-   * Pressing "+N" or the failure chip opens the shelf: a floating surface
-   * that rises out of the row over the transcript's foot, anchored to the
-   * row it was opened from. It is a layer of the dock, out of every flow:
-   * the row, the composer and the transcript under it never move for it,
-   * by construction (owner: "WHY WOULD ANYTHING THAT COMES OUT OF THE
-   * COMPOSER EVEN MOVE THE TRANSCRIPT"). Folded delegates are listed there; each failure is
-   * a row that ends one of three ways: Retry (the same item runs again, and
-   * its chip goes back to its place in the row), Replaced by (a later item
-   * of this session took its work over) or Dismiss with a reason. Those are
-   * a work item's: a started session that failed runs none, so its chip
-   * stays in the work zone, says "failed", and leaves as a finished one does.
+   * Pressing "+N" opens the shelf: a floating surface that rises out of the
+   * row over the transcript's foot, anchored to the row it was opened from,
+   * listing the folded delegates. It is a layer of the dock, out of every
+   * flow: the row, the composer and the transcript under it never move for
+   * it, by construction (owner: "WHY WOULD ANYTHING THAT COMES OUT OF THE
+   * COMPOSER EVEN MOVE THE TRANSCRIPT").
    */
   import { tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
@@ -43,21 +37,13 @@
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
-  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { rise } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import {
-    IconChevronDown,
-    IconClose,
-    IconExternal,
-    IconStop,
-  } from "#lib/icons.js";
+  import { IconClose, IconExternal, IconStop } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { failureWords } from "#lib/platform/hub-read.js";
   import {
     CURVE,
     dur,
@@ -70,16 +56,13 @@
   import { land } from "#lib/platform/motion/share.svelte.js";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
   import { stopWords } from "../accounts/switch.svelte";
-  import { age } from "../find/find-rows";
   import HoverPanel from "../HoverPanel.svelte";
   import { conversationHref } from "../links";
   import { pressOutside } from "../press-outside";
-  import RowFault from "../RowFault.svelte";
   import { boardStore } from "../stores/board.svelte";
   import { delegatesStore, type TrayChild } from "../stores/delegates.svelte";
   import { needsStore } from "../stores/needs.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
-  import { dismissWorkItem, retryWorkItem } from "../stores/work-items.svelte";
   import { composerLayerOf } from "./composer-layer.svelte";
   import DelegateTail, { type TailNote } from "./DelegateTail.svelte";
   import { layoutScale } from "./grown";
@@ -115,8 +98,8 @@
   const SETTLE = 1500;
   /**
    * The row's measures, from its tokens, for the fold (`foldRules`): a
-   * chip's width (`w-30`: every chip in the row, the failure's included,
-   * stands at it, its title and its state cut inside it), the gap between
+   * chip's width (`w-30`: every chip in the row stands at it, its title and
+   * its state cut inside it), the gap between
    * chips (`gap-space-2`) and the "+N" chip's width (`w-13`).
    */
   const CHIP = 120;
@@ -127,17 +110,15 @@
    * The container queries that fold a row of `total` chips by its own width:
    * as many chips as fit beside "+N" at their width (`CHIP`), the rest in
    * "+N", and every one where all fit; one "+K" stands for the width that
-   * leaves `K` out. A failure chip at the row's end (`failEnd`) is never
-   * folded and takes its room first. Written by the server with its HTML,
+   * leaves `K` out. Written by the server with its HTML,
    * so the row is right at any width from the first paint, and nothing in
    * it is measured.
    */
-  function foldRules(id: string, total: number, failEnd: boolean): string {
+  function foldRules(id: string, total: number): string {
     const row = `[data-fold-row="${id}"]`;
-    const end = failEnd ? CHIP + GAP : 0;
-    const all = total * CHIP + (total - 1) * GAP + end;
+    const all = total * CHIP + (total - 1) * GAP;
     /** The least width for `k` chips beside "+N". */
-    const beside = (k: number) => (k === 0 ? 0 : k * (CHIP + GAP) + MORE + end);
+    const beside = (k: number) => (k === 0 ? 0 : k * (CHIP + GAP) + MORE);
     const rules: string[] = [];
     for (let i = 0; i < total; i += 1) {
       const least = i === total - 1 ? all : beside(i + 1);
@@ -230,27 +211,14 @@
   };
 
   const chips = $derived(items.filter(inTray).map(toChip));
-  /** A failed work item: owed a decision (a started session's failure owes none). */
-  const owed = (chip: Chip) =>
-    chip.tone === "failed" && chip.item.work !== null;
-  /** The row's two zones: the work in creation order, and the failures owed a decision. */
-  const working = $derived(chips.filter((chip) => !owed(chip)));
-  const failures = $derived(chips.filter(owed));
-  /** The one failure drawn as its own chip, when it is the only one. */
-  const lone = $derived(failures.length === 1 ? failures[0] : null);
-  /** The failure chip's key: the lone failure's id, or "failed" for the count. */
-  const failKey = $derived(lone ? lone.item.id : "failed");
-
   /* ---- entering without a flight ------------------------------------- */
 
   /** When the tray first heard of each item. */
   const known = new Map<string, number>();
   const candidate = (item: TrayChild, now: number): boolean =>
-    item.dismissedAt === null &&
-    (item.state === "starting" ||
-      item.state === "running" ||
-      (item.state === "failed" && item.work !== null) ||
-      (item.endedAt !== null && now - item.endedAt < HOLD));
+    item.state === "starting" ||
+    item.state === "running" ||
+    (item.endedAt !== null && now - item.endedAt < HOLD);
 
   /* ---- the finished chip's hold -------------------------------------- */
 
@@ -259,8 +227,8 @@
   let hovering = $state(false);
   let focusedKey = $state<string | null>(null);
   let openKey = $state<string | null>(null);
-  /** What the shelf lists while it is open: the failures, or what "+N" holds. */
-  let shelf = $state<"failed" | "more" | null>(null);
+  /** Whether the shelf listing what "+N" holds is open. */
+  let shelf = $state(false);
 
   /**
    * A delegate whose card has had its chance to be on screen and is not:
@@ -298,10 +266,8 @@
    * is in view; otherwise it stays out its hold and goes.
    */
   function holdFinished(now: number): void {
-    const paused =
-      document.hidden || hovering || openKey !== null || shelf !== null;
-    for (const { item, tone, entry } of working) {
-      // A started session's failure owes no decision: it holds as a finish does.
+    const paused = document.hidden || hovering || openKey !== null || shelf;
+    for (const { item, tone, entry } of chips) {
       if (!(tone === "done" || tone === "cancelled" || tone === "failed")) {
         continue;
       }
@@ -489,24 +455,21 @@
    */
   const foldId = `${panelId}-fold`;
   const foldStyle = $derived(
-    working.length > 1
-      ? foldRules(foldId, working.length, failures.length > 0)
-      : ""
+    chips.length > 1 ? foldRules(foldId, chips.length) : ""
   );
   /** Each "+N" the queries may show: one per count. */
   const foldCounts = $derived(
-    working.length > 1
-      ? Array.from({ length: working.length }, (_, i) => i + 1)
+    chips.length > 1
+      ? Array.from({ length: chips.length }, (_, i) => i + 1)
       : []
   );
   /** How many chips the "+N" last pressed held. */
   let folded = $state(0);
-  const hidden = $derived(working.slice(working.length - folded));
-  /** Every chip in the row, in order: the work, "+N", the failure chip; those the fold puts away are passed over. */
+  const hidden = $derived(chips.slice(chips.length - folded));
+  /** Every chip in the row, in order, then "+N"; those the fold puts away are passed over. */
   const keys = $derived([
-    ...working.map((chip) => chip.item.id),
-    ...(working.length > 1 ? ["more"] : []),
-    ...(failures.length ? [failKey] : []),
+    ...chips.map((chip) => chip.item.id),
+    ...(chips.length > 1 ? ["more"] : []),
   ]);
 
   /* ---- words ---------------------------------------------------------- */
@@ -524,16 +487,6 @@
       return "<1m";
     }
     return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
-  };
-  /** An age that is a span ("2h"), not a date ("Oct 3"). */
-  const SPAN = /^\d/u;
-  /** When it failed, as a failure row says it: "failed 2h ago". */
-  const failedWhen = (item: TrayChild): string => {
-    const at = age(item.endedAt ?? item.createdAt, minute);
-    if (at === "now") {
-      return "failed just now";
-    }
-    return SPAN.test(at) ? `failed ${at} ago` : `failed ${at}`;
   };
   /** Why a queued delegate waits, as its chip says it: held, its kept request unreadable; its machine's pause; or the files it owns. */
   const queuedWords = (item: TrayChild): string => {
@@ -726,8 +679,8 @@
     }
     clearTimeout(closing);
     clearTimeout(dwell);
-    // "+N" and "N failed" open the shelf on a press, never on a rest.
-    if (key === "more" || key === "failed") {
+    // "+N" opens the shelf on a press, never on a rest.
+    if (key === "more") {
       if (openKey !== null && !pinned) {
         close();
       }
@@ -741,13 +694,13 @@
     }
   }
   function onpress(key: string, event: MouseEvent): void {
-    if (key === "more" || key === failKey) {
+    if (key === "more") {
       close();
-      toggleShelf(key === "more" ? "more" : "failed", key, event);
+      toggleShelf(key, event);
       return;
     }
     // A finished chip whose report is in the transcript takes the reader there.
-    const done = working.find(
+    const done = chips.find(
       (chip) => chip.item.id === key && chip.tone === "done"
     );
     const report = done ? reportOf(done.item)?.id : undefined;
@@ -783,12 +736,8 @@
    */
   let shelfRoom = $state(320);
 
-  function toggleShelf(
-    kind: "failed" | "more",
-    key: string,
-    event: MouseEvent
-  ): void {
-    if (shelf === kind) {
+  function toggleShelf(key: string, event: MouseEvent): void {
+    if (shelf) {
       closeShelf(true);
       return;
     }
@@ -796,7 +745,7 @@
       shelfRoom = Math.max(0, roomOver(root));
     }
     layer.take(layerOwner);
-    shelf = kind;
+    shelf = true;
     opener = key;
     // Opened from the keys (a click with no pointer), focus goes in with it.
     if (event.detail === 0) {
@@ -810,14 +759,13 @@
     }
   }
   function closeShelf(refocus: boolean): void {
-    if (shelf === null) {
+    if (!shelf) {
       return;
     }
     if (refocus || shelfEl?.contains(document.activeElement)) {
       (chipEl(opener) ?? chipEl(keys[0] ?? ""))?.focus();
     }
-    shelf = null;
-    allReason = null;
+    shelf = false;
     layer.drop(layerOwner);
   }
   /** The shelf's hold on its pane's composer layer: another taking it (the plan) shuts it. */
@@ -834,18 +782,8 @@
   });
   // Nothing left to list: the shelf shuts.
   $effect(() => {
-    if (
-      (shelf === "failed" && failures.length === 0) ||
-      (shelf === "more" && hidden.length === 0)
-    ) {
+    if (shelf && hidden.length === 0) {
       untrack(() => closeShelf(false));
-    }
-  });
-  // The opener changed shape (a lone failure became "2 failed"): focus and
-  // the way back follow the chip that stands there now.
-  $effect(() => {
-    if (shelf === "failed") {
-      opener = failKey;
     }
   });
   // An outside press closes a pinned panel, and the shelf.
@@ -892,128 +830,12 @@
     };
   }
 
-  /** The failures, newest first. */
-  const failedRows = $derived(
-    [...failures].sort(
-      (a, b) =>
-        (b.item.endedAt ?? b.item.createdAt) -
-        (a.item.endedAt ?? a.item.createdAt)
-    )
-  );
-  /** The work items of this tray made after `item`: what can have replaced it. */
-  const laterThan = (item: TrayChild) =>
-    items.filter(
-      (other) =>
-        other.work !== null &&
-        other.id !== item.id &&
-        other.createdAt > item.createdAt
-    );
-
-  /* ---- a failure's three ways out ------------------------------------- */
-
-  type Act = "retry" | "replace" | "dismiss";
-  /** The act each row has under way: its button pending until the hub answers. */
-  const acting = new SvelteMap<string, Act>();
-  /** A row's refusal, said under it with the way to try again. */
-  const faults = new SvelteMap<
-    string,
-    { again: () => unknown; reason: string }
-  >();
-  /** The rows whose actions have become the reason field, and what it holds. */
-  const reasons = new SvelteMap<string, string>();
-
-  async function act(
-    item: TrayChild,
-    kind: Act,
-    call: () => Promise<void>
-  ): Promise<void> {
-    if (acting.has(item.id)) {
-      return;
-    }
-    acting.set(item.id, kind);
-    faults.delete(item.id);
-    try {
-      await call();
-      reasons.delete(item.id);
-    } catch (error) {
-      faults.set(item.id, {
-        reason: failureWords(error),
-        again: () => act(item, kind, call),
-      });
-    } finally {
-      acting.delete(item.id);
-    }
-  }
-  const retry = (item: TrayChild) =>
-    act(item, "retry", () => retryWorkItem(item.id));
-  const replace = (item: TrayChild, by: string) =>
-    act(item, "replace", () => dismissWorkItem(item.id, { replacedBy: by }));
-  function dismiss(item: TrayChild): void {
-    const reason = (reasons.get(item.id) ?? "").trim();
-    if (reason) {
-      detach(
-        act(item, "dismiss", () => dismissWorkItem(item.id, { reason })),
-        "act"
-      );
-    }
-  }
-  async function startReason(id: string): Promise<void> {
-    reasons.set(id, "");
-    await tick();
-    shelfEl
-      ?.querySelector<HTMLInputElement>(
-        `[data-shelf-row="${CSS.escape(id)}"] input`
-      )
-      ?.focus();
-  }
-  async function cancelReason(id: string): Promise<void> {
-    reasons.delete(id);
-    await tick();
-    shelfEl
-      ?.querySelector<HTMLElement>(
-        `[data-shelf-row="${CSS.escape(id)}"] [data-act="dismiss"]`
-      )
-      ?.focus();
-  }
-
-  /** The footer's one reason for every failure listed: null until it is asked for. */
-  let allReason = $state<string | null>(null);
-  let allPending = $state(false);
-  let allField = $state<HTMLInputElement | null>(null);
-  async function dismissAll(): Promise<void> {
-    const reason = (allReason ?? "").trim();
-    if (!reason || allPending) {
-      return;
-    }
-    allPending = true;
-    await Promise.all(
-      failures.map(({ item }) =>
-        act(item, "dismiss", () => dismissWorkItem(item.id, { reason }))
-      )
-    );
-    allPending = false;
-    if (failures.length === 0 || faults.size === 0) {
-      allReason = null;
-    }
-  }
-
   function onshelfkey(event: KeyboardEvent): void {
     if (event.key !== "Escape") {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    const target = event.target instanceof HTMLElement ? event.target : null;
-    const field = target?.closest<HTMLElement>("[data-shelf-row]");
-    const id = field?.dataset.shelfRow;
-    if (id && reasons.has(id) && event.target instanceof HTMLInputElement) {
-      detach(cancelReason(id), "cancelReason");
-      return;
-    }
-    if (allReason !== null && event.target === allField) {
-      allReason = null;
-      return;
-    }
     closeShelf(true);
   }
 
@@ -1226,24 +1048,21 @@
   {/if}
 {/snippet}
 
-<!-- A delegate's chip in the row: `at` is its place in the keyboard's order.
-     The lone failure's chip stands at the row's end and opens the shelf. -->
+<!-- A delegate's chip in the row: `at` is its place in the keyboard's order. -->
 {#snippet chipButton(chip: Chip, at: number)}
   {@const { item, tone, entry } = chip}
   {@const flies = entry === "fly"}
-  {@const failed = owed(chip)}
   <button
-    data-end={failed || undefined}
-    aria-controls={failed ? shelfId : panelId}
-    aria-expanded={failed ? shelf === "failed" : openKey === item.id}
+    aria-controls={panelId}
+    aria-expanded={openKey === item.id}
     aria-label="{item.title}, {stateWords(chip)}"
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-none w-30 data-end:ms-auto status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip touch-hit flex-none w-30 status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
-    data-fold-chip={failed ? undefined : at}
+    data-fold-chip={at}
     data-delegate-tray-tone={tone}
     data-finished={(tone === "done" && (item.endedAt ?? 0) > mountedAt) ||
       undefined}
@@ -1308,158 +1127,6 @@
       {/if}
     </span>
   </button>
-{/snippet}
-
-<!-- One failure in the shelf: what failed and when, why, and its three ways
-     out; the reason field in their place while a dismissal is being said. -->
-{#snippet failRow(chip: Chip)}
-  {@const { item } = chip}
-  {@const doing = acting.get(item.id)}
-  {@const reason = reasons.get(item.id)}
-  {@const later = laterThan(item)}
-  <!-- Two columns: the mark, and what the row says and offers, the reason
-       and the ways out on the title's edge by the grid itself. -->
-  <li
-    data-slot="srow"
-    class="grid grid-cols-auto-fluid items-center gap-x-space-2 gap-y-space-1 py-space-3 px-space-4"
-    data-flip
-    data-shelf-row={item.id}
-  >
-    {@render mark(item, false)}
-    <div class="mark-line flex items-center gap-space-2 min-w-0">
-      <span
-        class="flex-initial min-w-0 type-label text-tx overflow-clip text-ellipsis whitespace-nowrap"
-        >{item.title}</span
-      >
-      <span class="flex-none ms-auto type-meta text-tx-2 whitespace-nowrap"
-        >{failedWhen(item)}</span
-      >
-      <Button
-        aria-label="Open {item.title} in its own view"
-        data-box
-        href={hrefOf(item)}
-        icon={IconExternal}
-        size="icon-xs"
-        title="Open {item.title} in its own view"
-        tone="muted"
-        variant="ghost"
-      />
-    </div>
-    <p
-      class="col-start-2 m-0 type-meta text-danger overflow-clip text-ellipsis whitespace-nowrap"
-    >
-      {item.error || "It failed without saying why."}
-    </p>
-    {#if reason === undefined}
-      <div
-        class="col-start-2 flex flex-wrap items-center gap-space-2 mt-space-1"
-        style:--hit-gap-x="var(--spacing-space-2)"
-      >
-        <Button
-          label="Retry"
-          onclick={() => retry(item)}
-          pending={doing === "retry"}
-          pendingLabel="Retrying…"
-          size="sm"
-          variant="neutral"
-        />
-        {#if later.length}
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger>
-              {#snippet child({ props })}
-                <Button
-                  {...props}
-                  disabled={doing !== undefined && doing !== "replace"}
-                  pending={doing === "replace"}
-                  size="sm"
-                  variant="ghost"
-                  ><span>Replaced by</span><IconChevronDown /></Button
-                >
-              {/snippet}
-            </DropdownMenu.Trigger>
-            <!-- In the shelf, not the page's top layer: it opens downward
-                 over the shelf's own rows, and a press in it is the shelf's. -->
-            <DropdownMenu.Content
-              align="start"
-              class="w-auto"
-              portalProps={{ disabled: true }}
-              side="bottom"
-            >
-              {#each later as other (other.id)}
-                <DropdownMenu.Item onSelect={() => replace(item, other.id)}>
-                  {@render mark(other, false)}
-                  <span
-                    class="flex-auto min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-                    >{other.title}</span
-                  >
-                  <span class="flex-none type-meta font-medium text-tx-2"
-                    >{other.state}</span
-                  >
-                </DropdownMenu.Item>
-              {/each}
-            </DropdownMenu.Content>
-          </DropdownMenu.Root>
-        {:else}
-          <span
-            data-slot="nolater"
-            class="inline-flex"
-            title="No later item to point at yet"
-          >
-            <Button disabled size="sm" variant="ghost"
-              ><span>Replaced by</span><IconChevronDown /></Button
-            >
-          </span>
-        {/if}
-        <Button
-          data-act="dismiss"
-          disabled={doing !== undefined && doing !== "dismiss"}
-          label="Dismiss…"
-          onclick={() => startReason(item.id)}
-          size="sm"
-          variant="ghost"
-        />
-      </div>
-    {:else}
-      <form
-        data-slot="reason"
-        class="flex flex-nowrap items-center gap-space-2 mt-space-1 ps-(--sacts-start)"
-        onsubmit={(event) => {
-          event.preventDefault();
-          dismiss(item);
-        }}
-        style:--hit-gap-x="var(--spacing-space-2)"
-      >
-        <Input
-          aria-label="Why {item.title} is no longer owed"
-          bind:value={
-            () => reasons.get(item.id) ?? "", (v) => reasons.set(item.id, v)
-          }
-          class="flex-auto"
-          measure="shrink"
-          placeholder="Why this is no longer owed"
-        />
-        <!-- The row reads one control height, the field's 36px (DESIGN.md,
-             Inputs and fields), so its buttons take the default size. -->
-        <Button
-          disabled={!reason.trim()}
-          label="Dismiss"
-          pending={doing === "dismiss"}
-          pendingLabel="Dismissing…"
-          type="submit"
-          variant="neutral"
-        />
-        <Button
-          label="Cancel"
-          onclick={() => cancelReason(item.id)}
-          variant="ghost"
-        />
-      </form>
-    {/if}
-    <RowFault
-      again={faults.get(item.id)?.again}
-      reason={faults.get(item.id)?.reason ?? null}
-    />
-  </li>
 {/snippet}
 
 <!-- A delegate "+N" holds, as a row: what it is doing, for how long. -->
@@ -1543,7 +1210,7 @@
         bind:this={row}
         {@attach reflow()}
       >
-        {#each working as chip, i (chip.item.id)}
+        {#each chips as chip, i (chip.item.id)}
           {@render chipButton(chip, i)}
         {/each}
         {#each foldCounts as count (count)}
@@ -1551,12 +1218,12 @@
                `count` chips out. -->
           <button
             data-fold-more={count}
-            data-needs={working
-              .slice(working.length - count)
+            data-needs={chips
+              .slice(chips.length - count)
               .some((chip) => chip.tone === "needs") || undefined}
             data-slot="more"
             aria-controls={shelfId}
-            aria-expanded={shelf === "more"}
+            aria-expanded={shelf}
             aria-label="{count} more delegates"
             class={chipVariants({
               variant: "tray",
@@ -1570,53 +1237,16 @@
               onpress("more", event);
             }}
             onfocus={() => {
-              current = working.length;
+              current = chips.length;
             }}
             onmousedown={(event) => event.preventDefault()}
             onpointerenter={() => onchipenter("more")}
-            tabindex={current === working.length ? 0 : -1}
+            tabindex={current === chips.length ? 0 : -1}
             type="button"
           >
             +{count}
           </button>
         {/each}
-        <!-- "N failed": the triangle and the count, whole. -->
-        {#if lone}
-          {@render chipButton(lone, keys.length - 1)}
-        {:else if failures.length}
-          <button
-            data-delegate-tray-failed
-            data-slot="end"
-            data-delegate-tray-count
-            aria-controls={shelfId}
-            aria-expanded={shelf === "failed"}
-            aria-label="{failures.length} failed delegates"
-            class={chipVariants({
-              variant: "tray",
-              class:
-                "touch-hit flex-none w-30 whitespace-nowrap ms-auto text-danger",
-            })}
-            data-tray-chip
-            data-flip="pop"
-            data-key="failed"
-            onclick={(event) => onpress("failed", event)}
-            onfocus={() => {
-              current = keys.length - 1;
-            }}
-            onmousedown={(event) => event.preventDefault()}
-            onpointerenter={() => onchipenter("failed")}
-            tabindex={current === keys.length - 1 ? 0 : -1}
-            type="button"
-          >
-            <span
-              data-slot="slot"
-              aria-hidden="true"
-              class="flex-none size-icon-md grid place-items-center"
-              data-box><LiveDot size="md" status="failed" /></span
-            >
-            <span data-slot="num" class="num">{failures.length} failed</span>
-          </button>
-        {/if}
       </div>
 
       {#if shelf}
@@ -1630,16 +1260,13 @@
              on one transition, --duration-slow on the drawer curve, from its
              bottom edge) and leaves by `popOut` back down into the row
              (--duration-base, The Fast Exit Rule). What it holds changing size
-             (a reason field, a row leaving) tweens its height (`morph`),
-             up from its foot. -->
+             (a row leaving) tweens its height (`morph`), up from its foot. -->
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape inside the shelf is heard on the region, as it passes up from the row's field -->
-        <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape inside the shelf (a row's reason field, then the shelf) is heard on the region; every control in it is its own button or field -->
+        <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape inside the shelf is heard on the region; every control in it is its own button or link -->
         <section
           data-level={surfaceLevel}
           data-slot="shelf"
-          aria-label={shelf === "failed"
-            ? "Failed delegates"
-            : "More delegates"}
+          aria-label="More delegates"
           class={floatingSurface({
             class:
               "absolute start-0 end-(--shelf-end) bottom-(--shelf-foot) z-1 flex flex-col max-h-(--shelf-room) p-0 overflow-clip origin-bottom pointer-events-auto",
@@ -1664,15 +1291,9 @@
             class="flex h-control-lg items-center gap-space-2 pe-space-2 ps-space-4"
           >
             <h2 class="flex-auto min-w-0 m-0 type-label text-tx">
-              {#if shelf === "failed"}
-                {failures.length === 1
-                  ? "1 failure needs a decision"
-                  : `${failures.length} failures need a decision`}
-              {:else}
-                {hidden.length === 1
-                  ? "1 more delegate"
-                  : `${hidden.length} more delegates`}
-              {/if}
+              {hidden.length === 1
+                ? "1 more delegate"
+                : `${hidden.length} more delegates`}
             </h2>
             <BarGlass form="group">
               <BarItem
@@ -1688,67 +1309,10 @@
             {@attach reflow()}
             {@attach capRows}
           >
-            {#if shelf === "failed"}
-              {#each failedRows as chip (chip.item.id)}
-                {@render failRow(chip)}
-              {/each}
-            {:else}
-              {#each hidden as chip (chip.item.id)}
-                {@render moreRow(chip)}
-              {/each}
-            {/if}
+            {#each hidden as chip (chip.item.id)}
+              {@render moreRow(chip)}
+            {/each}
           </ul>
-          {#if shelf === "failed" && failures.length > 1}
-            <footer data-slot="sfoot" class="py-space-2 px-space-4">
-              {#if allReason === null}
-                <Button
-                  label="Dismiss all {failures.length} with one reason…"
-                  onclick={async () => {
-                    allReason = "";
-                    await tick();
-                    allField?.focus();
-                  }}
-                  size="sm"
-                  variant="ghost"
-                />
-              {:else}
-                <form
-                  data-slot="reason"
-                  class="flex flex-nowrap items-center gap-space-2 m-0 p-0"
-                  onsubmit={(event) => {
-                    event.preventDefault();
-                    detach(dismissAll(), "dismissAll");
-                  }}
-                  style:--hit-gap-x="var(--spacing-space-2)"
-                >
-                  <Input
-                    aria-label="Why all {failures.length} are no longer owed"
-                    class="flex-auto"
-                    measure="shrink"
-                    placeholder="Why these are no longer owed"
-                    bind:ref={allField}
-                    bind:value={allReason}
-                  />
-                  <!-- One control height in the row: the field's 36px. -->
-                  <Button
-                    disabled={!allReason.trim()}
-                    label="Dismiss all"
-                    pending={allPending}
-                    pendingLabel="Dismissing…"
-                    type="submit"
-                    variant="neutral"
-                  />
-                  <Button
-                    label="Cancel"
-                    onclick={() => {
-                      allReason = null;
-                    }}
-                    variant="ghost"
-                  />
-                </form>
-              {/if}
-            </footer>
-          {/if}
         </section>
       {/if}
 

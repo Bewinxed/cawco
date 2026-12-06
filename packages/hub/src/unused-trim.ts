@@ -498,6 +498,7 @@ export const createTrim = (deps: TrimDeps) => {
     ...(type.effort ? { effort: type.effort } : {}),
     ...(type.skills ? { skills: type.skills } : {}),
     ...(type.denyTools ? { denyTools: type.denyTools } : {}),
+    ...(type.useInstead ? { useInstead: type.useInstead } : {}),
     ...(type.mayStart ? { mayStart: type.mayStart } : {}),
     ...(type.connections ? { connections: type.connections } : {}),
     ...(type.account ? { account: type.account } : {}),

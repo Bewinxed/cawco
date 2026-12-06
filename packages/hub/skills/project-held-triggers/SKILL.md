@@ -15,3 +15,4 @@ Your brief lists everything that happened to the project's things while nothing 
    - no longer matters: leave it.
    Done when every thing in the list is acted on, started, asked or left.
 3. **Write what you did on each thing you acted on**: a task's comments with `task_comment`, a pin's thread with `comment_reply`. Never post to the project's Caw conversation. Done when the person can read on each thing what came of it.
+4. **End** with `finish_item`, its headline your conclusion in one sentence the person reads first: what you acted on, started, asked or left.

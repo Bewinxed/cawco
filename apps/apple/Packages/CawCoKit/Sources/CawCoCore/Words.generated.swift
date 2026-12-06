@@ -4414,6 +4414,11 @@ public enum Words {
 
         public static let deniedPlaceholder = "Write, Edit, NotebookEdit"
 
+        /// The label of the replacement input beside one denied tool.
+        public static func useInsteadOf(tool: String) -> String {
+            "Instead of \(tool)"
+        }
+
         public static let startingSkills = "Skills its sessions start with"
 
         public static let startingSkillsPlaceholder = "svelte-foundations:coding, frontend-design"
@@ -4455,6 +4460,19 @@ public enum Words {
 
         /// A project type file's `starting_set:` with a value on its own line, or nothing under it.
         public static let problemStartingSetForm = "starting_set lists its skills and servers on indented lines under it, like “  skills: [grill]” and “  servers: [exa]”"
+
+        public static func problemInsteadNotDenied(tool: String) -> String {
+            "“\(tool)” has a replacement but is not denied"
+        }
+
+        public static func problemInsteadBlank(tool: String) -> String {
+            "the replacement for “\(tool)” is blank"
+        }
+
+        /// A project type file's `use_instead:` pair that is not `denied: replacement`.
+        public static func problemUseInsteadPair(pair: String) -> String {
+            "use_instead takes “tool: replacement” pairs, not “\(pair)”"
+        }
 
         public static let problemTrimmerRole = "role trimmer is the unused skills and servers routine's: the hub starts that run itself, and it denies shell, edit and web tools"
 
