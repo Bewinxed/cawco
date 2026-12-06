@@ -56,9 +56,13 @@
   /** The front's ellipse: what it has crossed is dimmed, what it has not is as it was. */
   const front = $derived.by(() => {
     const at = wave.reach;
-    return at
+    if (!at) {
+      return null;
+    }
+    // Nothing crossed yet, or again: no dim anywhere.
+    return at.ry > 0
       ? `radial-gradient(${at.rx}px ${at.ry}px at ${at.x}px ${at.y}px, black 82%, transparent)`
-      : null;
+      : "linear-gradient(transparent, transparent)";
   });
   /** Rising from under the composer, the dim stands only around it, fading out above. */
   const band =

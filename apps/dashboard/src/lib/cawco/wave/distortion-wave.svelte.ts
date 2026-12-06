@@ -378,8 +378,18 @@ class Engine {
     this.#frame.gain = gain;
     r.render(front, s, lumps, dots, this.#frame);
     // The front is an arc pressed across its width (the model's squash):
-    // what it has crossed is the ellipse inside it.
-    const radius = front.radius * g.k;
+    // what it has crossed is the ellipse inside it, from the edge of the
+    // source it leaves from (the model's launch radius), so nothing is
+    // crossed while it gathers there before leaving, or once it is back.
+    // Measured from the centre, the gathered front was a disc around the
+    // source (~100 px) that held, dimmed, through the last half of the run
+    // back, as its curve eases out at the source.
+    const launch =
+      Math.min(this.#src.w, this.#src.h) / 2 + Math.max(s.launchGap, 0);
+    const crossed = front.launched
+      ? Math.max(front.radius - launch * (1 - front.moved), 0)
+      : 0;
+    const radius = crossed * g.k;
     this.#host.reach = {
       x: front.ox * g.k,
       y: front.oy * g.k,
