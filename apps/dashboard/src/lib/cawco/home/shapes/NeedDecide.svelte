@@ -5,12 +5,13 @@
    * from session to session), drawn by the product's own part for its
    * kind: a permission or a question by the composer's card (Prompt), a
    * decision page's card by the composer's parked card (ParkedPrompt), a
-   * task in review by Send back and Approve as peers. Every shape of Home
+   * task in review by Send back and Approve as peers, work that failed by
+   * its reason and Try again. Every shape of Home
    * puts it under the thing's row.
    */
   import type { ChoiceEntry } from "@cawco/core/choices";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { IconReset, IconTick } from "#lib/icons.js";
+  import { IconRefresh, IconReset, IconTick } from "#lib/icons.js";
   import ParkedPrompt from "../../transcript/ParkedPrompt.svelte";
   import Prompt from "../../transcript/Prompt.svelte";
   import type { ShapeNeed, ShapeVerdict } from "./home-shape";
@@ -119,6 +120,20 @@
       >
         <IconTick />
         <span>Approve</span>
+      </Button>
+    </div>
+  {:else if need.kind === "failed"}
+    <!-- Work that failed: its reason, and the one act that settles it. -->
+    <p class="m-0 type-body text-tx text-pretty">{need.want}</p>
+    <div class="mt-space-3 flex">
+      <Button
+        aria-label="Try {need.title} again"
+        onclick={() => onsettled("retry")}
+        size="sm"
+        variant="neutral"
+      >
+        <IconRefresh />
+        <span>Try again</span>
       </Button>
     </div>
   {/if}
