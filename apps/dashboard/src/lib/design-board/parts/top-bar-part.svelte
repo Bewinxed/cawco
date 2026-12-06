@@ -34,7 +34,7 @@
      first rows. It is the shell's own height here, never the window's
      (`h-dvh`, or its floor's inline height). -->
 <div
-  class="relative h-(--band) w-full overflow-clip bg-bg-2 contain-strict"
+  class="relative h-(--band) w-full overflow-clip contain-strict"
   style:--band="calc(var(--spacing-top-bar) * 2 + var(--spacing-space-6))"
 >
   <div class="absolute inset-x-0 top-0 h-190 [&_[data-slot=shell]]:h-full!">

@@ -159,18 +159,26 @@
 
 <script lang="ts">
   /**
-   * Caw's panel on the parts page: the real panel (CawPanel) hung open from
-   * the top bar's glass as the Shell hangs it (caw-card-frame: HangCard
-   * `glass`, `frame="caw"`), light over dark, each in a shell as wide as
-   * its pane, so a desk draws the desk's card and a phone the phone's.
-   * Its rows: Claude Code to update on studio-mac, OpenCode's failed update
-   * on build-box with the installer's line saying why, a design graph to
-   * judge in its conversation, and this browser's notifications to allow.
+   * Caw on the parts page, where the real shell stands him: on a desk his
+   * column (CawColumn), the Shell's trailing column on the page's ground
+   * beside the pane, drawn in the Shell itself (one to a page, in the
+   * View's scheme), the frame cut to the screen's trailing corner; under
+   * the drawer's line his panel (CawPanel) hung open from the top bar's
+   * glass as the Shell hangs it there (caw-card-frame: HangCard `glass`,
+   * `frame="caw"`), light over dark. The panel's rows: Claude Code to
+   * update on studio-mac, OpenCode's failed update on build-box with the
+   * installer's line saying why, a design graph to judge in its
+   * conversation, and this browser's notifications to allow.
    */
+  import { MediaQuery } from "svelte/reactivity";
   import CawCardFrame from "#lib/cawco/hang-frames/caw-card-frame.svelte";
   import CawPanel from "#lib/cawco/home/CawPanel.svelte";
+  import Shell from "#lib/cawco/Shell.svelte";
+  import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import SchemePair from "./SchemePair.svelte";
+
+  const drawer = new MediaQuery(DRAWER_QUERY);
 
   /** Each pane's width, as it lays out: the shell the card reads. */
   let width = $state(0);
@@ -182,14 +190,32 @@
   );
 </script>
 
-<SchemePair stacked>
-  {#snippet children()}
-    <div class="w-full" {@attach measure}>
-      {#if width > 0}
-        <CawCardFrame height={720} {width}>
-          <CawPanel feed={FEED} onchoose={() => undefined} quiet="" />
-        </CawCardFrame>
-      {/if}
+{#if drawer.current}
+  <SchemePair stacked>
+    {#snippet children()}
+      <div class="w-full" {@attach measure}>
+        {#if width > 0}
+          <CawCardFrame height={720} {width}>
+            <CawPanel feed={FEED} onchoose={() => undefined} quiet="" />
+          </CawCardFrame>
+        {/if}
+      </div>
+    {/snippet}
+  </SchemePair>
+{:else}
+  <!-- The screen's trailing corner: the real Shell laid out a desk wide
+       (`container-desk`), the frame showing Caw's column and the pane's
+       end beside it. -->
+  <div
+    class="relative h-190 w-(--frame-w) max-w-full overflow-clip contain-strict"
+    style:--frame-w="calc(var(--container-xs) + var(--spacing-board-column))"
+  >
+    <div
+      class="absolute inset-y-0 end-0 h-190 w-(--container-desk) [&_[data-slot=shell]]:h-full!"
+    >
+      <Shell>
+        {#snippet children()}{/snippet}
+      </Shell>
     </div>
-  {/snippet}
-</SchemePair>
+  </div>
+{/if}
