@@ -36,7 +36,7 @@
   import { stopWords } from "../accounts/switch.svelte";
   import { askFirst, EMPTY_LINES, firstAskLabel } from "../empty-asks";
   import { provideMarkdownBlocks } from "../markdown-blocks";
-  import { saidPlace } from "../pane-said.svelte";
+  import { saidWave } from "../pane-said.svelte";
   import { measureRoom } from "../presence";
   import { provideSessionHere } from "../session-here";
   import { boardStore } from "../stores/board.svelte";
@@ -1036,7 +1036,7 @@
       <!-- The line over the pills, as on iOS: a phone gives it the whole width.
            A machine away is said by the connection wave where a direction
            puts one (pane-said.svelte.ts); a read that failed is said here. -->
-      {#if region.behind && !(saidPlace.current && region.behind.reason === "offline")}
+      {#if region.behind && !(saidWave.current && region.behind.reason === "offline")}
         <Behind
           fault={region.behind}
           floating
