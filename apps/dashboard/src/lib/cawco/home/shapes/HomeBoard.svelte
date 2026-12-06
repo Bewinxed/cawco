@@ -63,20 +63,20 @@
     need.sessionId ? `/session/${need.sessionId}` : "/project/p-cockpit";
 </script>
 
+<!-- What a category holds past the first screen, one press away on its
+     head's line, so no category spends a row of its own on it. -->
 {#snippet more(category: string, left: number)}
   {#if left > 0}
-    <div class="flex">
-      <Button onclick={() => open(category)} size="sm" variant="ghost">
-        Show {left} more
-      </Button>
-    </div>
+    <Button onclick={() => open(category)} size="sm" variant="ghost">
+      Show {left} more
+    </Button>
   {/if}
 {/snippet}
 
 <section
   aria-label="Home"
   class={[
-    "flex min-h-full min-w-0 flex-auto flex-col bg-bg-2",
+    "flex min-h-full min-w-0 flex-auto flex-col bg-(--ground)",
     wide ? "px-space-6 pt-page-top pb-space-8" : "px-space-4 pt-space-4",
   ]}
   data-shape="board"
@@ -93,7 +93,11 @@
         id="board-needs"
         label={fleet.needs.length > 0 ? "Needs you" : "Nothing needs you"}
         loud
-      />
+      >
+        {#snippet end()}
+          {@render more("needs", fleet.needs.length - needsShown.length)}
+        {/snippet}
+      </CategoryHead>
       {#if fleet.needs.length > 0}
         <div
           class="@container grid grid-flow-row-dense auto-rows-(--spacing-space-1) grid-cols-fit-60 gap-x-space-3"
@@ -120,13 +124,16 @@
             </WorkCard>
           {/each}
         </div>
-        {@render more("needs", fleet.needs.length - needsShown.length)}
       {/if}
     </section>
 
     <div class="flex min-w-0 flex-col gap-space-6 desk:flex-1">
       <section aria-labelledby="board-moving" class="flex flex-col gap-space-2">
-        <CategoryHead count={moving.length} id="board-moving" label="Moving" />
+        <CategoryHead count={moving.length} id="board-moving" label="Moving">
+          {#snippet end()}
+            {@render more("moving", moving.length - movingShown.length)}
+          {/snippet}
+        </CategoryHead>
         <RowList>
           {#each movingShown as one (one.id)}
             <HomeRow
@@ -139,11 +146,14 @@
             />
           {/each}
         </RowList>
-        {@render more("moving", moving.length - movingShown.length)}
       </section>
 
       <section aria-labelledby="board-back" class="flex flex-col gap-space-2">
-        <CategoryHead count={back.length} id="board-back" label="Came back" />
+        <CategoryHead count={back.length} id="board-back" label="Came back">
+          {#snippet end()}
+            {@render more("back", back.length - backShown.length)}
+          {/snippet}
+        </CategoryHead>
         <RowList>
           {#each backShown as one (one.id)}
             <HomeRow
@@ -156,7 +166,6 @@
             />
           {/each}
         </RowList>
-        {@render more("back", back.length - backShown.length)}
       </section>
     </div>
   </div>
@@ -166,7 +175,7 @@
       data-slot="dock"
       class="sticky bottom-0 mt-auto -mx-space-4 bg-(image:--dock-fade) px-space-4 pt-space-3 pb-(--dock-foot)"
       data-safe-bottom
-      style:--dock-fade={"linear-gradient(transparent, var(--color-bg-2) var(--spacing-space-4))"}
+      style:--dock-fade={"linear-gradient(transparent, var(--ground) var(--spacing-space-4))"}
       style:--dock-foot="calc(var(--spacing-space-3) + var(--safe-bottom))"
     >
       <Button
