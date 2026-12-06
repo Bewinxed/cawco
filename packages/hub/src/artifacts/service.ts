@@ -4443,6 +4443,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       words,
       ask: row.ask,
       path: "path" in row.source ? (row.source.path ?? "") : "",
+      pick: row.pick === "quick" ? "quick" : "enlarged",
       directions: directions.map((one) => ({
         file: one.file,
         key: directionKey(one),

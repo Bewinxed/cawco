@@ -21,6 +21,7 @@ typeOverrides:
     AgyMethod: OpenEnums.AgyMethod
     ArtifactDoes: OpenEnums.ArtifactDoes
     ArtifactKind: OpenEnums.ArtifactKind
+    ArtifactPick: OpenEnums.ArtifactPick
     ArtifactReadSentBy: OpenEnums.ArtifactReadSentBy
     ArtifactStatusWaitingOn: OpenEnums.ArtifactStatusWaitingOn
     AskAnswerBehavior: OpenEnums.AskAnswerBehavior

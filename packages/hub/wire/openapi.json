@@ -36646,6 +36646,13 @@
           "raisedAt"
         ]
       },
+      "ArtifactPick": {
+        "type": "string",
+        "enum": [
+          "enlarged",
+          "quick"
+        ]
+      },
       "ArtifactPromotion": {
         "description": "An artifact's promote: the project folder's commit that holds it, and when.",
         "type": "object",
@@ -56108,6 +56115,10 @@
             "description": "Where its graph's stage page is served on the artifact's origin (core stage.ts `canvasPath`): each direction is drawn there, live.",
             "type": "string"
           },
+          "pick": {
+            "$ref": "#/components/schemas/ArtifactPick",
+            "description": "How its agent judged the pick (core `ARTIFACT_PICKS`): `quick`, small\nparts the card draws side by side; `enlarged`, whole screens, layouts\nor flows, which the card names with their lines and opens on the graph\nat full size, drawing none of them."
+          },
           "picked": {
             "description": "The direction he picked, by its key ({@link ParkedDirection}); null while none is.",
             "type": "string"
@@ -56145,6 +56156,7 @@
           "key",
           "kind",
           "path",
+          "pick",
           "state"
         ]
       },

@@ -1241,19 +1241,21 @@
         </div>
       {/if}
       {#if fleet && grown.drawnAsk && grown.askBox}
-        <!-- The ask the composer has grown into, on the shell's foot over
-             the pill and cut to the shape as it grows and folds, across the
-             composer's width: over the pill, as the wheel's rows and the
-             editing row are, so the pill's row is the card's own and no
-             empty band stands under it. It stands at the pill's level, so
-             what is lifted in it (its buttons, its chips) stands a step
-             above the grown shape's ground. -->
+        <!-- The ask the composer has grown into, standing on the pill: the
+             grown shape rises from the pill's top round it, cut to the
+             shape as it grows and folds, across the composer's width. The
+             pill under it stays the composer, its words and its Send in
+             reach while the ask waits (the owner, 2026-12-06: "the whole
+             composer disappears"). It stands at the pill's level, so what
+             is lifted in it (its buttons, its chips) stands a step above
+             the grown shape's ground. -->
         <div
           data-slot="ask"
           data-level={shellLevel}
-          class="absolute inset-x-0 bottom-0 z-3"
+          class="absolute inset-x-0 bottom-(--ask-base) z-3"
           inert={!grown.askShown}
           bind:this={grown.askPanel}
+          style:--ask-base="{grown.askBox.base}px"
           style:--ask-max="{grown.askBox.max}px"
         >
           {#key askIdOf(grown.drawnAsk)}
@@ -1418,8 +1420,7 @@
                plays it, a key lands it (motion/keyed). -->
           <div
             data-slot="find"
-            class="min-w-0 basis-full group-data-asking/dock:invisible"
-            inert={grown.askOpen}
+            class="min-w-0 basis-full"
             transition:unfold
             {@attach frameSize(
               (node: HTMLElement) => node.offsetHeight,
@@ -1488,11 +1489,7 @@
                the field, at the field's inset: the pill's top padding over
                it, the pill's gap under it. It steps aside with the rest
                while an ask holds the composer. -->
-          <div
-            data-slot="lead"
-            class="flex min-w-0 basis-full transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide"
-            inert={grown.askOpen}
-          >
+          <div data-slot="lead" class="flex min-w-0 basis-full">
             {@render lead()}
           </div>
         {/if}
@@ -1533,7 +1530,6 @@
             // so the words keep the pill's width.
             also ? "basis-full" : "group-data-lead/cin:basis-0",
           ]}
-          inert={grown.askOpen}
           bind:this={recalling.fieldWrap}
           style:--roll-move="0 var(--roll-y)"
           style:--roll-clip={"inset(calc(100vmax * -1) calc(100vmax * -1) var(--roll-y))"}
@@ -1580,7 +1576,7 @@
               : undefined}
             aria-expanded={menu.open || !!recalling.recall}
             aria-keyshortcuts={recallOf ? "ArrowUp" : undefined}
-            class="relative z-1 hint-fit no-scrollbar h-(--cin-ctl) min-h-(--cin-ctl) min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto bg-transparent px-0 py-(--field-pad) font-sans text-input-floor leading-lg font-normal text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-asking/cin:text-transparent group-data-asking/cin:caret-transparent group-data-asking/dock:text-transparent group-data-asking/dock:caret-transparent group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-mention-field-empty:before:absolute data-mention-field-empty:before:tracking-tight data-mention-field-empty:before:whitespace-nowrap data-mention-field-empty:before:text-tx-2 group-data-asking/cin:data-mention-field-empty:before:text-transparent group-data-asking/dock:data-mention-field-empty:before:text-transparent group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
+            class="relative z-1 hint-fit no-scrollbar h-(--cin-ctl) min-h-(--cin-ctl) min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto bg-transparent px-0 py-(--field-pad) font-sans text-input-floor leading-lg font-normal text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-mention-field-empty:before:absolute data-mention-field-empty:before:tracking-tight data-mention-field-empty:before:whitespace-nowrap data-mention-field-empty:before:text-tx-2 group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
             data-cue-bottom={(swap.cueBottom && !fieldFold.folded) || undefined}
             data-cue-top={(swap.cueTop && !fieldFold.folded) || undefined}
             data-flying={swap.flight !== null ||
@@ -1675,7 +1671,7 @@
             <span
               data-slot="more"
               aria-hidden="true"
-              class="pointer-events-none absolute end-0 bottom-0 z-2 flex h-(--cin-ctl) w-18 translate-raw-(--roll-move) items-center justify-end type-meta whitespace-nowrap text-tx-2 opacity-(--roll-o) clip-path-(--roll-clip) num group-data-asking/cin:invisible group-data-asking/dock:invisible"
+              class="pointer-events-none absolute end-0 bottom-0 z-2 flex h-(--cin-ctl) w-18 translate-raw-(--roll-move) items-center justify-end type-meta whitespace-nowrap text-tx-2 opacity-(--roll-o) clip-path-(--roll-clip) num"
               >+{fieldFold.lines - 1}
               {fieldFold.lines === 2 ? "line" : "lines"}</span
             >
@@ -1704,7 +1700,7 @@
         <div
           data-slot="ctrls"
           class={[
-            "group/ctrls flex flex-none items-center gap-space-2 hit-gap-x-space-2 transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide coarse:gap-space-3 coarse:hit-gap-x-space-3",
+            "group/ctrls flex flex-none items-center gap-space-2 hit-gap-x-space-2 coarse:gap-space-3 coarse:hit-gap-x-space-3",
             also && "ms-auto",
           ]}
           inert={!!recalling.recall}
