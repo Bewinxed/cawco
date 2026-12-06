@@ -18,8 +18,11 @@
  * continuation takes its row), and one pressed Done (`doneAt` past the
  * person's last word) only while something of it waits on them (an ask, a
  * stop at its limit). A session that failed leaves with Done as a quiet one
- * does, and never without that press. A session a project or a task
- * started stands only while it needs the person.
+ * does, and never without that press. An automatic session (one the hub
+ * started on its own for a task, a routine or an event, core `isHubParent`,
+ * hanging under no session the list reads) stands as the person's own do,
+ * while the Filter menu's Automatic sessions is on (session-filter.svelte.ts):
+ * every session that ran is somewhere in Recent.
  *
  * A transcript stored on a machine that was run inside a project's folder
  * there (core `projectAt`) is the hub's to reconcile, off the machine's
@@ -42,9 +45,11 @@
  * reply never moves a row.
  */
 
+import { railParentOf } from "@cawco/core/project-membership";
 import { personsOwn } from "@cawco/core/protocol";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import { DAY_MS } from "@cawco/core/time";
+import { isHubParent } from "@cawco/core/triggers";
 import { sidebarWords } from "@cawco/core/words/sidebar";
 import { epochOf } from "../board.svelte";
 import type { BoardRow } from "../links";
@@ -205,9 +210,28 @@ const sessions = new Sessions();
 const continued = (row: BoardRow): boolean =>
   !!row.continuedInto && sessions.byId.has(row.continuedInto);
 
+/**
+ * A session the hub started on its own (core `isHubParent`) that hangs
+ * under no session the list reads (core `railParentOf`): it stands at the
+ * top, as nothing above it will draw it.
+ */
+const automatic = (row: BoardRow): boolean => {
+  if (!isHubParent(row.parentInstanceId)) {
+    return false;
+  }
+  const above = railParentOf(row);
+  return !(above && sessions.byId.has(above));
+};
+
 /** Whether a session stands in Recent (see the module's head). */
 function listedHere(row: BoardRow, from: BoardRow | undefined): boolean {
-  if (isDelegate(row) || continued(row)) {
+  if (continued(row)) {
+    return false;
+  }
+  if (automatic(row)) {
+    return filterShows(row, sessions.byId) && (waitsOnThem(row) || !done(row));
+  }
+  if (isDelegate(row)) {
     return false;
   }
   if (waitsOnThem(row)) {
