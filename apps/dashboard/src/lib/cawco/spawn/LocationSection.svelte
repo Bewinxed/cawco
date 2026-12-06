@@ -563,7 +563,7 @@
                 <Badge data-slot="machine" size="cell">{machineName}</Badge>
                 <div
                   data-slot="crumbs"
-                  class="flex min-w-0 flex-1 items-center gap-space-1 type-body font-(family-name:--font-mono) whitespace-nowrap text-tx-2"
+                  class="flex min-w-0 flex-1 items-center gap-space-1 type-code whitespace-nowrap text-tx-2"
                 >
                   {#if crumbs.length > 1}
                     <div
@@ -683,7 +683,7 @@
               >
                 <span
                   data-slot="path"
-                  class="min-w-0 truncate font-(family-name:--font-mono) text-tx-2 type-meta max-phone:basis-full"
+                  class="min-w-0 truncate text-tx-2 type-code leading-sm max-phone:basis-full"
                   title={path}>{path}</span
                 >
                 <Button
@@ -711,9 +711,8 @@
       in:unfold
       out:unfold
     >
-      {#if at >= 0}{said.sentence.slice(0, at)}<span
-          class="font-(family-name:--font-mono) wrap-anywhere text-tx"
-          >{said.path}</span
+      {#if at >= 0}{said.sentence.slice(0, at)}<code
+          class="type-code wrap-anywhere text-tx">{said.path}</code
         >{said.sentence.slice(at + said.path.length)}{:else}{said.sentence}{/if}
     </p>
   {/if}

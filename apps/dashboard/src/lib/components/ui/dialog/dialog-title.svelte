@@ -9,7 +9,7 @@
   const dialogTitleVariants = tv({
     base: "type-title",
     variants: {
-      look: { path: "dir-rtl truncate font-mono type-label" },
+      look: { path: "dir-rtl truncate type-code" },
       visible: { true: "", false: "sr-only" },
     },
     defaultVariants: { visible: true },

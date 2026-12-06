@@ -182,7 +182,7 @@
                 {#snippet children(tip)}
                   <span
                     {...tip}
-                    class="flex min-w-0 items-center gap-space-1 font-mono type-meta text-caution"
+                    class="flex min-w-0 items-center gap-space-1 type-code leading-sm text-caution"
                   >
                     <span
                       aria-hidden="true"

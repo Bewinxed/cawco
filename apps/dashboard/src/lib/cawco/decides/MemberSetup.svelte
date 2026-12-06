@@ -469,8 +469,7 @@
                   }
                 />
                 <span class="flex min-w-0 flex-col">
-                  <span class="type-label font-mono text-tx wrap-anywhere"
-                    >{skill.id}</span
+                  <span class="type-code text-tx wrap-anywhere">{skill.id}</span
                   >
                   {#if skill.note}
                     <span

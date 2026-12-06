@@ -298,7 +298,7 @@
           <span aria-hidden="true" class="flex-none text-tx-2">·</span>
           <ProviderLogo class="flex-none" provider={link.source} />
           <span
-            class="flex-none whitespace-nowrap font-(family-name:--font-mono) liga-none num"
+            class="flex-none whitespace-nowrap type-code num"
             data-slot="link-ref">{link.ref}</span
           >
           {#if place}

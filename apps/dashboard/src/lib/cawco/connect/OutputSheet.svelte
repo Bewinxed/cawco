@@ -211,7 +211,7 @@
       </p>
     {/if}
     <pre
-      class="m-0 font-mono type-code whitespace-pre-wrap break-word text-tx">{lines.join(
+      class="m-0 type-code whitespace-pre-wrap break-word text-tx">{lines.join(
         "\n"
       )}</pre>
   </div>

@@ -76,7 +76,7 @@
               <!-- The name wraps whole where the column runs short, its kind
                    after its last line, or on a line of its own where that
                    has no room. -->
-              <span class="me-space-2 font-mono text-tx">{row.name}</span><wbr
+              <code class="me-space-2 type-code text-tx">{row.name}</code><wbr
               /><span class="text-tx-2"
                 >{row.kind === "skill"
                   ? words.kindSkill
