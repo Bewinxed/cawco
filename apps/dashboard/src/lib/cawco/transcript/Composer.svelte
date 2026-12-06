@@ -848,7 +848,14 @@
      Each part has a track of its own, the composer's at least its panel at
      rest (`--composer-panel`): painted as the page's HTML brings it, the
      tray row stands where it will before the field it stands on has come,
-     and nothing moves as the field arrives. -->
+     and nothing moves as the field arrives.
+
+     Docked, its one column is the pane's width (`grid-cols-1`, a 0 floor),
+     never what its parts hold: as an auto track it grew to the widest
+     line laid out on one row inside them, a minimized question's whole
+     title (2379px for one of a sentence and a half), the composer standing
+     centred in that track off the pane's right end at a desk and stretched
+     across it on a phone. Flush, the host's flow sizes it. -->
 <div
   data-slot="dock"
   data-find-view={find?.viewId}
@@ -856,7 +863,7 @@
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
-  class="group/dock pointer-events-none z-40 grid dock-tracks justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-(--dock-foot) data-flush:relative"
+  class="group/dock pointer-events-none z-40 grid dock-tracks justify-items-center not-data-flush:grid-cols-1 not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-(--dock-foot) data-flush:relative"
   data-composer-dock
   data-keeps-draft
   data-safe-bottom
