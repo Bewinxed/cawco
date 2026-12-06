@@ -140,21 +140,11 @@
     railWidth: initialRailWidth = null,
     /** Read from the `cawco-rail-hidden` cookie server-side, as the width is: the sidebar put away on a desk is away from the first paint. */
     railHidden: initialRailHidden = false,
-    brandPlace = "row",
     homePage = false,
   }: {
     children: import("svelte").Snippet;
     railWidth?: number | null;
     railHidden?: boolean;
-    /**
-     * The bar's brand over the rail, two directions of the owner's pick
-     * (design-board/shell/BarBrand.stories.ts) beside today's: `row`, the
-     * mark and wordmark with Start session at the rail's edge, a row as
-     * wide as the rail; `items`, the three as plain bar items side by side,
-     * no row; `toggle`, no brand on the bar, Start session beside the
-     * sidebar's toggle.
-     */
-    brandPlace?: "row" | "items" | "toggle";
     /**
      * Home stands in front as the page the Shell holds (its `children`), as
      * a states file of Home draws it: what the board's route says in the
@@ -1735,8 +1725,7 @@
              icon is misaligned with the rest of the tab bar"). The phone's
              sheet carries its own (Sidebar). -->
         <div
-          class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:data-[place=row]:w-(--brand-w) data-railed:data-[place=row]:pe-rail-pad-x"
-          data-place={brandPlace}
+          class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:w-(--brand-w) data-railed:pe-rail-pad-x"
           data-railed={!railHidden || undefined}
           data-slot="brand"
           style:--brand-start={"calc(var(--spacing-control-xs) + 2 * var(--spacing-space-2))"}
@@ -1745,7 +1734,6 @@
         >
           <a
             class="flex items-center gap-space-2 rounded-xs px-space-1 no-underline focus-inset"
-            hidden={brandPlace === "toggle"}
             href="/session"
           >
             <img
@@ -1764,7 +1752,7 @@
               <Button
                 {...tip}
                 aria-label="Start session"
-                class={brandPlace === "row" ? "ms-auto" : undefined}
+                class="ms-auto"
                 data-start-session
                 icon={IconPlus}
                 onclick={(event: MouseEvent) =>

@@ -946,7 +946,7 @@
               pending={offering === "yes"}
               pendingLabel={offerWords.filing}
               size="sm"
-              variant="primary"
+              variant="neutral"
             />
           {/if}
         </div>

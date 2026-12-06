@@ -26,7 +26,6 @@
     open = "conversation",
     railPadX = "space-2",
     railPadY = "space-1",
-    brandPlace = "row",
   }: {
     /** What the pane shows: a conversation in front, or caw-landing's page. */
     open?: "conversation" | "project";
@@ -34,8 +33,6 @@
     railPadX?: SpaceStep;
     /** The room above and below each part of the sidebar: a step of the spacing ladder. */
     railPadY?: SpaceStep;
-    /** The bar's brand over the rail (Shell `brandPlace`). */
-    brandPlace?: "row" | "items" | "toggle";
   } = $props();
 
   $effect.pre(() => {
@@ -60,7 +57,7 @@
   style:--spacing-rail-pad-y="var(--spacing-{railPadY})"
 >
   <div class="absolute inset-0 [&_[data-slot=shell]]:h-full!">
-    <Shell {brandPlace}>
+    <Shell>
       {#snippet children()}{/snippet}
     </Shell>
   </div>
