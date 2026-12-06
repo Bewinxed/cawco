@@ -485,36 +485,44 @@
            way first, from no basis of its own (`flex-1`), so it takes only
            the room the verb leaves and ends in its ellipsis; only a verb
            wider than the whole row gives way itself. The fact and the
-           chevron stay inside the row. -->
-      {#if d.label}
-        <span
-          class="text-tx type-label flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-          >{d.label}</span
-        >
-      {/if}
-      <!-- The object in the mono face only where the rules say it is a
-           path, a command or an id (`objectIsMono`): a name a call gave,
-           in the UI face. -->
-      <span
-        class={[
-          d.objectIsMono && "font-(family-name:--font-mono)",
-          "text-tx-2 overflow-clip text-ellipsis whitespace-nowrap min-w-0 flex-1",
-        ]}
-        title={[d.object, d.detail].filter(Boolean).join(" ") || undefined}
-      >
-        {#if d.object}
-          {d.object}
-        {/if}
-        <!-- A skill's arguments, the head's tail, are its opened body's
-             words: open, the head leaves them to the body (the row's title
-             still names them). -->
-        {#if d.detail}
+           chevron stay inside the row. The verb and the argument stand on
+           one baseline (`items-baseline`): set in two sizes, each centred
+           on its own x-height alone, the smaller stood a pixel high. The
+           smaller run's shorter line (`leading-sm`) keeps the pair's band
+           the verb's own, so the verb stands where it stood alone. -->
+      <span data-box class="rail-line items-baseline flex-1">
+        {#if d.label}
           <span
-            class="text-tx-2 group-state-open/trow:data-told:hidden"
-            data-told={d.expanded === "prose" || undefined}
-            >{` ${d.detail}`}</span
+            class="text-tx type-label flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+            >{d.label}</span
           >
         {/if}
+        <!-- The object in the code role only where the rules say it is a
+             path, a command or an id (`objectIsMono`): a name a call gave,
+             in the UI face. The role, not the mono family alone: the family
+             alone kept the label's size, and a mono there runs a fifth wider
+             than the verb beside it. -->
+        <span
+          class={[
+            d.objectIsMono && "type-code leading-sm",
+            "text-tx-2 overflow-clip text-ellipsis whitespace-nowrap min-w-0 flex-1",
+          ]}
+          title={[d.object, d.detail].filter(Boolean).join(" ") || undefined}
+        >
+          {#if d.object}
+            {d.object}
+          {/if}
+          <!-- A skill's arguments, the head's tail, are its opened body's
+               words: open, the head leaves them to the body (the row's title
+               still names them). -->
+          {#if d.detail}
+            <span
+              class="text-tx-2 group-state-open/trow:data-told:hidden"
+              data-told={d.expanded === "prose" || undefined}
+              >{` ${d.detail}`}</span
+            >
+          {/if}
+        </span>
       </span>
       <!-- shadcn Badge, dressed on the DESIGN.md scale rather than the stock
            ladder. -->
