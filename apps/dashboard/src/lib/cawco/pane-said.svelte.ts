@@ -1,58 +1,50 @@
 /**
- * ONE THING SAID OF A CONVERSATION'S CONNECTION, IN ROOM THAT IS ALREADY
- * THERE.
+ * A CONVERSATION'S CONNECTION, SAID BY A WAVE OVER IT.
  *
- * The hub's connection (dropped, restarting for an update, back), the
- * conversation's machine (reconnecting, offline), its newest turns (not
- * caught up, catching up): each used to have its own place, and each place
- * opened room for itself or stood over what was there (the band under the
- * bar pushing the page, a line over the composer covering the newest row, a
- * second line growing the ask). The owner, 2026-12-04: "It is unacceptable
- * for a disconnection or reconnection notice to obscure or shift the layout".
+ * The hub's connection (dropped, restarting for an update, back) and the
+ * conversation's machine (reconnecting, offline) are one state a
+ * conversation is in (`paneSaid`). The owner, 2026-12-04: "It is
+ * unacceptable for a disconnection or reconnection notice to obscure or
+ * shift the layout"; 2026-12-06: "something like distortion waves … where it
+ * makes stuff below it a bit grayscale saying 'connection lost,
+ * reconnecting' … or the wave from the bottom below composer".
  *
- * Here it is one state a conversation is in (`paneSaid`), said where the
- * design direction on show puts it (`saidPlace`): in the conversation tab's
- * title, or in the composer the reader acts in. Each place is a box that is
- * already drawn and keeps its size whatever it says, so nothing on screen
- * moves or is covered.
+ * While the conversation cannot reach its agent (`lost`), a distortion wave
+ * passes over it and leaves what it crossed grey and dimmed
+ * (ConnectionWave.svelte); the hub back plays the wave out again. Where the
+ * design direction on show puts it (`saidPlace`), the wave crosses the whole
+ * conversation and a quiet line at its top says the state, or it rises from
+ * under the composer, whose hint says it.
  *
  * A design run on the transcript-states graph: `saidPlace` is set by the
- * directions' states files alone. Once the owner picks, the pick becomes how
- * the app says it, the places not picked and this switch go, and the band,
- * the dock's lines and the ask's wait line give way to it.
+ * directions' states file alone. Once the owner picks, the pick becomes how
+ * the app says it, the direction not picked and this switch go, and the band
+ * under the bar and the ask's wait line give way to it.
  */
-import { detach } from "@cawco/core/detach";
 import { paneSaidWords } from "@cawco/core/words/pane-said";
-import { SvelteMap } from "svelte/reactivity";
 import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { connectionStore } from "./hub/socket.svelte";
 import { machineName } from "./stores/board.svelte";
 import type { SessionState } from "./stores/sessions.svelte";
-import {
-  readTranscript,
-  reconnectingNow,
-} from "./stores/transcript-reads.svelte";
+import { reconnectingNow } from "./stores/transcript-reads.svelte";
 
-/** Where a direction says it: the tab's title, or the composer. Null: as the app says it today. */
-export type SaidPlace = "title" | "composer";
+/** Where a direction puts the wave: over the whole conversation, or rising from under the composer. Null: as the app says it today. */
+export type SaidPlace = "over" | "below";
 
 export const saidPlace = $state<{ current: SaidPlace | null }>({
   current: null,
 });
 
-/** What a conversation says, its glyph, and what a press on it does. */
+/** What a conversation says of its connection, and its glyph. */
 export interface PaneSaid {
-  /** What a press on it does: the reader's way out, where there is one. */
-  press: (() => void) | null;
+  /** The conversation cannot reach its agent now: what is sent waits. */
+  lost: boolean;
   /** The glyph beside them (LiveDot), the words carrying its meaning. */
   status: GlyphStatus;
-  /** The words, a few: they stand where a title or a hint stands. */
+  /** The words, a few: they stand in one line or a field's hint. */
   words: string;
 }
-
-/** Each conversation catching up after a switch (Transcript's row build), by its id. */
-export const catchingUp = new SvelteMap<string, boolean>();
 
 /**
  * The hub answered after it was down: `updated` names whether the outage
@@ -69,20 +61,20 @@ function hubSaid(): PaneSaid | null {
   const { restart } = connectionStore;
   const connected = connectionStore.status === "connected";
   if (restart) {
-    return { words: paneSaidWords.updating, status: "loading", press: null };
+    return { words: paneSaidWords.updating, status: "loading", lost: true };
   }
   if (!connected && connectionStore.connectFailed) {
     return {
       words: paneSaidWords.reconnecting,
       status: "connecting",
-      press: null,
+      lost: true,
     };
   }
   if (connected && backShown) {
     return {
       words: backUpdated ? paneSaidWords.updated : paneSaidWords.connected,
       status: "done",
-      press: null,
+      lost: false,
     };
   }
   return null;
@@ -118,9 +110,8 @@ function watchHub(): void {
 }
 
 /**
- * What the conversation says now, one thing at a time: the hub first (no
- * turn can come while it is away), then its machine or the read of its
- * newest turns, then its catch-up. Nothing while all is well.
+ * What the conversation says of its connection now: the hub first (no turn
+ * can come while it is away), then its machine. Nothing while all is well.
  */
 export function paneSaid(session: SessionState | undefined): PaneSaid | null {
   watchHub();
@@ -128,36 +119,20 @@ export function paneSaid(session: SessionState | undefined): PaneSaid | null {
   if (hub) {
     return hub;
   }
-  if (!session) {
+  const fault = session?.behind ?? null;
+  if (fault?.reason !== "offline") {
     return null;
   }
-  const fault = session.behind ?? null;
-  if (fault?.reason === "offline") {
-    const machine = machineName(fault.machineId);
-    return reconnectingNow(fault)
-      ? {
-          words: paneSaidWords.machineBack(machine),
-          status: "connecting",
-          press: null,
-        }
-      : {
-          words: paneSaidWords.machineOffline(machine),
-          status: "away",
-          press: null,
-        };
-  }
-  if (fault) {
-    const id = session.instanceId;
-    return {
-      words: paneSaidWords.behind,
-      status: "failed",
-      press: () => {
-        detach(readTranscript(id, "retry"), "readTranscript");
-      },
-    };
-  }
-  if (catchingUp.get(session.instanceId)) {
-    return { words: paneSaidWords.catchingUp, status: "loading", press: null };
-  }
-  return null;
+  const machine = machineName(fault.machineId);
+  return reconnectingNow(fault)
+    ? {
+        words: paneSaidWords.machineBack(machine),
+        status: "connecting",
+        lost: true,
+      }
+    : {
+        words: paneSaidWords.machineOffline(machine),
+        status: "away",
+        lost: true,
+      };
 }

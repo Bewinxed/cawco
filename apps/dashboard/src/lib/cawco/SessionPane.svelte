@@ -51,6 +51,7 @@
     crossIn,
     crossOut,
     crossOutWith,
+    dur,
   } from "#lib/platform/motion/curves.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import { track } from "#lib/platform/track.js";
@@ -78,7 +79,7 @@
   import { minimizedAsks } from "./minimized-asks.svelte";
   import MoveWait from "./move/MoveWait.svelte";
   import { moveOf } from "./move.svelte";
-  import { saidPlace } from "./pane-said.svelte";
+  import { paneSaid, saidPlace } from "./pane-said.svelte";
   import { ParkedQueue, provideParked } from "./parked/parked-queue.svelte";
   import { planProgress, planShows } from "./plan";
   import PlanPane from "./plan/PlanPane.svelte";
@@ -182,6 +183,10 @@
   import { SessionWaiting } from "./waiting/session-waiting.svelte";
   import WaitingCard from "./waiting/WaitingCard.svelte";
   import WaitingChip from "./waiting/WaitingChip.svelte";
+  import ConnectionWave, {
+    CONNECTION_WAVE,
+  } from "./wave/ConnectionWave.svelte";
+  import { DistortionWave } from "./wave/distortion-wave.svelte";
   import {
     type ComposerBinding,
     composerBindings,
@@ -1925,6 +1930,22 @@
       (!!firstAsk && minimizedAsks.has(askIdOf(firstAsk)))
   );
   /**
+   * A wave design direction's connection (pane-said.svelte.ts): while the
+   * conversation cannot reach its agent, a distortion wave goes out over its
+   * transcript and holds, and comes back once it can. It crosses the whole
+   * conversation from its top, or rises from under the composer.
+   */
+  const said = $derived(
+    saidPlace.current ? paneSaid(session ?? undefined) : null
+  );
+  const wave = new DistortionWave(() => ({
+    out: said?.lost ?? false,
+    from: saidPlace.current === "over" ? "top" : "bottom",
+    outMs: dur("--duration-loop") * 2,
+    backMs: dur("--duration-loop"),
+    numbers: CONNECTION_WAVE,
+  }));
+  /**
    * The room this pane's transcript keeps clear at its foot for the
    * composer standing over it: the composer's rows as last drawn over this
    * conversation (Composer's `rows`: its panel with a minimized question's
@@ -1962,7 +1983,7 @@
    * room kept for them, over the transcript's last line.
    */
   const composerRoom = $derived(
-    writable || (saidPlace.current !== null && (continuedTo || readOnly))
+    writable
       ? `var(--composer-room)${trayStands ? " + var(--tray-row)" : ""}`
       : "0px"
   );
@@ -2310,6 +2331,7 @@
         "relative isolate flex min-h-0 flex-auto flex-col overflow-hidden",
         !docked && "timeline-scope-transcript-head",
       ]}
+      {@attach saidPlace.current && wave.attach}
     >
       <!-- A named state, not an empty pane: what happened, in one line,
                and the one thing that can be done about it. -->
@@ -2374,22 +2396,16 @@
       {#if writable}
         <FootFade />
       {/if}
+      {#if saidPlace.current}
+        <ConnectionWave place={saidPlace.current} {said} {wave} />
+      {/if}
     </div>
 
     <!-- The group draws the composer (PaneLeaf), on the server too. -->
     {#if continuedTo}
-      <!-- Where a direction says its states in room already drawn
-           (pane-said.svelte.ts), the line stands in the composer's own
-           room, which the transcript keeps for it (`composerRoom`): the
-           composer going moves no row. -->
       <p
         data-slot="continued"
-        class={[
-          "mx-auto mt-0 flex max-w-full justify-center gap-space-1 px-space-3 py-space-2 text-center type-meta text-tx-2",
-          saidPlace.current === null
-            ? "mb-space-4"
-            : "absolute inset-x-0 bottom-(--float-foot) h-(--composer-panel) items-center",
-        ]}
+        class="mx-auto mt-0 mb-space-4 flex max-w-full justify-center gap-space-1 px-space-3 py-space-2 text-center type-meta text-tx-2"
         in:crossIn
         out:crossOut
       >
@@ -2402,12 +2418,7 @@
       </p>
     {:else if !fault && (unaddressable || readOnly)}
       <p
-        class={[
-          "mx-auto mt-0 px-space-3 py-space-2 text-center type-meta text-tx-2",
-          saidPlace.current === null || unaddressable
-            ? "mb-space-4"
-            : "absolute inset-x-0 bottom-(--float-foot) flex h-(--composer-panel) items-center justify-center",
-        ]}
+        class="mx-auto mt-0 mb-space-4 px-space-3 py-space-2 text-center type-meta text-tx-2"
         in:crossIn
         out:crossOut
       >

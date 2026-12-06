@@ -39,7 +39,7 @@
    * hold them. Hosted, the strip is the top bar's content; in a group it
    * brings its own row.
    */
-  import { onMount, type Snippet, untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
@@ -92,14 +92,11 @@
 
   import { continueInNewSession, continueSourceOf } from "../continue.svelte";
   import { conversationHref } from "../links";
-  import PaneSaidOver from "../PaneSaidOver.svelte";
-  import { paneSaid, saidPlace } from "../pane-said.svelte";
   import { sessionName } from "../session-name";
   import { newSession } from "../spawn/new-session.svelte";
   import { asksStore } from "../stores/asks.svelte";
   import { boardStore, isFailed, isStale } from "../stores/board.svelte";
   import { projectsStore } from "../stores/projects.svelte";
-  import { sessionsStore } from "../stores/sessions.svelte";
   import TreeMark from "../TreeMark.svelte";
   import { workingSet } from "../working-set.svelte";
   import { dropHint, tabDropTarget } from "./dnd.svelte";
@@ -1378,15 +1375,6 @@
   >
     {#each tabs as tab, i (tab.key)}
       {@const chosen = leaf.active === tab.id}
-      <!-- The conversation in front says its connection in its title, where
-           the title direction puts it (pane-said.svelte.ts). -->
-      {@const said =
-        chosen && saidPlace.current === "title" && !tab.projectId
-          ? paneSaid(sessionsStore.session(tab.id) ?? undefined)
-          : null}
-      {#snippet saidOver(line: Snippet)}
-        <PaneSaidOver {said}>{@render line()}</PaneSaidOver>
-      {/snippet}
       {@const cardHere = cardJoined && detailId === tab.id}
       {@const menuHere = menuHung === tab.id}
       <!-- The caret marks where a drop would land, drawn on the side the
@@ -1556,12 +1544,7 @@
               aria-keyshortcuts="Delete Shift+F10"
               aria-label={tab.projectId
                 ? `${tab.label}, ${tab.statusLabel}`
-                : `${tab.label}, ${said ? said.words : tab.statusLabel}${chosen ? " — open session details" : ""}`}
-              labelOver={chosen &&
-              saidPlace.current === "title" &&
-              !tab.projectId
-                ? saidOver
-                : undefined}
+                : `${tab.label}, ${tab.statusLabel}${chosen ? " — open session details" : ""}`}
               data-session-tab={tab.id}
               href={tab.href}
               label={tab.label}

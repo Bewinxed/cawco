@@ -126,6 +126,8 @@
       "!packages/hub/drizzle/meta",
       // The Anatomy kit, vendored as published (vendor/anatomy/README.md).
       "!vendor/anatomy",
+      // Distortion Waves' core, ported as published (packages/distortion-waves/README.md).
+      "!packages/distortion-waves/src/{renderer,model,capture,index}.ts",
       // The empty states' figures, written by apps/dashboard/scripts/empty-figures.ts (`bun run empty-figures`).
       "!apps/dashboard/src/lib/components/ui/empty/figures/*.svg",
       // the kit's skeleton bones and their registry, written by boneyard-js
