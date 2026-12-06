@@ -20,9 +20,9 @@ import type { PendingPermission } from "../../stores/sessions.svelte";
 /**
  * Where a piece of work stands once nothing waits on him: moving (an agent
  * at it now), held (its machine went away), done (it came back with an
- * outcome), failed (it came back without one).
+ * outcome). Work that failed waits on him, so it is a need (`failed`).
  */
-export type WorkState = "moving" | "held" | "done" | "failed";
+export type WorkState = "moving" | "held" | "done";
 
 /** A piece of work, the unit Home shows: what was asked, and what came of it. */
 export interface ShapeWork {
@@ -30,7 +30,7 @@ export interface ShapeWork {
   age: string;
   /** What was asked: the work's own name. */
   asked: string;
-  /** The small print: where it ran and by whom (project, machine, harness). */
+  /** Its project, the one fact of where it ran Home shows; machine and harness are on open. */
   detail: string;
   id: string;
   /** What came of it, as facts the outcome carries ("2 files changed"); none while moving. */
@@ -40,13 +40,13 @@ export interface ShapeWork {
   state: WorkState;
 }
 
-/** What a thing waiting on you is: an ask to approve, a question, a page to pick on, a task to review. */
-type ShapeNeedKind = "permission" | "question" | "pick" | "review";
+/** What a thing waiting on you is: an ask to approve, a question, a page to pick on, a task to review, work that failed. */
+type ShapeNeedKind = "permission" | "question" | "pick" | "review" | "failed";
 
 export interface ShapeNeed {
   /** A decision page's card, as the composer's parked card (ParkedPrompt) answers it. */
   card: ParkedCard | null;
-  /** The small print: where it runs and by whom (project, machine, harness). */
+  /** Its project, the one fact of where it runs Home shows; machine and harness are on open. */
   detail: string;
   key: string;
   kind: ShapeNeedKind;
@@ -74,7 +74,8 @@ export interface ShapeFleet {
 }
 
 /** How a thing waiting was settled from Home: a permission's answer, a question answered, a card picked, a review moved on. */
-export type ShapeVerdict = "approve" | "deny" | "answer" | "pick" | "send-back";
+export type ShapeVerdict =
+  "approve" | "deny" | "answer" | "pick" | "send-back" | "retry";
 
 /**
  * The room a thing waiting takes in Home's grid, by what deciding it needs:
@@ -93,4 +94,23 @@ export function roomOf(need: ShapeNeed): 1 | 2 {
       : 1;
   }
   return 1;
+}
+
+/**
+ * The things waiting that fit the first view, in their order: as many as
+ * `cells` grid cells hold (each takes `roomOf`), and always the first.
+ * The rest stay one press away, inside their category.
+ */
+export function fitting(needs: ShapeNeed[], cells: number): ShapeNeed[] {
+  const shown: ShapeNeed[] = [];
+  let used = 0;
+  for (const need of needs) {
+    const room = roomOf(need);
+    if (shown.length > 0 && used + room > cells) {
+      break;
+    }
+    shown.push(need);
+    used += room;
+  }
+  return shown;
 }

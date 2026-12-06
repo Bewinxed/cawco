@@ -2,12 +2,12 @@
  * The parts page's fleet (fleet.ts) as Home's shapes are fed it
  * (cawco/home/shapes/home-shape.ts), as pieces of work: what was asked,
  * what came of it or what it is doing in one plain sentence, and where it
- * ran as small print. Six things wait on the person, each answered where it
+ * ran as small print. Seven things wait on the person, each answered where it
  * stands on Home: the migration check's Bash ask and its delegate's, a
  * question of one answer and one of several, a decision page's card, and
- * a finished task to review. Two pieces are moving, one is held by a
- * machine that went away, two came back and one failed. `waiting` sets how
- * many of the six stand.
+ * a finished task to review, and work that failed. Two pieces are moving,
+ * one is held by a machine that went away, and two came back. `waiting` sets how
+ * many of the seven stand.
  */
 
 import type { ParkedCard } from "@cawco/core/parked";
@@ -33,7 +33,7 @@ const WORK: ShapeWork[] = [
     said: "Editing SessionRow.svelte so each age stands in the row grid's trailing column",
     state: "moving",
     age: "now",
-    detail: "cockpit · build-box · Claude",
+    detail: "cockpit",
     outcome: [],
   },
   {
@@ -42,7 +42,7 @@ const WORK: ShapeWork[] = [
     said: "Copying the hub's database to /tmp before it runs the migrations",
     state: "moving",
     age: "1m",
-    detail: "cockpit · build-box · Claude, for the migration check",
+    detail: "cockpit",
     outcome: [],
   },
   {
@@ -51,16 +51,7 @@ const WORK: ShapeWork[] = [
     said: "Was on shard 5 of 8 when nimbus-build-02 stopped answering; it holds its place",
     state: "held",
     age: "2h",
-    detail: "agent-evals · nimbus-build-02 · Claude",
-    outcome: [],
-  },
-  {
-    id: SESSIONS.failed,
-    asked: "Reconcile the ledger export",
-    said: "The export ran out of memory at 2.1 GB, on row 418,204",
-    state: "failed",
-    age: "2h",
-    detail: "Northwind onboarding and billing migration · build-box · Claude",
+    detail: "agent-evals",
     outcome: [],
   },
   {
@@ -69,7 +60,7 @@ const WORK: ShapeWork[] = [
     said: "Nightly adds one migration over main: 0142_ledger_cursor.sql, from the ledger export work.",
     state: "done",
     age: "1m",
-    detail: "cockpit · build-box · Claude, for the migration check",
+    detail: "cockpit",
     outcome: ["1 migration found"],
   },
   {
@@ -78,7 +69,7 @@ const WORK: ShapeWork[] = [
     said: "Removed the old usage poller and its tests; the strip reads the forecast alone now.",
     state: "done",
     age: "1d",
-    detail: "cockpit · build-box · Claude",
+    detail: "cockpit",
     outcome: ["3 files changed", "214 lines removed", "Checks pass"],
   },
 ];
@@ -163,7 +154,7 @@ const HEADLINE: ParkedCard = {
   },
 };
 
-/** The six things waiting, longest-waiting first: two permissions, a question, a question of several answers, a decision card and a task to review. */
+/** The seven things waiting, longest-waiting first: two permissions, a question, a question of several answers, a decision card, a task to review and work that failed. */
 function allNeeds(): ShapeNeed[] {
   const none = { request: null, card: null, review: null };
   return [
@@ -174,9 +165,20 @@ function allNeeds(): ShapeNeed[] {
       title: "Copy the hub's database before every migration check",
       want: "The check now copies the hub's database to /tmp first and runs every pending migration against the copy. Nightly passes; main still passes.",
       wait: "1h",
-      detail: "cockpit · build-box · Claude",
+      detail: "cockpit",
       sessionId: null,
       review: { approveTo: "Done", backTo: "Doing" },
+      stale: false,
+    },
+    {
+      ...none,
+      key: "failed-ledger",
+      kind: "failed",
+      title: "Reconcile the ledger export",
+      want: "The export ran out of memory at 2.1 GB, on row 418,204.",
+      wait: "2h",
+      detail: "Northwind onboarding and billing migration",
+      sessionId: SESSIONS.failed,
       stale: false,
     },
     {
@@ -186,7 +188,7 @@ function allNeeds(): ShapeNeed[] {
       title: "Pricing page copy pass",
       want: "Which headline leads the pricing page?",
       wait: "25m",
-      detail: "caw-landing · studio-mac · Claude",
+      detail: "caw-landing",
       sessionId: idOf(8),
       card: HEADLINE,
       stale: false,
@@ -198,7 +200,7 @@ function allNeeds(): ShapeNeed[] {
       title: "Checkout returns 404 after payment",
       want: "Which payment paths should the regression tests cover?",
       wait: "12m",
-      detail: "Northwind onboarding and billing migration · build-box · Claude",
+      detail: "Northwind onboarding and billing migration",
       sessionId: SESSIONS.unread,
       request: parked(
         SESSIONS.unread,
@@ -245,7 +247,7 @@ function allNeeds(): ShapeNeed[] {
         "Cut the hero video to six seconds and caption it in four languages",
       want: "Where should the six-second cut end?",
       wait: "6m",
-      detail: "caw-landing · studio-mac · Claude",
+      detail: "caw-landing",
       sessionId: SESSIONS.long,
       request: parked(
         SESSIONS.long,
@@ -284,7 +286,7 @@ function allNeeds(): ShapeNeed[] {
       title: "Check which hubs in the fleet still stand at 0141",
       want: "Read the schema version of the hub on nimbus-build-02 over SSH",
       wait: "3m",
-      detail: "cockpit · build-box · Claude",
+      detail: "cockpit",
       sessionId: SESSIONS.asking,
       request: parked(
         DELEGATES.needs,
@@ -307,7 +309,7 @@ function allNeeds(): ShapeNeed[] {
       title: "Why does the hub's migration check refuse a nightly branch",
       want: "Run the migration check against a copy of the hub's database",
       wait: "2m",
-      detail: "cockpit · build-box · Claude",
+      detail: "cockpit",
       sessionId: SESSIONS.asking,
       request: parked(
         SESSIONS.asking,
