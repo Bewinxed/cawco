@@ -408,7 +408,7 @@ function pickedOf(asked: Node | null): Map<string, string | null> {
 }
 
 /** A rune's argument (`$derived(x)`, `$state(x)`) is its value; `$derived.by` is code. */
-function unwrapRune(node: Node): Node {
+export function unwrapRune(node: Node): Node {
   if (node.type !== "CallExpression") {
     return node;
   }
@@ -700,11 +700,15 @@ export class Tracer {
     }
     if (bound?.kind === "import") {
       const target = await this.reader.resolve(bound.source, path.code.file);
-      const code =
-        target && !target.endsWith(".svelte") ? this.read(target) : null;
-      const exported = code ? exportOf(code, bound.imported) : null;
-      if (code && exported) {
-        await this.expression({ ...path, code }, unwrapRune(exported));
+      const code = target ? this.read(target) : null;
+      const exported = code
+        ? await resolveExport(this.reader, code, bound.imported)
+        : null;
+      if (exported) {
+        await this.expression(
+          { ...path, code: exported.code },
+          unwrapRune(exported.node)
+        );
         return;
       }
       this.stop(path, node);
@@ -792,15 +796,20 @@ export class Tracer {
     const bound = bindingOf(path.code, name);
     let code: Code | null = path.code;
     let init: Node | null = bound?.kind === "value" ? bound.node : null;
+    let exported = name;
     if (bound?.kind === "import") {
       const target = await this.reader.resolve(bound.source, path.code.file);
-      code = target && !target.endsWith(".svelte") ? this.read(target) : null;
-      init = code ? exportOf(code, bound.imported) : null;
+      const loaded = target ? this.read(target) : null;
+      const resolved = loaded
+        ? await resolveExport(this.reader, loaded, bound.imported)
+        : null;
+      code = resolved?.code ?? null;
+      init = resolved?.node ?? null;
+      exported = resolved?.name ?? bound.imported;
     }
     if (!(code && init && variantsMaker(init))) {
       return null;
     }
-    const exported = bound?.kind === "import" ? bound.imported : name;
     return {
       config: init,
       path: { ...path, code, variants: { file: code.file, name: exported } },
@@ -1057,29 +1066,123 @@ export function bindingOf(code: Code, name: string): Binding | null {
   return null;
 }
 
-/** What module `code` exports as `name`: its initialiser. */
-function exportOf(code: Code, name: string): Node | null {
-  for (const program of code.programs) {
-    for (const statement of nodesAt(program, "body")) {
-      if (statement.type !== "ExportNamedDeclaration") {
+interface ResolvedExport {
+  code: Code;
+  name: string;
+  node: Node;
+}
+
+async function resolveFromModule(
+  reader: Reader,
+  fromFile: string,
+  specifier: string,
+  name: string,
+  seen: Set<string>
+): Promise<ResolvedExport | null> {
+  const target = await reader.resolve(specifier, fromFile);
+  if (!target) {
+    return null;
+  }
+  try {
+    return await resolveExport(reader, reader.read(target), name, seen);
+  } catch {
+    return null;
+  }
+}
+
+async function resolveExportSpecifier(
+  reader: Reader,
+  code: Code,
+  statement: Node,
+  specifier: Node,
+  seen: Set<string>
+): Promise<ResolvedExport | null> {
+  const localNode = nodeAt(specifier, "local");
+  const localName = nameOf(localNode) ?? literalOf(localNode) ?? "";
+  const source = nodeAt(statement, "source");
+  if (typeof source?.value === "string") {
+    return await resolveFromModule(
+      reader,
+      code.file,
+      source.value,
+      localName,
+      seen
+    );
+  }
+  const bound = bindingOf(code, localName);
+  if (bound?.kind === "value") {
+    return { code, name: localName, node: bound.node };
+  }
+  if (bound?.kind === "import") {
+    return await resolveFromModule(
+      reader,
+      code.file,
+      bound.source,
+      bound.imported,
+      seen
+    );
+  }
+  return null;
+}
+
+async function resolveNamedExport(
+  reader: Reader,
+  code: Code,
+  statement: Node,
+  name: string,
+  seen: Set<string>
+): Promise<ResolvedExport | null> {
+  const declaration = nodeAt(statement, "declaration");
+  const named = declaration
+    ? nodesAt(declaration, "declarations").find(
+        (one) => nameOf(nodeAt(one, "id")) === name
+      )
+    : undefined;
+  if (named) {
+    const init = nodeAt(named, "init");
+    return init ? { code, name, node: init } : null;
+  }
+  const specifier = nodesAt(statement, "specifiers").find((one) => {
+    const exported = nodeAt(one, "exported");
+    return (nameOf(exported) ?? literalOf(exported)) === name;
+  });
+  return specifier
+    ? await resolveExportSpecifier(reader, code, statement, specifier, seen)
+    : null;
+}
+
+/** What module `code` exports as `name`, following re-exports (`export { x } from`, `export * from`) to its defining file. */
+export async function resolveExport(
+  reader: Reader,
+  code: Code,
+  name: string,
+  seen = new Set<string>()
+): Promise<ResolvedExport | null> {
+  const key = `${code.file}\0${name}`;
+  if (seen.has(key) || seen.size >= DEPTH) {
+    return null;
+  }
+  seen.add(key);
+  for (const statement of code.programs.flatMap((p) => nodesAt(p, "body"))) {
+    if (statement.type === "ExportAllDeclaration") {
+      const source = nodeAt(statement, "source");
+      if (typeof source?.value !== "string") {
         continue;
       }
-      const declaration = nodeAt(statement, "declaration");
-      const named = declaration
-        ? nodesAt(declaration, "declarations").find(
-            (one) => nameOf(nodeAt(one, "id")) === name
-          )
-        : undefined;
-      if (named) {
-        return nodeAt(named, "init");
+      const hit = await resolveFromModule(
+        reader,
+        code.file,
+        source.value,
+        name,
+        seen
+      );
+      if (hit) {
+        return hit;
       }
-      const specifier = nodesAt(statement, "specifiers").find((one) => {
-        const exported = nodeAt(one, "exported");
-        return (nameOf(exported) ?? literalOf(exported)) === name;
-      });
-      if (specifier) {
-        const bound = bindingOf(code, nameOf(nodeAt(specifier, "local")) ?? "");
-        return bound?.kind === "value" ? bound.node : null;
+    } else if (statement.type === "ExportNamedDeclaration") {
+      const hit = await resolveNamedExport(reader, code, statement, name, seen);
+      if (hit) {
+        return hit;
       }
     }
   }

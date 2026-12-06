@@ -14,6 +14,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { shorthandsOf } from "./tailwind";
 
 /** What Tune uses of a PostCSS node. */
 interface CssNode {
@@ -254,7 +255,16 @@ export function declarationIn(
   const conditions = asked.conditions
     .filter((one) => !one.startsWith("@layer") || one.includes(" "))
     .map(sameCondition);
-  const found = byKey.get(`${chain.join("\0")}\0${asked.property}`) ?? [];
+  const prefix = `${chain.join("\0")}\0`;
+  let found = byKey.get(`${prefix}${asked.property}`) ?? [];
+  if (found.length === 0) {
+    for (const shorthand of shorthandsOf(asked.property)) {
+      const hit = byKey.get(`${prefix}${shorthand}`);
+      if (hit && hit.length > 0) {
+        found = [...found, ...hit];
+      }
+    }
+  }
   const matching = found.filter((one) =>
     conditions.every((condition) => one.conditions.includes(condition))
   );

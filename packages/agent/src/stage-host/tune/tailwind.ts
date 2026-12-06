@@ -527,6 +527,10 @@ const readsToken = (
 export const reaches = (written: string, longhand: string): boolean =>
   written === longhand || (NAMES_OF[longhand] ?? []).includes(written);
 
+/** Shorthands and logical names whose declaration reaches `longhand`. */
+export const shorthandsOf = (longhand: string): readonly string[] =>
+  NAMES_OF[longhand] ?? [];
+
 /**
  * Each longhand Tune reads, with every name a declaration can set it
  * under in a horizontal writing mode (its shorthands and logical names),
