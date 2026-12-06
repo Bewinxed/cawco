@@ -6,9 +6,9 @@
 import HomeShapeLive from "./home-shape-live.svelte";
 
 export default {
-  title: "Home/By what waits",
+  title: "Home shapes/Queue first, by what waits",
   component: HomeShapeLive,
-  args: { waiting: "all", again: 0 },
+  args: { shape: "queue", waiting: "all", again: 0 },
 };
 
 /** Only the sessions' asks wait on me: two permissions, a question with one answer and one with several. */
