@@ -87,7 +87,7 @@
   class={[
     "flex min-w-0 flex-auto flex-col bg-(--ground)",
     needsOpen ? "min-h-full" : "h-full",
-    wide ? "px-space-6 pt-page-top pb-space-6" : "px-space-4 pt-space-4",
+    wide ? "px-space-6 pt-space-6 pb-space-6" : "px-space-4 pt-space-4",
   ]}
   data-shape="board"
 >
@@ -157,7 +157,7 @@
     <!-- On a phone, while both stand folded, their heads share one line. -->
     <div
       class={[
-        "flex min-w-0 flex-none flex-col gap-space-6 desk:w-(--spacing-board-column)",
+        "flex min-w-0 flex-none flex-col gap-space-6 desk:w-xs",
         movingShown.length + backShown.length === 0 &&
           "max-desk:flex-row max-desk:gap-space-4 max-desk:[&>*]:flex-1",
       ]}
