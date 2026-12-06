@@ -581,11 +581,9 @@ export const createAccess = (ctx: AccessContext) => {
   return {
     namedIn,
     above,
-    answerable,
     deletable,
     embeds,
     holder,
-    holdersInLine,
     inItsSession,
     leftInProject,
     nameable,

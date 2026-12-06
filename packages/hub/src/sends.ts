@@ -2493,7 +2493,7 @@ export const createSends = (ctx: SendsContext) => {
       : [...content, { type: "text", text: withReminder("", lines) }];
   };
 
-  /** A send that starts a turn carries its project's open questions to the person (open-asks.ts); none for a quiet note. */
+  /** A send that starts a turn carries the open questions to the person its session and its delegation tree asked, the rest of its project's counted (open-asks.ts); none for a quiet note. */
   const turnAsks = (
     row: InstanceRow | undefined,
     message: HubEnvelope<"send">["payload"]["message"]
@@ -2516,8 +2516,8 @@ export const createSends = (ctx: SendsContext) => {
    * every harness alike: the send's own reminder (core
    * `NeutralUserMessage.reminder`: where it came from, which skill applies),
    * then the person's presence ({@link personSaid}), then, on a send that
-   * starts a turn, its project's open questions to the person
-   * (open-asks.ts). The record keeps the
+   * starts a turn, the open questions to the person it and its delegation
+   * tree asked (open-asks.ts). The record keeps the
    * send as it was accepted: the person's bubble is their words alone. A
    * keep-alive ping goes as it is; a send to a session that does not talk
    * with the person (roles.ts `talksWithPerson`: a work item asks its

@@ -5116,6 +5116,7 @@ export const createServer = (
     ledProjects,
     // A line of sessions reads its sessions' artifacts (delegation-tree.ts).
     line: (instance) => lineSessions(db, instance),
+    under: (instance) => sessionsUnder(db, instance.id),
     reach,
     places,
     placeWhere,
