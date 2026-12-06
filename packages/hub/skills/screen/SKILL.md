@@ -9,7 +9,7 @@ A **screen** is designed from the journey in, never from the pixels out. The pro
 
 ## Where the screen runs
 
-Every screen is real code from the first one. Where it is drawn (the design graph on a Vite, Astro or Nuxt stage, a `page` artifact on any other stack, or a scaffold first when there is no code yet) is the `design-explore` skill's "Where the graph runs": follow it before step 1.
+Every screen is real code from the first one. Where it is drawn (the design graph on a Vite, Astro or Nuxt stage, a `page` artifact on any other stack, or a scaffold first when there is no code yet) is `design-graph/references/stack.md`: follow it before step 1.
 
 ## Steps
 

@@ -2193,18 +2193,6 @@
           : null}
         {frame}
         {lang}
-        pick={directed && pickedKey === null
-          ? {
-              ask,
-              directions: directions.map((one) => ({
-                front: directionKey(one) === frontKey,
-                key: directionKey(one),
-                line: one.line,
-                name: one.name,
-              })),
-              onflip: flip,
-            }
-          : null}
         bind:room={stageRoom}
         ondifference={showDifference}
         onflip={() => {

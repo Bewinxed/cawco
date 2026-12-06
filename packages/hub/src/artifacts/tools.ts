@@ -141,7 +141,7 @@ const canvasFields = {
     )
     .optional()
     .describe(
-      'Each sets a story arg, for a situation no press reaches, like [{"name":"answer","kind":"select","options":["ok","refused"],"target":{"arg":"answer"}}].'
+      'Tuning controls, each setting a prop the mounted component takes (target.arg): a bounded value (number with min, max and step; color; select over named stops; toggle), or an action that replays the story, its arg counting presses. Like [{"name":"density","kind":"number","min":0,"max":2,"step":1,"target":{"arg":"density"}},{"name":"again","label":"Play again","kind":"action","target":{"arg":"again"}}]. A product state is a story in file; a choice is a direction.'
     ),
 };
 
@@ -186,8 +186,8 @@ const mermaid = z
 export const artifactCreate = {
   name: "artifact_create" as const,
   description:
-    "Something opened in the person's panel for them to act on: a decision page, the design graph, a preview or a canvas. " +
-    "Use it when they must pick, judge, try or draw, once the `show` skill has chosen `does`, `ask` and `kind`; it waits on them while a card or direction is unpicked. Proof, plans and finished work go in your own words, a task attempt's result by task_result.",
+    "Opens an artifact in the person's panel for them to act on: a decision page, a design graph, a preview or a canvas. " +
+    "Use it when they must pick, judge, try or draw, once the `show` skill has named `does`, `ask` and `kind`; proof, plans and finished work go in your own words, a task attempt's result through task_result.",
   input: {
     kind: z
       .enum(MADE_ARTIFACT_KINDS)
@@ -195,7 +195,7 @@ export const artifactCreate = {
         "page: `program`, `html`, or `dir` holding page.oui or page.html. component: the design graph: `file` a states file whose live story mounts the real component or screen, or a design folder: `html` one page, or `dir` a folder whose index.html loads its files or code (design-graph skill). preview: the running app (`port`, or a copy of `dir`) at `path`, for a flow he tries; it holds no CawCo sign-in. canvas: a drawing, never a screen: `elements`, `mermaid`, or empty."
       ),
     does: does.describe(
-      "pick: a decision page, never a design. judge: a design graph or a kept block. try: a preview. draw: a canvas."
+      "pick: a decision page. judge: a design graph or a kept block. try: a preview. draw: a canvas."
     ),
     ask,
     title,
@@ -285,7 +285,7 @@ export const artifactCreate = {
       .boolean()
       .optional()
       .describe(
-        'true: for a block of your reply, a page or a design that Preview("<name>") shows there (inline-block skill); made and listed, the panel left as it is. Use it for what reads whole in a reply\'s column the presence line names, or across its full width in a block that takes it (sized "full", or a Table wider than the column); anything wider opens in the panel, inline left out.'
+        'true: made for a block of your reply, a page or design that Preview("<name>") shows there (inline-block skill), the panel left as it is. Use it for what reads whole in the reply\'s column the presence line names, or across its full width in a block sized "full"; anything wider opens in the panel.'
       ),
   },
 };
@@ -293,7 +293,7 @@ export const artifactCreate = {
 export const artifactUpdate = {
   name: "artifact_update" as const,
   description:
-    "Changes an artifact of yours or your line's (the sessions above you and those under you), or one a cold session of your project left. Use it to revise one the person has open; the later write wins.",
+    "Revises an artifact in place: yours, your line's (the sessions above you and those under you), or one a cold session of your project left. Use it for a new round on one the person has open, or to fix what a read found.",
   input: {
     id,
     elements: elements.describe(
@@ -430,7 +430,7 @@ export const measureAsk = z.object({
 export const artifactRead = {
   name: "artifact_read" as const,
   description:
-    "The person's picks, notes and values on an artifact, each choice picked or not. Use it when the person has acted on an artifact, or to see one as they see it.",
+    "Reads an artifact: the person's picks, notes and values, and a design graph's frames as drawn. Use it when the person has acted on one, and to check what you made before you show it.",
   input: {
     id: id
       .optional()
@@ -476,9 +476,7 @@ export const artifactRead = {
           direction: z
             .string()
             .optional()
-            .describe(
-              "A direction's name, where the design's directions set args over its one states file."
-            ),
+            .describe("A direction's name, of a design with directions."),
           scheme: z.enum(["light", "dark"]).optional(),
           width: z
             .number()
@@ -514,8 +512,8 @@ export const LIST_PAGE = 25;
 export const artifactList = {
   name: "artifact_list" as const,
   description:
-    "Every artifact your artifact tools act on (yours, your line's, your project's pages, what its cold sessions left), newest first, with whose move each is. " +
-    "Use it to find an artifact's name before acting on it; what you asked the person is in open_items.",
+    "Lists the artifacts you act on (yours, your line's, your project's pages, what its cold sessions left), newest first, with whose move each is. " +
+    "Use it to find an artifact's name before acting on it; questions you put to the person are in open_items.",
   input: {
     cursor: z
       .string()
@@ -536,7 +534,7 @@ export const artifactShow = {
 export const artifactBrowse = {
   name: "artifact_browse" as const,
   description:
-    "An address that opens an artifact in your own browser tool, to click through it as the person would. " +
+    "Gives an address that opens an artifact in your own browser tool, to click through it as the person would. " +
     "Use it when the brief asks for that or a fault needs seeing.",
   input: { id },
 };
