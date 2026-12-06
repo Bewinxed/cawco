@@ -2,8 +2,8 @@
  * CawCo's shell parts as the design system builds them (Component Story
  * Format 3, live components): the sidebar, the top bar, Caw's panel, a
  * session's card and Home, each the real component mounted whole, light beside dark
- * (SchemePair; the top bar is the shell's own, and the shell is one to a
- * page, so it stands once, in the View's scheme), over one product-shaped
+ * (SchemePair; the sidebar and the top bar are the shell's own, and the
+ * shell is one to a page, so each stands once, in the View's scheme), over one product-shaped
  * fleet (fleet.ts): four projects,
  * studio-mac and build-box online with nimbus-build-02 away, and a session
  * in every state. The design graph's View draws each at a desk's width and
@@ -22,8 +22,11 @@ export default {
   component: SidebarPart,
 };
 
-/** The sidebar on a desk, put away behind its toggle, and as the phone's sheet. */
+/** The sidebar on a desk, in the Shell's rail on the page's ground, and as the phone's sheet. */
 export const Sidebar = {};
+
+/** The sidebar put away behind its toggle: the bar's corner, hosting the tabs. */
+export const SidebarAway = { args: { away: true } };
 
 /** The bar across the top of the screen, a conversation open under it. */
 export const TopBar = {
@@ -31,7 +34,7 @@ export const TopBar = {
   parameters: { viewport: 1440 },
 };
 
-/** Caw's panel hung from the top bar's glass: an update, a failed update with its error, a page to judge, and this browser's notifications. */
+/** Caw on a desk: his column beside the pane, as the Shell stands it; on a phone his panel hung from the bar's glass: an update, a failed update with its error, a page to judge, and this browser's notifications. */
 export const CawPanel = {
   component: CawPanelPart,
   parameters: { viewport: 1440 },
