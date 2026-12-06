@@ -48,7 +48,6 @@
     stale = false,
     frame,
     compare = null,
-    pick = null,
     lang,
     onflip,
     ondifference,
@@ -71,24 +70,6 @@
       flipped: boolean;
       name: string;
       read: StageDifferences | null;
-    } | null;
-    /**
-     * A design's pick while it waits on him: what it asks, and each
-     * direction's name over its one line, the one in front marked, a press
-     * on one bringing it in front. It stands over the drawing's top as the
-     * stage's other notices do, so what he decides and what each option
-     * means read without opening anything (the owner, 2026-12-06: "show me
-     * what am I supposed to be deciding on").
-     */
-    pick?: {
-      ask: string;
-      directions: {
-        front: boolean;
-        key: string;
-        line: string;
-        name: string;
-      }[];
-      onflip: (key: string) => void;
     } | null;
     /** The page's language, for its figures. */
     lang: string | undefined;
@@ -166,15 +147,12 @@
        glass under the panel's head (The Title Bars Follow Liquid Glass
        Rule): it takes no room, so the drawing stays where it stands.
        Nothing between its glasses takes a press from the drawing. -->
-  {#if stale || compare || variant || pick}
+  {#if stale || compare || variant}
     <div
       class="pointer-events-none absolute inset-x-0 top-(--notices-top) z-2 flex min-w-0 flex-col items-start gap-space-2 px-space-3 [&>*]:pointer-events-auto"
       data-slot="stage-notices"
       style:--notices-top="calc(var(--side-room, 0px) + var(--spacing-space-2))"
     >
-      {#if pick}
-        {@render pickCard(pick)}
-      {/if}
       {#if stale}
         <BarGlass form="group" title={words.stale}>
           <p
@@ -246,58 +224,6 @@
     </div>
   {/if}
 </section>
-
-<!-- The pick he is asked: its question, then each direction's name over
-     what it means, the one in front marked, on a card over the drawing's
-     top as the differences' card stands. -->
-{#snippet pickCard(asked: NonNullable<typeof pick>)}
-  <div
-    data-level={surfaceLevel}
-    class={[
-      floatingSurface({ motion: "pop" }),
-      "flex max-w-measure min-w-0 flex-col gap-space-2 p-space-3",
-    ]}
-    data-slot="stage-pick"
-  >
-    {#if asked.ask}
-      <p
-        class="m-0 type-label font-medium text-balance text-tx wrap-anywhere"
-        id="{uid}-ask"
-      >
-        {asked.ask}
-      </p>
-    {/if}
-    <ul
-      aria-labelledby={asked.ask ? `${uid}-ask` : undefined}
-      class="-mx-space-1 m-0 flex list-none flex-col p-0"
-    >
-      {#each asked.directions as one (one.key)}
-        <li class="min-w-0">
-          <button
-            type="button"
-            aria-current={one.front || undefined}
-            class="pointer-hit touch-hit flex w-full min-w-0 flex-col items-start rounded-sm px-space-1 py-space-1 text-start transition-control can-hover:hover:bg-ui aria-current:bg-ui"
-            data-slot="stage-pick-direction"
-            onclick={() => asked.onflip(one.key)}
-          >
-            <span
-              class={[
-                "min-w-0 type-label wrap-anywhere",
-                one.front ? "font-medium text-tx" : "text-tx",
-              ]}>{one.name}</span
-            >
-            {#if one.line}
-              <span
-                class="min-w-0 type-meta text-pretty text-tx-2 wrap-anywhere"
-                >{one.line}</span
-              >
-            {/if}
-          </button>
-        </li>
-      {/each}
-    </ul>
-  </div>
-{/snippet}
 
 <!-- Each difference a line, a link to its ring: one that went shows the
      compared state, where it stood, its ring dashed; one that came in or

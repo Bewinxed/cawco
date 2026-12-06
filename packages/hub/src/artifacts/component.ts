@@ -20,6 +20,7 @@ import {
   directionKey,
   type FrameRender,
   fileSets,
+  fileStoryRef,
   framesAlike,
   GRAPH_WIDTHS_SAID,
   type Interaction,
@@ -50,23 +51,23 @@ export interface CanvasInput {
   group?: Record<string, string> | undefined;
 }
 
-/** An example call, quoted by every refusal of a design graph's shape: the live story the person operates, a dial for what no press reaches. */
+/** An example call, quoted by every refusal of a design graph's shape: the live story the person operates, a state it needs, and a replay dial. */
 export const COMPONENT_EXAMPLE =
-  'artifact_create({ kind: "component", name: "pairing", title: "Pairing a phone", does: "judge", ask: "Judge pairing a phone: scan the code, approve it, and pin what reads wrong", file: "src/lib/Pairing.stories.ts:Live", dials: [{ name: "answer", label: "What the phone answers", kind: "select", options: ["Approved", "Denied", "No answer"], target: { arg: "answer" } }] })';
+  'artifact_create({ kind: "component", name: "pairing", title: "Pairing a phone", does: "judge", ask: "Judge pairing a phone: scan the code, approve it, and pin what reads wrong", file: ["src/lib/Pairing.stories.ts:Live", "src/lib/Pairing.stories.ts:Denied"], dials: [{ name: "again", label: "Play again", kind: "action", target: { arg: "again" } }] })';
 
 /** An example of a design's directions as arg values over its one states file, quoted by the create's shape and its refusals. */
 const ONE_FILE_EXAMPLE =
   'file: "src/lib/Tray.stories.ts:Live", directions: [{ name: "Family tray", line: "One thing per tray, replaced in place", args: { look: "family" } }, { name: "Status card", line: "One card whose words change", args: { look: "card" } }]';
 
 /** What `artifact_create` takes, said whole when a body is malformed or names no `title`, `does` or `ask`. */
-export const CREATE_SHAPE = `artifact_create takes kind, name (a slug, for tools and URLs), title (a few plain words that name it to the person), does (pick | judge | try | draw), ask (one line, what the person does here) and that kind's fields. A design graph: { kind: "component", name, title, does: "judge", ask, file, edges?, group?, dials?, directions?, pick? }; directions [{ name, line, args }], two or more, with pick ("quick" | "enlarged"): each direction the args it sets over every story of the one states file in file, so the graph flips between them in place (${ONE_FILE_EXAMPLE}); a direction that differs in code is a states file of its own instead, [{ file, name, line }], file then left out; a design folder, for work with no project behind it, a stack with no stage or a throwaway idea: { kind: "component", name, title, does: "judge", ask, html (one page) or dir (a folder: index.html at its top and anything it loads, React, Svelte or TypeScript with a package.json for its npm imports), content? ("document" | "chart" | "deck", each shown at its own size; a screen where it names none), directions? }, each direction { html or dir, name, line }, artifact_update with html, dir or directions changing it in place; edges [{ from: "Waiting", to: "Approved", label? }]; dials [{ name, kind: "number" | "color" | "select" | "toggle" | "text" | "action", label?, group?, min?, max?, step?, unit?, options?, target: { arg: "size" } }], each for a situation no press reaches; a value the person tunes (a padding, a corner, a type size, a colour) is theirs to click with Tune. Example: ${COMPONENT_EXAMPLE}.`;
+export const CREATE_SHAPE = `artifact_create takes kind, name (a slug, for tools and URLs), title (a few plain words that name it to the person), does (pick | judge | try | draw), ask (one line, what the person does here) and that kind's fields. A design graph: { kind: "component", name, title, does: "judge", ask, file, edges?, group?, dials?, directions?, pick? }; directions [{ name, line, args }], two or more, with pick ("quick" | "enlarged"): each direction the args it sets over every story of the one states file in file, so the graph flips between them in place (${ONE_FILE_EXAMPLE}); a direction that differs in code is a states file of its own instead, [{ file, name, line }], file then left out; a design folder, for work with no project behind it, a stack with no stage or a throwaway idea: { kind: "component", name, title, does: "judge", ask, html (one page) or dir (a folder: index.html at its top and anything it loads, React, Svelte or TypeScript with a package.json for its npm imports), content? ("document" | "chart" | "deck", each shown at its own size; a screen where it names none), directions? }, each direction { html or dir, name, line }, artifact_update with html, dir or directions changing it in place; edges [{ from: "Waiting", to: "Approved", label? }]; dials [{ name, kind: "number" | "color" | "select" | "toggle" | "text" | "action", label?, group?, min?, max?, step?, unit?, options?, target: { arg: "size" } }], each a bounded value a prop of the component takes or an action that replays the story; a product state is a story in file, a choice a direction, and a CSS value (a padding, a corner, a type size) is the person's to set with Tune. Example: ${COMPONENT_EXAMPLE}.`;
 
 /** An example of the person's graph's named stories, quoted by their refusals. */
 const NAMED_EXAMPLE =
   'file: ["src/lib/caw/CawSettings.stories.ts:Live", "src/lib/caw/RowQuiet.stories.ts:Before", "src/lib/caw/RowQuiet.stories.ts:After"]';
 
 /** What the person's graph loads, said by each refusal of its named stories. */
-const NAMED_RULE = `The person's graph loads the stories you name, each as path:Story (${NAMED_EXAMPLE}): the live story, a variant, a Before and an After, each direction's live story, in the order they step through them. A move from a named story (from: "<it>" and a play) comes with it. Your checklist of states stays on a graph of your own with reading: true, which loads whole files.`;
+const NAMED_RULE = `The person's graph loads the stories you name, each as path:Story (${NAMED_EXAMPLE}): the live story, each state the judgement needs that a press on it does not reach, a Before and an After, each direction's live story, in the order they step through them. A move from a named story (from: "<it>" and a play) comes with it. Your checklist of states stays on a graph of your own with reading: true, which loads whole files.`;
 
 /**
  * A design graph's states entries (core `STATES_ENTRY`) read: each states
@@ -228,7 +229,7 @@ export function canvasProblem(
   for (const dial of input.dials ?? []) {
     const { target } = dial;
     if (!(typeof target.arg === "string" && target.arg.length > 0)) {
-      return `Dial ${dial.name}'s target is a story arg, re-rendered in place: { arg: "answer" }. A value the person tunes (a padding, a corner, a type size, a colour) is theirs to click with Tune, never a dial. Example: { name: "answer", kind: "select", options: ["ok", "refused"], target: { arg: "answer" } }.`;
+      return `Dial ${dial.name}'s target is a story arg the component takes as a prop, re-rendered in place: { arg: "density" }. A CSS value (a padding, a corner, a type size) is the person's to set with Tune. Example: { name: "density", kind: "number", min: 0, max: 2, step: 1, target: { arg: "density" } }.`;
     }
     if (dial.kind === "select" && !dial.options?.length) {
       return `Dial ${dial.name} is a select: it takes options, like ["sm", "md", "lg"].`;
@@ -767,7 +768,7 @@ export const storiesSaid = (
     };
   });
 
-/** A frame a read asks for: its story, interaction and (optionally) scheme, width and direction (its key, where the design's directions are arg values). */
+/** A frame a read asks for: its story, interaction and (optionally) scheme, width and direction (its key, a direction set by its args). */
 export interface StateAsk {
   direction?: string;
   interaction?: Interaction;
@@ -778,8 +779,10 @@ export interface StateAsk {
 
 /**
  * `state` with its direction as the design names it (its name, or its key)
- * read as its key; or why it names none of the design's directions set by
- * their args.
+ * read as the stage draws it: a direction set by its args by its key; a
+ * direction that is a states file of its own as its story in that file
+ * (`file:Story`), no direction left. Or why it names none of the design's
+ * directions, naming each.
  */
 export const stateDirected = (
   state: StateAsk,
@@ -788,14 +791,23 @@ export const stateDirected = (
   if (state.direction === undefined) {
     return state;
   }
-  const directions = (spec?.directions ?? []).filter((one) => one.args);
+  const directions = spec?.directions ?? [];
   const named = directions.find(
     (one) =>
       one.name === state.direction || directionKey(one) === state.direction
   );
-  return named
-    ? { ...state, direction: directionKey(named) }
-    : `${state.direction} is no direction of this design set by its args: ${directions.map((one) => one.name).join(", ") || "it has none"}.`;
+  if (!named) {
+    return `${state.direction} is no direction of this design: its directions are ${directions.map((one) => one.name).join(", ") || "none"}.`;
+  }
+  if (named.args) {
+    return { ...state, direction: directionKey(named) };
+  }
+  const { file, story } = storyRefOf(state.story);
+  if (file !== undefined && file !== named.file) {
+    return `${state.story} names ${file}, and direction ${named.name} is ${named.file}: send story ${story} with it.`;
+  }
+  const { direction: _drawnAsItsFile, ...rest } = state;
+  return { ...rest, story: fileStoryRef(named.file, story) };
 };
 
 /**

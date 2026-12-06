@@ -11,3 +11,7 @@ A frame in the hover, focus or pressed column is the same story mounted again wi
 ## The delta
 
 `artifact_read({ id, state: { story, interaction } })` answers `frame.delta`: each element whose computed style changed between rest and the forced state, as `selector`, `source` (`file:line:column`) and `changed: { "background-color": [before, after] }`, with `animations`: each transition the state fired (`property`, `duration`, `delay`, `easing`). Read it as the definition of the state: what the person will see change.
+
+## The contour
+
+A changed property is not yet the proof of a state. The proof of a hover, a press, a selection or a focus is that the fill it paints takes its container's **contour**: in a rounded control, that control's radius less its inset; in a bar's glass, the capsule's radius less its pad on the corners facing the glass's ends, and the small join on those facing a neighbour. Read it from the delta: the fill's `border-radius` and box against its container's. An empty delta on a column that exists is a finding.

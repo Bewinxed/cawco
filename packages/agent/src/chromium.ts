@@ -45,9 +45,26 @@ export async function launchChromium(
     executablePath: executable,
     chromiumSandbox: sandbox,
     headless: true,
-    args: ["--disable-gpu"],
+    args: WEBGL_SOFTWARE,
   });
 }
+
+/**
+ * WebGL 2 drawn in software, so a WebGL component draws headless as it does
+ * in a person's browser: ANGLE on SwiftShader, its CPU renderer, which runs
+ * alike on Linux and macOS and needs no GPU. Named outright: `--disable-gpu`,
+ * which stood here, left WebGL to Chrome's SwiftShader fallback, which Chrome
+ * gives only with `--enable-unsafe-swiftshader`
+ * (https://chromium.googlesource.com/chromium/src/+/main/docs/gpu/swiftshader.md),
+ * a flag playwright-core adds by its own defaults today.
+ */
+const WEBGL_SOFTWARE = [
+  "--use-gl=angle",
+  "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader",
+  "--enable-webgl",
+  "--ignore-gpu-blocklist",
+];
 
 /**
  * The dashboard's stand-in, inside the page, before its own scripts run:
