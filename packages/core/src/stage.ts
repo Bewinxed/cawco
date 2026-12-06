@@ -701,14 +701,28 @@ export interface RenderReport {
 /**
  * The states files of `report` holding content the stage's own page has
  * not read: a frame `unseen` (its files changed since that page last read
- * them, or it never did). What the hub asks the daemon's reader for on any
- * read of a design graph, and what that reader waits on (agent
+ * them, or it never did), or, where the design's `directions` are arg
+ * values over a file, no frame of it in one of them (a page that drew the
+ * file as written, without them). What the hub asks the daemon's reader
+ * for on any read of a design graph, and what that reader waits on (agent
  * stage-render.ts): one rule on both sides.
  */
-export const readerOwed = (report: RenderReport): string[] =>
+export const readerOwed = (
+  report: RenderReport,
+  directions: readonly CanvasDirection[] = []
+): string[] =>
   report.sections
-    .filter((section) =>
-      section.frames.some((frame) => frame.state === "unseen")
+    .filter(
+      (section) =>
+        section.frames.some((frame) => frame.state === "unseen") ||
+        directions.some(
+          (one) =>
+            one.args !== undefined &&
+            one.file === section.file &&
+            !section.frames.some(
+              (frame) => frame.direction === directionKey(one)
+            )
+        )
     )
     .map((section) => section.file);
 
@@ -784,6 +798,8 @@ export interface StoryThrew {
 }
 
 export interface PostedReport extends PageReport {
+  /** The arg directions the page drew every story in ({@link directionsDrawnKey}); "" for none: the stage keeps a report for each. */
+  directions?: string;
   /** The states files the page is still drawing: their sections post once read. */
   drawing: string[];
   /**
@@ -963,6 +979,24 @@ export const argDirectionsOf = (
   (spec.directions ?? []).flatMap((one) =>
     one.file === file && one.args ? [{ ...one, args: one.args }] : []
   );
+
+/**
+ * What names the set of arg directions a stage's page draws every story
+ * in ({@link argDirectionsOf}): each one's key, in order; "" for none. The
+ * stage keeps a report of a states file for each such set, so a page that
+ * draws it as written never stands over one that draws it in directions.
+ */
+export const directionsDrawnKey = (
+  directions: readonly CanvasDirection[] | undefined
+): string => {
+  const keys = (directions ?? []).flatMap((one) =>
+    one.args ? [directionKey(one)] : []
+  );
+  return keys.length > 0 ? canonicalJson(keys) : "";
+};
+
+/** The canvas's report query naming the set of arg directions its frames are drawn in ({@link directionsDrawnKey}). */
+export const REPORT_DIRECTIONS_PARAM = "directions";
 
 /**
  * The key a direction is told apart by ({@link CanvasDirection}): its

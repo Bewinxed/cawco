@@ -14,7 +14,6 @@ import {
   type DesignOpened,
   designContentOf,
   designOf,
-  directionKey,
   GRAPH_WIDTHS_SAID,
   type RenderReport,
   readerOwed,
@@ -179,21 +178,8 @@ const directionsAsked = (spec: CanvasSpec | undefined) => {
   return directions.length > 0 ? { directions } : {};
 };
 
-/** Whether `report` draws each of `directions`' states files in each of them: a report a reader drew in none of them owes their frames. */
-const directionsDrawn = (
-  report: RenderReport,
-  directions: readonly CanvasDirection[]
-): boolean =>
-  directions.every((one) =>
-    report.sections
-      .filter((section) => section.file === one.file)
-      .every((section) =>
-        section.frames.some((frame) => frame.direction === directionKey(one))
-      )
-  );
-
-/** The direction he picked as a read says it: its name, its states file, and the args it sets there where it sets any. */
-const pickedSaid = (direction: CanvasDirection) => ({
+/** A direction as a read says it (each of the design's, and the one he picked): its name, its states file, and the args it sets there where it sets any. */
+const directionSaid = (direction: CanvasDirection) => ({
   name: direction.name,
   file: direction.file,
   ...(direction.args ? { args: direction.args } : {}),
@@ -743,7 +729,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   ) => {
     const held = drawnHeld(row, opened.report);
     const directions = argDirections(sheetOf(row)?.spec);
-    if (readerOwed(held).length === 0 && directionsDrawn(held, directions)) {
+    if (readerOwed(held, directions).length === 0) {
       const read: Pick<StageRendered, "report" | "undrawn" | "plansUnread"> = {
         report: held,
         undrawn: [],
@@ -1591,7 +1577,8 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       ...(Object.hasOwn(base.state, "tuned") ? { tuned: tuned.value } : {}),
       ...(spec?.directions?.length
         ? {
-            picked: pickedDirection ? pickedSaid(pickedDirection) : null,
+            directions: spec.directions.map(directionSaid),
+            picked: pickedDirection ? directionSaid(pickedDirection) : null,
             ...picklessOf(picked),
           }
         : {}),
@@ -1660,7 +1647,8 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       ...(Object.hasOwn(base.state, "tuned") ? { tuned: tuned.value } : {}),
       ...(design?.spec.directions?.length
         ? {
-            picked: pickedDirection ? pickedSaid(pickedDirection) : null,
+            directions: design.spec.directions.map(directionSaid),
+            picked: pickedDirection ? directionSaid(pickedDirection) : null,
             ...picklessOf(picked),
           }
         : {}),

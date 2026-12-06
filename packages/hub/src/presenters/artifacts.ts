@@ -406,6 +406,11 @@ const componentLines = (read: ComponentRead): string[] => {
     ...(read.tuned === undefined
       ? []
       : [`What they tuned: ${valueExcerpt(read.tuned, 600)}`]),
+    ...(read.directions?.length
+      ? [
+          `Its directions: ${read.directions.map((one) => (one.args ? `${one.name} (${JSON.stringify(one.args)})` : `${one.name} (${one.file})`)).join("; ")}. A frame of one is read with state: { story, direction: "<its name>" }.`,
+        ]
+      : []),
     ...pickedLines(read),
     ...(read.frame
       ? [`The frame asked: ${valueExcerpt(read.frame, 2000)}`]

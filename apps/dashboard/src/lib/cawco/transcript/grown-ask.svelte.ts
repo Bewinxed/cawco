@@ -186,6 +186,11 @@ export class GrownAsk {
   #askShape: GrownShape | null = null;
   /** The newest change of ask; an older one still landing leaves it be. */
   #askTurn = 0;
+  /** A growth asked whose card has not stood up yet: the pill's measures it grew from, and its turn ({@link #landGrowth}). */
+  #growing: {
+    size: ReturnType<typeof measureShape>["size"];
+    turn: number;
+  } | null = null;
   /** The field had the keys when the ask came up: it has them back after. */
   #askRefocus: boolean;
 
@@ -227,6 +232,8 @@ export class GrownAsk {
       if (!node) {
         return;
       }
+      // A card drawn after the tick its growth waited: it stands up now.
+      untrack(() => this.#landGrowth());
       // In the next frame (frameObserver): the fit eases the shape to the
       // card over --duration-base, which resizes it.
       const sizes = frameObserver(() => {
@@ -328,8 +335,28 @@ export class GrownAsk {
     this.askBox = { base: size.base, ext: 0, max };
     this.drawnAsk = next;
     this.askRaised = true;
+    this.#growing = { size, turn };
     await tick();
-    if (turn !== this.#askTurn || !this.askPanel) {
+    this.#landGrowth();
+  }
+
+  /**
+   * The growth under way stands up once its card is drawn: in the tick
+   * after it was asked, or, where the card's parts load first (the fleet's
+   * module, a parked pick's directions), as its panel comes
+   * (`askPanel`'s effect). Landed only after the tick, a card drawn later
+   * left the composer stepped aside for a card never shown: the composer
+   * gone, and the pick with it.
+   */
+  #landGrowth(): void {
+    const growing = this.#growing;
+    const shellEl = this.#parts.shell();
+    if (!(growing && this.askPanel && this.askBox && shellEl)) {
+      return;
+    }
+    this.#growing = null;
+    const { size, turn } = growing;
+    if (turn !== this.#askTurn) {
       return;
     }
     // The card stands on the shell's foot: the pill's height is its own.
@@ -386,6 +413,7 @@ export class GrownAsk {
 
   /** Answered, dismissed or withdrawn: back into the pill. */
   async #foldAsk(turn: number): Promise<void> {
+    this.#growing = null;
     this.askShown = false;
     this.askRaised = false;
     const shape = this.#askShape;
