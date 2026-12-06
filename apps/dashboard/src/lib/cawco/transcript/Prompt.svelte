@@ -799,9 +799,9 @@
         >{text}</span
       >
     {/snippet}
-    {#if saidPlace.current === "composer"}
-      <!-- The composer direction: what the conversation says of its
-           connection stands in the ask's title, where the reader acts. -->
+    {#if saidPlace.current === "below"}
+      <!-- The wave from below the composer: what the conversation says of
+           its connection stands in the ask's title, where the reader acts. -->
       <span class="min-w-0 shrink-100">
         <PaneSaidOver said={paneSaid(sessionsStore.session(pane) ?? undefined)}>
           <span class="flex min-w-0 items-center gap-space-2">

@@ -149,8 +149,8 @@
   onMount(() => () => clearTimeout(backTimer));
 
   const band = $derived.by((): BandState | null => {
-    // A design direction says the hub in the conversation itself, in room
-    // already drawn (pane-said.svelte.ts): the band opens no row.
+    // A wave design direction says the hub in the conversation itself
+    // (pane-said.svelte.ts): the band opens no row.
     if (!browser || saidPlace.current !== null) {
       return null;
     }

@@ -30,6 +30,7 @@
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "^3.0.0",
     "@cawco/core": "workspace:*",
     "@cawco/design-tokens": "workspace:*",
+    "@cawco/distortion-waves": "workspace:*",
     "@cawco/icons": "workspace:*",
     "@cawco/providers": "workspace:*",
     "@dagrejs/dagre": "3.1.3",
