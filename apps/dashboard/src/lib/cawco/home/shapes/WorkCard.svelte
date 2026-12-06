@@ -85,7 +85,7 @@
         </span>
         <div class="flex min-w-0 flex-auto flex-col gap-space-1">
           <a
-            class="focus-inset rounded-xs type-label text-tx text-pretty hover:underline"
+            class="focus-inset rounded-xs type-label text-tx text-pretty hover:underline max-desk:line-clamp-1"
             {href}>{title}</a
           >
           <span class="type-meta text-tx-2 text-pretty">{detail}</span>
