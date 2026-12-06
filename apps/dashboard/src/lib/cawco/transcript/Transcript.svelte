@@ -696,17 +696,20 @@
            omitted where the object is the whole sentence. Printing
            `glance.name` here and `d.label` once it settled changed
            the call's vocabulary the instant it completed. -->
-      {#if d.label}
+      <!-- The argument gives way first, on the verb's baseline (ToolGroup's
+           row). -->
+      <span data-box class="rail-line items-baseline flex-1">
+        {#if d.label}
+          <span
+            class="font-medium text-tx flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+            >{d.label}</span
+          >
+        {/if}
         <span
-          class="font-medium text-tx flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-          >{d.label}</span
+          class="type-code leading-sm text-tx-2 overflow-clip text-ellipsis whitespace-nowrap min-w-0 flex-1"
+          >{row.glance.glance}</span
         >
-      {/if}
-      <!-- The argument gives way first (ToolGroup's row). -->
-      <span
-        class="font-(family-name:--font-mono) text-tx-2 overflow-clip text-ellipsis whitespace-nowrap min-w-0 flex-1"
-        >{row.glance.glance}</span
-      >
+      </span>
     </div>
   {/if}
 {/snippet}
