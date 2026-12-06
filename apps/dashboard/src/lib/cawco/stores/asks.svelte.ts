@@ -12,6 +12,7 @@ import {
 } from "@cawco/core/activity";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { PermissionResult } from "@cawco/core/session-messages";
+import { isHubParent } from "@cawco/core/triggers";
 import { PERMISSION_DENIED } from "@cawco/core/words/permission-lines";
 import { sessionActivity } from "../activity";
 import { type FrameOf, takeFrame } from "../hub/frames";
@@ -247,11 +248,17 @@ const itemParents = $derived(
   )
 );
 
-/** The session that started `instanceId`, by its row, else by its work item; null for none. */
+/**
+ * The session that started `instanceId`, by its row, else by its work item;
+ * null for none, and for a run the hub started (core `isHubParent`: a
+ * task's, a routine's or an event's run names its thing, `thing:task:<id>`,
+ * which no session's row has). Such a run talks to the person itself: its
+ * asks stand in its own conversation, never under an id nothing opens.
+ */
 function parentOf(instanceId: string): string | null {
-  return (
-    rowById(instanceId)?.parentInstanceId ?? itemParents.get(instanceId) ?? null
-  );
+  const parent =
+    rowById(instanceId)?.parentInstanceId ?? itemParents.get(instanceId);
+  return parent && !isHubParent(parent) ? parent : null;
 }
 
 /**
