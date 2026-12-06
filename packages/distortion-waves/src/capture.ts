@@ -178,6 +178,14 @@ let APPEARANCE = -1;
 /* The box of a control: what tells a styled one from a bare one, and what a
    styled one must carry whole. */
 let STYLES_BOX: number[] = [];
+/* For each line's width (a border side's, the outline's, a column rule's),
+   its style's index; -1 for every other property. A width equal to the
+   initial one is still written where its style is not `none`: the initial
+   style is `none`, under which every width computes to 0, so a page that
+   sets `border: 0 solid` (Tailwind's preflight) reads 0 like the default,
+   and a copy that keeps only the style draws the initial `medium` width,
+   3px round every box. */
+let WIDTH_STYLE: number[] = [];
 let IN_BOX: boolean[] = [];
 let DIV: Base = { inh: [], non: [] };
 const bases = new Map<string, Base>();
@@ -238,6 +246,11 @@ function setup(): boolean {
     const pad = /^padding-(?:top|right|bottom|left)$/;
     IN_BOX = non.map((n) => edge.test(n) || fill.test(n) || pad.test(n));
     STYLES_BOX = non.map((n, i) => (edge.test(n) || fill.test(n) ? i : -1)).filter((i) => i >= 0);
+    const line = /^(border-(?:top|right|bottom|left)|outline|column-rule)-width$/;
+    WIDTH_STYLE = non.map((n) => {
+      const m = line.exec(n);
+      return m ? non.indexOf(`${m[1]}-style`) : -1;
+    });
   }
   DIV = base("div", XHTML_NS, "");
   return true;
@@ -622,6 +635,12 @@ function declare(record: Record<string, string> | undefined): string {
   return css;
 }
 
+/* Whether property `i` is a line's width whose style draws it (`WIDTH_STYLE`). */
+function drawnLine(cs: CSSStyleDeclaration, i: number): boolean {
+  const style = WIDTH_STYLE[i] ?? -1;
+  return style >= 0 && cs.getPropertyValue(NON[style]) !== "none";
+}
+
 /* One pseudo-element, as a class rule: there is no other way to style one. */
 function pseudo(el: Element, which: "::before" | "::after", mine: string[], w: Walk): string {
   const ps = getComputedStyle(el, which);
@@ -638,7 +657,7 @@ function pseudo(el: Element, which: "::before" | "::after", mine: string[], w: W
   const d = DIV.non;
   for (let i = 0; i < NON.length; i++) {
     let v = ps.getPropertyValue(NON[i]);
-    if (v === d[i]) continue;
+    if (v === d[i] && !drawnLine(ps, i)) continue;
     if (FOLLOWS[i] && v === color) continue;
     if (v.indexOf("url(") >= 0) v = embedURLs(v, w);
     css += `${NON[i]}:${v};`;
@@ -737,7 +756,7 @@ function element(el: Element, parent: string[] | null, parentNS: string | null, 
       // A scrolled parent: its children are moved by hand.
       v = v === "none" ? shift : `${shift} ${v}`;
     } else if (plain) {
-      if (v === d) continue;
+      if (v === d && !drawnLine(cs, i)) continue;
       if (FOLLOWS[i] && v === color) continue;
       if (i === TRANSFORM_ORIGIN && flat) continue;
       if (i === PERSPECTIVE_ORIGIN && cs.getPropertyValue("perspective") === "none") continue;
