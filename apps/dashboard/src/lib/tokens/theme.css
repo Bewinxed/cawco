@@ -673,13 +673,15 @@
 @utility type-meta {
   --tw-sort: vertical-align;
   font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm)
-    var(--font-sans);
+    var(--type-meta-face, var(--font-sans));
+  font-variant-numeric: var(--type-meta-numeric, normal);
 }
 
 @utility type-code {
   --tw-sort: vertical-align;
   font: var(--font-weight-normal) var(--text-sm) / var(--leading-base)
     var(--font-mono);
+  font-feature-settings: var(--type-code-features, normal);
 }
 
 @utility type-body {
@@ -696,16 +698,204 @@
 
 @utility type-title {
   --tw-sort: vertical-align;
-  font: var(--font-weight-medium) var(--text-lg) / var(--leading-lg)
-    var(--font-sans);
+  font: var(--type-title-weight, var(--font-weight-medium)) var(--text-lg) /
+    var(--leading-lg) var(--type-heading-face, var(--font-sans));
+  font-feature-settings: var(--type-title-features, normal);
   letter-spacing: var(--tracking-tight);
 }
 
 @utility type-kpi {
   --tw-sort: vertical-align;
-  font: var(--font-weight-medium) var(--text-xl) / var(--leading-lg)
-    var(--font-sans);
+  font: var(--type-title-weight, var(--font-weight-medium)) var(--text-xl) /
+    var(--leading-lg) var(--type-heading-face, var(--font-sans));
   font-variant-numeric: tabular-nums;
+}
+
+/* A font set put to what stands inside (the design board's font-set
+   directions: `data-face-body` for the words, labels and small text,
+   `data-face-title` for the titles and figures, `data-face-code` for the
+   code, inline code and tool rows; core house-faces.ts holds each face),
+   with the roles' parameters each face carries: the small text's figures
+   tabular, the titles at SemiBold with their punctuation lifted beside
+   capitals (`case`) where the face draws it, and the code's zero slashed
+   (`zero`) where the mono draws it, and the sans's cap height as its file
+   gives it (OS/2 sCapHeight over unitsPerEm), which the controls' centring
+   and the measured figures read. The `font` shorthand resets a role's
+   features, so each role sets them again from its tokens; what no role
+   sets takes the face from the box itself. A mono-led set
+   (`data-face-meta="mono"`) sets the small text in its mono too. */
+@layer base {
+  [data-face-body="plex"] {
+    --cap-height-sans: 0.698;
+    --font-sans:
+      "IBM Plex Sans", "IBM Plex Sans Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="plex"] {
+    --type-heading-face:
+      "IBM Plex Sans", "IBM Plex Sans Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: normal;
+  }
+  [data-face-body="source"] {
+    --cap-height-sans: 0.66;
+    --font-sans:
+      "Source Sans 3", "Source Sans 3 Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="source"] {
+    --type-heading-face:
+      "Source Sans 3", "Source Sans 3 Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-body="redhat"] {
+    --cap-height-sans: 0.7;
+    --font-sans:
+      "Red Hat Text", "Red Hat Text Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="redhat"] {
+    --type-heading-face:
+      "Red Hat Text", "Red Hat Text Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-body="rubik"] {
+    --cap-height-sans: 0.7;
+    --font-sans:
+      "Rubik", "Rubik Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="rubik"] {
+    --type-heading-face:
+      "Rubik", "Rubik Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-body="lato"] {
+    --cap-height-sans: 0.7165;
+    --font-sans: "Lato", "Lato Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="lato"] {
+    --type-heading-face:
+      "Lato", "Lato Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-body="atkinson"] {
+    --cap-height-sans: 0.668;
+    --font-sans:
+      "Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Fallback",
+      ui-sans-serif, system-ui, sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="atkinson"] {
+    --type-heading-face:
+      "Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Fallback",
+      ui-sans-serif, system-ui, sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-body="manrope"] {
+    --cap-height-sans: 0.72;
+    --font-sans:
+      "Manrope", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="manrope"] {
+    --type-heading-face:
+      "Manrope", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-body="public"] {
+    --cap-height-sans: 0.723;
+    --font-sans:
+      "Public Sans", "Public Sans Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="public"] {
+    --type-heading-face:
+      "Public Sans", "Public Sans Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: normal;
+  }
+  [data-face-body="hanken"] {
+    --cap-height-sans: 0.697;
+    --font-sans:
+      "Hanken Grotesk", "Hanken Grotesk Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-meta-numeric: tabular-nums;
+    font-family: var(--font-sans);
+  }
+  [data-face-title="hanken"] {
+    --type-heading-face:
+      "Hanken Grotesk", "Hanken Grotesk Fallback", ui-sans-serif, system-ui,
+      sans-serif;
+    --type-title-weight: 600;
+    --type-title-features: "case";
+  }
+  [data-face-code="plex"] {
+    --font-mono:
+      "IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, monospace;
+    --type-code-features: "zero";
+  }
+  [data-face-code="source"] {
+    --font-mono:
+      "Source Code Pro", "Source Code Pro Fallback", ui-monospace, monospace;
+    --type-code-features: "zero";
+  }
+  [data-face-code="redhat"] {
+    --font-mono:
+      "Red Hat Mono", "Red Hat Mono Fallback", ui-monospace, monospace;
+    --type-code-features: "zero";
+  }
+  [data-face-code="roboto"] {
+    --font-mono: "Roboto Mono", "Roboto Mono Fallback", ui-monospace, monospace;
+    --type-code-features: normal;
+  }
+  [data-face-code="jetbrains"] {
+    --font-mono:
+      "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, monospace;
+    --type-code-features: "zero";
+  }
+  [data-face-code="atkinson"] {
+    --font-mono:
+      "Atkinson Hyperlegible Mono", "Atkinson Hyperlegible Mono Fallback",
+      ui-monospace, monospace;
+    --type-code-features: "zero";
+  }
+  /* Where a set's mono draws its capitals at another height than its sans
+     (each from its file's OS/2: Roboto Mono 0.711, JetBrains Mono 0.73,
+     Source Code Pro 0.66 beside Manrope's 0.72), a measured figure is
+     sized to the sans's cap height (design.css `mono-figure`); where they
+     match, it stands at the line's whole pixel size. */
+  [data-face-code="roboto"],
+  [data-face-code="jetbrains"],
+  [data-face-body="manrope"] {
+    --mono-figure-adjust: cap-height var(--cap-height-sans);
+  }
+  [data-face-meta="mono"] {
+    --type-meta-face: var(--font-mono);
+  }
 }
 
 /* The surface ladder. A surface stands one level above the surface it opens

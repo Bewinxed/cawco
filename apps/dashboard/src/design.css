@@ -576,6 +576,7 @@
   pre {
     font-family: var(--font-mono);
     font-variant-ligatures: none;
+    font-feature-settings: var(--type-code-features, normal);
   }
 
   /* Headings balance their lines, a heading drawn as a div by its
@@ -2511,6 +2512,7 @@
    shorthand on the same element would reset the face. */
 @utility mono-figure {
   font-family: var(--font-mono);
+  font-size-adjust: var(--mono-figure-adjust, none);
   font-variant-ligatures: none;
   font-variant-numeric: tabular-nums;
 }
