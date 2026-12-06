@@ -2504,13 +2504,13 @@
 
 /* A measured figure among the sans face's words (a time, a share left, a
    count, an hour tick): the mono face at its line's size, ligatures off,
-   tabular, its capitals brought to the sans face's cap height
-   (`--cap-height-sans`) so its digits stand as tall as the words beside
-   them. Put it on the figure's own span: a role's `font` shorthand on the
-   same element would reset the face. */
+   tabular. Geist Mono draws its capitals and figures at Geist's cap height
+   (both 0.71 of the em, their files' OS/2), so the figure stands as tall as
+   the words beside it at the line's whole pixel size, with no size adjusted
+   to a cap height. Put it on the figure's own span: a role's `font`
+   shorthand on the same element would reset the face. */
 @utility mono-figure {
   font-family: var(--font-mono);
-  font-size-adjust: cap-height var(--cap-height-sans);
   font-variant-ligatures: none;
   font-variant-numeric: tabular-nums;
 }
