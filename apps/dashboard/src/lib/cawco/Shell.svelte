@@ -140,10 +140,27 @@
     railWidth: initialRailWidth = null,
     /** Read from the `cawco-rail-hidden` cookie server-side, as the width is: the sidebar put away on a desk is away from the first paint. */
     railHidden: initialRailHidden = false,
+    brandPlace = "row",
+    homePage = false,
   }: {
     children: import("svelte").Snippet;
     railWidth?: number | null;
     railHidden?: boolean;
+    /**
+     * The bar's brand over the rail, two directions of the owner's pick
+     * (design-board/shell/BarBrand.stories.ts) beside today's: `row`, the
+     * mark and wordmark with Start session at the rail's edge, a row as
+     * wide as the rail; `items`, the three as plain bar items side by side,
+     * no row; `toggle`, no brand on the bar, Start session beside the
+     * sidebar's toggle.
+     */
+    brandPlace?: "row" | "items" | "toggle";
+    /**
+     * Home stands in front as the page the Shell holds (its `children`), as
+     * a states file of Home draws it: what the board's route says in the
+     * app (`onSession`, no tab in front).
+     */
+    homePage?: boolean;
   } = $props();
 
   // Seeded once from the server's reading; dragging owns it after that.
@@ -1572,13 +1589,18 @@
      past the 16px a name needs from a control. `side` stands it on one side
      of a line only, while the server's paint stands for both. -->
 {#snippet crumbName(side?: string)}
+  <!-- Over a desk's rail the brand stands absolute across the rail's
+       stretch of the bar (`brand`), so the crumb starts past it, at the
+       rail's edge and the page's own inset after it (`data-over-rail`). -->
   <span
     data-slot="crumb"
     data-led={railed !== false || undefined}
+    data-over-rail={(railed !== false && !railHidden) || undefined}
     class={[
-      "min-w-0 truncate ps-space-6 data-led:ps-space-1 me-space-3 max-desk:ps-0 coarse:portrait:ps-0",
+      "min-w-0 truncate ps-space-6 data-led:ps-space-1 desk:data-over-rail:ps-(--crumb-in) me-space-3 max-desk:ps-0 coarse:portrait:ps-0",
       side,
     ]}
+    style:--crumb-in={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-control-xs) - 2 * var(--spacing-space-2) + var(--spacing-space-6))"}
     in:riseIn
     out:crossOut
   >
@@ -1713,7 +1735,8 @@
              icon is misaligned with the rest of the tab bar"). The phone's
              sheet carries its own (Sidebar). -->
         <div
-          class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:w-(--brand-w) data-railed:pe-rail-pad-x"
+          class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:data-[place=row]:w-(--brand-w) data-railed:data-[place=row]:pe-rail-pad-x"
+          data-place={brandPlace}
           data-railed={!railHidden || undefined}
           data-slot="brand"
           style:--brand-start={"calc(var(--spacing-control-xs) + 2 * var(--spacing-space-2))"}
@@ -1722,6 +1745,7 @@
         >
           <a
             class="flex items-center gap-space-2 rounded-xs px-space-1 no-underline focus-inset"
+            hidden={brandPlace === "toggle"}
             href="/session"
           >
             <img
@@ -1740,7 +1764,7 @@
               <Button
                 {...tip}
                 aria-label="Start session"
-                class="ms-auto"
+                class={brandPlace === "row" ? "ms-auto" : undefined}
                 data-start-session
                 icon={IconPlus}
                 onclick={(event: MouseEvent) =>
@@ -2198,7 +2222,10 @@
           {#if railed !== false && cawOpen && !full}
             <div class="hidden desk:contents" id="caw-column">
               <RegionBoundary face="line" part="caw">
-                <CawColumn />
+                <CawColumn
+                  homeInFront={homePage ||
+                    (onSession && workspace.activeTab === null)}
+                />
               </RegionBoundary>
             </div>
           {/if}

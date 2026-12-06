@@ -59,7 +59,7 @@
 
 <!-- The frame is the window: the shell fills it, as it fills the page. -->
 <div class="flex h-dvh w-dvw min-w-0">
-  <Shell>
+  <Shell homePage>
     {#key again}
       {#if shape === "tiers"}
         <HomeTiers

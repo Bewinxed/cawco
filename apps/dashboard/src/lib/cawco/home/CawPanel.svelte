@@ -48,6 +48,7 @@
     quiet,
     onchoose,
     answers = null,
+    needsShown = true,
   }: {
     /** A conversation's row opens it with its newest ask up on its composer (home/chat-asks); none: it opens the conversation. */
     answers?: NeedsAnswers | null;
@@ -56,6 +57,12 @@
     quiet: string;
     /** A row was chosen: the panel closes as it opens. */
     onchoose: () => void;
+    /**
+     * Whether it lists what needs him: not while Home is in front on a
+     * desk, which leads with the same work (CawColumn), so the column holds
+     * Caw and the notices alone.
+     */
+    needsShown?: boolean;
   } = $props();
 
   /**
@@ -217,7 +224,7 @@
   {@attach reflow()}
   {@attach measured}
 >
-  {#if needs.length > 0}
+  {#if needsShown && needs.length > 0}
     <section data-slot="section" aria-labelledby="caw-needs" data-flip="box">
       <div
         data-slot="head"
@@ -372,6 +379,8 @@
     </section>
   {/if}
 
+  <!-- Caught up only when nothing needs him at all: with Home leading the
+       work (`needsShown` off) the list stands empty rather than saying so. -->
   {#if needs.length === 0 && noticeCount === 0}
     <!-- mark-line: Caw stands above the words, not beside them -->
     <div

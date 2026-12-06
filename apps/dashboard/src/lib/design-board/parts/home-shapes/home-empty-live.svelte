@@ -35,7 +35,7 @@
 
 <div class="flex h-dvh w-dvw min-w-0 [&_[data-slot=empty-measure]]:mx-auto">
   {#key again}
-    <Shell>
+    <Shell homePage>
       {#snippet children()}{/snippet}
     </Shell>
   {/key}
