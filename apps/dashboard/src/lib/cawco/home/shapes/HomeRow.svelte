@@ -5,13 +5,16 @@
   /** A row's state: a piece of work's, or waiting on him. */
   type RowState = WorkState | "needs";
 
-  /** Each state's one mark on Home: what needs him, what moves, what came back and what is held. */
-  const MARK: Record<RowState, GlyphStatus> = {
+  /**
+   * Each state's mark on Home: only what needs him carries the loud one,
+   * and a piece held by a machine that went away its muted away glyph;
+   * what moves and what came back carry none, so the loud one is found.
+   */
+  const MARK: Record<RowState, GlyphStatus | null> = {
     needs: "needs",
-    moving: "working",
+    moving: null,
     held: "away",
-    done: "done",
-    failed: "failed",
+    done: null,
   };
 
   /** Each state in words, for a screen reader: the mark never says it alone. */
@@ -20,7 +23,6 @@
     moving: "Moving",
     held: "Machine away",
     done: "Came back",
-    failed: "Failed",
   };
 </script>
 

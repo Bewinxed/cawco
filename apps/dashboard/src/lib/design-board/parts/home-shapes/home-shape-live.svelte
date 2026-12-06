@@ -19,8 +19,8 @@
    * things stand waiting on the person; `again` starts the frame over.
    */
   import { MediaQuery } from "svelte/reactivity";
-  import HomeSince from "#lib/cawco/home/shapes/HomeSince.svelte";
-  import HomeTiers from "#lib/cawco/home/shapes/HomeTiers.svelte";
+  import HomeBoard from "#lib/cawco/home/shapes/HomeBoard.svelte";
+  import HomeTabs from "#lib/cawco/home/shapes/HomeTabs.svelte";
   import Shell from "#lib/cawco/Shell.svelte";
   import { newSession } from "#lib/cawco/spawn/new-session.svelte.js";
   import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
@@ -32,7 +32,7 @@
     again = 0,
   }: {
     /** Which shape of Home: the graph's directions. */
-    shape: "tiers" | "since";
+    shape: "board" | "tabs";
     waiting?: Waiting;
     again?: number;
   } = $props();
@@ -61,15 +61,15 @@
 <div class="flex h-dvh w-dvw min-w-0">
   <Shell>
     {#key again}
-      {#if shape === "tiers"}
-        <HomeTiers
+      {#if shape === "board"}
+        <HomeBoard
           {fleet}
           onanswer={answer}
           onstart={() => newSession()}
           wide={!narrow.current}
         />
       {:else}
-        <HomeSince
+        <HomeTabs
           {fleet}
           onanswer={answer}
           onstart={() => newSession()}
