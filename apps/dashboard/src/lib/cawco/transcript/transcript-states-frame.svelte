@@ -132,7 +132,7 @@
    * pane reads, so each turn of its dial plays the pane's own move from the
    * state before; `placement` is where the direction on show puts the wave.
    */
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
   import { saidPlace } from "#lib/cawco/pane-said.svelte.js";
@@ -149,24 +149,37 @@
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
   import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
 
   let {
     connection = "Caught up",
+    after,
     placement = "Wave over the conversation",
     again = 0,
   }: {
-    /** The connection state the dial has the conversation in. */
+    /** The connection state the conversation comes to. */
     connection?: ConnectionState;
+    /**
+     * The state it comes to after holding `connection` a beat: the hub back
+     * after it dropped, so the wave goes out, holds while its line is read,
+     * and comes back.
+     */
+    after?: ConnectionState;
     /** Where the direction on show puts the wave. */
     placement?: Placement;
     /** Play again: each press replays the wave from the start. */
     again?: number;
   } = $props();
 
-  const situation = $derived<TranscriptState>(
-    CONNECTION_STATES[connection].situation
+  /** `after` reached: the beat held after the wave went out has passed. */
+  let moved = $state(false);
+  const standing = $derived<ConnectionState>(
+    moved && after !== undefined ? after : connection
   );
-  const holding = $derived<boolean>(CONNECTION_STATES[connection].held);
+  const situation = $derived<TranscriptState>(
+    CONNECTION_STATES[standing].situation
+  );
+  const holding = $derived<boolean>(CONNECTION_STATES[standing].held);
   const place = $derived<SaidPlace>(PLACEMENTS[placement]);
 
   setPaneFleet(fleetPane);
@@ -342,10 +355,33 @@
   connectionState.retryAt = null;
   connectionState.restart = null;
   let heard = $state(false);
+  /**
+   * The pane hears the hub and its machine once it stands drawn: every row
+   * the list put in measured and shown (virtua writes `visibility: hidden`
+   * on an item until it has its size). A connection lost on a conversation
+   * on screen bends what is on screen; heard as the pane mounted, the
+   * wave's picture was taken while the rows were still hidden, and it bent
+   * a blank pane over the conversation.
+   */
+  let unhear = (): void => undefined;
+  const hearOnceDrawn = (): void => {
+    unhear();
+    let frame = 0;
+    const look = (): void => {
+      const pane = root?.querySelector("[data-slot=pane]");
+      const hidden = pane?.querySelector('[style*="visibility: hidden"]');
+      if (pane && !hidden) {
+        heard = true;
+        return;
+      }
+      frame = requestAnimationFrame(look);
+    };
+    frame = requestAnimationFrame(look);
+    unhear = () => cancelAnimationFrame(frame);
+  };
   onMount(() => {
-    tick().then(() => {
-      heard = true;
-    });
+    hearOnceDrawn();
+    return () => unhear();
   });
 
   /**
@@ -355,7 +391,7 @@
    * situation is written again, so the wave goes out as it did the first
    * time.
    */
-  const replay = $derived(`${place}|${connection}|${again}`);
+  const replay = $derived(`${place}|${connection}|${after}|${again}`);
   let replayedFor = untrack(() => replay);
   $effect.pre(() => {
     const now = replay;
@@ -371,14 +407,31 @@
       hubBefore = null;
       before = null;
       heard = false;
-      tick().then(() => {
-        heard = true;
-      });
+      moved = false;
+      hearOnceDrawn();
     });
   });
 
   /** The situation the hub was last written for. */
   let hubBefore: TranscriptState | null = null;
+
+  /**
+   * Once the pane has heard the hub, `after` comes the wave's run out
+   * (SessionPane's `outMs`, twice the loop) and a beat to read its line.
+   */
+  const HELD_MS = 1500;
+  $effect(() => {
+    if (!(heard && after !== undefined) || moved) {
+      return;
+    }
+    const timer = setTimeout(
+      () => {
+        moved = true;
+      },
+      dur("--duration-loop") * 2 + HELD_MS
+    );
+    return () => clearTimeout(timer);
+  });
 
   // The hub, once the pane has seen it.
   $effect(() => {

@@ -557,6 +557,8 @@ interface Walk {
   nodes: number;
   missing: Map<string, Loader>;
   families: Set<string>;
+  /** Each long data URL a value uses, and the property naming it (`hoist`). */
+  urls: Map<string, string>;
 }
 
 // Characters XML will not carry.
@@ -579,7 +581,8 @@ const URL_IN_CSS = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/g;
 function embedURLs(value: string, w: Walk): string {
   return value.replace(URL_IN_CSS, (whole, a?: string, b?: string, c?: string) => {
     const raw = a ?? b ?? c ?? "";
-    if (!raw || raw.startsWith("data:") || raw.startsWith("#")) return whole;
+    if (raw.startsWith("data:")) return hoist(raw, w);
+    if (!raw || raw.startsWith("#")) return whole;
     let abs: string;
     try {
       abs = new URL(raw, document.baseURI).href;
@@ -589,8 +592,33 @@ function embedURLs(value: string, w: Walk): string {
     const hash = abs.indexOf("#");
     if (hash >= 0 && abs.slice(0, hash) === location.href.split("#")[0]) return `url("${abs.slice(hash)}")`;
     const data = want(w, "u:" + abs, () => fetchData(abs));
-    return data ? `url("${data}")` : "none";
+    return data ? hoist(data, w) : "none";
   });
+}
+
+/* Data this long is written once, as a property on the picture's root, and
+   named wherever a value uses it: one image drawn by many elements (an
+   agent's glyph on each of its rows) was its whole data in every rule, ten
+   copies of a 112 kB PNG in one picture, all of it escaped, encoded and
+   parsed again on every run. */
+const HOISTED = 256;
+
+function hoist(data: string, w: Walk): string {
+  if (data.length < HOISTED) return `url("${data}")`;
+  let name = w.urls.get(data);
+  if (name === undefined) {
+    name = `--dwu${w.urls.size}`;
+    w.urls.set(data, name);
+  }
+  return `var(${name})`;
+}
+
+/* The hoisted data, declared once at the picture's root. */
+function hoisted(w: Walk): string {
+  if (!w.urls.size) return "";
+  let css = ":root{";
+  for (const [data, name] of w.urls) css += `${name}:url("${data}");`;
+  return css + "}";
 }
 
 function noteFamilies(value: string, w: Walk) {
@@ -829,7 +857,7 @@ function element(el: Element, parent: string[] | null, parentNS: string | null, 
 }
 
 function write(root: Element, o: SnapshotOptions): Walk {
-  const w: Walk = { o, root, out: [], rules: [], classes: 0, nodes: 0, missing: new Map(), families: new Set() };
+  const w: Walk = { o, root, out: [], rules: [], classes: 0, nodes: 0, missing: new Map(), families: new Set(), urls: new Map() };
   element(root, null, XHTML_NS, "", w);
   return w;
 }
@@ -895,7 +923,7 @@ export async function snapshot(root: HTMLElement, o: SnapshotOptions): Promise<S
   const W = Math.max(1, Math.round(o.width * o.scale));
   const H = Math.max(1, Math.round(o.height * o.scale));
   const embedded = fonts.length > 0 || w.out.some((s) => s.indexOf("data:") >= 0);
-  const body = `<style>${escapeText(fonts + w.rules.join(""))}</style>` + w.out.join("");
+  const body = `<style>${escapeText(fonts + hoisted(w) + w.rules.join(""))}</style>` + w.out.join("");
   // The picture is laid out at the backing scale, as the page is on screen:
   // text on a half CSS pixel (common in centred rows) then snaps to the same
   // device pixel as the live text. Laid out at 1× and scaled as it draws, it
