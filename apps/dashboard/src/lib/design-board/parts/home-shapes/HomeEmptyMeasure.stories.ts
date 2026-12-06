@@ -5,9 +5,9 @@
 import HomeEmptyLive from "./home-empty-live.svelte";
 
 export default {
-  title: "Home shapes/No machines, One measure",
+  title: "Home with no machine",
   component: HomeEmptyLive,
-  args: { edge: "measure" },
+  args: { again: 0 },
   // The hub reached, every list read: four projects, and no machine.
   async beforeEach() {
     // The workspace started as the app starts it (start.ts), so the stores
@@ -37,5 +37,5 @@ export default {
   },
 };
 
-/** The picture centred over the column, the words on its left edge. */
-export const EmptyMeasure = {};
+/** No machine has joined yet: Home shows how to add one. */
+export const NoMachine = {};
