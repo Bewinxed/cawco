@@ -8,7 +8,7 @@ import HomeShapeLive from "./home-shape-live.svelte";
 export default {
   title: "Home shapes/By what waits",
   component: HomeShapeLive,
-  args: { shape: "queue", waiting: "all", again: 0 },
+  args: { shape: "tiers", waiting: "all", again: 0 },
 };
 
 /** Only the sessions' asks wait on me: two permissions, a question with one answer and one with several. */
@@ -20,8 +20,5 @@ export const OneWaiting = { args: { waiting: "one" } };
 /** Nothing waits on me: the fleet is just running. */
 export const NothingWaiting = { args: { waiting: "none" } };
 
-/** The One at a time shape, every thing waiting on me. */
-export const OneAtATime = { args: { shape: "deck" } };
-
-/** The By machine shape, every thing waiting on me. */
-export const ByMachine = { args: { shape: "roster" } };
+/** The "since you looked" shape, every thing waiting on me. */
+export const SinceYouLooked = { args: { shape: "since" } };
