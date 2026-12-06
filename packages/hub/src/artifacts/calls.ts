@@ -222,7 +222,7 @@ export const createArtifact = async (
   if (kind === "sheet") {
     return problem(400, {
       code: "artifact-kind-sheet",
-      detail: `A sheet is a design graph now: kind "component", with does and ask, its file the live story the person operates, a dial for each situation no press reaches. Example: ${COMPONENT_EXAMPLE}.`,
+      detail: `A sheet is a design graph now: kind "component", with does and ask, its file the live story the person operates and the states the judgement needs, its dials tuning values and replay. Example: ${COMPONENT_EXAMPLE}.`,
     });
   }
   if (body.draft && kind !== "canvas") {

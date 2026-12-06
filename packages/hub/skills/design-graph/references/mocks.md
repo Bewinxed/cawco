@@ -1,10 +1,21 @@
 # Where a mock stands
 
-A mock stands at the component's data, so the component in the frame is the product's own. Find where the component takes each thing from, and mock there.
+A mock stands at the component's data, so the component in the frame is the product's own. Find where the component takes each thing from, and mock there:
+
+| The component takes it from | The mock |
+| --- | --- |
+| A prop | The story's `args`; the fixture's `$state` for what a press changes |
+| An event it sends | The fixture's handler, through the prop that takes the event: the wait, then the answer the story's mock holds |
+| A store module | Written through the store's own writers in the story's `beforeEach` |
+| A store behind a provider | A decorator per story that makes and provides the instance |
+| The server's reads | The project's stand-in for its server, as a decorator (the dashboard's `hubAs`) |
+| A call the server lacks yet | One new function in the store the component reads; the mock stands at that function, and your report names it for the build |
 
 ## A prop, and an event
 
-The story's `args` are the props; a dial sets one on the live instance in place. An event leaves through the prop that takes it (`onpick`, `onchange`). A fixture's handler answers it as the server would: it holds the wait in its own `$state`, then writes the answer its dial's arg names, and the component draws both from its props.
+The story's `args` are the props; a dial sets a tuning value on the live instance in place. An event leaves through the prop that takes it (`onpick`, `onchange`). A fixture's handler answers it as the server would: it holds the wait in its own `$state`, then writes the answer the story's mock holds, and the component draws both from its props.
+
+The Dials face lists every prop the mounted component declares, so a fixture's `$props()` declare only what a dial tunes and the replay count. Each state's situation (which answer the server gives, which machine is away) is set inside its story: its `beforeEach` writing the store, or a decorator providing it.
 
 ## A store module
 

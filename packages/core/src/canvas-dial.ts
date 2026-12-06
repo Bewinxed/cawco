@@ -9,10 +9,11 @@ import { isRecord } from "./is-record";
 import { withoutUndefined } from "./without-undefined";
 
 /**
- * A property dial an agent declares on a canvas: a story arg re-rendered
- * through `update`, for a situation no press reaches. A value the person
- * tunes (a padding, a corner, a colour) is his to click with Tune (core
- * stage-tune.ts), never a dial. `text` sets a line of
+ * A property dial an agent declares on a canvas: a story arg the mounted
+ * component takes as a prop, re-rendered through `update`, for a value the
+ * person tunes along a bounded range. A product state is a story and a
+ * choice a direction; a CSS value (a padding, a corner) is his to set with
+ * Tune (core stage-tune.ts). `text` sets a line of
  * words; `action` is a button whose press sets its arg to the count of
  * presses so far, so a story replays on it; `group` is the heading it
  * stands under in the design graph's Dials face.
