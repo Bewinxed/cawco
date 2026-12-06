@@ -17,8 +17,8 @@
   import { IconChevronLeft, IconChevronRight, IconPlus } from "#lib/icons.js";
   import FleetLine from "./FleetLine.svelte";
   import HomeRow from "./HomeRow.svelte";
-  import NeedDecide from "./NeedDecide.svelte";
   import type { ShapeFleet, ShapeNeed, ShapeVerdict } from "./home-shape";
+  import NeedDecide from "./NeedDecide.svelte";
 
   let {
     fleet,
@@ -42,7 +42,8 @@
   );
   const shown = $derived<ShapeNeed | undefined>(fleet.needs[at]);
   const step = (by: number): void => {
-    const next = fleet.needs[(at + by + fleet.needs.length) % fleet.needs.length];
+    const next =
+      fleet.needs[(at + by + fleet.needs.length) % fleet.needs.length];
     front = next?.key ?? null;
   };
 
@@ -59,51 +60,56 @@
   <Elevated
     aria-label="Needs you"
     as="section"
-    class="flex flex-col gap-space-3 p-space-4"
     data-slot="deck"
     look={wide ? "panel" : "float"}
   >
-    <header class="flex items-center gap-space-2">
-      <h2 class="m-0 min-w-0 flex-auto type-label text-tx">
-        Needs you
-        <span class="num text-tx-2"
-          >{fleet.needs.length > 1
-            ? `${at + 1} of ${fleet.needs.length}`
-            : ""}</span
-        >
-      </h2>
-      {#if fleet.needs.length > 1}
-        <Button
-          aria-label="Previous"
-          onclick={() => step(-1)}
-          size="sm"
-          variant="ghost"
-        >
-          <IconChevronLeft />
-        </Button>
-        <Button
-          aria-label="Next"
-          onclick={() => step(1)}
-          size="sm"
-          variant="ghost"
-        >
-          <IconChevronRight />
-        </Button>
-      {/if}
-    </header>
-    <div class="flex flex-col gap-space-1">
-      <p class="m-0 truncate type-label text-tx">{need.title}</p>
-      <p class="m-0 type-meta text-tx-2">
-        {need.project} · {need.machine} · waiting {need.wait}
-      </p>
-      {#if need.review}
-        <p class="m-0 type-body text-tx">{need.want}</p>
-      {/if}
+    <!-- A float pads a half step, a panel a whole one: the deck's words sit a whole step in either way. -->
+    <div class={["flex flex-col gap-space-3", !wide && "p-space-2"]}>
+      <header class="flex items-center gap-space-2">
+        <h2 class="m-0 min-w-0 flex-auto type-label text-tx">
+          Needs you
+          <span class="num text-tx-2"
+            >{fleet.needs.length > 1
+              ? `${at + 1} of ${fleet.needs.length}`
+              : ""}</span
+          >
+        </h2>
+        {#if fleet.needs.length > 1}
+          <Button
+            aria-label="Previous"
+            onclick={() => step(-1)}
+            size="sm"
+            variant="ghost"
+          >
+            <IconChevronLeft />
+          </Button>
+          <Button
+            aria-label="Next"
+            onclick={() => step(1)}
+            size="sm"
+            variant="ghost"
+          >
+            <IconChevronRight />
+          </Button>
+        {/if}
+      </header>
+      <div class="flex flex-col gap-space-1">
+        <p class="m-0 truncate type-label text-tx">{need.title}</p>
+        <p class="m-0 type-meta text-tx-2">
+          {need.project} · {need.machine} · waiting {need.wait}
+        </p>
+        {#if need.review}
+          <p class="m-0 type-body text-tx">{need.want}</p>
+        {/if}
+      </div>
+      {#key need.key}
+        <!-- Decided here, as on every shape of Home. -->
+        <NeedDecide
+          {need}
+          onsettled={(verdict) => onanswer(need.key, verdict)}
+        />
+      {/key}
     </div>
-    {#key need.key}
-      <!-- Decided here, as on every shape of Home. -->
-      <NeedDecide {need} onsettled={(verdict) => onanswer(need.key, verdict)} />
-    {/key}
   </Elevated>
 {/snippet}
 
@@ -139,7 +145,10 @@
       </RowList>
     </section>
 
-    <section aria-labelledby="deck-fleet" class="flex flex-col gap-space-2 pb-space-6">
+    <section
+      aria-labelledby="deck-fleet"
+      class="flex flex-col gap-space-2 pb-space-6"
+    >
       <h2 class="m-0 type-label text-tx" id="deck-fleet">Fleet</h2>
       <!-- On a desk the rail's foot already holds the limits. -->
       <FleetLine limits={!wide} machines={fleet.machines} />

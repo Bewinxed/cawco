@@ -16,13 +16,7 @@ import type { PendingPermission } from "../../stores/sessions.svelte";
 
 /** Where a session stands, as its one mark says it on Home. */
 export type ShapeState =
-  | "needs"
-  | "working"
-  | "thinking"
-  | "failed"
-  | "yours"
-  | "idle"
-  | "away";
+  "needs" | "working" | "thinking" | "failed" | "yours" | "idle" | "away";
 
 export interface ShapeSession {
   /** Since it last moved, said short ("3m"). */
@@ -39,17 +33,17 @@ export interface ShapeSession {
 }
 
 /** What a thing waiting on you is: an ask to approve, a question, a page to pick on, a task to review. */
-export type ShapeNeedKind = "permission" | "question" | "pick" | "review";
+type ShapeNeedKind = "permission" | "question" | "pick" | "review";
 
 export interface ShapeNeed {
+  /** A decision page's card, as the composer's parked card (ParkedPrompt) answers it. */
+  card: ParkedCard | null;
   key: string;
   kind: ShapeNeedKind;
   machine: string;
   project: string;
   /** A permission or a question, as the composer's card (Prompt) answers it. */
   request: PendingPermission | null;
-  /** A decision page's card, as the composer's parked card (ParkedPrompt) answers it. */
-  card: ParkedCard | null;
   /** A task in review: the stages its Approve and Send back move it to. */
   review: { approveTo: string; backTo: string } | null;
   /** The session it opens; a task's review opens its task. */

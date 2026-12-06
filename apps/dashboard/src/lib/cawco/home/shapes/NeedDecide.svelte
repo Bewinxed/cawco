@@ -24,6 +24,14 @@
     onsettled: (verdict: ShapeVerdict) => void;
   } = $props();
 
+  /** A question answered, or a permission's Approve or Deny. */
+  const verdictOf = (behavior: "allow" | "deny"): ShapeVerdict => {
+    if (need.kind === "question") {
+      return "answer";
+    }
+    return behavior === "allow" ? "approve" : "deny";
+  };
+
   /** Who asks, as a session's card names its agent. */
   const ASKER = "Claude";
 
@@ -49,19 +57,14 @@
 <!-- A card carries no directions here: a design's directions are judged on its graph. -->
 {#snippet noDrawing()}{/snippet}
 
-<div class="relative min-w-0 pt-space-2" data-slot="decide">
+<!-- Room under it before the next thing waiting. -->
+<div class="relative min-w-0 pt-space-2 pb-space-4" data-slot="decide">
   {#if need.request}
     <!-- A permission or a question: the composer's own card. -->
     <Prompt
       asker={ASKER}
       onanswer={(result) => {
-        onsettled(
-          need.kind === "question"
-            ? "answer"
-            : result.behavior === "allow"
-              ? "approve"
-              : "deny"
-        );
+        onsettled(verdictOf(result.behavior));
         return null;
       }}
       request={need.request}
@@ -99,8 +102,7 @@
          each naming the stage it moves the task to. -->
     <div class="flex items-center justify-between gap-space-2">
       <Button
-        aria-label="Send {need.title} back to {need.review
-          .backTo}"
+        aria-label="Send {need.title} back to {need.review.backTo}"
         onclick={() => onsettled("send-back")}
         size="sm"
         title="Back to {need.review.backTo}"
@@ -110,8 +112,7 @@
         <span>Send back</span>
       </Button>
       <Button
-        aria-label="Approve {need.title}, to {need.review
-          .approveTo}"
+        aria-label="Approve {need.title}, to {need.review.approveTo}"
         onclick={() => onsettled("approve")}
         size="sm"
         title="On to {need.review.approveTo}"

@@ -1,3 +1,15 @@
+<script lang="ts" module>
+  import { page } from "$app/state";
+
+  // The fleet board is the page in front: Home stands where no tab is.
+  Object.assign(page, {
+    url: new URL(
+      "/session",
+      globalThis.location?.origin ?? "http://localhost/"
+    ),
+  });
+</script>
+
 <script lang="ts">
   /**
    * Home with no machine yet, in the app's shell (Shell, the real one): on

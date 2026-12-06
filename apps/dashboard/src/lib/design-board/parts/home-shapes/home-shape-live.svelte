@@ -43,8 +43,7 @@
   let answered = $state<Set<string>>(new Set());
   $effect(() => {
     // A press on Start again, or a new situation: every ask stands again.
-    void again;
-    void waiting;
+    [again, waiting].join();
     answered = new Set();
   });
 

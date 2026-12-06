@@ -67,45 +67,42 @@
   const unread = $derived(state === "yours" || state === "needs");
 </script>
 
-<Row
-  class="group/home-row relative data-held:opacity-55"
-  data-held={held || undefined}
-  data-state={state}
-  {below}
->
+<Row class="relative" data-held={held || undefined} data-state={state} {below}>
   {#snippet lead()}
     {#if mark}
-      <LiveDot class="pointer-events-none relative" size="lg" status={mark} />
+      <span class="pointer-events-none relative in-data-held:opacity-55">
+        <LiveDot size="lg" status={mark} />
+      </span>
     {/if}
   {/snippet}
   <a
     data-slot="cover"
     class="press-tint focus-inset absolute -inset-x-space-2 inset-y-0 rounded-sm hover:bg-ui"
-    {href}
-    ><span class="sr-only">{WORD[state]}: {title}. {doing}</span></a
+    {href}><span class="sr-only">{WORD[state]}: {title}. {doing}</span></a
   >
   <span
-    class="pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-label text-tx"
+    class="pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-label text-tx in-data-held:opacity-55"
     data-slot="title">{title}</span
   >
   {#if doing}
-  <span
-    class={[
-      "pointer-events-none relative line-clamp-2 line-clamp-std-2 type-body wrap-anywhere",
-      unread ? "text-tx" : "text-tx-2",
-    ]}
-    data-slot="doing">{doing}</span
-  >
+    <span
+      class={[
+        "pointer-events-none relative line-clamp-2 line-clamp-std-2 type-body wrap-anywhere in-data-held:opacity-55",
+        unread ? "text-tx" : "text-tx-2",
+      ]}
+      data-slot="doing">{doing}</span
+    >
   {/if}
   {#if where}
     <span
-      class="pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-meta text-tx-2"
+      class="pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-meta text-tx-2 in-data-held:opacity-55"
       data-slot="where">{where}</span
     >
   {/if}
   {#snippet trail()}
     {#if age}
-      <span class="pointer-events-none relative type-meta num text-tx-2"
+      <span
+        class="pointer-events-none relative type-meta num text-tx-2 in-data-held:opacity-55"
         >{age}</span
       >
     {/if}

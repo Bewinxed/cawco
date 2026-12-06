@@ -240,13 +240,26 @@ function allNeeds(): ShapeNeed[] {
         {
           questions: [
             {
-              question: "Which payment paths should the regression tests cover?",
+              question:
+                "Which payment paths should the regression tests cover?",
               header: "Tests",
               options: [
-                { label: "Card", description: "Stripe card checkout, the path that 404'd" },
-                { label: "Apple Pay", description: "Same redirect, a different return URL" },
-                { label: "Invoice", description: "B2B accounts paying by invoice" },
-                { label: "Refund return", description: "Coming back from a refund in the portal" },
+                {
+                  label: "Card",
+                  description: "Stripe card checkout, the path that 404'd",
+                },
+                {
+                  label: "Apple Pay",
+                  description: "Same redirect, a different return URL",
+                },
+                {
+                  label: "Invoice",
+                  description: "B2B accounts paying by invoice",
+                },
+                {
+                  label: "Refund return",
+                  description: "Coming back from a refund in the portal",
+                },
               ],
               multiSelect: true,
             },
@@ -261,7 +274,8 @@ function allNeeds(): ShapeNeed[] {
       ...none,
       key: "ask-hero-cut",
       kind: "question",
-      title: "Cut the hero video to six seconds and caption it in four languages",
+      title:
+        "Cut the hero video to six seconds and caption it in four languages",
       want: "Where should the six-second cut end?",
       wait: "6m",
       project: "caw-landing",
@@ -279,11 +293,13 @@ function allNeeds(): ShapeNeed[] {
               options: [
                 {
                   label: "On the logo (Recommended)",
-                  description: "Ends at 6.0s as the logo settles; the last 0.4s of its bounce goes.",
+                  description:
+                    "Ends at 6.0s as the logo settles; the last 0.4s of its bounce goes.",
                 },
                 {
                   label: "Before the logo",
-                  description: "Ends at 5.6s on the board; the logo comes in the page's own header.",
+                  description:
+                    "Ends at 5.6s on the board; the logo comes in the page's own header.",
                 },
               ],
               multiSelect: false,
@@ -336,7 +352,8 @@ function allNeeds(): ShapeNeed[] {
         {
           command:
             "cp ~/.cawco/hub.db /tmp/hub-copy.db && bun run check:migrations --branch nightly --db /tmp/hub-copy.db",
-          description: "Run the migration check against a copy of the hub's database",
+          description:
+            "Run the migration check against a copy of the hub's database",
         },
         "cockpit",
         2
@@ -347,8 +364,20 @@ function allNeeds(): ShapeNeed[] {
 }
 
 const MACHINES: ShapeFleet["machines"] = [
-  { id: "m-studio-mac", name: "studio-mac", os: "darwin", online: true, since: "" },
-  { id: "m-build-box", name: "build-box", os: "linux", online: true, since: "" },
+  {
+    id: "m-studio-mac",
+    name: "studio-mac",
+    os: "darwin",
+    online: true,
+    since: "",
+  },
+  {
+    id: "m-build-box",
+    name: "build-box",
+    os: "linux",
+    online: true,
+    since: "",
+  },
   {
     id: "m-nimbus-build-02",
     name: "nimbus-build-02",
@@ -364,21 +393,26 @@ export function shapeFleet(
   answered: ReadonlySet<string>
 ): ShapeFleet {
   const standing = allNeeds().filter((need) => !answered.has(need.key));
-  const needs =
-    waiting === "none"
-      ? []
-      : waiting === "one"
-        ? standing.filter((need) => need.key === "ask-migration-check")
-        : waiting === "asks"
-          ? standing.filter((need) => need.request !== null)
-          : standing;
+  const needs = standing.filter((need) => {
+    if (waiting === "none") {
+      return false;
+    }
+    if (waiting === "one") {
+      return need.key === "ask-migration-check";
+    }
+    if (waiting === "asks") {
+      return need.request !== null;
+    }
+    return true;
+  });
   const asking = needs.some((need) => need.sessionId === SESSIONS.asking);
   const sessions = SESSION_ROWS.map((one): ShapeSession => {
     if (one.id === SESSIONS.asking && !asking) {
       return {
         ...one,
         state: "working",
-        doing: "Running the migration check against a copy of the hub's database",
+        doing:
+          "Running the migration check against a copy of the hub's database",
         age: "now",
       };
     }
