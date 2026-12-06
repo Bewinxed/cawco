@@ -277,6 +277,15 @@ export const AGENTS: Agent[] = [
   },
 ];
 
+/**
+ * The reader's own mark on their turns (Who), on an agent mark's tile at
+ * its dot size: a person's head over their shoulders, the shoulders' ends
+ * dim so they slope (the owner's pick on the parts page's calls,
+ * 2026-12-04: "pixelated same style icon of the person"). It stands still:
+ * the reader's turns are said, never at work.
+ */
+export const READER = parse([".###.", ".###.", ".....", "+###+", "#####"]);
+
 /** Thinking's dimmed silhouette and its sparks' afterglow; Working's floor under a moving light. */
 const THINK = { floor: 0.45, glow: 0.75 };
 const WORK_FLOOR = 0.45;

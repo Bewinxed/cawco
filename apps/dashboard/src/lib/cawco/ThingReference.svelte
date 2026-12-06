@@ -20,7 +20,7 @@
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { chipPeek } from "./chip-peek.svelte";
   import type { ElementProps } from "./markdown-fleet";
-  import ReferenceFace, { referenceChipClass } from "./ReferenceFace.svelte";
+  import ReferenceFace from "./ReferenceFace.svelte";
   import { markLook, REFERENCE_LOOKS } from "./reference-looks";
   import { openThing } from "./reference-open.svelte";
   import { isThingKind, thingNamed } from "./reference-things.svelte";
@@ -38,7 +38,7 @@
   /** The conversation it stands in, which a task or a to-do stands beside. */
   const beside = besideHere();
 
-  let chip = $state<HTMLButtonElement>();
+  let chip = $state<HTMLElement>();
   // Inside the viewport: a chip near its end side peeks back from it.
   const peek = chipPeek(
     () => chip,
@@ -54,11 +54,12 @@
   );
 </script>
 
-{#if look}<button
+{#if look}<ReferenceFace
+    agent={mark?.agent}
     aria-label={name}
-    class={referenceChipClass(!!look.mark)}
     data-reference-chip={kind}
     data-reference-id={id}
+    glyph={mark?.glyph}
     onblur={peek.leave}
     onclick={() => {
       peek.leave();
@@ -68,18 +69,13 @@
     }}
     onpointerenter={peek.rest}
     onpointerleave={peek.leave}
+    state={thing?.state}
+    stateClass={look.state}
+    tone={mark?.tone}
     type="button"
-    bind:this={chip}
-  >
-    <ReferenceFace
-      agent={mark?.agent}
-      glyph={mark?.glyph}
-      state={thing?.state}
-      stateClass={look.state}
-      tone={mark?.tone}
-      {words}
-    />
-  </button>{/if}<Portal>
+    {words}
+    bind:ref={chip}
+  />{/if}<Portal>
   {#if peek.at && thing}
     <!-- The viewport is its room: a transcript's rows clip what stands inside them. -->
     <div

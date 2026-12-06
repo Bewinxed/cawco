@@ -9,10 +9,10 @@
    * Its act, Keep as artifact, is a bare symbol in one capsule of glass
    * standing beside the block, level with its top, in the room the block
    * keeps at its trailing side (theme.css `block-acts`: the capsule's
-   * width, its one item's `control-md`, and `space-2` from the block),
-   * never over its content past the phone line (on a phone the
-   * block takes the whole width and its acts float over its top trailing
-   * corner) and never taking a line of the reply's height: the reply has room beside a block, not above it (the
+   * width, its one item's `control-md`, and `space-2` from the block), at
+   * every width, a phone's too (the owner's pick on the parts page's
+   * calls, 2026-12-04: "Beside the block"), never over its content and
+   * never taking a line of the reply's height: the reply has room beside a block, not above it (the
    * owner, 2026-12-01: "there's plenty of space on the side of any
    * artifact that we don't need to take up useless vertical space"). The
    * room is kept from its first word, while it is still written, so
@@ -233,7 +233,7 @@
   style:--mark-in={marked
     ? "fade-in var(--duration-slow) var(--ease-out)"
     : undefined}
-  class="group/block relative my-space-4 data-acts:phone:block-acts-room data-[phone-acts=room]:data-acts:block-acts-room data-[phone-acts=row]:max-phone:flex data-[phone-acts=row]:max-phone:flex-col w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-highlight motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
+  class="group/block relative my-space-4 data-acts:block-acts-room w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-highlight motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
 >
   {#if still}
     <!-- Replaced: one frame on the page's ground (`edge-flat`) holding its

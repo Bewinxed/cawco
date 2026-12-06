@@ -22,9 +22,7 @@
   import MessageBody from "#lib/cawco/MessageBody.svelte";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
-  import ReferenceFace, {
-    referenceChipClass,
-  } from "#lib/cawco/ReferenceFace.svelte";
+  import ReferenceFace from "#lib/cawco/ReferenceFace.svelte";
   import { markLook } from "#lib/cawco/reference-looks.js";
   import { pickKey, pickRecord } from "#lib/cawco/transcript/block-fixture.js";
   import InlineBlockReply from "#lib/cawco/transcript/InlineBlockReply.svelte";
@@ -135,12 +133,7 @@ beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but o
         class="level-pane tx-columns min-w-0 bg-(--ground) pt-space-2 pb-space-6 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
       >
         <Turn you>
-          <Who
-            name="You"
-            timestamp="2026-11-11T14:02:00Z"
-            you
-            youMark={look === "you-person" ? "person" : "none"}
-          />
+          <Who name="You" timestamp="2026-11-11T14:02:00Z" you />
           <Well
             ><MessageBody
               said
@@ -162,16 +155,15 @@ beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but o
         {#each LINES as line (line.chip)}
           <p class="m-0 max-w-measure">
             {line.before}
-            <span class={referenceChipClass(!!line.task)}
-              ><ReferenceFace
-                glyph={line.task ? TASK_MARK.glyph : undefined}
-                state={glyphed(line.state) ? null : line.state.words}
-                words={line.chip}
-              />{#if glyphed(line.state)}<LiveDot
-                  status={line.state.glyph}
-                  tone={line.state.tone}
-                /><span class="sr-only">{line.state.words}</span>{/if}</span
-            >
+            <ReferenceFace
+              as="span"
+              glyph={line.task ? TASK_MARK.glyph : undefined}
+              state={glyphed(line.state) ? null : line.state.words}
+              words={line.chip}
+            />{#if glyphed(line.state)}<LiveDot
+                status={line.state.glyph}
+                tone={line.state.tone}
+              /><span class="sr-only">{line.state.words}</span>{/if}
             {line.after}
           </p>
         {/each}

@@ -230,6 +230,15 @@
     inline-size: 19px;
     block-size: 19px;
   }
+  .dm-you-dot {
+    --dm-w: 14px;
+    --dm-h: 14px;
+    --dm-frames: 1;
+    --dm-rest: translateY(0px);
+    --dm-step: 15px;
+    --dm-lit-at: -30px -3105px;
+    --dm-unlit-at: -45px -3105px;
+  }
   .dm-5d-idle {
     --dm-w: 14px;
     --dm-h: 14px;
