@@ -5315,6 +5315,7 @@ export type SectionUnloadedOutput = z.output<typeof SectionUnloadedShape>;
 const PostedReportShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     PageReportShape.unwrap().extend({
+      directions: z.string().optional(),
       drawing: z.array(z.string()),
       readFrom: z.record(z.string(), z.number()),
       threw: z.array(StoryThrewShape.unwrap()),

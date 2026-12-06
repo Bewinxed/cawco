@@ -215,16 +215,21 @@ function formatOf(prop: PropMeta, words: string): WordsFormat | undefined {
 /**
  * The props the face lists, each as the dial of its kind, in the
  * component's order: the control read off its type and its saved value
- * (`saved`, by name) before it falls back to a line of words.
+ * (`saved`, by name) before it falls back to a line of words. A prop an
+ * agent's dial sets, or the direction in front sets (`directed`, the
+ * head's switch its control), is not listed: the drawing takes their
+ * value over the story's.
  */
 export function propDials(
   props: readonly PropMeta[],
   dials: readonly GraphDial[],
-  saved: DialValues = {}
+  saved: DialValues = {},
+  directed: readonly string[] = []
 ): PropDial[] {
-  const dialed = new Set(
-    dials.flatMap((dial) => ("arg" in dial.target ? [dial.target.arg] : []))
-  );
+  const dialed = new Set([
+    ...dials.flatMap((dial) => ("arg" in dial.target ? [dial.target.arg] : [])),
+    ...directed,
+  ]);
   return props
     .filter((prop) => !dialed.has(prop.name))
     .map((prop) => dialOf(prop, saved[prop.name]))
