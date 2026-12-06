@@ -4,7 +4,7 @@
 
 import { madeViewOf, type Unplaced } from "@cawco/core/comments/made-view";
 import type { Pin } from "@cawco/core/comments/model";
-import { canvasOf } from "@cawco/core/stage";
+import { canvasOf, directionKey } from "@cawco/core/stage";
 import {
   shownName,
   stageDialsOf,
@@ -76,7 +76,7 @@ export class PaneSheet {
     return dials.values;
   });
 
-  /** The direction he picked, by its states file, as the artifact's doc keeps it (`picked`); null while none is. */
+  /** The direction he picked, by its key (core `directionKey`), as the artifact's doc keeps it (`picked`); null while none is. */
   readonly keptPick = $derived.by(() => {
     const kept = this.#deps.paneDoc.view?.choices.picked?.value;
     return typeof kept === "string" ? kept : null;
@@ -149,7 +149,18 @@ export class PaneSheet {
                   ? comparedStill(
                       session,
                       id,
-                      { ...at, story: `${against.file}:${storyOf(against)}` },
+                      {
+                        ...at,
+                        story: `${against.file}:${storyOf(against)}`,
+                        ...(against.args
+                          ? {
+                              direction: directionKey({
+                                file: against.file,
+                                args: against.args,
+                              }),
+                            }
+                          : {}),
+                      },
                       signal
                     )
                   : Promise.resolve(null);

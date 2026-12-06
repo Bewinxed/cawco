@@ -111,7 +111,12 @@ import {
   faultsWith,
   type PageFaultReport,
 } from "@cawco/core/page-faults";
-import type { ParkedItem, ParkedRead, ParkedState } from "@cawco/core/parked";
+import type {
+  ParkedDirection,
+  ParkedItem,
+  ParkedRead,
+  ParkedState,
+} from "@cawco/core/parked";
 import { pinName } from "@cawco/core/pin-name";
 import type {
   FolderWeight,
@@ -145,6 +150,8 @@ import {
   canvasPath,
   type DesignQuery,
   designOf,
+  directionKey,
+  distinctDirections,
   type EmbedShape,
   STAGE_IDLE_MS,
   type StageFrame,
@@ -183,7 +190,7 @@ import { artifactNamed, boardOf, createAccess, named } from "./access";
 import { canvasEntries } from "./canvas";
 import { quoteIn, recordOfRef } from "./cite";
 import {
-  type CanvasInput,
+  type CanvasAsked,
   CREATE_SHAPE,
   canvasProblem,
   designDialsProblem,
@@ -194,6 +201,7 @@ import {
   type StateAsk,
   specOf,
   stageSaid,
+  storyDirectionsOf,
 } from "./component";
 import type { ArtifactServiceDeps, HandedArtifactFile } from "./deps";
 import type { FolderReader } from "./design-files";
@@ -3269,6 +3277,23 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     });
   };
 
+  /** The state a still of a design's drawing is drawn at: its story, in its direction where that is arg values, at `width` in `scheme`; none for a drawing that names no story. */
+  const stillState = (
+    drawing: ParkedDirection,
+    scheme: "light" | "dark",
+    width: number
+  ) =>
+    drawing.story
+      ? {
+          state: {
+            story: `${drawing.file}:${drawing.story}`,
+            scheme,
+            width,
+            ...(drawing.args ? { direction: drawing.key } : {}),
+          },
+        }
+      : {};
+
   /** A reply's block `shown` showing design `row`: each drawing it shows, as the stage draws its story in each scheme. */
   const designStills = async (
     instance: InstanceRow,
@@ -3288,16 +3313,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         if (store.hasStill(row.id, key, scheme)) {
           continue;
         }
-        const state =
-          designOf(row) || !drawing.story
-            ? {}
-            : {
-                state: {
-                  story: `${drawing.file}:${drawing.story}`,
-                  scheme,
-                  width,
-                },
-              };
+        const state = designOf(row) ? {} : stillState(drawing, scheme, width);
         const drawn = await sheetReadOf(
           instance,
           row,
@@ -3308,7 +3324,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         );
         const why = stillKept(row, key, scheme, drawn);
         if (why) {
-          unkept.push(`${row.name} ${drawing.file} (${why})`);
+          unkept.push(`${row.name} ${drawing.name} (${why})`);
         }
       }
     }
@@ -3951,7 +3967,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * is no design graph, or a spec that does not hold (a design folder's
    * dials set CSS variables alone).
    */
-  const canvasAsked = (row: ArtifactRow, input: CanvasInput) => {
+  const canvasAsked = (row: ArtifactRow, input: CanvasAsked) => {
     const design = designOf(row);
     const canvas = sheetOf(row) ?? design;
     if (!(canvas?.spec && "port" in row.source && row.source.path)) {
@@ -3962,12 +3978,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     }
     const { files } = canvasOf(row.source.path);
     // Each direction names its file as the stage does, from the toolchain
-    // root; a design folder's, its page as the design names it.
+    // root (one that sets args and names none, the design's one states
+    // file); a design folder's, its page as the design names it.
+    const taken = storyDirectionsOf(input.directions, files);
+    if (typeof taken === "string") {
+      return problem(400, {
+        code: "artifact-canvas-spec-unfit",
+        detail: taken,
+      });
+    }
     const directions =
-      input.directions &&
-      (design
-        ? input.directions
-        : directionsStaged(input.directions, [], files));
+      taken && (design ? taken : directionsStaged(taken, [], files));
     const misfit =
       (design && input.dials && designDialsProblem(input.dials)) ||
       canvasProblem({ ...input, directions }, files);
@@ -4342,7 +4363,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       row.kind === "component" && "path" in row.source
         ? canvasOf(row.source.path ?? "").spec
         : null;
-    const directions = spec?.directions ?? [];
+    const directions = distinctDirections(spec?.directions ?? []);
     const cards = choicesAsked(row).flatMap((one) =>
       one.card ? [one.card] : []
     );
@@ -4406,7 +4427,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     const kept: ChoiceEntry | undefined = state.picked;
     const value = kept?.value;
     const picked =
-      typeof value === "string" && directions.some((one) => one.file === value)
+      typeof value === "string" &&
+      directions.some((one) => directionKey(one) === value)
         ? value
         : null;
     const judged = on.stateOf("judge");
@@ -4423,9 +4445,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       path: "path" in row.source ? (row.source.path ?? "") : "",
       directions: directions.map((one) => ({
         file: one.file,
+        key: directionKey(one),
         name: one.name,
         line: one.line,
         story: stories?.[one.file]?.[0] ?? null,
+        ...(one.args ? { args: one.args } : {}),
       })),
       picked,
       pickedAt: picked && kept ? kept.at : null,
@@ -6356,7 +6380,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     canvasUpdate: async (
       instanceId: string,
       id: string,
-      input: CanvasInput
+      input: CanvasAsked
     ) => {
       const revising = revisableBy(instanceId, id);
       if (revising instanceof ElysiaStatus) {

@@ -55,6 +55,8 @@
   import type { ViewScreen } from "@cawco/core/page-wire";
   import {
     type CanvasSpec,
+    directionKey,
+    distinctDirections,
     GRAPH_WIDTHS,
     type PropMeta,
     STORY_FILE,
@@ -187,10 +189,10 @@
     ontuned?: (records: TunedRecord[]) => void;
     /** What the graph hands the panel's head (graph-head.ts): its title, its steps, its components, a design's directions and Pick. */
     head?: GraphHead | null;
-    /** The direction he picked, by its states file, as the artifact keeps it (its doc's `picked`); null while none is. */
+    /** The direction he picked, by its key (core `directionKey`), as the artifact keeps it (its doc's `picked`); null while none is. */
     picked?: string | null;
-    /** He picked the direction in front (its states file), or took his pick back (null): the artifact keeps it as its doc's `picked`, which `artifact_read` answers. */
-    onpick?: (file: string | null) => void;
+    /** He picked the direction in front (its key), or took his pick back (null): the artifact keeps it as its doc's `picked`, which `artifact_read` answers. */
+    onpick?: (key: string | null) => void;
     /** The page's mode (Interact, Comment, Draw), standing with the view over the stage's foot. */
     /** What changed since he looked, a glass beside the view (PreviewPane's ChangesTag); none while nothing did. */
     changesTools?: Snippet;
@@ -237,25 +239,35 @@
   const asks = (named: string) =>
     named.length > 0 && ask.toLowerCase().includes(named.toLowerCase());
   /**
-   * The directions of one design (the spec's `directions`), each one of
-   * the canvas's states files, listed from the spec before any of them has
-   * loaded (the page loads the one in front alone); a design with two or
-   * more opens as one, the switch between them in the head.
+   * The directions of one design (the spec's `directions`), listed from the
+   * spec before any of them has loaded: arg values over its one states
+   * file, flipped in place on the live instance, or states files of their
+   * own; a design with two or more opens as one, the switch between them
+   * in the head. Each is told apart by its key (core `directionKey`); a
+   * spec written before keys, naming two stories of one file as two
+   * directions (tsk-613), reads as its first of them.
    */
   const directions = $derived(
-    (spec.directions ?? []).filter((one) => files.includes(one.file))
+    distinctDirections(spec.directions ?? []).filter((one) =>
+      files.includes(one.file)
+    )
   );
   const directed = $derived(directions.length > 1);
-  const directionOf = (file: string | null) =>
-    directions.find((one) => one.file === file);
-  /** The states file of the component the ask names (its longest name it holds; a design's direction by its name), else the first: the one in front until he picks another. */
-  const askedFile = $derived.by(() => {
+  const directionOf = (key: string | null) =>
+    directions.find((one) => directionKey(one) === key);
+  /**
+   * What the ask names in front: on a design with directions, the
+   * direction (its key) whose name it holds, longest first, else the first;
+   * else the states file of the component whose name it holds, else the
+   * first. The one in front until he picks another.
+   */
+  const askedKey = $derived.by(() => {
     if (directed) {
-      let named = directions[0]?.file ?? null;
+      let named = directions[0] ? directionKey(directions[0]) : null;
       let longest = 0;
       for (const one of directions) {
         if (asks(one.name) && one.name.length > longest) {
-          named = one.file;
+          named = directionKey(one);
           longest = one.name.length;
         }
       }
@@ -271,11 +283,32 @@
     }
     return best;
   });
-  /** The states file he brought in front; null while he has picked none. */
-  let chosenFile = $state<string | null>(null);
-  const frontFile = $derived(
-    chosenFile && files.includes(chosenFile) ? chosenFile : askedFile
+  /** What he brought in front: a direction by its key on a design with directions, else a states file; null while he has picked none. */
+  let brought = $state<string | null>(null);
+  /** The direction or states file in front: his, while the design still has it; else the ask's. */
+  const frontKey = $derived(
+    brought && (directed ? directionOf(brought) : files.includes(brought))
+      ? brought
+      : askedKey
   );
+  /** The direction in front, on a design with directions. */
+  const frontDirection = $derived(directed ? directionOf(frontKey) : undefined);
+  /** The states file in front: the direction's, or the component's. */
+  const frontFile = $derived(
+    directed ? (frontDirection?.file ?? null) : frontKey
+  );
+  /** The states file the ask names in front. */
+  const askedFile = $derived(
+    directed ? (directionOf(askedKey)?.file ?? null) : askedKey
+  );
+  /** What brings states file `file` in front: the direction in front where it is that file's, else that file's first direction; the file itself on a design without directions. */
+  const keyOfFile = (file: string): string => {
+    if (!directed || frontFile === file) {
+      return directed && frontKey ? frontKey : file;
+    }
+    const first = directions.find((one) => one.file === file);
+    return first ? directionKey(first) : file;
+  };
   const review = $derived<Review | undefined>(
     entries.find((one) => one.file === frontFile)?.review ?? undefined
   );
@@ -512,11 +545,19 @@
   });
   /** Compare is on: a switch that stays on until he turns it off. */
   let comparing = $state(false);
-  /** The state the kept one is compared with, while comparing: its states file (the one in front, or another direction of the design) and its id. */
-  let against = $state<{ file: string; state: string } | null>(null);
+  /**
+   * The state the kept one is compared with, while comparing: its states
+   * file and its id, and on a design with directions the direction it is
+   * drawn in (its key: the one in front, or another).
+   */
+  let against = $state<{
+    direction: string | null;
+    file: string;
+    state: string;
+  } | null>(null);
   /** The compared state shown in the kept one's place (Compare's flip). */
   let flipped = $state(false);
-  /** The direction he came from to the one in front: Compare compares with it. */
+  /** The direction he came from to the one in front, by its key: Compare compares with it. */
   let cameFrom = $state<string | null>(null);
   /** The compared state's states file, once the page has said its sheet. */
   const againstReview = $derived(
@@ -540,17 +581,20 @@
       : undefined
   );
   /** Compare compares the direction in front with another direction of the design. */
-  const across = $derived(!!against && against.file !== frontFile);
-  /** The direction Compare turns on with: the one he came from, else the one after the direction in front. */
+  const across = $derived(
+    !!against && directed && against.direction !== frontKey
+  );
+  /** The direction Compare turns on with, by its key: the one he came from, else the one after the direction in front. */
   const otherDirection = $derived.by(() => {
     if (!directed) {
       return null;
     }
-    if (cameFrom && cameFrom !== frontFile && directionOf(cameFrom)) {
+    if (cameFrom && cameFrom !== frontKey && directionOf(cameFrom)) {
       return cameFrom;
     }
-    const at = directions.findIndex((one) => one.file === frontFile);
-    return directions[(at + 1) % directions.length]?.file ?? null;
+    const at = directions.findIndex((one) => directionKey(one) === frontKey);
+    const next = directions[(at + 1) % directions.length];
+    return next ? directionKey(next) : null;
   });
   /**
    * Compare turned on compares with the state before the kept one
@@ -561,9 +605,19 @@
     comparing = on;
     against = null;
     if (on && review && kept) {
-      const state = directed ? kept.state : previousOf(review, kept.state);
-      const file = directed ? otherDirection : review.file;
-      against = state && file ? { file, state } : null;
+      if (directed) {
+        const other = directionOf(otherDirection);
+        against = other
+          ? {
+              direction: directionKey(other),
+              file: other.file,
+              state: kept.state,
+            }
+          : null;
+      } else {
+        const state = previousOf(review, kept.state);
+        against = state ? { direction: null, file: review.file, state } : null;
+      }
     }
     flipped = false;
   };
@@ -574,7 +628,7 @@
     }
     if (directed && !(comparing && !across)) {
       return (
-        directionOf(comparing && against ? against.file : otherDirection)
+        directionOf(comparing && against ? against.direction : otherDirection)
           ?.name ?? ""
       );
     }
@@ -587,7 +641,7 @@
     if (!(againstState && against)) {
       return "";
     }
-    const direction = across ? directionOf(against.file) : undefined;
+    const direction = across ? directionOf(against.direction) : undefined;
     if (!direction) {
       return againstState.name;
     }
@@ -597,12 +651,19 @@
   });
   /** Compared with another state of the one in front: the kept one shows in its place again. */
   const compareWith = (state: string | null) => {
-    against = state && review ? { file: review.file, state } : null;
+    against =
+      state && review
+        ? { direction: directed ? frontKey : null, file: review.file, state }
+        : null;
     flipped = false;
   };
-  /** Compared with the kept state in another direction of the design. */
-  const compareAcross = (file: string) => {
-    against = kept ? { file, state: kept.state } : null;
+  /** Compared with the kept state in another direction of the design (its key). */
+  const compareAcross = (key: string) => {
+    const other = directionOf(key);
+    against =
+      kept && other
+        ? { direction: key, file: other.file, state: kept.state }
+        : null;
     flipped = false;
   };
   /**
@@ -611,36 +672,37 @@
    * scheme and dials as they stand. While comparing, a direction pressed is
    * compared with instead, the one in front staying.
    */
-  const flip = (file: string) => {
-    if (file === frontFile || !directionOf(file)) {
+  const flip = (key: string) => {
+    const next = directionOf(key);
+    if (key === frontKey || !next) {
       return;
     }
     if (comparing) {
-      compareAcross(file);
+      compareAcross(key);
       return;
     }
     if (kept) {
-      keptOf = { ...keptOf, [file]: kept };
+      keptOf = { ...keptOf, [next.file]: kept };
     }
-    cameFrom = frontFile;
-    chosenFile = file;
-    // A direction never in front loads cold (a whole screen, seconds): the stage says it is arriving.
+    cameFrom = frontKey;
+    brought = key;
+    // Marked chosen in the head in this frame; the stage flips in place (another states file says it is arriving on the drawing itself).
     arriving = true;
   };
-  /** The direction he picked, while it is one of the design's. */
-  const pickedFile = $derived(picked && directionOf(picked) ? picked : null);
+  /** The direction he picked (its key), while it is one of the design's. */
+  const pickedKey = $derived(picked && directionOf(picked) ? picked : null);
   /** Pick on the direction in front; on the one picked, the pick taken back. */
   const pickFront = () => {
-    if (frontFile && directed) {
-      onpick?.(pickedFile === frontFile ? null : frontFile);
+    if (frontKey && directed) {
+      onpick?.(pickedKey === frontKey ? null : frontKey);
     }
   };
   /** Pick's words: Pick this; Pick this instead, another being picked; Picked, on the one picked. */
   const pickWords = $derived.by(() => {
-    if (pickedFile === null) {
+    if (pickedKey === null) {
       return words.pickThis;
     }
-    return pickedFile === frontFile ? words.picked : words.pickInstead;
+    return pickedKey === frontKey ? words.picked : words.pickInstead;
   });
   // A new ask (the agent showed the canvas again, or changed its ask)
   // opens on the state it names: what he kept under the last ask goes.
@@ -651,10 +713,10 @@
     untrack(() => {
       if (askSeen === null) {
         const held = memory ? keptUnder(memory, said) : null;
-        chosenFile = held?.front ?? null;
+        brought = held?.front ?? null;
         keptOf = held?.kept ?? {};
       } else if (askSeen !== said) {
-        chosenFile = null;
+        brought = null;
         keptOf = {};
       }
       askSeen = said;
@@ -662,7 +724,7 @@
   });
   $effect(() => {
     const key = memory;
-    const held = { ask, front: chosenFile, kept: keptOf };
+    const held = { ask, front: brought, kept: keptOf };
     if (key && askSeen !== null) {
       keepUnder(key, held);
     }
@@ -735,18 +797,33 @@
     }
   });
 
-  /** The state the stage stands at, as the page names it: a variant's own story or record set; at a width he picked that one of its stories is written for (its phone story at 390), that story. */
-  const refOf = (on: Review, pick: Pick, atWidth: number | null): StateRef => {
+  /** The state the stage stands at, as the page names it: a variant's own story or record set; at a width he picked that one of its stories is written for (its phone story at 390), that story; in a direction set by its args, with them. */
+  const refOf = (
+    on: Review,
+    pick: Pick,
+    atWidth: number | null,
+    args: Record<string, unknown> | undefined
+  ): StateRef => {
     const state = on.states[pick.state];
     const variant = state?.variants.find((one) => one.id === pick.variant);
+    const inDirection = args ? { args } : {};
     if (variant) {
-      return { file: on.file, story: pick.state, variant: variant.variant };
+      return {
+        file: on.file,
+        story: pick.state,
+        variant: variant.variant,
+        ...inDirection,
+      };
     }
     const sized =
       atWidth === null
         ? undefined
         : state?.widths.find((one) => one.width === atWidth);
-    return { file: on.file, story: sized?.story ?? pick.state };
+    return {
+      file: on.file,
+      story: sized?.story ?? pick.state,
+      ...inDirection,
+    };
   };
   /** A state kept (a record set too); kept while it is the one compared with, Compare turns to the state before it. */
   const keep = (state: string, variant: string | null) => {
@@ -754,7 +831,7 @@
       keptOf = { ...keptOf, [review.file]: { state, variant } };
       if (comparing && across && against) {
         // Compared with another direction: the same state there.
-        against = { file: against.file, state };
+        against = { ...against, state };
       } else if (comparing && against?.state === state) {
         compareWith(previousOf(review, state));
       }
@@ -800,12 +877,14 @@
           // Another component in front: it compares with nothing of the last one.
           setComparing(false);
         }
-        chosenFile = on.file;
+        brought = keyOfFile(on.file);
         keptOf = { ...keptOf, [on.file]: found.pick };
       }
       if (found.width !== undefined) {
         widthPick = found.width ?? "adapt";
-      } else if (refOf(on, found.pick, device).story !== wish.story) {
+      } else if (
+        refOf(on, found.pick, device, undefined).story !== wish.story
+      ) {
         // At a width it has a story of its own for, the state as written is that story: back to Adapt.
         widthPick = "adapt";
       }
@@ -926,7 +1005,8 @@
     const pick = kept;
     const { loads } = link;
     const again = reachAgain;
-    const to = on && pick ? refOf(on, pick, device) : null;
+    const args = frontDirection?.args;
+    const to = on && pick ? refOf(on, pick, device, args) : null;
     untrack(() => {
       // Every way a state comes to be kept (a row's press, a step, the
       // ask's state, a new ask, a state saved as new, a width's own story,
@@ -1235,9 +1315,10 @@
       }
       let ref: StateRef | null = null;
       if (asked && id) {
+        const args = directionOf(asked.direction)?.args;
         ref = other
-          ? refOf(other, { state: id, variant: null }, atWidth)
-          : { file: asked.file, story: id };
+          ? refOf(other, { state: id, variant: null }, atWidth, args)
+          : { file: asked.file, story: id, ...(args ? { args } : {}) };
       }
       link.compare(ref, show);
     });
@@ -1334,7 +1415,7 @@
   const stepIn = (file: string, next: string) => {
     if (file !== frontFile) {
       setComparing(false);
-      chosenFile = file;
+      brought = keyOfFile(file);
     }
     stepTo(next);
   };
@@ -1403,7 +1484,12 @@
       return;
     }
     // The page stands at its from state first, whatever stood (stage.ts `standFor`).
-    const ref = refOf(review, { state: fromId, variant: null }, device);
+    const ref = refOf(
+      review,
+      { state: fromId, variant: null },
+      device,
+      frontDirection?.args
+    );
     chosenFrom = { id: fromId, ref };
     if (kept?.state === toId && kept.variant === null) {
       reachAgain += 1;
@@ -1582,7 +1668,7 @@
           if (next !== frontFile) {
             setComparing(false);
           }
-          chosenFile = next;
+          brought = keyOfFile(next);
         }
       }
     >
@@ -1613,11 +1699,11 @@
 {#snippet directionsBar()}
   <BarSegments
     label={words.directions}
-    bind:value={() => frontFile ?? "", flip}
+    bind:value={() => frontKey ?? "", flip}
     segments={directions.map((one) => ({
-      value: one.file,
+      value: directionKey(one),
       label: one.name,
-      tip: words.directionTip(one.line, one.file === pickedFile),
+      tip: words.directionTip(one.line, directionKey(one) === pickedKey),
     }))}
   />
 {/snippet}
@@ -1627,9 +1713,9 @@
 {#snippet directionsList()}
   <DropdownMenu.Group>
     <DropdownMenu.GroupHeading>{words.directions}</DropdownMenu.GroupHeading>
-    <DropdownMenu.RadioGroup onValueChange={flip} value={frontFile ?? ""}>
-      {#each directions as one (one.file)}
-        <DropdownMenu.RadioItem row="described" value={one.file}>
+    <DropdownMenu.RadioGroup onValueChange={flip} value={frontKey ?? ""}>
+      {#each directions as one (directionKey(one))}
+        <DropdownMenu.RadioItem row="described" value={directionKey(one)}>
           <span class="flex min-w-0 flex-1 flex-col gap-space-1" data-box>
             <span class="truncate type-label font-medium text-tx"
               >{one.name}</span
@@ -1638,7 +1724,7 @@
               <span class="line-clamp-2 type-meta text-tx-2">{one.line}</span>
             {/if}
           </span>
-          {#if one.file === pickedFile}
+          {#if directionKey(one) === pickedKey}
             <IconTick
               aria-label={words.pickedMark}
               class="size-icon-sm flex-none text-tx-2"
@@ -1653,10 +1739,10 @@
 
 <!-- Pick as a menu's entry: on the picked direction, the pick taken back. -->
 {#snippet pickEntry()}
-  {@const name = directionOf(frontFile)?.name ?? ""}
+  {@const name = frontDirection?.name ?? ""}
   <DropdownMenu.Item onSelect={pickFront}>
     <span
-      >{pickedFile === frontFile
+      >{pickedKey === frontKey
         ? words.unpick(name)
         : words.pickNamed(name)}</span
     >
@@ -1667,7 +1753,7 @@
      one button named for the direction in front, opening the directions,
      Pick at the menu's foot. -->
 {#snippet directionsCompact()}
-  {@const name = directionOf(frontFile)?.name ?? ""}
+  {@const name = frontDirection?.name ?? ""}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
@@ -1705,17 +1791,15 @@
      action trailing), on the direction in front: Pick this, Pick this
      instead, or Picked, whose press takes the pick back. -->
 {#snippet pickBar()}
-  {@const name = directionOf(frontFile)?.name ?? ""}
+  {@const name = frontDirection?.name ?? ""}
   <Button
-    aria-pressed={pickedFile === frontFile}
+    aria-pressed={pickedKey === frontKey}
     data-slot="pick"
     label={pickWords}
     onclick={pickFront}
     shape="capsule"
-    title={pickedFile === frontFile
-      ? words.unpick(name)
-      : words.pickNamed(name)}
-    variant={pickedFile === frontFile ? "neutral" : "primary"}
+    title={pickedKey === frontKey ? words.unpick(name) : words.pickNamed(name)}
+    variant={pickedKey === frontKey ? "neutral" : "primary"}
   />
 {/snippet}
 {#snippet pickMenu()}

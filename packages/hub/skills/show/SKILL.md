@@ -36,7 +36,7 @@ The **design graph** is what `artifact_create` opens for `kind: "component"`: th
 | Refused or wrong | Instead |
 | --- | --- |
 | No one line a stranger could act on | Write the ask first; no ask, no artifact |
-| Two or more designs to choose between, on a decision page or as one artifact each | One design graph whose `directions` name one states file each; their pick made on the graph, or beside its Preview in your reply, read as `artifact_read`'s `picked` |
+| Two or more designs to choose between, on a decision page or as one artifact each | One design graph over one states file whose `directions` each set its args (`design-explore`); their pick made on the graph, or beside its Preview in your reply, read as `artifact_read`'s `picked` |
 | One design under a yes or no ("Build this?", "Looks right now?") | The design on its design graph for them to pin; the go-ahead through `ask` |
 | A visual comparison told in words, or a screenshot followed by a separate question | A block in your reply: what each option looks like in a Row (an Image, a Diagram, a design's `Preview`), and a Pick under it when they choose between them |
 | A piece meant to carry into the build, drawn as HTML or as boxes on a canvas, on a stack that has a stage | Its real components in their context, in a live story on the design graph |
@@ -64,6 +64,6 @@ A brief for something the person will judge names the outcome, and the skills na
 - what they reach by pressing, in order, and the situations no press reaches, which become its dials;
 - the product components it ships in, by name from the map, changed in place in the delegate's workspace, and the mock data's shape (how many accounts, the longest email);
 - for a call the server lacks, that the mock stands at the store function the component calls and the report names it;
-- what comes back: one design graph (its directions as one states file each), handed up unopened, and a report that lists anything in it no product component draws.
+- what comes back: one design graph (its directions the args each sets over one states file), handed up unopened, and a report that lists anything in it no product component draws.
 
 The delegate reads every state, width and scheme for itself before it hands up, so a brief leaves out counts of states, widths, colour schemes and "frames".

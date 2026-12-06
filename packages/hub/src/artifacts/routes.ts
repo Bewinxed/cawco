@@ -179,6 +179,7 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           story: t.String({ minLength: 1 }),
           scheme: t.Union([t.Literal("light"), t.Literal("dark")]),
           width: t.Numeric({ minimum: 1 }),
+          direction: t.Optional(t.String({ minLength: 1 })),
         }),
       },
       ({ params, query, request }) =>
@@ -188,6 +189,7 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           {
             story: query.story,
             scheme: query.scheme,
+            ...(query.direction ? { direction: query.direction } : {}),
             width: Math.round(query.width),
           },
           request.signal

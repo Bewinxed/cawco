@@ -7,12 +7,14 @@ import type { PreviewSource } from "@cawco/core/preview/protocol";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import {
+  type CanvasDirection,
   type CanvasShapes,
   type CanvasSpec,
   canvasPath,
   type DesignOpened,
   designContentOf,
   designOf,
+  directionKey,
   GRAPH_WIDTHS_SAID,
   type RenderReport,
   readerOwed,
@@ -68,6 +70,7 @@ import {
   specOf,
   stageSaid,
   stateAmbiguity,
+  stateDirected,
   stateSaid,
   storiesSaid,
   storyDirectionsOf,
@@ -165,6 +168,36 @@ const designDirections = (
     name: part.name ?? "",
     line: part.line ?? "",
   }));
+
+/** The design's directions set by their args over its states files: the stage's render draws each story in each. */
+const argDirections = (spec: CanvasSpec | undefined): CanvasDirection[] =>
+  (spec?.directions ?? []).filter((one) => one.args !== undefined);
+
+/** A render's ask of `spec`'s arg directions, where it has any. */
+const directionsAsked = (spec: CanvasSpec | undefined) => {
+  const directions = argDirections(spec);
+  return directions.length > 0 ? { directions } : {};
+};
+
+/** Whether `report` draws each of `directions`' states files in each of them: a report a reader drew in none of them owes their frames. */
+const directionsDrawn = (
+  report: RenderReport,
+  directions: readonly CanvasDirection[]
+): boolean =>
+  directions.every((one) =>
+    report.sections
+      .filter((section) => section.file === one.file)
+      .every((section) =>
+        section.frames.some((frame) => frame.direction === directionKey(one))
+      )
+  );
+
+/** The direction he picked as a read says it: its name, its states file, and the args it sets there where it sets any. */
+const pickedSaid = (direction: CanvasDirection) => ({
+  name: direction.name,
+  file: direction.file,
+  ...(direction.args ? { args: direction.args } : {}),
+});
 
 /** His answer in his own words, or his dismissal, of a design's pick between its directions, as a read says it, from its `picked` entry; nothing while it is neither. */
 const picklessOf = (
@@ -709,14 +742,19 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     signal: AbortSignal
   ) => {
     const held = drawnHeld(row, opened.report);
-    if (readerOwed(held).length === 0) {
+    const directions = argDirections(sheetOf(row)?.spec);
+    if (readerOwed(held).length === 0 && directionsDrawn(held, directions)) {
       const read: Pick<StageRendered, "report" | "undrawn" | "plansUnread"> = {
         report: held,
         undrawn: [],
       };
       return read;
     }
-    const read = await deps.stageRender(at, { files }, signal);
+    const read = await deps.stageRender(
+      at,
+      { files, ...(directions.length > 0 ? { directions } : {}) },
+      signal
+    );
     if (read instanceof ElysiaStatus) {
       return read;
     }
@@ -728,17 +766,17 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   };
   /** What a design graph's create names: its states files, and what the person does there; refused when it names no file or a canvas that does not hold. */
   const sheetAsked = (input: ArtifactInput) => {
-    const directions = storyDirectionsOf(input.directions);
+    const directions = storyDirectionsOf(input.directions, input.file);
     if (typeof directions === "string") {
       return problem(400, {
         code: "artifact-sheet-unfit",
         detail: directions,
       });
     }
-    // A design's directions name its states files: file may be left out.
+    // Directions that are states files of their own name them: file may be left out.
     const asked =
       input.file === undefined
-        ? (directions ?? []).map((one) => one.file)
+        ? [...new Set((directions ?? []).map((one) => one.file))]
         : [input.file].flat();
     if (asked.length === 0) {
       return problem(400, {
@@ -746,7 +784,16 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         detail: `A design graph takes file: on the person's graph each story they judge, path:Story in the .stories.ts beside its component (a list, in the order they step through them); on your reading (reading: true), whole states files. Example: ${COMPONENT_EXAMPLE}.`,
       });
     }
-    const misfit = canvasProblem({ ...input, directions }, asked);
+    const misfit = canvasProblem(
+      {
+        ...input,
+        directions: directions?.map((one) => ({
+          ...one,
+          file: statesEntryOf(one.file).file,
+        })),
+      },
+      asked.map((one) => statesEntryOf(one).file)
+    );
     if (misfit) {
       return problem(400, { code: "artifact-sheet-unfit", detail: misfit });
     }
@@ -1411,13 +1458,13 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     row: ArtifactRow,
     since: number | undefined,
     ownersRead: boolean,
-    ask: ComponentReadAsk,
+    asked: ComponentReadAsk,
     /** Its asker's: a render or a picture the read asks is let go once it aborts. */
     signal: AbortSignal
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: a canvas's read joins its stage, its report, the person's picks and each optional ask in one answer
   ) => {
     if (designOf(row)) {
-      if (ask.measure) {
+      if (asked.measure) {
         return problem(400, {
           code: "artifact-read-state-unfit",
           detail: measureWords.designFolder(row.name),
@@ -1426,6 +1473,17 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       return await readDesign(row, since, ownersRead);
     }
     const sheet = sheetOf(row);
+    // A state in a direction named by its name, read by its key.
+    const directed = asked.state
+      ? stateDirected(asked.state, sheet?.spec)
+      : undefined;
+    if (typeof directed === "string") {
+      return problem(400, {
+        code: "artifact-read-state-unfit",
+        detail: directed,
+      });
+    }
+    const ask = directed ? { ...asked, state: directed } : asked;
     const reached = sheet ? await stageRead(sheet) : undefined;
     const opened = reached && "opened" in reached ? reached.opened : undefined;
     let report = opened?.report;
@@ -1461,6 +1519,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
           at,
           {
             files: sheet.files,
+            ...directionsAsked(sheet.spec),
             ...(ask.state ? { state: ask.state } : {}),
             ...(ask.measure
               ? { measure: ask.measure }
@@ -1491,7 +1550,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     const base = ctx.read(row, since, ownersRead);
     const { dials, tuned, picked, layout: _layout, ...picks } = base.state;
     const spec = sheet?.spec;
-    // His pick among the design's directions, by its states file: the direction it names, or none taken back.
+    // His pick among the design's directions, by its key: the direction it names, or none taken back.
     const pickedDirection = Object.hasOwn(base.state, "picked")
       ? directionOf(
           spec,
@@ -1532,9 +1591,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       ...(Object.hasOwn(base.state, "tuned") ? { tuned: tuned.value } : {}),
       ...(spec?.directions?.length
         ? {
-            picked: pickedDirection
-              ? { name: pickedDirection.name, file: pickedDirection.file }
-              : null,
+            picked: pickedDirection ? pickedSaid(pickedDirection) : null,
             ...picklessOf(picked),
           }
         : {}),
@@ -1603,9 +1660,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       ...(Object.hasOwn(base.state, "tuned") ? { tuned: tuned.value } : {}),
       ...(design?.spec.directions?.length
         ? {
-            picked: pickedDirection
-              ? { name: pickedDirection.name, file: pickedDirection.file }
-              : null,
+            picked: pickedDirection ? pickedSaid(pickedDirection) : null,
             ...picklessOf(picked),
           }
         : {}),
@@ -1658,7 +1713,13 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     }
     const rendered = await deps.stageRender(
       sheet.workspace,
-      { files: sheet.files, state, png: true, parts: true },
+      {
+        files: sheet.files,
+        ...directionsAsked(sheet.spec),
+        state,
+        png: true,
+        parts: true,
+      },
       signal
     );
     if (rendered instanceof ElysiaStatus) {

@@ -13625,6 +13625,12 @@
                     "items": {
                       "type": "object",
                       "properties": {
+                        "args": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^.*$": {}
+                          }
+                        },
                         "dir": {
                           "minLength": 1,
                           "maxLength": 4096,
@@ -15491,6 +15497,15 @@
                   "type": "string"
                 }
               ]
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
             }
           }
         ],
@@ -55510,6 +55525,10 @@
             "description": "On a design graph: its states file (from the toolchain root), the\nstory whose frame holds the element, and the frame's state: the\ninteraction it is forced into, its scheme and its width (px; null when it\nfits its content).",
             "type": "object",
             "properties": {
+              "direction": {
+                "description": "The design's direction the frame is drawn in, by its key (core stage.ts `directionKey`), where its directions are arg values over this states file.",
+                "type": "string"
+              },
               "file": {
                 "type": "string"
               },
@@ -55993,8 +56012,16 @@
         "description": "One direction of a design graph, as its graph's head lists it (core stage.ts `CanvasDirection`).",
         "type": "object",
         "properties": {
+          "args": {
+            "type": "object",
+            "description": "The args it sets over every story of its states file, where the design's directions are arg values (core stage.ts `CanvasDirection`)."
+          },
           "file": {
             "description": "Its states file (or a design folder's page), as the canvas names it.",
+            "type": "string"
+          },
+          "key": {
+            "description": "What tells it apart from the design's other directions (core stage.ts `directionKey`): the pick names it.",
             "type": "string"
           },
           "line": {
@@ -56011,6 +56038,7 @@
         },
         "required": [
           "file",
+          "key",
           "line",
           "name"
         ]
@@ -56081,7 +56109,7 @@
             "type": "string"
           },
           "picked": {
-            "description": "The direction he picked, by its file; null while none is.",
+            "description": "The direction he picked, by its key ({@link ParkedDirection}); null while none is.",
             "type": "string"
           },
           "pickedAt": {

@@ -42,9 +42,7 @@ const keyOf = (item: ParkedItem): string =>
 /** What picked item `item` in `choices`, by its options' names; null while nothing is. */
 const pickedIn = (item: ParkedItem, entry: ChoiceEntry): string | null => {
   if (item.kind === "directions") {
-    return (
-      item.directions.find((one) => one.file === entry.value)?.name ?? null
-    );
+    return item.directions.find((one) => one.key === entry.value)?.name ?? null;
   }
   if (pickMade(item.card, entry)) {
     return entry.options
@@ -267,12 +265,12 @@ export class ParkedQueue {
   elsewhereOf = (item: ParkedItem): string | null =>
     this.elsewhere?.id === parkedId(item) ? this.elsewhere.said : null;
 
-  /** A direction of `item` picked here: its graph's `picked`, as the head's Pick writes it; a sentence when it was not kept. */
-  pick = (item: ParkedItem, file: string): string | null => {
+  /** A direction of `item` picked here, by its key: its graph's `picked`, as the head's Pick writes it; a sentence when it was not kept. */
+  pick = (item: ParkedItem, key: string): string | null => {
     this.#touched.add(parkedId(item));
     // A write kept answers null: only a doc not held yet is "joining".
     const doc = this.#docOf(item);
-    return doc ? doc.keep("picked", file) : parkedWords.joining;
+    return doc ? doc.keep("picked", key) : parkedWords.joining;
   };
 
   /** A card of `item` picked or noted here, as its page's option and note write it; a sentence when it was not kept. */

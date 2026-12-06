@@ -254,13 +254,16 @@ const unlessLetGo = <T>(asker: AbortSignal, work: Promise<T>) =>
 const NO_CHROMIUM =
   "This machine has no Chromium browser for the stage to draw with: install Google Chrome or Chromium (the machine's capability report names the command), then call again.";
 
-/** The canvas's address for a read: its files, the state's scheme and width, drawn as the stage's own page. Each file is read whole: what a person's graph names is the hub's to keep (core `namedKept`). */
+/** The canvas's address for a read: its files, the design's arg directions, the state's scheme and width, drawn as the stage's own page. Each file is read whole: what a person's graph names is the hub's to keep (core `namedKept`). */
 const pageUrl = (origin: string, ask: RenderAsk): string => {
   const query = new URLSearchParams();
   for (const file of ask.files) {
     query.append("file", file);
   }
   query.set("by", "stage");
+  if (ask.directions?.length) {
+    query.set("spec", JSON.stringify({ directions: ask.directions }));
+  }
   if (ask.state) {
     query.set(RENDER_STATE_PARAM, ask.state.story);
   }
@@ -380,7 +383,12 @@ async function measured(
   }
   return await measureMove(browser, page, {
     ask: ask.measure,
-    key: await findState(page, ask.state.story),
+    key: await findState(
+      page,
+      ask.state.story,
+      "rest",
+      ask.state.direction ?? null
+    ),
     scheme: ask.state.scheme ?? "light",
     window: at.window,
     signal: at.signal,
@@ -443,6 +451,8 @@ interface KeptReader {
   closed: boolean;
   context: BrowserContext;
   readonly files: string[];
+  /** Its place among the stage's kept readers: its files and the directions it draws them in. */
+  readonly key: string;
   /** Settles once its page has loaded; rejects with why it did not. */
   loaded: Promise<void>;
   page: Page;
@@ -543,13 +553,14 @@ export function idleReaders(key: string, idleMs: number): void {
   letGoIfIdle(key, pages);
 }
 
-/** The kept reader of `files` on `pages`: the one open, or a new one when none is or the one there closed. */
+/** The kept reader of `files`, drawn in `directions`, on `pages`: the one open, or a new one when none is or the one there closed. */
 async function keptReader(
   pages: StagePages,
   files: string[],
+  directions: RenderAsk["directions"],
   sandbox: boolean
 ): Promise<KeptReader> {
-  const key = files.join("\n");
+  const key = [...files, JSON.stringify(directions ?? [])].join("\n");
   const had = pages.readers.get(key);
   if (had && !had.closed && !had.page.isClosed()) {
     return had;
@@ -569,6 +580,7 @@ async function keptReader(
     closed: false,
     context,
     files,
+    key,
     page,
     readAt: Date.now(),
     loaded: Promise.resolve(),
@@ -577,7 +589,7 @@ async function keptReader(
   // another. Its load has no time of its own: the read waiting on it lets
   // it go once the page goes quiet ({@link loadedLive}).
   kept.loaded = page
-    .goto(pageUrl(pages.origin, { files }), { timeout: 0 })
+    .goto(pageUrl(pages.origin, { files, directions }), { timeout: 0 })
     .then(
       () => undefined,
       (error: unknown) => {
@@ -625,7 +637,7 @@ async function loadedLive(
     }
   );
   if (loaded.kind === "unanswered") {
-    closeReader(pages, kept.files.join("\n"), kept);
+    closeReader(pages, kept.key, kept);
     throw new Error(
       loaded.reason === "dead" ? words.readerGone : words.notLoaded
     );
@@ -644,11 +656,11 @@ async function loadedLive(
  */
 async function readKept(
   pages: StagePages,
-  files: string[],
+  { files, directions }: Pick<RenderAsk, "directions" | "files">,
   sandbox: boolean,
   asker: AbortSignal
 ): Promise<Rendered> {
-  const kept = await keptReader(pages, files, sandbox);
+  const kept = await keptReader(pages, files, directions, sandbox);
   kept.readAt = Date.now();
   await loadedLive(pages, kept, asker);
   const { page } = kept;
@@ -868,7 +880,12 @@ async function drawAsked(
         png: (await page.screenshot()).toString("base64"),
       };
     }
-    const key = await findState(page, state.story, state.interaction);
+    const key = await findState(
+      page,
+      state.story,
+      state.interaction,
+      state.direction ?? null
+    );
     await posedLive(page, key, asker);
     // The guides laid over the state as it stands posed, so the picture shows what the read says.
     const layout = ask.layout ? await page.evaluate(layoutNow, key) : null;
@@ -916,7 +933,7 @@ export async function renderCanvas(
   try {
     return ask.state || ask.png || ask.measure
       ? await drawAsked(pages, ask, sandbox, signal)
-      : await readKept(pages, ask.files, sandbox, signal);
+      : await readKept(pages, ask, sandbox, signal);
   } finally {
     pages.using -= 1;
     letGoIfIdle(key, pages);

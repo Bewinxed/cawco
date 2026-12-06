@@ -81,6 +81,8 @@ const titleField = t.String({ minLength: 1 });
 
 /** A direction's name and its one line on what it tries. */
 const directionWords = {
+  /** The args the direction sets over every story of the design's one states file (core `CanvasDirection`). */
+  args: t.Optional(t.Record(t.String(), t.Unknown())),
   name: t.String({ minLength: 1 }),
   line: t.String({
     minLength: 1,
@@ -102,7 +104,7 @@ const placedFolderField = t.String({ minLength: 1, maxLength: 4096 });
 /** A page's whole document. */
 const htmlField = t.String({ minLength: 1, maxLength: PAGE_LIMIT });
 
-/** A design's directions: each its states file, or (a design folder's) its page, `html` or a `dir` (component.ts `designPartsOf`). */
+/** A design's directions: the args each sets over its one states file, or its own states file, or (a design folder's) its page, `html` or a `dir` (component.ts `designPartsOf`). */
 const designDirections = t.Optional(
   t.Array(
     t.Object({
@@ -120,7 +122,7 @@ const designMark = t.Optional(t.UnionEnum(DESIGN_MARKS));
 /** A design graph's edges, groups, dials and directions (core `CanvasSpec`), as create and update take them. */
 const canvasFields = {
   directions: t.Optional(
-    t.Array(t.Object({ file: statesFile, ...directionWords }))
+    t.Array(t.Object({ file: t.Optional(statesFile), ...directionWords }))
   ),
   edges: t.Optional(
     t.Array(
@@ -165,7 +167,7 @@ export const SHAPES = {
   create: CREATE_SHAPE,
   update:
     "artifact_update takes id and one change: html or patch (a page); elements, delete or mermaid (a canvas); dir (a folder preview, its files read again); args { story, values, unset? } or story { add, args? } | { duplicate, as } | { remove } | { move, before } (a design graph's states file); or edges, group, dials, directions (the canvas itself); or ask or title (any kind's head), and pick (where a design graph's or decision page's pick is made). Example: { id, args: { story: \"Waiting\", values: { status: \"waiting\" } } }.",
-  read: 'artifact_read takes id?, since?, png?, width?, save?: a .png path, detail ("summary" | "story"), story, state: a component\'s { story: "Story" or, where two states files export it, "file:Story", interaction?: "rest" | "hover" | "focus" | "pressed", scheme?: "light" | "dark", width? } or a preview\'s or page\'s "?query" or "#hash", render, layout (a component frame\'s alignment guides; needs state), measure (one move on a component\'s state.story: { play: true }, or { press: "click" | "hover" | "type" | "key", on: { role, name? } | { text } | { testId } | { selector }, text?, key? }, with repeats?: 7 to 40 and speed?: "slowed" | "machine"). Example: { id, state: { story: "Waiting", interaction: "hover" } }; { id, state: "?__state=pairing:asking", save: "$TMPDIR/outputs/asking.png" }; { id, state: { story: "Approved" }, measure: { play: true } }.',
+  read: 'artifact_read takes id?, since?, png?, width?, save?: a .png path, detail ("summary" | "story"), story, state: a component\'s { story: "Story" or, where two states files export it, "file:Story", interaction?: "rest" | "hover" | "focus" | "pressed", scheme?: "light" | "dark", width?, direction?: a direction\'s name where the design\'s directions set args } or a preview\'s or page\'s "?query" or "#hash", render, layout (a component frame\'s alignment guides; needs state), measure (one move on a component\'s state.story: { play: true }, or { press: "click" | "hover" | "type" | "key", on: { role, name? } | { text } | { testId } | { selector }, text?, key? }, with repeats?: 7 to 40 and speed?: "slowed" | "machine"). Example: { id, state: { story: "Waiting", interaction: "hover" } }; { id, state: "?__state=pairing:asking", save: "$TMPDIR/outputs/asking.png" }; { id, state: { story: "Approved" }, measure: { play: true } }.',
   map: `design_map takes dir?, query?, component?, limit? (a page's size; all when left out), cursor?, response_format? ("concise" | "detailed"). Example: { dir: "src/lib", query: "card" }.`,
 };
 

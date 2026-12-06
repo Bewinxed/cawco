@@ -33,6 +33,8 @@ export interface RecordCut {
 
 /** One state of one states file, as the panel names it; the page resolves it to args. */
 export interface StateRef {
+  /** The direction it is drawn in, where the design's directions are arg values (core stage.ts `CanvasDirection`): those args, set over the story's. */
+  args?: Record<string, unknown>;
   /** The states file, from the toolchain root (core `SheetOnPage.file`). */
   file: string;
   /** The story's export. */
@@ -571,17 +573,19 @@ function stateRefOf(value: unknown): StateRef | null {
   const records = isRecord(variant?.records) ? variant.records : null;
   const count = finite(records?.count);
   const variantStory = nameOf(variant?.story);
+  const args = isRecord(value.args) ? { args: value.args } : {};
   if (variantStory) {
-    return { file, story, variant: { story: variantStory } };
+    return { file, story, variant: { story: variantStory }, ...args };
   }
   if (records && count !== null && count > 0) {
     return {
       file,
       story,
       variant: { records: { count, longest: records.longest === true } },
+      ...args,
     };
   }
-  return { file, story };
+  return { file, story, ...args };
 }
 
 /** A {@link StageReach} as it crossed the frame; null when it is none. */
