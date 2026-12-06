@@ -60,7 +60,7 @@
   import FindLine from "../find/FindLine.svelte";
   import MentionField from "../find/MentionField.svelte";
   import { carriesFiles } from "../internal-drag";
-  import { paneSaid, saidPlace } from "../pane-said.svelte";
+  import { paneSaid, saidWave } from "../pane-said.svelte";
   import { measureRoom } from "../presence";
   import type { SendExtras } from "../send-store";
   import { skillsOf } from "../skill-chips";
@@ -333,7 +333,7 @@
    * the hint already has, and says that what is sent waits.
    */
   const said = $derived(
-    saidPlace.current === "below"
+    saidWave.current
       ? paneSaid(fleet?.sessionsStore.session(showing) ?? undefined)
       : null
   );

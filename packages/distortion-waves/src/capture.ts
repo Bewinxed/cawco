@@ -698,6 +698,20 @@ function pseudo(el: Element, which: "::before" | "::after", mine: string[], w: W
   return name;
 }
 
+const SCROLLS = /^(?:auto|scroll)$/;
+
+/* A scroller whose bars take no room: overlay scrollbars, which the page
+   shows only while it scrolls. A picture draws every scrollbar as a classic
+   one, so the copy draws such a scroller with none, as the page stands. */
+function overlaid(el: HTMLElement, cs: CSSStyleDeclaration): boolean {
+  const y = SCROLLS.test(cs.getPropertyValue("overflow-y"));
+  const x = SCROLLS.test(cs.getPropertyValue("overflow-x"));
+  if (!(x || y)) return false;
+  const across = el.offsetWidth - el.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+  const down = el.offsetHeight - el.clientHeight - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth);
+  return across < 1 && down < 1;
+}
+
 async function element(el: Element, parent: string[] | null, parentNS: string | null, shift: string, w: Walk): Promise<void> {
   await breathe(w);
   const isRoot = el === w.root;
@@ -796,6 +810,7 @@ async function element(el: Element, parent: string[] | null, parentNS: string | 
     if (v.indexOf("url(") >= 0) v = embedURLs(v, w);
     css += `${NON[i]}:${v};`;
   }
+  if (!svg && overlaid(el as HTMLElement, cs)) css += "scrollbar-width:none;";
   css += declare(w.o.force?.(el));
 
   const before = pseudo(el, "::before", mine, w);

@@ -10,16 +10,16 @@
  * reconnecting' … or the wave from the bottom below composer".
  *
  * While the conversation cannot reach its agent (`lost`), a distortion wave
- * passes over it and leaves what it crossed grey and dimmed
- * (ConnectionWave.svelte); the hub back plays the wave out again. Where the
- * design direction on show puts it (`saidPlace`), the wave crosses the whole
- * conversation and a quiet line at its top says the state, or it rises from
- * under the composer, whose hint says it.
+ * rises from under the composer and leaves the latest turns grey and dimmed
+ * (ConnectionWave.svelte), and the composer's hint says the state; the hub
+ * back plays the wave out again. The owner picked the wave from below the
+ * composer (2026-12-06); `saidWave` is the look the design direction on show
+ * gives it.
  *
- * A design run on the transcript-states graph: `saidPlace` is set by the
- * directions' states file alone. Once the owner picks, the pick becomes how
- * the app says it, the direction not picked and this switch go, and the band
- * under the bar and the ask's wait line give way to it.
+ * A design run on the connection-wave graph: `saidWave` is set by the
+ * directions' states file alone. Once the owner picks a look, it becomes how
+ * the app says it, this switch goes, and the band under the bar and the
+ * ask's wait line give way to it.
  */
 import { paneSaidWords } from "@cawco/core/words/pane-said";
 import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
@@ -29,10 +29,10 @@ import { machineName } from "./stores/board.svelte";
 import type { SessionState } from "./stores/sessions.svelte";
 import { reconnectingNow } from "./stores/transcript-reads.svelte";
 
-/** Where a direction puts the wave: over the whole conversation, or rising from under the composer. Null: as the app says it today. */
-export type SaidPlace = "over" | "below";
+/** The look a direction gives the wave from under the composer (ConnectionWave.svelte `WAVE_LOOKS`). Null: as the app says it today. */
+export type SaidLook = "clean" | "haze" | "quiet";
 
-export const saidPlace = $state<{ current: SaidPlace | null }>({
+export const saidWave = $state<{ current: SaidLook | null }>({
   current: null,
 });
 

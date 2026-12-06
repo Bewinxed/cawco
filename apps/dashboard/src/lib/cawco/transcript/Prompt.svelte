@@ -83,7 +83,7 @@
   import { hubSeam } from "../hub-live";
   import OriginText from "../OriginText.svelte";
   import PaneSaidOver from "../PaneSaidOver.svelte";
-  import { paneSaid, saidPlace } from "../pane-said.svelte";
+  import { paneSaid, saidWave } from "../pane-said.svelte";
   import { suggestedRule } from "../permission-summary";
   import { sessionAgentMark } from "../session-status";
   import { permissionAnswer } from "../stores/asks.svelte";
@@ -749,7 +749,7 @@
     >
       {takeRefused ?? refused}
     </p>
-  {:else if saidPlace.current !== null}
+  {:else if saidWave.current !== null}
     <!-- Said once, where the conversation says it (pane-said.svelte.ts):
          the buttons wait, and the card keeps its height. -->
   {:else if !out && offline}
@@ -799,7 +799,7 @@
         >{text}</span
       >
     {/snippet}
-    {#if saidPlace.current === "below"}
+    {#if saidWave.current !== null}
       <!-- The wave from below the composer: what the conversation says of
            its connection stands in the ask's title, where the reader acts. -->
       <span class="min-w-0 shrink-100">
