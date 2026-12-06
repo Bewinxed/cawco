@@ -52,7 +52,8 @@ export const calledArtifact = (
     return;
   }
   try {
-    const answer = CalledArtifactShape.partial()
+    const answer = CalledArtifactShape.unwrap()
+      .partial()
       .catch({})
       .parse(JSON.parse(text));
     return typeof answer.id === "string" && UUID.test(answer.id)

@@ -48,6 +48,7 @@ import {
   type FrameObserver,
   frameObserver,
 } from "#lib/platform/frame-observer.js";
+import { drawsServed } from "#lib/platform/served-root/served-root.js";
 
 /** A mark's delay, as its element's `--loop-at` carries it to its `animation-delay`. */
 interface Step {
@@ -64,11 +65,17 @@ const now = (): number =>
 /** The marks mounted and not yet laid out, each with its delay. */
 const due = new Map<Element, Step>();
 
-/** The delay from a loop's own start, once it has one. */
+/**
+ * The delay from a loop's own start, once it has one; a loop held still
+ * from its start (out of sight) has none, and a mark that mounted with no
+ * delay (`inStep`, in a served region) takes the wall clock's now.
+ */
 function take(loop: Animation, step: Step): void {
   const set = () => {
     if (loop.startTime !== null) {
       step.delay = delayAt(Number(loop.startTime));
+    } else if (step.delay === undefined) {
+      step.delay = delayAt(now());
     }
   };
   // Chromium hands a loop run on the compositor its start time once the
@@ -125,7 +132,7 @@ function readWhenLaid(node: Element, step: Step): () => void {
  * `style:--loop-at={step.delay}` (a directive Svelte keeps over whatever
  * `style` the mark is given; its class's
  * `[animation-delay:var(--loop-at)]`) and `{@attach step.keep}`. None on
- * the server.
+ * the server, nor as a served region hydrates.
  */
 export function inStep(): {
   readonly delay: string | undefined;
@@ -134,12 +141,37 @@ export function inStep(): {
   if (typeof document === "undefined") {
     return { delay: undefined, keep: () => undefined };
   }
-  const step = $state<Step>({ delay: delayAt(now()) });
+  // A mark a served region hydrates (the rail, a pane) mounts with no
+  // delay, as the server drew it, so the hydration writes nothing on it:
+  // written there, every mark's style was rewritten as the region went
+  // live (63 of the rail's agent marks), and again as the first frame read
+  // its loop's own start. That frame's read places it, before it paints.
+  const step = $state<Step>({
+    delay: drawsServed() ? undefined : delayAt(now()),
+  });
   return {
     get delay() {
       return step.delay;
     },
-    keep: (node) => readWhenLaid(node, step),
+    keep: (node) => {
+      let stop = readWhenLaid(node, step);
+      // A loop that starts again (its mark back in view, or its pane shown
+      // again: `data-offscreen` took it off the animation path, design.css)
+      // starts from its own new start: placed again, as `loopInStep` places
+      // a loop each time it starts.
+      const started = (event: Event) => {
+        if (event.target !== node || due.has(node)) {
+          return;
+        }
+        step.delay = delayAt(now());
+        stop = readWhenLaid(node, step);
+      };
+      node.addEventListener("animationstart", started);
+      return () => {
+        stop();
+        node.removeEventListener("animationstart", started);
+      };
+    },
   };
 }
 

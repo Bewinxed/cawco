@@ -90,6 +90,8 @@ export interface ParkedQueueInput {
    * parks here, quick or enlarged, since their panels are not this pane's.
    */
   others?: () => string[];
+  /** The session's own list as the page's server load read it (waiting/served-waits.ts): the first read's, until the pane's own lands. */
+  served?: ParkedItem[];
   /** The item the composer stands at, by its id (core `parkedId`); null while it stands at none of these. */
   standing: () => string | null;
 }
@@ -195,6 +197,10 @@ export class ParkedQueue {
 
   constructor(input: ParkedQueueInput) {
     this.#input = input;
+    if (input.served) {
+      this.items = input.served;
+      this.ownRead = true;
+    }
     $effect(() => {
       if (!input.onScreen()) {
         return;

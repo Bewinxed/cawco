@@ -20,13 +20,12 @@ import {
 } from "#lib/platform/hub-read.js";
 import { heardFrame, heardSince, readLeaves } from "../heard";
 import type { FrameOf } from "../hub/frames";
-import { load } from "../hub/load";
 import { rereadHub } from "../hub/socket.svelte";
 
 const offersState = $state<{
   /**
    * "Make this a project" offers standing on plain sessions, by session id:
-   * read on connect, then kept by `project_offer` frames.
+   * whole in the hub's greeting, then kept by `project_offer` frames.
    */
   projectOffers: Record<string, ProjectOfferSummary>;
 
@@ -40,6 +39,7 @@ const offersState = $state<{
   projectJoins: {},
 });
 
+/** One session's standing offer moved: its offer, or none once it was answered. */
 export function takeProjectOffer(frame: FrameOf<"project_offer">): void {
   heardFrame(`project_offer:${frame.instanceId}`);
   if (frame.offer) {
@@ -49,26 +49,11 @@ export function takeProjectOffer(frame: FrameOf<"project_offer">): void {
   }
 }
 
-/**
- * The standing "make this a project" offers, as the hub holds them now: each
- * session's as the read answered it, or as a `project_offer` frame since left it.
- */
-export async function readProjectOffers(): Promise<void> {
-  const mark = readLeaves();
-  const offers = await load(hubData(hub.api["project-offers"].get()));
-  if (!offers) {
-    return;
-  }
-  const framed = (instanceId: string) =>
-    heardSince(`project_offer:${instanceId}`, mark);
-  offersState.projectOffers = Object.fromEntries([
-    ...offers
-      .filter((offer) => !framed(offer.instanceId))
-      .map((offer) => [offer.instanceId, offer] as const),
-    ...Object.entries(offersState.projectOffers).filter(([instanceId]) =>
-      framed(instanceId)
-    ),
-  ]);
+/** Every standing offer, whole, in the hub's greeting as the socket opens. */
+export function takeProjectOffers(frame: FrameOf<"project_offers">): void {
+  offersState.projectOffers = Object.fromEntries(
+    frame.offers.map((offer) => [offer.instanceId, offer] as const)
+  );
 }
 
 /**

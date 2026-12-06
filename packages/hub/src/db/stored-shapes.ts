@@ -3,6 +3,7 @@
  * from the types CawCo stores as JSON: never edited by hand. Each schema's
  * output is proved to be its type exactly in stored-shapes.proof.ts beside it.
  */
+import { builtOnUse } from "@cawco/core/built-on-use";
 import {
   AccountMoveSchema,
   AuthStateShape,
@@ -118,978 +119,1191 @@ import type {
   WorkspaceState as WorkspaceStateType,
 } from "./stored-types";
 
-const AccountMoveBodyShape = declared(
-  z.union([
-    AccountMoveSchema.options[0].omit({ kind: true }),
-    AccountMoveSchema.options[3].omit({ kind: true }),
-    AccountMoveSchema.options[7].omit({ kind: true }),
-    AccountMoveSchema.options[1].omit({ kind: true }),
-    AccountMoveSchema.options[2].omit({ kind: true }),
-    AccountMoveSchema.options[4].omit({ kind: true }),
-    AccountMoveSchema.options[5].omit({ kind: true }),
-    AccountMoveSchema.options[6].omit({ kind: true }),
-  ]),
-  "AccountMoveBody",
-  "packages/hub/src/db/stored-types.ts"
+const AccountMoveBodyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      AccountMoveSchema.unwrap().options[0].omit({ kind: true }),
+      AccountMoveSchema.unwrap().options[3].omit({ kind: true }),
+      AccountMoveSchema.unwrap().options[7].omit({ kind: true }),
+      AccountMoveSchema.unwrap().options[1].omit({ kind: true }),
+      AccountMoveSchema.unwrap().options[2].omit({ kind: true }),
+      AccountMoveSchema.unwrap().options[4].omit({ kind: true }),
+      AccountMoveSchema.unwrap().options[5].omit({ kind: true }),
+      AccountMoveSchema.unwrap().options[6].omit({ kind: true }),
+    ]),
+    "AccountMoveBody",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const AccountMoveBodySchema: z.ZodType<AccountMoveBodyType> =
+export const AccountMoveBodySchema: z.ZodLazy<z.ZodType<AccountMoveBodyType>> =
   AccountMoveBodyShape;
 export type AccountMoveBodyOutput = z.output<typeof AccountMoveBodyShape>;
 
-const AgentAuthShape = declared(
-  z.union([AuthStateShape, z.literal("unknown")]),
-  "AgentAuth",
-  "packages/hub/src/db/stored-types.ts"
+const AgentAuthShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([AuthStateShape.unwrap(), z.literal("unknown")]),
+    "AgentAuth",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const AgentAuthSchema: z.ZodType<AgentAuthType> = AgentAuthShape;
+export const AgentAuthSchema: z.ZodLazy<z.ZodType<AgentAuthType>> =
+  AgentAuthShape;
 export type AgentAuthOutput = z.output<typeof AgentAuthShape>;
 
-const AgentStatusShape = declared(
-  z.enum(["online", "offline"]),
-  "AgentStatus",
-  "packages/hub/src/db/stored-types.ts"
+const AgentStatusShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["online", "offline"]),
+    "AgentStatus",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const AgentStatusSchema: z.ZodType<AgentStatusType> = AgentStatusShape;
+export const AgentStatusSchema: z.ZodLazy<z.ZodType<AgentStatusType>> =
+  AgentStatusShape;
 export type AgentStatusOutput = z.output<typeof AgentStatusShape>;
 
-const ArtifactChangeByShape = declared(
-  z.enum(["person", "agent"]),
-  "ArtifactChangeBy",
-  "packages/hub/src/db/stored-types.ts"
+const ArtifactChangeByShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["person", "agent"]),
+    "ArtifactChangeBy",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const ArtifactChangeBySchema: z.ZodType<ArtifactChangeByType> =
-  ArtifactChangeByShape;
+export const ArtifactChangeBySchema: z.ZodLazy<
+  z.ZodType<ArtifactChangeByType>
+> = ArtifactChangeByShape;
 export type ArtifactChangeByOutput = z.output<typeof ArtifactChangeByShape>;
 
-const WorkBudgetShape = declared(
-  z.object({
-    minutes: z.number().optional(),
-    turns: z.number().optional(),
-    usd: z.number().optional(),
-  }),
-  "WorkBudget",
-  "packages/hub/src/db/stored-types.ts"
+const WorkBudgetShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      minutes: z.number().optional(),
+      turns: z.number().optional(),
+      usd: z.number().optional(),
+    }),
+    "WorkBudget",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
 export type WorkBudgetOutput = z.output<typeof WorkBudgetShape>;
 
-const DelegateCallShape = declared(
-  z.object({
-    account: z.string().optional(),
-    budget: WorkBudgetShape.optional(),
-    clean: z.boolean().optional(),
-    cwd: z.string().optional(),
-    fork: z.boolean().optional(),
-    from: z.string().optional(),
-    group: z.string().optional(),
-    harness: HarnessKindShape.optional(),
-    host: z.boolean().optional(),
-    inputs: z.array(z.unknown()).optional(),
-    lands: LandsModeShape.optional(),
-    machineId: z.string().optional(),
-    mayStart: MayStartShape.optional(),
-    model: z.string().optional(),
-    outputs: z.array(z.string()).optional(),
-    owns: z.array(z.string()).optional(),
-    parentInstanceId: z.string(),
-    prompt: z.string(),
-    skills: z.array(z.string()).optional(),
-    title: z.string(),
-    type: z.string().optional(),
-    workspace: z.string().optional(),
-  }),
-  "DelegateCall",
-  "packages/hub/src/db/stored-types.ts"
+const DelegateCallShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      account: z.string().optional(),
+      budget: WorkBudgetShape.unwrap().optional(),
+      clean: z.boolean().optional(),
+      cwd: z.string().optional(),
+      fork: z.boolean().optional(),
+      from: z.string().optional(),
+      group: z.string().optional(),
+      harness: HarnessKindShape.unwrap().optional(),
+      host: z.boolean().optional(),
+      inputs: z.array(z.unknown()).optional(),
+      lands: LandsModeShape.unwrap().optional(),
+      machineId: z.string().optional(),
+      mayStart: MayStartShape.unwrap().optional(),
+      model: z.string().optional(),
+      outputs: z.array(z.string()).optional(),
+      owns: z.array(z.string()).optional(),
+      parentInstanceId: z.string(),
+      prompt: z.string(),
+      skills: z.array(z.string()).optional(),
+      title: z.string(),
+      type: z.string().optional(),
+      workspace: z.string().optional(),
+    }),
+    "DelegateCall",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
 export type DelegateCallOutput = z.output<typeof DelegateCallShape>;
 
-const AttemptAskShape = declared(
-  DelegateCallShape.pick({
-    prompt: true,
-    title: true,
-    account: true,
-    budget: true,
-    fork: true,
-    from: true,
-    group: true,
-    harness: true,
-    inputs: true,
-    lands: true,
-    mayStart: true,
-    model: true,
-    outputs: true,
-    owns: true,
-    skills: true,
-    type: true,
-  }),
-  "AttemptAsk",
-  "packages/hub/src/db/stored-types.ts"
+const AttemptAskShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    DelegateCallShape.unwrap().pick({
+      prompt: true,
+      title: true,
+      account: true,
+      budget: true,
+      fork: true,
+      from: true,
+      group: true,
+      harness: true,
+      inputs: true,
+      lands: true,
+      mayStart: true,
+      model: true,
+      outputs: true,
+      owns: true,
+      skills: true,
+      type: true,
+    }),
+    "AttemptAsk",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const AttemptAskSchema: z.ZodType<AttemptAskType> = AttemptAskShape;
+export const AttemptAskSchema: z.ZodLazy<z.ZodType<AttemptAskType>> =
+  AttemptAskShape;
 export type AttemptAskOutput = z.output<typeof AttemptAskShape>;
 
-const OAuthMetadataShape = declared(
-  OAuthMetadataPublished,
-  "OAuthMetadata",
-  "@modelcontextprotocol/sdk/shared/auth"
+const OAuthMetadataShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    OAuthMetadataPublished,
+    "OAuthMetadata",
+    "@modelcontextprotocol/sdk/shared/auth"
+  )
 );
 export type OAuthMetadataOutput = z.output<typeof OAuthMetadataShape>;
 
-const OpenIdProviderDiscoveryMetadataShape = declared(
-  OpenIdProviderDiscoveryMetadataPublished,
-  "OpenIdProviderDiscoveryMetadata",
-  "@modelcontextprotocol/sdk/shared/auth"
+const OpenIdProviderDiscoveryMetadataShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    OpenIdProviderDiscoveryMetadataPublished,
+    "OpenIdProviderDiscoveryMetadata",
+    "@modelcontextprotocol/sdk/shared/auth"
+  )
 );
 export type OpenIdProviderDiscoveryMetadataOutput = z.output<
   typeof OpenIdProviderDiscoveryMetadataShape
 >;
 
-const AuthorizationServerMetadataShape = declared(
-  z.union([OAuthMetadataShape, OpenIdProviderDiscoveryMetadataShape]),
-  "AuthorizationServerMetadata",
-  "@modelcontextprotocol/sdk/shared/auth"
+const AuthorizationServerMetadataShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      OAuthMetadataShape.unwrap(),
+      OpenIdProviderDiscoveryMetadataShape.unwrap(),
+    ]),
+    "AuthorizationServerMetadata",
+    "@modelcontextprotocol/sdk/shared/auth"
+  )
 );
-export const AuthorizationServerMetadataSchema: z.ZodType<AuthorizationServerMetadataType> =
-  AuthorizationServerMetadataShape;
+export const AuthorizationServerMetadataSchema: z.ZodLazy<
+  z.ZodType<AuthorizationServerMetadataType>
+> = AuthorizationServerMetadataShape;
 export type AuthorizationServerMetadataOutput = z.output<
   typeof AuthorizationServerMetadataShape
 >;
 
-const CacheTtlShape = declared(
-  z.enum(["5m", "1h"]),
-  "CacheTtl",
-  "packages/hub/src/db/stored-types.ts"
+const CacheTtlShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["5m", "1h"]),
+    "CacheTtl",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const CacheTtlSchema: z.ZodType<CacheTtlType> = CacheTtlShape;
+export const CacheTtlSchema: z.ZodLazy<z.ZodType<CacheTtlType>> = CacheTtlShape;
 export type CacheTtlOutput = z.output<typeof CacheTtlShape>;
 
-const CompactionMoveBodyShape = declared(
-  AccountMoveSchema.options[0]
-    .omit({
-      asked: true,
-      because: true,
-      compactFirst: true,
-      kind: true,
-      to: true,
-    })
-    .extend({
-      because: z
-        .union([
-          AccountMoveSchema.options[0].shape.because.unwrap().options[0],
-          AccountMoveSchema.options[0].shape.because.unwrap().options[1],
-          AccountMoveSchema.options[0].shape.because.unwrap().options[3],
-        ])
-        .optional(),
-      to: AccountMoveSchema.options[0].shape.to.omit({ id: true }),
-    }),
-  "CompactionMoveBody",
-  "packages/hub/src/db/stored-types.ts"
+const CompactionMoveBodyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    AccountMoveSchema.unwrap()
+      .options[0].omit({
+        asked: true,
+        because: true,
+        compactFirst: true,
+        kind: true,
+        to: true,
+      })
+      .extend({
+        because: z
+          .union([
+            AccountMoveSchema.unwrap().options[0].shape.because.unwrap()
+              .options[0],
+            AccountMoveSchema.unwrap().options[0].shape.because.unwrap()
+              .options[1],
+            AccountMoveSchema.unwrap().options[0].shape.because.unwrap()
+              .options[3],
+          ])
+          .optional(),
+        to: AccountMoveSchema.unwrap().options[0].shape.to.omit({ id: true }),
+      }),
+    "CompactionMoveBody",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const CompactionMoveBodySchema: z.ZodType<CompactionMoveBodyType> =
-  CompactionMoveBodyShape;
+export const CompactionMoveBodySchema: z.ZodLazy<
+  z.ZodType<CompactionMoveBodyType>
+> = CompactionMoveBodyShape;
 export type CompactionMoveBodyOutput = z.output<typeof CompactionMoveBodyShape>;
 
-const ContinueRequestShape = declared(
-  z.object({
-    asksOnly: z.literal(true).optional(),
-    attachments: z.array(SendAttachmentShape).optional(),
-    images: SendPayloadShape.shape.images.optional(),
-    note: z.string().optional(),
-    summarizer: z
-      .object({
-        harness: HarnessKindShape,
-        model: z.string().optional(),
-        account: z.string().optional(),
-      })
-      .optional(),
-    target: z.object({
-      account: z.string().optional(),
-      bootstrap: z.object({ repo: z.string(), baseDir: z.string() }).optional(),
-      cwd: z.string().optional(),
-      effort: EffortLevelShape.optional(),
-      harness: HarnessKindShape,
-      machineId: z.string().optional(),
-      model: z.string().optional(),
-      permissionMode: PermissionModeShape.optional(),
-      projectId: z.string().optional(),
-      scratch: z
+const ContinueRequestShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      asksOnly: z.literal(true).optional(),
+      attachments: z.array(SendAttachmentShape.unwrap()).optional(),
+      images: SendPayloadShape.unwrap().shape.images.optional(),
+      note: z.string().optional(),
+      summarizer: z
         .object({
-          worktree: z.boolean().optional(),
-          baseCwd: z.string().optional(),
+          harness: HarnessKindShape.unwrap(),
+          model: z.string().optional(),
+          account: z.string().optional(),
         })
         .optional(),
+      target: z.object({
+        account: z.string().optional(),
+        bootstrap: z
+          .object({ repo: z.string(), baseDir: z.string() })
+          .optional(),
+        cwd: z.string().optional(),
+        effort: EffortLevelShape.unwrap().optional(),
+        harness: HarnessKindShape.unwrap(),
+        machineId: z.string().optional(),
+        model: z.string().optional(),
+        permissionMode: PermissionModeShape.unwrap().optional(),
+        projectId: z.string().optional(),
+        scratch: z
+          .object({
+            worktree: z.boolean().optional(),
+            baseCwd: z.string().optional(),
+          })
+          .optional(),
+      }),
     }),
-  }),
-  "ContinueRequest",
-  "packages/hub/src/db/stored-types.ts"
+    "ContinueRequest",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const ContinueRequestSchema: z.ZodType<ContinueRequestType> =
+export const ContinueRequestSchema: z.ZodLazy<z.ZodType<ContinueRequestType>> =
   ContinueRequestShape;
 export type ContinueRequestOutput = z.output<typeof ContinueRequestShape>;
 
-const DelegateRequestKindShape = declared(
-  z.enum(["question", "tool"]),
-  "DelegateRequestKind",
-  "packages/hub/src/db/stored-types.ts"
+const DelegateRequestKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["question", "tool"]),
+    "DelegateRequestKind",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const DelegateRequestKindSchema: z.ZodType<DelegateRequestKindType> =
-  DelegateRequestKindShape;
+export const DelegateRequestKindSchema: z.ZodLazy<
+  z.ZodType<DelegateRequestKindType>
+> = DelegateRequestKindShape;
 export type DelegateRequestKindOutput = z.output<
   typeof DelegateRequestKindShape
 >;
 
-const DesignCheckStateShape = declared(
-  z.enum(["checking", "passed", "findings", "failed"]),
-  "DesignCheckState",
-  "packages/hub/src/db/stored-types.ts"
+const DesignCheckStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["checking", "passed", "findings", "failed"]),
+    "DesignCheckState",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const DesignCheckStateSchema: z.ZodType<DesignCheckStateType> =
-  DesignCheckStateShape;
+export const DesignCheckStateSchema: z.ZodLazy<
+  z.ZodType<DesignCheckStateType>
+> = DesignCheckStateShape;
 export type DesignCheckStateOutput = z.output<typeof DesignCheckStateShape>;
 
-const DesignFindingShape = declared(
-  z.object({
-    file: z.string(),
-    line: z.number(),
-    problem: z.string(),
-    selector: z.string(),
-  }),
-  "DesignFinding",
-  "packages/hub/src/db/stored-types.ts"
+const DesignFindingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      file: z.string(),
+      line: z.number(),
+      problem: z.string(),
+      selector: z.string(),
+    }),
+    "DesignFinding",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const DesignFindingSchema: z.ZodType<DesignFindingType> =
+export const DesignFindingSchema: z.ZodLazy<z.ZodType<DesignFindingType>> =
   DesignFindingShape;
 export type DesignFindingOutput = z.output<typeof DesignFindingShape>;
 
-const DesignOfferAnswerShape = declared(
-  z.enum(["built", "dismissed"]),
-  "DesignOfferAnswer",
-  "packages/hub/src/db/stored-types.ts"
+const DesignOfferAnswerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["built", "dismissed"]),
+    "DesignOfferAnswer",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const DesignOfferAnswerSchema: z.ZodType<DesignOfferAnswerType> =
-  DesignOfferAnswerShape;
+export const DesignOfferAnswerSchema: z.ZodLazy<
+  z.ZodType<DesignOfferAnswerType>
+> = DesignOfferAnswerShape;
 export type DesignOfferAnswerOutput = z.output<typeof DesignOfferAnswerShape>;
 
-const DesignProposalFileShape = declared(
-  z.object({ after: z.string(), before: z.string(), path: z.string() }),
-  "DesignProposalFile",
-  "packages/hub/src/db/stored-types.ts"
+const DesignProposalFileShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ after: z.string(), before: z.string(), path: z.string() }),
+    "DesignProposalFile",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const DesignProposalFileSchema: z.ZodType<DesignProposalFileType> =
-  DesignProposalFileShape;
+export const DesignProposalFileSchema: z.ZodLazy<
+  z.ZodType<DesignProposalFileType>
+> = DesignProposalFileShape;
 export type DesignProposalFileOutput = z.output<typeof DesignProposalFileShape>;
 
-const ExternalWriteKindShape = declared(
-  z.enum(["issue", "pr", "comment", "update", "repo"]),
-  "ExternalWriteKind",
-  "packages/hub/src/db/stored-types.ts"
+const ExternalWriteKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["issue", "pr", "comment", "update", "repo"]),
+    "ExternalWriteKind",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const ExternalWriteKindSchema: z.ZodType<ExternalWriteKindType> =
-  ExternalWriteKindShape;
+export const ExternalWriteKindSchema: z.ZodLazy<
+  z.ZodType<ExternalWriteKindType>
+> = ExternalWriteKindShape;
 export type ExternalWriteKindOutput = z.output<typeof ExternalWriteKindShape>;
 
-const FolderMovePlaceShape = declared(
-  z.object({
-    from: z.string(),
-    placeId: z.string(),
-    projectId: z.string(),
-    to: MachinePathShape,
-  }),
-  "FolderMovePlace",
-  "packages/hub/src/db/stored-types.ts"
+const FolderMovePlaceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      from: z.string(),
+      placeId: z.string(),
+      projectId: z.string(),
+      to: MachinePathShape.unwrap(),
+    }),
+    "FolderMovePlace",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
 export type FolderMovePlaceOutput = z.output<typeof FolderMovePlaceShape>;
 
-const FolderMoveSessionShape = declared(
-  z.object({
-    accountId: z.string().nullable(),
-    carried: z.boolean().optional(),
-    continuation: z.string().optional(),
-    ended: MoveEndedShape.optional(),
-    from: z.string(),
-    harness: HarnessKindShape,
-    instanceId: z.string(),
-    name: z.string(),
-    paused: z.boolean().optional(),
-    replying: z.boolean().optional(),
-    resumed: z.boolean().optional(),
-    resumeWhy: z.string().optional(),
-    sessionId: z.string().nullable(),
-    to: MachinePathShape,
-    tool: HarnessKindShape,
-    wasRunning: z.boolean(),
-    way: z.enum(["same", "summary"]),
-    why: z.string().nullable(),
-  }),
-  "FolderMoveSession",
-  "packages/hub/src/db/stored-types.ts"
+const FolderMoveSessionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      accountId: z.string().nullable(),
+      carried: z.boolean().optional(),
+      continuation: z.string().optional(),
+      ended: MoveEndedShape.unwrap().optional(),
+      from: z.string(),
+      harness: HarnessKindShape.unwrap(),
+      instanceId: z.string(),
+      name: z.string(),
+      paused: z.boolean().optional(),
+      replying: z.boolean().optional(),
+      resumed: z.boolean().optional(),
+      resumeWhy: z.string().optional(),
+      sessionId: z.string().nullable(),
+      to: MachinePathShape.unwrap(),
+      tool: HarnessKindShape.unwrap(),
+      wasRunning: z.boolean(),
+      way: z.enum(["same", "summary"]),
+      why: z.string().nullable(),
+    }),
+    "FolderMoveSession",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
 export type FolderMoveSessionOutput = z.output<typeof FolderMoveSessionShape>;
 
-const FolderMoveStateShape = declared(
-  z.object({
-    calledOffAt: FolderMoveStepShape.optional(),
-    copied: FolderMoveCopiedShape.optional(),
-    error: z
-      .object({ step: FolderMoveStepShape, words: z.string() })
-      .optional(),
-    head: z.string().nullable(),
-    left: z.array(FolderMoveLeftShape).optional(),
-    made: z.boolean(),
-    places: z.array(FolderMovePlaceShape),
-    progress: FolderMoveProgressFrameShape.omit({
-      jobId: true,
-      kind: true,
-    }).optional(),
-    sessions: z.array(FolderMoveSessionShape),
-    sourceHome: z.string(),
-    sourcePath: z.string(),
-    steps: z.array(FolderMoveStepShape),
-    targetHome: z.string(),
-    targetPath: MachinePathShape,
-    walk: FolderWalkShape.optional(),
-    way: z.enum(["rename", "copy", "relay"]),
-  }),
-  "FolderMoveState",
-  "packages/hub/src/db/stored-types.ts"
+const FolderMoveStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      calledOffAt: FolderMoveStepShape.unwrap().optional(),
+      copied: FolderMoveCopiedShape.unwrap().optional(),
+      error: z
+        .object({ step: FolderMoveStepShape.unwrap(), words: z.string() })
+        .optional(),
+      head: z.string().nullable(),
+      left: z.array(FolderMoveLeftShape.unwrap()).optional(),
+      made: z.boolean(),
+      places: z.array(FolderMovePlaceShape.unwrap()),
+      progress: FolderMoveProgressFrameShape.unwrap()
+        .omit({ jobId: true, kind: true })
+        .optional(),
+      sessions: z.array(FolderMoveSessionShape.unwrap()),
+      sourceHome: z.string(),
+      sourcePath: z.string(),
+      steps: z.array(FolderMoveStepShape.unwrap()),
+      targetHome: z.string(),
+      targetPath: MachinePathShape.unwrap(),
+      walk: FolderWalkShape.unwrap().optional(),
+      way: z.enum(["rename", "copy", "relay"]),
+    }),
+    "FolderMoveState",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const FolderMoveStateSchema: z.ZodType<FolderMoveStateType> =
+export const FolderMoveStateSchema: z.ZodLazy<z.ZodType<FolderMoveStateType>> =
   FolderMoveStateShape;
 export type FolderMoveStateOutput = z.output<typeof FolderMoveStateShape>;
 
-const InboundOriginShape = declared(
-  z.enum(["outside", "ours"]),
-  "InboundOrigin",
-  "packages/hub/src/db/stored-types.ts"
+const InboundOriginShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["outside", "ours"]),
+    "InboundOrigin",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const InboundOriginSchema: z.ZodType<InboundOriginType> =
+export const InboundOriginSchema: z.ZodLazy<z.ZodType<InboundOriginType>> =
   InboundOriginShape;
 export type InboundOriginOutput = z.output<typeof InboundOriginShape>;
 
-const InboundViaShape = declared(
-  z.enum(["poll", "webhook", "connector"]),
-  "InboundVia",
-  "packages/hub/src/db/stored-types.ts"
+const InboundViaShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["poll", "webhook", "connector"]),
+    "InboundVia",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const InboundViaSchema: z.ZodType<InboundViaType> = InboundViaShape;
+export const InboundViaSchema: z.ZodLazy<z.ZodType<InboundViaType>> =
+  InboundViaShape;
 export type InboundViaOutput = z.output<typeof InboundViaShape>;
 
-const InstallsRecordShape = declared(
-  z.object({
-    draft: InstallDraftShape.nullable(),
-    installs: z.array(
-      InstallShape.omit({ keys: true }).extend({
-        code: z.string().nullable().optional(),
-        keys: InstallShape.shape.keys.optional(),
-      })
-    ),
-  }),
-  "InstallsRecord",
-  "packages/hub/src/db/stored-types.ts"
+const InstallsRecordShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      draft: InstallDraftShape.unwrap().nullable(),
+      installs: z.array(
+        InstallShape.unwrap().omit({ keys: true }).extend({
+          code: z.string().nullable().optional(),
+          keys: InstallShape.unwrap().shape.keys.optional(),
+        })
+      ),
+    }),
+    "InstallsRecord",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const InstallsRecordSchema: z.ZodType<InstallsRecordType> =
+export const InstallsRecordSchema: z.ZodLazy<z.ZodType<InstallsRecordType>> =
   InstallsRecordShape;
 export type InstallsRecordOutput = z.output<typeof InstallsRecordShape>;
 
-const InstanceKindShape = declared(
-  z.enum(["mainline", "scratch", "summariser"]),
-  "InstanceKind",
-  "packages/hub/src/db/stored-types.ts"
+const InstanceKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["mainline", "scratch", "summariser"]),
+    "InstanceKind",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const InstanceKindSchema: z.ZodType<InstanceKindType> =
+export const InstanceKindSchema: z.ZodLazy<z.ZodType<InstanceKindType>> =
   InstanceKindShape;
 export type InstanceKindOutput = z.output<typeof InstanceKindShape>;
 
-const InstanceTitleSourceShape = declared(
-  z.enum(["owner", "agent"]),
-  "InstanceTitleSource",
-  "packages/hub/src/db/stored-types.ts"
+const InstanceTitleSourceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["owner", "agent"]),
+    "InstanceTitleSource",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const InstanceTitleSourceSchema: z.ZodType<InstanceTitleSourceType> =
-  InstanceTitleSourceShape;
+export const InstanceTitleSourceSchema: z.ZodLazy<
+  z.ZodType<InstanceTitleSourceType>
+> = InstanceTitleSourceShape;
 export type InstanceTitleSourceOutput = z.output<
   typeof InstanceTitleSourceShape
 >;
 
-const ItemProviderShape = declared(
-  z.union([ProviderIdShape, z.literal("connection")]),
-  "ItemProvider",
-  "packages/hub/src/db/stored-types.ts"
+const ItemProviderShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([ProviderIdShape.unwrap(), z.literal("connection")]),
+    "ItemProvider",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const ItemProviderSchema: z.ZodType<ItemProviderType> =
+export const ItemProviderSchema: z.ZodLazy<z.ZodType<ItemProviderType>> =
   ItemProviderShape;
 export type ItemProviderOutput = z.output<typeof ItemProviderShape>;
 
-const ItemStateShape = declared(
-  z.union([
-    ExternalStateShape,
-    z.literal("running"),
-    z.literal("green"),
-    z.literal("red"),
-  ]),
-  "ItemState",
-  "packages/hub/src/db/stored-types.ts"
+const ItemStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      ExternalStateShape.unwrap(),
+      z.literal("running"),
+      z.literal("green"),
+      z.literal("red"),
+    ]),
+    "ItemState",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const ItemStateSchema: z.ZodType<ItemStateType> = ItemStateShape;
+export const ItemStateSchema: z.ZodLazy<z.ZodType<ItemStateType>> =
+  ItemStateShape;
 export type ItemStateOutput = z.output<typeof ItemStateShape>;
 
-const KeepAliveStoppedShape = declared(
-  z.literal("stopped-cap"),
-  "KeepAliveStopped",
-  "packages/hub/src/db/stored-types.ts"
+const KeepAliveStoppedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.literal("stopped-cap"),
+    "KeepAliveStopped",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const KeepAliveStoppedSchema: z.ZodType<KeepAliveStoppedType> =
-  KeepAliveStoppedShape;
+export const KeepAliveStoppedSchema: z.ZodLazy<
+  z.ZodType<KeepAliveStoppedType>
+> = KeepAliveStoppedShape;
 export type KeepAliveStoppedOutput = z.output<typeof KeepAliveStoppedShape>;
 
-const LandingPhaseShape = declared(
-  z.enum(["completing", "turn"]),
-  "LandingPhase",
-  "packages/hub/src/db/stored-types.ts"
+const LandingPhaseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["completing", "turn"]),
+    "LandingPhase",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const LandingPhaseSchema: z.ZodType<LandingPhaseType> =
+export const LandingPhaseSchema: z.ZodLazy<z.ZodType<LandingPhaseType>> =
   LandingPhaseShape;
 export type LandingPhaseOutput = z.output<typeof LandingPhaseShape>;
 
-const LimitCompactionStageShape = declared(
-  z.enum(["carrying", "filing", "compacting"]),
-  "LimitCompactionStage",
-  "packages/hub/src/db/stored-types.ts"
+const LimitCompactionStageShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["carrying", "filing", "compacting"]),
+    "LimitCompactionStage",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const LimitCompactionStageSchema: z.ZodType<LimitCompactionStageType> =
-  LimitCompactionStageShape;
+export const LimitCompactionStageSchema: z.ZodLazy<
+  z.ZodType<LimitCompactionStageType>
+> = LimitCompactionStageShape;
 export type LimitCompactionStageOutput = z.output<
   typeof LimitCompactionStageShape
 >;
 
-const McpAuthModeShape = declared(
-  z.enum(["direct", "oauth"]),
-  "McpAuthMode",
-  "packages/hub/src/db/stored-types.ts"
+const McpAuthModeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["direct", "oauth"]),
+    "McpAuthMode",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const McpAuthModeSchema: z.ZodType<McpAuthModeType> = McpAuthModeShape;
+export const McpAuthModeSchema: z.ZodLazy<z.ZodType<McpAuthModeType>> =
+  McpAuthModeShape;
 export type McpAuthModeOutput = z.output<typeof McpAuthModeShape>;
 
-const MoveAskerShape = declared(
-  z.object({
-    line: z.string(),
-    move: AccountMoveSchema,
-    stopped: z.union([
-      z.literal(false),
-      z.literal("limit"),
-      z.literal("signin"),
-    ]),
-    to: z.string(),
-  }),
-  "MoveAsker",
-  "packages/hub/src/db/stored-types.ts"
+const MoveAskerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      line: z.string(),
+      move: AccountMoveSchema.unwrap(),
+      stopped: z.union([
+        z.literal(false),
+        z.literal("limit"),
+        z.literal("signin"),
+      ]),
+      to: z.string(),
+    }),
+    "MoveAsker",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const MoveAskerSchema: z.ZodType<MoveAskerType> = MoveAskerShape;
+export const MoveAskerSchema: z.ZodLazy<z.ZodType<MoveAskerType>> =
+  MoveAskerShape;
 export type MoveAskerOutput = z.output<typeof MoveAskerShape>;
 
-export const MoveStateShape = declared(
-  z.object({
-    approved: z.boolean().optional(),
-    ask: MoveAskShape.optional(),
-    askId: z.string().optional(),
-    bigFiles: z.array(MoveLargeFileShape),
-    bytes: z.number(),
-    cloneCredential: z.literal(true).optional(),
-    cloneUrl: z.string().optional(),
-    error: MoveErrorShape.optional(),
-    from: MoveJobShape.shape.from,
-    ignoredSecrets: z.array(z.string()),
-    ignores: z.boolean(),
-    kept: z.string().optional(),
-    lfs: MoveLfsResultShape.optional(),
-    lfsFile: MoveJobShape.shape.lfsFile.optional(),
-    made: z.literal(true).optional(),
-    moved: z.string().optional(),
-    progress: MoveJobShape.shape.progress.optional(),
-    promptUuid: z.string(),
-    root: z.string().optional(),
-    snapshot: MoveSnapshotResultShape.optional(),
-    snapshotBranch: z.string(),
-    sourceHome: z.string(),
-    sourceMachineId: z.string(),
-    sourcePath: z.string(),
-    stayed: z.string().optional(),
-    steps: z.array(MoveStepShape),
-    stopOn: z.string().optional(),
-    stoppedAt: MoveStepShape.optional(),
-    targetHome: z.string(),
-    targetInstanceId: z.string(),
-    targetMachineId: z.string(),
-    targetPath: MachinePathShape,
-  }),
-  "MoveState",
-  "packages/hub/src/db/stored-types.ts"
+export const MoveStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      approved: z.boolean().optional(),
+      ask: MoveAskShape.unwrap().optional(),
+      askId: z.string().optional(),
+      bigFiles: z.array(MoveLargeFileShape.unwrap()),
+      bytes: z.number(),
+      cloneCredential: z.literal(true).optional(),
+      cloneUrl: z.string().optional(),
+      error: MoveErrorShape.unwrap().optional(),
+      from: MoveJobShape.unwrap().shape.from,
+      ignoredSecrets: z.array(z.string()),
+      ignores: z.boolean(),
+      kept: z.string().optional(),
+      lfs: MoveLfsResultShape.unwrap().optional(),
+      lfsFile: MoveJobShape.unwrap().shape.lfsFile.optional(),
+      made: z.literal(true).optional(),
+      moved: z.string().optional(),
+      progress: MoveJobShape.unwrap().shape.progress.optional(),
+      promptUuid: z.string(),
+      root: z.string().optional(),
+      snapshot: MoveSnapshotResultShape.unwrap().optional(),
+      snapshotBranch: z.string(),
+      sourceHome: z.string(),
+      sourceMachineId: z.string(),
+      sourcePath: z.string(),
+      stayed: z.string().optional(),
+      steps: z.array(MoveStepShape.unwrap()),
+      stopOn: z.string().optional(),
+      stoppedAt: MoveStepShape.unwrap().optional(),
+      targetHome: z.string(),
+      targetInstanceId: z.string(),
+      targetMachineId: z.string(),
+      targetPath: MachinePathShape.unwrap(),
+    }),
+    "MoveState",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
 export type MoveStateOutput = z.output<typeof MoveStateShape>;
 
-const OAuthClientInformationFullShape = declared(
-  OAuthClientInformationFullPublished,
-  "OAuthClientInformationFull",
-  "@modelcontextprotocol/sdk/shared/auth"
+const OAuthClientInformationFullShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    OAuthClientInformationFullPublished,
+    "OAuthClientInformationFull",
+    "@modelcontextprotocol/sdk/shared/auth"
+  )
 );
-export const OAuthClientInformationFullSchema: z.ZodType<OAuthClientInformationFullType> =
-  OAuthClientInformationFullShape;
+export const OAuthClientInformationFullSchema: z.ZodLazy<
+  z.ZodType<OAuthClientInformationFullType>
+> = OAuthClientInformationFullShape;
 export type OAuthClientInformationFullOutput = z.output<
   typeof OAuthClientInformationFullShape
 >;
 
-const OAuthClientInformationShape = declared(
-  OAuthClientInformationPublished,
-  "OAuthClientInformation",
-  "@modelcontextprotocol/sdk/shared/auth"
+const OAuthClientInformationShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    OAuthClientInformationPublished,
+    "OAuthClientInformation",
+    "@modelcontextprotocol/sdk/shared/auth"
+  )
 );
 export type OAuthClientInformationOutput = z.output<
   typeof OAuthClientInformationShape
 >;
 
-const OAuthClientInformationMixedShape = declared(
-  z.union([OAuthClientInformationFullShape, OAuthClientInformationShape]),
-  "OAuthClientInformationMixed",
-  "@modelcontextprotocol/sdk/shared/auth"
+const OAuthClientInformationMixedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      OAuthClientInformationFullShape.unwrap(),
+      OAuthClientInformationShape.unwrap(),
+    ]),
+    "OAuthClientInformationMixed",
+    "@modelcontextprotocol/sdk/shared/auth"
+  )
 );
-export const OAuthClientInformationMixedSchema: z.ZodType<OAuthClientInformationMixedType> =
-  OAuthClientInformationMixedShape;
+export const OAuthClientInformationMixedSchema: z.ZodLazy<
+  z.ZodType<OAuthClientInformationMixedType>
+> = OAuthClientInformationMixedShape;
 export type OAuthClientInformationMixedOutput = z.output<
   typeof OAuthClientInformationMixedShape
 >;
 
-const OAuthProtectedResourceMetadataShape = declared(
-  OAuthProtectedResourceMetadataPublished,
-  "OAuthProtectedResourceMetadata",
-  "@modelcontextprotocol/sdk/shared/auth"
+const OAuthProtectedResourceMetadataShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    OAuthProtectedResourceMetadataPublished,
+    "OAuthProtectedResourceMetadata",
+    "@modelcontextprotocol/sdk/shared/auth"
+  )
 );
-export const OAuthProtectedResourceMetadataSchema: z.ZodType<OAuthProtectedResourceMetadataType> =
-  OAuthProtectedResourceMetadataShape;
+export const OAuthProtectedResourceMetadataSchema: z.ZodLazy<
+  z.ZodType<OAuthProtectedResourceMetadataType>
+> = OAuthProtectedResourceMetadataShape;
 export type OAuthProtectedResourceMetadataOutput = z.output<
   typeof OAuthProtectedResourceMetadataShape
 >;
 
-const OAuthServerInfoShape = declared(
-  z.object({
-    authorizationServerUrl: z.string(),
-    authorizationServerMetadata: AuthorizationServerMetadataShape.optional(),
-    resourceMetadata: OAuthProtectedResourceMetadataShape.optional(),
-  }),
-  "OAuthServerInfo",
-  "@modelcontextprotocol/sdk/client/auth"
+const OAuthServerInfoShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      authorizationServerUrl: z.string(),
+      authorizationServerMetadata:
+        AuthorizationServerMetadataShape.unwrap().optional(),
+      resourceMetadata: OAuthProtectedResourceMetadataShape.unwrap().optional(),
+    }),
+    "OAuthServerInfo",
+    "@modelcontextprotocol/sdk/client/auth"
+  )
 );
 export type OAuthServerInfoOutput = z.output<typeof OAuthServerInfoShape>;
 
-const OAuthDiscoveryStateShape = declared(
-  OAuthServerInfoShape.extend({ resourceMetadataUrl: z.string().optional() }),
-  "OAuthDiscoveryState",
-  "@modelcontextprotocol/sdk/client/auth"
+const OAuthDiscoveryStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    OAuthServerInfoShape.unwrap().extend({
+      resourceMetadataUrl: z.string().optional(),
+    }),
+    "OAuthDiscoveryState",
+    "@modelcontextprotocol/sdk/client/auth"
+  )
 );
-export const OAuthDiscoveryStateSchema: z.ZodType<OAuthDiscoveryStateType> =
-  OAuthDiscoveryStateShape;
+export const OAuthDiscoveryStateSchema: z.ZodLazy<
+  z.ZodType<OAuthDiscoveryStateType>
+> = OAuthDiscoveryStateShape;
 export type OAuthDiscoveryStateOutput = z.output<
   typeof OAuthDiscoveryStateShape
 >;
 
-const OAuthTokensShape = declared(
-  OAuthTokensPublished,
-  "OAuthTokens",
-  "@modelcontextprotocol/sdk/shared/auth"
+const OAuthTokensShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    OAuthTokensPublished,
+    "OAuthTokens",
+    "@modelcontextprotocol/sdk/shared/auth"
+  )
 );
-export const OAuthTokensSchema: z.ZodType<OAuthTokensType> = OAuthTokensShape;
+export const OAuthTokensSchema: z.ZodLazy<z.ZodType<OAuthTokensType>> =
+  OAuthTokensShape;
 export type OAuthTokensOutput = z.output<typeof OAuthTokensShape>;
 
-const OriginShape = declared(
-  z.enum(["you", "event"]),
-  "Origin",
-  "packages/hub/src/db/stored-types.ts"
+const OriginShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["you", "event"]),
+    "Origin",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const OriginSchema: z.ZodType<OriginType> = OriginShape;
+export const OriginSchema: z.ZodLazy<z.ZodType<OriginType>> = OriginShape;
 export type OriginOutput = z.output<typeof OriginShape>;
 
-const ContinuationSourceShape = declared(
-  z.object({
-    cwd: z.string(),
-    harness: HarnessKindShape,
-    instanceId: z.string(),
-    model: z.string(),
-    title: z.string(),
-  }),
-  "ContinuationSource",
-  "packages/hub/src/db/stored-types.ts"
+const ContinuationSourceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      cwd: z.string(),
+      harness: HarnessKindShape.unwrap(),
+      instanceId: z.string(),
+      model: z.string(),
+      title: z.string(),
+    }),
+    "ContinuationSource",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
 export type ContinuationSourceOutput = z.output<typeof ContinuationSourceShape>;
 
-const PreparedContinuationShape = declared(
-  z.object({
-    compacted: z.boolean(),
-    entries: z.object({
-      live: z.number(),
-      whole: z.number(),
-      scope: z.number(),
+const PreparedContinuationShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      compacted: z.boolean(),
+      entries: z.object({
+        live: z.number(),
+        whole: z.number(),
+        scope: z.number(),
+      }),
+      extracted: ExtractedShape.unwrap(),
+      liveContextTokens: z.number(),
+      openingTokens: z.number(),
+      prompt: z.string().optional(),
+      source: ContinuationSourceShape.unwrap().extend({
+        machineId: z.string(),
+      }),
+      summariseInputTokens: z.number(),
     }),
-    extracted: ExtractedShape,
-    liveContextTokens: z.number(),
-    openingTokens: z.number(),
-    prompt: z.string().optional(),
-    source: ContinuationSourceShape.extend({ machineId: z.string() }),
-    summariseInputTokens: z.number(),
-  }),
-  "PreparedContinuation",
-  "packages/hub/src/db/stored-types.ts"
+    "PreparedContinuation",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const PreparedContinuationSchema: z.ZodType<PreparedContinuationType> =
-  PreparedContinuationShape;
+export const PreparedContinuationSchema: z.ZodLazy<
+  z.ZodType<PreparedContinuationType>
+> = PreparedContinuationShape;
 export type PreparedContinuationOutput = z.output<
   typeof PreparedContinuationShape
 >;
 
-const PresenceKindShape = declared(
-  z.union([PresenceClientShape, z.literal("machine"), z.literal("send")]),
-  "PresenceKind",
-  "packages/hub/src/db/stored-types.ts"
+const PresenceKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      PresenceClientShape.unwrap(),
+      z.literal("machine"),
+      z.literal("send"),
+    ]),
+    "PresenceKind",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const PresenceKindSchema: z.ZodType<PresenceKindType> =
+export const PresenceKindSchema: z.ZodLazy<z.ZodType<PresenceKindType>> =
   PresenceKindShape;
 export type PresenceKindOutput = z.output<typeof PresenceKindShape>;
 
-const PreviewSettingsModeShape = declared(
-  z.enum(["port", "host"]),
-  "PreviewSettingsMode",
-  "packages/hub/src/db/stored-types.ts"
+const PreviewSettingsModeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["port", "host"]),
+    "PreviewSettingsMode",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const PreviewSettingsModeSchema: z.ZodType<PreviewSettingsModeType> =
-  PreviewSettingsModeShape;
+export const PreviewSettingsModeSchema: z.ZodLazy<
+  z.ZodType<PreviewSettingsModeType>
+> = PreviewSettingsModeShape;
 export type PreviewSettingsModeOutput = z.output<
   typeof PreviewSettingsModeShape
 >;
 
-const ProjectOfferAnswerShape = declared(
-  z.enum(["accepted", "dismissed"]),
-  "ProjectOfferAnswer",
-  "packages/hub/src/db/stored-types.ts"
+const ProjectOfferAnswerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["accepted", "dismissed"]),
+    "ProjectOfferAnswer",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const ProjectOfferAnswerSchema: z.ZodType<ProjectOfferAnswerType> =
-  ProjectOfferAnswerShape;
+export const ProjectOfferAnswerSchema: z.ZodLazy<
+  z.ZodType<ProjectOfferAnswerType>
+> = ProjectOfferAnswerShape;
 export type ProjectOfferAnswerOutput = z.output<typeof ProjectOfferAnswerShape>;
 
-const ProposedFileShape = declared(
-  z.object({ before: z.string(), content: z.string(), path: z.string() }),
-  "ProposedFile",
-  "packages/hub/src/db/stored-types.ts"
+const ProposedFileShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ before: z.string(), content: z.string(), path: z.string() }),
+    "ProposedFile",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
 export type ProposedFileOutput = z.output<typeof ProposedFileShape>;
 
-const ProposalFileShape = declared(
-  ProposedFileShape,
-  "ProposalFile",
-  "packages/hub/src/db/stored-types.ts"
+const ProposalFileShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    ProposedFileShape.unwrap(),
+    "ProposalFile",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
 export type ProposalFileOutput = z.output<typeof ProposalFileShape>;
 
-const ProposalShape = declared(
-  z.object({
-    base: z.string(),
-    by: z.string(),
-    files: z.array(ProposalFileShape),
-    id: z.string(),
-    projectId: z.string(),
-    session: z.string(),
-    time: z.string(),
-    toolUseId: z.string().optional(),
-    why: z.string(),
-  }),
-  "Proposal",
-  "packages/hub/src/db/stored-types.ts"
+const ProposalShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      base: z.string(),
+      by: z.string(),
+      files: z.array(ProposalFileShape.unwrap()),
+      id: z.string(),
+      projectId: z.string(),
+      session: z.string(),
+      time: z.string(),
+      toolUseId: z.string().optional(),
+      why: z.string(),
+    }),
+    "Proposal",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const ProposalSchema: z.ZodType<ProposalType> = ProposalShape;
+export const ProposalSchema: z.ZodLazy<z.ZodType<ProposalType>> = ProposalShape;
 export type ProposalOutput = z.output<typeof ProposalShape>;
 
-const QueuedRequestShape = declared(
-  DelegateCallShape.omit({ owns: true }),
-  "QueuedRequest",
-  "packages/hub/src/db/stored-types.ts"
+const QueuedRequestShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    DelegateCallShape.unwrap().omit({ owns: true }),
+    "QueuedRequest",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const QueuedRequestSchema: z.ZodType<QueuedRequestType> =
+export const QueuedRequestSchema: z.ZodLazy<z.ZodType<QueuedRequestType>> =
   QueuedRequestShape;
 export type QueuedRequestOutput = z.output<typeof QueuedRequestShape>;
 
-const QueuedStartWhyShape = declared(
-  z.enum(["cap", "owns"]),
-  "QueuedStartWhy",
-  "packages/hub/src/db/stored-types.ts"
+const QueuedStartWhyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["cap", "owns"]),
+    "QueuedStartWhy",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const QueuedStartWhySchema: z.ZodType<QueuedStartWhyType> =
+export const QueuedStartWhySchema: z.ZodLazy<z.ZodType<QueuedStartWhyType>> =
   QueuedStartWhyShape;
 export type QueuedStartWhyOutput = z.output<typeof QueuedStartWhyShape>;
 
-const RelayJourneyClosedShape = declared(
-  z.enum(["later", "done-for-now"]),
-  "RelayJourneyClosed",
-  "packages/hub/src/db/stored-types.ts"
+const RelayJourneyClosedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["later", "done-for-now"]),
+    "RelayJourneyClosed",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const RelayJourneyClosedSchema: z.ZodType<RelayJourneyClosedType> =
-  RelayJourneyClosedShape;
+export const RelayJourneyClosedSchema: z.ZodLazy<
+  z.ZodType<RelayJourneyClosedType>
+> = RelayJourneyClosedShape;
 export type RelayJourneyClosedOutput = z.output<typeof RelayJourneyClosedShape>;
 
-const RelayNameStateShape = declared(
-  z.enum(["open", "pointed", "skipped"]),
-  "RelayNameState",
-  "packages/hub/src/db/stored-types.ts"
+const RelayNameStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["open", "pointed", "skipped"]),
+    "RelayNameState",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const RelayNameStateSchema: z.ZodType<RelayNameStateType> =
+export const RelayNameStateSchema: z.ZodLazy<z.ZodType<RelayNameStateType>> =
   RelayNameStateShape;
 export type RelayNameStateOutput = z.output<typeof RelayNameStateShape>;
 
-const RelaySecretFromShape = declared(
-  z.enum(["minted", "owner"]),
-  "RelaySecretFrom",
-  "packages/hub/src/db/stored-types.ts"
+const RelaySecretFromShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["minted", "owner"]),
+    "RelaySecretFrom",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const RelaySecretFromSchema: z.ZodType<RelaySecretFromType> =
+export const RelaySecretFromSchema: z.ZodLazy<z.ZodType<RelaySecretFromType>> =
   RelaySecretFromShape;
 export type RelaySecretFromOutput = z.output<typeof RelaySecretFromShape>;
 
-const RemovedAccountWhyShape = declared(
-  z.enum(["removed", "joined"]),
-  "RemovedAccountWhy",
-  "packages/hub/src/db/stored-types.ts"
+const RemovedAccountWhyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["removed", "joined"]),
+    "RemovedAccountWhy",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const RemovedAccountWhySchema: z.ZodType<RemovedAccountWhyType> =
-  RemovedAccountWhyShape;
+export const RemovedAccountWhySchema: z.ZodLazy<
+  z.ZodType<RemovedAccountWhyType>
+> = RemovedAccountWhyShape;
 export type RemovedAccountWhyOutput = z.output<typeof RemovedAccountWhyShape>;
 
-const RuleStateStatusShape = declared(
-  z.enum(["armed", "pending"]),
-  "RuleStateStatus",
-  "packages/hub/src/db/stored-types.ts"
+const RuleStateStatusShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["armed", "pending"]),
+    "RuleStateStatus",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const RuleStateStatusSchema: z.ZodType<RuleStateStatusType> =
+export const RuleStateStatusSchema: z.ZodLazy<z.ZodType<RuleStateStatusType>> =
   RuleStateStatusShape;
 export type RuleStateStatusOutput = z.output<typeof RuleStateStatusShape>;
 
-const SendHoldShape = declared(
-  z.enum([
-    "agent",
-    "behind",
-    "blocked",
-    "build",
-    "compacting",
-    "filing",
-    "finishing",
-    "held",
-    "hub",
-    "limit",
-    "paused",
-    "recut",
-    "resting",
-    "signin",
-    "starting",
-    "update",
-  ]),
-  "SendHold",
-  "packages/hub/src/db/stored-types.ts"
+const SendHoldShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum([
+      "agent",
+      "behind",
+      "blocked",
+      "build",
+      "compacting",
+      "filing",
+      "finishing",
+      "held",
+      "hub",
+      "limit",
+      "paused",
+      "recut",
+      "resting",
+      "signin",
+      "starting",
+      "update",
+    ]),
+    "SendHold",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const SendHoldSchema: z.ZodType<SendHoldType> = SendHoldShape;
+export const SendHoldSchema: z.ZodLazy<z.ZodType<SendHoldType>> = SendHoldShape;
 export type SendHoldOutput = z.output<typeof SendHoldShape>;
 
-const SessionLineKindShape = declared(
-  z.enum([
-    "limit",
-    "outdated",
-    "watch",
-    "moved",
-    "room",
-    "context",
-    "unsent",
-    "recap",
-  ]),
-  "SessionLineKind",
-  "packages/hub/src/db/stored-types.ts"
+const SessionLineKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum([
+      "limit",
+      "outdated",
+      "watch",
+      "moved",
+      "room",
+      "context",
+      "unsent",
+      "recap",
+    ]),
+    "SessionLineKind",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const SessionLineKindSchema: z.ZodType<SessionLineKindType> =
+export const SessionLineKindSchema: z.ZodLazy<z.ZodType<SessionLineKindType>> =
   SessionLineKindShape;
 export type SessionLineKindOutput = z.output<typeof SessionLineKindShape>;
 
-const StartingSetKindShape = declared(
-  z.enum(["skill", "server"]),
-  "StartingSetKind",
-  "packages/hub/src/db/stored-types.ts"
+const StartingSetKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["skill", "server"]),
+    "StartingSetKind",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const StartingSetKindSchema: z.ZodType<StartingSetKindType> =
+export const StartingSetKindSchema: z.ZodLazy<z.ZodType<StartingSetKindType>> =
   StartingSetKindShape;
 export type StartingSetKindOutput = z.output<typeof StartingSetKindShape>;
 
-const StoredSendRefusalShape = declared(
-  z.union([
-    SendRefusalShape,
-    z.intersection(z.object({ kind: z.literal("mode-ask") }), ModeAskShape),
-  ]),
-  "StoredSendRefusal",
-  "packages/hub/src/db/stored-types.ts"
+const StoredSendRefusalShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      SendRefusalShape.unwrap(),
+      z.intersection(
+        z.object({ kind: z.literal("mode-ask") }),
+        ModeAskShape.unwrap()
+      ),
+    ]),
+    "StoredSendRefusal",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const StoredSendRefusalSchema: z.ZodType<StoredSendRefusalType> =
-  StoredSendRefusalShape;
+export const StoredSendRefusalSchema: z.ZodLazy<
+  z.ZodType<StoredSendRefusalType>
+> = StoredSendRefusalShape;
 export type StoredSendRefusalOutput = z.output<typeof StoredSendRefusalShape>;
 
-const StrandedWhyShape = declared(
-  z.enum(["removed", "signed-out", "codex-signed-out"]),
-  "StrandedWhy",
-  "packages/hub/src/db/stored-types.ts"
+const StrandedWhyShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["removed", "signed-out", "codex-signed-out"]),
+    "StrandedWhy",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const StrandedWhySchema: z.ZodType<StrandedWhyType> = StrandedWhyShape;
+export const StrandedWhySchema: z.ZodLazy<z.ZodType<StrandedWhyType>> =
+  StrandedWhyShape;
 export type StrandedWhyOutput = z.output<typeof StrandedWhyShape>;
 
-const TaskEdgeKindShape = declared(
-  z.literal("waits_on"),
-  "TaskEdgeKind",
-  "packages/hub/src/db/stored-types.ts"
+const TaskEdgeKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.literal("waits_on"),
+    "TaskEdgeKind",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const TaskEdgeKindSchema: z.ZodType<TaskEdgeKindType> =
+export const TaskEdgeKindSchema: z.ZodLazy<z.ZodType<TaskEdgeKindType>> =
   TaskEdgeKindShape;
 export type TaskEdgeKindOutput = z.output<typeof TaskEdgeKindShape>;
 
-const ToolCallKeyStateShape = declared(
-  z.enum(["running", "answered", "interrupted"]),
-  "ToolCallKeyState",
-  "packages/hub/src/db/stored-types.ts"
+const ToolCallKeyStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["running", "answered", "interrupted"]),
+    "ToolCallKeyState",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const ToolCallKeyStateSchema: z.ZodType<ToolCallKeyStateType> =
-  ToolCallKeyStateShape;
+export const ToolCallKeyStateSchema: z.ZodLazy<
+  z.ZodType<ToolCallKeyStateType>
+> = ToolCallKeyStateShape;
 export type ToolCallKeyStateOutput = z.output<typeof ToolCallKeyStateShape>;
 
-const TrashKindShape = declared(
-  z.enum([
-    "rule",
-    "hook",
-    "skill",
-    "plugin",
-    "marketplace",
-    "agent",
-    "mcp",
-    "delegateType",
-    "memory",
-    "memoryDoc",
-    "connection",
-    "harnessConfig",
-  ]),
-  "TrashKind",
-  "packages/hub/src/db/stored-types.ts"
+const TrashKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum([
+      "rule",
+      "hook",
+      "skill",
+      "plugin",
+      "marketplace",
+      "agent",
+      "mcp",
+      "delegateType",
+      "memory",
+      "memoryDoc",
+      "connection",
+      "harnessConfig",
+    ]),
+    "TrashKind",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const TrashKindSchema: z.ZodType<TrashKindType> = TrashKindShape;
+export const TrashKindSchema: z.ZodLazy<z.ZodType<TrashKindType>> =
+  TrashKindShape;
 export type TrashKindOutput = z.output<typeof TrashKindShape>;
 
-const TrashedRowsShape = declared(
-  z.object({
-    rows: z.array(
-      z.record(z.string(), z.union([z.string(), z.number()]).nullable())
-    ),
-    table: z.string(),
-  }),
-  "TrashedRows",
-  "packages/hub/src/db/stored-types.ts"
+const TrashedRowsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      rows: z.array(
+        z.record(z.string(), z.union([z.string(), z.number()]).nullable())
+      ),
+      table: z.string(),
+    }),
+    "TrashedRows",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const TrashedRowsSchema: z.ZodType<TrashedRowsType> = TrashedRowsShape;
+export const TrashedRowsSchema: z.ZodLazy<z.ZodType<TrashedRowsType>> =
+  TrashedRowsShape;
 export type TrashedRowsOutput = z.output<typeof TrashedRowsShape>;
 
-const TrimOfferAnswerShape = declared(
-  z.enum(["on", "dismissed"]),
-  "TrimOfferAnswer",
-  "packages/hub/src/db/stored-types.ts"
+const TrimOfferAnswerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["on", "dismissed"]),
+    "TrimOfferAnswer",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const TrimOfferAnswerSchema: z.ZodType<TrimOfferAnswerType> =
+export const TrimOfferAnswerSchema: z.ZodLazy<z.ZodType<TrimOfferAnswerType>> =
   TrimOfferAnswerShape;
 export type TrimOfferAnswerOutput = z.output<typeof TrimOfferAnswerShape>;
 
-const WatchCursorShape = declared(
-  z.object({
-    etag: z.string().nullable().optional(),
-    refusedAt: z.number().optional(),
-    since: z.number().optional(),
-  }),
-  "WatchCursor",
-  "packages/hub/src/db/stored-types.ts"
+const WatchCursorShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      etag: z.string().nullable().optional(),
+      refusedAt: z.number().optional(),
+      since: z.number().optional(),
+    }),
+    "WatchCursor",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const WatchCursorSchema: z.ZodType<WatchCursorType> = WatchCursorShape;
+export const WatchCursorSchema: z.ZodLazy<z.ZodType<WatchCursorType>> =
+  WatchCursorShape;
 export type WatchCursorOutput = z.output<typeof WatchCursorShape>;
 
-const GithubBoardShape = declared(
-  z.object({
-    complete: z.boolean(),
-    items: z.record(
-      z.string(),
-      z.object({ itemId: z.string(), optionId: z.string().nullable() })
-    ),
-    projectId: z.string(),
-  }),
-  "GithubBoard",
-  "packages/hub/src/db/stored-types.ts"
+const GithubBoardShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      complete: z.boolean(),
+      items: z.record(
+        z.string(),
+        z.object({ itemId: z.string(), optionId: z.string().nullable() })
+      ),
+      projectId: z.string(),
+    }),
+    "GithubBoard",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
 export type GithubBoardOutput = z.output<typeof GithubBoardShape>;
 
-const WatchSettingsShape = declared(
-  z.object({
-    args: z.record(z.string(), z.unknown()).optional(),
-    githubBoard: GithubBoardShape.nullable().optional(),
-    githubProject: GithubProjectShape.nullable().optional(),
-    githubProjectReason: z.string().nullable().optional(),
-    githubStatusesAdded: GithubStatusesAddedShape.nullable().optional(),
-    githubStatusesRefused: z.string().nullable().optional(),
-    githubStatusStages: GithubStatusStagesShape.nullable().optional(),
-    idPath: z.string().nullable().optional(),
-    intervalS: z.number().optional(),
-    itemsPath: z.string().optional(),
-    pollerConnection: z.string().nullable().optional(),
-    scheme: HookSchemeShape.optional(),
-    signatureHeader: z.string().nullable().optional(),
-    syncProblem: z.string().nullable().optional(),
-    timestampHeader: z.string().nullable().optional(),
-    tool: z.string().optional(),
-    versionPath: z.string().optional(),
-  }),
-  "WatchSettings",
-  "packages/hub/src/db/stored-types.ts"
+const WatchSettingsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      args: z.record(z.string(), z.unknown()).optional(),
+      githubBoard: GithubBoardShape.unwrap().nullable().optional(),
+      githubProject: GithubProjectShape.unwrap().nullable().optional(),
+      githubProjectReason: z.string().nullable().optional(),
+      githubStatusesAdded: GithubStatusesAddedShape.unwrap()
+        .nullable()
+        .optional(),
+      githubStatusesRefused: z.string().nullable().optional(),
+      githubStatusStages: GithubStatusStagesShape.unwrap()
+        .nullable()
+        .optional(),
+      idPath: z.string().nullable().optional(),
+      intervalS: z.number().optional(),
+      itemsPath: z.string().optional(),
+      pollerConnection: z.string().nullable().optional(),
+      scheme: HookSchemeShape.unwrap().optional(),
+      signatureHeader: z.string().nullable().optional(),
+      syncProblem: z.string().nullable().optional(),
+      timestampHeader: z.string().nullable().optional(),
+      tool: z.string().optional(),
+      versionPath: z.string().optional(),
+    }),
+    "WatchSettings",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const WatchSettingsSchema: z.ZodType<WatchSettingsType> =
+export const WatchSettingsSchema: z.ZodLazy<z.ZodType<WatchSettingsType>> =
   WatchSettingsShape;
 export type WatchSettingsOutput = z.output<typeof WatchSettingsShape>;
 
-const WatchSyncShape = declared(
-  WatchSyncModeShape,
-  "WatchSync",
-  "packages/hub/src/db/stored-types.ts"
+const WatchSyncShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    WatchSyncModeShape.unwrap(),
+    "WatchSync",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const WatchSyncSchema: z.ZodType<WatchSyncType> = WatchSyncShape;
+export const WatchSyncSchema: z.ZodLazy<z.ZodType<WatchSyncType>> =
+  WatchSyncShape;
 export type WatchSyncOutput = z.output<typeof WatchSyncShape>;
 
-const WorkItemSubmissionShape = declared(
-  z.object({
-    blocked: z.object({ command: z.string(), error: z.string() }).optional(),
-    findings: z
-      .array(z.object({ title: z.string(), detail: z.string() }))
-      .optional(),
-    headline: z.string(),
-    summary: z.string(),
-  }),
-  "WorkItemSubmission",
-  "packages/hub/src/db/stored-types.ts"
+const WorkItemSubmissionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      blocked: z.object({ command: z.string(), error: z.string() }).optional(),
+      findings: z
+        .array(z.object({ title: z.string(), detail: z.string() }))
+        .optional(),
+      headline: z.string(),
+      summary: z.string(),
+    }),
+    "WorkItemSubmission",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const WorkItemSubmissionSchema: z.ZodType<WorkItemSubmissionType> =
-  WorkItemSubmissionShape;
+export const WorkItemSubmissionSchema: z.ZodLazy<
+  z.ZodType<WorkItemSubmissionType>
+> = WorkItemSubmissionShape;
 export type WorkItemSubmissionOutput = z.output<typeof WorkItemSubmissionShape>;
 
-const WorkOriginShape = declared(
-  z.union([OriginShape, z.literal("kept")]),
-  "WorkOrigin",
-  "packages/hub/src/db/stored-types.ts"
+const WorkOriginShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([OriginShape.unwrap(), z.literal("kept")]),
+    "WorkOrigin",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const WorkOriginSchema: z.ZodType<WorkOriginType> = WorkOriginShape;
+export const WorkOriginSchema: z.ZodLazy<z.ZodType<WorkOriginType>> =
+  WorkOriginShape;
 export type WorkOriginOutput = z.output<typeof WorkOriginShape>;
 
-const WorkspaceStateShape = declared(
-  z.enum(["active", "held", "archived"]),
-  "WorkspaceState",
-  "packages/hub/src/db/stored-types.ts"
+const WorkspaceStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["active", "held", "archived"]),
+    "WorkspaceState",
+    "packages/hub/src/db/stored-types.ts"
+  )
 );
-export const WorkspaceStateSchema: z.ZodType<WorkspaceStateType> =
+export const WorkspaceStateSchema: z.ZodLazy<z.ZodType<WorkspaceStateType>> =
   WorkspaceStateShape;
 export type WorkspaceStateOutput = z.output<typeof WorkspaceStateShape>;

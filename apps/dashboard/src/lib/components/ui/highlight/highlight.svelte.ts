@@ -65,7 +65,14 @@ import { watchRendered } from "#lib/platform/rendered.js";
  * (`will-change`): an element lifted onto a layer of its own as its
  * transition or animation starts is drawn once before that layer is painted,
  * and the rows over it went missing for that frame (6ecede8b5). Held there,
- * the page's layers are the same at rest, mid-glide and after.
+ * the page's layers are the same at rest, mid-glide and after. A surface
+ * that does not yet stand in view (a sheet resting or on its way in, ui/sheet
+ * SheetFrame) sets `--surface-will-change` to `auto`, which the layers
+ * inherit through the shadow root: lifted while the sheet slid in from off
+ * screen, the layers, and the rows above them that WebKit lifts with them,
+ * were painted only at a later commit, and the phone's sidebar slid in
+ * with its Recent rows missing for 6 to 8 frames (iOS 27.2 Simulator,
+ * 2026-12-05). The sheet stands still before they are lifted.
  *
  * - The ghost is the one hover fill: `surface-hover`, or the container's
  *   `--ghost` where its ground is that colour (a segmented groove). Where nothing hovers (a touch screen:
@@ -82,7 +89,7 @@ import { watchRendered } from "#lib/platform/rendered.js";
  *   owner's pin on the option group, "the morph here is too fast"). The trail is the old selection
  *   fading where it was (`data-fade`), and never glides. With less motion a
  *   selection that moves cross-fades (`data-swap`) over --duration-base.
- * - `card` (the host's `data-highlight`): a grid of icon cards
+ * - `card` (the host's `data-highlight`, its pill and trail's `data-card`): a grid of icon cards
  *   (updates/ChannelCards.svelte), whose pill is the channel card's
  *   selection frame, a 1px coral ring over the recess at the card's own
  *   radius, drawn over the card's ring and fill and under its face
@@ -98,11 +105,11 @@ const LAYERS = `
   z-index: -1;
   box-sizing: border-box;
   opacity: 0;
-  will-change: opacity;
+  will-change: var(--surface-will-change, opacity);
   background-color: var(--color-ui);
 }
 :is([data-slot="highlight-ghost"], [data-slot="highlight-pill"]) {
-  will-change: opacity, translate;
+  will-change: var(--surface-will-change, opacity, translate);
 }
 [data-slot="highlight-ghost"] {
   display: none;
@@ -136,7 +143,12 @@ const LAYERS = `
   inset-inline: 0;
   height: 1px;
 }
-:host([data-highlight="card"]) :is([data-slot="highlight-pill"], [data-slot="highlight-trail"]) {
+/* A card's layers are marked on themselves (\`data-card\`), never by the
+   host's \`data-highlight\`: a rule keyed on the host's attribute made its
+   write, as the list's highlight attached, restyle every row under it
+   (Blink invalidates across the shadow boundary for it), the rail's 579
+   elements in the task that hydrates it. */
+:is([data-slot="highlight-pill"], [data-slot="highlight-trail"])[data-card] {
   z-index: 1;
   /* The picked card's ring, where the card's own (the edge rule's, outside
      its box) stands, in coral. */
@@ -161,6 +173,14 @@ const sheetOfLayers = (): CSSStyleSheet => {
  * (its options changed) finds its own.
  */
 const rootOf = (container: HTMLElement): ShadowRoot => {
+  // A root the server declared is the parser's already (highlight-root).
+  // One a list made on the page drew as a template of its own, inert, is
+  // let go of: its root is attached here.
+  for (const inert of container.querySelectorAll(
+    ":scope > template[shadowrootmode]"
+  )) {
+    inert.remove();
+  }
   const root = container.shadowRoot ?? container.attachShadow({ mode: "open" });
   if (!root.adoptedStyleSheets.includes(sheetOfLayers())) {
     root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheetOfLayers()];
@@ -457,12 +477,7 @@ const draw = (layer: Layer, box: Box, glide: Glide | null = null) => {
   if (reshaped(from, box)) {
     const frame = hull(from, box);
     // A card's pill draws its ring 1px outside its box (LAYERS).
-    const host = layer.el.getRootNode();
-    const out =
-      host instanceof ShadowRoot &&
-      host.host.getAttribute("data-highlight") === "card"
-        ? 1
-        : 0;
+    const out = layer.el.hasAttribute("data-card") ? 1 : 0;
     const shape = shapeStyle(frame);
     style.translate = placeStyle(frame).translate;
     style.width = shape.width;
@@ -586,6 +601,10 @@ export function highlight(options: HighlightOptions) {
     const ghost = layerOf("highlight-ghost");
     const trail = layerOf("highlight-trail");
     const pill = layerOf("highlight-pill");
+    if (look === "card") {
+      trail.el.dataset.card = "";
+      pill.el.dataset.card = "";
+    }
     // A ghost the rows' own highlight drives (a menu's arrow keys) shows on
     // a touch screen too; a ghost the pointer drives does not.
     if (hovered) {
@@ -935,10 +954,17 @@ export function highlight(options: HighlightOptions) {
         row !== pillRow &&
         ((row === ghostRow && same(box, ghostBox)) ||
           row.hasAttribute("data-ghosted"));
-      if (fromGhost && pillBox) {
+      // In a surface nobody sees (motion/rest `data-offscreen`: a kept sheet
+      // resting, a card kept shut) it lands at once: nothing animates that
+      // nobody can see.
+      const seen = !container.closest("[data-offscreen]");
+      if (fromGhost && pillBox && seen) {
         fadeTrail(pillBox);
       }
-      movePill(box, glide && !fromGhost && pillBox !== null && row !== pillRow);
+      movePill(
+        box,
+        seen && glide && !fromGhost && pillBox !== null && row !== pillRow
+      );
       pillBox = box;
       pillRow = row;
       watchRows();
@@ -1683,11 +1709,17 @@ export function highlight(options: HighlightOptions) {
     // A list an ancestor skips (the home board put away under a
     // conversation) has no layout to measure, and measuring it would lay it
     // out: the layers wait, and are placed afresh, without a glide, the
-    // frame it is rendered again.
-    const watching = watchRendered(line, (on) => {
-      skipped = !on;
-      onResize();
-    });
+    // frame it is rendered again. A list laid out and unseen (the phone's
+    // sidebar resting in its closed sheet) is measured as it stands, so its
+    // pill is on its row the frame the sheet is first seen.
+    const watching = watchRendered(
+      line,
+      (on) => {
+        skipped = !on;
+        onResize();
+      },
+      { seen: false }
+    );
 
     // A list that measures its rows moves the layers each time it does: the
     // ghost glides to the row under the pointer now (or its own row, or

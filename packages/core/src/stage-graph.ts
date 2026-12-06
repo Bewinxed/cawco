@@ -503,15 +503,18 @@ export interface StageReached {
 /**
  * Page → pane: how the drawing is laid out, after it mounts and whenever
  * it changes: `tall`, the drawing's height, and `scale`, how much it is
- * scaled down to stand whole (both as they stand scaled). The panel's split
+ * scaled down (both as they stand), and `whole`, how much it would be
+ * scaled to stand whole in the stage's room. The panel's split
  * never waits on it: the stage takes the width the split gives it, and the
  * drawing follows that width in the same layout.
  */
 export const STAGE_LAID = "cawco:stage-laid";
 export interface StageLaid {
-  /** How much the drawing is scaled down to stand whole on the stage (a width picked wider than it); 1 at 1:1. */
+  /** How much the drawing stands scaled down: `whole` while the view's `fit` is on, else 1 (drawn 1:1, the page scrolling across it). */
   scale: number;
   tall: number;
+  /** How much the drawing would be scaled down to stand whole in the stage's room (a width picked wider than it); 1 where it fits at 1:1. */
+  whole: number;
   /** The width the drawing is laid out at, CSS px at 1:1: what the state compared with is drawn at. */
   width: number;
 }
@@ -755,12 +758,11 @@ export function stageLaidOf(value: unknown): StageLaid | null {
   const tall = finite(said?.tall);
   const scale = finite(said?.scale);
   const width = finite(said?.width);
+  const whole = finite(said?.whole);
+  const ratio = (read: number | null) =>
+    read !== null && read > 0 && read <= 1 ? read : 1;
   return said && tall !== null && width !== null && width > 0
-    ? {
-        tall,
-        width,
-        scale: scale !== null && scale > 0 && scale <= 1 ? scale : 1,
-      }
+    ? { tall, width, scale: ratio(scale), whole: ratio(whole) }
     : null;
 }
 

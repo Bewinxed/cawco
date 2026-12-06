@@ -1,10 +1,12 @@
 diff --git a/dist/components/drawer/drawer-content.svelte b/dist/components/drawer/drawer-content.svelte
-index 16c10a769f5f3cb71c918cd035651f94c3dc1dc9..5bb45e9ae1048b4464551c732ef5a77c1f3134b1 100644
+index 16c10a769f5f3cb71c918cd035651f94c3dc1dc9..e5b658720d9cbb7a4016b9b4de976d9423bab78e 100644
 --- a/dist/components/drawer/drawer-content.svelte
 +++ b/dist/components/drawer/drawer-content.svelte
-@@ -19,8 +19,9 @@
+@@ -18,9 +18,11 @@
+ 		onpointerup = noop,
  		onpointerout = noop,
  		onpointermove = noop,
++		preventScroll,
  		children,
 +		child: ownChild,
  		...restProps
@@ -13,8 +15,11 @@ index 16c10a769f5f3cb71c918cd035651f94c3dc1dc9..5bb45e9ae1048b4464551c732ef5a77c
  
  	const contentState = useDrawerContent({
  		id: box.with(() => id),
-@@ -38,7 +39,12 @@
+@@ -36,9 +38,15 @@
+ 		onpointerup: box.with(() => onpointerup ?? noop),
+ 		onOpenAutoFocus: box.with(() => onOpenAutoFocus),
  		onFocusOutside: box.with(() => onFocusOutside),
++		preventScroll: box.with(() => preventScroll),
  	});
  
 -	const snapPointsOffset = $state.snapshot(contentState.ctx.snapPointsOffset);
@@ -27,7 +32,7 @@ index 16c10a769f5f3cb71c918cd035651f94c3dc1dc9..5bb45e9ae1048b4464551c732ef5a77c
  
  	const styleProp = $derived(
  		snapPointsOffset && snapPointsOffset.length > 0
-@@ -54,7 +60,20 @@
+@@ -54,7 +62,20 @@
  	) as any;
  </script>
  
@@ -115,7 +120,7 @@ index e9492cd50b157af42ffe461f0bc0ad5ce1ad6b57..b006a45ef419e5e1d92316938faebcd9
  type DrawerOverlay = ReturnType<typeof DrawerOverlay>;
  export default DrawerOverlay;
 diff --git a/dist/components/drawer/types.d.ts b/dist/components/drawer/types.d.ts
-index e1c0a242b8a0efff6f63f502aaba3f0056aec06f..645068feb00fc126caedeb7b82c48b7ef5892b0c 100644
+index e1c0a242b8a0efff6f63f502aaba3f0056aec06f..10f7d769bfb2ae2425614af36358490cb8914284 100644
 --- a/dist/components/drawer/types.d.ts
 +++ b/dist/components/drawer/types.d.ts
 @@ -119,8 +119,8 @@ export type DrawerHandlePropsWithoutHTML = Omit<WithChild<{
@@ -123,14 +128,14 @@ index e1c0a242b8a0efff6f63f502aaba3f0056aec06f..645068feb00fc126caedeb7b82c48b7e
  }>, "child">;
  export type DrawerHandleProps = DrawerHandlePropsWithoutHTML & Without<BitsPrimitiveDivAttributes, DrawerHandlePropsWithoutHTML>;
 -export type DrawerContentPropsWithoutHTML = WithChildren<WithoutChildrenOrChild<Omit<DialogContentPropsWithoutHTML, "preventScroll">>>;
-+export type DrawerContentPropsWithoutHTML = Omit<DialogContentPropsWithoutHTML, "preventScroll">;
++export type DrawerContentPropsWithoutHTML = DialogContentPropsWithoutHTML;
  export type DrawerContentProps = DrawerContentPropsWithoutHTML & Without<BitsPrimitiveDivAttributes, DrawerContentPropsWithoutHTML>;
 -export type DrawerOverlayPropsWithoutHTML = WithChildren<WithoutChildrenOrChild<DialogOverlayPropsWithoutHTML>>;
 +export type DrawerOverlayPropsWithoutHTML = DialogOverlayPropsWithoutHTML;
  export type DrawerOverlayProps = DrawerOverlayPropsWithoutHTML & Without<BitsPrimitiveDivAttributes, DrawerOverlayPropsWithoutHTML>;
  export type { DialogPortalPropsWithoutHTML as DrawerPortalPropsWithoutHTML, DialogPortalProps as DrawerPortalProps, DialogTriggerProps as DrawerTriggerProps, DialogTitleProps as DrawerTitleProps, DialogDescriptionProps as DrawerDescriptionProps, DialogCloseProps as DrawerCloseProps, } from "bits-ui";
 diff --git a/dist/use-drawer-content.svelte.js b/dist/use-drawer-content.svelte.js
-index 854a49f0ee696573fc6a89d673c274a1da79f5f0..39d0ac43a1ca98ddcfc75dfbdc0563a548411c04 100644
+index 854a49f0ee696573fc6a89d673c274a1da79f5f0..bebffaa051fa710bb888ee9132ad6089ee95b28e 100644
 --- a/dist/use-drawer-content.svelte.js
 +++ b/dist/use-drawer-content.svelte.js
 @@ -23,6 +23,8 @@ export function useDrawerContent(opts) {
@@ -181,3 +186,64 @@ index 854a49f0ee696573fc6a89d673c274a1da79f5f0..39d0ac43a1ca98ddcfc75dfbdc0563a5
          handleOnPointerUp(lastKnownPointerEvent);
      }
      function oncontextmenu(e) {
+@@ -144,7 +164,13 @@ export function useDrawerContent(opts) {
+         onpointermove,
+         onpointerout,
+         oncontextmenu,
+-        preventScroll: ctx.modal.current,
++        // CawCo's patch (patches/vaul-svelte@1.0.0-next.7.patch): the
++        // caller's `preventScroll` wins, defaulting to the root's `modal`.
++        // 1.0.0-next.2 took it (huntabyte/vaul-svelte#105); the rewrite in
++        // #114 set this after the caller's props, so `false` was lost
++        // (huntabyte/vaul-svelte#142, fix in PR #143, unreleased in
++        // 1.0.0-next.7; drop this once a release carries it).
++        preventScroll: opts.preventScroll.current ?? ctx.modal.current,
+     });
+     return {
+         get props() {
+diff --git a/dist/use-drawer-root.svelte.js b/dist/use-drawer-root.svelte.js
+index dffcf102fa23b5ab751407901513910d06980e09..8ac48393cc206c48f4fce7e82c162cfc78be4bca 100644
+--- a/dist/use-drawer-root.svelte.js
++++ b/dist/use-drawer-root.svelte.js
+@@ -499,6 +499,19 @@ export function useDrawerRoot(opts) {
+     let bodyStyles;
+     function handleOpenChange(o) {
+         opts.onOpenChange.current?.(o);
++        if (!o && !opts.nested.current) {
++            restorePositionSetting();
++        }
++        setTimeout(() => {
++            opts.onAnimationEnd.current?.(o);
++        }, TRANSITIONS.DURATION * 1000);
++        // CawCo's patch (patches/vaul-svelte@1.0.0-next.7.patch): with
++        // `noBodyStyles` vaul writes nothing on <body>, as its docs say. These
++        // writes (the style text saved and put back, `pointer-events`) ran
++        // whatever it said, each restyling the page as a drawer opened or
++        // closed (huntabyte/vaul-svelte#142, fix in PR #143).
++        if (opts.noBodyStyles.current)
++            return;
+         if (o && !opts.nested.current) {
+             bodyStyles = document.body.style.cssText;
+         }
+@@ -507,12 +520,6 @@ export function useDrawerRoot(opts) {
+                 document.body.style.cssText = bodyStyles;
+             });
+         }
+-        if (!o && !opts.nested.current) {
+-            restorePositionSetting();
+-        }
+-        setTimeout(() => {
+-            opts.onAnimationEnd.current?.(o);
+-        }, TRANSITIONS.DURATION * 1000);
+         if (o && !opts.modal.current) {
+             if (typeof window !== "undefined") {
+                 window.requestAnimationFrame(() => {
+@@ -526,7 +533,7 @@ export function useDrawerRoot(opts) {
+         }
+     }
+     watch(() => opts.modal.current, () => {
+-        if (!opts.modal.current) {
++        if (!opts.modal.current && !opts.noBodyStyles.current) {
+             window.requestAnimationFrame(() => {
+                 document.body.style.pointerEvents = "auto";
+             });

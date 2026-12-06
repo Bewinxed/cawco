@@ -31,6 +31,48 @@ import { contextShown, refreshContext } from "./session-detail.svelte";
 import { applyPulse, blankSession, type SessionState } from "./sessions.svelte";
 
 /**
+ * A BLOCK THE HUB SENT IS HELD AS IT CAME. The store is deep state, and
+ * Svelte proxies what it holds down to the first object that is neither a
+ * plain object nor an array (svelte.dev, `$state`: "until Svelte finds
+ * something other than an array or simple object"): every block of a long
+ * conversation, read by the fold, was a proxy with a signal for each field
+ * it read, and its metadata and its tool's result proxies again, three
+ * times what the blocks themselves weighed (7,966 blocks, 23MB, of which
+ * the proxies, their traps and their signals 13MB). A block is held under a
+ * prototype of its own instead, so no proxy is made for it, and frozen: a
+ * change the hub makes is a new block put in the old one's place
+ * (`adopted`), which the list's own index tells its readers of
+ * (`holdBlock`).
+ */
+const HeldBlock = class {}.prototype;
+
+/**
+ * Each conversation's id as one string: every block names its conversation,
+ * and a page parsed from JSON holds a copy of the id for each block (8,473
+ * copies on a long one).
+ */
+const conversationIds = new Map<string, string>();
+
+const oneId = (id: string): string => {
+  const known = conversationIds.get(id);
+  if (known !== undefined) {
+    return known;
+  }
+  conversationIds.set(id, id);
+  return id;
+};
+
+/** `block` as the store holds it: not proxied, never changed in place, its conversation's id shared. */
+const holdBlock = (block: Message): Message =>
+  Object.getPrototypeOf(block) === HeldBlock
+    ? block
+    : Object.freeze(
+        Object.assign(Object.create(HeldBlock), block, {
+          instanceId: oneId(block.instanceId),
+        })
+      );
+
+/**
  * THE ONE WRITER of what a session shows: the hub's blocks with this tab's
  * failure lines among them, then the sends waiting, then this tab's own sends
  * the hub has not taken.
@@ -86,55 +128,44 @@ export function place(target: SessionState, kept = 0): void {
 }
 
 /**
- * A row on screen, moved to what the hub says it is now: the same object, so
- * the rows built on it stay put and only what changed is written — a tool
- * call taking its result, a send moving from waiting to read. A row this tab
- * drew from its own send keeps the pictures it sent: the hub names the same
- * ones by its media references, and trading one for the other would load
- * them all again. Says whether anything on the row moved.
+ * A row on screen, moved to what the hub says it is now: a new block in the
+ * old one's place, under the same id, so the rows built on it stay where
+ * they are and only what changed is drawn again — a tool call taking its
+ * result, a send moving from waiting to read. A row this tab drew from its
+ * own send keeps the pictures it sent: the hub names the same ones by its
+ * media references, and trading one for the other would load them all
+ * again. Null when nothing on the row moved.
  */
-function adopt(held: Message, fresh: Message): boolean {
-  let moved = false;
-  if (held.type !== fresh.type) {
-    held.type = fresh.type;
-    moved = true;
-  }
-  if (held.content !== fresh.content) {
-    held.content = fresh.content;
-    moved = true;
-  }
-  if (held.state !== fresh.state) {
-    held.state = fresh.state;
-    moved = true;
-  }
-  if (held.queued !== fresh.queued) {
-    held.queued = fresh.queued;
-    moved = true;
-  }
-  if (held.sdkUuid !== fresh.sdkUuid) {
-    held.sdkUuid = fresh.sdkUuid;
-    moved = true;
-  }
-  if (held.timestamp !== fresh.timestamp) {
-    held.timestamp = fresh.timestamp;
-    moved = true;
-  }
-  if (held.toolCallId !== fresh.toolCallId) {
-    held.toolCallId = fresh.toolCallId;
-    moved = true;
-  }
-  const drawn = held.metadata?.images;
+function adopted(was: Message, fresh: Message): Message | null {
+  const drawn = was.metadata?.images;
   const pictures =
     drawn?.length === fresh.metadata?.images?.length &&
     drawn?.every((image) => image.src?.startsWith("data:"))
       ? { images: drawn }
       : {};
   const metadata = fresh.metadata && { ...fresh.metadata, ...pictures };
-  if (!equal(held.metadata, metadata)) {
-    held.metadata = metadata;
-    moved = true;
-  }
-  return moved;
+  const moved =
+    was.type !== fresh.type ||
+    was.content !== fresh.content ||
+    was.state !== fresh.state ||
+    was.queued !== fresh.queued ||
+    was.sdkUuid !== fresh.sdkUuid ||
+    was.timestamp !== fresh.timestamp ||
+    was.toolCallId !== fresh.toolCallId ||
+    !equal(was.metadata, metadata);
+  return moved
+    ? holdBlock({
+        ...was,
+        type: fresh.type,
+        content: fresh.content,
+        state: fresh.state,
+        queued: fresh.queued,
+        sdkUuid: fresh.sdkUuid,
+        timestamp: fresh.timestamp,
+        toolCallId: fresh.toolCallId,
+        metadata,
+      })
+    : null;
 }
 
 /** The blocks with this tab's failure lines after the block each followed. */
@@ -180,7 +211,7 @@ export function take(
   block: Message,
   into: "blocks" | "queued" | "removed"
 ): Message {
-  const fresh: Message = block;
+  const fresh = holdBlock(block);
   const mine = pull(target.local, block.id);
   if (into === "removed") {
     return (
@@ -210,10 +241,12 @@ export function take(
   if (!held) {
     return fresh;
   }
-  if (adopt(held, fresh)) {
-    target.rev += 1;
+  const next = adopted(held, fresh);
+  if (!next) {
+    return held;
   }
-  return held;
+  target.rev += 1;
+  return next;
 }
 
 /** A hub branch as this view holds it: its blocks, and the text it streams. */
@@ -399,12 +432,15 @@ function updateBlock(target: SessionState, block: TranscriptBlock): void {
   const list = block.parentToolUseId
     ? target.subagents[block.parentToolUseId]?.messages
     : target.blocks;
-  const held = list?.findLast((message) => message.id === block.id);
-  if (!held) {
+  const at = list?.findLastIndex((message) => message.id === block.id) ?? -1;
+  const next = list && at >= 0 ? adopted(list[at], block) : null;
+  if (!(list && next)) {
     return;
   }
-  if (adopt(held, block) && !block.parentToolUseId) {
+  list[at] = next;
+  if (!block.parentToolUseId) {
     target.rev += 1;
+    place(target, at);
   }
 }
 
@@ -443,7 +479,7 @@ function putBlock(
   if (block.parentToolUseId) {
     const branch = branchOf(target, block.parentToolUseId);
     if (!branch.messages.some((one) => one.id === block.id)) {
-      branch.messages.push(block);
+      branch.messages.push(holdBlock(block));
     }
     return Number.POSITIVE_INFINITY;
   }
@@ -619,11 +655,12 @@ function mergeRows(
       next.push(...front);
     }
     const word = fresh.get(message.id);
-    if (word && adopt(message, word)) {
+    const now = word ? adopted(message, word) : null;
+    if (now) {
       target.rev += 1;
     }
     next.push(
-      message,
+      now ?? message,
       ...(runs.get(message.id) ?? []).map((block) =>
         take(target, block, "blocks")
       )
@@ -717,7 +754,7 @@ function pageBranch(
   { blocks, ...branch }: TranscriptPageBranch,
   streaming: string
 ): SubagentState {
-  return branchState(branch, blocks, streaming);
+  return branchState(branch, blocks.map(holdBlock), streaming);
 }
 
 /** An older page, in front of what is on screen, with its branches. */

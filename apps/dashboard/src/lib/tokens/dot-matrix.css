@@ -43,7 +43,7 @@
     left: 0;
     top: 0;
     inline-size: 100%;
-    block-size: calc(var(--dm-frames) * var(--dm-h));
+    block-size: calc(var(--dm-frames) * var(--dm-step));
     animation-name: var(--dm-anim, none);
     animation-duration: var(--dm-time, 0s);
     animation-iteration-count: infinite;
@@ -57,8 +57,12 @@
     content: "";
     position: absolute;
     inset: 0;
-    mask-size: 100% 100%;
-    mask-repeat: no-repeat;
+    /* Its region of its grid's atlas, a cell a pitch-square block at its
+     level, cut to the cell's dot square by the grid's tile; both
+     unsmoothed, so each square stands on whole device pixels. */
+    mask-repeat: no-repeat, repeat;
+    mask-composite: intersect;
+    image-rendering: pixelated;
   }
   /* The unlit squares, at the ink's off share; the lit ones over them. */
   .dm-strip::before {
@@ -67,11 +71,15 @@
       currentColor var(--dot-off),
       transparent
     );
-    mask-image: var(--dm-unlit);
+    mask-position:
+      var(--dm-unlit-at),
+      0 0;
   }
   .dm-strip::after {
     background-color: currentColor;
-    mask-image: var(--dm-lit);
+    mask-position:
+      var(--dm-lit-at),
+      0 0;
   }
   .dm-once {
     animation-iteration-count: 1;
@@ -113,6 +121,80 @@
       animation: none;
     }
   }
+  /* The 3px grid's atlas, a pixel a cell, and its dot tile. */
+  :is(
+      .dm-5d-idle,
+      .dm-5d-away,
+      .dm-5d-working,
+      .dm-5d-thinking,
+      .dm-5d-loading,
+      .dm-5d-sending,
+      .dm-5d-connecting,
+      .dm-5d-needs,
+      .dm-5d-queued,
+      .dm-5d-done,
+      .dm-5d-failed
+    )
+    > .dm-strip::before,
+  :is(
+      .dm-5d-idle,
+      .dm-5d-away,
+      .dm-5d-working,
+      .dm-5d-thinking,
+      .dm-5d-loading,
+      .dm-5d-sending,
+      .dm-5d-connecting,
+      .dm-5d-needs,
+      .dm-5d-queued,
+      .dm-5d-done,
+      .dm-5d-failed
+    )
+    > .dm-strip::after {
+    mask-image:
+      url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAFZCAQAAABA/qU2AABtNElEQVR4AQEpbdaSAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP////////////////8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/v/+//7//AP///wD/AP8A/////////3P/AP8A/wD/AP8A//////8A////AP8A/wD///8A////////AP8A/wD///8A/wD//////wD//////wD/v/8A/7//AP///wD///8A////v/8A/3P/AP8A/wD///8A//////8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD//////////////wD/v/+//7//AP///wD/AP8A////c/8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD//////wD/AP8A/wD/AP////////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/v////3P/AP8A/wD/AP8A//////8A/7//c/8A/wD///8A/wD/////AP8A/wD/c/8A/wD//////wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/c/8A/3P/AP8A/wD///8A//////8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////+//7//AP8A/wD/AP8A////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/v///////AP8A/wD/AP8A//////8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/c/9z/wD/AP8A/wD/AP////////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///3P/AP8A////AP8A//////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/+///////8A/wD/AP8A/wD///8A/wD/c/9z/wD//////wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/wD/AP8A////AP////////8A/wD/v////wD//////wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///3P/AP8A////AP8A//////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/7//v/8A/wD///8A/wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/7//////////AP8A/wD/AP8A/wD/AP///wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP+//3P/////////AP8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/3P/AP8A////AP8A//////8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD/AP8A////AP////////8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/v/////////8A/wD/AP8A/wD/AP+//wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD///9z/3P//////wD/AP8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/3P/AP8A////AP8A//////8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD/AP8A////AP////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/+//////////wD/AP8A/wD/AP8A/3P///////////8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A////v/9z/wD///8A/wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP////////8A////AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z////AP8A////AP8A//////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z////////////AP///wD/AP8A/3P/AP////////8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+/////////////AP8A/7//AP9z/wD///8A////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP////////8A////AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z////AP//////AP8A////AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////+/////AP9z/wD/AP8A////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z////////////AP8A/wD/AP9z/wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP+///////8A////AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P///////////8A/wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/7//AP9z/wD///8A////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A////AP9z/wD///8A////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP9z//////8A////AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P///+///////8A/wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD//////////////wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/7//AP9z/wD///8A////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P///8A//////8A/wD///8A/wD/c/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/9z/////////wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////+///////8A/wD/AP+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD///9z/wD//////wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P///8A//////8A/wD///8A/wD/c/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/8A/////////wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP//////v/9z////AP8A/wD/AP+//7//AP8A/wD/AP8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD///8A/3P//////wD///8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/////////wD///8A/wD/v/9z/wD//////wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/c/8A//////8A/wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD//////7//c/8A/wD/AP8A/wD///8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A////v/9z/3P///8A/wD/AP8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/////////wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/c/8A//////8A/wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP8A/wD///////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///+//3P/AP8A/wD/AP8A//////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/////////////////7//AP9z/3P/AP8A////AP8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A////c/8A//////8A/wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/3P/AP8A/wD///8A//////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP8A/wD///////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/9z/wD/AP8A/wD/AP////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////+/////AP9z/3P/AP8A////AP8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A////c/8A/wD///8A/wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/3P/AP8A/wD///8A//////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD/AP8A/wD///////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/8A/wD/AP8A/wD///////////8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/7////9z/wD///8A/wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v////wD//////wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/7//v/8A/wD///8A/wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+//wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/7//AP8A/wD/AP8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A////v/8A/wD///8A/wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/wD/v/8A/wD/AP///wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/7//AP8A/wD/AP8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///7//AP8A/wD/AP8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/3P/v/8A/wD/AP8A/wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+//wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD/c/8A/wD/AP///wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+//wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+/////c/8A/wD/AP8A/wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP+///////8A/wD/AP8A/wD//////wD/AP8A/wD/AP////////////////8A/wD/AP8A/wD///////////8A/wD///8A/wD//////wD/////AP9z/////////wD/AP8A/wD/AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A////AP///wD///8A////AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/////////wD///8A/wD/AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP//////////////AP8A/wD///8A/wD//////wD/////AP9z/7///////wD/AP8A/wD/AP///wD/AP8A/wD/AP//////////////c/8A/wD/AP8A/wD///////////8A/wD///8A/wD//////wD/////AP8A/3P/c/9z/wD///8A/wD/AP///wD/AP8A/wD/AP//////////////AP///wD/AP8A////AP////////8A/wD///8A/wD//////wD/////AP8A/3P/AP9z/wD///8A////AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/3P/c/9z/wD///8A/wD/AP///wD/AP8A/wD/AP//////////////AP8A/wD///8A/////////wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////AP8A/wD/AP9z////////////AP8A/wD/Wf8A/wD//////wD/////AP8A/3P/v/////////8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A////AP8A//////8A//////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/////////AP///wD/AP8A////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/c/+//////////wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/3P/c/9z//////8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/3P/AP9z/wD///8A////AP///wD/AP///wD/AP//////AP//////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/3P/c/9z/wD///8A/wD/AP///wD/////////AP///wD/AP8A////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/////////////////c////3P///8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/Zv8A/wD//////wD/////AP8A/wD/AP9z/7//////////AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A//////////////8A/wD/AP8A/wD/AP///wD/AP//////AP//////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A////AP////////8A////AP8A/wD/////////AP///wD/AP8A////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/////////wD///8A/wD/AP//////c////3P///8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////3P/AP///wD/c/8A////AP///wD///8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/3P///////////8A/wD/AP///wD/AP//////AP//////AP8A/wD/AP9z////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/7////8A/wD/AP8A/wD/////////AP///wD/AP8A////AP8A/wD///8A/////////wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/AP9z//////8A////AP8A////c////3P///8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z//////8A/wD/AP8A/3P/AP///wD/c/8A////AP///wD/AP///wD/AP8A////AP////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////c/8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/////////AP///wD/AP8A////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/3P///////////8A////c////3P///8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/3P/AP///wD/c/8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A//////////////8A/wD/AP///wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A//////////////8A/wD/AP9z/wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD/////////////////c////3P///8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/wD///8A/wD/AP///3P/AP///wD/c/8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/AP9z/3P///8A////AP8A/wD/AP///wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/7////8A/wD/AP8A/wD/AP9z/wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////3P/AP///wD/c/8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/////////wD///8A/wD/AP///wD/AP///wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A////AP///wD///8A////AP///wD/AP9z/wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/////////3P///8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD//////7///////wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/wD///8A/wD/AP///wD/AP9z/wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/AP9z/wD///8A////AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/wD///8A/wD/AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A//////+//3P///8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP//////v/9z/wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/wD///8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/AP9z/wD///8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///3P/c/9z/wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///7//c/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/////////wD///8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP//////AP///wD/AP8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///////////wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//3P/AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///3P/c/9z/wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///3P/AP9z/wD/AP8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//3P/c/9z/wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP9z/wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP9z/wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP//////AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//3P/c/9z/wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP9z/3P/AP9z/wD/AP8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/wD///8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////AP8A////AP8A//////8A//////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP////////////////8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////AP8A////AP8A//////8A//////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD/////////////////AP8A/wD/AP8A////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP////////////////8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD//////////////wD/AP///wD/AP8A////AP////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A////AP////////8A////AP8A////AP8A//////8A//////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD/////////////////AP///wD/AP8A////AP//////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD///8A/wD/AP///wD/////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP///wD/////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD///8A////AP///wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A////AP8A//////8A//////8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD/AP8A////AP////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP///wD/////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD///8A////AP///wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A////AP8A//////8A//////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD///8A////AP///wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/7//AP8A/wD///8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP///wD/////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD///8A////AP///wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A////AP8A//////8A//////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD///8A////AP///wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP///wD/////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/7//AP8A/wD///8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/7//AP8A/wD///8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/7//AP8A/wD///8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/v/8A/wD//////wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/v/8A/wD//////wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/v/8A/wD//////wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/v/8A/wD//////wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP+//wD/////////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP+//wD/////////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP+//wD/////////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP+//wD/////////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//7//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/v/+//7///////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP+//7//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAVKTAD7Ui1sAAAAASUVORK5CYII="),
+      url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAQAAAD8IX00AAAAIElEQVR4AQEVAOr/AP//////AAD//////wAA/wD/AP8AnHgM9DaLhVkAAAAASUVORK5CYII=");
+    mask-size:
+      120px 1035px,
+      3px 3px;
+  }
+  /* The 4px grid's atlas, a pixel a cell, and its dot tile. */
+  :is(
+      .dm-5-idle,
+      .dm-5-away,
+      .dm-5-working,
+      .dm-5-thinking,
+      .dm-5-loading,
+      .dm-5-sending,
+      .dm-5-connecting,
+      .dm-5-needs,
+      .dm-5-queued,
+      .dm-5-done,
+      .dm-5-failed,
+      .dm-bar-edge
+    )
+    > .dm-strip::before,
+  :is(
+      .dm-5-idle,
+      .dm-5-away,
+      .dm-5-working,
+      .dm-5-thinking,
+      .dm-5-loading,
+      .dm-5-sending,
+      .dm-5-connecting,
+      .dm-5-needs,
+      .dm-5-queued,
+      .dm-5-done,
+      .dm-5-failed,
+      .dm-bar-edge
+    )
+    > .dm-strip::after {
+    mask-image:
+      url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAFZCAQAAABA/qU2AABtNElEQVR4AQEpbdaSAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP////////////////8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/v/+//7//AP///wD/AP8A/////////3P/AP8A/wD/AP8A//////8A////AP8A/wD///8A////////AP8A/wD///8A/wD//////wD//////wD/v/8A/7//AP///wD///8A////v/8A/3P/AP8A/wD///8A//////8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD//////////////wD/v/+//7//AP///wD/AP8A////c/8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD//////wD/AP8A/wD/AP////////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/v////3P/AP8A/wD/AP8A//////8A/7//c/8A/wD///8A/wD/////AP8A/wD/c/8A/wD//////wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/c/8A/3P/AP8A/wD///8A//////8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////+//7//AP8A/wD/AP8A////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/v///////AP8A/wD/AP8A//////8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/c/9z/wD/AP8A/wD/AP////////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///3P/AP8A////AP8A//////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/+///////8A/wD/AP8A/wD///8A/wD/c/9z/wD//////wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/wD/AP8A////AP////////8A/wD/v////wD//////wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///3P/AP8A////AP8A//////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/7//v/8A/wD///8A/wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/7//////////AP8A/wD/AP8A/wD/AP///wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP+//3P/////////AP8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/3P/AP8A////AP8A//////8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD/AP8A////AP////////8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/v/////////8A/wD/AP8A/wD/AP+//wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD///9z/3P//////wD/AP8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/3P/AP8A////AP8A//////8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD/AP8A////AP////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/+//////////wD/AP8A/wD/AP8A/3P///////////8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A////v/9z/wD///8A/wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP////////8A////AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z////AP8A////AP8A//////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z////////////AP///wD/AP8A/3P/AP////////8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+/////////////AP8A/7//AP9z/wD///8A////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP////////8A////AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z////AP//////AP8A////AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////+/////AP9z/wD/AP8A////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z////////////AP8A/wD/AP9z/wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP+///////8A////AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P///////////8A/wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/7//AP9z/wD///8A////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A////AP9z/wD///8A////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP9z//////8A////AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P///+///////8A/wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD//////////////wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/7//AP9z/wD///8A////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P///8A//////8A/wD///8A/wD/c/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/9z/////////wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////+///////8A/wD/AP+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD///9z/wD//////wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P///8A//////8A/wD///8A/wD/c/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/8A/////////wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP//////v/9z////AP8A/wD/AP+//7//AP8A/wD/AP8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD///8A/3P//////wD///8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/////////wD///8A/wD/v/9z/wD//////wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/c/8A//////8A/wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD//////7//c/8A/wD/AP8A/wD///8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A////v/9z/3P///8A/wD/AP8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/////////wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/c/8A//////8A/wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP8A/wD///////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///+//3P/AP8A/wD/AP8A//////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/////////////////7//AP9z/3P/AP8A////AP8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A////c/8A//////8A/wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/3P/AP8A/wD///8A//////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP8A/wD///////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/9z/wD/AP8A/wD/AP////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////+/////AP9z/3P/AP8A////AP8AAP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A////c/8A/wD///8A/wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/3P/AP8A/wD///8A//////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD/AP8A/wD///////////+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/8A/wD/AP8A/wD///////////8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/7////9z/wD///8A/wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/c/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v////wD//////wD/AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/7//v/8A/wD///8A/wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+//wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/7//AP8A/wD/AP8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/7//AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A////v/8A/wD///8A/wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/wD/v/8A/wD/AP///wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/7//AP8A/wD/AP8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///7//AP8A/wD/AP8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP9z/3P/v/8A/wD/AP8A/wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+//wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+//wD/AP8A/wD/AP//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD/c/8A/wD/AP///wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+//wD/////////AP//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP+/////c/8A/wD/AP8A/wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/3P/AP8A/wD///8A////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/v/8A/wD//////wD/////AP+///////8A/wD/AP8A/wD//////wD/AP8A/wD/AP////////////////8A/wD/AP8A/wD///////////8A/wD///8A/wD//////wD/////AP9z/////////wD/AP8A/wD/AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A////AP///wD///8A////AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/////////wD///8A/wD/AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP//////////////AP8A/wD///8A/wD//////wD/////AP9z/7///////wD/AP8A/wD/AP///wD/AP8A/wD/AP//////////////c/8A/wD/AP8A/wD///////////8A/wD///8A/wD//////wD/////AP8A/3P/c/9z/wD///8A/wD/AP///wD/AP8A/wD/AP//////////////AP///wD/AP8A////AP////////8A/wD///8A/wD//////wD/////AP8A/3P/AP9z/wD///8A////AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/3P/c/9z/wD///8A/wD/AP///wD/AP8A/wD/AP//////////////AP8A/wD///8A/////////wD///8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////AP8A/wD/AP9z////////////AP8A/wD/Wf8A/wD//////wD/////AP8A/3P/v/////////8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A////AP8A//////8A//////8A/wD///8A/wD//////wD/////AP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD//////////////wD/////////AP///wD/AP8A////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/c/+//////////wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/3P/c/9z//////8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/3P/AP9z/wD///8A////AP///wD/AP///wD/AP//////AP//////AP8A/wD/AP8A//////////////8A/wD///8A/wD//////wD/////AP8A/3P/c/9z/wD///8A/wD/AP///wD/////////AP///wD/AP8A////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/////////////AP8A/wD/AP8A/wD/////////////////c////3P///8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/Zv8A/wD//////wD/////AP8A/wD/AP9z/7//////////AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A//////////////8A/wD/AP8A/wD/AP///wD/AP//////AP//////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A////AP////////8A////AP8A/wD/////////AP///wD/AP8A////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/////////wD///8A/wD/AP//////c////3P///8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////3P/AP///wD/c/8A////AP///wD///8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/3P///////////8A/wD/AP///wD/AP//////AP//////AP8A/wD/AP9z////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/7////8A/wD/AP8A/wD/////////AP///wD/AP8A////AP8A/wD///8A/////////wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/AP9z//////8A////AP8A////c////3P///8A/wD/AP8A/wD/AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z//////8A/wD/AP8A/3P/AP///wD/c/8A////AP///wD/AP///wD/AP8A////AP////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////c/8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/////////AP///wD/AP8A////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/3P///////////8A////c////3P///8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/3P/AP///wD/c/8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A//////////////8A/wD/AP///wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A//////////////8A/wD/AP9z/wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD/////////////////c////3P///8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/wD///8A/wD/AP///3P/AP///wD/c/8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/AP9z/3P///8A////AP8A/wD/AP///wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/7////8A/wD/AP8A/wD/AP9z/wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////3P/AP///wD/c/8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/////////wD///8A/wD/AP///wD/AP///wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A////AP///wD///8A////AP///wD/AP9z/wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/////////3P///8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD//////7///////wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/wD///8A/wD/AP///wD/AP9z/wD/AP//////AP//////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/AP9z/wD///8A////AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/wD///8A/wD/AP///wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A//////+//3P///8A/wD/AP8A/wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP//////v/9z/wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/wD///8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/AP9z/wD///8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///3P/c/9z/wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///7//c/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/////////wD///8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP//////AP///wD/AP8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///////////wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//3P/AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///3P/c/9z/wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///3P/AP9z/wD/AP8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//3P/c/9z/wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP9z/wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP///wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP9z/wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP//////AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//3P/c/9z/wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP9z/3P/AP9z/wD/AP8A////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/3P/c/9z/wD///8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////AP8A////AP8A//////8A//////+m/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////+m/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A/////////////////wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP////////////////8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////+Z/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP///wD/AP//////AP//////AP8A////AP8A//////8A//////+Z/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD/////////////////AP8A/wD/AP8A////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP//////////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP////////////////8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD//////////////wD/AP///wD/AP8A////AP////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A////AP////////8A////AP8A////AP8A//////8A//////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD/////////////////AP///wD/AP8A////AP//////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD///8A/wD/AP///wD/////////AP8A/wD/AP8A//////////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP///wD/////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD///8A////AP///wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A////AP8A//////8A//////8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD/AP8A////AP////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP///wD/////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD///8A////AP///wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A////AP8A//////8A//////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD///8A////AP///wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP8A/wD///////////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/7//AP8A/wD///8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP///wD/////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD///8A////AP///wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A////AP8A//////8A//////8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP///wD///8A////AP///wD///8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD///8A/wD/AP///wD/////////AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/7//AP8A/wD///8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/7//AP8A/wD///8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/7//AP8A/wD///8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//wD/AP8A/wD/AP///////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/v/8A/wD//////wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/v/8A/wD//////wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/v/8A/wD//////wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/v/8A/wD//////wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//AP8A/wD/AP8A/////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP+//wD/////////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP+//wD/////////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP+//wD/////////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP+//wD/////////AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/8A/wD/AP8A/wD//////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//wD/AP8A/wD/AP///wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP+//7//v/+//7//AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/v/+//7///////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP+//7//////////AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/7////////////8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AAP8A/wD/AP8A/wD//////////////wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8A/wD/AP8AYcaXfIzrg9AAAAAASUVORK5CYII="),
+      url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAQAAAAD+Fb1AAAAL0lEQVR4AQEkANv/AP////////8AAP////////8AAP////////8AAP8A/wD/AP8A9TwY6K04AAkAAAAASUVORK5CYII=");
+    mask-size:
+      160px 1380px,
+      4px 4px;
+  }
   .dm-tile-dot {
     inline-size: 18px;
     block-size: 18px;
@@ -153,8 +235,9 @@
     --dm-h: 14px;
     --dm-frames: 3;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 42' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M6 21h2' stroke-opacity='0.45'/%3E%3Cpath d='M6 7h2'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 42' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-step: 15px;
+    --dm-lit-at: 0px 0px;
+    --dm-unlit-at: -15px 0px;
     --dm-time: 2000ms;
     --dm-anim: dm-5d-idle;
   }
@@ -163,160 +246,16 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    2.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    7.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    10% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    15% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    17.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    20% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    27.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    30% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    32.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    35% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    40% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    42.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    45% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    47.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    52.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    55% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    57.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    60% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     62.5% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     65% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    67.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    70% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    72.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    77.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    80% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    85% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    90% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    92.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    95% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     97.5% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -328,16 +267,18 @@
     --dm-h: 14px;
     --dm-frames: 1;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M3 4h2m1 0h2m1 0h2m-8 3h2m4 0h2m-8 3h2m1 0h2m1 0h2' stroke-opacity='0.75'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m10 0h2m-14 3h2m4 0h2m4 0h2m-14 3h2m10 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-step: 15px;
+    --dm-lit-at: -30px 0px;
+    --dm-unlit-at: -45px 0px;
   }
   .dm-5d-working {
     --dm-w: 14px;
     --dm-h: 14px;
     --dm-frames: 16;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 224' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M6 4h2m-2 3h2m-8 3h2m4 8h2m-8 3h2m4 0h2m-8 11h2m1 0h2m1 3h2m-8 8h2m1 3h2m1 3h2m-5 8h2m-2 6h2m1 0h2m-2 8h2m-5 6h2m1 0h2m1 8h2m-5 6h2m-5 3h2m7 5h2m-8 6h2m-5 3h2m7 8h2m-8 3h2m-2 3h2m-2 11h2m4 0h2m-8 3h2m-2 11h2m1 3h2m1 0h2m-8 11h2m1 3h2m1 3h2m-8 8h2m1 0h2m-2 6h2m-5 8h2m1 0h2m-5 6h2m1 5h2m-5 3h2m-5 6h2m4 5h2m-5 3h2m-8 6h2' stroke-opacity='0.45'/%3E%3Cpath d='M0 7h2m-2 11h2m-2 11h2m1 14h2m1 14h2m1 14h2m1 14h2m-2 17h2m-2 17h2m-2 17h2m-2 17h2m-5 14h2m-5 14h2m-5 14h2m-5 14h2m-2 11h2' stroke-opacity='0.75'/%3E%3Cpath d='M0 1h2m-2 3h2m1 0h2m-5 11h2m1 0h2m-2 3h2m-2 11h2m1 0h2m-5 6h2m1 8h2m1 0h2m-8 6h2m4 8h2m1 0h2m-11 9h2m7 5h2m-2 3h2m-11 6h2m7 8h2m-2 3h2m-8 3h2m4 11h2m-8 3h2m4 0h2m-5 14h2m1 0h2m-2 3h2m-5 11h2m-2 3h2m1 0h2m-5 8h2m-5 6h2m1 0h2m-2 8h2m-8 6h2m1 0h2m1 5h2m-11 9h2m1 0h2m4 5h2m-11 6h2m-2 3h2m4 5h2m-8 3h2m-2 3h2m-2 8h2m4 0h2m-8 3h2'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 224' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M3 1h2m1 0h2m1 0h2m1 0h2m-5 3h2m1 0h2m-11 3h2m4 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 2h2m1 0h2m1 0h2m-5 3h2m1 0h2m-11 3h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-5 2h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 3h2m7 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-2 2h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m7 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m-2 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m7 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m-5 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m7 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m4 0h2m-11 3h2m7 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m4 0h2m-11 3h2m7 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m4 0h2m-11 3h2m1 0h2m-5 3h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m-11 3h2m1 0h2m-5 3h2m1 0h2m1 0h2m-8 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m7 0h2m-14 3h2m1 0h2m1 0h2m-8 3h2m1 0h2m-5 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m7 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m-2 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m7 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-2 3h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m7 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-5 3h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m7 0h2m-11 3h2m4 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m7 0h2m-11 3h2m4 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-step: 15px;
+    --dm-lit-at: -60px 0px;
+    --dm-unlit-at: -75px 0px;
     --dm-time: 992ms;
     --dm-anim: dm-5d-working;
   }
@@ -347,63 +288,63 @@
       animation-timing-function: steps(1, end);
     }
     6.25% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     12.5% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     18.75% {
-      transform: translateY(-42px);
+      transform: translateY(-45px);
       animation-timing-function: steps(1, end);
     }
     25% {
-      transform: translateY(-56px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     31.25% {
-      transform: translateY(-70px);
+      transform: translateY(-75px);
       animation-timing-function: steps(1, end);
     }
     37.5% {
-      transform: translateY(-84px);
+      transform: translateY(-90px);
       animation-timing-function: steps(1, end);
     }
     43.75% {
-      transform: translateY(-98px);
+      transform: translateY(-105px);
       animation-timing-function: steps(1, end);
     }
     50% {
-      transform: translateY(-112px);
+      transform: translateY(-120px);
       animation-timing-function: steps(1, end);
     }
     56.25% {
-      transform: translateY(-126px);
+      transform: translateY(-135px);
       animation-timing-function: steps(1, end);
     }
     62.5% {
-      transform: translateY(-140px);
+      transform: translateY(-150px);
       animation-timing-function: steps(1, end);
     }
     68.75% {
-      transform: translateY(-154px);
+      transform: translateY(-165px);
       animation-timing-function: steps(1, end);
     }
     75% {
-      transform: translateY(-168px);
+      transform: translateY(-180px);
       animation-timing-function: steps(1, end);
     }
     81.25% {
-      transform: translateY(-182px);
+      transform: translateY(-195px);
       animation-timing-function: steps(1, end);
     }
     87.5% {
-      transform: translateY(-196px);
+      transform: translateY(-210px);
       animation-timing-function: steps(1, end);
     }
     93.75% {
-      transform: translateY(-210px);
+      transform: translateY(-225px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -414,9 +355,10 @@
     --dm-w: 14px;
     --dm-h: 14px;
     --dm-frames: 24;
-    --dm-rest: translateY(-28px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 336' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M3 7h2m1 11h2m-5 3h2m1 22h2m1 0h2m1 17h2m-5 14h2m1 0h2m-2 11h2m-5 3h2m1 11h2m-5 3h2m-2 11h2m-2 3h2m-2 11h2m-2 3h2m-2 14h2m-5 3h2m1 11h2m-5 3h2m4 8h2m-5 3h2m-2 11h2m1 0h2m-5 14h2m1 0h2m-5 14h2m1 0h2m-5 14h2m-5 3h2m-5 17h2m-2 14h2m-2 3h2m-5 14h2m-2 11h2m-2 3h2m-2 11h2m1 0h2m1 11h2m-5 3h2m1 11h2m-5 3h2' stroke-opacity='0.45'/%3E%3Cpath d='M0 13h2m1 5h2m-5 9h2m1 0h2m1 2h2m-5 9h2m-2 3h2m1 5h2m-5 6h2m1 0h2m1 8h2m-8 3h2m1 3h2m1 5h2m-8 6h2m1 11h2m-5 3h2m-2 11h2m-2 3h2m-2 3h2m-5 5h2m1 9h2m-2 3h2m-2 2h2m-2 9h2m-2 3h2m-2 5h2m-2 6h2m-5 3h2m4 2h2m-8 12h2m1 0h2m1 5h2m-8 6h2m1 3h2m1 2h2m-8 9h2m-2 3h2m1 2h2m-5 9h2m-2 3h2m-2 2h2m-2 9h2m1 3h2m-2 2h2m1 9h2m-5 3h2m1 2h2m-2 9h2m-2 3h2m-2 5h2m-5 9h2m1 0h2m1 5h2m-8 6h2m-2 3h2m1 2h2m-2 6h2m-5 3h2m-2 5h2m1 6h2m1 3h2m-11 5h2m7 9h2m-5 3h2m-8 5h2m4 6h2m-2 3h2' stroke-opacity='0.75'/%3E%3Cpath d='M3 4h2m1 11h2m-2 17h2m1 14h2m-2 11h2m-5 17h2m-5 14h2m-5 11h2m1 14h2m-2 17h2m1 11h2m-2 17h2m-2 11h2m-5 14h2m-5 14h2m1 14h2m1 14h2m-2 17h2m1 14h2m-5 11h2m-5 14h2m-5 14h2m-2 17h2m1 14h2'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 336' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m7 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m7 0h2m-14 3h2m1 0h2m7 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m7 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m1 0h2m-8 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m-5 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m-11 3h2m10 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 2h2m4 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 2h2m4 0h2m4 0h2m-14 3h2m4 0h2m4 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m4 0h2m4 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m7 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m-11 3h2m1 0h2m7 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 2h2m-2 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-8 2h2m-8 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-8 2h2m-8 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 2h2m10 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m7 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m7 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 2h2m7 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m4 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 2h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-5 3h2m1 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m1 0h2m-11 3h2m4 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-5 3h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-30px);
+    --dm-step: 15px;
+    --dm-lit-at: -90px 0px;
+    --dm-unlit-at: -105px 0px;
     --dm-time: 2980ms;
     --dm-anim: dm-5d-thinking;
   }
@@ -426,95 +368,95 @@
       animation-timing-function: steps(1, end);
     }
     4.3624% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     7.5503% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     12.9195% {
-      transform: translateY(-42px);
+      transform: translateY(-45px);
       animation-timing-function: steps(1, end);
     }
     16.443% {
-      transform: translateY(-56px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     19.2953% {
-      transform: translateY(-70px);
+      transform: translateY(-75px);
       animation-timing-function: steps(1, end);
     }
     25.3356% {
-      transform: translateY(-84px);
+      transform: translateY(-90px);
       animation-timing-function: steps(1, end);
     }
     29.1946% {
-      transform: translateY(-98px);
+      transform: translateY(-105px);
       animation-timing-function: steps(1, end);
     }
     32.5503% {
-      transform: translateY(-112px);
+      transform: translateY(-120px);
       animation-timing-function: steps(1, end);
     }
     37.5839% {
-      transform: translateY(-126px);
+      transform: translateY(-135px);
       animation-timing-function: steps(1, end);
     }
     40.604% {
-      transform: translateY(-140px);
+      transform: translateY(-150px);
       animation-timing-function: steps(1, end);
     }
     46.3087% {
-      transform: translateY(-154px);
+      transform: translateY(-165px);
       animation-timing-function: steps(1, end);
     }
     50% {
-      transform: translateY(-168px);
+      transform: translateY(-180px);
       animation-timing-function: steps(1, end);
     }
     54.3624% {
-      transform: translateY(-182px);
+      transform: translateY(-195px);
       animation-timing-function: steps(1, end);
     }
     57.5503% {
-      transform: translateY(-196px);
-      animation-timing-function: steps(1, end);
-    }
-    62.9195% {
       transform: translateY(-210px);
       animation-timing-function: steps(1, end);
     }
+    62.9195% {
+      transform: translateY(-225px);
+      animation-timing-function: steps(1, end);
+    }
     66.443% {
-      transform: translateY(-224px);
+      transform: translateY(-240px);
       animation-timing-function: steps(1, end);
     }
     69.2953% {
-      transform: translateY(-238px);
+      transform: translateY(-255px);
       animation-timing-function: steps(1, end);
     }
     75.3356% {
-      transform: translateY(-252px);
+      transform: translateY(-270px);
       animation-timing-function: steps(1, end);
     }
     79.1946% {
-      transform: translateY(-266px);
+      transform: translateY(-285px);
       animation-timing-function: steps(1, end);
     }
     82.5503% {
-      transform: translateY(-280px);
+      transform: translateY(-300px);
       animation-timing-function: steps(1, end);
     }
     87.5839% {
-      transform: translateY(-294px);
+      transform: translateY(-315px);
       animation-timing-function: steps(1, end);
     }
     90.604% {
-      transform: translateY(-308px);
+      transform: translateY(-330px);
       animation-timing-function: steps(1, end);
     }
     96.3087% {
-      transform: translateY(-322px);
+      transform: translateY(-345px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -526,8 +468,9 @@
     --dm-h: 14px;
     --dm-frames: 16;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 224' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 4h2m-2 11h2m1 3h2m1 0h2m1 0h2m-8 3h2m4 0h2m-8 3h2m1 0h2m1 0h2m-8 5h2m1 14h2m-5 3h2m1 0h2m1 0h2m-8 3h2m4 0h2m-8 3h2m1 0h2m1 0h2m-2 5h2m1 14h2m-11 3h2m1 0h2m1 0h2m-8 3h2m4 0h2m-8 3h2m1 0h2m1 0h2m1 8h2m-11 14h2m1 0h2m1 0h2m-8 3h2m4 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 14h2m-11 8h2m1 0h2m1 0h2m-8 3h2m4 0h2m-8 3h2m1 0h2m1 0h2m1 3h2m-5 14h2m-8 5h2m1 0h2m1 0h2m-8 3h2m4 0h2m-8 3h2m1 0h2m1 0h2m-5 3h2m-5 14h2m-2 5h2m1 0h2m1 0h2m-8 3h2m4 0h2m-8 3h2m1 0h2m1 0h2m-11 3h2m-2 11h2m1 8h2m1 0h2m1 0h2m-11 3h2m1 0h2m4 0h2m-8 3h2m1 0h2m1 0h2' stroke-opacity='0.45'/%3E%3Cpath d='M0 1h2m1 14h2m1 14h2m1 14h2m1 14h2m-2 17h2m-2 17h2m-2 17h2m-2 17h2m-5 14h2m-5 14h2m-5 14h2m-5 14h2m-2 11h2m-2 11h2m-2 11h2' stroke-opacity='0.75'/%3E%3Cpath d='M3 1h2m1 0h2m-5 3h2m1 0h2m1 0h2m-8 3h2m4 0h2m-8 3h2m1 0h2m1 0h2m-5 5h2m1 0h2m-2 14h2m1 0h2m-2 14h2m-2 3h2m-11 14h2m1 0h2m1 0h2m1 0h2m-11 3h2m4 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 11h2m-2 3h2m-2 14h2m-2 3h2m-5 14h2m1 0h2m-11 5h2m1 0h2m1 0h2m-8 3h2m4 0h2m-8 3h2m1 0h2m1 0h2m-5 3h2m1 0h2m-8 14h2m1 0h2m-8 14h2m1 0h2m-5 11h2m-2 3h2m1 5h2m1 0h2m1 0h2m-11 3h2m1 0h2m4 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 8h2m-2 3h2m-2 8h2m-2 3h2m-2 11h2m1 0h2'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 224' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M9 1h2m1 0h2m-2 3h2m-14 3h2m4 0h2m4 0h2m-14 3h2m10 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-2 2h2m-14 3h2m10 0h2m-14 3h2m4 0h2m4 0h2m-14 3h2m10 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m-2 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m-5 3h2m-2 3h2m4 0h2m4 0h2m-14 3h2m10 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m-8 3h2m-2 3h2m4 0h2m-8 3h2m10 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m-11 3h2m-2 3h2m4 0h2m-8 3h2m-2 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m10 0h2m-14 3h2m4 0h2m-8 3h2m-2 3h2m1 0h2m1 0h2m-8 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m10 0h2m-14 3h2m4 0h2m4 0h2m-14 3h2m-2 3h2m1 0h2m-5 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m10 0h2m-14 3h2m4 0h2m4 0h2m-14 3h2m10 0h2m-14 3h2m-2 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-2 3h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m10 0h2m-14 3h2m4 0h2m4 0h2m-2 3h2m-5 3h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m10 0h2m-8 3h2m4 0h2m-2 3h2m-8 3h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-2 3h2m-8 3h2m4 0h2m-2 3h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 2h2m1 0h2m1 0h2m-2 3h2m-8 3h2m4 0h2m-14 3h2m10 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-step: 15px;
+    --dm-lit-at: 0px -360px;
+    --dm-unlit-at: -15px -360px;
     --dm-time: 992ms;
     --dm-anim: dm-5d-loading;
   }
@@ -537,63 +480,63 @@
       animation-timing-function: steps(1, end);
     }
     6.25% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     12.5% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     18.75% {
-      transform: translateY(-42px);
+      transform: translateY(-45px);
       animation-timing-function: steps(1, end);
     }
     25% {
-      transform: translateY(-56px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     31.25% {
-      transform: translateY(-70px);
+      transform: translateY(-75px);
       animation-timing-function: steps(1, end);
     }
     37.5% {
-      transform: translateY(-84px);
+      transform: translateY(-90px);
       animation-timing-function: steps(1, end);
     }
     43.75% {
-      transform: translateY(-98px);
+      transform: translateY(-105px);
       animation-timing-function: steps(1, end);
     }
     50% {
-      transform: translateY(-112px);
+      transform: translateY(-120px);
       animation-timing-function: steps(1, end);
     }
     56.25% {
-      transform: translateY(-126px);
+      transform: translateY(-135px);
       animation-timing-function: steps(1, end);
     }
     62.5% {
-      transform: translateY(-140px);
+      transform: translateY(-150px);
       animation-timing-function: steps(1, end);
     }
     68.75% {
-      transform: translateY(-154px);
+      transform: translateY(-165px);
       animation-timing-function: steps(1, end);
     }
     75% {
-      transform: translateY(-168px);
+      transform: translateY(-180px);
       animation-timing-function: steps(1, end);
     }
     81.25% {
-      transform: translateY(-182px);
+      transform: translateY(-195px);
       animation-timing-function: steps(1, end);
     }
     87.5% {
-      transform: translateY(-196px);
+      transform: translateY(-210px);
       animation-timing-function: steps(1, end);
     }
     93.75% {
-      transform: translateY(-210px);
+      transform: translateY(-225px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -604,9 +547,10 @@
     --dm-w: 14px;
     --dm-h: 14px;
     --dm-frames: 10;
-    --dm-rest: translateY(-70px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 140' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M3 55h2m4 0h2m-8 11h2m4 0h2m-11 3h2m10 0h2m-11 8h2m4 0h2m-11 3h2m10 0h2m-11 8h2m4 0h2m-11 3h2m10 0h2m-8 6h2m-5 2h2m4 0h2m-11 3h2m10 0h2m-8 6h2m-8 5h2m10 0h2m-8 6h2m-2 11h2' stroke-opacity='0.45'/%3E%3Cpath d='M6 27h2m-2 11h2m-5 3h2m1 0h2m1 0h2m-5 8h2m-5 3h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-8 5h2m-5 3h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-8 3h2m-2 2h2m-5 3h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-8 3h2m-2 3h2m-5 2h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-8 3h2m-2 3h2m-8 5h2m4 0h2m4 0h2m-8 3h2m-2 3h2m-2 8h2m-2 3h2m-2 11h2'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 140' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m10 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m10 0h2m-14 5h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m10 0h2m-11 6h2m4 0h2m-11 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m10 0h2m-11 6h2m4 0h2m-11 3h2m1 0h2m4 0h2m1 0h2m-14 2h2m10 0h2m-11 6h2m4 0h2m-11 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-11 5h2m4 0h2m-11 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 2h2m4 0h2m-11 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-75px);
+    --dm-step: 15px;
+    --dm-lit-at: -30px -360px;
+    --dm-unlit-at: -45px -360px;
     --dm-time: 1240ms;
     --dm-anim: dm-5d-sending;
   }
@@ -616,39 +560,39 @@
       animation-timing-function: steps(1, end);
     }
     10% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     20% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     30% {
-      transform: translateY(-42px);
+      transform: translateY(-45px);
       animation-timing-function: steps(1, end);
     }
     40% {
-      transform: translateY(-56px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     50% {
-      transform: translateY(-70px);
+      transform: translateY(-75px);
       animation-timing-function: steps(1, end);
     }
     60% {
-      transform: translateY(-84px);
+      transform: translateY(-90px);
       animation-timing-function: steps(1, end);
     }
     70% {
-      transform: translateY(-98px);
+      transform: translateY(-105px);
       animation-timing-function: steps(1, end);
     }
     80% {
-      transform: translateY(-112px);
+      transform: translateY(-120px);
       animation-timing-function: steps(1, end);
     }
     90% {
-      transform: translateY(-126px);
+      transform: translateY(-135px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -659,9 +603,10 @@
     --dm-w: 14px;
     --dm-h: 14px;
     --dm-frames: 6;
-    --dm-rest: translateY(-28px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 84' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 15h2m10 12h2m-2 44h2m-14 12h2' stroke-opacity='0.45'/%3E%3Cpath d='M0 1h2m10 12h2m-11 5h2m4 6h2m-5 11h2m4 22h2m-14 12h2m7 5h2m-8 6h2'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 84' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M3 1h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m-8 2h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-30px);
+    --dm-step: 15px;
+    --dm-lit-at: -60px -360px;
+    --dm-unlit-at: -75px -360px;
     --dm-time: 1840ms;
     --dm-anim: dm-5d-connecting;
   }
@@ -671,79 +616,31 @@
       animation-timing-function: steps(1, end);
     }
     6.7391% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     13.4783% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    26.9565% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    29.6739% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    32.3913% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     35.1087% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    37.8261% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    40.5435% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    43.2609% {
-      transform: translateY(-42px);
+      transform: translateY(-45px);
       animation-timing-function: steps(1, end);
     }
     50% {
-      transform: translateY(-56px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     56.7391% {
-      transform: translateY(-70px);
+      transform: translateY(-75px);
       animation-timing-function: steps(1, end);
     }
     63.4783% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    76.9565% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    79.6739% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    82.3913% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     85.1087% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    87.8261% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    90.5435% {
-      transform: translateY(-42px);
-      animation-timing-function: steps(1, end);
-    }
-    93.2609% {
-      transform: translateY(-42px);
+      transform: translateY(-45px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -755,8 +652,9 @@
     --dm-h: 14px;
     --dm-frames: 4;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 56' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M6 27h2' stroke-opacity='0.35'/%3E%3Cpath d='M6 55h2' stroke-opacity='0.4'/%3E%3Cpath d='M6 1h2m-2 3h2m-2 3h2m-2 6h2m-2 2h2m-2 3h2m-2 3h2m-2 8h2m-2 3h2m-2 3h2m-2 8h2m-2 3h2m-2 3h2'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 56' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-step: 15px;
+    --dm-lit-at: -90px -360px;
+    --dm-unlit-at: -105px -360px;
     --dm-time: 2000ms;
     --dm-anim: dm-5d-needs;
   }
@@ -765,160 +663,16 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    2.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    7.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    10% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    15% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    17.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    20% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    27.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    30% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    32.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    35% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    40% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    42.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    45% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    47.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    52.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    55% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    57.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    60% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     62.5% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     65% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    67.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    70% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    72.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    77.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    80% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    85% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    90% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    92.5% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    95% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     97.5% {
-      transform: translateY(-42px);
+      transform: translateY(-45px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -929,9 +683,10 @@
     --dm-w: 14px;
     --dm-h: 14px;
     --dm-frames: 29;
-    --dm-rest: translateY(-336px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 406' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m-2 17h2m-2 17h2m-2 17h2m-2 17h2m1 2h2m-5 12h2m1 5h2m-5 9h2m1 8h2m-5 6h2m1 11h2m-5 3h2m-2 14h2m1 0h2m1 2h2m-8 12h2m1 0h2m1 5h2m-8 9h2m1 0h2m1 8h2m-8 6h2m1 0h2m1 11h2m-8 3h2m1 0h2m-5 14h2m1 0h2m1 0h2m1 2h2m-11 12h2m1 0h2m1 0h2m1 5h2m-11 9h2m1 0h2m1 0h2m1 8h2m-11 6h2m1 0h2m1 0h2m1 11h2m-11 3h2m1 0h2m1 0h2m-8 14h2m1 0h2m1 0h2m1 0h2m1 2h2m-14 12h2m1 0h2m1 0h2m1 0h2m1 5h2m-14 9h2m1 0h2m1 0h2m1 0h2m1 8h2m-14 6h2m1 0h2m1 0h2m1 0h2m1 11h2m-14 3h2m1 0h2m1 0h2m1 0h2m-11 14h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 14h2m1 0h2m1 0h2m-5 14h2m1 0h2m-2 14h2' stroke-opacity='0.75'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 406' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M3 1h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 2h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-5 3h2m1 0h2m-14 2h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-5 3h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-5 3h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-5 3h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m4 0h2m-5 3h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-2 3h2m-14 2h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-2 3h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-2 3h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-2 3h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 3h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 5h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m-5 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m-8 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-360px);
+    --dm-step: 15px;
+    --dm-lit-at: 0px -600px;
+    --dm-unlit-at: -15px -600px;
     --dm-time: 4888ms;
     --dm-anim: dm-5d-queued;
   }
@@ -941,127 +696,115 @@
       animation-timing-function: steps(1, end);
     }
     2.5368% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     5.0736% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     7.6105% {
-      transform: translateY(-42px);
+      transform: translateY(-45px);
       animation-timing-function: steps(1, end);
     }
     10.1473% {
-      transform: translateY(-56px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     17.7578% {
-      transform: translateY(-70px);
+      transform: translateY(-75px);
       animation-timing-function: steps(1, end);
     }
     20.2946% {
-      transform: translateY(-84px);
+      transform: translateY(-90px);
       animation-timing-function: steps(1, end);
     }
     22.8314% {
-      transform: translateY(-98px);
+      transform: translateY(-105px);
       animation-timing-function: steps(1, end);
     }
     25.3682% {
-      transform: translateY(-112px);
+      transform: translateY(-120px);
       animation-timing-function: steps(1, end);
     }
     27.9051% {
-      transform: translateY(-126px);
+      transform: translateY(-135px);
       animation-timing-function: steps(1, end);
     }
     35.5155% {
-      transform: translateY(-140px);
+      transform: translateY(-150px);
       animation-timing-function: steps(1, end);
     }
     38.0524% {
-      transform: translateY(-154px);
+      transform: translateY(-165px);
       animation-timing-function: steps(1, end);
     }
     40.5892% {
-      transform: translateY(-168px);
+      transform: translateY(-180px);
       animation-timing-function: steps(1, end);
     }
     43.126% {
-      transform: translateY(-182px);
+      transform: translateY(-195px);
       animation-timing-function: steps(1, end);
     }
     45.6628% {
-      transform: translateY(-196px);
-      animation-timing-function: steps(1, end);
-    }
-    53.2733% {
       transform: translateY(-210px);
       animation-timing-function: steps(1, end);
     }
+    53.2733% {
+      transform: translateY(-225px);
+      animation-timing-function: steps(1, end);
+    }
     55.8101% {
-      transform: translateY(-224px);
+      transform: translateY(-240px);
       animation-timing-function: steps(1, end);
     }
     58.347% {
-      transform: translateY(-238px);
+      transform: translateY(-255px);
       animation-timing-function: steps(1, end);
     }
     60.8838% {
-      transform: translateY(-252px);
+      transform: translateY(-270px);
       animation-timing-function: steps(1, end);
     }
     63.4206% {
-      transform: translateY(-266px);
+      transform: translateY(-285px);
       animation-timing-function: steps(1, end);
     }
     71.0311% {
-      transform: translateY(-280px);
+      transform: translateY(-300px);
       animation-timing-function: steps(1, end);
     }
     73.5679% {
-      transform: translateY(-294px);
+      transform: translateY(-315px);
       animation-timing-function: steps(1, end);
     }
     76.1047% {
-      transform: translateY(-308px);
+      transform: translateY(-330px);
       animation-timing-function: steps(1, end);
     }
     78.6416% {
-      transform: translateY(-322px);
+      transform: translateY(-345px);
       animation-timing-function: steps(1, end);
     }
     81.1784% {
-      transform: translateY(-336px);
-      animation-timing-function: steps(1, end);
-    }
-    88.7889% {
-      transform: translateY(-336px);
-      animation-timing-function: steps(1, end);
-    }
-    89.8118% {
-      transform: translateY(-336px);
-      animation-timing-function: steps(1, end);
-    }
-    90.8347% {
-      transform: translateY(-336px);
+      transform: translateY(-360px);
       animation-timing-function: steps(1, end);
     }
     91.8576% {
-      transform: translateY(-350px);
+      transform: translateY(-375px);
       animation-timing-function: steps(1, end);
     }
     92.8805% {
-      transform: translateY(-364px);
+      transform: translateY(-390px);
       animation-timing-function: steps(1, end);
     }
     93.9034% {
-      transform: translateY(-378px);
+      transform: translateY(-405px);
       animation-timing-function: steps(1, end);
     }
     94.9264% {
-      transform: translateY(-392px);
+      transform: translateY(-420px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -1072,9 +815,10 @@
     --dm-w: 14px;
     --dm-h: 14px;
     --dm-frames: 3;
-    --dm-rest: translateY(-28px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 42' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M6 7h2m-2 14h2m-8 3h2m10 8h2m-5 3h2m-11 3h2m4 0h2m-5 3h2'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 42' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m4 0h2m-11 3h2m4 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-30px);
+    --dm-step: 15px;
+    --dm-lit-at: -30px -600px;
+    --dm-unlit-at: -45px -600px;
     --dm-time: 1872ms;
     --dm-anim: dm-5d-done;
   }
@@ -1083,45 +827,26 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    19.8718% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5427% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     25.2137% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     27.8846% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    30.5556% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    33.2265% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    35.8974% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     100% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
     }
   }
   .dm-5d-failed {
     --dm-w: 14px;
     --dm-h: 14px;
     --dm-frames: 6;
-    --dm-rest: translateY(-70px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 84' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M6 7h2m-8 8h2m4 6h2m-8 8h2m1 3h2m1 3h2m-8 8h2m10 0h2m-11 3h2m4 0h2m-5 3h2m-5 3h2m-5 3h2m-2 2h2m10 0h2m-11 3h2m4 0h2m-5 3h2m-5 3h2m4 0h2m-11 3h2m-2 2h2m10 0h2m-11 3h2m4 0h2m-5 3h2m-5 3h2m4 0h2m-11 3h2m10 0h2'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 84' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m4 0h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m4 0h2m4 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m-11 2h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m4 0h2m4 0h2m-11 3h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-75px);
+    --dm-step: 15px;
+    --dm-lit-at: -60px -600px;
+    --dm-unlit-at: -75px -600px;
     --dm-time: 1872ms;
     --dm-anim: dm-5d-failed;
   }
@@ -1131,35 +856,27 @@
       animation-timing-function: steps(1, end);
     }
     19.8718% {
-      transform: translateY(-14px);
+      transform: translateY(-15px);
       animation-timing-function: steps(1, end);
     }
     22.5427% {
-      transform: translateY(-28px);
-      animation-timing-function: steps(1, end);
-    }
-    25.2137% {
-      transform: translateY(-28px);
+      transform: translateY(-30px);
       animation-timing-function: steps(1, end);
     }
     27.8846% {
-      transform: translateY(-42px);
+      transform: translateY(-45px);
       animation-timing-function: steps(1, end);
     }
     30.5556% {
-      transform: translateY(-56px);
-      animation-timing-function: steps(1, end);
-    }
-    33.2265% {
-      transform: translateY(-56px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     35.8974% {
-      transform: translateY(-70px);
+      transform: translateY(-75px);
       animation-timing-function: steps(1, end);
     }
     100% {
-      transform: translateY(-70px);
+      transform: translateY(-75px);
     }
   }
   .dm-5-idle {
@@ -1167,8 +884,9 @@
     --dm-h: 19px;
     --dm-frames: 3;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 57' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M8 28.5h3' stroke-opacity='0.45'/%3E%3Cpath d='M8 9.5h3'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 57' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-step: 20px;
+    --dm-lit-at: 0px 0px;
+    --dm-unlit-at: -20px 0px;
     --dm-time: 2000ms;
     --dm-anim: dm-5-idle;
   }
@@ -1177,160 +895,16 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    2.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    7.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    10% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    15% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    17.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    20% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    27.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    30% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    32.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    35% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    40% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    42.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    45% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    47.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    52.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    55% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    57.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    60% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     62.5% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     65% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    67.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    70% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    72.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    77.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    80% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    85% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    90% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    92.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    95% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     97.5% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -1342,16 +916,18 @@
     --dm-h: 19px;
     --dm-frames: 1;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 19' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M4 5.5h3m1 0h3m1 0h3m-11 4h3m5 0h3m-11 4h3m1 0h3m1 0h3' stroke-opacity='0.75'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 19' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m13 0h3m-19 4h3m5 0h3m5 0h3m-19 4h3m13 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-step: 20px;
+    --dm-lit-at: -40px 0px;
+    --dm-unlit-at: -60px 0px;
   }
   .dm-5-working {
     --dm-w: 19px;
     --dm-h: 19px;
     --dm-frames: 16;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 304' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M8 5.5h3m-3 4h3m-11 4h3m5 11h3m-11 4h3m5 0h3m-11 15h3m1 0h3m1 4h3m-11 11h3m1 4h3m1 4h3m-7 11h3m-3 8h3m1 0h3m-3 11h3m-7 8h3m1 0h3m1 11h3m-7 8h3m-7 4h3m9 7h3m-11 8h3m-7 4h3m9 11h3m-11 4h3m-3 4h3m-3 15h3m5 0h3m-11 4h3m-3 15h3m1 4h3m1 0h3m-11 15h3m1 4h3m1 4h3m-11 11h3m1 0h3m-3 8h3m-7 11h3m1 0h3m-7 8h3m1 7h3m-7 4h3m-7 8h3m5 7h3m-7 4h3m-11 8h3' stroke-opacity='0.45'/%3E%3Cpath d='M0 9.5h3m-3 15h3m-3 15h3m1 19h3m1 19h3m1 19h3m1 19h3m-3 23h3m-3 23h3m-3 23h3m-3 23h3m-7 19h3m-7 19h3m-7 19h3m-7 19h3m-3 15h3' stroke-opacity='0.75'/%3E%3Cpath d='M0 1.5h3m-3 4h3m1 0h3m-7 15h3m1 0h3m-3 4h3m-3 15h3m1 0h3m-7 8h3m1 11h3m1 0h3m-11 8h3m5 11h3m1 0h3m-15 12h3m9 7h3m-3 4h3m-15 8h3m9 11h3m-3 4h3m-11 4h3m5 15h3m-11 4h3m5 0h3m-7 19h3m1 0h3m-3 4h3m-7 15h3m-3 4h3m1 0h3m-7 11h3m-7 8h3m1 0h3m-3 11h3m-11 8h3m1 0h3m1 7h3m-15 12h3m1 0h3m5 7h3m-15 8h3m-3 4h3m5 7h3m-11 4h3m-3 4h3m-3 11h3m5 0h3m-11 4h3'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 304' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M4 1.5h3m1 0h3m1 0h3m1 0h3m-7 4h3m1 0h3m-15 4h3m5 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 3h3m1 0h3m1 0h3m-7 4h3m1 0h3m-15 4h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-7 3h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 4h3m9 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 3h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m9 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m-3 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m9 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m-7 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m9 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m5 0h3m-15 4h3m9 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m5 0h3m-15 4h3m9 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m5 0h3m-15 4h3m1 0h3m-7 4h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m-15 4h3m1 0h3m-7 4h3m1 0h3m1 0h3m-11 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m9 0h3m-19 4h3m1 0h3m1 0h3m-11 4h3m1 0h3m-7 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m9 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m-3 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m9 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 4h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m9 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-7 4h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m9 0h3m-15 4h3m5 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m9 0h3m-15 4h3m5 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-step: 20px;
+    --dm-lit-at: -80px 0px;
+    --dm-unlit-at: -100px 0px;
     --dm-time: 992ms;
     --dm-anim: dm-5-working;
   }
@@ -1361,63 +937,63 @@
       animation-timing-function: steps(1, end);
     }
     6.25% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     12.5% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     18.75% {
-      transform: translateY(-57px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     25% {
-      transform: translateY(-76px);
+      transform: translateY(-80px);
       animation-timing-function: steps(1, end);
     }
     31.25% {
-      transform: translateY(-95px);
+      transform: translateY(-100px);
       animation-timing-function: steps(1, end);
     }
     37.5% {
-      transform: translateY(-114px);
+      transform: translateY(-120px);
       animation-timing-function: steps(1, end);
     }
     43.75% {
-      transform: translateY(-133px);
+      transform: translateY(-140px);
       animation-timing-function: steps(1, end);
     }
     50% {
-      transform: translateY(-152px);
+      transform: translateY(-160px);
       animation-timing-function: steps(1, end);
     }
     56.25% {
-      transform: translateY(-171px);
+      transform: translateY(-180px);
       animation-timing-function: steps(1, end);
     }
     62.5% {
-      transform: translateY(-190px);
+      transform: translateY(-200px);
       animation-timing-function: steps(1, end);
     }
     68.75% {
-      transform: translateY(-209px);
+      transform: translateY(-220px);
       animation-timing-function: steps(1, end);
     }
     75% {
-      transform: translateY(-228px);
+      transform: translateY(-240px);
       animation-timing-function: steps(1, end);
     }
     81.25% {
-      transform: translateY(-247px);
+      transform: translateY(-260px);
       animation-timing-function: steps(1, end);
     }
     87.5% {
-      transform: translateY(-266px);
+      transform: translateY(-280px);
       animation-timing-function: steps(1, end);
     }
     93.75% {
-      transform: translateY(-285px);
+      transform: translateY(-300px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -1428,9 +1004,10 @@
     --dm-w: 19px;
     --dm-h: 19px;
     --dm-frames: 24;
-    --dm-rest: translateY(-38px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 456' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M4 9.5h3m1 15h3m-7 4h3m1 30h3m1 0h3m1 23h3m-7 19h3m1 0h3m-3 15h3m-7 4h3m1 15h3m-7 4h3m-3 15h3m-3 4h3m-3 15h3m-3 4h3m-3 19h3m-7 4h3m1 15h3m-7 4h3m5 11h3m-7 4h3m-3 15h3m1 0h3m-7 19h3m1 0h3m-7 19h3m1 0h3m-7 19h3m-7 4h3m-7 23h3m-3 19h3m-3 4h3m-7 19h3m-3 15h3m-3 4h3m-3 15h3m1 0h3m1 15h3m-7 4h3m1 15h3m-7 4h3' stroke-opacity='0.45'/%3E%3Cpath d='M0 17.5h3m1 7h3m-7 12h3m1 0h3m1 3h3m-7 12h3m-3 4h3m1 7h3m-7 8h3m1 0h3m1 11h3m-11 4h3m1 4h3m1 7h3m-11 8h3m1 15h3m-7 4h3m-3 15h3m-3 4h3m-3 4h3m-7 7h3m1 12h3m-3 4h3m-3 3h3m-3 12h3m-3 4h3m-3 7h3m-3 8h3m-7 4h3m5 3h3m-11 16h3m1 0h3m1 7h3m-11 8h3m1 4h3m1 3h3m-11 12h3m-3 4h3m1 3h3m-7 12h3m-3 4h3m-3 3h3m-3 12h3m1 4h3m-3 3h3m1 12h3m-7 4h3m1 3h3m-3 12h3m-3 4h3m-3 7h3m-7 12h3m1 0h3m1 7h3m-11 8h3m-3 4h3m1 3h3m-3 8h3m-7 4h3m-3 7h3m1 8h3m1 4h3m-15 7h3m9 12h3m-7 4h3m-11 7h3m5 8h3m-3 4h3' stroke-opacity='0.75'/%3E%3Cpath d='M4 5.5h3m1 15h3m-3 23h3m1 19h3m-3 15h3m-7 23h3m-7 19h3m-7 15h3m1 19h3m-3 23h3m1 15h3m-3 23h3m-3 15h3m-7 19h3m-7 19h3m1 19h3m1 19h3m-3 23h3m1 19h3m-7 15h3m-7 19h3m-7 19h3m-3 23h3m1 19h3'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 456' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m9 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m9 0h3m-19 4h3m1 0h3m9 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m9 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m1 0h3m-11 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m-7 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m-15 4h3m13 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 3h3m5 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 3h3m5 0h3m5 0h3m-19 4h3m5 0h3m5 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m5 0h3m5 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m9 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m-15 4h3m1 0h3m9 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 3h3m-3 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-11 3h3m-11 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-11 3h3m-11 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 3h3m13 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m9 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m9 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 3h3m9 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m5 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 3h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-7 4h3m1 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m1 0h3m-15 4h3m5 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-7 4h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-40px);
+    --dm-step: 20px;
+    --dm-lit-at: -120px 0px;
+    --dm-unlit-at: -140px 0px;
     --dm-time: 2980ms;
     --dm-anim: dm-5-thinking;
   }
@@ -1440,95 +1017,95 @@
       animation-timing-function: steps(1, end);
     }
     4.3624% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     7.5503% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     12.9195% {
-      transform: translateY(-57px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     16.443% {
-      transform: translateY(-76px);
+      transform: translateY(-80px);
       animation-timing-function: steps(1, end);
     }
     19.2953% {
-      transform: translateY(-95px);
+      transform: translateY(-100px);
       animation-timing-function: steps(1, end);
     }
     25.3356% {
-      transform: translateY(-114px);
+      transform: translateY(-120px);
       animation-timing-function: steps(1, end);
     }
     29.1946% {
-      transform: translateY(-133px);
+      transform: translateY(-140px);
       animation-timing-function: steps(1, end);
     }
     32.5503% {
-      transform: translateY(-152px);
+      transform: translateY(-160px);
       animation-timing-function: steps(1, end);
     }
     37.5839% {
-      transform: translateY(-171px);
+      transform: translateY(-180px);
       animation-timing-function: steps(1, end);
     }
     40.604% {
-      transform: translateY(-190px);
+      transform: translateY(-200px);
       animation-timing-function: steps(1, end);
     }
     46.3087% {
-      transform: translateY(-209px);
+      transform: translateY(-220px);
       animation-timing-function: steps(1, end);
     }
     50% {
-      transform: translateY(-228px);
+      transform: translateY(-240px);
       animation-timing-function: steps(1, end);
     }
     54.3624% {
-      transform: translateY(-247px);
+      transform: translateY(-260px);
       animation-timing-function: steps(1, end);
     }
     57.5503% {
-      transform: translateY(-266px);
+      transform: translateY(-280px);
       animation-timing-function: steps(1, end);
     }
     62.9195% {
-      transform: translateY(-285px);
+      transform: translateY(-300px);
       animation-timing-function: steps(1, end);
     }
     66.443% {
-      transform: translateY(-304px);
+      transform: translateY(-320px);
       animation-timing-function: steps(1, end);
     }
     69.2953% {
-      transform: translateY(-323px);
+      transform: translateY(-340px);
       animation-timing-function: steps(1, end);
     }
     75.3356% {
-      transform: translateY(-342px);
+      transform: translateY(-360px);
       animation-timing-function: steps(1, end);
     }
     79.1946% {
-      transform: translateY(-361px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5503% {
       transform: translateY(-380px);
       animation-timing-function: steps(1, end);
     }
+    82.5503% {
+      transform: translateY(-400px);
+      animation-timing-function: steps(1, end);
+    }
     87.5839% {
-      transform: translateY(-399px);
+      transform: translateY(-420px);
       animation-timing-function: steps(1, end);
     }
     90.604% {
-      transform: translateY(-418px);
+      transform: translateY(-440px);
       animation-timing-function: steps(1, end);
     }
     96.3087% {
-      transform: translateY(-437px);
+      transform: translateY(-460px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -1540,8 +1117,9 @@
     --dm-h: 19px;
     --dm-frames: 16;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 304' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 5.5h3m-3 15h3m1 4h3m1 0h3m1 0h3m-11 4h3m5 0h3m-11 4h3m1 0h3m1 0h3m-11 7h3m1 19h3m-7 4h3m1 0h3m1 0h3m-11 4h3m5 0h3m-11 4h3m1 0h3m1 0h3m-3 7h3m1 19h3m-15 4h3m1 0h3m1 0h3m-11 4h3m5 0h3m-11 4h3m1 0h3m1 0h3m1 11h3m-15 19h3m1 0h3m1 0h3m-11 4h3m5 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 19h3m-15 11h3m1 0h3m1 0h3m-11 4h3m5 0h3m-11 4h3m1 0h3m1 0h3m1 4h3m-7 19h3m-11 7h3m1 0h3m1 0h3m-11 4h3m5 0h3m-11 4h3m1 0h3m1 0h3m-7 4h3m-7 19h3m-3 7h3m1 0h3m1 0h3m-11 4h3m5 0h3m-11 4h3m1 0h3m1 0h3m-15 4h3m-3 15h3m1 11h3m1 0h3m1 0h3m-15 4h3m1 0h3m5 0h3m-11 4h3m1 0h3m1 0h3' stroke-opacity='0.45'/%3E%3Cpath d='M0 1.5h3m1 19h3m1 19h3m1 19h3m1 19h3m-3 23h3m-3 23h3m-3 23h3m-3 23h3m-7 19h3m-7 19h3m-7 19h3m-7 19h3m-3 15h3m-3 15h3m-3 15h3' stroke-opacity='0.75'/%3E%3Cpath d='M4 1.5h3m1 0h3m-7 4h3m1 0h3m1 0h3m-11 4h3m5 0h3m-11 4h3m1 0h3m1 0h3m-7 7h3m1 0h3m-3 19h3m1 0h3m-3 19h3m-3 4h3m-15 19h3m1 0h3m1 0h3m1 0h3m-15 4h3m5 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 15h3m-3 4h3m-3 19h3m-3 4h3m-7 19h3m1 0h3m-15 7h3m1 0h3m1 0h3m-11 4h3m5 0h3m-11 4h3m1 0h3m1 0h3m-7 4h3m1 0h3m-11 19h3m1 0h3m-11 19h3m1 0h3m-7 15h3m-3 4h3m1 7h3m1 0h3m1 0h3m-15 4h3m1 0h3m5 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 11h3m-3 4h3m-3 11h3m-3 4h3m-3 15h3m1 0h3'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 304' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M12 1.5h3m1 0h3m-3 4h3m-19 4h3m5 0h3m5 0h3m-19 4h3m13 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 3h3m-19 4h3m13 0h3m-19 4h3m5 0h3m5 0h3m-19 4h3m13 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m-3 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m-7 4h3m-3 4h3m5 0h3m5 0h3m-19 4h3m13 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m-11 4h3m-3 4h3m5 0h3m-11 4h3m13 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m-15 4h3m-3 4h3m5 0h3m-11 4h3m-3 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m13 0h3m-19 4h3m5 0h3m-11 4h3m-3 4h3m1 0h3m1 0h3m-11 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m13 0h3m-19 4h3m5 0h3m5 0h3m-19 4h3m-3 4h3m1 0h3m-7 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m13 0h3m-19 4h3m5 0h3m5 0h3m-19 4h3m13 0h3m-19 4h3m-3 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 4h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m13 0h3m-19 4h3m5 0h3m5 0h3m-3 4h3m-7 4h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m13 0h3m-11 4h3m5 0h3m-3 4h3m-11 4h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 4h3m-11 4h3m5 0h3m-3 4h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 3h3m1 0h3m1 0h3m-3 4h3m-11 4h3m5 0h3m-19 4h3m13 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-step: 20px;
+    --dm-lit-at: 0px -480px;
+    --dm-unlit-at: -20px -480px;
     --dm-time: 992ms;
     --dm-anim: dm-5-loading;
   }
@@ -1551,63 +1129,63 @@
       animation-timing-function: steps(1, end);
     }
     6.25% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     12.5% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     18.75% {
-      transform: translateY(-57px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     25% {
-      transform: translateY(-76px);
+      transform: translateY(-80px);
       animation-timing-function: steps(1, end);
     }
     31.25% {
-      transform: translateY(-95px);
+      transform: translateY(-100px);
       animation-timing-function: steps(1, end);
     }
     37.5% {
-      transform: translateY(-114px);
+      transform: translateY(-120px);
       animation-timing-function: steps(1, end);
     }
     43.75% {
-      transform: translateY(-133px);
+      transform: translateY(-140px);
       animation-timing-function: steps(1, end);
     }
     50% {
-      transform: translateY(-152px);
+      transform: translateY(-160px);
       animation-timing-function: steps(1, end);
     }
     56.25% {
-      transform: translateY(-171px);
+      transform: translateY(-180px);
       animation-timing-function: steps(1, end);
     }
     62.5% {
-      transform: translateY(-190px);
+      transform: translateY(-200px);
       animation-timing-function: steps(1, end);
     }
     68.75% {
-      transform: translateY(-209px);
+      transform: translateY(-220px);
       animation-timing-function: steps(1, end);
     }
     75% {
-      transform: translateY(-228px);
+      transform: translateY(-240px);
       animation-timing-function: steps(1, end);
     }
     81.25% {
-      transform: translateY(-247px);
+      transform: translateY(-260px);
       animation-timing-function: steps(1, end);
     }
     87.5% {
-      transform: translateY(-266px);
+      transform: translateY(-280px);
       animation-timing-function: steps(1, end);
     }
     93.75% {
-      transform: translateY(-285px);
+      transform: translateY(-300px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -1618,9 +1196,10 @@
     --dm-w: 19px;
     --dm-h: 19px;
     --dm-frames: 10;
-    --dm-rest: translateY(-95px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 190' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M4 74.5h3m5 0h3m-11 15h3m5 0h3m-15 4h3m13 0h3m-15 11h3m5 0h3m-15 4h3m13 0h3m-15 11h3m5 0h3m-15 4h3m13 0h3m-11 8h3m-7 3h3m5 0h3m-15 4h3m13 0h3m-11 8h3m-11 7h3m13 0h3m-11 8h3m-3 15h3' stroke-opacity='0.45'/%3E%3Cpath d='M8 36.5h3m-3 15h3m-7 4h3m1 0h3m1 0h3m-7 11h3m-7 4h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-11 7h3m-7 4h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-11 4h3m-3 3h3m-7 4h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-11 4h3m-3 4h3m-7 3h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-11 4h3m-3 4h3m-11 7h3m5 0h3m5 0h3m-11 4h3m-3 4h3m-3 11h3m-3 4h3m-3 15h3'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 190' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m13 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m13 0h3m-19 7h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m13 0h3m-15 8h3m5 0h3m-15 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m13 0h3m-15 8h3m5 0h3m-15 4h3m1 0h3m5 0h3m1 0h3m-19 3h3m13 0h3m-15 8h3m5 0h3m-15 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-15 7h3m5 0h3m-15 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 3h3m5 0h3m-15 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-100px);
+    --dm-step: 20px;
+    --dm-lit-at: -40px -480px;
+    --dm-unlit-at: -60px -480px;
     --dm-time: 1240ms;
     --dm-anim: dm-5-sending;
   }
@@ -1630,39 +1209,39 @@
       animation-timing-function: steps(1, end);
     }
     10% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     20% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     30% {
-      transform: translateY(-57px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     40% {
-      transform: translateY(-76px);
+      transform: translateY(-80px);
       animation-timing-function: steps(1, end);
     }
     50% {
-      transform: translateY(-95px);
+      transform: translateY(-100px);
       animation-timing-function: steps(1, end);
     }
     60% {
-      transform: translateY(-114px);
+      transform: translateY(-120px);
       animation-timing-function: steps(1, end);
     }
     70% {
-      transform: translateY(-133px);
+      transform: translateY(-140px);
       animation-timing-function: steps(1, end);
     }
     80% {
-      transform: translateY(-152px);
+      transform: translateY(-160px);
       animation-timing-function: steps(1, end);
     }
     90% {
-      transform: translateY(-171px);
+      transform: translateY(-180px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -1673,9 +1252,10 @@
     --dm-w: 19px;
     --dm-h: 19px;
     --dm-frames: 6;
-    --dm-rest: translateY(-38px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 114' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 20.5h3m13 16h3m-3 60h3m-19 16h3' stroke-opacity='0.45'/%3E%3Cpath d='M0 1.5h3m13 16h3m-15 7h3m5 8h3m-7 15h3m5 30h3m-19 16h3m9 7h3m-11 8h3'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 114' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M4 1.5h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m-11 3h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-40px);
+    --dm-step: 20px;
+    --dm-lit-at: -80px -480px;
+    --dm-unlit-at: -100px -480px;
     --dm-time: 1840ms;
     --dm-anim: dm-5-connecting;
   }
@@ -1685,79 +1265,31 @@
       animation-timing-function: steps(1, end);
     }
     6.7391% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     13.4783% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    26.9565% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    29.6739% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    32.3913% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     35.1087% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    37.8261% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    40.5435% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    43.2609% {
-      transform: translateY(-57px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     50% {
-      transform: translateY(-76px);
+      transform: translateY(-80px);
       animation-timing-function: steps(1, end);
     }
     56.7391% {
-      transform: translateY(-95px);
+      transform: translateY(-100px);
       animation-timing-function: steps(1, end);
     }
     63.4783% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    76.9565% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    79.6739% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    82.3913% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     85.1087% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    87.8261% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    90.5435% {
-      transform: translateY(-57px);
-      animation-timing-function: steps(1, end);
-    }
-    93.2609% {
-      transform: translateY(-57px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -1769,8 +1301,9 @@
     --dm-h: 19px;
     --dm-frames: 4;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 76' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M8 36.5h3' stroke-opacity='0.35'/%3E%3Cpath d='M8 74.5h3' stroke-opacity='0.4'/%3E%3Cpath d='M8 1.5h3m-3 4h3m-3 4h3m-3 8h3m-3 3h3m-3 4h3m-3 4h3m-3 11h3m-3 4h3m-3 4h3m-3 11h3m-3 4h3m-3 4h3'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 76' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-step: 20px;
+    --dm-lit-at: -120px -480px;
+    --dm-unlit-at: -140px -480px;
     --dm-time: 2000ms;
     --dm-anim: dm-5-needs;
   }
@@ -1779,160 +1312,16 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    2.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    7.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    10% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    15% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    17.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    20% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    27.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    30% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    32.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    35% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    40% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    42.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    45% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    47.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    52.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    55% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    57.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    60% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     62.5% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     65% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    67.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    70% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    72.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    77.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    80% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    85% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    90% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    92.5% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    95% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     97.5% {
-      transform: translateY(-57px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -1943,9 +1332,10 @@
     --dm-w: 19px;
     --dm-h: 19px;
     --dm-frames: 29;
-    --dm-rest: translateY(-456px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 551' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m-3 23h3m-3 23h3m-3 23h3m-3 23h3m1 3h3m-7 16h3m1 7h3m-7 12h3m1 11h3m-7 8h3m1 15h3m-7 4h3m-3 19h3m1 0h3m1 3h3m-11 16h3m1 0h3m1 7h3m-11 12h3m1 0h3m1 11h3m-11 8h3m1 0h3m1 15h3m-11 4h3m1 0h3m-7 19h3m1 0h3m1 0h3m1 3h3m-15 16h3m1 0h3m1 0h3m1 7h3m-15 12h3m1 0h3m1 0h3m1 11h3m-15 8h3m1 0h3m1 0h3m1 15h3m-15 4h3m1 0h3m1 0h3m-11 19h3m1 0h3m1 0h3m1 0h3m1 3h3m-19 16h3m1 0h3m1 0h3m1 0h3m1 7h3m-19 12h3m1 0h3m1 0h3m1 0h3m1 11h3m-19 8h3m1 0h3m1 0h3m1 0h3m1 15h3m-19 4h3m1 0h3m1 0h3m1 0h3m-15 19h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 19h3m1 0h3m1 0h3m-7 19h3m1 0h3m-3 19h3' stroke-opacity='0.75'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 551' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M4 1.5h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 3h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-11 4h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-7 4h3m1 0h3m-19 3h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-7 4h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-7 4h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-7 4h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m5 0h3m-7 4h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 4h3m-19 3h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 4h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 4h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 4h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 4h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 7h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m-7 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m-11 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-480px);
+    --dm-step: 20px;
+    --dm-lit-at: 0px -800px;
+    --dm-unlit-at: -20px -800px;
     --dm-time: 4888ms;
     --dm-anim: dm-5-queued;
   }
@@ -1955,127 +1345,115 @@
       animation-timing-function: steps(1, end);
     }
     2.5368% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     5.0736% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     7.6105% {
-      transform: translateY(-57px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     10.1473% {
-      transform: translateY(-76px);
+      transform: translateY(-80px);
       animation-timing-function: steps(1, end);
     }
     17.7578% {
-      transform: translateY(-95px);
+      transform: translateY(-100px);
       animation-timing-function: steps(1, end);
     }
     20.2946% {
-      transform: translateY(-114px);
+      transform: translateY(-120px);
       animation-timing-function: steps(1, end);
     }
     22.8314% {
-      transform: translateY(-133px);
+      transform: translateY(-140px);
       animation-timing-function: steps(1, end);
     }
     25.3682% {
-      transform: translateY(-152px);
+      transform: translateY(-160px);
       animation-timing-function: steps(1, end);
     }
     27.9051% {
-      transform: translateY(-171px);
+      transform: translateY(-180px);
       animation-timing-function: steps(1, end);
     }
     35.5155% {
-      transform: translateY(-190px);
+      transform: translateY(-200px);
       animation-timing-function: steps(1, end);
     }
     38.0524% {
-      transform: translateY(-209px);
+      transform: translateY(-220px);
       animation-timing-function: steps(1, end);
     }
     40.5892% {
-      transform: translateY(-228px);
+      transform: translateY(-240px);
       animation-timing-function: steps(1, end);
     }
     43.126% {
-      transform: translateY(-247px);
+      transform: translateY(-260px);
       animation-timing-function: steps(1, end);
     }
     45.6628% {
-      transform: translateY(-266px);
+      transform: translateY(-280px);
       animation-timing-function: steps(1, end);
     }
     53.2733% {
-      transform: translateY(-285px);
+      transform: translateY(-300px);
       animation-timing-function: steps(1, end);
     }
     55.8101% {
-      transform: translateY(-304px);
+      transform: translateY(-320px);
       animation-timing-function: steps(1, end);
     }
     58.347% {
-      transform: translateY(-323px);
+      transform: translateY(-340px);
       animation-timing-function: steps(1, end);
     }
     60.8838% {
-      transform: translateY(-342px);
+      transform: translateY(-360px);
       animation-timing-function: steps(1, end);
     }
     63.4206% {
-      transform: translateY(-361px);
-      animation-timing-function: steps(1, end);
-    }
-    71.0311% {
       transform: translateY(-380px);
       animation-timing-function: steps(1, end);
     }
+    71.0311% {
+      transform: translateY(-400px);
+      animation-timing-function: steps(1, end);
+    }
     73.5679% {
-      transform: translateY(-399px);
+      transform: translateY(-420px);
       animation-timing-function: steps(1, end);
     }
     76.1047% {
-      transform: translateY(-418px);
+      transform: translateY(-440px);
       animation-timing-function: steps(1, end);
     }
     78.6416% {
-      transform: translateY(-437px);
+      transform: translateY(-460px);
       animation-timing-function: steps(1, end);
     }
     81.1784% {
-      transform: translateY(-456px);
-      animation-timing-function: steps(1, end);
-    }
-    88.7889% {
-      transform: translateY(-456px);
-      animation-timing-function: steps(1, end);
-    }
-    89.8118% {
-      transform: translateY(-456px);
-      animation-timing-function: steps(1, end);
-    }
-    90.8347% {
-      transform: translateY(-456px);
+      transform: translateY(-480px);
       animation-timing-function: steps(1, end);
     }
     91.8576% {
-      transform: translateY(-475px);
+      transform: translateY(-500px);
       animation-timing-function: steps(1, end);
     }
     92.8805% {
-      transform: translateY(-494px);
+      transform: translateY(-520px);
       animation-timing-function: steps(1, end);
     }
     93.9034% {
-      transform: translateY(-513px);
+      transform: translateY(-540px);
       animation-timing-function: steps(1, end);
     }
     94.9264% {
-      transform: translateY(-532px);
+      transform: translateY(-560px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -2086,9 +1464,10 @@
     --dm-w: 19px;
     --dm-h: 19px;
     --dm-frames: 3;
-    --dm-rest: translateY(-38px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 57' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M8 9.5h3m-3 19h3m-11 4h3m13 11h3m-7 4h3m-15 4h3m5 0h3m-7 4h3'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 57' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m5 0h3m-15 4h3m5 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-40px);
+    --dm-step: 20px;
+    --dm-lit-at: -40px -800px;
+    --dm-unlit-at: -60px -800px;
     --dm-time: 1872ms;
     --dm-anim: dm-5-done;
   }
@@ -2097,45 +1476,26 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    19.8718% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5427% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     25.2137% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     27.8846% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    30.5556% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    33.2265% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    35.8974% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     100% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
     }
   }
   .dm-5-failed {
     --dm-w: 19px;
     --dm-h: 19px;
     --dm-frames: 6;
-    --dm-rest: translateY(-95px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 114' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M8 9.5h3m-11 11h3m5 8h3m-11 11h3m1 4h3m1 4h3m-11 11h3m13 0h3m-15 4h3m5 0h3m-7 4h3m-7 4h3m-7 4h3m-3 3h3m13 0h3m-15 4h3m5 0h3m-7 4h3m-7 4h3m5 0h3m-15 4h3m-3 3h3m13 0h3m-15 4h3m5 0h3m-7 4h3m-7 4h3m5 0h3m-15 4h3m13 0h3'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 114' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m5 0h3m1 0h3m1 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m5 0h3m5 0h3m-15 4h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m5 0h3m5 0h3m-15 4h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-rest: translateY(-100px);
+    --dm-step: 20px;
+    --dm-lit-at: -80px -800px;
+    --dm-unlit-at: -100px -800px;
     --dm-time: 1872ms;
     --dm-anim: dm-5-failed;
   }
@@ -2145,35 +1505,27 @@
       animation-timing-function: steps(1, end);
     }
     19.8718% {
-      transform: translateY(-19px);
+      transform: translateY(-20px);
       animation-timing-function: steps(1, end);
     }
     22.5427% {
-      transform: translateY(-38px);
-      animation-timing-function: steps(1, end);
-    }
-    25.2137% {
-      transform: translateY(-38px);
+      transform: translateY(-40px);
       animation-timing-function: steps(1, end);
     }
     27.8846% {
-      transform: translateY(-57px);
+      transform: translateY(-60px);
       animation-timing-function: steps(1, end);
     }
     30.5556% {
-      transform: translateY(-76px);
-      animation-timing-function: steps(1, end);
-    }
-    33.2265% {
-      transform: translateY(-76px);
+      transform: translateY(-80px);
       animation-timing-function: steps(1, end);
     }
     35.8974% {
-      transform: translateY(-95px);
+      transform: translateY(-100px);
       animation-timing-function: steps(1, end);
     }
     100% {
-      transform: translateY(-95px);
+      transform: translateY(-100px);
     }
   }
   /* The bar: two rows of squares as wide as its box allows whole columns,
@@ -2193,9 +1545,11 @@
     left: 0;
     top: 0;
     block-size: 100%;
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 7' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m-3 4h3'/%3E%3C/svg%3E");
-    mask-size: 4px 7px;
-    mask-repeat: repeat-x;
+    /* Its grid's tile, a dot a pitch, repeated down its two rows. */
+    mask-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAQAAAAD+Fb1AAAAL0lEQVR4AQEkANv/AP////////8AAP////////8AAP////////8AAP8A/wD/AP8A9TwY6K04AAkAAAAASUVORK5CYII=");
+    mask-size: 4px 4px;
+    mask-repeat: repeat;
+    image-rendering: pixelated;
   }
   .dm-bar-track {
     inline-size: 100%;
@@ -2223,7 +1577,8 @@
     --dm-h: 7px;
     --dm-frames: 4;
     --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 28' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 22.5h3m-3 4h3' stroke-opacity='0.6'/%3E%3Cpath d='M0 8.5h3m-3 4h3' stroke-opacity='0.65'/%3E%3Cpath d='M0 15.5h3m-3 4h3'/%3E%3C/svg%3E");
+    --dm-step: 8px;
+    --dm-lit-at: -120px -800px;
     --dm-time: 2000ms;
     --dm-anim: dm-bar-edge;
   }
@@ -2232,160 +1587,16 @@
       transform: translateY(0px);
       animation-timing-function: steps(1, end);
     }
-    2.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    7.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    10% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    15% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    17.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    20% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    22.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    27.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    30% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    32.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    35% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    40% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    42.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    45% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    47.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    52.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    55% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    57.5% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    60% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
     62.5% {
-      transform: translateY(-7px);
+      transform: translateY(-8px);
       animation-timing-function: steps(1, end);
     }
     65% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    67.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    70% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    72.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    77.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    80% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    82.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    85% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    90% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    92.5% {
-      transform: translateY(-14px);
-      animation-timing-function: steps(1, end);
-    }
-    95% {
-      transform: translateY(-14px);
+      transform: translateY(-16px);
       animation-timing-function: steps(1, end);
     }
     97.5% {
-      transform: translateY(-21px);
+      transform: translateY(-24px);
       animation-timing-function: steps(1, end);
     }
     100% {

@@ -10,10 +10,11 @@ import type { PermissionMode } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { relaunchOf } from "@cawco/core/relaunch";
 import { unhandled } from "@cawco/core/unhandled";
+import { createContext } from "svelte";
 import { newId } from "#lib/platform/id.js";
 import { answered, ask, rereadHub, send } from "../hub/socket.svelte";
 import type { Message } from "../types";
-import { instanceIndex, machineConnected } from "./board.svelte";
+import { instanceIndex, machineAnswers } from "./board.svelte";
 import { canResend, canWithdraw, submitCommand } from "./commands.svelte";
 import {
   harnessOfSession,
@@ -25,19 +26,43 @@ import { explicit, type ForkSource } from "./session-start.svelte";
 import { type SessionState, session, sessionsState } from "./sessions.svelte";
 import { readOlderPage } from "./transcript-reads.svelte";
 
-/** One action table for every surface that draws the reader's own turns. */
-export function userTurnActions(message: Message): {
+const [turnSession, setTurnSession, hasTurnSession] =
+  createContext<() => SessionState>();
+
+/**
+ * The conversation a transcript draws, for its turns' actions
+ * (`userTurnActions`): the store's, or the stand-in the server draws its
+ * first screen from (SessionPane `seeded`), which is the server's alone:
+ * the store is the page's, shared by every request on the server.
+ */
+export const provideTurnSession = (read: () => SessionState): void => {
+  setTurnSession(read);
+};
+
+/** Reads the conversation the transcript drawing this turn draws; none outside one. Asked as the turn is made. */
+export const turnSessionHere = (): (() => SessionState | undefined) => {
+  const read = hasTurnSession() ? turnSession() : undefined;
+  return () => read?.();
+};
+
+/** One action table for every surface that draws the reader's own turns; `here`, the conversation the turn is drawn in. */
+export function userTurnActions(
+  message: Message,
+  here?: SessionState
+): {
   edit: "queued" | "resend" | "restore" | null;
   fork: boolean;
   retry: boolean;
 } {
-  const target = sessionsState.sessions[message.instanceId];
+  const target =
+    sessionsState.sessions[message.instanceId] ??
+    (here?.instanceId === message.instanceId ? here : undefined);
   if (!target || message.type !== "user") {
     return { edit: null, fork: false, retry: false };
   }
   const delivered =
     message.type === "user" &&
-    machineConnected(target.machineId) &&
+    machineAnswers(target.machineId) &&
     !!target.sessionId &&
     harnessCan(target, "rewind") &&
     rewindableTurns(target).has(message.id);

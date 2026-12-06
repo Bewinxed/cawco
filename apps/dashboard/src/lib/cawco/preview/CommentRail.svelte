@@ -930,7 +930,6 @@
       <SkeletonOf
         label={waitWords.comments}
         bones={commentRowsBones}
-        count={shown.length}
         empty={commentRowsEmpty}
         loading={hold === "reading"}
         place="files:comment-rows"

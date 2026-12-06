@@ -56,6 +56,7 @@ import {
   anchorRereader,
   type PageAnchor,
   type PinnedElement,
+  type RereadView,
 } from "@cawco/core/comments/anchor";
 import { buryPin, newId, readPins } from "@cawco/core/comments/model";
 import type { DocMap } from "@cawco/core/doc-maps";
@@ -212,6 +213,8 @@ export interface InkDeps {
   pageSized: (el: Element) => boolean;
   /** The pins, drawn after the ink when what they stand on changed (never for a scroll: each pill stands on its element by CSS, pins.ts). */
   pins: () => Pins;
+  /** What this view reads of itself as it anchors its groups again (core `anchorRereader`, page.ts `rereadView`). */
+  rereadView: RereadView<Element>;
   /** Whether this view shows the sheet's story the mark on `anchor` was made on (made-view.ts `showsStory`): a group on another story stands nowhere here. */
   showsStory: (anchor: PageAnchor) => boolean;
   /** `el`'s words as an anchor reads them (page.ts `textOf`). */
@@ -1548,7 +1551,7 @@ export function startInk(deps: InkDeps): Ink {
       if (!el) {
         continue;
       }
-      const reread = rereadOn(group, el, by);
+      const reread = rereadOn(group, { by, el });
       if (reread) {
         found.push(reread);
       }
@@ -1610,22 +1613,27 @@ export function startInk(deps: InkDeps): Ink {
   }
 
   /**
-   * The group anchored again on `el` when `el` now stands otherwise in the
-   * page than its anchor says (moved, renamed, reworded: core
+   * The group anchored again on the element its anchor `found`, when that
+   * element now stands otherwise in the page than its anchor says (moved,
+   * renamed, reworded across a revision: core
    * `anchorRereader`); null when it stands as it was, since a write draws
    * the ink again.
    */
-  const reread = anchorRereader();
+  const reread = anchorRereader(deps.rereadView);
   function rereadOn(
     group: InkGroup,
-    el: Element,
-    by: AnchorFound<Element>["by"]
+    found: AnchorFound<Element>
   ): InkGroup | null {
     if (!("selector" in group.anchor && deps.judges(group.anchor))) {
       return null;
     }
-    const now = reread(group.id, group.anchor, deps.anchorOf(el), by);
-    return now ? { ...group, anchor: now } : null;
+    const { anchor, changed } = reread(
+      group.id,
+      group.anchor,
+      deps.anchorOf(found.el),
+      found
+    );
+    return changed ? { ...group, anchor } : null;
   }
 
   /**

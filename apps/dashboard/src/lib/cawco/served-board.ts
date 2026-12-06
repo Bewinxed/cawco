@@ -3,12 +3,15 @@
  * server's load that builds it (first-paint.ts) and the store that draws from
  * it (stores/board.svelte.ts), so neither imports the other.
  */
+
+import type { HarnessCapabilities } from "@cawco/core/harness";
 import type {
   AgentRow,
   InstanceRow,
   SessionPulse,
   StoredRecent,
 } from "@cawco/core/protocol";
+import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import type { FleetFault } from "./convergence";
 
 /** An area as the hub keeps it: projects name theirs by id (`areaId`). */
@@ -52,6 +55,10 @@ export const ROW_KEYS = [
   "titleSource",
   "derivedTitle",
   "parentInstanceId",
+  // What tells a delegate from a session its parent started (stores/delegates
+  // `isStarted`): without it the first paint drew a delegate twice in its
+  // parent's tray, once for its work item and once as a started session.
+  "workItemId",
   "continuedInto",
   "createdAt",
   "updatedAt",
@@ -76,8 +83,9 @@ export type FirstPaintRow = Pick<InstanceRow, (typeof ROW_KEYS)[number]>;
  * report or each fleet item's converge, the most of a machine's row: what
  * the first paint reads of those goes as it reads it, made by the page's
  * own functions here: the items that didn't set up as their fault lines
- * read them (`fleetFaults`), and what its row says is wrong with it
- * (`verdict`, the bar's Machines).
+ * read them (`fleetFaults`), what its row says is wrong with it
+ * (`verdict`, the bar's Machines), and what each harness can do
+ * (`harnessCapabilities`: a turn's Edit and Fork on its speaker line).
  */
 export const MACHINE_KEYS = [
   "machineId",
@@ -101,9 +109,30 @@ export const MACHINE_KEYS = [
 type FirstPaintMachine = Pick<AgentRow, (typeof MACHINE_KEYS)[number]> & {
   /** Its fleet items that didn't set up (convergence.ts `fleetFaults`). */
   fleetFaults: FleetFault[];
+  /** What each of its harnesses can do (session-detail.svelte.ts `harnessCan`), out of their reports. */
+  harnessCapabilities: { capabilities: HarnessCapabilities; harness: string }[];
   /** What its row says is wrong with it (machine-verdict.ts). */
   verdict: MachineVerdict;
 };
+
+/**
+ * A stored transcript's info fields the first paint reads: what names it
+ * (links.ts `sessionTitle`), where and how it is opened, and when it was
+ * written to, which places it in Recent.
+ */
+export const STORED_INFO_KEYS = [
+  "sessionId",
+  "harness",
+  "cwd",
+  "createdAt",
+  "lastModified",
+  "wroteAt",
+  "customTitle",
+  "summary",
+  "firstTitle",
+  "firstPrompt",
+  "startedBy",
+] as const satisfies readonly (keyof NeutralSessionInfo)[];
 
 /** Recent's stored transcripts, the older sessions among them cut as every row is. */
 interface FirstPaintStored extends Omit<StoredRecent, "rows"> {

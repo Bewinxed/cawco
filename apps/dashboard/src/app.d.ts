@@ -99,13 +99,8 @@ declare global {
             import("#lib/cawco/projects.js").ProjectRow
           >
         | null;
-      /** Configure's card heights, as its layout reads them off the cookie (routes/(app)/config/+layout.server.ts). */
-      cards?: import("#lib/cawco/config/cards.js").Cards;
-      /** The folder-tab strips' last measured boxes, read from the pref by the app layout (+layout.server.ts). */
-      foldBoxes?: Record<
-        string,
-        import("./lib/components/ui/fluid-tabs/fold-memory.js").FoldMeasure
-      >;
+      /** The reader's place in each conversation left away from its tail, by conversation (cawco/transcript/first-screen-fit.ts). */
+      firstScreens?: Record<string, string>;
       /** The server's copy of each kept preference (platform/prefs.ts). */
       kept?: Partial<Record<import("#lib/platform/prefs.js").Pref, string>>;
       /** The tabs the server landed the board's address on (app/+layout.server.ts `landOnDesk`). */
@@ -119,10 +114,14 @@ declare global {
       resolved?: string[];
       /** A project page's seed (workspace/project-seed.ts). */
       seed?: import("#lib/cawco/workspace/project-seed.js").ProjectSeed | null;
-      /** A session page's transcript read on the server. */
-      tail?:
-        | import("#lib/cawco/stores/transcript-reads.svelte.js").ServerTail
-        | null;
+      /** A session page's transcripts read on the server, the address's first, one a pane it draws. */
+      tails?: import("#lib/cawco/stores/transcript-reads.svelte.js").ServerTail[];
+      /** A session page's delegate trays read on the server, one a pane it draws (stores/work-items.svelte.ts `ServedTray`). */
+      trays?: import("#lib/cawco/stores/work-items.svelte.js").ServedTray[];
+      /** The fleet's usage as the server read it for this page (stores/accounts.svelte.ts `servedUsage`). */
+      usage?: import("#lib/cawco/stores/accounts.svelte.js").ServedUsage | null;
+      /** What each conversation the session page draws waits on the person for, read on the server (cawco/waiting/served-waits.ts). */
+      waits?: import("#lib/cawco/waiting/served-waits.js").ServedWaits[];
       /** The workspace tree the cookie kept. */
       workspace?:
         import("#lib/cawco/workspace/workspace.svelte.js").WorkspaceV1 | null;

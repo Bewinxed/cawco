@@ -29,7 +29,7 @@
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import { DRAWER_QUERY, NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
+  import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconChevronLeft,
     IconPlus,
@@ -51,7 +51,6 @@
   import {
     clampRail,
     keepPrefs,
-    NARROW_PREF,
     RAIL_HIDDEN_PREF,
     RAIL_MAX,
     RAIL_MIN,
@@ -68,10 +67,10 @@
   import { hold } from "../platform/page-marks";
   import { store, stored } from "../platform/storage";
   import {
-    floor,
     raisesKeyboard,
     visible as visibleArea,
   } from "../platform/visible-viewport.svelte";
+  import { screenLine } from "../platform/screen-line.svelte";
   import { barGlass, type GlassCard as GlassFace } from "./bar-glass.svelte";
   import CawColumn from "./CawColumn.svelte";
   import { SECTIONS } from "./config/sections";
@@ -923,10 +922,9 @@
       clearTimeout(timer);
     };
   });
-  const narrowQuery = new MediaQuery(NARROW_QUERY);
-  const narrow = $derived(
-    firstRender.held ? Boolean(page.data.narrow) : narrowQuery.current
-  );
+  // The narrow line: no cookie says it any more (prefs.ts RETIRED_PREFS),
+  // so while the server's paint stands the shell draws the desk's.
+  const narrow = $derived(screenLine.narrow ?? false);
 
   /* ── One rail ────────────────────────────────────────────────────────
      The server cannot know the width, so it always draws the rail and the
@@ -1083,16 +1081,6 @@
     return () => node.removeEventListener("scroll", heard, options);
   };
 
-  $effect(() => {
-    // Kept for the server's next render (prefs.ts), on every route, so its
-    // answer is the one the page last used, orientation included — `/config`
-    // decides list-or-section by it. Not the server's own, sent back while
-    // the first paint holds it.
-    if (firstRender.held) {
-      return;
-    }
-    keepPrefs({ [NARROW_PREF]: narrow ? "1" : "0" });
-  });
   /** The groups whose tabs the bar carries, once the session has shown, on any route: those along the workspace's top edge. */
   const barLeaves = $derived(surfaceMounted && !narrow ? gridView.tops : []);
   /** Groups to tell apart: the focus rail marks one of two or more. */
@@ -1551,8 +1539,10 @@
     data-first-render={!firstRender.held || undefined}
     data-under={under || undefined}
     class="@container/shell relative top-(--shell-top) flex flex-col h-dvh w-full bg-bg-2 overflow-hidden data-under:timeline-scope-transcript-head"
-    style:height={floor.bottom > 0 ? `${visibleArea.height}px` : null}
-    style:--shell-top={floor.page > 0 ? `${floor.page}px` : null}
+    style:height={visibleArea.height > 0
+      ? `min(${visibleArea.height}px, 100dvh)`
+      : null}
+    style:--shell-top={visibleArea.top > 0 ? `${visibleArea.top}px` : null}
   >
     <!-- The bar: the comp's height (`--spacing-top-bar`, so what floats under
          it lands under it); hosted folder tabs stand on its floor. The

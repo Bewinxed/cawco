@@ -27,7 +27,10 @@
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land, waiting } from "#lib/platform/motion/share.svelte.js";
-  import { visible as visibleArea } from "#lib/platform/visible-viewport.svelte.js";
+  import {
+    visible as visibleArea,
+    visibleFoot,
+  } from "#lib/platform/visible-viewport.svelte.js";
   import { closePeeks } from "../HoverPanel.svelte";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { previewsStore } from "../stores/previews.svelte";
@@ -660,7 +663,7 @@
     const composer = node
       .closest('[data-slot="leaf"]')
       ?.querySelector<HTMLElement>(
-        ':scope > [data-slot="dock"] [data-slot="lift"]'
+        ':scope > [data-slot="composer-root"] [data-slot="lift"]'
       )?.parentElement;
     composerNode = composer ?? undefined;
     const measure = () => {
@@ -673,7 +676,6 @@
       if (heldForKeyboard()) {
         return;
       }
-      const viewport = window.visualViewport;
       // A keyboard that resizes the web view (Brave) reports the new visible
       // area a frame before the page is laid out in it, with the composer
       // still below it, and WebKit can pan the page for a few frames with the
@@ -681,10 +683,7 @@
       // hundreds of pixels and came back; it keeps its size until the
       // composer stands in the visible area again, as the area is next
       // published or the composer next changes size.
-      const visibleBottom = viewport
-        ? viewport.offsetTop + viewport.height
-        : innerHeight;
-      if (composerTop <= 0 || composerTop > visibleBottom) {
+      if (composerTop <= 0 || composerTop > visibleFoot()) {
         return;
       }
       // The visible area as published, a foreseen keyboard's included, so

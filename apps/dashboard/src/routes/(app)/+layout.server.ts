@@ -2,9 +2,11 @@ import { harnessNamed } from "@cawco/core/harness/kinds";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { servedBoardOf } from "#lib/cawco/first-paint.js";
 import { askOpens, landingOf, type Wait } from "#lib/cawco/landing.js";
+import { resolveSessionTitle } from "#lib/cawco/links.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
 import type { ServedBoard } from "#lib/cawco/served-board.js";
-
+import type { ServedUsage } from "#lib/cawco/stores/accounts.svelte.js";
+import { parseFirstScreens } from "#lib/cawco/transcript/first-screen-fit.js";
 import { routedToParent } from "#lib/cawco/transcript/present.js";
 import {
   isSessionTab,
@@ -23,14 +25,12 @@ import {
   showIn,
   type WorkspaceV1,
 } from "#lib/cawco/workspace/tree.js";
-import { parseFoldBoxes } from "#lib/components/ui/fluid-tabs/fold-memory.js";
 import { hubThrough } from "#lib/platform/hub.js";
 import { type HubRead, hubRead } from "#lib/platform/hub-read.js";
 import {
   clampRail,
-  FOLD_BOXES_PREF,
+  FIRST_SCREEN_PREF,
   KEPT,
-  NARROW_PREF,
   type Pref,
   prefCookie,
   RAIL_HIDDEN_PREF,
@@ -39,32 +39,6 @@ import {
   WORKSPACE_PREF,
 } from "#lib/platform/prefs.js";
 import type { LayoutServerLoad } from "./$types";
-
-/**
- * Whether this browser is a phone, for the session surface's first paint.
- * The deck-or-grid decision is a media query on the client, which the server
- * cannot run, so SSR drew the grid and the phone flipped to the deck once the
- * bundle ran. The client keeps the query's answer in this cookie; on the very
- * first visit, before any cookie, the client hints and the user agent stand
- * in. The cookie is primary because an iPad in desktop mode reports a
- * Macintosh UA. The first client render draws this answer too, and the query
- * takes over a frame later (lib/platform/first-render.svelte.ts).
- */
-const PHONE_UA = /iPhone|iPod|Android.*Mobile|Windows Phone/iu;
-
-function narrowOf(cookie: string | undefined, headers: Headers): boolean {
-  if (cookie === "1") {
-    return true;
-  }
-  if (cookie === "0") {
-    return false;
-  }
-  const hint = headers.get("sec-ch-ua-mobile");
-  if (hint) {
-    return hint.trim() === "?1";
-  }
-  return PHONE_UA.test(headers.get("user-agent") ?? "");
-}
 
 /**
  * What waits on the reader and what is moving, as a wide screen's landing
@@ -146,21 +120,21 @@ export const load: LayoutServerLoad = async ({
   cookies,
   fetch,
   isDataRequest,
-  request,
   url,
   untrack,
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: first-paint reconciliation of the workspace cookie against the URL — one pass, not split in this pass
 }) => {
   const pref = (name: Pref) => cookies.get(prefCookie(name, url));
-  const narrow = narrowOf(pref(NARROW_PREF), request.headers);
   // Untrack URL access: a switch between conversations is a shallow pushState
   // and the client store is authoritative once it has restored. This load exists
   // for the first paint only — re-running it on every navigation would repeat
   // the title fetches for nothing. Mirrors what `workspace.reveal()` does.
   const pathname = untrack(() => url.pathname);
-  // A desk opening the board's address, as a page load: the first paint
-  // lands where the page would (`landOnDesk`), read alongside the board.
-  const lands = pathname === "/session" && !narrow && !isDataRequest;
+  // The board's address, as a page load: the first paint lands where a
+  // wide screen's page would (`landOnDesk`), read alongside the board. The
+  // narrow side of the line draws the board over that landing, and the page
+  // takes it back once it has asked the line (SessionSurface `landed`).
+  const lands = pathname === "/session" && !isDataRequest;
   // Who this browser is to the hub (hub-auth.svelte.ts): one that must pair
   // is shown the pairing screen from the first paint, and a paired one the
   // app. Its cookie is SameSite=Lax, so it rides a link from another site
@@ -180,6 +154,9 @@ export const load: LayoutServerLoad = async ({
     areasRead,
     storedRead,
     waitsRead,
+    forecastRead,
+    accountsRead,
+    limitsRead,
   ] = await Promise.all([
     hubRead(hub.api.auth.get()),
     hubRead(hub.api.instances.get()),
@@ -189,7 +166,23 @@ export const load: LayoutServerLoad = async ({
     hubRead(hub.api.areas.get()),
     hubRead(hub.api.stored.get()),
     lands ? readWaits(fetch) : null,
+    // The fleet's usage, so the limits' lines (the desk rail's foot, the
+    // phone home's strip) are drawn as they are from the first paint
+    // (stores/accounts.svelte.ts `servedUsage`): all of it or none, as the board is.
+    hubRead(
+      hub.api.accounts.forecast.get({ query: { provider: "anthropic" } })
+    ),
+    hubRead(hub.api.accounts.get()),
+    hubRead(hub.api.usage.limits.get()),
   ]);
+  const usage: ServedUsage | null =
+    forecastRead.ok && accountsRead.ok && limitsRead.ok
+      ? {
+          forecast: forecastRead.value,
+          accounts: accountsRead.value,
+          limits: limitsRead.value,
+        }
+      : null;
   const auth = authRead.ok ? authRead.value : null;
   const board: ServedBoard<ProjectRow> | null =
     rowsRead.ok &&
@@ -224,9 +217,9 @@ export const load: LayoutServerLoad = async ({
     }
   }
 
-  // Each folder tab's box as last measured, so its shape is drawn true from
-  // the first paint (fluid-tabs/fold-memory.ts).
-  const foldBoxes = parseFoldBoxes(pref(FOLD_BOXES_PREF));
+  // The reader's place in each conversation left away from its tail
+  // (cawco/transcript/first-screen-fit.ts).
+  const firstScreens = parseFirstScreens(pref(FIRST_SCREEN_PREF));
 
   let workspace = parseWorkspace(pref(WORKSPACE_PREF));
   if (workspace) {
@@ -280,13 +273,13 @@ export const load: LayoutServerLoad = async ({
     return {
       railWidth,
       railHidden,
-      narrow,
       workspace,
       names,
       resolved: unresolved,
-      foldBoxes,
+      firstScreens,
       auth,
       board,
+      usage,
       kept,
       landed,
     };
@@ -314,13 +307,13 @@ export const load: LayoutServerLoad = async ({
     return {
       railWidth,
       railHidden,
-      narrow,
       workspace,
       names,
       resolved: unresolved,
-      foldBoxes,
+      firstScreens,
       auth,
       board,
+      usage,
       kept,
       landed,
     };
@@ -379,16 +372,35 @@ export const load: LayoutServerLoad = async ({
     }
   }
 
+  // A listed conversation that no name was found for is named as the strip
+  // will name it (session-name.ts): by its folder's leaf, else its id. Left
+  // unnamed, its server tab drew its id and its folder a moment later,
+  // moving every control after it in the strip.
+  if (listing.ok) {
+    for (const id of open) {
+      const row = listing.value.find((instance) => instance.id === id);
+      if (row && !names[id]) {
+        names[id] = {
+          ok: true,
+          value: resolveSessionTitle({
+            cwd: row.cwd || workspace.ctx?.[id]?.cwd,
+            id,
+          }),
+        };
+      }
+    }
+  }
+
   return {
     railWidth,
     railHidden,
-    narrow,
     workspace,
     names,
     resolved,
-    foldBoxes,
+    firstScreens,
     auth,
     board,
+    usage,
     kept,
     landed,
   };

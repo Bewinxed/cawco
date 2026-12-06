@@ -388,17 +388,17 @@ export const graphWords = {
   reduceMotion: "Reduce motion",
   /** The head's More: the alignment guides over the drawing (stage guides.ts), each kind of edge in its colour, near-misses and off-token spacing in red. */
   alignmentGuides: "Alignment guides",
-  /** The view card's switch: a width wider than the stage drawn 1:1 (Apple's Actual Size), not scaled to fit. */
-  actualSize: "Actual size",
+  /** The view's Fit switch, off: a width wider than the stage is drawn 1:1 and scrolls; on, scaled to stand whole. */
+  fitToPanel: "Fit to panel",
   /** A phone twin's name (stage-graph.ts `shownName`): its state's, the width a qualifier after a comma, so "Hub didn't answer" stays whole. */
   onAPhone: (state: string) => `${state}, on a phone`,
-  /** The scale as a figure among the view's tools while the stage draws the component scaled down to fit, itself the Actual size switch. */
+  /** The scale as a figure among the view's tools, itself the Fit switch: 100% while drawn 1:1, the scale while fitted. */
   scalePercent: (percent: Figure) => `${percent}%`,
   /** The figure's name and tooltip, saying what a press does. */
   scaleShowActual: (percent: Figure) =>
     `Scaled to ${percent}%. Show at actual size`,
-  /** Actual size in View options, where the tools fold, the scale said in it. */
-  actualSizeFrom: (percent: Figure) => `Actual size (now ${percent}%)`,
+  /** Fit, off, said with the scale it would draw at: the figure's name and tooltip, and its item in View options where the tools fold. */
+  fitToPanelAt: (percent: Figure) => `Fit to panel (${percent}%)`,
   /** The hub's link down, on its glass over the stage: short enough for one line at 390, the whole line (`stale`) in its tooltip. */
   staleShort: "Not live: the last view the hub sent",
   mounting: (name: string) => `Loading ${name}…`,

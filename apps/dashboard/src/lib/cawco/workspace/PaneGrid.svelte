@@ -17,10 +17,12 @@
   import * as Resizable from "#lib/components/ui/resizable/index.js";
   import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { screenLine } from "#lib/platform/screen-line.svelte.js";
   import { gridView } from "./grid-view.svelte";
   import Self from "./PaneGrid.svelte";
   import PaneLeaf from "./PaneLeaf.svelte";
-  import { type PaneNode, workspace } from "./workspace.svelte";
+  import { leavesOf } from "./tree";
+  import { type LeafNode, type PaneNode, workspace } from "./workspace.svelte";
 
   let { node, nested = false }: { node: PaneNode; nested?: boolean } = $props();
 
@@ -71,6 +73,35 @@
   /** The root draws what the grid view says (a closed split is still drawn while it collapses); the groups inside draw what the root gives them. */
   const ghost = $derived(gridView.ghost);
   const drawn = $derived(nested ? node : gridView.drawn);
+  /**
+   * The group this grid draws, as it last was one: the node turns into a
+   * branch in place when the root group is split (workspace `replace`),
+   * and in the flush that takes the group's PaneLeaf down, what reads that
+   * group from roots of their own (its composer, OwnRoot, reading its tray
+   * rows) is still read before the `{#if}` below lets the PaneLeaf go.
+   * Handed the branch, it read a group's tabs off a branch, which has none
+   * (`leaf.tabs.flatMap` of undefined): the first split of every page threw
+   * and the workspace stopped. A group's PaneLeaf only ever reads a group.
+   */
+  let wasLeaf: LeafNode | null = null;
+  const leaf = $derived.by(() => {
+    if (drawn.t === "l") {
+      wasLeaf = drawn;
+    }
+    return wasLeaf;
+  });
+  /**
+   * The server's paint, before the page has asked the narrow line
+   * (screen-line.svelte.ts): on its narrow side the grid stands as the deck
+   * the page will draw there, the focused group alone filling the surface
+   * with its own tabs, the others and the dividers put away by the
+   * stylesheet; on its wide side, the grid.
+   */
+  const sides = $derived(screenLine.narrow === null);
+  /** Whether a child of this branch holds the focused group. */
+  const holdsFocus = (kid: PaneNode): boolean =>
+    leavesOf(kid).some((one) => one.id === workspace.focusedLeafId);
+
   /** Where this branch's boxes are going, when a group of it left. */
   const leaving = $derived(ghost?.changes.get(drawn.id) ?? null);
 
@@ -179,11 +210,13 @@
 </script>
 
 {#if drawn.t === "l"}
-  <PaneLeaf
-    hosted={gridView.hosts(drawn.id)}
-    leaf={drawn}
-    swipeable={coarse.current && workspace.focusedLeafId === drawn.id}
-  />
+  {#if leaf}
+    <PaneLeaf
+      hosted={gridView.hosts(leaf.id) && (sides ? "wide" : true)}
+      {leaf}
+      swipeable={coarse.current && workspace.focusedLeafId === leaf.id}
+    />
+  {/if}
 {:else}
   <Resizable.PaneGroup
     data-grid-group
@@ -200,7 +233,7 @@
         <!-- The divider is a hairline that thickens only under a pointer that
              is actually going to grab it — structure at rest, an affordance
              on approach. -->
-        <Resizable.Handle look="grid" />
+        <Resizable.Handle look="grid" narrowAway={sides} />
       {/if}
       <!-- paneforge sizes a pane with flex-basis and leaves its INSIDE to the
            consumer, so without this the group inside collapses to the height
@@ -215,6 +248,7 @@
         defaultSize={drawn.sizes[i] ?? 100 / drawn.kids.length}
         look="grid"
         minSize={12}
+        narrowAway={sides && !holdsFocus(kid)}
       >
         <Self nested node={kid} />
       </Resizable.Pane>

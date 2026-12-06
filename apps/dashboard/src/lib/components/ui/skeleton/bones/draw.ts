@@ -872,15 +872,6 @@ export function draw(
 export const isList = (piece: PieceBones): boolean =>
   piece.sets.some((set) => set.layers.some((layer) => layer.list));
 
-/** How many runs of words one of its rows (or the piece) sets. */
-export function runsPerRow(piece: PieceBones): number {
-  const layer = piece.sets[0]?.layers[0];
-  if (!layer) {
-    return 0;
-  }
-  return layer.list ? layer.runs.length / 2 : layer.runs.length;
-}
-
 /**
  * The sheet that shows one layer, as the `<style>` element the skeleton
  * draws before its layers: under each set's media, the narrowest of its

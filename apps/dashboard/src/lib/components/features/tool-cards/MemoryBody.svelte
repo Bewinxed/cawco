@@ -229,7 +229,7 @@
     return parts.length ? parts.join(" · ") : undefined;
   });
 
-  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  /** Where this skeleton stands on its screen. */
   const PICKERS_MEMORY_DOCS_SLOT = "pickers:memory-docs";
 </script>
 
@@ -286,7 +286,6 @@
   {:else if action === "list_docs"}
     <SkeletonOf
       label={waitWords.documents}
-      count={listed.kind === "docs" ? listed.docs.length : undefined}
       loading={listed.kind === "loading"}
       bones={pickersMemoryDocsBones}
       place={PICKERS_MEMORY_DOCS_SLOT}

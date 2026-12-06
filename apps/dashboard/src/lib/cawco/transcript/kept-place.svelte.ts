@@ -10,10 +10,12 @@ import type { CacheSnapshot } from "virtua";
 import type { VirtualizerHandle } from "virtua/svelte";
 import { z } from "zod";
 import { readJson, writeJson } from "#lib/platform/storage.js";
+import { page } from "$app/state";
 import type { ConversationFind } from "../find/conversation-find.svelte";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Message } from "../types";
 import { disclosure } from "./disclosure.svelte";
+import { placeOf as keptPlaceOf } from "./first-screen-fit";
 import { drawnAt, seenAt } from "./list-whole.svelte";
 import { BUFFER_SCREENS } from "./mounted-rows.svelte";
 import {
@@ -25,6 +27,7 @@ import {
 } from "./open-at.svelte";
 import type { Built } from "./row-build.svelte";
 import type { Row } from "./rows";
+import { rowsBox } from "./rows-box";
 
 /**
  * virtua's measured sizes for each conversation, by session id, so a pane
@@ -117,6 +120,8 @@ export interface KeptPlaceHost {
   readonly finder: {
     readonly findHere: ConversationFind;
   };
+  /** The server drew this transcript in the page (Transcript `firstScreen`): its place is the one the server drew it at. */
+  readonly firstScreen: boolean;
   readonly jumper: {
     readonly jumping: boolean;
   };
@@ -165,8 +170,13 @@ export class KeptPlace {
 
   /**
    * The place this pane returns to, until a landing has used it. A place at
-   * a row the rows do not hold yet — a reload, whose first rows are the
-   * newest page — is read back to, a page at a time (see the reveal).
+   * a row the rows do not hold yet is read back to, a page at a time (see
+   * the reveal).
+   *
+   * A reload returns to the place the reader left: kept for the server
+   * (first-screen-fit.ts `keptPlace`), which reads the newest page back
+   * through it and draws the first screen there (Transcript `servedPlace`),
+   * so the reload paints the place at once.
    */
   resume: Landing | null;
 
@@ -419,7 +429,7 @@ export class KeptPlace {
     // where the place was read from (`placeAt`, `listStart`).
     const start =
       (
-        this.#host.pin.listing.firstElementChild ?? this.#host.pin.listing
+        rowsBox(this.#host.pin.listing) ?? this.#host.pin.listing
       ).getBoundingClientRect().top -
       this.#host.pin.scroller.getBoundingClientRect().top +
       this.#host.pin.scroller.scrollTop;
@@ -577,12 +587,26 @@ export class KeptPlace {
         ? saved.cache
         : undefined;
     });
-    this.resume = readJson(
-      LANDING + untrack(() => this.#host.session.instanceId),
-      LandingSchema.nullable(),
-      null,
-      "session"
+    // A page the server drew returns to the place it drew it at: the
+    // reader's place kept for it (first-screen-fit.ts `keptPlace`), or the
+    // tail. A transcript made again in the page returns to this tab's own.
+    const kept = untrack(() =>
+      this.#host.firstScreen
+        ? page.data.firstScreens?.[this.#host.session.instanceId]
+        : undefined
     );
+    const servedAt = keptPlaceOf(kept);
+    const servedResume: Landing | null = servedAt
+      ? { tail: false, ...servedAt }
+      : null;
+    this.resume = untrack(() => this.#host.firstScreen)
+      ? servedResume
+      : readJson(
+          LANDING + untrack(() => this.#host.session.instanceId),
+          LandingSchema.nullable(),
+          null,
+          "session"
+        );
     this.standsAtTail = $state(this.resume === null || this.resume.tail);
     this.landingFor = untrack(() => this.#host.session.instanceId);
     this.wordsAwaited = false;

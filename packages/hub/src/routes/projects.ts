@@ -3,6 +3,7 @@
  */
 
 import { isFleetProject } from "@cawco/core/fleet-project";
+import type { ProjectRow } from "@cawco/core/project-row";
 import { STAGES_TEMPLATES } from "@cawco/core/views";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
@@ -23,10 +24,12 @@ export const projectsListed = ({
   projectOut,
 }: Pick<HubContext, "caps" | "db" | "projectOut">) => {
   const live = db.listProjects();
-  return live.map((project) => ({
-    ...projectOut(project, live),
-    cap: caps.capOf(project),
-  }));
+  return live.map((project) => {
+    const row = { ...projectOut(project, live), cap: caps.capOf(project) };
+    // Every field the dashboard reads, as core types it (the greeting's
+    // `projects` frame carries it so); the shipped apps' fields ride on.
+    return row satisfies ProjectRow;
+  });
 };
 
 /** An optional field that, given, says something. */

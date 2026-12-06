@@ -9,6 +9,8 @@ import type { WorkItemSummary } from "@cawco/core/protocol";
 import { workWords } from "@cawco/core/words/work";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, hubRefusal } from "#lib/platform/hub-read.js";
+import { browser } from "$app/env";
+import { page as servedPage } from "$app/state";
 import { heardFrame, heardSince, readLeaves } from "../heard";
 import type { FrameOf } from "../hub/frames";
 import { load } from "../hub/load";
@@ -23,6 +25,61 @@ export const workItemsState = $state<{
 }>({
   workItems: {},
 });
+
+/**
+ * A conversation's delegate tray as its page's server load read it, with
+ * the first screen ((app)/session/[[id]]/+page.server.ts): `parent`'s work
+ * items.
+ */
+export interface ServedTray {
+  items: WorkItemSummary[];
+  parent: string;
+}
+
+/** The trays this page's server load read, one a pane it drew; read in a server render as `page` is. */
+const servedTrays = (): ServedTray[] => servedPage.data.trays ?? [];
+
+/** The served trays' items by id, made once a load (on the server, once a request). */
+const servedRecords = new WeakMap<
+  ServedTray[],
+  Record<string, WorkItemSummary>
+>();
+
+/**
+ * The work items as drawn: on the server, the ones its load read (the store
+ * is the page's, shared by every request there); in the page, the store's,
+ * which starts from that same read (`seedWorkItems`).
+ */
+export function workItemsNow(): Record<string, WorkItemSummary> {
+  if (browser) {
+    return workItemsState.workItems;
+  }
+  const trays = servedTrays();
+  let held = servedRecords.get(trays);
+  if (!held) {
+    held = Object.fromEntries(
+      trays.flatMap((tray) => tray.items.map((item) => [item.id, item]))
+    );
+    servedRecords.set(trays, held);
+  }
+  return held;
+}
+
+/**
+ * The page's store starts from the trays its server read, so each tray the
+ * server drew is the one the page draws as it hydrates. Called as the
+ * session surface is made, before anything draws a tray; answers the
+ * served trays.
+ */
+export function seedWorkItems(): ServedTray[] {
+  const trays = servedTrays();
+  for (const tray of trays) {
+    for (const item of tray.items) {
+      workItemsState.workItems[item.id] ??= item;
+    }
+  }
+  return trays;
+}
 
 /** Views whose delegate tray has been read — frames keep it after that. */
 const trayRead = new Set<string>();
@@ -108,7 +165,7 @@ export function takeWorkItem(frame: FrameOf<"work_item">): void {
 export const workItemsStore = {
   /** The work item a delegate session runs, when its parent's tray was told of it. */
   workItemFor: (instanceId: string): WorkItemSummary | undefined =>
-    Object.values(workItemsState.workItems).find(
+    Object.values(workItemsNow()).find(
       (item) => item.instanceId === instanceId
     ),
 };

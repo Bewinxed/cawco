@@ -34,6 +34,8 @@ export interface SessionWaitingInput {
   instanceId: () => string;
   /** The pane is on screen and the hub holds the session's row: only then is the hub's list read. */
   onScreen: () => boolean;
+  /** The hub's list as the page's server load read it (waiting/served-waits.ts): the first read's, until the pane's own lands. */
+  served?: SessionQuestion[];
   /** A parked ask's row pressed: the ask comes into view where it is answered. */
   showAsk: (row: WaitingRow & { requestId: string }) => void;
   /** A question's row pressed: whether the composer parks it and brought it up (core parked.ts), so it opens nowhere else. */
@@ -56,6 +58,7 @@ export class SessionWaiting {
   /** Reads the session's list while the component that made it stands. */
   constructor(input: SessionWaitingInput) {
     this.#input = input;
+    this.questions = input.served ?? null;
     $effect(() => {
       if (!input.onScreen()) {
         return;

@@ -21,7 +21,6 @@ import {
   boardHeld,
   HEARTBEAT_DEADLINE_MS,
   HEARTBEAT_INTERVAL_MS,
-  HUB_TAKE_MEASURE,
   type StreamHeartbeat,
   WIRE_PROTOCOL,
 } from "@cawco/core/stream";
@@ -640,26 +639,19 @@ function holdMessage(message: unknown): void {
 
 /**
  * Takes every message held, in the order the socket read them, and the
- * store's update with them, in this task. What it cost is marked
- * ({@link HUB_TAKE_MEASURE}, its detail the messages taken), which a probe
- * reads against the messages it saw arrive (live-perf).
+ * store's update with them, in this task.
  */
 function takeHeld(): void {
   takeAsked = false;
   if (heldMessages.length === 0) {
     return;
   }
-  const began = performance.now();
-  tookAt = began;
+  tookAt = performance.now();
   const batch = heldMessages.splice(0);
   for (const message of batch) {
     takeMessage(message);
   }
   flushSync();
-  performance.measure(HUB_TAKE_MEASURE, {
-    start: began,
-    detail: batch.length,
-  });
 }
 
 /** One message off the hub's socket: the connection's reading of it, then the stores'. */

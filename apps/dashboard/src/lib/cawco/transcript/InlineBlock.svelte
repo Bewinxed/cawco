@@ -55,6 +55,7 @@
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { IconArtifactPage, IconExternal } from "#lib/icons.js";
+  import { fontsReady } from "#lib/platform/fonts-ready.js";
   import { animatedCaw } from "../home/FaultCaw.svelte";
   import {
     blockSourcesHere,
@@ -194,7 +195,7 @@
     };
     const watch = new MutationObserver(again);
     const cap = setTimeout(give, SETTLE_MAX_MS);
-    document.fonts.ready.then(() => {
+    fontsReady().then(() => {
       watch.observe(body, {
         childList: true,
         subtree: true,

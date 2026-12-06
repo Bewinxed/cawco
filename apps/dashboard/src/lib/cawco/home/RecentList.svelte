@@ -413,7 +413,6 @@
   {/snippet}
   <SkeletonOf
     label={waitWords.recentSessions}
-    count={entries.length}
     loading={!home.ready}
     bones={pickersRecentListBones}
     empty={pickersRecentListEmptyBones}

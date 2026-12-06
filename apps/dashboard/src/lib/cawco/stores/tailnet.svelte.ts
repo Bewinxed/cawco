@@ -1,20 +1,17 @@
 /**
- * HTTPS on the hub machine's tailnet name: read on connect, then kept by
- * each `tailnet.https` frame; its row ticks a moment once its step is taken.
+ * HTTPS on the hub machine's tailnet name: whole in the hub's greeting, then
+ * kept by each `tailnet.https` frame; its row ticks a moment once its step
+ * is taken.
  */
 
 import type { TailnetHttps } from "@cawco/core/tailnet-https";
-import { hub } from "#lib/platform/hub.js";
-import { hubData } from "#lib/platform/hub-read.js";
-import { heardFrame, heardSince, readLeaves } from "../heard";
 import type { FrameOf } from "../hub/frames";
-import { load } from "../hub/load";
 
 const tailnetState = $state<{
   /**
-   * HTTPS on the hub machine's tailnet name (`GET /api/tailnet-https`, then
-   * each `tailnet.https` frame): Needs you shows its step while one needs
-   * the person; undefined until read.
+   * HTTPS on the hub machine's tailnet name (the hub's greeting, then each
+   * `tailnet.https` frame): Needs you shows its step while one needs the
+   * person; undefined until the greeting.
    */
   tailnetHttps: TailnetHttps | undefined;
 
@@ -27,7 +24,6 @@ const tailnetState = $state<{
 
 // HTTPS on the tailnet name changed: Needs you's step moves on, or ticks.
 export function takeTailnet(frame: FrameOf<"tailnet.https">): void {
-  heardFrame("tailnet.https");
   const ticked =
     tailnetState.tailnetHttps?.state === "needs" &&
     frame.tailnet.state === "serving";
@@ -42,15 +38,6 @@ export function takeTailnet(frame: FrameOf<"tailnet.https">): void {
 
 /** How long HTTPS's onboarding row stands ticked once its step is taken. Our choice: long enough to read and press its Open. */
 const TAILNET_TICK_MS = 12_000;
-
-/** HTTPS on the hub machine's tailnet name, as the hub has it now. */
-export async function readTailnetHttps(): Promise<void> {
-  const mark = readLeaves();
-  const read = await load(hubData(hub.api["tailnet-https"].get()));
-  if (read && !heardSince("tailnet.https", mark)) {
-    tailnetState.tailnetHttps = read;
-  }
-}
 
 /** HTTPS on the hub machine's tailnet name, and whether its step was just taken. */
 export const tailnetStore = {

@@ -1,6 +1,7 @@
 import { flushSync, untrack } from "svelte";
 import type { VirtualizerHandle } from "virtua/svelte";
 import type { Row } from "./rows";
+import { rowsBox } from "./rows-box";
 
 export interface ListWholeHost {
   readonly jumper: {
@@ -93,7 +94,7 @@ export function seenAt(
   at: number
 ): { index: number; row: HTMLElement } | null {
   const shown = new Map<string, HTMLElement>();
-  for (const item of listing.firstElementChild?.children ?? []) {
+  for (const item of rowsBox(listing)?.children ?? []) {
     if (item instanceof HTMLElement && item.style.visibility !== "hidden") {
       const row = item.querySelector<HTMLElement>(":scope > [data-row]");
       if (row?.dataset.row !== undefined) {
@@ -161,7 +162,7 @@ export class ListWhole {
     if (size > (this.#host.pin.list?.getViewportSize() ?? 0)) {
       return size;
     }
-    const inner = this.#host.pin.listing?.firstElementChild;
+    const inner = rowsBox(this.#host.pin.listing);
     return Number.parseFloat(
       inner instanceof HTMLElement ? inner.style.height : ""
     );

@@ -14,18 +14,12 @@
   import { onMount } from "svelte";
   import ScreenEdges from "#lib/cawco/ScreenEdges.svelte";
   import { endSkeletonHydrationCheck } from "#lib/components/ui/skeleton/hydration-check.js";
-  import { setSkeletonShapes } from "#lib/components/ui/skeleton/shape.js";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
   import { trackKeyed } from "#lib/platform/motion/keyed.svelte.js";
   import { trackVisibleViewport } from "#lib/platform/visible-viewport.svelte.js";
-  import type { LayoutData } from "./$types";
 
-  let { data, children }: { data: LayoutData; children: Snippet } = $props();
-
-  // Every skeleton under any route draws the shape its slot last showed,
-  // as the server read it (+layout.server.ts).
-  setSkeletonShapes(() => data.skeletonShapes);
+  let { children }: { children: Snippet } = $props();
 
   // Effects flush only once the whole tree has hydrated, so every handler is
   // attached before the taps app.html held are replayed: app.html holds them

@@ -262,6 +262,12 @@ export interface PersonFrame {
   instanceId?: undefined;
   kind: "person";
   person: PersonView;
+  /**
+   * The machine the hub ties the socket's address to, as `GET /api/person`
+   * answers it (`PersonRead`): sent in a dashboard's greeting alone, where
+   * it is that dashboard's; absent from every frame after.
+   */
+  thisMachine?: string | null;
 }
 
 /**

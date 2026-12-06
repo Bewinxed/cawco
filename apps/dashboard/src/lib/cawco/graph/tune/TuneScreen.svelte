@@ -184,7 +184,9 @@
   $effect(() => {
     const height = tall;
     const across = wide;
-    untrack(() => link.heardLaid({ scale: 1, tall: height, width: across }));
+    untrack(() =>
+      link.heardLaid({ scale: 1, whole: 1, tall: height, width: across })
+    );
   });
 
   const KEEP_SELECTION =

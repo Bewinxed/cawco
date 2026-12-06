@@ -495,7 +495,7 @@ const policyFieldsOf = (
 const readSidecar = async (): Promise<ClaudeFleetSidecar> => {
   const stored = await readOwnJson(
     SIDECAR,
-    (value) => ClaudeFleetSidecarSchema.partial().safeParse(value).data
+    (value) => ClaudeFleetSidecarSchema.unwrap().partial().safeParse(value).data
   );
   const read: ClaudeFleetSidecar = {
     ...(stored?.mcp ? { mcp: stored.mcp } : {}),

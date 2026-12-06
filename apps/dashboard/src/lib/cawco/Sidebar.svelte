@@ -1121,7 +1121,6 @@
         {/snippet}
         <SkeletonOf
           label={waitWords.projects}
-          count={orderedProjects.length}
           loading={!home.ready}
           bones={pickersSidebarProjectsBones}
           empty={pickersSidebarProjectsEmptyBones}

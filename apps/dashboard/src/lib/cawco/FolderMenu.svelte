@@ -58,14 +58,14 @@
   const endsAt = $derived(
     endAt ?? (project ? endAtRail(project.id) : undefined)
   );
-
-  let open = $state(false);
 </script>
 
-<ContextMenu.Root bind:open>
-  <ContextMenu.Trigger box="none">
-    {@render children()}
-  </ContextMenu.Trigger>
+<!-- Built on the row's first hover or focus (ContextMenu.Lazy): built for
+     every project row as the rail hydrated, the menus were 8 ms of its task. -->
+<ContextMenu.Lazy box="none">
+  {#snippet trigger(props)}
+    <div {...props}>{@render children()}</div>
+  {/snippet}
 
   <!-- An end asked here keeps the focus its tray took, under the row:
        the menu doesn't hand it back to the row as it closes. -->
@@ -174,4 +174,4 @@
       </ContextMenu.Item>
     {/if}
   </ContextMenu.Content>
-</ContextMenu.Root>
+</ContextMenu.Lazy>

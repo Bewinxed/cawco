@@ -99,7 +99,6 @@
           <SkeletonOf
             label={"Loading sessions"}
             bones={cardBones}
-            count={n}
             grid={CARDS}
             loading={!landed}
             place={`dev:grid:${copy}`}
@@ -131,7 +130,6 @@
           <SkeletonOf
             label={`Loading ${piece}`}
             bones={BONES[piece]}
-            count={n}
             empty={piece === "rows" ? rowsEmpty : undefined}
             loading={!landed}
             place={`dev:${piece}:${copy}`}

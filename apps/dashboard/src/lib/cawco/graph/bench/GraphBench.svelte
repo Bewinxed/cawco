@@ -402,6 +402,7 @@
       tell(clock, false);
     } else if (message.type === "cawco:canvas-view") {
       picked = message.view.widths?.[0] ?? null;
+      fitting = message.view.fit;
       dark = message.view.scheme === "dark";
     } else if (message.type === STAGE_DIALS) {
       set = message.values;
@@ -446,8 +447,12 @@
    * measure doesn't (a fluid component lays itself out to it, at 1:1).
    */
   const width = $derived(fixed ?? Math.min(measure, space));
-  /** A width he picked wider than the page, scaled to fit it; 1:1 otherwise. */
-  const fit = $derived(fixed === null ? 1 : Math.min(1, space / fixed));
+  /** The view's Fit: a width he picked wider than the page scaled to stand whole; off, drawn 1:1, the page scrolling across it. */
+  let fitting = $state(false);
+  /** How much a width he picked wider than the page would be scaled to stand whole; 1 where it fits. */
+  const whole = $derived(fixed === null ? 1 : Math.min(1, space / fixed));
+  /** The drawing's scale: {@link whole} while Fit is on, else 1:1. */
+  const fit = $derived(fitting ? whole : 1);
   /** A pin made on this states file at story `story`, `width` and `scheme`, on the form's name field. */
   const madePin = (
     id: string,
@@ -524,10 +529,11 @@
   // The drawing laid out: its scale, its height and its width, as the page says them.
   $effect(() => {
     const scale = fit;
+    const most = whole;
     const height = tall;
     const across = width;
     untrack(() => {
-      link.heardLaid({ scale, tall: height, width: across });
+      link.heardLaid({ scale, whole: most, tall: height, width: across });
     });
   });
 

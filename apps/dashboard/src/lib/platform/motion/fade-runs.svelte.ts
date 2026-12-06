@@ -46,7 +46,7 @@ const runs = (node: Element): boolean =>
 
 /** Starts the watch over `root`; hands back its stop. */
 export function watchEdgeFades(root: ParentNode = document): () => void {
-  /** Each scroller watched, by the stop of its parts' watch (`observeChildren`). */
+  /** Each scroller watched, by the stop of its watch: its parts' (`observeChildren`) and the changes in it (`insideOf`). */
   const watched = new Map<Element, () => void>();
   /** Scrollers to read in the next delivery. */
   const due = new Set<Element>();
@@ -105,26 +105,35 @@ export function watchEdgeFades(root: ParentNode = document): () => void {
     }
     return null;
   };
-  /** Parts put into a scroller or taken out of it, at any depth: the scroller read again. */
-  const inside = new MutationObserver((records) => {
-    const grown = new Set<Element>();
-    for (const record of records) {
-      const scroller = scrollerOf(record);
-      if (scroller) {
-        grown.add(scroller);
+  /**
+   * Parts put into a scroller or taken out of it, at any depth: the scroller
+   * read again, the nearest watched one round the change. One observer a
+   * scroller, let go of with it (`unwatch`): a MutationObserver keeps every
+   * node it was ever asked to observe until it is disconnected (it has no
+   * `unobserve`), and one shared by every scroller kept each one that left
+   * the page, and all it held, for as long as the page lived (a tab's
+   * details popover opened and shut: two a time).
+   */
+  const insideOf = (node: Element): MutationObserver => {
+    const inside = new MutationObserver((records) => {
+      if (records.some((record) => scrollerOf(record) === node)) {
+        soon(node);
       }
-    }
-    for (const scroller of grown) {
-      soon(scroller);
-    }
-  });
+    });
+    inside.observe(node, { childList: true, subtree: true });
+    return inside;
+  };
   const watch = (node: Element) => {
     if (watched.has(node)) {
       return;
     }
     sizes.observe(node);
-    watched.set(node, sizes.observeChildren(node));
-    inside.observe(node, { childList: true, subtree: true });
+    const stopParts = sizes.observeChildren(node);
+    const inside = insideOf(node);
+    watched.set(node, () => {
+      stopParts();
+      inside.disconnect();
+    });
     soon(node);
   };
   /** A scroller that has left the page, let go of with its parts. */
@@ -190,7 +199,10 @@ export function watchEdgeFades(root: ParentNode = document): () => void {
   found(root);
   return () => {
     changes.disconnect();
-    inside.disconnect();
+    for (const stop of watched.values()) {
+      stop();
+    }
+    watched.clear();
     sizes.disconnect();
   };
 }

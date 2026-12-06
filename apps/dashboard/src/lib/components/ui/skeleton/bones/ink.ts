@@ -329,12 +329,6 @@ export function inkLines(run: Element, clips: Clips): InkLine[] {
   return [...lines.values()].sort((a, b) => a.base - b.base);
 }
 
-/** How many lines in sight each run of words under `root` sets, in document order. */
-export function lineCounts(root: Element): number[] {
-  const clips = new Clips(root);
-  return findRuns(root).map((run) => inkLines(run, clips).length);
-}
-
 /** A surface boned as a container: a fill, an image, a rounded edge. */
 export function surfaced(style: CSSStyleDeclaration): boolean {
   const fill = style.backgroundColor;

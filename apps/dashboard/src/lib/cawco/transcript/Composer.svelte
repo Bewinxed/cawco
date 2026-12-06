@@ -43,6 +43,7 @@
     IconSend,
     IconStop,
   } from "#lib/icons.js";
+  import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
   import {
@@ -344,9 +345,17 @@
   /**
    * The composer arriving where a read-only note stood (and back): the two
    * cross-fade over --duration-fast and the composer rises --spacing-space-2 into place.
-   * Reduced motion keeps the fade.
+   * Reduced motion keeps the fade. The group's composer (workspace/PaneLeaf)
+   * is mounted once hydration has lent it the conversation, in place of the
+   * one the server drew (SessionPane `ownComposer`), which hydration has just
+   * taken away: it is already where it stands, and comes in as it is. Risen,
+   * it stood unseen and 8pt low for the first frames after takeover (iOS
+   * 27.2 Simulator, a cold launch from the home screen).
    */
   function rise(_node: Element): TransitionConfig {
+    if (firstRender.held) {
+      return {};
+    }
     const still = !motionOk.current;
     return {
       duration: dur("--duration-fast"),
@@ -834,7 +843,12 @@
      cards keep the composer's 11px edges. It stays absolute
      (docked at the bottom of the transcript pane) rather than viewport-fixed,
      so it sits ABOVE the thumb bar instead of overlapping it — the thumb bar
-     owns the safe-area inset. -->
+     owns the safe-area inset.
+
+     Each part has a track of its own, the composer's at least its panel at
+     rest (`--composer-panel`): painted as the page's HTML brings it, the
+     tray row stands where it will before the field it stands on has come,
+     and nothing moves as the field arrives. -->
 <div
   data-slot="dock"
   data-find-view={find?.viewId}
@@ -842,7 +856,7 @@
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
-  class="group/dock pointer-events-none z-40 flex flex-col items-center justify-end not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-(--dock-foot) data-flush:relative"
+  class="group/dock pointer-events-none z-40 grid dock-tracks justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-(--dock-foot) data-flush:relative"
   data-composer-dock
   data-keeps-draft
   data-safe-bottom
@@ -887,7 +901,7 @@
          the desktop's step off the panel. -->
     <div
       data-slot="prompts"
-      class="not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-(--composer-w) shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-(--prompts-step)"
+      class="row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-(--composer-w) shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-(--prompts-step)"
       inert={grown.askRaised}
       bind:this={offerStack.offers}
       {@attach reflow({ on: ["data-open", "data-railed"] })}
@@ -936,7 +950,7 @@
        the positioned box the suggestion chips stand on. -->
   <div
     data-slot="lift"
-    class="not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-(--composer-w) flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
+    class="row-start-2 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-(--composer-w) flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
     inert={grown.askRaised}
     {@attach dockFoot.measureLift}
   >
@@ -1015,7 +1029,7 @@
   <div
     data-slot="composer"
     data-composer-holding={press.holding || undefined}
-    class="not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative flex w-(--composer-w) flex-none flex-col gap-space-3"
+    class="row-start-3 self-end not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative flex w-(--composer-w) flex-none flex-col gap-space-3"
     bind:this={canvas.column}
     {@attach dockFoot.measurePanel}
     {@attach measureRoom("composer", () => showing)}
@@ -1371,7 +1385,7 @@
                         <!-- A command, in the code face. -->
                         <span
                           data-slot="e-label"
-                          class="flex-none type-code whitespace-nowrap text-tx"
+                          class="flex-none type-code font-medium whitespace-nowrap text-tx"
                           >{entry.label}</span
                         >
                         {#if entry.detail}
@@ -1559,7 +1573,7 @@
               : undefined}
             aria-expanded={menu.open || !!recalling.recall}
             aria-keyshortcuts={recallOf ? "ArrowUp" : undefined}
-            class="relative z-1 no-scrollbar h-(--cin-ctl) min-h-(--cin-ctl) min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto bg-transparent px-0 py-(--field-pad) font-sans text-input-floor leading-lg font-normal text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-asking/cin:text-transparent group-data-asking/cin:caret-transparent group-data-asking/dock:text-transparent group-data-asking/dock:caret-transparent group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-mention-field-empty:before:absolute data-mention-field-empty:before:tracking-tight data-mention-field-empty:before:whitespace-nowrap data-mention-field-empty:before:text-tx-2 group-data-asking/cin:data-mention-field-empty:before:text-transparent group-data-asking/dock:data-mention-field-empty:before:text-transparent group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
+            class="relative z-1 hint-fit no-scrollbar h-(--cin-ctl) min-h-(--cin-ctl) min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto bg-transparent px-0 py-(--field-pad) font-sans text-input-floor leading-lg font-normal text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-asking/cin:text-transparent group-data-asking/cin:caret-transparent group-data-asking/dock:text-transparent group-data-asking/dock:caret-transparent group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-mention-field-empty:before:absolute data-mention-field-empty:before:tracking-tight data-mention-field-empty:before:whitespace-nowrap data-mention-field-empty:before:text-tx-2 group-data-asking/cin:data-mention-field-empty:before:text-transparent group-data-asking/dock:data-mention-field-empty:before:text-transparent group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
             data-cue-bottom={(swap.cueBottom && !fieldFold.folded) || undefined}
             data-cue-top={(swap.cueTop && !fieldFold.folded) || undefined}
             data-flying={swap.flight !== null ||
@@ -1586,7 +1600,8 @@
             onkeyup={noteCaret}
             {onpaste}
             phone={phone.current}
-            placeholder={fieldHint.hint}
+            placeholder={fieldHint.short}
+            placeholderFull={fieldHint.full}
             {skills}
             tabindex={0}
             bind:this={mentionField}
@@ -1601,7 +1616,6 @@
                 recalling.onFit?.(whole);
               },
             })}
-            {@attach fieldHint.fit}
             {@attach swap.scrollCue}
           />
           {#if swap.flight}

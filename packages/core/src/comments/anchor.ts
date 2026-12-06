@@ -409,12 +409,15 @@ function amongWritten<E, D>(
  * these reads the same in every view of one revision of the page, at any
  * width, in either scheme, in a tab, on a phone or in a map's card, so two
  * views never write an anchor back and forth (the pins' first loop was
- * their live words, the next an id bits-ui minted per page). What a view
- * reads of its own is never compared: the element's box, its spot's name,
- * the frame's state (its interaction, scheme and width) and its words. Its
- * words follow only where this view saw them change ({@link wordsFollow});
- * the state and a file's spot are the ones the mark was made in
- * ({@link madeAs}).
+ * their live words, the next an id bits-ui minted per page). A selector and
+ * frames a view reads otherwise (an id that names one element where one
+ * story is drawn and several where a map draws them all) are compared only
+ * once the anchor's own no longer name the element ({@link heldPlace}).
+ * What a view reads of its own is never compared: the element's box, its
+ * spot's name, the frame's state (its interaction, scheme and width) and its
+ * words. Its words follow only across a revision this view drew
+ * ({@link wordsFollow}); the state and a file's spot are the ones the mark
+ * was made in ({@link madeAs}).
  */
 const changedAnchor = (was: PageAnchor, now: PageAnchor): boolean =>
   was.selector !== now.selector ||
@@ -434,7 +437,7 @@ const changedAnchor = (was: PageAnchor, now: PageAnchor): boolean =>
  * never the view reading it now. A mark made before its view was kept
  * takes the view that writes it.
  */
-export const madeAs = (was: PageAnchor, now: PageAnchor): PageAnchor => {
+const madeAs = (was: PageAnchor, now: PageAnchor): PageAnchor => {
   const { view: _read, ...read } = now;
   if (now.sheet) {
     const state = was.sheet?.state ?? now.sheet.state;
@@ -457,53 +460,92 @@ export const madeAs = (was: PageAnchor, now: PageAnchor): PageAnchor => {
 };
 
 /**
+ * `now` with the frames and selector of `was`, the anchor as kept, while
+ * those still name the element in this view (`named`): a view reads its
+ * own selector (an author's id names its element alone where one story is
+ * drawn, and a path from the root where a map draws the story several
+ * times), and one that still finds the element is the mark's in every view.
+ */
+const heldPlace = (
+  was: PageAnchor,
+  now: PageAnchor,
+  named: boolean
+): PageAnchor => {
+  if (!named) {
+    return now;
+  }
+  const { frames: _frames, selector: _selector, ...rest } = now;
+  return {
+    ...rest,
+    ...(was.frames?.length ? { frames: was.frames } : {}),
+    selector: was.selector,
+  };
+};
+
+/**
  * Whether a mark's anchor takes its element's words as they read now, the
  * element found where its words are no part of finding it (by its `source`,
  * or by its `place` alone): else a later revision, or a reload, finds no
- * element reading them, and the mark is said gone (tsk-22). Only when the
- * element's words changed under this view: two views read their own words
- * (a live count, a zoom percent, copy a narrow layout swaps), and words
- * one view never saw change write nothing. One reader per overlay's marks,
- * by mark.
+ * element reading them, and the mark is said gone (tsk-22). Only across a
+ * revision this view drew (a sheet's component swapped in place, a page's
+ * revision morphed in, a dial moved: `revision`), from the words it read
+ * before it to those after: words that change as the page runs (a typed
+ * line, a live count, a clock, a streamed reply) change within one revision
+ * and write nothing, and words one view reads of its own (a zoom percent,
+ * copy a narrow layout swaps) never changed under it. One reader per
+ * overlay's marks, by mark.
  */
 function wordsFollow() {
-  const read = new Map<string, string>();
+  const read = new Map<string, { revision: number; words: string }>();
   return (
     id: string,
     was: PageAnchor,
     now: PageAnchor,
-    by: AnchorFound<unknown>["by"]
+    by: AnchorFound<unknown>["by"],
+    revision: number
   ): boolean => {
     const words = now.text ?? "";
     const before = read.get(id);
-    read.set(id, words);
+    if (before?.revision === revision) {
+      return false;
+    }
+    read.set(id, { revision, words });
     return (
       (by === "place" || by === "source") &&
       before !== undefined &&
-      before !== words &&
+      before.words !== words &&
       (was.text ?? "") !== words
     );
   };
 }
 
+/** What a view reads of itself as it reads its marks' anchors again ({@link anchorRereader}). */
+export interface RereadView<E> {
+  /** Whether `anchor`'s frames and selector name `el` in this view now. */
+  names: (anchor: PageAnchor, el: E) => boolean;
+  /** How many revisions of the page this view has drawn since it opened: a count that moves only when the page is revised under it. */
+  revision: () => number;
+}
+
 /**
  * How one view writes its marks' anchors again: each found element's
- * anchor as it reads now ({@link madeAs}), returned when the page changed
- * under the mark ({@link changedAnchor}, {@link wordsFollow}), else null,
- * and nothing is written. One per overlay's marks.
+ * anchor as it reads now ({@link madeAs}, {@link heldPlace}), and whether
+ * the page changed under the mark ({@link changedAnchor},
+ * {@link wordsFollow}); one that didn't writes nothing. One per overlay's
+ * marks.
  */
-export function anchorRereader() {
+export function anchorRereader<E>(view: RereadView<E>) {
   const words = wordsFollow();
   return (
     id: string,
     was: PageAnchor,
     read: PageAnchor,
-    by: AnchorFound<unknown>["by"]
-  ): PageAnchor | null => {
-    const now = madeAs(was, read);
+    found: AnchorFound<E>
+  ): { anchor: PageAnchor; changed: boolean } => {
+    const anchor = heldPlace(was, madeAs(was, read), view.names(was, found.el));
     // Both asked, so the words' reader hears every reading.
-    const moved = changedAnchor(was, now);
-    const reworded = words(id, was, now, by);
-    return moved || reworded ? now : null;
+    const moved = changedAnchor(was, anchor);
+    const reworded = words(id, was, anchor, found.by, view.revision());
+    return { anchor, changed: moved || reworded };
   };
 }

@@ -71,7 +71,7 @@ import { onRow } from "../session-acts.svelte";
 import { sessionName as tabName } from "../session-name";
 import { sessionTitle } from "../session-names.svelte";
 import { asksStore } from "../stores/asks.svelte";
-import { boardStore, isFailed } from "../stores/board.svelte";
+import { boardStore, isFailed, servedBoard } from "../stores/board.svelte";
 import { mcpServersStore } from "../stores/mcp-servers.svelte";
 import { movesStore } from "../stores/moves.svelte";
 import { needsStore } from "../stores/needs.svelte";
@@ -1010,19 +1010,35 @@ class Home {
   readonly live = $derived(connectionStore.hub === "connected");
 
   /**
-   * Where the fleet's machines stand, once the hub is live and has listed
-   * them: none registered (`none`), registered but none online (`offline`),
-   * or at least one online. `null` before then, so an empty fleet is never
-   * claimed over a list still being read.
+   * Where the fleet's machines stand, once the hub has listed them: none
+   * registered (`none`), registered but none online (`offline`), or at
+   * least one online. Listed by the live hub, or, until the live hub has
+   * listed the fleet, by the server's read of it for this page (the served board,
+   * a whole read of the hub's machines), so the server draws the fleet's
+   * state as the page will. `null` before either, and once the hub that
+   * listed them has gone, so an empty fleet is never claimed over a list
+   * still being read.
    */
   readonly machines = $derived.by<"none" | "offline" | "online" | null>(() => {
-    if (!(this.live && boardStore.fleetRead)) {
+    // The live hub's list once it has listed the fleet, else the server's
+    // for this page: never the socket's half-read one between them, where
+    // the machines were not in yet and the fleet read as unknown for a
+    // frame (the usage strip stood up on the phone's home and went).
+    let known: readonly { status: string }[] | null;
+    if (boardStore.fleetRead) {
+      known = this.live ? boardStore.machines : null;
+    } else {
+      known = servedBoard()?.machines ?? null;
+    }
+    if (known === null) {
       return null;
     }
-    if (boardStore.machines.length === 0) {
+    if (known.length === 0) {
       return "none";
     }
-    return boardStore.onlineMachines.length === 0 ? "offline" : "online";
+    return known.some((machine) => machine.status === "online")
+      ? "online"
+      : "offline";
   });
 
   /**

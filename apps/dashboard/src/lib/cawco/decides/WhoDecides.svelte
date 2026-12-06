@@ -115,7 +115,6 @@
     <SkeletonOf
       label={waitWords.members}
       bones={decisionsRosterMemberBones}
-      count={who.members.length + 1}
       grid={ROSTER_GRID}
       loading={!ready}
       place={`decisions:roster:${projectId ?? "fleet"}`}

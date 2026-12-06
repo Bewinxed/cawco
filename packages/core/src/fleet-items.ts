@@ -283,7 +283,7 @@ const ITEMS = {
   marketplace: FleetMarketplaceSchema,
   plugin: FleetPluginSchema,
   pluginPayload: FleetPluginPayloadSchema,
-  memory: FleetMemorySchema.omit({ docs: true }),
+  memory: FleetMemorySchema.unwrap().omit({ docs: true }),
   memoryDoc: FleetMemoryDocSchema,
   hook: FleetHookSchema,
   harnessConfig: FleetHarnessConfigSchema,

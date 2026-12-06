@@ -819,7 +819,6 @@
           <SkeletonOf
             label={waitWords.artifacts}
             bones={artifactRowsBones}
-            count={cards.length}
             loading={artifacts === null}
             place="files:artifact-rows"
             typical={{ count: 2 }}
@@ -882,7 +881,6 @@
           <SkeletonOf
             label={waitWords.attachments}
             bones={attachmentRowsBones}
-            count={attachmentHits.length}
             loading={attachments === null}
             place="files:attachment-rows"
             typical={{ count: 2 }}

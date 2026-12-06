@@ -72,6 +72,7 @@
 )::before,
 :where(:is(.control))::before,
 :where(:is(.ec-now-indicator))::before,
+:where(:is(.hint-fit)[data-mention-field-empty][data-placeholder-full])::before,
 :where(
   :is(.prose)
     :where(blockquote p:first-of-type):not(

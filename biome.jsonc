@@ -8,9 +8,16 @@
   // storedJson(schema), a record readRecord(file, schema), never a cast.
   "plugins": [
     "./scripts/lint/no-raw-deadline.grit",
+    // The page's faces are asked once, in the next frame: a read of
+    // document.fonts.ready lays the page out at once in Chromium
+    // (apps/dashboard/src/lib/platform/fonts-ready.ts).
+    "./scripts/lint/fonts-ready-once.grit",
     // A dashboard controller is aborted with a reason made once: one made
     // at the abort keeps that stack alive (packages/core/src/let-go.ts).
     "./scripts/lint/abort-with-reason.grit",
+    // The dashboard makes no User Timing marks or measures: the page keeps
+    // every one for as long as it lives (scripts/lint/no-page-timeline-marks.grit).
+    "./scripts/lint/no-page-timeline-marks.grit",
     "./scripts/lint/no-system-path.grit",
     // A long-running process that fails ends, so its service manager starts
     // it again (packages/core/src/listeners.ts).
