@@ -619,6 +619,8 @@
   {#if focusRect}
     <div
       data-slot="ring"
+      data-first={list.focusedIndex === 0 || undefined}
+      data-last={list.focusedIndex === rects.items.length - 1 || undefined}
       aria-hidden="true"
       class="pointer-events-none absolute start-0 top-0 z-4 rounded-(--shape) border-2 border-accent motion-safe:transition-[transform,width,height] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
       style:transform="translate({focusRect.left}px,{focusRect.top}px)"

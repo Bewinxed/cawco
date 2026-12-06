@@ -163,9 +163,6 @@ function carry(
       return [idOf(el), { left: r.left + scroll0, width: r.width }] as const;
     })
   );
-  const overlap =
-    Number.parseFloat(getComputedStyle(track).getPropertyValue("--overlap")) ||
-    0;
   const at = (id: string) => rest.get(id) ?? { left: 0, width: 0 };
   const own = at(drag.sessionId);
   const firstLeft = at(ids[0] ?? "").left;
@@ -196,7 +193,7 @@ function carry(
     let x = firstLeft;
     for (const id of next) {
       lefts.set(id, x);
-      x += at(id).width - overlap;
+      x += at(id).width;
     }
     return lefts;
   };
