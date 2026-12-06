@@ -1869,16 +1869,10 @@
 /* ---- Recipes: custom properties a component's states rewrite, each as its
    source wrote them. */
 
-/* A pane tab's end pads (PaneTabs), set on the tab so `--px` and
-   `--overlap` resolve there: a pixel short of the kit's at the end, and on
-   the phone's row a title's room at each end that clears the overlap. */
+/* A pane tab's end pad (PaneTabs), set on the tab so `--px` resolves
+   there: a pixel short of the kit's. */
 @utility pane-tab-pads {
   --px-end: calc(var(--px) - 1px);
-
-  @media (width < --theme(--breakpoint-desk)) {
-    --px-start: calc(var(--overlap) + var(--spacing-space-3));
-    --px-end: calc(var(--overlap) + var(--radius-lg) - 1px);
-  }
 }
 /* The compaction divider's chevron clock and line ink (CompactionDivider),
    which every part of the row reads. How far in the chevron is: 0 away, 1

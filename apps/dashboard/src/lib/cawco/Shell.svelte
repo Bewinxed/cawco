@@ -1654,8 +1654,7 @@
          field it stands on is its ground. Hosting them on a desk, its
          trailing glass stands in from the edge of the screen as far as
          the body of the first tab stands in from its pane: the flare of
-         a tab (`--strip-flare` on the strip, `--radius-sm` at a desk;
-         fluid-tabs Tabs.svelte), its foot running out to the edge as the
+         a tab (`--radius-sm` at a desk; fluid-tabs Tabs.svelte), its foot running out to the edge as the
          join of the glass does, so the shelf holds one inset at both
          ends. -->
     <header
