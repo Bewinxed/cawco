@@ -11,7 +11,7 @@
 
 <script lang="ts">
   /**
-   * One shape of Home in the app's shell (Shell, the real one), over the
+   * A shape of Home in the app's shell (Shell, the real one), over the
    * parts page's fleet (fleet.ts, shape-fleet.ts): on a phone the top bar
    * over the page, on a desk the rail beside the detail area. A permission
    * answered on Home leaves after the hub's moment; Start session opens the
@@ -19,9 +19,8 @@
    * things stand waiting on the person; `again` starts the frame over.
    */
   import { MediaQuery } from "svelte/reactivity";
-  import HomeDeck from "#lib/cawco/home/shapes/HomeDeck.svelte";
-  import HomeQueue from "#lib/cawco/home/shapes/HomeQueue.svelte";
-  import HomeRoster from "#lib/cawco/home/shapes/HomeRoster.svelte";
+  import HomeSince from "#lib/cawco/home/shapes/HomeSince.svelte";
+  import HomeTiers from "#lib/cawco/home/shapes/HomeTiers.svelte";
   import Shell from "#lib/cawco/Shell.svelte";
   import { newSession } from "#lib/cawco/spawn/new-session.svelte.js";
   import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
@@ -32,7 +31,8 @@
     waiting = "all",
     again = 0,
   }: {
-    shape: "queue" | "deck" | "roster";
+    /** Which shape of Home: the graph's directions. */
+    shape: "tiers" | "since";
     waiting?: Waiting;
     again?: number;
   } = $props();
@@ -61,22 +61,15 @@
 <div class="flex h-dvh w-dvw min-w-0">
   <Shell>
     {#key again}
-      {#if shape === "queue"}
-        <HomeQueue
-          {fleet}
-          onanswer={answer}
-          onstart={() => newSession()}
-          wide={!narrow.current}
-        />
-      {:else if shape === "deck"}
-        <HomeDeck
+      {#if shape === "tiers"}
+        <HomeTiers
           {fleet}
           onanswer={answer}
           onstart={() => newSession()}
           wide={!narrow.current}
         />
       {:else}
-        <HomeRoster
+        <HomeSince
           {fleet}
           onanswer={answer}
           onstart={() => newSession()}

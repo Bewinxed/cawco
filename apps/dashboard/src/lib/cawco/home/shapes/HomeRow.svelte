@@ -1,27 +1,26 @@
 <script lang="ts" module>
   import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
-  import type { ShapeState } from "./home-shape";
+  import type { WorkState } from "./home-shape";
 
-  /** Each state's one mark on Home: only what needs you, what runs, what failed and what is away carry one. */
-  const MARK: Record<ShapeState, GlyphStatus | null> = {
+  /** A row's state: a piece of work's, or waiting on him. */
+  type RowState = WorkState | "needs";
+
+  /** Each state's one mark on Home: what needs him, what moves, what came back and what is held. */
+  const MARK: Record<RowState, GlyphStatus> = {
     needs: "needs",
-    working: "working",
-    thinking: "thinking",
+    moving: "working",
+    held: "away",
+    done: "done",
     failed: "failed",
-    away: "away",
-    yours: null,
-    idle: null,
   };
 
   /** Each state in words, for a screen reader: the mark never says it alone. */
-  const WORD: Record<ShapeState, string> = {
+  const WORD: Record<RowState, string> = {
     needs: "Needs you",
-    working: "Working",
-    thinking: "Thinking",
+    moving: "Moving",
+    held: "Machine away",
+    done: "Came back",
     failed: "Failed",
-    away: "Machine away",
-    yours: "Your turn",
-    idle: "Idle",
   };
 </script>
 
@@ -49,7 +48,7 @@
     held = false,
     below,
   }: {
-    state: ShapeState;
+    state: RowState;
     title: string;
     /** What it is doing or wants, in one plain sentence; none where what stands under it says it. */
     doing?: string;
@@ -63,8 +62,8 @@
   } = $props();
 
   const mark = $derived(MARK[state]);
-  /** A reply waiting to be read, or an ask: its sentence at full ink. */
-  const unread = $derived(state === "yours" || state === "needs");
+  /** What came back or waits on him: its sentence at full ink. */
+  const unread = $derived(state !== "moving" && state !== "held");
 </script>
 
 <Row class="relative" data-held={held || undefined} data-state={state} {below}>
