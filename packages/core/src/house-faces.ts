@@ -21,19 +21,14 @@
  *   TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts).
  * None is patched. The product's faces are upright only: an italic is the
  * browser's slant.
- * - The candidates, each OFL with its `OFL.txt` beside it, set by the design
- *   board's font-set directions and by no product token: the free sets for
- *   a dense interface (project assets a78780bf/font-pairs-free.md). Each is
- *   Google Fonts' own file (github.com/google/fonts, commit 4662aa00aa3c,
- *   `ofl/<family>/`), the variable one where the family has one, upright
- *   only (an italic is the browser's slant, as for the product's faces):
- *   IBM Plex Sans and IBM Plex Mono (its Regular), Source Sans 3, Source
- *   Code Pro, Red Hat Text, Red Hat Mono, Rubik, Roboto Mono, Lato (its
- *   Regular, Medium and SemiBold: it has no variable file), Atkinson
- *   Hyperlegible Next and Mono, Manrope, Public Sans and Hanken Grotesk,
- *   each in `assets/fonts/<family>/`; and JetBrains Mono 2.304's release
- *   (github.com/JetBrains/JetBrainsMono), its variable upright and italic,
- *   in `assets/fonts/jetbrains-mono/`.
+ * - The candidates, each OFL with its `OFL.txt` beside it and set by no
+ *   product token: the three sets the owner kept for the font switcher.
+ *   Each is Google Fonts' own file (github.com/google/fonts, commit
+ *   4662aa00aa3c, `ofl/<family>/`), the variable one where the family has
+ *   one, upright only (an italic is the browser's slant, as for the
+ *   product's faces): IBM Plex Sans and IBM Plex Mono (its Regular), Source
+ *   Sans 3, Source Code Pro, and Atkinson Hyperlegible Next and Mono, each
+ *   in `assets/fonts/<family>/`.
  *
  * - Each face is served as woff2 pieces cut from its file when a surface is
  *   built ({@link houseFaceSheet}): Google Fonts' latin range, its latin-ext
@@ -175,13 +170,6 @@ const CANDIDATES: readonly (readonly [
   ["IBM Plex Mono", "ibm-plex-mono/IBMPlexMono-Regular.ttf", "400", true],
   ["Source Sans 3", "source-sans-3/SourceSans3VF.ttf", "200 900", false],
   ["Source Code Pro", "source-code-pro/SourceCodeProVF.ttf", "200 900", true],
-  ["Red Hat Text", "red-hat-text/RedHatTextVF.ttf", "300 700", false],
-  ["Red Hat Mono", "red-hat-mono/RedHatMonoVF.ttf", "300 700", true],
-  ["Rubik", "rubik/RubikVF.ttf", "300 900", false],
-  ["Roboto Mono", "roboto-mono/RobotoMonoVF.ttf", "100 700", true],
-  ["Lato", "lato/Lato-Regular.ttf", "400", false],
-  ["Lato", "lato/Lato-Medium.ttf", "500", false],
-  ["Lato", "lato/Lato-SemiBold.ttf", "600", false],
   [
     "Atkinson Hyperlegible Next",
     "atkinson-hyperlegible-next/AtkinsonHyperlegibleNextVF.ttf",
@@ -194,9 +182,6 @@ const CANDIDATES: readonly (readonly [
     "200 800",
     true,
   ],
-  ["Manrope", "manrope/ManropeVF.ttf", "200 800", false],
-  ["Public Sans", "public-sans/PublicSansVF.ttf", "100 900", false],
-  ["Hanken Grotesk", "hanken-grotesk/HankenGroteskVF.ttf", "100 900", false],
 ];
 
 /**
@@ -254,23 +239,6 @@ const HOUSE_FACES: readonly HouseFace[] = [
     fallback: ARIAL,
     style: "normal",
   },
-  // JetBrains Mono, a candidate for the code: upright and italic, its
-  // weight axis kept.
-  ...(["normal", "italic"] as const).map((style): HouseFace => ({
-    role: "candidate",
-    family: "JetBrains Mono",
-    file:
-      style === "normal"
-        ? "jetbrains-mono/JetBrainsMonoVF.ttf"
-        : "jetbrains-mono/JetBrainsMonoVF-Italic.ttf",
-    dir: "assets",
-    hinting: true,
-    axis: "100 800",
-    weight: "100 800",
-    leaves: PICKER_ONLY,
-    fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
-    style,
-  })),
   // The free sets' faces: each family's file, its weight range as it
   // stands (a static file is one weight).
   ...CANDIDATES.map(([family, file, weight, mono]): HouseFace => ({
@@ -408,8 +376,8 @@ const MARK = /^\p{M}$/u;
  * piece, as Google's latin and latin-ext ranges both hold U+0304, U+0308
  * and U+0329: a browser shapes a letter and its marks in the first piece
  * that holds them all, so a mark in a piece apart from its letter would
- * lose what the two make together (JetBrains Mono's IJ with an acute is
- * one glyph, reached only from both in one font).
+ * lose what the two make together (a face whose IJ with an acute is one
+ * glyph reaches it only from both in one font).
  */
 export const isMark = (point: number): boolean =>
   MARK.test(String.fromCodePoint(point));
