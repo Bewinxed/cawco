@@ -21,20 +21,7 @@
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
 
-  let {
-    table,
-    rows = "ruled",
-  }: {
-    table: SetChangeTable;
-    /**
-     * How its rows part, while the owner picks on the parts page's calls
-     * (design-board/parts/PartsCalls.stories.ts): a rule between them as
-     * today, or a gap, each row a step under the panel.
-     */
-    rows?: "ruled" | "parted";
-  } = $props();
-
-  const parted = $derived(rows === "parted");
+  let { table }: { table: SetChangeTable } = $props();
 
   const captionId = $props.id();
 </script>
@@ -51,11 +38,7 @@
       : words.unlistedCaption(table.days)}
   </p>
   <Elevated look="panel" flush>
-    <Table.Root
-      aria-labelledby={captionId}
-      rows={parted ? "parted" : undefined}
-      layout="fit"
-    >
+    <Table.Root aria-labelledby={captionId} layout="fit">
       <Table.Header>
         <Table.Row variant="band">
           <Table.Head size="rest" variant="band">{words.columnItem}</Table.Head>
@@ -68,11 +51,7 @@
       <Table.Body>
         {#each table.rows as row (`${row.kind}:${row.name}`)}
           <Table.Row data-set-row variant="unruled">
-            <Table.Cell
-              rule={parted ? undefined : "top"}
-              size="rest"
-              variant="ledger-wraps"
-            >
+            <Table.Cell rule="top" size="rest" variant="ledger-wraps">
               <!-- The name wraps whole where the column runs short, its kind
                    after its last line, or on a line of its own where that
                    has no room. -->
@@ -83,7 +62,7 @@
                   : words.kindServer}</span
               >
             </Table.Cell>
-            <Table.Cell rule={parted ? undefined : "top"} variant="ledger">
+            <Table.Cell rule="top" variant="ledger">
               {#if row.lastAt === null}
                 <span class="text-tx-2">{words.noCallIn(table.days)}</span>
               {:else}
@@ -94,11 +73,7 @@
                 >
               {/if}
             </Table.Cell>
-            <Table.Cell
-              edge="end"
-              rule={parted ? undefined : "top"}
-              variant="ledger"
-            >
+            <Table.Cell edge="end" rule="top" variant="ledger">
               <span class="num">{row.sessions}</span>
             </Table.Cell>
           </Table.Row>

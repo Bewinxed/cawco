@@ -2,8 +2,8 @@
  * `bun run dot-matrix`: writes src/lib/tokens/dot-matrix.css, every piece
  * of the kit's one dot-matrix language (scripts/lib/dot-matrix/language.ts,
  * the live agent avatars' direction A, the owner's pick on artifact
- * 1bca6125): the agent marks (ui/agent-mark), the status glyphs (LiveDot,
- * Spinner) and the progress bar. With
+ * 1bca6125): the agent marks (ui/agent-mark), the reader's mark (Who), the
+ * status glyphs (LiveDot, Spinner) and the progress bar. With
  * `--check` (part of `bun run check`) it writes nothing and fails when the
  * committed file is not what the frames make.
  *
@@ -23,6 +23,7 @@ import {
   AGENTS,
   type AgentState,
   agentFrames,
+  READER,
 } from "./lib/dot-matrix/agents";
 import {
   at,
@@ -278,6 +279,20 @@ const agentCss = (["dot", "row", "list"] as const).flatMap((size) =>
   )
 );
 
+/** The reader's mark (Who): one still frame, at a speaker's line's size, on the dot tile. */
+const readerCss = take(
+  "Reader mark, dot",
+  strip({
+    id: "dm-you-dot",
+    cols: 5,
+    rows: 5,
+    geometry: GEOMETRY.dot,
+    frames: [{ l: READER, d: 0 }],
+    shape: READER,
+    rest: READER,
+  })
+);
+
 // ───────────────────────────── the status glyphs
 
 /**
@@ -509,7 +524,7 @@ const HEAD = [
   "",
 ];
 
-/** The shared rules, the glyphs, the ring and the bar: every page's. */
+/** The shared rules, the reader's mark, the glyphs, the ring and the bar: every page's. */
 const shared = await formatText(
   OUT,
   [
@@ -518,6 +533,7 @@ const shared = await formatText(
     ...SHARED,
     ...tileCss,
     ...fitCss,
+    ...readerCss,
     ...glyphCss,
     ...barCss,
     "}",

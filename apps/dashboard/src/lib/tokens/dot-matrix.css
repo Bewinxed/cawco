@@ -145,6 +145,14 @@
     inline-size: 19px;
     block-size: 19px;
   }
+  .dm-you-dot {
+    --dm-w: 14px;
+    --dm-h: 14px;
+    --dm-frames: 1;
+    --dm-rest: translateY(0px);
+    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 10h2m10 0h2' stroke-opacity='0.45'/%3E%3Cpath d='M3 1h2m1 0h2m1 0h2m-8 3h2m1 0h2m1 0h2m-8 6h2m1 0h2m1 0h2m-11 3h2m1 0h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m10 0h2m-14 3h2m10 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+  }
   .dm-5d-idle {
     --dm-w: 14px;
     --dm-h: 14px;

@@ -501,11 +501,13 @@
   >
     {#if onarchive}
       <!-- What a finger uncovers as it draws the row away: a step under
-           the row on the ladder (`recess`), cut into the list. -->
+           the row on the ladder (`recess`), cut into the list, as wide as
+           the drag. Drawn only while a finger draws the row: the recess's
+           edge is a ring outside its box, which a box of no width still
+           draws as a sliver. -->
       <span
         aria-hidden="true"
-        class="mark-line absolute inset-y-0 end-0 flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none"
-        style:--reveal-w="var(--swipe, 0px)"
+        class="mark-line absolute inset-y-0 end-0 flex items-center justify-center gap-space-1 w-(--swipe) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none group-not-data-swiping/session-row:hidden"
         ><IconArchive class="flex-none size-icon-md" /><span>Archive</span
         ></span
       >
