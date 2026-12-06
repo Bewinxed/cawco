@@ -21,6 +21,7 @@
 - Claim empty only once the data is known to be empty.
 - Running work shows a live mark (`LiveDot`, its status's dot-matrix glyph) and names what is running; a wait with no status turns the dot-matrix `Spinner`.
 - Live marks breathe in step; finished things are still.
+- A session the hub starts by itself opens with its reason as CawCo's notice (`project` origin, not a hand-off), names itself for what happened (`packages/core/src/words/triggers.ts` `title`, `packages/hub/src/fleet-watch.ts` `runTitle`, `packages/hub/src/event-routes.ts` `inboundTitle`, then `set_title` once the run understands it), closes its transcript with its headline on the done-glyph line (`apps/dashboard/src/lib/cawco/transcript/SystemLine.svelte`, `ITEM_CONCLUDED` beside `MOVED_HERE`), and shows done in the rail with that headline on title hover (`apps/dashboard/src/lib/cawco/SessionRow.svelte`).
 
 ## Empty states
 - An empty state's one action starts the work that would fill it, with the agent already asking and the words editable. Where that cannot start, it says why and offers the way by hand.
