@@ -1,6 +1,6 @@
 # A design folder on the design graph
 
-A **design folder** is a design the hub keeps and serves itself: your page, or a folder of files or code, run by Vite on the hub's machine and opened on the design graph with no project behind it. It is your choice for three cases: work with no project behind it, a stack with no stage (`design-explore`, "Where the graph runs"), and an idea you judge throwaway. Every other design, a new part included, is a live story in the project's own language and framework (the steps in `SKILL.md`).
+A **design folder** is a design the hub keeps and serves itself: your page, or a folder of files or code, run by Vite on the hub's machine and opened on the design graph with no project behind it. It is your choice for three cases: work with no project behind it, a stack with no stage (`stack.md`), and an idea you judge throwaway. Every other design, a new part included, is a live story in the project's own language and framework (the steps in `SKILL.md`).
 
 ## Pick the form
 
