@@ -13963,7 +13963,8 @@
       "room",
       "context",
       "unsent",
-      "recap"
+      "recap",
+      "concluded"
     ]
   },
   "session_plan_steps.priority": {

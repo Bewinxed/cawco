@@ -10,6 +10,7 @@ import { noticeWords } from "@cawco/core/words/notices";
 import type { ClosureContext } from "./closure-context";
 import { waitsLine } from "./db/at-limit";
 import {
+  concludedLine,
   limitLine,
   movedHereLine,
   projectNoteLine,
@@ -253,6 +254,28 @@ export const createSessionNotes = (ctx: SessionNotesContext) => {
     ctx.transcripts.line(row.id, watchLine(row, line), row.harness);
   };
 
+  /**
+   * What a session the hub started on a project's thing concluded, its work
+   * item's headline (core `ITEM_CONCLUDED`), once that item ended and the
+   * session is at rest (work-items.ts `concludeAtRest`): kept on its row,
+   * one per item, and folded into what its screens show now. Never sent to
+   * its process.
+   */
+  const noteConcluded = (
+    instanceId: string,
+    itemId: string,
+    content: string
+  ): void => {
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    if (!row) {
+      return;
+    }
+    const line = { at: Date.now(), id: `concluded-${itemId}`, content };
+    if (ctx.db.noteConcludedLine(row.id, line)) {
+      ctx.transcripts.line(row.id, concludedLine(row, line), row.harness);
+    }
+  };
+
   const noteMovedHere = (
     instanceId: string,
     line: { at: number; moved: string; stayed?: string }
@@ -322,6 +345,7 @@ export const createSessionNotes = (ctx: SessionNotesContext) => {
     tellContainers,
     noteProject,
     noteWatch,
+    noteConcluded,
     noteMovedHere,
     noteAtLimit,
     unnoteAtLimit,

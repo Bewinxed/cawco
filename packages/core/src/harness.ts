@@ -414,6 +414,16 @@ export const SESSION_STOPPED = "session_stopped";
 export const FLEET_WATCH = "fleet_watch";
 
 /**
+ * The hub's line in a session's transcript for what a session it started on
+ * a project's thing (core triggers.ts `isThingParent`) concluded, once its
+ * work item ended done (hub work-items.ts `concludeAtRest`): `content` is
+ * the item's headline (its `finish_item`'s, a triage's `action: reason`,
+ * or the hub's idle end). The transcript's last entry, after its last
+ * turn: drawn as a note with the done glyph. Never sent to the session.
+ */
+export const ITEM_CONCLUDED = "item_concluded";
+
+/**
  * The hub's line in a session's transcript for the notices owed to it that
  * ended undelivered in one look (hub owed-ends.ts): `content` is the line
  * (core words/unsent.ts), how many and why. Drawn as a note; never sent to

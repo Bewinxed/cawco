@@ -209,6 +209,8 @@ const TOOLS: Record<Exclude<SessionRole, "worker">, ReadonlySet<string>> = {
   // skill or MCP server it proposes is an admin write, the person's ask.
   overseer: new Set([
     ...TRIAGE_TOOLS,
+    // Its name, once it knows what the stuck session is about.
+    "set_title",
     "task_read",
     "list_sessions",
     "find",

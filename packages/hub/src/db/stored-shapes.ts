@@ -1069,6 +1069,7 @@ const SessionLineKindShape = /* @__PURE__ */ builtOnUse(() =>
       "context",
       "unsent",
       "recap",
+      "concluded",
     ]),
     "SessionLineKind",
     "packages/hub/src/db/stored-types.ts"

@@ -173,11 +173,16 @@ export interface BoardShape {
  * it. Core `InstanceRow` on the wire.
  */
 export const laidRow = (
-  row: Omit<BoardInstanceRow, "workLive"> &
+  row: Omit<BoardInstanceRow, "workDone" | "workLive"> &
     Pick<InstanceRow, "damaged" | "held">,
   overlays: Pick<
     InstanceRow,
-    "moveRefused" | "owedMove" | "queuedSends" | "runningDelegates" | "stalled"
+    | "concluded"
+    | "moveRefused"
+    | "owedMove"
+    | "queuedSends"
+    | "runningDelegates"
+    | "stalled"
   >
 ) => ({ ...withKeepAliveFacts(row), ...overlays });
 

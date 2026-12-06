@@ -42,6 +42,7 @@ import type { WaitTarget } from "@cawco/core/wait-targets";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { taskLinkWords } from "@cawco/core/words/task-links";
+import { triggerWords } from "@cawco/core/words/triggers";
 import { CONNECTOR_MIN_S } from "@cawco/providers/connection/descriptor";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { RE2JS } from "re2js";
@@ -569,6 +570,7 @@ export const createEventRoutes = ({
     const routed = await trigger(row.projectId, {
       kind: "inbound-event",
       thing,
+      title: triggerWords.inboundTitle(row.source, row.kind, event.number),
       what: `${from} sent ${row.kind}${on}${url ? ` (${url})` : ""}, and no route took it.`,
       delta: eventData(row),
       who: row.source,

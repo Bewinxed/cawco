@@ -4,6 +4,7 @@ import {
   ACCOUNT_MOVE,
   CUSTODY_HELD,
   FLEET_WATCH,
+  ITEM_CONCLUDED,
   MOVED_HERE,
   PROJECT_NOTE,
 } from "@cawco/core/harness";
@@ -107,6 +108,19 @@ export const watchLine = (
 ): HubLineMessage => ({
   type: "system",
   subtype: FLEET_WATCH,
+  uuid: line.id,
+  session_id: row.sessionId ?? "",
+  content: line.content,
+  timestamp: new Date(line.at).toISOString(),
+});
+
+/** What a session the hub started on a project's thing concluded, as the hub's line in its transcript (core `ITEM_CONCLUDED`). */
+export const concludedLine = (
+  row: { sessionId: string | null },
+  line: { at: number; id: string; content: string }
+): HubLineMessage => ({
+  type: "system",
+  subtype: ITEM_CONCLUDED,
   uuid: line.id,
   session_id: row.sessionId ?? "",
   content: line.content,
@@ -783,6 +797,9 @@ export const createHistory = (ctx: HistoryContext) => {
       ...ctx.db
         .contextLinesOf(row.id)
         .map((one) => [one, contextLine(row, one)] as const),
+      ...ctx.db
+        .concludedLinesOf(row.id)
+        .map((one) => [one, concludedLine(row, one)] as const),
     ]) {
       lines.push(placed(lineEntry(row, message), said.at));
     }

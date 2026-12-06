@@ -15,7 +15,8 @@
  *   so a connection that cannot see it is refused in its words and nothing
  *   is bound. Letting the binding go lets its links go; each task file
  *   still names its issue, which the task's view shows.
- * - **Going forward.** Issues opened after the binding become tasks, and
+ * - **Going forward.** Issues opened after the binding become tasks (but
+ *   one CawCo filed itself, `takeIssue`), and
  *   on a `both` binding tasks filed after it become issues; nothing older
  *   is copied either way.
  *   A routine (a task with a trigger, §5.5) never becomes an issue: it
@@ -128,6 +129,7 @@ import { failureOf } from "@cawco/core/detach";
 import type { ExternalActor, ExternalState } from "@cawco/core/external-items";
 import { isFleetProject } from "@cawco/core/fleet-project";
 import { outsideFences } from "@cawco/core/markdown-code";
+import { isOneOf } from "@cawco/core/one-of";
 import type { OutsiderRule } from "@cawco/core/outsiders";
 import type { Stage, TaskSummary } from "@cawco/core/task-views";
 import { secondsOf } from "@cawco/core/time";
@@ -153,13 +155,14 @@ import type { GitHubClient } from "@cawco/providers/github/client";
 import { githubIssueState, githubSync } from "@cawco/providers/github/sync";
 import type { LinearClientFor } from "@cawco/providers/linear/client";
 import { linearSync } from "@cawco/providers/linear/sync";
-import type {
-  BoardItem,
-  BoardRead,
-  IssueState,
-  ItemRevision,
-  MadeComment,
-  StateType,
+import {
+  type BoardItem,
+  type BoardRead,
+  type IssueState,
+  type ItemRevision,
+  type MadeComment,
+  PROVIDER_IDS,
+  type StateType,
 } from "@cawco/providers/provider";
 import type { ProviderFailure } from "@cawco/providers/read-stop";
 import { itemOfUrl } from "@cawco/providers/registry";
@@ -176,6 +179,7 @@ import type {
   TrackerSynced,
   TrackersDb,
 } from "./db/trackers";
+import type { WritesDb } from "./db/writes";
 import type { Intake, Synced } from "./intake";
 import type { HubLifetimeShape } from "./lifetime";
 import type { AnyProblem } from "./refusal";
@@ -511,6 +515,8 @@ export interface TrackersDeps {
     readonly taskLinks: Pick<TaskLinksDb, "byItem">;
     readonly writes: {
       readonly carried: (projectId: string, taskId: string) => number[];
+      /** The item CawCo made, newest first (db/writes.ts): one it filed itself is filed as no task. */
+      readonly made: WritesDb["made"];
     };
     readonly trackers: TrackersDb;
   };
@@ -2609,6 +2615,11 @@ export const createTrackers = (deps: TrackersDeps) => {
     );
   };
 
+  /** Whether CawCo made the mirror row's item itself, as the write ledger says (db/writes.ts `made`). */
+  const madeByCawco = (row: ItemRow): boolean =>
+    isOneOf(PROVIDER_IDS, row.provider) &&
+    db.writes.made({ ...row, provider: row.provider }) !== undefined;
+
   /** The task that links a mirror row's item (its record task first); null when none does. */
   const taskOfItem = (projectId: string, itemId: string): string | null =>
     db.taskLinks.byItem(projectId, { itemId }, "any")[0]?.link.taskId ?? null;
@@ -2678,6 +2689,12 @@ export const createTrackers = (deps: TrackersDeps) => {
     done.taskId = taskOfItem(projectId, row.id);
     if (done.taskId !== null) {
       // A task links it already (its record outside the sync, or a related link): no task is filed.
+      return;
+    }
+    if (madeByCawco(row)) {
+      // CawCo filed it itself (usability feedback, fleet watch's cause): what
+      // it is about is already CawCo's, its task where it has one (db/writes.ts
+      // `originOf`). Its coming back files no task.
       return;
     }
     const issue = fed ?? (yield* readIssue(sync, row));

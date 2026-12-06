@@ -53,6 +53,74 @@ export const DESIGNED_WAITS: ReadonlySet<string> = new Set([
   NO_REPLY_TOOL,
 ]);
 
+/** The longest result that may be an acknowledgement ({@link acknowledgesOnly}), in characters. */
+const ACK_LENGTH = 120;
+/** The most words an acknowledgement says beside its call's own input. */
+const ACK_WORDS = 8;
+/** What no acknowledgement says: a number, a path, a quote, markup, or an absence ("no matches", "not found"). */
+const ACK_STATE = /[\d/\\"'`<>{}[\]=|]|\b(?:no|not|none|empty|nothing)\b/iu;
+const ACK_SPACE = /\s+/u;
+
+/** Every string and number an input holds, its own key names left out. */
+const inputValues = (input: unknown): string[] => {
+  if (typeof input === "string") {
+    // One character is taken out of no word: it is left as said.
+    return input.trim().length > 1 ? [input] : [];
+  }
+  if (typeof input === "number") {
+    return [String(input)];
+  }
+  if (Array.isArray(input)) {
+    return input.flatMap(inputValues);
+  }
+  return input && typeof input === "object"
+    ? Object.values(input).flatMap(inputValues)
+    : [];
+};
+
+/** The quotes an echoed value may stand in. */
+const ACK_QUOTES = ['"', "'", "`", "“"] as const;
+const ACK_CLOSES: Readonly<Record<string, string>> = { "“": "”" };
+
+/** `text` with `value` taken out, and the quotes it stood in with it. */
+const withoutValue = (text: string, value: string): string =>
+  ACK_QUOTES.reduce(
+    (left, quote) =>
+      left.split(`${quote}${value}${ACK_CLOSES[quote] ?? quote}`).join(" "),
+    text
+  )
+    .split(value)
+    .join(" ");
+
+/**
+ * THE ACKNOWLEDGEMENT RULE (tsk-670): a successful result that says only
+ * that its call ran, and nothing of the state the call left: one line,
+ * which, once every value of the call's own input is taken out of it, is a
+ * few plain words with no number, path, quote, markup or absence in them.
+ * A browser's input tools answer so ("Successfully pressed key:
+ * ArrowDown", "Successfully hovered over the element"), the same words
+ * however far the page moved, so the same call answered the same way
+ * again is the session walking a list, never a sign it sees nothing
+ * change: fleet watch counts no such result toward `repeat`. A result that
+ * reads state counts as before: an output, a file, a listing, and an
+ * absence ("No matches found"), the same answer to a read is the loop's
+ * own evidence.
+ */
+export const acknowledgesOnly = (text: string, input: unknown): boolean => {
+  const said = text.trim();
+  if (!said || said.includes("\n") || said.length > ACK_LENGTH) {
+    return false;
+  }
+  const rest = inputValues(input)
+    .toSorted((a, b) => b.length - a.length)
+    .reduce((left, value) => withoutValue(left, value.trim()), said)
+    .trim();
+  return (
+    !ACK_STATE.test(rest) &&
+    (rest ? rest.split(ACK_SPACE).length : 0) <= ACK_WORDS
+  );
+};
+
 /** When each signal opens. Fixed in code, shown as facts in Settings. */
 export const FLEET_WATCH_LIMITS = {
   /** The same tool error, normalised, this many times in the session's recent turns. */

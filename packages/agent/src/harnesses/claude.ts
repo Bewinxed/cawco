@@ -352,6 +352,7 @@ import {
 import { FULL_CAPABILITIES } from "./capabilities";
 import { ClaudeCarry } from "./claude-carry";
 import { claudeFolderCarry } from "./claude-folder";
+import { claudeCapabilities } from "./claude-modes";
 import { claudeStoredRun, homeLoginAccount } from "./claude-stored-run";
 import {
   CLAUDE_PROMPT_TYPES,
@@ -2778,6 +2779,8 @@ class ClaudeSession implements HarnessSession {
    * (`user_message_uuid`). Named, because a send can follow before it comes.
    */
   readonly #notes = new Set<string>();
+  /** A launch's skills, until its first message goes ({@link #loadSkills}). */
+  #launchSkills: readonly string[] = [];
   /**
    * The skills the CLI lists, which a send may name ({@link #marked}): the
    * last `system/init`'s `skills`, as its turns start. Undefined before its
@@ -3172,30 +3175,9 @@ class ClaudeSession implements HarnessSession {
     this.#handle = handle;
     this.#startFleetMcp(fleetMcp);
 
-    // Its skills, in its context before its brief does anything: each `/skill`
-    // goes as a quiet note. "When false, the message is appended to the
-    // transcript without triggering an assistant turn. It will be merged into
-    // the next user message that does query" (sdk.d.ts `shouldQuery`). The CLI
-    // expands it all the same, and no request goes to the model (measured,
-    // Claude Code 2.1.311 against a mock API: three skills and a brief make one
-    // request, holding all four). Sent as plain prompts, each was a model turn
-    // of its own, and the brief overtook the rest: a queued prompt folds into
-    // the running turn at its first tool call, and a queued command waits for
-    // that turn's end. A launch's alone: a child taken back loaded them when it
-    // started.
-    if (skills?.length && !sessiond.attach) {
-      for (const skill of skills) {
-        const uuid = crypto.randomUUID();
-        this.#notes.add(uuid);
-        input.push({
-          type: "user",
-          uuid,
-          message: { role: "user", content: `/${skill}` },
-          parent_tool_use_id: null,
-          shouldQuery: false,
-        });
-      }
-    }
+    // Its skills ride in with its first message ({@link #loadSkills}). A
+    // launch's alone: a child taken back loaded them when it started.
+    this.#launchSkills = skills?.length && !sessiond.attach ? [...skills] : [];
 
     this.#pump = this.#pumpMessages(ctx, handle, turn);
     detach(this.#readEffort(), "readEffort");
@@ -4245,7 +4227,40 @@ class ClaudeSession implements HarnessSession {
     // read (measured 2.1.280).
     this.#ctx.busy(true);
     this.#turn.start();
+    this.#loadSkills();
     this.#input.push(outgoing);
+  }
+
+  /**
+   * A launch's skills, each `/skill` as a quiet note, pushed just ahead of
+   * the first message that starts a turn, so they and it are one message to
+   * the model. "When false, the message is appended to the transcript
+   * without triggering an assistant turn. It will be merged into the next
+   * user message that does query" (sdk.d.ts `shouldQuery`). The CLI expands
+   * it all the same, and no request goes to the model (measured, Claude
+   * Code 2.1.311 against a mock API: three skills and a brief make one
+   * request, holding all four). Sent as plain prompts, each was a model
+   * turn of its own, and the brief overtook the rest: a queued prompt folds
+   * into the running turn at its first tool call, and a queued command
+   * waits for that turn's end. Pushed as the process started, a launch
+   * that failed before its brief left a lone `/skill` opening the
+   * transcript, answered "No response requested." (2026-12-06, a
+   * fleet-watch run whose mode the CLI refused).
+   */
+  #loadSkills(): void {
+    const skills = this.#launchSkills;
+    this.#launchSkills = [];
+    for (const skill of skills) {
+      const uuid = crypto.randomUUID();
+      this.#notes.add(uuid);
+      this.#input.push({
+        type: "user",
+        uuid,
+        message: { role: "user", content: `/${skill}` },
+        parent_tool_use_id: null,
+        shouldQuery: false,
+      });
+    }
   }
 
   /**
@@ -5446,7 +5461,10 @@ class ClaudeHarness implements Harness<"claude"> {
    * this one, which updates itself), and every account dir's sign-in, which
    * is also the machine's word on Claude (signed in when any account is). No
    * model catalog: that is each account's, which a probe of its dir reads
-   * and the hub keeps (hub accounts.ts `refreshCatalog`). A version below the floor is the
+   * and the hub keeps (hub accounts.ts `refreshCatalog`). Its permission
+   * modes are the ones its settings allow (claude-modes.ts
+   * `claudeCapabilities`): Auto turned off there is no mode it reports, so
+   * the hub starts nothing in it. A version below the floor is the
    * machine's sentence on why no session starts ({@link versionRefusal}).
    * Read on every report and each minute's re-read, which is where a
    * `claude update` is seen ({@link claudeHostVersion}). With no Claude Code
@@ -5469,10 +5487,12 @@ class ClaudeHarness implements Harness<"claude"> {
         capabilities: CLAUDE_CAPABILITIES,
       };
     }
-    // Side by side: each is bounded on its own (`auth status` 20 s, the wait for `--version` 5 s).
-    const [read, said] = await Promise.all([
+    // Side by side: each is bounded on its own (`auth status` 20 s, the wait
+    // for `--version` 5 s); the modes its settings allow are a file read.
+    const [read, said, capabilities] = await Promise.all([
       accountReports(),
       claudeHostVersion(),
+      claudeCapabilities(CLAUDE_CAPABILITIES),
     ]);
     const signins = claudeSignins(read);
     // Dirs that gave no answer leave the machine's word as it was.
@@ -5489,7 +5509,7 @@ class ClaudeHarness implements Harness<"claude"> {
       ...(version ? { version } : {}),
       ...signins,
       ...(refused ? { authReason: refused, refused: "version" as const } : {}),
-      capabilities: CLAUDE_CAPABILITIES,
+      capabilities,
     };
   }
 
