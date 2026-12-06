@@ -403,7 +403,12 @@
     }
     const metas = held.props;
     const saved = savedOf(metas, held.saved);
-    const props = propDials(metas, dials, saved);
+    const props = propDials(
+      metas,
+      dials,
+      saved,
+      Object.keys(frontDirection?.args ?? {})
+    );
     if (props.length === 0) {
       return null;
     }

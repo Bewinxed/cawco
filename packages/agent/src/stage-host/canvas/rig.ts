@@ -23,6 +23,7 @@ import {
   type AnimationRead,
   argDirectionsOf,
   directionKey,
+  directionsDrawnKey,
   FORMS,
   type FrameRender,
   type Interaction,
@@ -828,6 +829,7 @@ export function readerOf(page: Page): Reader {
     // A section whose module the page couldn't load posts no section: its error goes as the stage's, which knows only what it served.
     const posted: PostedReport = {
       ...report,
+      directions: directionsDrawnKey(page.spec.directions),
       readFrom: Object.fromEntries(
         report.sections.map((one) => [one.file, readFrom.get(one.file) ?? 0])
       ),

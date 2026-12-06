@@ -87,6 +87,7 @@ import {
   type PostedReport,
   RENDER_STATE_PARAM,
   RENDERED_PATH,
+  REPORT_DIRECTIONS_PARAM,
   REPORT_PATH,
   type RenderReport,
   type ReportAnswer,
@@ -933,7 +934,11 @@ function releasePage(page: object): void {
     }
     heldSections.delete(file);
     runSync(Cache.invalidate(drawnKept, file));
-    reports.delete(file);
+    for (const key of [...reports.keys()]) {
+      if (reportedFile(key) === file) {
+        reports.delete(key);
+      }
+    }
   }
   pageSections.delete(page);
 }
@@ -1534,6 +1539,23 @@ const reports = new Map<
 >();
 
 /**
+ * A kept report's place: its states file and the set of arg directions its
+ * page drew every story in (core `directionsDrawnKey`, "" for none), so a
+ * page that draws a file as written and one that draws it in a design's
+ * directions each keep their own.
+ */
+const reportKey = (file: string, directions: string): string =>
+  `${file}\n${directions}`;
+
+/** The file a kept report's place names ({@link reportKey}). */
+const reportedFile = (key: string): string => key.split("\n")[0] ?? key;
+
+/** States file `file`'s report as drawn as written, else in any directions: what the design map reads of it. */
+const reportOfFile = (file: string) =>
+  reports.get(reportKey(file, "")) ??
+  [...reports.entries()].find(([key]) => reportedFile(key) === file)?.[1];
+
+/**
  * The states files a page said it is drawing (its sweep had not reached
  * them, or a read of them was under way), each with when it last said so
  * (`performance.now()`): a report answers them as drawing until that page
@@ -1586,7 +1608,7 @@ async function keepReport(body: unknown): Promise<void> {
       drawingSaid.set(drawn.file, performance.now());
       continue;
     }
-    reports.set(drawn.file, {
+    reports.set(reportKey(drawn.file, report.directions ?? ""), {
       at: report.at,
       by: report.by,
       errors: report.page.errors.map(sourced),
@@ -1697,7 +1719,11 @@ function sheetFindings(
  * changed since it was drawn (or no browser ever drew it), `failed` with the
  * page's error when a page couldn't load its section.
  */
-async function reportOf(files: string[]): Promise<RenderReport> {
+async function reportOf(
+  files: string[],
+  /** The set of arg directions its frames are drawn in (core `directionsDrawnKey`), "" for none. */
+  directions = ""
+): Promise<RenderReport> {
   const sections: SectionRender[] = [];
   const unnamed: string[] = [];
   const widthOnly: string[][] = [];
@@ -1733,7 +1759,7 @@ async function reportOf(files: string[]): Promise<RenderReport> {
     codeNamed.push(...said.codeNamed);
     Object.assign(froms, said.froms);
     const hash = await contentHash(file);
-    const kept = reports.get(file);
+    const kept = reports.get(reportKey(file, directions));
     if (kept && (!newest || kept.at > newest.at)) {
       newest = kept;
     }
@@ -3087,7 +3113,7 @@ async function designMap(ask: DesignQuery): Promise<DesignMap> {
         ...(statesOf.get(one.file) ?? []),
         { file: sheet, read },
       ]);
-      for (const frame of reports.get(sheet)?.section.frames ?? []) {
+      for (const frame of reportOfFile(sheet)?.section.frames ?? []) {
         for (const part of frame.parts) {
           link(one.file, part.file, part.at);
         }
@@ -3098,7 +3124,7 @@ async function designMap(ask: DesignQuery): Promise<DesignMap> {
     page.map(async (one) => {
       const sheets = statesOf.get(one.file) ?? [];
       const frames = one.sheets.flatMap(
-        (sheet) => reports.get(sheet)?.section.frames ?? []
+        (sheet) => reportOfFile(sheet)?.section.frames ?? []
       );
       const made = [...(madeOf.get(one.file)?.values() ?? [])];
       const used = [...(usedIn.get(one.file)?.values() ?? [])];
@@ -3119,7 +3145,7 @@ async function designMap(ask: DesignQuery): Promise<DesignMap> {
       card.statesFiles = one.sheets;
       card.stories = sheets.flatMap((sheet) =>
         sheet.read.stories.map((story) => {
-          const own = (reports.get(sheet.file)?.section.frames ?? []).filter(
+          const own = (reportOfFile(sheet.file)?.section.frames ?? []).filter(
             (frame) => frame.story === story.name
           );
           return {
@@ -3670,7 +3696,10 @@ async function serveStage(
   // A states file that isn't written is its section's problem, kept as the page's load keeps it: the read answers, the problem with it.
   keepMissing(files);
   if (path === REPORT_PATH) {
-    await reportOf(files).then(
+    await reportOf(
+      files,
+      url.searchParams.get(REPORT_DIRECTIONS_PARAM) ?? ""
+    ).then(
       (report) =>
         json(res, 200, {
           ...report,
@@ -4092,7 +4121,7 @@ const sheetsOf = (file: string): string[] => {
       mod.id === `\0${VIRTUAL_STAGE}reader-entry.js`
     ) {
       for (const kept of reports.keys()) {
-        found.add(kept);
+        found.add(reportedFile(kept));
       }
     }
     queue.push(...mod.importers);
