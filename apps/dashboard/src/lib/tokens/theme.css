@@ -18,6 +18,7 @@
     --neutral-100: oklch(100% 0 0);
     --neutral-92: oklch(91.9% 0 0);
     --neutral-89: oklch(89.3% 0 0);
+    --neutral-87: oklch(86.7% 0 0);
     --neutral-99: oklch(99% 0 0);
     --neutral-98: oklch(98% 0 0);
     --neutral-95: oklch(95.4% 0 0);
@@ -35,6 +36,9 @@
     /* Flexoki's dark base, as it ships (its slight warmth kept: owner,
        2026-11-24, "the dark tone of flexoki shouldn't be changed"). */
     --base-black: #100f0f;
+    /* A step under Flexoki's black, as far below it as its 950 stands
+       above it: the shelf's alone (`shelf`). */
+    --base-1000: #060505;
     --base-950: #1c1b1a;
     --base-900: #282726;
     --base-850: #343331;
@@ -348,6 +352,12 @@
      share that lands on its 900, 850 and 800 over the page. */
   --color-bg: light-dark(var(--neutral-95), var(--base-black));
   --color-bg-2: light-dark(var(--neutral-92), var(--base-950));
+  /* The shelf session tabs stand on, two steps under the pane's ground
+     (bg-2) in each scheme: its chosen tab at the pane's ground, its other
+     tabs a step down, the shelf a step under them. No ground on the ladder
+     stands that low and no status words stand on it, so it is the shelf's
+     alone (tab-strips, design.css `shelf-hairline`). */
+  --color-shelf: light-dark(var(--neutral-87), var(--base-1000));
   --color-ui: light-dark(
     oklch(from var(--neutral-17) l c h / 0.09),
     oklch(from var(--base-200) l c h / 0.126)

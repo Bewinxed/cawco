@@ -109,6 +109,7 @@ const S = {
   subtle: "token tx-2 (theme.css)",
   identity: "DESIGN.md, Colour: identity hues; utility identity-ink",
   rim: "session tabs' status rim (design.css pane-tab-rims)",
+  tabs: "a pane's session tabs and their shelf (tab-strips; theme.css shelf)",
   recall: "the recall wheel's rows (Composer), text 4.5:1 (WCAG 2.2 SC 1.4.3)",
   hairline:
     "Caw's panel section rule; token accent (non-text 3:1, WCAG 2.2 SC 1.4.11)",
@@ -129,6 +130,9 @@ const S = {
 /** A ground: an interface grey is translucent, so it is measured over the page. */
 const groundOf = (name: string): string[] =>
   name.startsWith("ui") ? ["bg", name] : [name];
+
+/** An unchosen session tab's fill: the pane's ground a step down (tab-strips `--tab-fill`). */
+const TAB_FILL = "light-dark({neutral-89}, {base-black})";
 
 /** The inks that carry a status: fail, needs you, done, live. */
 const STATUS_INKS = ["danger", "caution", "needs", "success", "live"];
@@ -381,6 +385,55 @@ const PAIRS: Pair[] = [
       source: S.rim,
     }))
   ),
+  // A pane's session tabs (tab-strips): the chosen tab at the pane's ground
+  // (bg-2), an unchosen tab a step below it, the shelf under them a step
+  // below that. The chosen rim meets an unchosen tab and the shelf at its
+  // edge; an unchosen tab's name and status mark stand on its fill; the "+"
+  // stands on the shelf.
+  ...(
+    [
+      ["live", { light: 0.97, dark: 0.78 }],
+      ["caution", { light: 0.97, dark: 0.78 }],
+      ["danger", { light: 0.97, dark: 0.78 }],
+      ["tx-2", { light: 0.86, dark: 0.62 }],
+    ] as const
+  ).flatMap(([ink, mix]) =>
+    (
+      [
+        ["against an unchosen tab", TAB_FILL],
+        ["against the shelf", "shelf"],
+      ] as const
+    ).map(([where, against]) => ({
+      label: `${ink} rim: ${where}`,
+      fg: ink,
+      fgOpacity: mix,
+      bg: ["bg-2"],
+      against: [against],
+      floor: UI,
+      source: S.rim,
+    }))
+  ),
+  {
+    label: "tx-2 (an unchosen tab's name) on its fill",
+    fg: "tx-2",
+    bg: [TAB_FILL],
+    floor: TEXT,
+    source: S.tabs,
+  },
+  ...STATUS_INKS.map((ink) => ({
+    label: `${ink} glyph on an unchosen tab`,
+    fg: ink,
+    bg: [TAB_FILL],
+    floor: UI,
+    source: S.tabs,
+  })),
+  {
+    label: 'tx-2 (the "+" glyph) on the shelf',
+    fg: "tx-2",
+    bg: ["shelf"],
+    floor: UI,
+    source: S.tabs,
+  },
   // The recall wheel's rows on the grown shape (bg, grown.ts).
   ...(
     [

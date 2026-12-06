@@ -239,15 +239,7 @@ for (let level = BOTTOM; level <= TOP; level += 1) {
   levels.push(
     block(
       level === 0 ? `:root,\n${named}` : named,
-      level === 0
-        ? [
-            ...levelDecls({ day: level, night: level }),
-            // The pane's ground a step down, named where no pane level
-            // stands: the shelf session tabs stand on (Shell
-            // `shelf-hairline`), a step below their unchosen tabs.
-            `--pane-down: ${pair(groundCss(moved(PANE, -1)))};`,
-          ]
-        : levelDecls({ day: level, night: level })
+      levelDecls({ day: level, night: level })
     )
   );
 }

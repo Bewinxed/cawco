@@ -9,10 +9,10 @@
    * Its act, Keep as artifact, is a bare symbol in one capsule of glass
    * standing beside the block, level with its top, in the room the block
    * keeps at its trailing side (theme.css `block-acts`: the capsule's
-   * width, its one item's `control-md`, and `space-2` from the block),
-   * never over its content past the phone line (on a phone the
-   * block takes the whole width and its acts float over its top trailing
-   * corner) and never taking a line of the reply's height: the reply has room beside a block, not above it (the
+   * width, its one item's `control-md`, and `space-2` from the block), at
+   * every width, a phone's too (the owner's pick on the parts page's
+   * calls, 2026-12-04: "Beside the block"), never over its content and
+   * never taking a line of the reply's height: the reply has room beside a block, not above it (the
    * owner, 2026-12-01: "there's plenty of space on the side of any
    * artifact that we don't need to take up useless vertical space"). The
    * room is kept from its first word, while it is still written, so
@@ -78,15 +78,7 @@
     onkeep,
     onopen,
     onfreeze,
-    phoneActs = "over",
   }: {
-    /**
-     * Where its acts stand on a phone, while the owner picks on the parts
-     * page's calls (design-board/parts/PartsCalls.stories.ts): over its top
-     * trailing corner as today, in the room it keeps beside it as on a desk
-     * (`room`), or on a row of their own above it (`row`).
-     */
-    phoneActs?: "over" | "room" | "row";
     /** The block's name: a later block under it is its newer version, and its accessible name. */
     name: string;
     /** The program as the agent wrote it. */
@@ -228,11 +220,10 @@
   data-state={mode}
   data-marked={marked}
   data-acts={still ? undefined : ""}
-  data-phone-acts={phoneActs}
   style:--mark-in={marked
     ? "fade-in var(--duration-slow) var(--ease-out)"
     : undefined}
-  class="group/block relative my-space-4 data-acts:phone:block-acts-room data-[phone-acts=room]:data-acts:block-acts-room data-[phone-acts=row]:max-phone:flex data-[phone-acts=row]:max-phone:flex-col w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-highlight motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
+  class="group/block relative my-space-4 data-acts:block-acts-room w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-highlight motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
 >
   {#if still}
     <!-- Replaced: one frame on the page's ground (`edge-flat`) holding its
@@ -309,7 +300,7 @@
          under a hover or focus on a desk, always under a finger. -->
     {#if actShown}
       <div
-        class="absolute end-0 top-0 flex flex-col gap-space-2 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100 group-data-[phone-acts=row]/block:max-phone:static group-data-[phone-acts=row]/block:max-phone:order-first group-data-[phone-acts=row]/block:max-phone:mb-space-2 group-data-[phone-acts=row]/block:max-phone:flex-row group-data-[phone-acts=row]/block:max-phone:self-end"
+        class="absolute end-0 top-0 flex flex-col gap-space-2 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100"
       >
         <BarGlass form="group">
           {#if mode === "promoted"}
