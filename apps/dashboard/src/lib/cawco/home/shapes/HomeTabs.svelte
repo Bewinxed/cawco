@@ -127,9 +127,12 @@
                 word="Needs you"
               >
                 {#if need.review}
-                  <p class="m-0 type-body text-tx text-pretty">{need.want}</p>
+                  <p class="m-0 line-clamp-2 type-body text-tx text-pretty">
+                    {need.want}
+                  </p>
                 {/if}
                 <NeedDecide
+                  href={hrefOf(need)}
                   {need}
                   onsettled={(verdict) => onanswer(need.key, verdict)}
                 />

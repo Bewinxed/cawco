@@ -57,10 +57,10 @@
   /** How many needs stand past the first screen's room. */
   let needsPast = $state(0);
   const movingShown = $derived(
-    opened.has("moving") ? moving : moving.slice(0, wide ? 3 : 1)
+    opened.has("moving") ? moving : moving.slice(0, wide ? 3 : 0)
   );
   const backShown = $derived(
-    opened.has("back") ? back : back.slice(0, wide ? 3 : 1)
+    opened.has("back") ? back : back.slice(0, wide ? 3 : 0)
   );
 
   const hrefOf = (need: ShapeNeed): string =>
@@ -69,10 +69,10 @@
 
 <!-- What a category holds past the first screen, one press away on its
      head's line, so no category spends a row of its own on it. -->
-{#snippet more(category: string, left: number)}
+{#snippet more(category: string, left: number, all = false)}
   {#if left > 0}
     <Button onclick={() => open(category)} size="sm" variant="ghost">
-      Show {left} more
+      {all ? "Show" : `Show ${left} more`}
     </Button>
   {/if}
 {/snippet}
@@ -139,9 +139,12 @@
               word="Needs you"
             >
               {#if need.review}
-                <p class="m-0 type-body text-tx text-pretty">{need.want}</p>
+                <p class="m-0 line-clamp-2 type-body text-tx text-pretty">
+                  {need.want}
+                </p>
               {/if}
               <NeedDecide
+                href={hrefOf(need)}
                 {need}
                 onsettled={(verdict) => onanswer(need.key, verdict)}
               />
@@ -151,47 +154,64 @@
       {/if}
     </section>
 
+    <!-- On a phone, while both stand folded, their heads share one line. -->
     <div
-      class="flex min-w-0 flex-none flex-col gap-space-6 desk:w-(--spacing-board-column)"
+      class={[
+        "flex min-w-0 flex-none flex-col gap-space-6 desk:w-(--spacing-board-column)",
+        movingShown.length + backShown.length === 0 &&
+          "max-desk:flex-row max-desk:gap-space-4 max-desk:[&>*]:flex-1",
+      ]}
     >
       <section aria-labelledby="board-moving" class="flex flex-col gap-space-2">
         <CategoryHead count={moving.length} id="board-moving" label="Moving">
           {#snippet end()}
-            {@render more("moving", moving.length - movingShown.length)}
+            {@render more(
+              "moving",
+              moving.length - movingShown.length,
+              movingShown.length === 0
+            )}
           {/snippet}
         </CategoryHead>
-        <RowList>
-          {#each movingShown as one (one.id)}
-            <HomeRow
-              doing={one.said}
-              held={one.state === "held"}
-              href="/session/{one.id}"
-              state={one.state}
-              title={one.asked}
-              where={one.detail}
-            />
-          {/each}
-        </RowList>
+        {#if movingShown.length > 0}
+          <RowList>
+            {#each movingShown as one (one.id)}
+              <HomeRow
+                doing={one.said}
+                held={one.state === "held"}
+                href="/session/{one.id}"
+                state={one.state}
+                title={one.asked}
+                where={one.detail}
+              />
+            {/each}
+          </RowList>
+        {/if}
       </section>
 
       <section aria-labelledby="board-back" class="flex flex-col gap-space-2">
         <CategoryHead count={back.length} id="board-back" label="Came back">
           {#snippet end()}
-            {@render more("back", back.length - backShown.length)}
+            {@render more(
+              "back",
+              back.length - backShown.length,
+              backShown.length === 0
+            )}
           {/snippet}
         </CategoryHead>
-        <RowList>
-          {#each backShown as one (one.id)}
-            <HomeRow
-              age={one.age}
-              doing={one.said}
-              href="/session/{one.id}"
-              state="done"
-              title={one.asked}
-              where={[one.detail, ...one.outcome].join(" · ")}
-            />
-          {/each}
-        </RowList>
+        {#if backShown.length > 0}
+          <RowList>
+            {#each backShown as one (one.id)}
+              <HomeRow
+                age={one.age}
+                doing={one.said}
+                href="/session/{one.id}"
+                state="done"
+                title={one.asked}
+                where={[one.detail, ...one.outcome].join(" · ")}
+              />
+            {/each}
+          </RowList>
+        {/if}
       </section>
     </div>
   </div>
