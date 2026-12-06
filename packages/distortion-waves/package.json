@@ -1,0 +1,21 @@
+{
+  "name": "@cawco/distortion-waves",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The framework-free parts of Distortion Waves (MIT, Jakub Antalik): its renderer, model and capture. See README.md.",
+  "license": "MIT",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "fmt": "bun ../../scripts/fmt.ts ."
+  },
+  "devDependencies": {
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
+  }
+}

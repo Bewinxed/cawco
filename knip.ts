@@ -397,6 +397,10 @@ export default {
       // knip.dev/reference/configuration: "By default, Knip does not report unused exports in entry files." This package is a library published as @cawco/jsonl-parser (its package.json `publishConfig`, `files` and tsdown build), and its README's Usage documents what ".", "./fts5" and "./opencode" export as its API: public, used or not inside the repo.
       includeEntryExports: false,
     },
+    "packages/distortion-waves": {
+      // knip.dev/reference/configuration: "By default, Knip does not report unused exports in entry files." This package is Distortion Waves' own source, ported as published (its README): its index is upstream's API, used or not inside the repo.
+      includeEntryExports: false,
+    },
     "packages/icons": {
       // knip.dev/reference/configuration: "When a repository (or workspace) is self-contained or private, you may want to include entry files when reporting unused exports". This package is private and consumed only inside the repo, so its `exports` map is no public API.
       includeEntryExports: true,

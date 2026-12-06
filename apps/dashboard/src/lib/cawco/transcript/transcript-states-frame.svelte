@@ -70,12 +70,11 @@
     return { blocks: said, messages: said };
   })();
 
-  /** Where each direction says the connection: the tab's title, the composer, or as the app says it today. */
+  /** Where each direction puts the connection's wave: over the whole conversation, or rising from under the composer. */
   export const PLACEMENTS = {
-    "In the title": "title",
-    "In the composer": "composer",
-    Today: null,
-  } as const satisfies Record<string, SaidPlace | null>;
+    "Wave over the conversation": "over",
+    "Wave from below the composer": "below",
+  } as const satisfies Record<string, SaidPlace>;
   export type Placement = keyof typeof PLACEMENTS;
 
   /**
@@ -124,17 +123,16 @@
 
 <script lang="ts">
   /**
-   * A conversation's pane as the app lays it out, live: the connection band
-   * under the bar (Shell, HubBand), the real conversation pane (SessionPane:
-   * its transcript, its named states) and the group's composer docked over
-   * its foot (PaneLeaf), over the parts' fleet (fleet.ts): a handful of
+   * A conversation's pane as the app lays it out, live: the real
+   * conversation pane (SessionPane: its transcript, its named states and its
+   * connection's wave) and the group's composer docked over its foot
+   * (PaneLeaf), over the parts' fleet (fleet.ts): a handful of
    * short turns about the usage tracker, no ask and no delegates. `connection`
    * writes what the hub and the machine would have said into the stores the
    * pane reads, so each turn of its dial plays the pane's own move from the
-   * state before; `placement` is where the direction on show says it.
+   * state before; `placement` is where the direction on show puts the wave.
    */
   import { onMount, tick, untrack } from "svelte";
-  import HubBand from "#lib/cawco/HubBand.svelte";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
   import { saidPlace } from "#lib/cawco/pane-said.svelte.js";
@@ -154,11 +152,11 @@
 
   let {
     connection = "Caught up",
-    placement = "Today",
+    placement = "Wave over the conversation",
   }: {
     /** The connection state the dial has the conversation in. */
     connection?: ConnectionState;
-    /** Where the direction on show says it: the tab's title, the composer, or as the app says it today. */
+    /** Where the direction on show puts the wave. */
     placement?: Placement;
   } = $props();
 
@@ -166,7 +164,7 @@
     CONNECTION_STATES[connection].situation
   );
   const holding = $derived<boolean>(CONNECTION_STATES[connection].held);
-  const place = $derived<SaidPlace | null>(PLACEMENTS[placement]);
+  const place = $derived<SaidPlace>(PLACEMENTS[placement]);
 
   setPaneFleet(fleetPane);
   provideMarkdownFleet(() => liveMarkdown);
@@ -329,12 +327,12 @@
   }
 
   /**
-   * The band has seen the hub (HubBand's `everConnected`): a graph draws
-   * several frames on one page, over one socket store, so a frame mounting
-   * after another wrote a drop would find the hub gone and its band would
-   * read it as an address never reached. Each frame starts on a hub the
-   * page holds, and writes its situation's hub only once its band's effects
-   * have run, so a drop is said as a page that had the hub says it.
+   * The pane has seen the hub: a graph draws several frames on one page,
+   * over one socket store, so a frame mounting after another wrote a drop
+   * would find the hub already gone, and a pane opened while disconnected
+   * stands dimmed with no wave. Each frame starts on a hub the page holds,
+   * and writes its situation's hub only once the pane's effects have run,
+   * so the drop plays its wave, and the hub's return plays it back.
    */
   connectionState.status = "connected";
   connectionState.failed = false;
@@ -350,7 +348,7 @@
   /** The situation the hub was last written for. */
   let hubBefore: TranscriptState | null = null;
 
-  // The hub, once the band has seen it.
+  // The hub, once the pane has seen it.
   $effect(() => {
     const now = situation;
     if (!heard) {
@@ -411,9 +409,6 @@
     data-slot="leaf"
   >
     <PaneTabs {leaf} />
-    <!-- Under the tab row, as the desk's shell stands it: the bar hosts the
-         tabs, and the band's row is the page's top under the bar. -->
-    <HubBand />
     <div
       class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
       data-slot="stack"
