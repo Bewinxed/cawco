@@ -352,7 +352,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       deps.sendYours(session, {
         by: "you",
         words: event.delta,
-        note: `${event.what} For how to handle it, use the ${EVENT_SKILLS[event.kind]} skill.`,
+        note: `${event.what} Follow the \`${EVENT_SKILLS[event.kind]}\` skill.`,
       });
       return;
     }

@@ -2635,13 +2635,13 @@ export const createDispatcher = ({
       return `attempt ${shortId(item.id)} opened ${item.prUrl}`;
     }
     if (kind === "you") {
-      return `attempt ${shortId(item.id)} ${item.state}; with Jev and events off, its acceptance criteria wait for you`;
+      return `attempt ${shortId(item.id)} ${item.state}; automatic acceptance check and events are off, so acceptance criteria wait for you`;
     }
     if (kind === "todo" && item.state === "done") {
-      return `attempt ${shortId(item.id)} ${item.state}; Jev does not show its acceptance criteria met`;
+      return `attempt ${shortId(item.id)} ${item.state}; failed automatic acceptance check`;
     }
     return closedMet(judged, kind, criteria)
-      ? `attempt ${shortId(item.id)} ${item.state}; Jev shows its ${criteria} acceptance criteria met`
+      ? `attempt ${shortId(item.id)} ${item.state}; passed ${criteria} acceptance ${criteria === 1 ? "criterion" : "criteria"}`
       : `attempt ${shortId(item.id)} ${item.state}`;
   };
 
