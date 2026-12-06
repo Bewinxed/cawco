@@ -20,6 +20,7 @@ import {
   directionKey,
   type FrameRender,
   fileSets,
+  fileStoryRef,
   framesAlike,
   GRAPH_WIDTHS_SAID,
   type Interaction,
@@ -767,7 +768,7 @@ export const storiesSaid = (
     };
   });
 
-/** A frame a read asks for: its story, interaction and (optionally) scheme, width and direction (its key, where the design's directions are arg values). */
+/** A frame a read asks for: its story, interaction and (optionally) scheme, width and direction (its key, a direction set by its args). */
 export interface StateAsk {
   direction?: string;
   interaction?: Interaction;
@@ -778,8 +779,10 @@ export interface StateAsk {
 
 /**
  * `state` with its direction as the design names it (its name, or its key)
- * read as its key; or why it names none of the design's directions set by
- * their args.
+ * read as the stage draws it: a direction set by its args by its key; a
+ * direction that is a states file of its own as its story in that file
+ * (`file:Story`), no direction left. Or why it names none of the design's
+ * directions, naming each.
  */
 export const stateDirected = (
   state: StateAsk,
@@ -788,14 +791,23 @@ export const stateDirected = (
   if (state.direction === undefined) {
     return state;
   }
-  const directions = (spec?.directions ?? []).filter((one) => one.args);
+  const directions = spec?.directions ?? [];
   const named = directions.find(
     (one) =>
       one.name === state.direction || directionKey(one) === state.direction
   );
-  return named
-    ? { ...state, direction: directionKey(named) }
-    : `${state.direction} is no direction of this design set by its args: ${directions.map((one) => one.name).join(", ") || "it has none"}.`;
+  if (!named) {
+    return `${state.direction} is no direction of this design: its directions are ${directions.map((one) => one.name).join(", ") || "none"}.`;
+  }
+  if (named.args) {
+    return { ...state, direction: directionKey(named) };
+  }
+  const { file, story } = storyRefOf(state.story);
+  if (file !== undefined && file !== named.file) {
+    return `${state.story} names ${file}, and direction ${named.name} is ${named.file}: send story ${story} with it.`;
+  }
+  const { direction: _drawnAsItsFile, ...rest } = state;
+  return { ...rest, story: fileStoryRef(named.file, story) };
 };
 
 /**

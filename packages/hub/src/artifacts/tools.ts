@@ -476,9 +476,7 @@ export const artifactRead = {
           direction: z
             .string()
             .optional()
-            .describe(
-              "A direction's name, where the design's directions set args over its one states file."
-            ),
+            .describe("A direction's name, of a design with directions."),
           scheme: z.enum(["light", "dark"]).optional(),
           width: z
             .number()

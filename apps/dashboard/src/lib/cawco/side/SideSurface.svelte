@@ -76,7 +76,6 @@
     leading,
     title,
     titleControl,
-    asked,
     subtitle,
     subtitleId,
     placement = "beside",
@@ -113,8 +112,6 @@
     title?: string;
     /** What is on show as a control (the artifact panel's menu), in the title's place; its words that keep their width marked `data-slot="name-lead"`, what trails them cut inside the name's box. */
     titleControl?: Snippet;
-    /** What a pick on show asks while it waits (a design graph's, graph-head.ts `ask`): a line under the title, what he decides read where he looks first. */
-    asked?: string;
     /** What describes it (an artifact's ask): never a line in the bar (DESIGN.md, The Title Bars Follow Liquid Glass Rule: "Facts about the surface … are content, never a second line in the bar"); the title's tooltip and its description, and a title control says it in its own menu. */
     subtitle?: string;
     /** The description's id, for the control it describes. */
@@ -672,24 +669,6 @@
     >
       {#if titleControl}
         {@render titleControl()}
-      {:else if title && asked}
-        <div class="flex min-w-0 flex-col">
-          <h2
-            data-slot="title"
-            aria-describedby={subtitle ? subtitleId : undefined}
-            class="m-0 truncate text-tx type-title"
-            title={subtitle || undefined}
-          >
-            {title}
-          </h2>
-          <p
-            data-slot="asked"
-            class="m-0 truncate text-tx-2 type-meta"
-            title={asked}
-          >
-            {asked}
-          </p>
-        </div>
       {:else if title}
         <h2
           data-slot="title"
