@@ -743,6 +743,25 @@ export function namesOf(el: Element, longhand: string): string[] {
   ];
 }
 
+const SELECTOR_BOUNDARY = /[\s,.:[>+~){#]/u;
+
+/** Whether `selector` contains class token `.${name}` at a token boundary (so `.text-tx` does not match `.text-tx-2`). */
+function selectorHasClass(selector: string, name: string): boolean {
+  const token = `.${CSS.escape(name)}`;
+  let from = 0;
+  for (;;) {
+    const at = selector.indexOf(token, from);
+    if (at === -1) {
+      return false;
+    }
+    const next = selector[at + token.length];
+    if (next === undefined || SELECTOR_BOUNDARY.test(next)) {
+      return true;
+    }
+    from = at + token.length;
+  }
+}
+
 /** A candidate, or the inline style, as the host reads a declaration (core stage-tune `TuneDeclared`). */
 export function declaredOf(
   el: Element,
@@ -771,8 +790,8 @@ export function declaredOf(
     important: won.important,
     classes: [...el.classList].filter(
       (one) =>
-        won.top.rule.selectorText.includes(`.${CSS.escape(one)}`) ||
-        won.selector.includes(`.${CSS.escape(one)}`)
+        selectorHasClass(won.top.rule.selectorText, one) ||
+        selectorHasClass(won.selector, one)
     ),
   };
 }

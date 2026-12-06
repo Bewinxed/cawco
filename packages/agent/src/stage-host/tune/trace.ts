@@ -79,10 +79,12 @@ import {
   propsOf,
   type Reader,
   readCodeCached,
+  resolveExport,
   type SvelteParse,
   Tracer,
   tagNameOf,
   textOf,
+  unwrapRune,
   variantsMaker,
 } from "./source";
 import {
@@ -346,16 +348,17 @@ function placed(ctx: Ctx, link: TuneLink, property: TuneProperty): Setter {
   return ruleSetter(ctx, { link, owner, file, pin });
 }
 
-/** The class among `classes` whose Tailwind CSS writes declaration `property`: its token and that declaration; null where none does. */
+/** The class among `classes` whose Tailwind CSS writes declaration `property` (or a shorthand reaching it): its token and that declaration; null where none does. */
 function classSetting(
   tw: Tailwind,
   classes: string[],
   property: string
 ): { token: string; written: { property: string; value: string } } | null {
   for (const token of classes) {
-    const written = writtenBy(tw, token)?.find(
-      (each) => each.property === property
-    );
+    const list = writtenBy(tw, token);
+    const written =
+      list?.find((each) => each.property === property) ??
+      list?.find((each) => reaches(each.property, property));
     if (written) {
       return { token, written };
     }
@@ -1281,14 +1284,49 @@ const isVariantsCall = (code: Code, callee: Node): boolean => {
   );
 };
 
+/** Follows local `const` / `$derived` / `$state` bindings and wrapper casts to the underlying expression. */
+function resolveLocal(code: Code, node: Node | null): Node | null {
+  let cur = node;
+  const seen = new Set<string>();
+  for (let step = 0; step < 8 && cur; step += 1) {
+    if (
+      cur.type === "TSAsExpression" ||
+      cur.type === "TSSatisfiesExpression" ||
+      cur.type === "TSNonNullExpression" ||
+      cur.type === "ParenthesizedExpression" ||
+      cur.type === "ChainExpression"
+    ) {
+      cur = nodeAt(cur, "expression");
+      continue;
+    }
+    if (cur.type === "Identifier") {
+      const id = nameOf(cur);
+      if (!id || seen.has(id)) {
+        break;
+      }
+      seen.add(id);
+      const bound = bindingOf(code, id);
+      if (bound?.kind === "value") {
+        cur = unwrapRune(bound.node);
+        continue;
+      }
+    }
+    break;
+  }
+  return cur;
+}
+
 /** Whether an element's class list merges its classes: its class is one call that merges (`cn`, `twMerge`) or a variants call. */
 async function mergedList(
   ctx: Ctx,
   code: Code,
   element: Node
 ): Promise<boolean> {
-  const expression = attributeExpression(
-    classAttributes(element).find((one) => one.type !== "ClassDirective")
+  const expression = resolveLocal(
+    code,
+    attributeExpression(
+      classAttributes(element).find((one) => one.type !== "ClassDirective")
+    )
   );
   const callee =
     expression?.type === "CallExpression" ? nodeAt(expression, "callee") : null;
@@ -1951,10 +1989,26 @@ async function merging(ctx: Ctx, code: Code, callee: Node): Promise<boolean> {
   }
   const bound = bindingOf(code, name);
   if (bound?.kind === "import") {
-    return (
-      bound.source === "tailwind-merge" ||
-      mergesIn(ctx, await ctx.host.resolve(bound.source, code.file))
-    );
+    if (bound.source === "tailwind-merge") {
+      return true;
+    }
+    const target = await ctx.host.resolve(bound.source, code.file);
+    if (mergesIn(ctx, target)) {
+      return true;
+    }
+    if (target) {
+      try {
+        const hit = await resolveExport(
+          ctx.reader,
+          ctx.reader.read(target),
+          bound.imported
+        );
+        return hit ? variantsMaker(hit.node) !== null : false;
+      } catch {
+        return false;
+      }
+    }
+    return false;
   }
   if (bound?.kind === "value") {
     const maker = nameOf(nodeAt(bound.node, "callee"));
@@ -2189,17 +2243,28 @@ async function callSiteSource(
     throw refused(part, "kit-no-class", words.kitNoClass(component), "every");
   }
   // The component's own class expression: the passed class merged into it, or joined beside it.
-  const expression = attributeExpression(
-    attributesOf(element).find(
-      (one) =>
-        one.type === "Attribute" &&
-        ["class", "className"].includes(attributeName(one))
+  const expression = resolveLocal(
+    code,
+    attributeExpression(
+      attributesOf(element).find(
+        (one) =>
+          (one.type === "Attribute" || one.type === "JSXAttribute") &&
+          ["class", "className"].includes(attributeName(one))
+      )
     )
   );
+  const isLocal = (node: Node | null): boolean => {
+    const resolved = resolveLocal(code, node);
+    return resolved?.type === "Identifier" && nameOf(resolved) === local;
+  };
   const passes = (one: Node): boolean =>
-    (one.type === "Identifier" && nameOf(one) === local) ||
+    isLocal(one) ||
     (one.type === "ObjectExpression" &&
-      nameOf(propertiesOf(one).get("class") ?? null) === local);
+      isLocal(
+        propertiesOf(one).get("class") ??
+          propertiesOf(one).get("className") ??
+          null
+      ));
   const passing = expression
     ? findNode(
         expression,
@@ -2209,13 +2274,13 @@ async function callSiteSource(
       )
     : null;
   const callee = nodeAt(passing, "callee");
-  const merges = callee ? await merging(ctx, code, callee) : false;
+  const merges = callee
+    ? isVariantsCall(code, callee) || (await merging(ctx, code, callee))
+    : false;
   const joinedArray =
     !merges &&
     expression?.type === "ArrayExpression" &&
-    nodesAt(expression, "elements").some(
-      (one) => one.type === "Identifier" && nameOf(one) === local
-    );
+    nodesAt(expression, "elements").some(isLocal);
   const keys = lineKeys(part, band);
   if (
     Object.keys(keys).length === 0 &&

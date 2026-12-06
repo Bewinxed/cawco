@@ -15,8 +15,11 @@ import {
   type Code,
   childrenOf,
   type Node,
+  nameOf,
+  nodeAt,
   nodesAt,
   type Reader,
+  resolveExport,
   textOf,
 } from "./source";
 
@@ -35,8 +38,6 @@ const SKIPPED = new Set([
   "coverage",
 ]);
 const SOURCE = /\.(?:svelte|[cm]?[jt]sx?)$/u;
-const IMPORT_FROM =
-  /\bimport\s+(?:type\s+)?[\s\S]*?\bfrom\s*["']([^"']+)["']/gu;
 
 /** Each source file under `dir`, with its modified time, read once per change. */
 const kept = new Map<string, { mtime: number; text: string }>();
@@ -99,22 +100,83 @@ const textOfFile = (file: string): string => {
   return text;
 };
 
-async function fileImports(
+/** Whether `specifier` imports `targetName`, returning its local identifier name; null otherwise. */
+function matchingImportLocal(
+  specifier: Node,
+  targetName: string
+): string | null {
+  if (specifier.type !== "ImportSpecifier" || specifier.importKind === "type") {
+    return null;
+  }
+  const imported = nodeAt(specifier, "imported");
+  const importedName =
+    nameOf(imported) ??
+    (typeof imported?.value === "string" ? imported.value : null);
+  return importedName === targetName
+    ? nameOf(nodeAt(specifier, "local"))
+    : null;
+}
+
+/** Whether `source` imported from `importer` resolves to `(targetFile, targetName)` directly or through a barrel re-export. */
+async function resolvesToExport(
   reader: Reader,
-  one: string,
-  text: string,
-  target: string
+  importer: string,
+  source: string,
+  targetFile: string,
+  targetName: string
 ): Promise<boolean> {
-  const sources = [
-    ...new Set([...text.matchAll(IMPORT_FROM)].map((match) => match[1] ?? "")),
-  ];
-  if (sources.length === 0) {
+  const resolved = await reader.resolve(source, importer).catch(() => null);
+  if (!resolved) {
     return false;
   }
-  const resolved = await Promise.all(
-    sources.map((source) => reader.resolve(source, one))
-  );
-  return resolved.includes(target);
+  if (resolved === targetFile) {
+    return true;
+  }
+  if (resolved.includes("/node_modules/")) {
+    return false;
+  }
+  try {
+    const hit = await resolveExport(reader, reader.read(resolved), targetName);
+    return hit?.code.file === targetFile && hit.name === targetName;
+  } catch {
+    return false;
+  }
+}
+
+/** The local identifier `code` imports `targetName` from `targetFile` under (directly or through a barrel re-export); null if it does not import it. */
+async function importedAs(
+  reader: Reader,
+  code: Code,
+  targetFile: string,
+  targetName: string
+): Promise<string | null> {
+  const imports = code.programs
+    .flatMap((program) => nodesAt(program, "body"))
+    .filter(
+      (stmt) => stmt.type === "ImportDeclaration" && stmt.importKind !== "type"
+    );
+  for (const statement of imports) {
+    const source = nodeAt(statement, "source");
+    if (typeof source?.value !== "string") {
+      continue;
+    }
+    const local = nodesAt(statement, "specifiers")
+      .map((spec) => matchingImportLocal(spec, targetName))
+      .find((one): one is string => one !== null);
+    if (
+      local &&
+      (await resolvesToExport(
+        reader,
+        code.file,
+        source.value,
+        targetFile,
+        targetName
+      ))
+    ) {
+      return local;
+    }
+  }
+  return null;
 }
 
 async function computeCallers(
@@ -124,7 +186,7 @@ async function computeCallers(
   name: string
 ): Promise<{ files: string[]; stamps: TuneStamp[] }> {
   const word = new RegExp(`\\b${name.replace(/[$]/gu, "\\$")}\\b`, "u");
-  const candidates: { one: string; text: string }[] = [];
+  const candidates: string[] = [];
   for (const one of sourceFiles(root)) {
     if (one === file) {
       continue;
@@ -136,28 +198,46 @@ async function computeCallers(
       continue;
     }
     if (word.test(text)) {
-      candidates.push({ one, text });
+      candidates.push(one);
     }
   }
-  const matched = await Promise.all(
-    candidates.map(async ({ one, text }) =>
-      (await fileImports(reader, one, text, file)) ? one : null
-    )
+  const external = await Promise.all(
+    candidates.map(async (one) => {
+      let code: Code;
+      try {
+        code = reader.read(one);
+      } catch {
+        return null;
+      }
+      const local = await importedAs(reader, code, file, name);
+      return local ? { code, local, one, self: false } : null;
+    })
   );
+  const callers: { code: Code; local: string; one: string; self: boolean }[] =
+    [];
+  try {
+    callers.push({
+      code: reader.read(file),
+      local: name,
+      one: file,
+      self: true,
+    });
+  } catch {
+    // Unreadable defining file: external callers only.
+  }
+  for (const entry of external) {
+    if (entry) {
+      callers.push(entry);
+    }
+  }
   const stamps: TuneStamp[] = [];
   const files = new Set<string>();
-  for (const one of matched) {
-    if (!one) {
-      continue;
+  for (const { code, local, one, self } of callers) {
+    const offsets = tagsCalling(code, local);
+    if (!self || offsets.length > 0) {
+      files.add(relative(root, one));
     }
-    files.add(relative(root, one));
-    let code: Code;
-    try {
-      code = reader.read(one);
-    } catch {
-      continue;
-    }
-    for (const offset of tagsCalling(code, name)) {
+    for (const offset of offsets) {
       const before = code.text.slice(0, offset).split("\n");
       stamps.push({
         file: relative(root, one),
@@ -188,23 +268,44 @@ export function callersOf(
   return pending;
 }
 
-/** The offsets of the tags in `code` whose attributes name `name`, or a top-level binding whose value does. */
-function tagsCalling(code: Code, name: string): number[] {
+/** Top-level variable bindings derived directly or transitively from `name`. */
+function derivedBindings(code: Code, name: string): Set<string> {
   const names = new Set([name]);
-  for (const program of code.programs) {
-    for (const statement of nodesAt(program, "body")) {
-      if (statement.type !== "VariableDeclaration") {
-        continue;
-      }
-      for (const declarator of nodesAt(statement, "declarations")) {
-        const id = declarator.id as Node;
-        const init = declarator.init as Node | null;
-        if (id.type === "Identifier" && init && mentions(code, init, name)) {
-          names.add(id.name as string);
-        }
+  const declarators = code.programs.flatMap((program) =>
+    nodesAt(program, "body").flatMap((statement) => {
+      const decl =
+        statement.type === "ExportNamedDeclaration"
+          ? nodeAt(statement, "declaration")
+          : statement;
+      return decl?.type === "VariableDeclaration"
+        ? nodesAt(decl, "declarations")
+        : [];
+    })
+  );
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const declarator of declarators) {
+      const id = nodeAt(declarator, "id");
+      const init = nodeAt(declarator, "init");
+      const local = id?.type === "Identifier" ? nameOf(id) : null;
+      if (
+        local &&
+        !names.has(local) &&
+        init &&
+        [...names].some((each) => mentions(code, init, each))
+      ) {
+        names.add(local);
+        grew = true;
       }
     }
   }
+  return names;
+}
+
+/** The offsets of the tags in `code` whose attributes name `name`, or any top-level binding derived from it. */
+function tagsCalling(code: Code, name: string): number[] {
+  const names = [...derivedBindings(code, name)];
   const roots = code.fragment ? [code.fragment] : code.programs;
   const offsets: number[] = [];
   const visit = (node: Node) => {
@@ -216,7 +317,7 @@ function tagsCalling(code: Code, name: string): number[] {
     if (
       tag &&
       attributesOf(node).some((one) =>
-        [...names].some((each) => mentions(code, one, each))
+        names.some((each) => mentions(code, one, each))
       )
     ) {
       offsets.push(node.start);
@@ -233,6 +334,7 @@ function tagsCalling(code: Code, name: string): number[] {
 
 /** Whether `node`'s text names identifier `name`. */
 const mentions = (code: Code, node: Node, name: string): boolean =>
-  new RegExp(`(?<![\\w$])${name.replace(/[$]/gu, "\\$")}(?![\\w$])`, "u").test(
-    textOf(code, node)
-  );
+  new RegExp(
+    `(?<![\\w$-])${name.replace(/[$]/gu, "\\$")}(?![\\w$-])`,
+    "u"
+  ).test(textOf(code, node));
