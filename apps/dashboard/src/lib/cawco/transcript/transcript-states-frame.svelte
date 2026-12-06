@@ -1,51 +1,122 @@
 <script lang="ts" module>
   import { connectionState } from "#lib/cawco/hub/socket.svelte.js";
+  import type { SaidPlace } from "#lib/cawco/pane-said.svelte.js";
   import {
     type ReadFault,
     type SessionState,
     sessionsState,
   } from "#lib/cawco/stores/sessions.svelte.js";
-  import { SESSIONS, seedParts } from "#lib/design-board/parts/fleet.js";
+  import { workItemsState } from "#lib/cawco/stores/work-items.svelte.js";
+  import type { Message } from "#lib/cawco/types.js";
+  import {
+    DELEGATES,
+    SESSIONS,
+    seedParts,
+  } from "#lib/design-board/parts/fleet.js";
 
   // The parts' fleet, once a page (fleet.ts), and a hub this page has had:
   // the band speaks of a drop only on a page that once reached the hub.
   seedParts();
   connectionState.status = "connected";
 
-  /**
-   * The frames a page draws take their turns, one task each: every frame is
-   * a whole conversation pane, about 300ms to mount, and a page drawing a
-   * graph's sixty of them in one task held its main thread for 6.7s after
-   * load, so the panel's hello went unanswered past its 3s and the graph
-   * read as no page (core preview/reach.ts `PAGE_SILENT_MS`).
-   */
-  let turns: Promise<void> = Promise.resolve();
-  function takeTurn(go: () => void): () => void {
-    let live = true;
-    turns = turns.then(
-      () =>
-        new Promise<void>((done) => {
-          setTimeout(() => {
-            if (live) {
-              go();
-            }
-            done();
-          });
-        })
-    );
-    return () => {
-      live = false;
-    };
+  // Only the connection changes from state to state: the fleet's delegate
+  // asking for my go stands down, and the asking conversation's delegates
+  // leave its tray, so nothing grows out of the composer.
+  const asker = sessionsState.sessions[DELEGATES.needs];
+  if (asker) {
+    asker.pending = [];
+  }
+  for (const [id, item] of Object.entries(workItemsState.workItems)) {
+    if (item.parentInstanceId === SESSIONS.asking) {
+      delete workItemsState.workItems[id];
+    }
   }
 
-  /** The asking conversation's history as the fleet seeded it, put back whenever the story holds its rows. */
+  /** A turn of the conversation, `minutes` ago. */
+  const turn = (
+    n: number,
+    type: "user" | "assistant",
+    content: string,
+    minutes: number
+  ): Message => ({
+    id: `${SESSIONS.asking}-states-${n}`,
+    instanceId: SESSIONS.asking,
+    type,
+    content,
+    timestamp: new Date(Date.now() - minutes * 60_000).toISOString(),
+    metadata: {},
+  });
+
+  /** A handful of short turns, the asking conversation's whole history here. */
   const SAID = (() => {
     const held = sessionsState.sessions[SESSIONS.asking];
-    return held ? { blocks: held.blocks, messages: held.messages } : null;
+    if (!held) {
+      return null;
+    }
+    const said = [
+      turn(
+        1,
+        "user",
+        "Why does the migration check refuse the nightly branch?",
+        14
+      ),
+      turn(
+        2,
+        "assistant",
+        "It reads a migration that hasn't run yet as the branch being ahead, so it refuses a branch that is only behind.",
+        13
+      ),
+      turn(3, "user", "Can it run the pending ones on a copy first?", 9),
+      turn(
+        4,
+        "assistant",
+        "Yes. I'll copy the hub's database, run what's pending on the copy, and refuse only if one of them fails.",
+        8
+      ),
+      turn(5, "user", "Do that.", 6),
+    ];
+    held.blocks = said;
+    held.messages = said;
+    return { blocks: said, messages: said };
   })();
 
-  /** What the conversation's reader meets, as its stories name it. */
-  export const TRANSCRIPT_STATES = [
+  /** Where each direction says the connection: the tab's title, the composer, or as the app says it today. */
+  export const PLACEMENTS = {
+    "In the title": "title",
+    "In the composer": "composer",
+    Today: null,
+  } as const satisfies Record<string, SaidPlace | null>;
+  export type Placement = keyof typeof PLACEMENTS;
+
+  /**
+   * The states a conversation's connection can be in, as the dial names
+   * them: what the hub, the machine and the reader's scroll bring the pane
+   * to, and whether any of it had been read yet. Turning the dial from one
+   * to another plays the pane's own move between them (the hub back after a
+   * drop, the older turns in after they were coming).
+   */
+  export const CONNECTION_STATES = {
+    "Caught up": { situation: "Caught up", held: true },
+    Opening: { situation: "Opening", held: false },
+    "Couldn't open": { situation: "Read failed", held: false },
+    "Offline as it opens": { situation: "Machine offline", held: false },
+    "Older turns loading": { situation: "Older turns coming", held: true },
+    "Older turns failed": { situation: "Older turns failed", held: true },
+    "Hub dropped": { situation: "Hub dropped", held: true },
+    "Hub updating": { situation: "Hub updating", held: true },
+    "Hub back": { situation: "Hub back", held: true },
+    "Machine reconnecting": { situation: "Machine reconnecting", held: true },
+    "Machine offline": { situation: "Machine offline", held: true },
+    "Newest turns failed": { situation: "Read failed", held: true },
+    "Continued elsewhere": { situation: "Continued elsewhere", held: true },
+  } as const satisfies Record<
+    string,
+    { situation: TranscriptState; held: boolean }
+  >;
+  export type ConnectionState = keyof typeof CONNECTION_STATES;
+
+  /** What the hub, the machine and the reader's scroll bring the pane to. */
+  const TRANSCRIPT_STATES = [
     "Caught up",
     "Opening",
     "Older turns coming",
@@ -58,7 +129,7 @@
     "Read failed",
     "Continued elsewhere",
   ] as const;
-  export type TranscriptState = (typeof TRANSCRIPT_STATES)[number];
+  type TranscriptState = (typeof TRANSCRIPT_STATES)[number];
 </script>
 
 <script lang="ts">
@@ -66,17 +137,17 @@
    * A conversation's pane as the app lays it out, live: the connection band
    * under the bar (Shell, HubBand), the real conversation pane (SessionPane:
    * its transcript, its named states) and the group's composer docked over
-   * its foot (PaneLeaf), over the parts' fleet (fleet.ts): the session asking
-   * "Why does the hub's migration check refuse a nightly branch", its calls,
-   * a thought, a delegate's card and a failed turn. `situation` writes what the
-   * hub and the machine would have said into the stores the pane reads, so
-   * each change of it plays the pane's own move from the state before.
+   * its foot (PaneLeaf), over the parts' fleet (fleet.ts): a handful of
+   * short turns about the migration check, no ask and no delegates. `connection`
+   * writes what the hub and the machine would have said into the stores the
+   * pane reads, so each turn of its dial plays the pane's own move from the
+   * state before; `placement` is where the direction on show says it.
    */
-  import { onMount, untrack } from "svelte";
+  import { untrack } from "svelte";
   import HubBand from "#lib/cawco/HubBand.svelte";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
-  import { type SaidPlace, saidPlace } from "#lib/cawco/pane-said.svelte.js";
+  import { saidPlace } from "#lib/cawco/pane-said.svelte.js";
   import { fleetPane } from "#lib/cawco/preview/fleet-pane.svelte.js";
   import { setPaneFleet } from "#lib/cawco/preview/pane-fleet.js";
   import SessionPane from "#lib/cawco/SessionPane.svelte";
@@ -93,20 +164,23 @@
   import { track } from "#lib/platform/track.js";
 
   let {
-    situation = "Caught up",
+    connection = "Caught up",
+    placement = "Today",
     again = 0,
-    place = null,
-    held: holding = true,
   }: {
-    /** The rows of the conversation are on screen: false, nothing of it has been read yet. */
-    held?: boolean;
-    /** Where the direction on show says the connection: the tab's title, the composer, or as the app says it today. */
-    place?: SaidPlace | null;
-    /** What the hub, the machine and the reader's scroll have brought the pane to. */
-    situation?: TranscriptState;
+    /** The connection state the dial has the conversation in. */
+    connection?: ConnectionState;
+    /** Where the direction on show says it: the tab's title, the composer, or as the app says it today. */
+    placement?: Placement;
     /** Counts the presses that open the conversation again from its start. */
     again?: number;
   } = $props();
+
+  const situation = $derived<TranscriptState>(
+    CONNECTION_STATES[connection].situation
+  );
+  const holding = $derived<boolean>(CONNECTION_STATES[connection].held);
+  const place = $derived<SaidPlace | null>(PLACEMENTS[placement]);
 
   setPaneFleet(fleetPane);
   provideMarkdownFleet(() => liveMarkdown);
@@ -121,14 +195,6 @@
   const MACHINE = "m-build-box";
 
   let root = $state<HTMLElement>();
-
-  /** This frame's turn to mount has come (`takeTurn`). */
-  let turned = $state(false);
-  onMount(() =>
-    takeTurn(() => {
-      turned = true;
-    })
-  );
 
   // The direction on show says the connection in its place, before the
   // first frame draws it.
@@ -324,45 +390,43 @@
   bind:this={root}
   class="@container/leaf level-pane flex h-dvh w-dvw min-w-0 flex-col overflow-hidden bg-(--ground)"
 >
-  {#if turned}
-    <HubBand />
+  <HubBand />
+  <div
+    class="relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden contain-layout"
+    data-hang-layer={layer.id}
+    data-slot="leaf"
+  >
+    <PaneTabs {leaf} />
     <div
-      class="relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden contain-layout"
-      data-hang-layer={layer.id}
-      data-slot="leaf"
+      class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+      data-slot="stack"
     >
-      <PaneTabs {leaf} />
-      <div
-        class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
-        data-slot="stack"
-      >
-        <div class="absolute inset-0 flex" data-slot="pane">
-          {#key again}
-            <SessionPane
-              active
-              browsing={null}
-              browsingCwd=""
-              browsingHarness="claude"
-              focused
-              viewId={ID}
-              visible
-            />
-          {/key}
-        </div>
-      </div>
-      {#if lent}
-        <!-- The composer's box, as PaneLeaf docks it over the transcript. -->
-        <div class="pointer-events-none absolute inset-0 z-1" data-slot="dock">
-          <Composer
-            fleet={composerFleet}
-            {...composerOf(lent)}
-            showing={ID}
-            trayRows={[
-              { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
-            ]}
+      <div class="absolute inset-0 flex" data-slot="pane">
+        {#key again}
+          <SessionPane
+            active
+            browsing={null}
+            browsingCwd=""
+            browsingHarness="claude"
+            focused
+            viewId={ID}
+            visible
           />
-        </div>
-      {/if}
+        {/key}
+      </div>
     </div>
-  {/if}
+    {#if lent}
+      <!-- The composer's box, as PaneLeaf docks it over the transcript. -->
+      <div class="pointer-events-none absolute inset-0 z-1" data-slot="dock">
+        <Composer
+          fleet={composerFleet}
+          {...composerOf(lent)}
+          showing={ID}
+          trayRows={[
+            { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
+          ]}
+        />
+      </div>
+    {/if}
+  </div>
 </div>
