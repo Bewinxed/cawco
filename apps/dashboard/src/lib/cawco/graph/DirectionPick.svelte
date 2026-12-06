@@ -19,12 +19,20 @@
    * design's graph holds every direction with its own Pick. `still`: a
    * replaced block's, its tiles a record at rest, unmarked, taking no
    * press; with no `onpick`, a record of the pick as it stands.
+   *
+   * `enlarged` (the artifact's `pick`, core `ARTIFACT_PICKS`): directions
+   * that are whole screens, layouts or flows, which no tile reads. The
+   * card draws none of them: its question, each direction's name over its
+   * line, and Open to decide (`ondecide`), which opens the design's graph
+   * at full size, where he picks.
    */
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import { commonWords } from "@cawco/core/words/common";
   import type { Snippet } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import {
     OptionCard,
+    OptionGroupItem,
     OptionShown,
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
@@ -39,6 +47,8 @@
     foot,
     onpick,
     onopen,
+    enlarged = false,
+    ondecide,
   }: {
     artifact: ParkedArtifact;
     directions: ParkedDirection[];
@@ -54,8 +64,12 @@
     foot?: Snippet;
     /** A direction picked, by its key. */
     onpick?: (key: string) => void;
-    /** A direction's drawing opened large: its design in the panel; none where it opens nowhere. */
+    /** A direction's drawing opened large: its design in the panel, on that direction; none where it opens nowhere. */
     onopen?: (direction: ParkedDirection) => void;
+    /** Whole screens, named and not drawn: the pick is made on the graph, opened by `ondecide`. */
+    enlarged?: boolean;
+    /** The pick opened at full size, where it is decided: an enlarged card's one act. */
+    ondecide?: () => void;
   } = $props();
 
   const uid = $props.id();
@@ -69,46 +83,84 @@
   const first = $derived(directions[0]);
 </script>
 
-<OptionCard
-  {compact}
-  data-slot="direction-pick"
-  {foot}
-  ondecide={onopen && onpick && !still && first
-    ? () => onopen(first)
-    : undefined}
-  {question}
-  readonly={still || !onpick}
-  {tracks}
-  bind:value={
-    () => (picked && !still ? [picked] : []),
-    (next) => {
-      const [key] = next;
-      if (key && key !== picked) {
-        onpick?.(key);
+{#if enlarged}
+  <OptionCard
+    data-slot="direction-pick"
+    foot={decideFoot}
+    {question}
+    readonly
+    tracks={tileTracks(1, "var(--spacing-tile-picture)")}
+    value={picked ? [picked] : []}
+  >
+    {#each directions as direction (direction.key)}
+      <OptionGroupItem tile="words" value={direction.key}>
+        <span class="min-w-0 text-pretty wrap-anywhere type-label"
+          >{direction.name}</span
+        >
+        <span
+          class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
+          data-slot="option-line">{direction.line}</span
+        >
+      </OptionGroupItem>
+    {/each}
+  </OptionCard>
+{:else}
+  <OptionCard
+    {compact}
+    data-slot="direction-pick"
+    {foot}
+    ondecide={onopen && onpick && !still && first
+      ? () => onopen(first)
+      : undefined}
+    {question}
+    readonly={still || !onpick}
+    {tracks}
+    bind:value={
+      () => (picked && !still ? [picked] : []),
+      (next) => {
+        const [key] = next;
+        if (key && key !== picked) {
+          onpick?.(key);
+        }
       }
     }
-  }
->
-  {#each directions as direction, at (direction.key)}
-    <OptionShown
-      digit={at < 9 && !still && onpick ? at + 1 : undefined}
-      id="{id}-{at}"
-      open={onopen
-        ? {
-            label: commonWords.openNamed(direction.name),
-            open: () => onopen(direction),
-          }
-        : undefined}
-      value={direction.key}
-    >
-      {#snippet picture()}{@render drawing(direction)}{/snippet}
-      <span class="min-w-0 text-pretty wrap-anywhere type-label"
-        >{direction.name}</span
+  >
+    {#each directions as direction, at (direction.key)}
+      <OptionShown
+        digit={at < 9 && !still && onpick ? at + 1 : undefined}
+        id="{id}-{at}"
+        open={onopen
+          ? {
+              label: commonWords.openNamed(direction.name),
+              open: () => onopen(direction),
+            }
+          : undefined}
+        value={direction.key}
       >
-      <span
-        class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
-        data-slot="option-line">{direction.line}</span
-      >
-    </OptionShown>
-  {/each}
-</OptionCard>
+        {#snippet picture()}{@render drawing(direction)}{/snippet}
+        <span class="min-w-0 text-pretty wrap-anywhere type-label"
+          >{direction.name}</span
+        >
+        <span
+          class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
+          data-slot="option-line">{direction.line}</span
+        >
+      </OptionShown>
+    {/each}
+  </OptionCard>
+{/if}
+
+<!-- An enlarged card's foot: Open to decide, then what its own foot says. -->
+{#snippet decideFoot()}
+  <div class="flex min-w-0 flex-col items-start gap-space-2">
+    {#if ondecide && !still}
+      <Button
+        label={commonWords.openToDecide}
+        onclick={ondecide}
+        size="sm"
+        variant="primary"
+      />
+    {/if}
+    {@render foot?.()}
+  </div>
+{/snippet}

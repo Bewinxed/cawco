@@ -36,6 +36,7 @@ const GREYS: ParkedPick = {
   words: null,
   ask: "Which grey do hovered rows and buttons use on the dark side?",
   path: "/__cawco/canvas?file=apps/dashboard/src/lib/tokens/HoverOneStep.stories.ts",
+  pick: "quick",
   picked: null,
   pickedAt: null,
   directions: [

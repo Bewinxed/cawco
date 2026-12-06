@@ -19,12 +19,6 @@
 /* The same reset, asked of each pseudo-element a rule makes (scripts/preflight.ts). */
 :where(
   :is(
-    :where(.group\/cin)[data-asking]
-      .group-data-asking\/cin\:data-mention-field-empty\:before\:text-transparent
-  )[data-mention-field-empty]
-)::before,
-:where(
-  :is(
     :where(.group\/cin)[data-hint-back]
       .group-data-hint-back\/cin\:data-mention-field-empty\:before\:duration-\(--duration-base\)
   )[data-mention-field-empty]
@@ -63,12 +57,6 @@
     :where(.group\/deck)[data-lifted]
       .group-data-lifted\/deck\:before\:opacity-100
   )
-)::before,
-:where(
-  :is(
-    :where(.group\/dock)[data-asking]
-      .group-data-asking\/dock\:data-mention-field-empty\:before\:text-transparent
-  )[data-mention-field-empty]
 )::before,
 :where(:is(.control))::before,
 :where(:is(.ec-now-indicator))::before,

@@ -303,7 +303,7 @@ export class GrownAsk {
     if (!(this.#askShape && this.askPanel && this.askBox)) {
       return;
     }
-    const ext = this.askPanel.offsetHeight - this.askBox.base;
+    const ext = this.askPanel.offsetHeight;
     if (!force && Math.abs(ext - this.askBox.ext) < 0.5) {
       return;
     }
@@ -359,8 +359,8 @@ export class GrownAsk {
     if (turn !== this.#askTurn) {
       return;
     }
-    // The card stands on the shell's foot: the pill's height is its own.
-    const ext = this.askPanel.offsetHeight - size.base;
+    // The card stands on the pill: the shape rises by its whole height.
+    const ext = this.askPanel.offsetHeight;
     this.askBox.ext = ext;
     const shape = new GrownShape(shellEl, size, ext, {
       taper: false,
@@ -370,8 +370,8 @@ export class GrownAsk {
     // The card comes up from inside the shape, never above its edge.
     shape.clip(this.askPanel, () => ({
       left: 0,
-      bottom: 0,
-      height: (this.askBox?.base ?? 0) + (this.askBox?.ext ?? 0),
+      bottom: this.askBox?.base ?? 0,
+      height: this.askBox?.ext ?? 0,
     }));
     shape.morphTo(1, ext, dur("--duration-slow"));
     // Partway up, once there is room for it.

@@ -178,6 +178,38 @@ const directionsAsked = (spec: CanvasSpec | undefined) => {
   return directions.length > 0 ? { directions } : {};
 };
 
+/** The narrowest width a drawn frame stands at that is a screen's, not a component's, px: a desk's (core `GRAPH_WIDTHS`' tablet and up are a screen's own widths; under them a part of one). Ours. */
+const SCREEN_WIDTH_FROM = 1024;
+
+/** The first story of `report` drawn as a whole screen (a frame at {@link SCREEN_WIDTH_FROM} or wider), as `Story at 1440px`; null where none is. */
+const screensDrawn = (report: RenderReport): string | null => {
+  for (const section of report.sections) {
+    const wide = section.frames.find(
+      (frame) =>
+        frame.interaction === "rest" && frame.box.w >= SCREEN_WIDTH_FROM
+    );
+    if (wide) {
+      return `${wide.story} at ${Math.round(wide.box.w)}px`;
+    }
+  }
+  return null;
+};
+
+/** Why a quick pick of `directions` can't be taken: they draw whole screens, which no tile in the composer reads ({@link screensDrawn}); null where it can, or the pick is enlarged. */
+const quickUnfit = (
+  directions: readonly CanvasDirection[] | undefined,
+  pick: ArtifactRow["pick"],
+  report: RenderReport
+): string | null => {
+  const wide =
+    directions && directions.length > 1 && pick === "quick"
+      ? screensDrawn(report)
+      : null;
+  return wide
+    ? `Its directions draw whole screens (${wide}): a quick pick draws each beside the others in the composer, too small to read. Send pick: "enlarged", which opens the design graph at full size, where they pick.`
+    : null;
+};
+
 /** A direction as a read says it (each of the design's, and the one he picked): its name, its states file, and the args it sets there where it sets any. */
 const directionSaid = (direction: CanvasDirection) => ({
   name: direction.name,
@@ -845,9 +877,14 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   const stagedUnfit = async (
     staged: { files: string[]; opened: StageOpened; workspace: string },
     named: Record<string, string[]>,
-    dials: readonly CanvasDial[] | undefined
+    dials: readonly CanvasDial[] | undefined,
+    picked: {
+      directions: readonly CanvasDirection[] | undefined;
+      pick: ArtifactRow["pick"];
+    }
   ) =>
     reportUnfit(staged.opened.report, named) ??
+    pickUnfit(namedReport(staged.opened.report, named), picked) ??
     (await argDialsUnfit(
       "artifact-sheet-unfit",
       {
@@ -859,6 +896,22 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       dials,
       named
     ));
+  /** A quick pick of directions that draw whole screens, refused ({@link quickUnfit}); null where it can be taken. */
+  const pickUnfit = (
+    report: RenderReport,
+    {
+      directions,
+      pick,
+    }: {
+      directions: readonly CanvasDirection[] | undefined;
+      pick: ArtifactRow["pick"];
+    }
+  ) => {
+    const quick = quickUnfit(directions, pick, report);
+    return quick
+      ? problem(400, { code: "artifact-sheet-unfit", detail: quick })
+      : null;
+  };
   /**
    * A design graph's row placed in its owner's panel on its workspace's
    * stage (`at`): the one of that name made again where it stands, or a
@@ -977,7 +1030,8 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     const unfit = await stagedUnfit(
       { workspace, opened: staged.opened, files },
       named,
-      input.dials
+      input.dials,
+      { directions, pick: said.pick }
     );
     if (unfit) {
       return unfit;
@@ -986,6 +1040,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       ...staged.opened,
       report: namedReport(staged.opened.report, named),
     };
+
     // Each direction names its file as the stage does, from the toolchain root.
     const spec: CanvasSpec = {
       ...specOf(input.name, {
