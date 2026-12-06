@@ -1,4 +1,156 @@
 {
+  "candidates": [
+    {
+      "family": "IBM Plex Sans Fallback",
+      "descriptors": {
+        "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
+        "line-gap-override": "0%",
+        "size-adjust": "101.1663%",
+        "ascent-override": "101.3184%",
+        "descent-override": "27.183%"
+      }
+    },
+    {
+      "family": "IBM Plex Mono Fallback",
+      "descriptors": {
+        "src": "local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('Cousine')",
+        "line-gap-override": "0%",
+        "size-adjust": "99.9837%",
+        "ascent-override": "102.5167%",
+        "descent-override": "27.5045%"
+      }
+    },
+    {
+      "family": "Source Sans 3 Fallback",
+      "descriptors": {
+        "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
+        "line-gap-override": "0%",
+        "size-adjust": "89.2775%",
+        "ascent-override": "114.6985%",
+        "descent-override": "44.8041%"
+      }
+    },
+    {
+      "family": "Source Code Pro Fallback",
+      "descriptors": {
+        "src": "local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('Cousine')",
+        "line-gap-override": "0%",
+        "size-adjust": "99.9837%",
+        "ascent-override": "98.416%",
+        "descent-override": "27.3044%"
+      }
+    },
+    {
+      "family": "Red Hat Text Fallback",
+      "descriptors": {
+        "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
+        "line-gap-override": "0%",
+        "size-adjust": "100.269%",
+        "ascent-override": "101.5269%",
+        "descent-override": "30.4182%"
+      }
+    },
+    {
+      "family": "Red Hat Mono Fallback",
+      "descriptors": {
+        "src": "local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('Cousine')",
+        "line-gap-override": "0%",
+        "size-adjust": "99.9837%",
+        "ascent-override": "101.8166%",
+        "descent-override": "30.505%"
+      }
+    },
+    {
+      "family": "Rubik Fallback",
+      "descriptors": {
+        "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
+        "line-gap-override": "0%",
+        "size-adjust": "101.8392%",
+        "ascent-override": "91.8114%",
+        "descent-override": "24.5485%"
+      }
+    },
+    {
+      "family": "Roboto Mono Fallback",
+      "descriptors": {
+        "src": "local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('Cousine')",
+        "line-gap-override": "0%",
+        "size-adjust": "100%",
+        "ascent-override": "104.7852%",
+        "descent-override": "27.0996%"
+      }
+    },
+    {
+      "family": "Lato Fallback",
+      "descriptors": {
+        "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
+        "line-gap-override": "0%",
+        "size-adjust": "99.1474%",
+        "ascent-override": "99.5487%",
+        "descent-override": "21.4832%"
+      }
+    },
+    {
+      "family": "JetBrains Mono Fallback",
+      "descriptors": {
+        "src": "local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('Cousine')",
+        "line-gap-override": "0%",
+        "size-adjust": "99.9837%",
+        "ascent-override": "102.0166%",
+        "descent-override": "30.0049%"
+      }
+    },
+    {
+      "family": "Atkinson Hyperlegible Next Fallback",
+      "descriptors": {
+        "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
+        "line-gap-override": "0%",
+        "size-adjust": "99.5961%",
+        "ascent-override": "98.7991%",
+        "descent-override": "31.7282%"
+      }
+    },
+    {
+      "family": "Atkinson Hyperlegible Mono Fallback",
+      "descriptors": {
+        "src": "local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('Cousine')",
+        "line-gap-override": "0%",
+        "size-adjust": "105.3162%",
+        "ascent-override": "93.4329%",
+        "descent-override": "30.0049%"
+      }
+    },
+    {
+      "family": "Manrope Fallback",
+      "descriptors": {
+        "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
+        "line-gap-override": "0%",
+        "size-adjust": "99.4839%",
+        "ascent-override": "107.153%",
+        "descent-override": "30.1556%"
+      }
+    },
+    {
+      "family": "Public Sans Fallback",
+      "descriptors": {
+        "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
+        "line-gap-override": "0%",
+        "size-adjust": "102.1757%",
+        "ascent-override": "92.9771%",
+        "descent-override": "22.0209%"
+      }
+    },
+    {
+      "family": "Hanken Grotesk Fallback",
+      "descriptors": {
+        "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
+        "line-gap-override": "0%",
+        "size-adjust": "100.9419%",
+        "ascent-override": "99.0668%",
+        "descent-override": "30.0173%"
+      }
+    }
+  ],
   "faces": {
     "sans": {
       "family": "Geist Variable",
@@ -280,36 +432,54 @@
       "family": "Geist Variable Fallback",
       "descriptors": {
         "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
-        "ascent-override": "95.9379%",
-        "descent-override": "28.1609%",
         "line-gap-override": "0%",
-        "size-adjust": "104.7553%"
+        "size-adjust": "104.7553%",
+        "ascent-override": "95.9379%",
+        "descent-override": "28.1609%"
       }
     },
     "mono": {
       "family": "Geist Mono Variable Fallback",
       "descriptors": {
         "src": "local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('Cousine')",
+        "line-gap-override": "0%",
+        "size-adjust": "99.9837%",
         "ascent-override": "100.5164%",
-        "descent-override": "29.5048%",
-        "size-adjust": "99.9837%"
+        "descent-override": "29.5048%"
       }
     },
     "wordmark": {
       "family": "Nunito Variable Fallback",
       "descriptors": {
         "src": "local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo')",
-        "ascent-override": "103.3726%",
-        "descent-override": "36.0935%",
         "line-gap-override": "0%",
-        "size-adjust": "97.8015%"
+        "size-adjust": "97.8015%",
+        "ascent-override": "103.3726%",
+        "descent-override": "36.0935%"
       }
     }
   },
   "from": {
     "Geist.ttf": "Version 1.900",
     "GeistMono.ttf": "Version 1.900",
-    "Nunito.ttf": "Version 3.602"
+    "Nunito.ttf": "Version 3.602",
+    "ibm-plex-sans/IBMPlexSansVF.ttf": "Version 3.201",
+    "ibm-plex-mono/IBMPlexMono-Regular.ttf": "Version 2.3",
+    "source-sans-3/SourceSans3VF.ttf": "Version 3.052;hotconv 1.1.0;makeotfexe 2.6.0",
+    "source-code-pro/SourceCodeProVF.ttf": "Version 1.026;hotconv 1.1.0;makeotfexe 2.6.0",
+    "red-hat-text/RedHatTextVF.ttf": "Version 1.030",
+    "red-hat-mono/RedHatMonoVF.ttf": "Version 1.030",
+    "rubik/RubikVF.ttf": "Version 2.300;gftools[0.9.30]",
+    "roboto-mono/RobotoMonoVF.ttf": "Version 3.001",
+    "lato/Lato-Regular.ttf": "Version 2.015; 2015-08-06; http://www.latofonts.com/",
+    "lato/Lato-Medium.ttf": "Version 2.015; 2015-08-06; http://www.latofonts.com/",
+    "lato/Lato-SemiBold.ttf": "Version 2.015; 2015-08-06; http://www.latofonts.com/",
+    "jetbrains-mono/JetBrainsMonoVF.ttf": "Version 2.304",
+    "atkinson-hyperlegible-next/AtkinsonHyperlegibleNextVF.ttf": "Version 2.001",
+    "atkinson-hyperlegible-mono/AtkinsonHyperlegibleMonoVF.ttf": "Version 2.001",
+    "manrope/ManropeVF.ttf": "Version 4.505",
+    "public-sans/PublicSansVF.ttf": "Version 2.001",
+    "hanken-grotesk/HankenGroteskVF.ttf": "Version 3.013"
   },
   "preload": ["face-e75271a2521b0c4d.woff2", "face-f018c120087d4d7c.woff2"]
 }

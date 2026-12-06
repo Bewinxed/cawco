@@ -31,6 +31,7 @@ import type {
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import type { InstanceRow, WorkItemSummary } from "@cawco/core/protocol";
+import type { UserQuestion } from "@cawco/core/session-messages";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { hubPath } from "@cawco/hub/client";
 import { harnessOf, idOf, seedSidebar } from "#lib/cawco/sidebar-fixture.js";
@@ -46,6 +47,7 @@ import {
   takePulseFrame,
 } from "#lib/cawco/stores/sessions.svelte.js";
 import { takeWorkItem } from "#lib/cawco/stores/work-items.svelte.js";
+import { disclosure } from "#lib/cawco/transcript/disclosure.svelte.js";
 import { admit, left } from "#lib/cawco/transcript/tray.svelte.js";
 import type { Message } from "#lib/cawco/types.js";
 import { hub } from "#lib/platform/hub.js";
@@ -243,22 +245,247 @@ function conversation(): Message[] {
   ];
 }
 
+const SIDEBAR = `${CWD}/apps/dashboard/src/lib/cawco/Sidebar.svelte`;
+const ROW = `${CWD}/apps/dashboard/src/lib/cawco/SessionRow.svelte`;
+const TREE = `${CWD}/apps/dashboard/src/lib/cawco/tree-lines.ts`;
+
+/** The row grid as the agent proposes it: the fenced block in its reply. */
+const ROW_GRID = [
+  "/** The rail's row: a lead column, the words, and the end column. */",
+  "export const RAIL_ROW = {",
+  "  /** The lead column: a mark's box and the gap after it. */",
+  '  lead: "var(--spacing-mark-tile)",',
+  '  gap: "var(--spacing-space-2)",',
+  "  /** The words take the rest and never push the end column. */",
+  '  words: "minmax(0, 1fr)",',
+  "  /** The end column: the age, as wide as the widest in the tree. */",
+  '  end: "max-content",',
+  "} as const;",
+  "",
+  "export function railColumns(depth: number): string {",
+  '  const step = [RAIL_ROW.lead, RAIL_ROW.gap].join(" + ");',
+  '  const indent = "calc(" + depth + " * (" + step + "))";',
+  "  return [",
+  "    indent,",
+  "    RAIL_ROW.lead,",
+  "    RAIL_ROW.words,",
+  "    RAIL_ROW.end,",
+  '  ].join(" ");',
+  "}",
+].join("\n");
+
+/** What the conversation in front asks me. */
+const MACHINES_QUESTION: UserQuestion = {
+  question:
+    "The machines list draws a status dot, not a mark. How should its rows sit in the lead column?",
+  header: "Machines",
+  multiSelect: false,
+  options: [
+    {
+      label: "Dot centred in the lead column (Recommended)",
+      description:
+        "Every row's words start at the same x; the dot stands where a mark would.",
+    },
+    {
+      label: "Give each machine a mark",
+      description:
+        "A tile with the machine's glyph, the same size as a session's.",
+    },
+  ],
+};
+
+/** The open conversation in front: a long session with every kind of turn. */
+function frontConversation(): Message[] {
+  const s = SESSIONS.working;
+  return [
+    block(
+      "user",
+      "Move the sidebar onto the kit's row grid and glyphs.",
+      58,
+      {},
+      s
+    ),
+    block(
+      "assistant",
+      [
+        "I'll start with where the rows are drawn today, then the tree lines that hang off them. Three things set the sidebar apart from the kit right now:",
+        "",
+        "- `SessionRow.svelte` pads its own lead column instead of reading the row grid, so a session's mark and a project's folder start at different x.",
+        "- The tree lines in `tree-lines.ts` assume a 20px mark, while the rows draw 16px boxes.",
+        "- Each part of the sidebar wraps its rows in its own `div` with its own padding, so the room between parts differs.",
+        "",
+        `The kit's grid is in [ui/row](cawco:file/${CHANGED_IN}/apps/dashboard/src/lib/components/ui/row/row.svelte), the same one the board's lists use. I'll read the three files first.`,
+      ].join("\n"),
+      57,
+      {},
+      s
+    ),
+    block(
+      "thinking",
+      "The rail's tree steps each level by its parent's mark plus the row's gap, so if the mark size and the gap both come from tokens, the lines and the indents can't drift apart again. The end column has to be as wide as the widest age in the tree, or the titles will end at different x.",
+      57,
+      { thinkingDurationMs: MINUTE_MS / 3 },
+      s
+    ),
+    call("Read", { file_path: SIDEBAR }, 56, "", "success", s),
+    call("Read", { file_path: ROW }, 56, "", "success", s),
+    call("Read", { file_path: TREE }, 56, "", "success", s),
+    call(
+      "Grep",
+      {
+        pattern: "row-grid|rows-grid|row-cells",
+        path: `${CWD}/apps/dashboard/src`,
+      },
+      55,
+      "apps/dashboard/src/design.css:1305\napps/dashboard/src/design.css:1312\napps/dashboard/src/lib/cawco/usage/LimitLines.svelte:39",
+      "success",
+      s
+    ),
+    call(
+      "Bash",
+      {
+        command:
+          "bun run lint -- apps/dashboard/src/lib/cawco --rule design/no-restyle",
+        description: "Lint the sidebar's files for restyled kit components",
+      },
+      54,
+      [
+        "apps/dashboard/src/lib/cawco/SessionRow.svelte:520:9  design/no-restyle  min-h-space-8 restyles Sidebar.MenuButton's row height",
+        "apps/dashboard/src/lib/cawco/home/GroupParent.svelte:81:3  design/no-restyle  ps-space-3 restyles Sidebar.MenuButton's inset",
+        "",
+        "2 problems (2 errors, 0 warnings)",
+      ].join("\n"),
+      "error",
+      s
+    ),
+    block(
+      "assistant",
+      [
+        "Two rows restyle the kit's button, which is why their insets drift. I'd put the rail's geometry in one place, so the rows, the tree lines and the end column all read the same numbers:",
+        "",
+        "```ts",
+        ROW_GRID,
+        "```",
+        "",
+        "Every row then draws on `railColumns(depth)`, the tree lines read the same lead and gap, and the two restyles go away. Nothing else on the board changes: the board's lists keep the kit's own grid.",
+      ].join("\n"),
+      52,
+      {},
+      s
+    ),
+    block(
+      "user",
+      "Do it, but keep the age column exactly where it is today. And check the projects list too, not just Recent: the folders there have the same problem, and the phone's sheet draws the same rows at a finger's height, so look at that before you call it done.",
+      49,
+      {},
+      s
+    ),
+    call(
+      "Edit",
+      {
+        file_path: ROW,
+        old_string: [
+          '<a class="flex items-center gap-space-2 py-space-1 pl-space-3 pr-space-3">',
+          "  <SessionMark {agent} {status} />",
+          '  <span class="flex-auto truncate">{title}</span>',
+          '  <span class="num type-meta">{age}</span>',
+          "</a>",
+        ].join("\n"),
+        new_string: [
+          '<a class="grid items-center" style:grid-template-columns={railColumns(depth)}>',
+          '  <span aria-hidden="true"></span>',
+          "  <SessionMark {agent} {status} />",
+          '  <span class="min-w-0 truncate">{title}</span>',
+          '  <span class="num type-meta text-tx-2">{age}</span>',
+          "</a>",
+        ].join("\n"),
+      },
+      47,
+      "",
+      "success",
+      s
+    ),
+    call(
+      "Edit",
+      {
+        file_path: `${CWD}/apps/dashboard/src/lib/cawco/home/GroupParent.svelte`,
+        old_string: '<Sidebar.MenuButton class="ps-space-3">',
+        new_string: "<Sidebar.MenuButton>",
+      },
+      46,
+      "",
+      "success",
+      s
+    ),
+    block(
+      "tool.handoff",
+      "",
+      45,
+      {
+        toolName: "mcp__cawco__delegate",
+        toolInput: {
+          title: "Measure the sidebar's rows on the phone's sheet at 390px",
+          prompt:
+            "Open the sidebar sheet at 390px on the stage, measure every row's lead, words and end column, and report any row whose title starts at a different x from its siblings.",
+        },
+        toolStatus: "success",
+        handoffKind: "delegate",
+        delegateInstanceId: DELEGATES.done,
+        delegateTitle:
+          "Measure the sidebar's rows on the phone's sheet at 390px",
+        handoffBrief:
+          "Open the sidebar sheet at 390px on the stage, measure every row's lead, words and end column, and report any row whose title starts at a different x from its siblings.",
+        toolResult: `Started ${DELEGATES.done}`,
+      },
+      s
+    ),
+    call(
+      "Bash",
+      {
+        command: "bun run check",
+        description: "Run the repository's checks after the row grid change",
+      },
+      40,
+      [
+        "── biome check (1729 files) · 7.5s · ok",
+        "── golar lint (2419 files) · 23.1s · ok",
+        "── golar tsc -b (13 projects) · 8.0s · ok",
+        "── knip · 4.9s · ok",
+        "check: 34 checks passed in 27.3s",
+      ].join("\n"),
+      "success",
+      s
+    ),
+    block(
+      "assistant",
+      [
+        "Done on Recent and Projects. Every row now reads `railColumns(depth)`, so:",
+        "",
+        "1. a session's tile starts exactly where its project's name starts, at every depth;",
+        "2. the tree's tick ends one gap before the tile it reaches;",
+        "3. the age column keeps its x, as you asked, measured at 244 on every row.",
+        "",
+        "Measured on the stage at 1440, before and after:",
+        "",
+        "| Row | Mark x before | Mark x after | Title x after | Age x |",
+        "| --- | ---: | ---: | ---: | ---: |",
+        "| cockpit (project) | 16 | 16 | 40 | — |",
+        "| Why does the hub's migration check refuse a nightly branch | 36 | 40 | 64 | 244 |",
+        "| Move the sidebar onto the kit's row grid and glyphs | 36 | 40 | 64 | 244 |",
+        "| Northwind onboarding and billing migration (project) | 16 | 16 | 40 | — |",
+        "| Checkout returns 404 after payment | 36 | 40 | 64 | 244 |",
+        "",
+        "The phone's sheet is with a delegate now, measuring every row at 390px. One thing I couldn't settle on my own: the machines list under Projects draws a status dot, not a mark, so it doesn't sit in the lead column the same way. I've asked how you want it.",
+      ].join("\n"),
+      12,
+      {},
+      s
+    ),
+  ];
+}
+
 /** A short tail of what a session did: what its card's live tail shows. */
 const TAILS: [session: string, calls: [string, Record<string, unknown>][]][] = [
-  [
-    SESSIONS.working,
-    [
-      [
-        "Read",
-        { file_path: `${CWD}/apps/dashboard/src/lib/cawco/Sidebar.svelte` },
-      ],
-      ["Grep", { pattern: "row-grid", path: `${CWD}/apps/dashboard/src` }],
-      [
-        "Edit",
-        { file_path: `${CWD}/apps/dashboard/src/lib/cawco/SessionRow.svelte` },
-      ],
-    ],
-  ],
   [
     SESSIONS.long,
     [
@@ -758,6 +985,42 @@ export function seedParts(): void {
   const said = conversation();
   asking.blocks = said;
   asking.messages = said;
+
+  const front = session(SESSIONS.working);
+  front.machineId = BUILD;
+  front.cwd = CWD;
+  front.harness = "claude";
+  front.model = "claude-opus-5-5";
+  front.initialized = true;
+  const spoken = frontConversation();
+  front.blocks = spoken;
+  front.messages = spoken;
+  // Its first edit stands open, its diff drawn.
+  const edited = spoken.find((one) => one.metadata?.toolName === "Edit");
+  if (edited) {
+    disclosure(edited).set(true);
+  }
+  // It waits on my answer to its question.
+  takePermissionRequest({
+    kind: "permission_request",
+    instanceId: SESSIONS.working,
+    requestId: "parts-front-question",
+    harness: "claude",
+    input: { questions: [MACHINES_QUESTION] },
+    toolName: "AskUserQuestion",
+    raisedAt: Date.now() - 11 * MINUTE_MS,
+    presentation: presentPermission(
+      "AskUserQuestion",
+      { questions: [MACHINES_QUESTION] },
+      {
+        asker: "Claude Code",
+        project: "cockpit",
+        current: () => undefined,
+        memory: () => undefined,
+        projectName: () => undefined,
+      }
+    ),
+  });
 
   const recalled = session(RECALLED);
   recalled.machineId = BUILD;

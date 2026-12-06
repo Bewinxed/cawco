@@ -51,8 +51,16 @@ import type { Font, FontCollection } from "fontkit";
 import { z } from "zod";
 import coverage from "./house-faces.json" with { type: "json" };
 
-/** Which role a face plays: words, code, paths and IDs, or the wordmark. */
-export type FaceRole = "sans" | "mono" | "wordmark";
+/**
+ * Which role a face plays: words, code, paths and IDs, or the wordmark; or
+ * a candidate, a face the design board's font-set pick offers in place of
+ * the sans or the mono (theme.css `data-face-*`), served beside the house's
+ * and fetched only where a set names it.
+ */
+type FaceRole = "sans" | "mono" | "wordmark" | "candidate";
+
+/** The roles the product itself draws in. */
+export type ProductRole = Exclude<FaceRole, "candidate">;
 
 /**
  * The local face a house face falls back to: Capsize's metrics for it
@@ -67,8 +75,8 @@ interface LocalFallback {
 
 /** A house face: its family as a page's CSS names it, its file and its weight axis. */
 interface HouseFace {
-  /** Its file's own `wght` axis as `font-weight` takes it, `300 900`; the faces script holds it to the file's. */
-  axis: string;
+  /** Its file's own `wght` axis as `font-weight` takes it, `300 900`, or null for a static file; the faces script holds it to the file's. */
+  axis: string | null;
   /** Where its file is kept: the repository's `assets/fonts/`, or the Apple app's fonts. */
   dir: "assets" | "apple";
   fallback: LocalFallback;
@@ -110,7 +118,64 @@ const ARIAL: LocalFallback = {
   alike: ["Liberation Sans", "Arimo"],
 };
 
-/** The faces, upright, each one variable file. */
+const COURIER: LocalFallback = {
+  metrics: "courierNew",
+  alike: ["Liberation Mono", "Cousine"],
+};
+
+/**
+ * The font-set pick's candidates (project assets a78780bf/font-pairs-free.md),
+ * each from github.com/google/fonts with its `OFL.txt` beside it under
+ * `assets/fonts/`, uprights only: its family, its file, its weights as
+ * `font-weight` takes them (a variable file's range, a static file's one
+ * weight), and whether it is a mono, whose fallback is Courier's metrics.
+ * Each keeps its hinting, which in these files is `prep` and `gasp` alone.
+ */
+const CANDIDATES: readonly (readonly [
+  family: string,
+  file: string,
+  weight: string,
+  mono: boolean,
+])[] = [
+  ["IBM Plex Sans", "ibm-plex-sans/IBMPlexSansVF.ttf", "100 700", false],
+  ["IBM Plex Mono", "ibm-plex-mono/IBMPlexMono-Regular.ttf", "400", true],
+  ["Source Sans 3", "source-sans-3/SourceSans3VF.ttf", "200 900", false],
+  ["Source Code Pro", "source-code-pro/SourceCodeProVF.ttf", "200 900", true],
+  ["Red Hat Text", "red-hat-text/RedHatTextVF.ttf", "300 700", false],
+  ["Red Hat Mono", "red-hat-mono/RedHatMonoVF.ttf", "300 700", true],
+  ["Rubik", "rubik/RubikVF.ttf", "300 900", false],
+  ["Roboto Mono", "roboto-mono/RobotoMonoVF.ttf", "100 700", true],
+  ["Lato", "lato/Lato-Regular.ttf", "400", false],
+  ["Lato", "lato/Lato-Medium.ttf", "500", false],
+  ["Lato", "lato/Lato-SemiBold.ttf", "600", false],
+  ["JetBrains Mono", "jetbrains-mono/JetBrainsMonoVF.ttf", "100 800", true],
+  [
+    "Atkinson Hyperlegible Next",
+    "atkinson-hyperlegible-next/AtkinsonHyperlegibleNextVF.ttf",
+    "200 800",
+    false,
+  ],
+  [
+    "Atkinson Hyperlegible Mono",
+    "atkinson-hyperlegible-mono/AtkinsonHyperlegibleMonoVF.ttf",
+    "200 800",
+    true,
+  ],
+  ["Manrope", "manrope/ManropeVF.ttf", "200 800", false],
+  ["Public Sans", "public-sans/PublicSansVF.ttf", "100 900", false],
+  ["Hanken Grotesk", "hanken-grotesk/HankenGroteskVF.ttf", "100 900", false],
+];
+
+/**
+ * A candidate's features its pieces leave out beside the picker's: Source
+ * Code Pro composes a G and its combining tilde through `ccmp` across two
+ * pieces, so its pieces leave `ccmp` out with the glyphs only it reaches.
+ */
+const LEAVES: Readonly<Record<string, readonly string[]>> = {
+  "Source Code Pro": [...PICKER_ONLY, "ccmp"],
+};
+
+/** The faces, upright: the product's, each one variable file, then the candidates'. */
 const HOUSE_FACES: readonly HouseFace[] = [
   {
     role: "sans",
@@ -155,6 +220,17 @@ const HOUSE_FACES: readonly HouseFace[] = [
     leaves: PICKER_ONLY,
     fallback: ARIAL,
   },
+  ...CANDIDATES.map(([family, file, weight, mono]): HouseFace => ({
+    role: "candidate",
+    family,
+    file,
+    dir: "assets",
+    hinting: true,
+    axis: weight.includes(" ") ? weight : null,
+    weight,
+    leaves: LEAVES[family] ?? PICKER_ONLY,
+    fallback: mono ? COURIER : ARIAL,
+  })),
 ];
 
 /** Where the faces' files are kept: each file's one copy in the repository. */
@@ -382,7 +458,7 @@ async function cutPiece(
 }
 
 /** What a surface's first paint draws in each face, as text: every character of it, each once or more. */
-export type FirstPaintText = Record<FaceRole, string>;
+export type FirstPaintText = Record<ProductRole, string>;
 
 /**
  * The house pieces with each face's latin piece split in two for a surface
@@ -405,7 +481,7 @@ export async function firstPaintPieces(
   const pieces: FacePiece[] = [];
   for (const piece of await houseFacePieces()) {
     const face = faces.find((one) => one.file === piece.file);
-    if (!face || piece.cut !== "latin") {
+    if (!face || face.role === "candidate" || piece.cut !== "latin") {
       pieces.push(piece);
       continue;
     }
@@ -493,7 +569,7 @@ export const subsetOptions = (
     glyphNames,
     keepFeatures: [...keep],
     noHinting: !face.hinting,
-    ...(face.weight === face.axis
+    ...(face.axis === null || face.weight === face.axis
       ? {}
       : { variationAxes: { wght: { min, max } } }),
   };
@@ -557,6 +633,7 @@ export async function houseFaceSheet(
     css: `${[
       ...sheet.map((piece) => faceRule(piece, `${at}${piece.name}`)),
       ...Object.values(COVERAGE.fallbacks).map(fallbackRule),
+      ...COVERAGE.candidates.map(fallbackRule),
     ].join("\n")}\n`,
     files: sheet.map((piece) => [piece.name, piece.bytes]),
   };
@@ -586,14 +663,16 @@ export interface FaceFallback {
  * mono face's, as a decision page loads them).
  */
 export interface HouseCoverage {
-  faces: Record<FaceRole, FaceCoverage>;
-  fallbacks: Record<FaceRole, FaceFallback>;
+  /** Each candidate family's fallback, one a family. */
+  candidates: FaceFallback[];
+  faces: Record<ProductRole, FaceCoverage>;
+  fallbacks: Record<ProductRole, FaceFallback>;
   from: Record<string, string>;
   preload: string[];
 }
 
 /** The faces whose latin pieces a decision page's first paint sets. */
-export const FIRST_PAINT_ROLES: readonly FaceRole[] = ["sans", "mono"];
+export const FIRST_PAINT_ROLES: readonly ProductRole[] = ["sans", "mono"];
 
 const COVERAGE: HouseCoverage = coverage;
 

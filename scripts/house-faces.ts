@@ -29,13 +29,13 @@ import {
   type FaceCoverage,
   type FaceFallback,
   type FacePiece,
-  type FaceRole,
   FIRST_PAINT_ROLES,
   featuresOf,
   type HouseCoverage,
   heldBy,
   houseFacePieces,
   isMark,
+  type ProductRole,
   pairsOf,
   readHouseFaces,
   subsetOptions,
@@ -87,6 +87,10 @@ async function fallbackOf(
       src: [src, ...face.fallback.alike.map((name) => `local('${name}')`)].join(
         ", "
       ),
+      // Capsize leaves a zero line gap and a 100% size unsaid; the data
+      // file says them, so every fallback's descriptors have one shape.
+      "line-gap-override": "0%",
+      "size-adjust": "100%",
       ...Object.fromEntries(
         Object.entries(overrides).map(([name, value]) => [
           name.replace(CAMEL, (letter) => `-${letter.toLowerCase()}`),
@@ -119,23 +123,24 @@ const [served, named] = await Promise.all([
   cutHouseFaces({ glyphNames: true }),
 ]);
 
-const faces: Partial<Record<FaceRole, FaceCoverage>> = {};
-const fallbacks: Partial<Record<FaceRole, FaceFallback>> = {};
+const faces: Partial<Record<ProductRole, FaceCoverage>> = {};
+const fallbacks: Partial<Record<ProductRole, FaceFallback>> = {};
+const candidates: FaceFallback[] = [];
 const preload: string[] = [];
 const from: Record<string, string> = {};
 const sizes: string[] = [];
 for (const face of readHouseFaces()) {
   const whole = fontOf(face.bytes);
-  if (axisOf(whole) !== face.axis) {
+  if (axisOf(whole) !== (face.axis ?? "missing")) {
     fail(
-      `${face.file}'s wght axis is ${axisOf(whole)}, not the ${face.axis} house-faces.ts gives it.`
+      `${face.file}'s wght axis is ${axisOf(whole)}, not the ${face.axis ?? "none"} house-faces.ts gives it.`
     );
   }
   const drawn = new Map<number, string>();
   const pieces = piecesOf(served, face.file);
   for (const piece of pieces) {
     const font = fontOf(piece.bytes);
-    if (axisOf(font) !== face.weight) {
+    if (axisOf(font) !== (face.axis === null ? "missing" : face.weight)) {
       fail(
         `${face.file}'s ${piece.cut} piece has wght ${axisOf(font)}, not ${face.weight}.`
       );
@@ -202,9 +207,17 @@ for (const face of readHouseFaces()) {
       `${face.file} leaves out ${face.leaves.join(", ")}, and with them ${onlyLeft.join(", ")}; the sans face keeps every glyph.`
     );
   }
-  faces[face.role] = { family: face.family, ranges: pairsOf(drawn.keys()) };
-  fallbacks[face.role] = await fallbackOf(face);
-  if (FIRST_PAINT_ROLES.includes(face.role)) {
+  if (face.role === "candidate") {
+    // A candidate keeps only its fallback, one a family, however many
+    // files it is cut from.
+    if (!candidates.some((one) => one.family === `${face.family} Fallback`)) {
+      candidates.push(await fallbackOf(face));
+    }
+  } else {
+    faces[face.role] = { family: face.family, ranges: pairsOf(drawn.keys()) };
+    fallbacks[face.role] = await fallbackOf(face);
+  }
+  if (face.role !== "candidate" && FIRST_PAINT_ROLES.includes(face.role)) {
     const latin = pieces.find((piece) => piece.cut === "latin");
     if (!latin) {
       fail(`${face.file} has no latin piece for a decision page to preload.`);
@@ -232,6 +245,7 @@ if (!(
 }
 
 const coverage: HouseCoverage = {
+  candidates,
   faces: { sans, mono, wordmark },
   fallbacks: {
     sans: fallbacks.sans,
