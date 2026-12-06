@@ -405,13 +405,15 @@
   bind:this={root}
   class="@container/leaf level-pane flex h-dvh w-dvw min-w-0 flex-col overflow-hidden bg-(--ground)"
 >
-  <HubBand />
   <div
     class="relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden contain-layout"
     data-hang-layer={layer.id}
     data-slot="leaf"
   >
     <PaneTabs {leaf} />
+    <!-- Under the tab row, as the desk's shell stands it: the bar hosts the
+         tabs, and the band's row is the page's top under the bar. -->
+    <HubBand />
     <div
       class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
       data-slot="stack"

@@ -1952,12 +1952,20 @@
       <!-- The rail holds the screen's leading edge, so it keeps a landscape
          notch's inset clear inside its own width, in the sidebar's ground:
          its outer edge stays where a drag puts it (`startDrag`). -->
+      <!-- Where the bar floats over the page (`under:`), the row starts
+           at the screen's top behind it: the rail starts its rows the
+           bar's height down, under the brand, as the page's scroller pads
+           its own top. -->
       <aside
         data-slot="rail"
         data-full={full || undefined}
         data-away={(railHidden && !railLeaving) || undefined}
         data-leaving={railLeaving || undefined}
-        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-notch)"
+        data-under={(!underSides && under) || undefined}
+        data-under-wide={underSides?.wide || undefined}
+        data-under-drawer={underSides?.drawer || undefined}
+        data-under-upright={underSides?.upright || undefined}
+        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-notch) under:pt-top-bar"
         style="--sidebar-width: var(--rail-w, {firstWidth === null
           ? 'var(--spacing-rail)'
           : `${firstWidth}px`})"
