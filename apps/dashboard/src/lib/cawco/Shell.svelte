@@ -1657,7 +1657,7 @@
       data-under-wide={underSides?.wide || undefined}
       data-under-drawer={underSides?.drawer || undefined}
       data-under-upright={underSides?.upright || undefined}
-      class="group/top peer/top relative h-top-bar shrink-0 flex data-peek-beside:me-96 data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
+      class="group/top peer/top @container/top relative h-top-bar shrink-0 flex data-peek-beside:me-96 data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
       style:--top-end={"calc(var(--spacing-space-6) + env(safe-area-inset-right, 0px))"}
       style:--shelf-end={"calc(var(--radius-sm) + env(safe-area-inset-right, 0px))"}
       style:--top-inset-start="env(safe-area-inset-left, 0px)"
@@ -1795,10 +1795,20 @@
                  their columns, where the grid's own stands (the 1px
                  between the groups): the column's shadow, outside its
                  box. -->
+              <!-- A lone group's column stands over its pane from the
+                   server's paint, before followPanes has measured
+                   anything (`data-lone`): from the rail's edge, less the
+                   slot's own start past the toggle's room (`brand`'s
+                   `--brand-start`), to the pane's end short of Caw's
+                   column, read in the bar's width (`@container/top`).
+                   The script then writes the same box. -->
               <div
                 data-slot="col"
-                class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line)"
+                class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line) data-lone:start-(--lone-start) data-lone:w-(--lone-w)"
                 data-col={leaf.id}
+                data-lone={(barLeaves.length === 1 && !railHidden) || undefined}
+                style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-control-xs) - 2 * var(--spacing-space-2))"}
+                style:--lone-w={`min(100% - var(--lone-start), 100cqi - var(--rail-w, var(--spacing-rail)) - env(safe-area-inset-left, 0px)${cawOpen ? " - var(--container-xs)" : ""})`}
                 data-focused={(groupsApart &&
                   workspace.focusedLeafId === leaf.id) ||
                   undefined}
@@ -1889,9 +1899,9 @@
         {#if railed !== false}
           <div class="hidden desk:contents">
             <!-- On the bar's floor, as the tabs stand, at their height. -->
-            {#if files.session}
+            {#if filesSession}
               <TopBarItem
-                count={filesCount(files.session) ?? 0}
+                count={filesCount(filesSession) ?? 0}
                 label="Files"
                 onclick={() => barGlass.toggle("files")}
               />
