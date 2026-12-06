@@ -3,6 +3,7 @@
  * one of them calls. `db/index.ts` builds it once and hands it to each.
  */
 
+import type { FleetDeniedTool } from "@cawco/core/fleet";
 import { and, eq, inArray, not, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { type AreasDb, areasDb } from "./areas";
@@ -27,8 +28,12 @@ export interface DbCore extends ArtifactEvents, Revocations {
   /** The areas and which project sits in which (db/areas.ts). */
   readonly areasStore: AreasDb;
   readonly db: BunSQLiteDatabase;
+  /** The replacement for each of the fleet's denied tools that names one, by that tool. */
+  readonly deniedInstead: () => Record<string, string>;
   /** The fleet's tool denials, in the order they were added. */
   readonly deniedToolNames: () => string[];
+  /** The fleet's tool denials with each one's replacement, in the order they were added. */
+  readonly deniedToolRows: () => FleetDeniedTool[];
   /** Deletes session rows and everything keyed to them, inside the caller's transaction. */
   readonly dropInstances: (tx: Tx, ids: readonly string[]) => void;
   /** The fleet's choices row, which drizzle 0032 writes on every hub. */
@@ -154,13 +159,26 @@ export const dbCore = (
     tx.delete(instances).where(inArray(instances.id, list)).run();
   };
 
-  const deniedToolNames = (): string[] =>
+  const deniedToolRows = (): FleetDeniedTool[] =>
     db
-      .select({ tool: fleetDeniedTools.tool })
+      .select()
       .from(fleetDeniedTools)
       .orderBy(sql`rowid`)
       .all()
-      .map(({ tool }) => tool);
+      .map(({ tool, useInstead }) => ({
+        tool,
+        ...(useInstead ? { useInstead } : {}),
+      }));
+
+  const deniedToolNames = (): string[] =>
+    deniedToolRows().map(({ tool }) => tool);
+
+  const deniedInstead = (): Record<string, string> =>
+    Object.fromEntries(
+      deniedToolRows().flatMap(({ tool, useInstead }) =>
+        useInstead ? [[tool, useInstead]] : []
+      )
+    );
 
   /** The fleet's choices row, which drizzle 0032 writes on every hub. */
   const supervisorChoices = (): typeof supervisorConfig.$inferSelect => {
@@ -182,7 +200,9 @@ export const dbCore = (
     ...credentials,
     areasStore,
     db,
+    deniedInstead,
     deniedToolNames,
+    deniedToolRows,
     dropInstances,
     supervisorChoices,
     takeChanges,

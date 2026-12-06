@@ -72,6 +72,13 @@ export interface DelegateType {
    * ({@link StartingSet}). Absent: everything installed, as before any set.
    */
   startingSet?: StartingSet;
+  /**
+   * The tool a session is told to use instead of one of {@link denyTools},
+   * by that denied name (Claude Code's, as `denyTools` writes it): any tool
+   * name, an MCP tool's included. A harness that refuses a denied call names
+   * it ({@link deniedInsteadBy}); a denied tool with none is refused alone.
+   */
+  useInstead?: Record<string, string>;
 }
 
 /**
@@ -237,6 +244,10 @@ export const delegateTypeProblem = (
   );
   if (badConnection !== undefined) {
     return `“${badConnection}” is not a connection name: up to 24 lowercase letters, digits and hyphens`;
+  }
+  const instead = useInsteadProblem(draft.denyTools ?? [], draft.useInstead);
+  if (instead) {
+    return instead;
   }
   // A deny list and a starting set are kept only where its harness enforces
   // them: a type that names what its harness cannot enforce would store a
@@ -495,6 +506,54 @@ export const deniedToolsBy = (
   }
   return { tools: [...tools], unmapped };
 };
+
+/**
+ * Each replacement in `useInstead` (keyed by a name a denied-tool list
+ * writes in Claude Code's names) by the names `map` denies that tool as: the
+ * same reading {@link deniedToolsBy} gives the denial, so a denied
+ * `WebSearch` that agy denies as `search_web` keeps its replacement there.
+ */
+export const deniedInsteadBy = (
+  map: DeniedToolNames,
+  useInstead: Readonly<Record<string, string>>
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(useInstead).flatMap(([denied, instead]) =>
+      deniedToolsBy(map, [denied]).tools.map((tool) => [tool, instead])
+    )
+  );
+
+/**
+ * Why `useInstead` cannot go with the denied-tool list `denied`, or nothing
+ * when it can: each key is one of `denied`, each replacement a name.
+ */
+const useInsteadProblem = (
+  denied: readonly string[],
+  useInstead: Readonly<Record<string, string>> | undefined
+): string | undefined => {
+  for (const [tool, instead] of Object.entries(useInstead ?? {})) {
+    if (!denied.includes(tool)) {
+      return delegateTypesWords.problemInsteadNotDenied(tool);
+    }
+    if (!instead.trim()) {
+      return delegateTypesWords.problemInsteadBlank(tool);
+    }
+  }
+  return undefined;
+};
+
+/**
+ * What a spawn carries of `type`'s denials: its denied tools, and the
+ * replacement for each that names one.
+ */
+export const typeDenials = (
+  type: Pick<DelegateType, "denyTools" | "useInstead"> | undefined
+): { denyTools?: string[]; useInstead?: Record<string, string> } => ({
+  ...(type?.denyTools?.length ? { denyTools: type.denyTools } : {}),
+  ...(type?.useInstead && Object.keys(type.useInstead).length > 0
+    ? { useInstead: type.useInstead }
+    : {}),
+});
 
 /**
  * Why `harness` cannot carry this denied-tool list, in a sentence, or nothing

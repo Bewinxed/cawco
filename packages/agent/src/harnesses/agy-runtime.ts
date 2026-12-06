@@ -376,10 +376,12 @@ class AgySession {
   #judged(): Judged {
     const session = this;
     const denied = new Set(this.#start.denied);
+    const useInstead = new Map(Object.entries(this.#start.useInstead));
     const { home } = this.#start.launch;
     const { workspace } = this.#start;
     return {
       denied,
+      useInstead,
       get mode() {
         return session.#mode;
       },

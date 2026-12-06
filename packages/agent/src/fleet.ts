@@ -281,6 +281,12 @@ export interface ClaudeFleetSidecar {
    */
   cliLinksLeft?: CliLinks;
   /**
+   * The tool a session is told to use instead of one of {@link deniedTools},
+   * by that denied name, synced with it. None from a hub before
+   * replacements, or where no denial names one.
+   */
+  deniedInstead?: Record<string, string>;
+  /**
    * The fleet's denied-tools list, synced from `fleet_denied_tools`. None
    * before the machine's first sync: the machine has not heard the list,
    * and {@link readFleetDenials} says so.
@@ -486,8 +492,12 @@ const scriptPathOf = (record: ManagedHook): string | undefined =>
  */
 const policyFieldsOf = (
   stored: Partial<ClaudeFleetSidecar> | undefined
-): Pick<ClaudeFleetSidecar, "deniedTools" | "deniedWritten" | "ownTools"> => ({
+): Pick<
+  ClaudeFleetSidecar,
+  "deniedTools" | "deniedInstead" | "deniedWritten" | "ownTools"
+> => ({
   ...(stored?.deniedTools ? { deniedTools: stored.deniedTools } : {}),
+  ...(stored?.deniedInstead ? { deniedInstead: stored.deniedInstead } : {}),
   ...(stored?.ownTools ? { ownTools: stored.ownTools } : {}),
   ...(stored?.deniedWritten ? { deniedWritten: stored.deniedWritten } : {}),
 });
@@ -3724,6 +3734,7 @@ const converge = async (
         ...(denials.kind === "known"
           ? {
               deniedTools: [...denials.denials.deniedTools],
+              deniedInstead: { ...denials.denials.deniedInstead },
               ownTools: denials.denials.ownTools,
             }
           : {}),

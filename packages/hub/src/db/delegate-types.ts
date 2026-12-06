@@ -76,7 +76,7 @@ const listsOf = (db: BunSQLiteDatabase, names: readonly string[]) => {
         .where(inArray(delegateTypeDenyTools.typeName, [...names]))
         .orderBy(sql`rowid`)
         .all(),
-      (row) => row.tool
+      (row) => row
     ),
     connections: byName(
       db
@@ -109,7 +109,13 @@ const typeOf = (
   const named = (list: Map<string, string[]>) => list.get(row.name) ?? [];
   const mayStart = row.mayStartAny ? [ANY_TYPE] : named(lists.mayStart);
   const skills = named(lists.skills);
-  const denyTools = named(lists.denyTools);
+  const denials = lists.denyTools.get(row.name) ?? [];
+  const denyTools = denials.map((one) => one.tool);
+  const useInstead = Object.fromEntries(
+    denials.flatMap((one) =>
+      one.useInstead ? [[one.tool, one.useInstead]] : []
+    )
+  );
   const connections = named(lists.connections);
   const set = lists.startingSet.get(row.name) ?? [];
   const of = (kind: StartingSetKind) =>
@@ -122,6 +128,7 @@ const typeOf = (
     ...(isEffortLevel(row.effort) ? { effort: row.effort } : {}),
     ...(skills.length > 0 ? { skills } : {}),
     ...(denyTools.length > 0 ? { denyTools } : {}),
+    ...(Object.keys(useInstead).length > 0 ? { useInstead } : {}),
     ...(mayStart.length > 0 ? { mayStart } : {}),
     ...(row.account ? { account: row.account } : {}),
     ...(connections.length > 0 ? { connections } : {}),
@@ -176,7 +183,13 @@ const putLists = (tx: Tx, draft: DelegateType): void => {
   }
   if (draft.denyTools?.length) {
     tx.insert(delegateTypeDenyTools)
-      .values(draft.denyTools.map((tool) => ({ typeName, tool })))
+      .values(
+        draft.denyTools.map((tool) => ({
+          typeName,
+          tool,
+          useInstead: draft.useInstead?.[tool]?.trim() || null,
+        }))
+      )
       .onConflictDoNothing()
       .run();
   }

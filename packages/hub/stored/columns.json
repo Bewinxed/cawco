@@ -7328,6 +7328,15 @@
           "title": {
             "type": "string"
           },
+          "useInstead": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "workspace": {
             "type": "object",
             "properties": {

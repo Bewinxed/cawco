@@ -16,6 +16,8 @@
  * role: web-facing        # its toolset
  * budget: { usd: 2, per: day }
  * lands: none             # drafts, not commits
+ * deny: [WebSearch]
+ * use_instead: { WebSearch: crw_search }
  * fresh_context: true      # never sent to a warm owner (core `freshContext`)
  * starting_set:           # what its sessions start with, besides CawCo's own
  *   skills: [brand-voice, x-post]
@@ -27,8 +29,9 @@
  * The file's name is the type's name; the body is its description (what a
  * calling model routes by), unless the front matter gives one. A type is a
  * preset: there is no persona text. `deny` (Claude's tool
- * names) and `may_start` (`[browser]`, or `any`) mean what a fleet type's
- * `denyTools` and `mayStart` mean, `account:` names the account its sessions prefer
+ * names), `use_instead` (a denied name: the tool to use instead) and
+ * `may_start` (`[browser]`, or `any`) mean what a fleet type's `denyTools`,
+ * `useInstead` and `mayStart` mean, `account:` names the account its sessions prefer
  * (an account id), and `starting_set:` is a fleet type's `startingSet` (core
  * `StartingSet`), read as the project's own `starting-set.md` is: a delegate
  * of the type takes it before its project's (hub starting-set.ts).
@@ -118,6 +121,7 @@ const KNOWN_FIELDS = new Set([
   "budget",
   "lands",
   "deny",
+  "use_instead",
   "may_start",
   "account",
   "description",
@@ -153,6 +157,47 @@ const budgetOf = (line: FrontMatterLine): DelegateBudget | string => {
     }
   }
   return budget;
+};
+
+/**
+ * `use_instead:` as `{ WebSearch: crw_search }`, or the same pairs indented
+ * under the key: each denied name (Claude's, which may hold `-`, `*` and
+ * `__`) and the tool to use instead, or why a pair does not read.
+ */
+const useInsteadOf = (
+  line: FrontMatterLine
+): Record<string, string> | string => {
+  const flow = line.value.trim();
+  const pairs = flow.startsWith("{")
+    ? flow.replace(/^\{|\}$/gu, "").split(",")
+    : line.under.map((under) => under.replace(LEADING_SPACE, ""));
+  const instead: Record<string, string> = {};
+  for (const raw of pairs.map((pair) => pair.trim()).filter(Boolean)) {
+    const colon = raw.indexOf(":");
+    const tool = raw.slice(0, colon).trim();
+    const replacement = raw.slice(colon + 1).trim();
+    if (colon < 0 || !tool || !replacement) {
+      return delegateTypesWords.problemUseInsteadPair(raw);
+    }
+    instead[tool] = replacement;
+  }
+  return instead;
+};
+
+/** `deny:` and `use_instead:` as a type's `denyTools` and `useInstead`, each only where it names one, or why `use_instead` does not read. */
+const denialsOf = (
+  fields: ReturnType<typeof fieldsOf>
+): Pick<DelegateType, "denyTools" | "useInstead"> | string => {
+  const deny = fields.list("deny");
+  const line = fields.line("use_instead");
+  const useInstead = line ? useInsteadOf(line) : undefined;
+  if (typeof useInstead === "string") {
+    return useInstead;
+  }
+  return {
+    ...(deny?.length ? { denyTools: deny } : {}),
+    ...(useInstead && Object.keys(useInstead).length > 0 ? { useInstead } : {}),
+  };
 };
 
 /**
@@ -318,7 +363,10 @@ const parseTypeFile = (
     return { problem: `“${effort}” is not an effort level`, ignored };
   }
   const skills = fields.list("skills");
-  const deny = fields.list("deny");
+  const denials = denialsOf(fields);
+  if (typeof denials === "string") {
+    return { problem: denials, ignored };
+  }
   const account = fields.scalar("account");
   const draft: DelegateType = {
     name,
@@ -327,7 +375,7 @@ const parseTypeFile = (
     model: fields.scalar("model") ?? "",
     ...(effort ? { effort } : {}),
     ...(skills?.length ? { skills } : {}),
-    ...(deny?.length ? { denyTools: deny } : {}),
+    ...denials,
     ...(account ? { account } : {}),
     ...(extra.connections ? { connections: extra.connections } : {}),
     ...(extra.mayStart ? { mayStart: extra.mayStart } : {}),
@@ -350,7 +398,7 @@ const parseTypeFile = (
 
 /** The words naming the fields a type file had no use for. */
 const ignoredWords = (ignored: string[]): string =>
-  `ignored ${ignored.map((key) => `“${key}”`).join(", ")}: a type reads harness, model, effort, skills, mcp, role, budget, lands, deny, may_start, account, starting_set, fresh_context and description`;
+  `ignored ${ignored.map((key) => `“${key}”`).join(", ")}: a type reads harness, model, effort, skills, mcp, role, budget, lands, deny, use_instead, may_start, account, starting_set, fresh_context and description`;
 
 /**
  * Whether `path` in a project's or an area's folder is a type file

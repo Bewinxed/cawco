@@ -176,6 +176,8 @@ const AGY_HOST_COMMAND = variant("type", [
     mcpServers: array(MCP_SERVER),
     /** The tools denied to the session, in agy's names (agent agy-judge.ts `agyDeniedTools`). */
     denied: array(string()),
+    /** The tool to use instead of one of {@link denied}, by that name in agy's names (agent agy-judge.ts `agyInstead`). */
+    useInstead: record(string(), string()),
     /** The CawCo build the host names itself as in `initialize`. */
     clientVersion: string(),
     /** Its workspace, when it is a work item's session in one. */

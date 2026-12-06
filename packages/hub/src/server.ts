@@ -54,7 +54,11 @@ import type {
   ControlName,
 } from "@cawco/core/control-table";
 import { BUILT_IN, decidesFileProblems, doneByYou } from "@cawco/core/decides";
-import { type StartingSet, startsAny } from "@cawco/core/delegate-types";
+import {
+  type StartingSet,
+  startsAny,
+  typeDenials,
+} from "@cawco/core/delegate-types";
 import { detach } from "@cawco/core/detach";
 import { docMeta } from "@cawco/core/doc-meta";
 import type {
@@ -683,6 +687,7 @@ import { agentListRoutes, agentMediaRoutes } from "./routes/agents";
 import { continuationRoutes } from "./routes/continuations";
 import { delegateEventRoutes } from "./routes/delegate-events";
 import { delegationRoutes } from "./routes/delegation";
+import { deniedToolRoutes } from "./routes/denied-tools";
 import { fileRoutes } from "./routes/files";
 import { findRoutes } from "./routes/find";
 import { fleetRoutes } from "./routes/fleet";
@@ -8437,7 +8442,7 @@ export const createServer = (
    */
   function typeSettingsOf(
     row: Pick<InstanceRow, "delegateType" | "delegateTypeProject">
-  ): Pick<SpawnPayload, "delegateType" | "denyTools"> {
+  ): Pick<SpawnPayload, "delegateType" | "denyTools" | "useInstead"> {
     if (!row.delegateType) {
       return {};
     }
@@ -8452,7 +8457,7 @@ export const createServer = (
           ? { projectId: row.delegateTypeProject }
           : {}),
       },
-      ...(type?.denyTools?.length ? { denyTools: type.denyTools } : {}),
+      ...typeDenials(type),
     };
   }
   /**
@@ -13222,6 +13227,7 @@ export const createServer = (
   const settingRoutes = new Elysia().use([
     imageSettingRoutes(ctx),
     ownToolRoutes(ctx),
+    deniedToolRoutes(ctx),
     usabilityFeedbackRoutes(ctx),
   ]);
   const hubRoutes = hubRoutesPart1.use([

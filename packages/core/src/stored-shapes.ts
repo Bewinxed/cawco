@@ -4200,6 +4200,7 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       spawnedBy: z.object({ instanceId: z.string() }).optional(),
       startingSet: StartingSetShape.unwrap().optional(),
       title: z.string().optional(),
+      useInstead: z.record(z.string(), z.string()).optional(),
       workspace: WorkspaceRefShape.unwrap().optional(),
     }),
     "SpawnPayload",

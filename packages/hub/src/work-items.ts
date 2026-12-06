@@ -49,6 +49,7 @@ import {
   mayStartType,
   narrowMayStart,
   startsAny,
+  typeDenials,
 } from "@cawco/core/delegate-types";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { BriefTarget } from "@cawco/core/fleet";
@@ -1091,7 +1092,7 @@ const sessionOf = (
   ...(type?.effort ? { effort: type.effort } : {}),
   title,
   ...(skills?.length ? { skills } : {}),
-  ...(type?.denyTools?.length ? { denyTools: type.denyTools } : {}),
+  ...typeDenials(type),
   // Kept on the row, so the type's word reads the same for every session.
   ...(type
     ? {

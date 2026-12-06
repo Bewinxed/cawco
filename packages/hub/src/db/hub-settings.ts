@@ -1,5 +1,6 @@
 /** The hub's own settings rows: the supervisor's mode, images, the fleet watch, connections, what Jev may spend, out-of-date tools. */
 
+import type { FleetDeniedTool } from "@cawco/core/fleet";
 import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
 import type { OfferedMode } from "@cawco/core/harness/modes";
 import {
@@ -13,6 +14,7 @@ import { eq } from "drizzle-orm";
 import type { DbCore } from "./core";
 import {
   FLEET_WATCH_ID,
+  fleetDeniedTools,
   fleetWatchNotices,
   fleetWatchSettings,
   IMAGE_SETTINGS_ID,
@@ -33,6 +35,8 @@ export interface HubSettingsDb {
   readonly cawMode: () => OfferedMode | null;
   /** Forget the OpenRouter key. */
   readonly clearOpenRouterConnection: () => void;
+  /** The fleet's denied tools, each with its replacement, in the order they were added. */
+  readonly deniedTools: () => FleetDeniedTool[];
   /** Takes the session's notice down; true when it had one. */
   readonly dropWatchNotice: (instanceId: string) => boolean;
   /** Whether fleet watch is on for the fleet; on while no row says otherwise. */
@@ -57,8 +61,12 @@ export interface HubSettingsDb {
   readonly imageSettings: () => ImageSettings;
   /** The fleet's helpers and step lists (core own-tools.ts), each null until a person has chosen it. */
   readonly ownTools: () => OwnToolsChosen;
+  /** Denies `row.tool` fleet-wide, or sets its replacement where it is denied already (none clears it). */
+  readonly putDeniedTool: (row: FleetDeniedTool) => void;
   /** Raises (or replaces) the session's notice. */
   readonly putWatchNotice: (notice: FleetWatchNotice) => void;
+  /** Takes `tool` off the fleet's denied tools; false where it was not on them. */
+  readonly removeDeniedTool: (tool: string) => boolean;
   /** Sets {@link DbShape.cawMode}; null clears it. */
   readonly setCawMode: (mode: OfferedMode | null) => void;
   readonly setFleetWatchOn: (on: boolean) => void;
@@ -85,9 +93,25 @@ export interface HubSettingsDb {
 }
 
 export const hubSettingsDb = (core: DbCore): HubSettingsDb => {
-  const { db, supervisorChoices, deniedToolNames } = core;
+  const { db, supervisorChoices, deniedToolNames, deniedToolRows } = core;
 
   return {
+    deniedTools: deniedToolRows,
+    putDeniedTool: ({ tool, useInstead }) => {
+      db.insert(fleetDeniedTools)
+        .values({ tool, useInstead: useInstead ?? null })
+        .onConflictDoUpdate({
+          target: fleetDeniedTools.tool,
+          set: { useInstead: useInstead ?? null },
+        })
+        .run();
+    },
+    removeDeniedTool: (tool) =>
+      db
+        .delete(fleetDeniedTools)
+        .where(eq(fleetDeniedTools.tool, tool))
+        .returning({ tool: fleetDeniedTools.tool })
+        .all().length > 0,
     cawMode: () => supervisorChoices().cawMode,
     setCawMode: (mode) => {
       supervisorChoices();
