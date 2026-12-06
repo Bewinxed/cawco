@@ -153,6 +153,7 @@ const ClaudeFleetSidecarShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       cliLinksLeft: CliLinksShape.unwrap().optional(),
+      deniedInstead: z.record(z.string(), z.string()).optional(),
       deniedTools: z.array(z.string()).optional(),
       deniedWritten: z.array(z.string()).optional(),
       harnessConfigFailed: z.record(z.string(), FleetItemStateShape.unwrap()),

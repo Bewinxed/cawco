@@ -743,7 +743,8 @@ export type SessionLineKind =
   | "room"
   | "context"
   | "unsent"
-  | "recap";
+  | "recap"
+  | "concluded";
 
 /** The resources a project's repository is polled for: issue events are where its labels come from. */
 export type GitHubResource = GitHubStream;

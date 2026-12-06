@@ -35,7 +35,7 @@ import type {
   MachineStatus,
   SessionCustody,
 } from "@cawco/core/protocol";
-import { isHubParent } from "@cawco/core/triggers";
+import { isHubParent, isThingParent } from "@cawco/core/triggers";
 import { Context, Effect, Layer } from "effect";
 import { withAncestors } from "./board-ancestors";
 import {
@@ -145,6 +145,13 @@ class Keyed<Entry> {
     return { upserts, removed };
   }
 }
+
+/** What a session the hub started on a project's thing concluded, once its item ended done: its item's headline (core `InstanceRow.concluded`). */
+const concludedOf = (
+  parentInstanceId: string | null | undefined,
+  workDone: string | null
+): { concluded?: string } =>
+  workDone && isThingParent(parentInstanceId) ? { concluded: workDone } : {};
 
 /** One flush's changes to a collection, as they are made. */
 const keyedChanges = <Entry>(): BoardKeyed<Entry> => ({
@@ -339,7 +346,7 @@ const make = ({
     const keeper = keepersNow().rows;
     return damagedRecords
       .overlay(withSessionPresence(rows))
-      .flatMap(({ workLive: _workLive, ...row }) => {
+      .flatMap(({ workLive: _workLive, workDone, ...row }) => {
         const queued = keeper.queuedSends(row.id);
         const refused = keeper.moveRefusal(row);
         const stall = stalled.has(row.id) ? keeper.stall(row.id) : undefined;
@@ -349,6 +356,7 @@ const make = ({
           ...owedMoveOf(row, db.owedMoves.get(row.id)),
           ...(refused === undefined ? {} : { moveRefused: refused }),
           ...(stall ? { stalled: stall } : {}),
+          ...concludedOf(row.parentInstanceId, workDone),
         });
         return laws.holds(
           laid.status !== "running" || registry.agent(laid.machineId),

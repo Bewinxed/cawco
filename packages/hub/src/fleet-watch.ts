@@ -7,7 +7,8 @@
  * - **Detectors** read each session's stream as it arrives, in code, no
  *   model ({@link FLEET_WATCH_LIMITS}), each call paired with its result by
  *   its tool_use id: the same call answered the same way three times in a
- *   row (`repeat`; calls of one message count once); the same error
+ *   row (`repeat`; calls of one message count once, and a result that only
+ *   acknowledges its call, core `acknowledgesOnly`, never); the same error
  *   identity three times in recent turns, a file change between or not
  *   (`error`: a CawCo tool's by the refusal it was sent, core
  *   `refusalIdentity`, any other's by its first clause, `firstClause`;
@@ -65,6 +66,7 @@ import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { FLEET_PROJECT_ID } from "@cawco/core/fleet-project";
 import {
+  acknowledgesOnly,
   CAUSE_KINDS,
   type CauseKind,
   DESIGNED_WAITS,
@@ -309,6 +311,8 @@ interface Evidence {
 
 /** A call waiting for its result, as it was made. */
 interface Pending {
+  /** Its input as it was made, the model's own `description` left out: what an acknowledgement echoes (core `acknowledgesOnly`). */
+  asked: Record<string, unknown>;
   /** Whether it is CawCo's own tool. */
   cawco: boolean;
   /** Its changes to files, when it changes files. */
@@ -803,7 +807,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       ? Promise.resolve(title)
       : deps
           .taskOf(FLEET_PROJECT_ID, taskId)
-          .then((task) => task?.title ?? cause.identity);
+          .then(
+            (task) => task?.title ?? causeWords.name(cause.signal, cause.tool)
+          );
     named
       .then((said) =>
         deps.feedback.fileCause(actor, cause.fingerprint, {
@@ -1184,13 +1190,14 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     kind: FleetWatchSignal,
     line: string
   ) => {
-    const name = deps.name(row);
-    const link = sessionLink(row.id, name);
+    const link = sessionLink(row.id, deps.name(row));
+    const title = runTitle(row);
     log(row, row.id, `triage asked: ${line}`);
     deps
       .route(recordsProjectOf(db, row), {
         kind: "fleet-watch",
         thing: { kind: "session", id: row.id, name: link },
+        title,
         what: `Fleet watch: ${link} kept on after it was told: ${line}.`,
         delta: briefOf(row, watch, episode),
         who: "fleet watch",
@@ -1201,7 +1208,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           case "owner":
             deps.line(
               row.id,
-              `${line} · ${triageWords.started}\n${sessionLink(routed.instanceId, triageTitle(name))}`
+              `${line} · ${triageWords.started}\n${sessionLink(routed.instanceId, title)}`
             );
             return;
           case "held":
@@ -1220,8 +1227,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       });
   };
 
-  /** A triage run's title, as the router names a fresh session on its thing. */
-  const triageTitle = (name: string): string => `Triage · ${name}`;
+  /** An overseer run's name, by the stuck session that woke it: the router names the run so, and each line links it so. */
+  const runTitle = (row: InstanceRow): string =>
+    triageWords.title(deps.name(row));
 
   /** What the overseer run reads of the stuck session: its work, its steward, the episode, what it said and its recent steps. */
   const briefOf = (
@@ -1310,7 +1318,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
   /** A run's link, as each line it decided ends with. */
   const runLink = (run: InstanceRow): string =>
-    sessionLink(run.id, run.title ?? triageTitle(""));
+    sessionLink(run.id, run.title ?? deps.name(run));
 
   /** A decision on one stuck session: its line, its history, the action carried out, its steward's line. */
   const actOn = (
@@ -1447,9 +1455,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     const sessions = db.fleetWatch.hitsOf(ref);
     deps
       .fileTask(projectId, {
-        title:
-          decided.title ||
-          `${cause.tool}: ${clip(cause.identity, LINE_DETAIL)}`,
+        title: decided.title || causeWords.name(cause.signal, cause.tool),
         description: [
           decided.finding ?? "",
           `Fleet watch's sessions on it:\n${sessions
@@ -1540,12 +1546,14 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       return;
     }
     const own = recordsProjectOf(db, row);
-    const name = `${cause.tool}: ${clip(cause.identity, LINE_DETAIL)}`;
+    const name = causeWords.name(cause.signal, cause.tool);
+    const title = runTitle(row);
     log(row, row.id, `cause ${cause.fingerprint} woken (${why}): ${line}`);
     deps
       .route(cause.projectId, {
         kind: "fleet-watch",
         thing: { kind: "cause", id: cause.fingerprint, name },
+        title,
         what: `Fleet watch: ${sessionLink(row.id, deps.name(row))} ${causeWords.woke[why]}: ${line}.`,
         delta: causeBrief(cause, row, watch, episode),
         who: "fleet watch",
@@ -1557,7 +1565,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           case "owner":
             deps.line(
               row.id,
-              `${line} · ${triageWords.started}\n${sessionLink(routed.instanceId, triageTitle(name))}`
+              `${line} · ${triageWords.started}\n${sessionLink(routed.instanceId, title)}`
             );
             return;
           case "held":
@@ -1635,8 +1643,10 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       TODO_TOOLS.has(lower) || own === TODO_WRITE
         ? todosDone(input)
         : undefined;
+    const { description: _said, ...asked } = input;
     return {
       input: stable(input),
+      asked,
       key: callKey(name, input),
       tool: own ?? lower,
       cawco: own !== undefined,
@@ -1647,15 +1657,25 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     };
   };
 
-  /** `repeat`: the same call answered the same way, in a row; calls of one message count once. */
+  /**
+   * `repeat`: the same call answered the same way, in a row; calls of one
+   * message count once. A result that only acknowledges its call (core
+   * `acknowledgesOnly`: a browser's key press, its hover) says nothing of
+   * what changed, so it counts toward no row and ends the one before it.
+   */
   const countRepeat = (
     id: string,
     watch: Watch,
     call: Pending,
     answer: string,
-    evidence: Evidence
+    evidence: Evidence & { error: boolean }
   ): void => {
     const key = `${call.key}\0${answer}`;
+    if (!evidence.error && acknowledgesOnly(evidence.result, call.asked)) {
+      watch.last = undefined;
+      closeSignals(watch, ["repeat"]);
+      return;
+    }
     if (watch.last?.key !== key) {
       watch.last = { key, count: 1, message: call.message };
       closeSignals(watch, ["repeat"]);
@@ -1810,6 +1830,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       tool: call.tool,
       input: call.input,
       result: text,
+      error,
     });
     const before = watch.results.get(call.key);
     watch.results.set(call.key, answer);

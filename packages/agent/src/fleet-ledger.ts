@@ -106,6 +106,7 @@ export interface DeltaApplied {
  */
 const PolicyItem = z.object({
   deniedTools: z.array(z.string()),
+  deniedInstead: z.record(z.string(), z.string()).default({}),
   ownTools: OwnToolsSchema.default(OWN_TOOLS_DEFAULT),
   usabilityFeedback: z.boolean().default(false),
 });
@@ -539,7 +540,12 @@ export class FleetLedger {
 
   /** The fleet's policy as held now; none before a delta carried it. */
   get policy():
-    | { deniedTools: string[]; ownTools: OwnTools; usabilityFeedback: boolean }
+    | {
+        deniedTools: string[];
+        deniedInstead: Record<string, string>;
+        ownTools: OwnTools;
+        usabilityFeedback: boolean;
+      }
     | undefined {
     return PolicyItem.safeParse(this.#items.get("policy")?.value).data;
   }

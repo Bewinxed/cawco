@@ -349,6 +349,12 @@ export interface SpawnPayload {
    */
   title?: string;
   /**
+   * The tool to use instead of one of {@link denyTools}, by that denied name
+   * (its type's `useInstead`): what a harness that refuses the call at call
+   * time names in its refusal.
+   */
+  useInstead?: Record<string, string>;
+  /**
    * The workspace whose boundary every shell command of this session runs
    * inside. Set on each spawn of a work item's session — the first, and every
    * restore, revive and relaunch after it — and on no other session. A
@@ -1275,6 +1281,14 @@ export interface InstanceRow {
    */
   clean?: boolean;
   /**
+   * What a session the hub started on a project's thing (core
+   * triggers.ts `isThingParent`) concluded, once its work item ended done:
+   * the item's headline, which its transcript ends with as CawCo's notice.
+   * Laid over by the hub (board.ts), never stored; absent on any other.
+   * Its row is drawn done, and says it to a pointer that rests on it.
+   */
+  concluded?: string;
+  /**
    * The session a continuation moved this one's work item to: this one never
    * runs again ({@link relaunchOf} refuses it), and what is sent to it goes
    * there. Null on every other session.
@@ -1510,9 +1524,6 @@ export interface WorkItemSummary {
    */
   checkQueue: { words: string; since: number } | null;
   createdAt: number;
-  dismissedAt: number | null;
-  /** Why the reader dismissed it, in their words; null unless dismissed with a reason. */
-  dismissReason: string | null;
   endedAt: number | null;
   /**
    * The glance of each: what it was asked, what it reported (its
@@ -1536,8 +1547,6 @@ export interface WorkItemSummary {
    * does not read as a delegate call (hub queued_work_items.request_unread).
    */
   queued: { owns: string[]; paused: string | null; unread?: string } | null;
-  /** The later item of the same tray the reader said took over its work; null otherwise. */
-  replacedBy: string | null;
   /**
    * While its account's limit (or a refused sign-in) has stopped its
    * session: "Stopped at A's limit; continues on B", "…; continues at

@@ -32,7 +32,7 @@ import { resumeCursor } from "@cawco/core/stream";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { agyWords } from "@cawco/core/words/agy";
 import { toolVersion } from "../capabilities";
-import { sessionFleetDenials } from "../denied-tools";
+import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import type { FleetPart } from "../fleet-parts";
 import {
   cannot,
@@ -217,11 +217,19 @@ class AgyHarness implements Harness<"agy"> {
     if (spec.clean) {
       throw new Error(AGY.cleanStartRefused);
     }
-    const fleet = await sessionFleetDenials();
+    const [fleet, fleetInstead] = await Promise.all([
+      sessionFleetDenials(),
+      sessionFleetInstead(),
+    ]);
+    // A type's replacement for a tool the fleet denies too is the nearer
+    // word, so it wins.
     return await spawnAgy(
       spec,
       withAccountReads(spec, ctx),
-      agyDenials([...new Set([...fleet, ...(spec.denyTools ?? [])])])
+      agyDenials([...new Set([...fleet, ...(spec.denyTools ?? [])])], {
+        ...fleetInstead,
+        ...spec.useInstead,
+      })
     );
   }
 

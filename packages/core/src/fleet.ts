@@ -878,8 +878,20 @@ export interface FleetMemory {
   hash: string;
 }
 
+/** One of the fleet's denied tools, and the tool a session is told to use instead, if any. */
+export interface FleetDeniedTool {
+  tool: string;
+  useInstead?: string;
+}
+
 /** The fleet's desired state, as the hub keeps it. */
 export interface FleetConfig {
+  /**
+   * The tool a session is told to use instead of one of {@link deniedTools},
+   * by that denied name; a denied tool with none is absent. Sent with
+   * {@link deniedTools} as the `policy` item.
+   */
+  deniedInstead: Record<string, string>;
   /**
    * Fleet-wide tool denials. A machine spawns nothing until a sync has
    * carried them (agent `denied-tools.ts`).

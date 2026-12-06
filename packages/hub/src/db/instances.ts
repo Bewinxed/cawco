@@ -174,6 +174,8 @@ export type PublicInstanceRow = Omit<
  * `InstanceRow.workspaceId`).
  */
 export type BoardInstanceRow = PublicInstanceRow & {
+  /** Its work item's headline once that ended done; null else. What the board lays over a hub-started session's row as its `concluded`. */
+  workDone: string | null;
   workLive: boolean | null;
   workspaceId: string | null;
 };
@@ -331,6 +333,11 @@ const boardColumns = {
   >`CASE WHEN ${instances.workItemId} IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM ${workItems} WHERE ${workItems.id} = ${instances.workItemId} AND ${workItems.state} IN ('starting', 'running')) END`.mapWith(
     (value: number | null) => (value === null ? null : value === 1)
   ),
+  // Its work item's headline once it ended done: a hub-started session's
+  // conclusion (board.ts).
+  workDone: sql<
+    string | null
+  >`(SELECT ${workItems.headline} FROM ${workItems} WHERE ${workItems.id} = ${instances.workItemId} AND ${workItems.state} = 'done')`,
   // The workspace its work item runs in: what Archive workspace names.
   workspaceId: sql<
     string | null

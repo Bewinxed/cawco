@@ -331,7 +331,17 @@ const typeLine = (
     `${type.harness} ${type.model}`,
     ...(type.effort ? [`${type.effort} effort`] : []),
     ...(type.skills?.length ? [`skills ${type.skills.join(", ")}`] : []),
-    ...(type.denyTools?.length ? [`denies ${type.denyTools.join(", ")}`] : []),
+    ...(type.denyTools?.length
+      ? [
+          `denies ${type.denyTools
+            .map((tool) =>
+              type.useInstead?.[tool]
+                ? `${tool} (use ${type.useInstead[tool]})`
+                : tool
+            )
+            .join(", ")}`,
+        ]
+      : []),
     ...(type.startingSet
       ? [
           `starts with only skills ${type.startingSet.skills.join(", ") || "none"} and servers ${type.startingSet.servers.join(", ") || "none"}, besides CawCo's own`,

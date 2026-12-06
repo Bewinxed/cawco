@@ -7,9 +7,9 @@
  * It is on while the person allowed it (`supervisor_config`, asked once in
  * the dashboard) and a machine of the fleet signs in to GitHub, whose
  * sign-in files it, through the write door (writes.ts `issueOnce`), which
- * records it: the issue comes back on a synced repository as a task like
- * any outsider's, and a later report's comment comes back as CawCo's own.
- * Off, no
+ * records it: the issue and a later report's comment come back on a
+ * synced repository as CawCo's own (db/writes.ts `originOf`), filing no
+ * task and starting no session. Off, no
  * session is listed the tool, no refusal names it (delegation-mcp.ts), and
  * no machine's DevTools gate does (the `policy` item's `usabilityFeedback`).
  *

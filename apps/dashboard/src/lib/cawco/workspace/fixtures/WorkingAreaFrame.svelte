@@ -416,9 +416,7 @@
       state: "running",
       createdAt: now - (20 - i) * 60_000,
       endedAt: null,
-      dismissedAt: null,
-      dismissReason: null,
-      replacedBy: null,
+
       firstLines: { brief: title, result: "", error: "" },
       queued: null,
       checkQueue: null,

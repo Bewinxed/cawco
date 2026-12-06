@@ -121,8 +121,11 @@ const HOPS = 4;
 
 const KEBAB = /-([a-z])/gu;
 const LEADING_SLASHES = /^\/+/u;
-/** The first class selector in a class's CSS: the class a preview gives the reach's marker. */
-const CLASS_SELECTOR = /\.((?:\\.|[^\s{}:.,>+~[\]()\\])+)/u;
+/** The first class selector in a class's CSS: the class a preview gives the reach's marker (avoids matching decimals like `40.5rem` in a media query). */
+const CLASS_SELECTOR =
+  /(?:^|[\s{,>+~(])\.((?:\\.|[A-Za-z_-]|\P{ASCII})(?:\\.|[^\s{}:.,>+~[\]()\\])*)/u;
+/** Trailing `@property` blocks Tailwind appends to compiled utilities (invalid inside `@layer utilities` and rejected as a second rule by `insertRule`). */
+const PROPERTY_AT_RULE = /@property\s+--[\w-]+\s*\{[^{}]*\}/gu;
 const VAR_ONLY = /^var\(\s*(--[\w-]+)\s*(?:,[\s\S]*)?\)$/u;
 /** An element as a holder of a value it hands down (core stage-tune `TuneHolder`); null where it carries no stamp. */
 const holderOf = (el: Element): TuneHolder | null => {
@@ -1093,7 +1096,7 @@ export function startTune(deps: TuneDeps) {
     };
     chosen.set(id, picked);
     last = picked;
-    const proofs = proveAll(picked);
+    const proofs = proveAll(picked, index);
     const selection: TuneSelection = {
       id,
       ladder: { parent: rung < ladder.length - 1, child: rung > 0 },
@@ -1150,11 +1153,13 @@ export function startTune(deps: TuneDeps) {
     key: string;
     longhand: string;
     part: ChosenPart;
+    target: Element;
   }
 
   /** Collects every writable source of `one` that needs a live proof check. */
   const collectProofJobs = (
     one: Chosen,
+    index: Index,
     out: Map<string, true | string>
   ): ProofJob[] => {
     const baseline = getComputedStyle(one.el);
@@ -1177,6 +1182,13 @@ export function startTune(deps: TuneDeps) {
         }
         said.sources.forEach((at, s) => {
           const key = proofKey(p, scope, s);
+          const reach = reachOf(one, part, at, index);
+          const target =
+            reach.find((el) => el === one.el || el.contains(one.el)) ?? null;
+          if (!target) {
+            out.set(key, part.traced.set);
+            return;
+          }
           const step = steps.find(
             (each) =>
               Object.hasOwn(at.preview.steps, each.token) &&
@@ -1192,6 +1204,7 @@ export function startTune(deps: TuneDeps) {
             part,
             longhand,
             before,
+            target,
             change: {
               property: part.read.winner.property,
               sides: part.read.winner.sides,
@@ -1220,7 +1233,7 @@ export function startTune(deps: TuneDeps) {
         job.part,
         job.change,
         `${one.id}-proof-${wave}-${i}`,
-        [one.el]
+        [job.target]
       );
       if (typeof drew === "string") {
         out.set(job.key, drew);
@@ -1266,9 +1279,9 @@ export function startTune(deps: TuneDeps) {
    * Proves all writable sources of `one` in batched CSSOM passes (grouping
    * disjoint longhands per batch so 24+ sources prove in ~2 style recalcs).
    */
-  const proveAll = (one: Chosen): Map<string, true | string> => {
+  const proveAll = (one: Chosen, index: Index): Map<string, true | string> => {
     const out = new Map<string, true | string>();
-    let queue = collectProofJobs(one, out);
+    let queue = collectProofJobs(one, index, out);
     let wave = 0;
     while (queue.length > 0) {
       wave += 1;
@@ -1374,7 +1387,7 @@ export function startTune(deps: TuneDeps) {
   /** The tuner's own sheet, last in the document's head. */
   const ownSheet = (): CSSStyleSheet => {
     let node = document.head.querySelector<HTMLStyleElement>(
-      "style[data-cawco-tune]"
+      "style[data-cawco-tune-sheet]"
     );
     if (!node) {
       node = document.createElement("style");
@@ -1569,9 +1582,13 @@ export function startTune(deps: TuneDeps) {
     if (!(css && block)) {
       return said;
     }
-    const [, escaped] = css.match(CLASS_SELECTOR) ?? [];
+    const ruleCss = css.replace(PROPERTY_AT_RULE, "").trim();
+    if (!ruleCss) {
+      return said;
+    }
+    const [, escaped] = ruleCss.match(CLASS_SELECTOR) ?? [];
     const text = framed(
-      escaped ? css.split(`.${escaped}`).join(markerOf(marker)) : css
+      escaped ? ruleCss.split(`.${escaped}`).join(markerOf(marker)) : ruleCss
     );
     return marked(
       reach,

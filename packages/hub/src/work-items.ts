@@ -49,6 +49,7 @@ import {
   mayStartType,
   narrowMayStart,
   startsAny,
+  typeDenials,
 } from "@cawco/core/delegate-types";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { BriefTarget } from "@cawco/core/fleet";
@@ -89,10 +90,15 @@ import { shortId } from "@cawco/core/short-id";
 import type { StageCloneFrame } from "@cawco/core/stage";
 import type { WaitWitness } from "@cawco/core/task-views";
 import { DAY_MS, MINUTE_MS } from "@cawco/core/time";
-import { isHubParent, isRoutineParent } from "@cawco/core/triggers";
+import {
+  isHubParent,
+  isRoutineParent,
+  isThingParent,
+} from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { harnessWords } from "@cawco/core/words/harness";
 import { pauseClock } from "@cawco/core/words/machine-pause";
+import { plainOf } from "@cawco/core/words/triggers";
 import { workWords } from "@cawco/core/words/work";
 import type {
   InputNamed,
@@ -181,6 +187,7 @@ import { chatPointer, chatPointerRefusal } from "./report-pointer";
 import { sessionWord } from "./session-word";
 import type { Todo } from "./task-file";
 import type { Tasks } from "./tasks";
+import { PROJECT_ORIGIN } from "./trigger-event";
 import { unwatchedMode } from "./unwatched-mode";
 import { LIVE, type Parent, WAIT_ITEM_LIMIT } from "./work-item-state";
 import {
@@ -532,6 +539,14 @@ export interface WorkItemRequest extends DelegateCall {
    */
   mode?: OfferedMode;
   /**
+   * Why the hub started it, one line with its thing's link: a hub-started
+   * item's brief opens with it as CawCo's notice, drawn under its words
+   * with the links' labels kept, in place of a hand-off from its parent,
+   * which is no session (a fresh session for a trigger, triggers.ts). Set by
+   * the hub alone.
+   */
+  notice?: string;
+  /**
    * Whose work it is (work_items.origin). Left out, its parent's: Caw's, the
    * origin of the turn he is in; a work item's session, its own item's; any
    * other session's, `you`. The dispatcher and routines set it.
@@ -641,6 +656,16 @@ interface WorkItemDeps extends Pick<
    * ({@link createWorkItems}'s `warmOwner`).
    */
   readonly cacheOf: (row: PublicInstanceRow, now: number) => CacheState;
+  /**
+   * The conclusion of a session the hub started on a project's thing,
+   * written as CawCo's notice in its transcript, its last word (server.ts,
+   * session-notes.ts `noteConcluded`): what its item ended with.
+   */
+  readonly concluded: (
+    instanceId: string,
+    itemId: string,
+    words: string
+  ) => void;
   /**
    * Whether `machineId`'s custody of session `instanceId` is undecided:
    * the machine is away or reconnecting and has not yet said which
@@ -1067,7 +1092,7 @@ const sessionOf = (
   ...(type?.effort ? { effort: type.effort } : {}),
   title,
   ...(skills?.length ? { skills } : {}),
-  ...(type?.denyTools?.length ? { denyTools: type.denyTools } : {}),
+  ...typeDenials(type),
   // Kept on the row, so the type's word reads the same for every session.
   ...(type
     ? {
@@ -1112,7 +1137,8 @@ const messageOf = (
   instanceId: string,
   machineId: string,
   parent: Parent,
-  content: string
+  content: string,
+  notice?: string
 ): HubEnvelope<"send"> => ({
   verb: "send",
   machineId,
@@ -1124,12 +1150,16 @@ const messageOf = (
       uuid: crypto.randomUUID(),
       message: { role: "user", content },
       parent_tool_use_id: null,
-      origin: {
-        kind: "peer",
-        from: parent.id,
-        name: sessionLabel(parent).name,
-        fromSession: parent.id,
-      },
+      // A hub-started item's brief is CawCo's word about its project's
+      // thing ({@link WorkItemRequest.notice}); any other, its parent's.
+      origin: notice
+        ? { kind: "system", name: PROJECT_ORIGIN, line: plainOf(notice) }
+        : {
+            kind: "peer",
+            from: parent.id,
+            name: sessionLabel(parent).name,
+            fromSession: parent.id,
+          },
     },
   },
 });
@@ -1372,6 +1402,7 @@ export const createWorkItems = ({
   cacheOf,
   call,
   command,
+  concluded,
   custodyPending,
   db,
   designHeld,
@@ -1561,6 +1592,63 @@ export const createWorkItems = ({
     update(item.id, { lastTurnAt: new Date() });
     await reclaimUnread(item.instanceId);
   };
+
+  /**
+   * Hub-started items that ended while their session was in a turn, by
+   * session: their conclusion and end wait for that turn's end
+   * ({@link WorkItems.turnOver}), so the call that ended the item (a
+   * triage's `triage_decide`, a `finish_item`) answers before anything
+   * stops its session, and the conclusion comes after its last words.
+   */
+  const atTurnEnd = new Map<string, string>();
+  /** Sessions whose hub item ended by the hub's hand ({@link endHubItem}): they end once at rest, with how it ended. */
+  const endsAtRest = new Map<string, string>();
+
+  /**
+   * An item that ended: when the hub started it on a project's thing (core
+   * `isThingParent`), what it ended with is said as CawCo's notice in its
+   * transcript once its session is at rest, now or as its turn ends.
+   */
+  const concludeAtRest = (item: WorkItemRow): void => {
+    if (!isThingParent(item.parentInstanceId)) {
+      return;
+    }
+    const [row] = db.getInstancesByIds([item.instanceId]);
+    if (row && inTurn(row)) {
+      atTurnEnd.set(item.instanceId, item.id);
+      return;
+    }
+    conclude(item.id);
+  };
+
+  /** {@link concludeAtRest}'s word: a done item's headline. */
+  const conclude = (itemId: string): void => {
+    const item = db.workItem(itemId);
+    const words = item?.headline;
+    if (item?.state === "done" && words) {
+      concluded(item.instanceId, item.id, words);
+    }
+  };
+
+  /** A hub item's session ends, as {@link endHubItem} asked, once its last turn is over. */
+  const endAtRest = (instanceId: string): void => {
+    const how = endsAtRest.get(instanceId);
+    if (how === undefined) {
+      return;
+    }
+    endsAtRest.delete(instanceId);
+    lifetime.fork(
+      "hub item session end",
+      Effect.tryPromise(() =>
+        end(instanceId).catch((error: unknown) =>
+          console.warn(
+            `[work-items] ${instanceId}'s item ${how}, and its session did not end: ${error instanceof Error ? error.message : String(error)}`
+          )
+        )
+      )
+    );
+  };
+
   /** Every write to an item goes out to the dashboards as it lands. */
   const published = (
     item: WorkItemRow | undefined
@@ -1595,6 +1683,7 @@ export const createWorkItems = ({
         })
       );
       if (after && before && LIVE.has(before.state)) {
+        concludeAtRest(after);
         itemEnded?.(after);
         // After the step that ended it, and after the failure report the
         // caller sends in that same step.
@@ -1717,9 +1806,6 @@ export const createWorkItems = ({
     queued: null,
     createdAt: item.createdAt.getTime(),
     endedAt: item.endedAt?.getTime() ?? null,
-    dismissedAt: item.dismissedAt?.getTime() ?? null,
-    dismissReason: item.dismissReason,
-    replacedBy: item.replacedBy,
     waitUntil: item.waitUntil?.getTime() ?? null,
     waitReason: item.waitReason,
     checkQueue: landingRun.landingWaitOf(item.id),
@@ -1727,40 +1813,14 @@ export const createWorkItems = ({
   });
 
   /**
-   * The item the reader says took over `item`'s work: a later one of the
-   * same parent, or of the same project. Its id, or why not.
-   */
-  const replacementOf = (
-    item: WorkItemRow,
-    { replacedBy }: { replacedBy: string }
-  ) => {
-    const by = replacedBy === item.id ? undefined : db.workItem(replacedBy);
-    if (!by) {
-      return problem(409, {
-        code: "work-item-replacement-unknown",
-        detail: `There is no later work item ${replacedBy}.`,
-      });
-    }
-    const kin =
-      by.parentInstanceId === item.parentInstanceId ||
-      (item.projectId !== null && by.projectId === item.projectId);
-    if (!kin || by.createdAt.getTime() <= item.createdAt.getTime()) {
-      return problem(409, {
-        code: "work-item-replacement-not-later",
-        detail: `${by.title} (${by.id}) was not delegated after ${item.title} by the same session, so it cannot have replaced it.`,
-      });
-    }
-    return by.id;
-  };
-
-  /**
    * A queued `delegate` as the trays read it: starting, under the ids its
-   * item takes, with the files it owns; `dismissedAt` once it leaves the
-   * queue without starting.
+   * item takes, with the files it owns; cancelled at `endedAt` once it
+   * leaves the queue without starting, so its chip holds and leaves as any
+   * ended item's does.
    */
   const queuedSummaryOf = (
     queued: QueuedWorkItemRow,
-    dismissedAt: Date | null = null
+    endedAt: Date | null = null
   ): WorkItemSummary => {
     const { request } = queued;
     // A held one's call did not read: it starts on no machine of its own.
@@ -1774,21 +1834,20 @@ export const createWorkItems = ({
       parentInstanceId: queued.parentInstanceId,
       instanceId: request.queuedAs.instanceId,
       title: queued.title,
-      state: "starting",
+      state: endedAt ? "cancelled" : "starting",
       machinePaused: null,
       stalled: null,
-      queued: {
-        owns: [...new Set((request.owns ?? []).map(globOf))],
-        paused: (machineId && machinePaused(machineId)) || null,
-        ...(queued.requestUnread === null
-          ? {}
-          : { unread: queued.requestUnread }),
-      },
+      queued: endedAt
+        ? null
+        : {
+            owns: [...new Set((request.owns ?? []).map(globOf))],
+            paused: (machineId && machinePaused(machineId)) || null,
+            ...(queued.requestUnread === null
+              ? {}
+              : { unread: queued.requestUnread }),
+          },
       createdAt: queued.queuedAt.getTime(),
-      endedAt: null,
-      dismissedAt: dismissedAt?.getTime() ?? null,
-      dismissReason: null,
-      replacedBy: null,
+      endedAt: endedAt?.getTime() ?? null,
       waitUntil: null,
       waitReason: null,
       checkQueue: null,
@@ -4459,39 +4518,46 @@ export const createWorkItems = ({
     if (notStarted) {
       return notStarted;
     }
-    /** Its first message, which names its inputs: sent once they are in. */
+    /**
+     * Its first message, which names its inputs: sent once they are in. A
+     * hub-started item's opens with why it was started, CawCo's notice
+     * ({@link WorkItemRequest.notice}), and what its place says follows it.
+     */
     const brief = (): void => {
-      const asked = withInputsLine(
-        `${handoffMarker(sessionLabel(parent).name, parent.id)}${fork}${request.prompt}`,
-        inputs.files
-      );
+      const { notice } = request;
+      const opening = notice
+        ? fork
+        : `${handoffMarker(sessionLabel(parent).name, parent.id)}${fork}`;
+      const asked = withInputsLine(`${opening}${request.prompt}`, inputs.files);
       // Its browser's loopback is its own: it is told where the dashboard is.
       const dashboard = browserDashboard(
         workspace.machineId,
         item.projectId ?? null
       );
       const content = dashboard ? withDashboardLine(asked, dashboard) : asked;
+      const placed = isHostFolder(workspace)
+        ? withHostLine(
+            content,
+            workspace.path,
+            machineName(db, workspace.machineId),
+            item.projectId ? outputsFolder(item) : undefined
+          )
+        : withWorkspaceLine(
+            content,
+            {
+              ...workspace,
+              ...workspaces.askedIn(workspace, request.cwd ?? parent.cwd),
+            },
+            workspace.base,
+            landingOf(item, db.workItemOutputs(item.id))
+          );
       send(
         messageOf(
           instanceId,
           workspace.machineId,
           parent,
-          isHostFolder(workspace)
-            ? withHostLine(
-                content,
-                workspace.path,
-                machineName(db, workspace.machineId),
-                item.projectId ? outputsFolder(item) : undefined
-              )
-            : withWorkspaceLine(
-                content,
-                {
-                  ...workspace,
-                  ...workspaces.askedIn(workspace, request.cwd ?? parent.cwd),
-                },
-                workspace.base,
-                landingOf(item, db.workItemOutputs(item.id))
-              )
+          notice ? `${notice}\n\n${placed}` : placed,
+          notice
         )
       );
     };
@@ -5014,7 +5080,6 @@ export const createWorkItems = ({
         endedBlocked: false,
         stoppedBy: null,
         endedAt: null,
-        dismissedAt: null,
         heldAt: null,
         heldAsleepAt: null,
       }) ?? item
@@ -5230,17 +5295,11 @@ export const createWorkItems = ({
       return;
     }
     quiet.delete(item.id);
+    endsAtRest.set(item.instanceId, how);
     finish(item, { ...change(item), ...LANDING_ENDED });
-    lifetime.fork(
-      "hub item session end",
-      Effect.tryPromise(() =>
-        end(item.instanceId).catch((error: unknown) =>
-          console.warn(
-            `[work-items] ${item.id} ${how}, and its session did not end: ${error instanceof Error ? error.message : String(error)}`
-          )
-        )
-      )
-    );
+    if (!atTurnEnd.has(item.instanceId)) {
+      endAtRest(item.instanceId);
+    }
   };
 
   return {
@@ -6156,6 +6215,14 @@ export const createWorkItems = ({
       if (item?.lastTurnAt) {
         closeTurn(item, true);
       }
+      // The turn a hub-started item ended in is over: its conclusion, then
+      // its end when the hub ended it ({@link concludeAtRest}).
+      const ended = atTurnEnd.get(instanceId);
+      if (ended !== undefined) {
+        atTurnEnd.delete(instanceId);
+        conclude(ended);
+        endAtRest(instanceId);
+      }
     },
 
     /**
@@ -6694,8 +6761,8 @@ export const createWorkItems = ({
 
     /**
      * What a session's delegate tray shows when it opens: the items it
-     * delegated, and only those — live work, failures nobody has dismissed
-     * yet, what finished within the tray's hold — and its delegations still
+     * delegated, and only those — live work and what ended (done, cancelled
+     * or failed) within the tray's hold — and its delegations still
      * queued for owned files. A project's conversation co-parents its
      * project's items (it may reopen them, hand them files, withdraw their
      * queue), but its tray holds what it made: read as the project's, a new
@@ -6714,55 +6781,6 @@ export const createWorkItems = ({
         .filter((row) => row.parentInstanceId === sessionId)
         .map((row) => queuedSummaryOf(row));
       return [...items, ...queued].sort((a, b) => a.createdAt - b.createdAt);
-    },
-
-    /**
-     * The reader dismissed its chip: gone from the tray and from
-     * `delegate_list`'s live read on every screen, with why: their reason in
-     * their words, or the later item of the same parent that took over its
-     * work (`replacedBy`), which must exist and have been made after it. A
-     * dismissed item that is still live is over: cancelled, and its session
-     * ended if it still has a process. One whose landing this hub runs now
-     * ended with it. Answers the problem when the replacement is not one.
-     */
-    dismiss(id: string, why: { reason: string } | { replacedBy: string }) {
-      const item = db.workItem(id);
-      if (!item) {
-        return;
-      }
-      const replacement = "reason" in why ? null : replacementOf(item, why);
-      if (replacement instanceof ElysiaStatus) {
-        return replacement;
-      }
-      const said =
-        "reason" in why
-          ? { dismissReason: why.reason, replacedBy: null }
-          : { dismissReason: null, replacedBy: replacement };
-      const dismissedAt = new Date();
-      if (!LIVE.has(item.state) || landingRun.landingRuns(item.id)) {
-        const kept = update(id, { dismissedAt, ...said });
-        return kept ? summaryOf(kept) : undefined;
-      }
-      quiet.delete(item.id);
-      const cancelled = finish(item, {
-        state: "cancelled",
-        stoppedBy: { kind: "person" },
-        dismissedAt,
-        ...said,
-        ...LANDING_ENDED,
-      });
-      console.log(`[work-items] ${item.id}: dismissed while live; cancelled`);
-      lifetime.fork(
-        "dismissed session end",
-        Effect.tryPromise(() =>
-          end(item.instanceId).catch((error: unknown) =>
-            console.warn(
-              `[work-items] ${item.id} was dismissed, and its session did not end: ${error instanceof Error ? error.message : String(error)}`
-            )
-          )
-        )
-      );
-      return summaryOf(cancelled);
     },
   };
 };

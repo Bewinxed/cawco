@@ -28,7 +28,7 @@
  */
 import { isAbsolute, relative, resolve } from "node:path";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
-import { deniedToolsBy } from "@cawco/core/delegate-types";
+import { deniedInsteadBy, deniedToolsBy } from "@cawco/core/delegate-types";
 import {
   AGY,
   AGY_BROWSER_PREFIX,
@@ -41,6 +41,7 @@ import type { SharedMode } from "@cawco/core/harness/modes";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { unhandled } from "@cawco/core/unhandled";
 import { agyWords } from "@cawco/core/words/agy";
+import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import {
   heldInstructions,
   judgeCall,
@@ -133,6 +134,11 @@ export interface AgySession {
    * is raised only in a turn the person is there for.
    */
   readonly personTurn: boolean;
+  /**
+   * The tool to use instead of one of {@link denied}, by that name
+   * ({@link agyInstead}): what its refusal names.
+   */
+  readonly useInstead: ReadonlyMap<string, string>;
   /** Its workspace's boundary, when it is a work item's session. */
   readonly workspace: AgyWorkspace | undefined;
 }
@@ -145,6 +151,16 @@ export interface AgySession {
  */
 export const agyDeniedTools = (names: readonly string[]): ReadonlySet<string> =>
   new Set(deniedToolsBy(AGY_DENIED_TOOLS, names).tools);
+
+/**
+ * Each replacement of a denial written in Claude Code's names (the fleet's,
+ * a delegate type's), by the agy names that denial is, for
+ * {@link AgySession.useInstead}: a `WebSearch` denied as agy's `search_web`
+ * keeps its replacement there.
+ */
+export const agyInstead = (
+  useInstead: Readonly<Record<string, string>>
+): Record<string, string> => deniedInsteadBy(AGY_DENIED_TOOLS, useInstead);
 
 const deny = (reason: string): AgyAnswer => ({ decision: "deny", reason });
 
@@ -249,12 +265,16 @@ const reached = (
   return { tool: name, input: args };
 };
 
-/** Whether `tool` is one of `denied`, a server's every tool (`mcp_<server>_*`) included. */
-const isDenied = (denied: ReadonlySet<string>, tool: string): boolean =>
-  denied.has(tool) ||
-  [...denied].some(
-    (name) => name.endsWith("_*") && tool.startsWith(name.slice(0, -1))
-  );
+/** The name of `denied` that denies `tool`, a server's every tool (`mcp_<server>_*`) included; none when it is not denied. */
+const denialOf = (
+  denied: ReadonlySet<string>,
+  tool: string
+): string | undefined =>
+  denied.has(tool)
+    ? tool
+    : [...denied].find(
+        (name) => name.endsWith("_*") && tool.startsWith(name.slice(0, -1))
+      );
 
 /**
  * The class of the tool a call reaches, with what it is handed: an MCP
@@ -388,8 +408,13 @@ const refusedOutright = (
   if (classDenied) {
     return `cawco: ${name} did not run. ${classDenied}`;
   }
-  if (isDenied(session.denied, tool) || isDenied(session.denied, name)) {
-    return `cawco: ${tool} is denied to this session.`;
+  const denial =
+    denialOf(session.denied, tool) ?? denialOf(session.denied, name);
+  if (denial !== undefined) {
+    const instead = session.useInstead.get(denial);
+    return instead
+      ? deniedToolWords.refusedInstead(tool, instead)
+      : deniedToolWords.refused(tool);
   }
   if (kind === "schedule" && input.CronExpression !== undefined) {
     return "cawco: a recurring schedule is off in CawCo: set a one-time wake-up with DurationSeconds, or ask for a CawCo routine.";
