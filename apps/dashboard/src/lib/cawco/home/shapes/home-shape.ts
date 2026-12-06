@@ -95,22 +95,3 @@ export function roomOf(need: ShapeNeed): 1 | 2 {
   }
   return 1;
 }
-
-/**
- * The things waiting that fit the first view, in their order: as many as
- * `cells` grid cells hold (each takes `roomOf`), and always the first.
- * The rest stay one press away, inside their category.
- */
-export function fitting(needs: ShapeNeed[], cells: number): ShapeNeed[] {
-  const shown: ShapeNeed[] = [];
-  let used = 0;
-  for (const need of needs) {
-    const room = roomOf(need);
-    if (shown.length > 0 && used + room > cells) {
-      break;
-    }
-    shown.push(need);
-    used += room;
-  }
-  return shown;
-}

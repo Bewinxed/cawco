@@ -36,7 +36,11 @@
   import ArtifactNoticeRow from "./ArtifactNoticeRow.svelte";
   import CawFace from "./CawFace.svelte";
   import ConversationRow from "./ConversationRow.svelte";
-  import type { CawFeed } from "./caw-feed.svelte";
+  import {
+    type CawFeed,
+    joinedInstalls,
+    noticeCountOf,
+  } from "./caw-feed.svelte";
   import { askCount } from "./home-state.svelte";
   import MovedLogins from "./MovedLogins.svelte";
   import NeedsCard from "./NeedsCard.svelte";
@@ -133,19 +137,9 @@
 
   /** The hub's notices record is damaged: one row says so, with Reset. */
   const damaged = $derived(feed.noticesDamaged);
-  /** Machines Add machine brought in, until their outcome is acknowledged (connect/). */
-  const joined = $derived(
-    connect.installs.filter((one) => one.state === "joined")
-  );
+  const joined = $derived(joinedInstalls());
   /** The notices standing: the update, each moved login and rebalance, each machine joined, each artifact's, or the damaged record. */
-  const noticeCount = $derived(
-    (updated ? 1 : 0) +
-      moved.length +
-      rebalanced.length +
-      joined.length +
-      artifactNotices.length +
-      (damaged ? 1 : 0)
-  );
+  const noticeCount = $derived(noticeCountOf(feed));
 
   let resetting = $state(false);
   let resetProblem = $state<string | null>(null);

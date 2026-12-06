@@ -153,11 +153,14 @@
   let {
     connection = "Caught up",
     placement = "Wave over the conversation",
+    again = 0,
   }: {
     /** The connection state the dial has the conversation in. */
     connection?: ConnectionState;
     /** Where the direction on show puts the wave. */
     placement?: Placement;
+    /** Play again: each press replays the wave from the start. */
+    again?: number;
   } = $props();
 
   const situation = $derived<TranscriptState>(
@@ -345,6 +348,35 @@
     });
   });
 
+  /**
+   * Each turn of a dial or direction, and each Play again, replays the wave
+   * from the start: the pane is drawn anew on a hub and a machine it holds
+   * (`{#key replay}`, a fresh wave at rest), and once it has seen them the
+   * situation is written again, so the wave goes out as it did the first
+   * time.
+   */
+  const replay = $derived(`${place}|${connection}|${again}`);
+  let replayedFor = untrack(() => replay);
+  $effect.pre(() => {
+    const now = replay;
+    untrack(() => {
+      if (now === replayedFor) {
+        return;
+      }
+      replayedFor = now;
+      connectionState.status = "connected";
+      connectionState.failed = false;
+      connectionState.retryAt = null;
+      connectionState.restart = null;
+      hubBefore = null;
+      before = null;
+      heard = false;
+      tick().then(() => {
+        heard = true;
+      });
+    });
+  });
+
   /** The situation the hub was last written for. */
   let hubBefore: TranscriptState | null = null;
 
@@ -371,7 +403,8 @@
    * changes: only what differs from the state before moves, as it would.
    */
   $effect(() => {
-    const now = situation;
+    // Until the pane has seen the hub and its machine, it stands caught up.
+    const now = heard ? situation : "Caught up";
     const held = sessionsState.sessions[ID];
     const none = bare;
     const was = before;
@@ -413,17 +446,19 @@
       class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
       data-slot="stack"
     >
-      <div class="absolute inset-0 flex" data-slot="pane">
-        <SessionPane
-          active
-          browsing={null}
-          browsingCwd=""
-          browsingHarness="claude"
-          focused
-          viewId={ID}
-          visible
-        />
-      </div>
+      {#key replay}
+        <div class="absolute inset-0 flex" data-slot="pane">
+          <SessionPane
+            active
+            browsing={null}
+            browsingCwd=""
+            browsingHarness="claude"
+            focused
+            viewId={ID}
+            visible
+          />
+        </div>
+      {/key}
     </div>
     {#if lent}
       <!-- The composer's box, as PaneLeaf docks it over the transcript. -->

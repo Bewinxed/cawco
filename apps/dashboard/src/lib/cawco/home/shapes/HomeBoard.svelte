@@ -15,9 +15,9 @@
   import { RowList } from "#lib/components/ui/row/index.js";
   import { IconPlus } from "#lib/icons.js";
   import CategoryHead from "./CategoryHead.svelte";
+  import { fitCells } from "./fit-cells";
   import HomeRow from "./HomeRow.svelte";
   import {
-    fitting,
     roomOf,
     type ShapeFleet,
     type ShapeNeed,
@@ -48,10 +48,14 @@
   const moving = $derived(fleet.work.filter((one) => one.state !== "done"));
   const back = $derived(fleet.work.filter((one) => one.state === "done"));
 
-  /** What the first screen holds of each: a desk's room, else a phone's. */
-  const needsShown = $derived(
-    opened.has("needs") ? fleet.needs : fitting(fleet.needs, wide ? 4 : 1)
-  );
+  /**
+   * What needs him: every one laid out, the grid filled to the screen's
+   * room and the rest standing past its foot (fit-cells) until he opens
+   * the category, when the page runs on and scrolls.
+   */
+  const needsOpen = $derived(opened.has("needs"));
+  /** How many needs stand past the first screen's room. */
+  let needsPast = $state(0);
   const movingShown = $derived(
     opened.has("moving") ? moving : moving.slice(0, wide ? 3 : 1)
   );
@@ -73,20 +77,26 @@
   {/if}
 {/snippet}
 
+<!-- The page is the screen's height while a category is shut, so what needs
+     him fills the room left and the rest stand past its foot; opened, it
+     runs on and the shell's page scrolls. On a desk what needs him takes
+     the main area as a grid, Moving and Came back a narrow column beside
+     it; on a phone they stand under it, a row each. -->
 <section
   aria-label="Home"
   class={[
-    "flex min-h-full min-w-0 flex-auto flex-col bg-(--ground)",
-    wide ? "px-space-6 pt-page-top pb-space-8" : "px-space-4 pt-space-4",
+    "flex min-w-0 flex-auto flex-col bg-(--ground)",
+    needsOpen ? "min-h-full" : "h-full",
+    wide ? "px-space-6 pt-page-top pb-space-6" : "px-space-4 pt-space-4",
   ]}
   data-shape="board"
 >
   <div
-    class="flex w-full max-w-desk flex-col gap-space-6 pb-space-6 desk:flex-row desk:items-start"
+    class="flex min-h-0 w-full flex-auto flex-col gap-space-6 pb-space-4 desk:flex-row desk:items-stretch"
   >
     <section
       aria-labelledby="board-needs"
-      class="flex min-w-0 flex-col gap-space-3 desk:flex-2"
+      class="flex min-h-0 min-w-0 flex-auto flex-col gap-space-3"
     >
       <CategoryHead
         count={fleet.needs.length}
@@ -95,15 +105,29 @@
         loud
       >
         {#snippet end()}
-          {@render more("needs", fleet.needs.length - needsShown.length)}
+          {#if !needsOpen}
+            {@render more("needs", needsPast)}
+          {/if}
         {/snippet}
       </CategoryHead>
       {#if fleet.needs.length > 0}
         <div
-          class="@container grid grid-flow-row-dense auto-rows-(--spacing-space-1) grid-cols-fit-60 gap-x-space-3"
+          class={[
+            "@container relative min-h-0 gap-x-space-3 data-packed:[&>*]:absolute data-packed:[&>*]:start-0 data-packed:[&>*]:top-0 data-packed:[&>*]:w-(--pack-lane)",
+            needsOpen
+              ? "h-(--pack-height)"
+              : "flex-auto overflow-clip [&>[data-past]]:invisible",
+          ]}
           data-slot="bento"
+          style:--pack-cell="var(--spacing-board-column)"
+          {@attach fitCells(
+            (count) => {
+              needsPast = count;
+            },
+            () => needsOpen
+          )}
         >
-          {#each needsShown as need (need.key)}
+          {#each fleet.needs as need (need.key)}
             <WorkCard
               age={need.wait}
               detail={need.detail}
@@ -127,7 +151,9 @@
       {/if}
     </section>
 
-    <div class="flex min-w-0 flex-col gap-space-6 desk:flex-1">
+    <div
+      class="flex min-w-0 flex-none flex-col gap-space-6 desk:w-(--spacing-board-column)"
+    >
       <section aria-labelledby="board-moving" class="flex flex-col gap-space-2">
         <CategoryHead count={moving.length} id="board-moving" label="Moving">
           {#snippet end()}

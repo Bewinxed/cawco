@@ -17,7 +17,11 @@ import TranscriptStatesFrame, {
 export default {
   title: "Transcript/Connection waves",
   component: TranscriptStatesFrame,
-  args: { connection: "Hub dropped", placement: "Wave over the conversation" },
+  args: {
+    connection: "Hub dropped",
+    placement: "Wave over the conversation",
+    again: 0,
+  },
   argTypes: {
     connection: { control: "select", options: Object.keys(CONNECTION_STATES) },
     placement: { control: "select", options: Object.keys(PLACEMENTS) },

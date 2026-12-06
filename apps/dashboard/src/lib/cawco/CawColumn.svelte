@@ -18,7 +18,7 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { IconFolder } from "#lib/icons.js";
   import CawPanel from "./home/CawPanel.svelte";
-  import { liveFeed } from "./home/caw-feed.svelte";
+  import { liveFeed, noticeCountOf } from "./home/caw-feed.svelte";
   import { liveAnswers } from "./home/chat-asks.svelte";
   import { cawQuiet } from "./NeedsCaw.svelte";
   import { startConversation } from "./project/conversation";
@@ -48,7 +48,17 @@
       (tab ? (boardStore.rowOf(tab)?.projectId ?? null) : null)
     );
   });
-  const project = $derived(projectId ? projectsStore.project(projectId) : null);
+  // Home leads with no project in view: Caw, a project's, has no composer there.
+  const project = $derived(
+    projectId && !homeInFront ? projectsStore.project(projectId) : null
+  );
+  /**
+   * Whether the column has anything to say: with Home in front it lists
+   * none of what needs him (Home leads with it) and has no project to ask
+   * Caw about, so it stands only for a notice; with none it gives Home its
+   * width, and Ask Caw's count still says what waits.
+   */
+  const speaks = $derived(!homeInFront || noticeCountOf(liveFeed) > 0);
 
   const draft = new ComposerDraft();
   let sending = $state(false);
@@ -87,37 +97,39 @@
   {/if}
 {/snippet}
 
-<aside
-  aria-label="Caw"
-  class="flex h-full w-xs min-w-0 flex-none flex-col border-s border-line"
-  data-slot="caw-column"
->
-  <!-- What needs you and the notices: the column's list, scrolling in it. -->
-  <div class="min-h-0 flex-1 overflow-y-auto px-space-2 pt-space-2">
-    <CawPanel
-      answers={liveAnswers}
-      feed={liveFeed}
-      needsShown={!homeInFront}
-      onchoose={() => undefined}
-      quiet={cawQuiet()}
-    />
-  </div>
-  {#if project}
-    <div class="flex-none p-space-3" data-slot="caw-ask">
-      <Composer
-        agentName="Caw"
-        attach={false}
-        {draft}
-        fleet={composerFleet}
-        flush
-        lead={scope}
-        mentionsFrom={null}
-        onstop={() => undefined}
-        onsubmit={(text) => detach(ask(text), "askCaw")}
-        placeholder={conversationWords.placeholder}
-        sendError={refused}
-        {sending}
+{#if speaks}
+  <aside
+    aria-label="Caw"
+    class="flex h-full w-xs min-w-0 flex-none flex-col border-s border-line"
+    data-slot="caw-column"
+  >
+    <!-- What needs you and the notices: the column's list, scrolling in it. -->
+    <div class="min-h-0 flex-1 overflow-y-auto px-space-2 pt-space-2">
+      <CawPanel
+        answers={liveAnswers}
+        feed={liveFeed}
+        needsShown={!homeInFront}
+        onchoose={() => undefined}
+        quiet={cawQuiet()}
       />
     </div>
-  {/if}
-</aside>
+    {#if project}
+      <div class="flex-none p-space-3" data-slot="caw-ask">
+        <Composer
+          agentName="Caw"
+          attach={false}
+          {draft}
+          fleet={composerFleet}
+          flush
+          lead={scope}
+          mentionsFrom={null}
+          onstop={() => undefined}
+          onsubmit={(text) => detach(ask(text), "askCaw")}
+          placeholder={conversationWords.placeholder}
+          sendError={refused}
+          {sending}
+        />
+      </div>
+    {/if}
+  </aside>
+{/if}

@@ -226,6 +226,13 @@
   inherits: true;
   initial-value: 0px;
 }
+/* The least width of a column of Home's packed needs (home/shapes
+   fit-cells.ts), read as a length. */
+@property --pack-cell {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 @property --container-xs {
   syntax: "<length>";
   inherits: true;
