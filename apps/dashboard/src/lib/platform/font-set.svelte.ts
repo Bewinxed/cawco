@@ -16,7 +16,7 @@ import { FONT_SET_PREF, keepPrefs } from "./prefs";
 import { store, stored } from "./storage";
 
 /** The sheet app.html links for the set in use. */
-export const FACE_SHEET_ID = "cawco-face-sheet";
+const FACE_SHEET_ID = "cawco-face-sheet";
 
 /** The set the page stands in: what the server drew, which app.html set from the kept copy where they differ. */
 const drawn = (): FontSet => {
@@ -85,3 +85,26 @@ class FontSetState {
 }
 
 export const fontSet = new FontSetState();
+
+/**
+ * Links the sheet of the set in use where the server linked none: the
+ * stage's page, app.html with its placeholders left empty
+ * (.storybook/preview.ts). In the app the server's link stands, and this
+ * does nothing.
+ */
+export function linkFaceSheet(): void {
+  if (!browser) {
+    return;
+  }
+  const linked = document.getElementById(FACE_SHEET_ID);
+  if (linked?.getAttribute("href")) {
+    return;
+  }
+  const sheet = linked ?? document.createElement("link");
+  sheet.id = FACE_SHEET_ID;
+  sheet.setAttribute("rel", "stylesheet");
+  sheet.setAttribute("href", FACE_SHEETS[fontSet.current]);
+  if (!linked) {
+    document.head.append(sheet);
+  }
+}

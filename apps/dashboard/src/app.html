@@ -118,6 +118,7 @@
     <script>
       "use strict";
       (() => {
+        const link = document.getElementById("cawco-face-sheet");
         const faces = JSON.parse(
           document.querySelector('meta[name="cawco-faces"]').content
         );
@@ -128,8 +129,7 @@
           if (kept !== null && kept !== set && kept in faces.sheets) {
             set = kept;
             root.dataset.face = set;
-            document.getElementById("cawco-face-sheet").href =
-              faces.sheets[set];
+            link.href = faces.sheets[set];
           }
         } catch {
           /* No storage: the server's set stands. */
