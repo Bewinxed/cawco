@@ -24,7 +24,9 @@ import courierNew from "@capsizecss/metrics/courierNew";
 import { fromBuffer } from "@capsizecss/unpack";
 import { create, type Font } from "fontkit";
 import subsetFont from "subset-font";
+import { HOUSE_SET } from "../packages/core/src/font-sets";
 import {
+  centredLines,
   cutHouseFaces,
   type FaceCoverage,
   type FaceFallback,
@@ -71,7 +73,26 @@ const CAMEL = /[A-Z]/gu;
 async function fallbackOf(
   face: ReturnType<typeof readHouseFaces>[number]
 ): Promise<FaceFallback> {
-  const own = await fromBuffer(Buffer.from(face.bytes));
+  const read = await fromBuffer(Buffer.from(face.bytes));
+  // The face as its rules draw it: its line box centred on its capitals
+  // (core `centredLines`), so the fallback lays out the lines it will.
+  const lines =
+    face.role === "wordmark"
+      ? null
+      : centredLines({
+          ascent: read.ascent,
+          descent: read.descent,
+          capHeight: read.capHeight,
+          unitsPerEm: read.unitsPerEm,
+        });
+  const own = lines
+    ? {
+        ...read,
+        ascent: lines.ascent * read.unitsPerEm,
+        descent: -lines.descent * read.unitsPerEm,
+        lineGap: 0,
+      }
+    : read;
   const { fontFaces } = createFontStack(
     [{ ...own, familyName: face.family }, LOCAL_METRICS[face.fallback.metrics]],
     { fontFaceFormat: "styleObject" }
@@ -125,8 +146,7 @@ const [served, named] = await Promise.all([
 ]);
 
 const faces: Partial<Record<ProductRole, FaceCoverage>> = {};
-const fallbacks: Partial<Record<ProductRole, FaceFallback>> = {};
-const candidates: FaceFallback[] = [];
+const fallbacks: FaceFallback[] = [];
 const preload: string[] = [];
 const from: Record<string, string> = {};
 const sizes: string[] = [];
@@ -208,28 +228,22 @@ for (const face of readHouseFaces()) {
       `${face.file} leaves out ${face.leaves.join(", ")}, and with them ${onlyLeft.join(", ")}; the sans face keeps every glyph.`
     );
   }
-  // A role's coverage and fallback are its upright face's; an oblique
-  // draws the same characters under the same family.
-  // A candidate keeps only its fallback, a family of its own each.
-  if (face.style === "normal") {
-    if (face.role === "candidate") {
-      // One fallback a family, however many files it is cut from.
-      if (!candidates.some((one) => one.family === `${face.family} Fallback`)) {
-        candidates.push(await fallbackOf(face));
-      }
-    } else {
-      faces[face.role] = {
-        family: face.family,
-        ranges: pairsOf(drawn.keys()),
-      };
-      fallbacks[face.role] = await fallbackOf(face);
-    }
+  // A role's coverage is the house set's face's (and the wordmark's): what
+  // a decision page, which has no pick, may say. Every family has its
+  // fallback, one however many files it is cut from.
+  const house = face.set === HOUSE_SET || face.set === null;
+  if (house) {
+    faces[face.role] = {
+      family: face.family,
+      ranges: pairsOf(drawn.keys()),
+    };
   }
-  if (face.role !== "candidate" && FIRST_PAINT_ROLES.includes(face.role)) {
-    // A whole face is its one piece; a cut face's first paint is its latin piece.
-    const latin = pieces.find(
-      (piece) => piece.cut === (face.whole ? "whole" : "latin")
-    );
+  if (!fallbacks.some((one) => one.family === `${face.family} Fallback`)) {
+    fallbacks.push(await fallbackOf(face));
+  }
+  if (house && FIRST_PAINT_ROLES.includes(face.role)) {
+    // A face's first paint is its latin piece.
+    const latin = pieces.find((piece) => piece.cut === "latin");
     if (!latin) {
       fail(`${face.file} has no latin piece for a decision page to preload.`);
     }
@@ -238,31 +252,21 @@ for (const face of readHouseFaces()) {
   // The name table's version string, "Version 2.002" (@types/fontkit says a number).
   from[face.file] = String(whole.version);
   sizes.push(
-    `${drawn.size} code points and ${reached.size} of ${whole.numGlyphs} glyphs in ${face.family}${face.style === "italic" ? ` ${face.weight} oblique` : ""}, ${onlyLeft.length} reached only by ${face.leaves.length} features it leaves out (${pieces
+    `${drawn.size} code points and ${reached.size} of ${whole.numGlyphs} glyphs in ${face.family} ${face.weight}, ${onlyLeft.length} reached only by ${face.leaves.length} features it leaves out (${pieces
       .map((piece) => `${piece.cut} ${piece.bytes.length} B`)
       .join(", ")})`
   );
 }
 const { sans, mono, wordmark } = faces;
-if (!(
-  sans &&
-  mono &&
-  wordmark &&
-  fallbacks.sans &&
-  fallbacks.mono &&
-  fallbacks.wordmark
-)) {
-  throw new Error("house faces: a sans, a mono and a wordmark face, each once");
+if (!(sans && mono && wordmark)) {
+  throw new Error(
+    "house faces: the house set's sans and mono and a wordmark face, each once"
+  );
 }
 
 const coverage: HouseCoverage = {
-  candidates,
   faces: { sans, mono, wordmark },
-  fallbacks: {
-    sans: fallbacks.sans,
-    mono: fallbacks.mono,
-    wordmark: fallbacks.wordmark,
-  },
+  fallbacks,
   from,
   preload,
 };

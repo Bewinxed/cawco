@@ -2023,18 +2023,14 @@
 
 /* A measured figure among the sans face's words (a time, a share left, a
    count, an hour tick): the mono face at its line's size, ligatures off,
-   tabular, its capitals brought to the sans face's cap height
-   (`--cap-height-sans`, each font set's from its file) so its digits stand
-   as tall as the words beside them; a set whose mono already draws its
-   capitals at that height leaves it at the line's whole pixel size
-   (`--mono-figure-adjust: none`, theme.css). Put it on the figure's own span: a role's `font` shorthand on the
-   same element would reset the face. */
+   tabular. Each font set's mono draws its capitals and figures at its
+   sans's cap height (their files' OS/2: Source 0.66, IBM Plex 0.698,
+   Atkinson Hyperlegible 0.668), so the figure stands as tall as the words
+   beside it at the line's whole pixel size, with no size adjusted to a cap
+   height. Put it on the figure's own span: a role's `font`
+   shorthand on the same element would reset the face. */
 @utility mono-figure {
   font-family: var(--font-mono);
-  font-size-adjust: var(
-    --mono-figure-adjust,
-    cap-height var(--cap-height-sans)
-  );
   font-variant-ligatures: none;
   font-variant-numeric: tabular-nums;
 }
@@ -2854,10 +2850,10 @@
 }
 /* The mark box: a kit box that leads with a mark beside its words (owner's
    pick, 2026-11-25, after Diego Haz's rule). Its words keep their whole
-   line boxes, untrimmed, in every browser. Timeless Sans's ascent stands
-   above its cap height by about its descent (930 - 695 = 235 units of 966,
-   against 240), and Fragment Mono's within a unit (950 - 699 = 251 of
-   1000, against 250), so a line
+   line boxes, untrimmed, in every browser. Every set's faces stand their
+   ascent above the cap height by exactly their descent (their rules'
+   `ascent-override` and `descent-override`, core house-faces.ts
+   `centredLines`), so a line
    box's middle is the middle of its capitals at any line-height, and the
    room above the capitals is the room below the baseline: the box's block
    padding plus half of what the line has over the cap height. The box's

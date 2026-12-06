@@ -7,6 +7,13 @@ export const shellWords = {
   /** The theme switch, named for the theme it stands in. */
   lightMode: "Light mode",
   darkMode: "Dark mode",
+  /** The Font menu beside it: its button, and each font set by name. */
+  font: "Font",
+  fontSets: {
+    source: "Source",
+    plex: "IBM Plex",
+    atkinson: "Atkinson Hyperlegible",
+  },
   /** The ⌘K search's button. */
   jumpToSession: "Jump to session",
   /** The error page's title, a missing page or any other failure. */

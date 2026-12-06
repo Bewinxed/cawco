@@ -76,6 +76,7 @@
     sectionShown,
   } from "./config/sections";
   import FolderMenu from "./FolderMenu.svelte";
+  import FontMenu from "./FontMenu.svelte";
   import { files, filesCount } from "./files/files.svelte";
   import { areaIdOf, areas } from "./home/areas.svelte";
   import GroupMenu from "./home/GroupMenu.svelte";
@@ -1191,10 +1192,14 @@
             <PresenceMenu />
           </Sidebar.MenuItem>
         </Sidebar.Menu>
-        <!-- Configure, the theme and sound: the settings in the corner. -->
+        <!-- Configure, the theme, the font, sound and Caw's loop: the
+             settings in the corner, the group as wide as its five `icon-sm`
+             buttons from its first parsed tag, so one arriving as the HTML
+             streams in moves none before it along. -->
         <div
           data-slot="sidebar-settings"
-          class="ms-auto flex items-center gap-space-1"
+          class="ms-auto flex min-w-(--settings-w) items-center gap-space-1"
+          style:--settings-w={"calc(5 * var(--spacing-control-sm) + 4 * var(--spacing-space-1))"}
         >
           <Tip label="Configure">
             {#snippet children(tip)}
@@ -1220,6 +1225,7 @@
             on={IconMoon}
             onclick={toggleTheme}
           />
+          <FontMenu />
           <IconToggle
             active={sound.on}
             ariaLabel="Sound"

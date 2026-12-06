@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html data-face="%cawco.face%" data-face-served="%cawco.face%" lang="en">
   <head>
     <meta charset="utf-8" />
     <!--
@@ -74,18 +74,28 @@
     <meta content="yes" name="apple-mobile-web-app-capable" />
     <meta content="default" name="apple-mobile-web-app-status-bar-style" />
     <meta content="Caw&amp;Co" name="apple-mobile-web-app-title" />
+    <!--
+      The font set's faces (core house-faces.ts `FONT_SETS`), the sheet of the
+      set the person picked, which the server names (hooks.server.ts), so a
+      person on one set never fetches another's faces; ahead of the app's
+      own sheet, with which it is render-blocking alike. Every set's sheet
+      serves its faces under one family per role (`SET_FAMILY`).
+    -->
+    <link href="%cawco.face-sheet%" id="cawco-face-sheet" rel="stylesheet" />
+    <meta content="%cawco.faces%" name="cawco-faces" />
     %sveltekit.head%
     <!--
       The faces the first paint sets its text in, decoded before it. The build
-      inlines Fragment Mono's and Nunito's first-paint pieces into the
-      stylesheet above (vite.config.ts), and serves Timeless Sans whole, as
-      its licence asks, by URL; each `load` asks for a space, which each of
-      those holds, so it fetches none of the cut faces' latin pieces. A
-      browser decodes a face only once text asks for
-      it, and off to one side: the first frame could still be laid out in the
-      fallback and re-set a moment later. This script runs once the stylesheet
-      is in and before the body is parsed, so both are ready by the first
-      layout.
+      inlines each set's sans's and mono's first-paint pieces into that set's
+      sheet, and Nunito's into the stylesheet above (vite.config.ts); each
+      `load` asks for a space, which each first piece holds, so it fetches
+      none of the latin pieces by URL. A browser decodes a face only once
+      text asks for it, and off to one side: the first frame could still be
+      laid out in the fallback and re-set a moment later. This script runs
+      once the stylesheets are in and before the body is parsed, so the faces
+      are ready by the first layout. Where the page's own copy of the pick
+      (localStorage, font-set.svelte.ts) names another set than the server
+      drew (its cookie cleared), the page turns to it here, before it paints.
     -->
     <!--
       The scheme, before anything paints. A stored choice wins; with none the
@@ -107,9 +117,27 @@
     </script>
     <script>
       "use strict";
-      document.fonts.load('1em "Timeless Sans"');
-      document.fonts.load('1em "Fragment Mono"');
-      document.fonts.load('1em "Nunito Variable"');
+      (() => {
+        const faces = JSON.parse(
+          document.querySelector('meta[name="cawco-faces"]').content
+        );
+        const root = document.documentElement;
+        let set = root.dataset.face;
+        try {
+          const kept = localStorage.getItem("cawco-font-set");
+          if (kept !== null && kept !== set && kept in faces.sheets) {
+            set = kept;
+            root.dataset.face = set;
+            document.getElementById("cawco-face-sheet").href =
+              faces.sheets[set];
+          }
+        } catch {
+          /* No storage: the server's set stands. */
+        }
+        for (const family of faces.families) {
+          document.fonts.load(`1em "${family}"`);
+        }
+      })();
     </script>
     <!--
       Taps before hydration. The shell is server-rendered, so its buttons (the
