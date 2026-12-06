@@ -42,16 +42,19 @@ class FramePictureRefusal extends Schema.TaggedError<FramePictureRefusal>()(
 
 /**
  * The key of the state story `name` (`Story`, or `file:Story` where two
- * states files name one story alike) stands at in interaction `interaction`.
+ * states files name one story alike) stands at in interaction `interaction`,
+ * in `direction` (its key) where the design's directions are arg values.
  */
 export async function findState(
   page: Page,
   name: string,
-  interaction: Interaction = "rest"
+  interaction: Interaction = "rest",
+  direction: string | null = null
 ): Promise<string> {
   const found = await page.evaluate(stateNamedNow, [
     name,
     interaction,
+    direction,
   ] as const);
   if (!found) {
     throw new FramePictureRefusal({ message: "The page holds no stage." });

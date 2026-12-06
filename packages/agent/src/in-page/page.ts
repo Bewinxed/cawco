@@ -55,7 +55,8 @@ interface PageCanvas extends Partial<StageMeasuring> {
   settled?: (key: string) => boolean;
   stateNamed?: (
     name: string,
-    interaction?: Interaction
+    interaction?: Interaction,
+    direction?: string
   ) => Promise<{ key: string } | { refused: string }>;
   sweepAt: SweepAt | null;
   sweeps: string[];
@@ -210,10 +211,16 @@ export const deliverHello = (hello: unknown): void => {
 };
 
 /** The state story `name` stands at in `interaction`, or null where the page holds no stage. */
-export const stateNamedNow = ([name, interaction]: readonly [
+export const stateNamedNow = ([name, interaction, direction]: readonly [
   string,
   Interaction,
-]) => window.__cawcoCanvas?.stateNamed?.(name, interaction) ?? null;
+  string | null,
+]) =>
+  window.__cawcoCanvas?.stateNamed?.(
+    name,
+    interaction,
+    direction ?? undefined
+  ) ?? null;
 
 /** The stage posed at state `key`: the room the window lacks for it, or null. */
 export const poseNow = async (key: string) =>

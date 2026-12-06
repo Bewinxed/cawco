@@ -42,6 +42,7 @@ import { isStateStory, measureAsk } from "./tools";
 
 /** A read's frame, from its JSON; refused with the shape when it is none. */
 const STATE_ASK = z.object({
+  direction: z.string().min(1).optional(),
   interaction: z.enum(INTERACTIONS).optional(),
   scheme: z.enum(["light", "dark"]).optional(),
   story: z.string().refine(isStateStory),
@@ -299,21 +300,16 @@ export const updateComponent = async (
     });
   }
   if (canvas) {
-    const states = directions?.map(({ file, name, line }) =>
-      file === undefined ? null : { file, name, line }
-    );
-    if (states?.includes(null)) {
-      return problem(400, {
-        code: "artifact-canvas-spec-unfit",
-        detail:
-          "Each direction names its states file ({ file, name, line }), or a design folder's page (html or dir).",
-      });
-    }
     return await artifacts.canvasUpdate(instanceId, artifact, {
       edges,
       group,
       dials,
-      directions: states?.filter((one) => one !== null),
+      directions: directions?.map((one) => ({
+        file: one.file,
+        name: one.name,
+        line: one.line,
+        args: one.args,
+      })),
     });
   }
   const change = sheetChangeOf({ args, story });

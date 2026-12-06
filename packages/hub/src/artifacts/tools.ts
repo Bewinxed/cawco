@@ -145,11 +145,22 @@ const canvasFields = {
     ),
 };
 
-/** A design's directions: each a states file, or a design folder's page (`html`) or folder (`dir`). */
+/** A design's directions: the args each sets over the design's one states file, a states file of its own, or a design folder's page (`html`) or folder (`dir`). */
 const designDirections = z
   .array(
     z.object({
-      file: z.string().optional(),
+      args: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          'What it sets over every story of the one states file in `file`, like { fontSet: "Geist" }: the graph flips between directions in place.'
+        ),
+      file: z
+        .string()
+        .optional()
+        .describe(
+          "A states file of its own, only for a direction that differs in code from the others."
+        ),
       html: z.string().optional(),
       dir: z.string().optional(),
       name: z.string(),
@@ -217,7 +228,7 @@ export const artifactCreate = {
       .describe("Each story they judge, `path:Story`; whole with reading."),
     ...canvasFields,
     directions: designDirections.describe(
-      "Two or more directions of one design, a states file or page each: one graph switching between them; their pick is artifact_read's `picked`."
+      "Two or more directions of one design: each the `args` it sets over the one states file in `file`, so the graph flips between them in place; a states file each only where they differ in code; a page each for a design folder. Their pick is artifact_read's `picked`."
     ),
     pick: pick.describe(
       `Required with directions or a decision page's cards. ${artifactToolWords.pickJudged}`
@@ -462,6 +473,12 @@ export const artifactRead = {
               "Its export; `file:Story` where two states files export it."
             ),
           interaction: z.enum(INTERACTIONS).optional(),
+          direction: z
+            .string()
+            .optional()
+            .describe(
+              "A direction's name, where the design's directions set args over its one states file."
+            ),
           scheme: z.enum(["light", "dark"]).optional(),
           width: z
             .number()

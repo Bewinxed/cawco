@@ -121,7 +121,13 @@ export async function keepThumbnail(
 export async function comparedStill(
   instanceId: string,
   id: string,
-  at: { scheme: "light" | "dark"; story: string; width: number },
+  at: {
+    /** The direction it is drawn in, by its key, where the design's directions are arg values. */
+    direction?: string;
+    scheme: "light" | "dark";
+    story: string;
+    width: number;
+  },
   signal: AbortSignal
 ): Promise<ComparedStill | null> {
   const said = await hubData(

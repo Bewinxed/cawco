@@ -920,7 +920,7 @@ export interface ClosureContext {
   /** Whether a machine's agent is connected. */
   online: (machineId: string) => boolean;
   onlineMachines: () => string[];
-  /** A session's project's open questions to the person, said with each turn (open-asks.ts). */
+  /** The open questions to the person a session and its delegation tree asked, said with each turn, and its project's whole list (open-asks.ts). */
   openAsks: OpenAsks;
   openInstance: (row: Parameters<DbShape["openInstance"]>[0]) => void;
   openItems: ReturnType<typeof createOpenItems>;

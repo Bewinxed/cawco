@@ -121,7 +121,7 @@
     )
   );
 
-  /** What the graph picked meanwhile, for the first pick: its file, and what the composer says. */
+  /** What the graph picked meanwhile, for the first pick: its key, and what the composer says. */
   const there = $derived.by(() => {
     const [first] = waiting;
     if (!(picked && first?.kind === "directions")) {
@@ -130,7 +130,7 @@
     const direction = first.directions.find((one) => one.name === picked);
     return direction
       ? {
-          file: direction.file,
+          key: direction.key,
           said: parkedWords.pickedThere("graph", direction.name),
         }
       : null;
@@ -204,14 +204,14 @@
         asker: AGENT,
         more,
         choices: there
-          ? { ...kept, picked: entry({ value: there.file }) }
+          ? { ...kept, picked: entry({ value: there.key }) }
           : kept,
         elsewhere: there?.said ?? null,
         drawing: direction,
-        onpick: (file) => {
+        onpick: (key) => {
           choices[first.artifact.id] = {
             ...kept,
-            picked: entry({ value: file }),
+            picked: entry({ value: key }),
           };
           return null;
         },

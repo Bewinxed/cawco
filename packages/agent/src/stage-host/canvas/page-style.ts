@@ -108,6 +108,12 @@ html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room
 .cawco-stage-frame { position: relative; inline-size: var(--frame-w); min-block-size: max(var(--held-h, 0px), var(--against-h, 0px));
   --stage-ink-reach: calc(2 * var(--spacing-space-8)); overflow-x: clip; overflow-clip-margin: var(--stage-ink-reach); }
 .cawco-stage-frame[hidden] { display: none; }
+/* A press on another states file (stage.ts \`reach\`): the drawing that stood is the wait's stand-in at once, dimmed and
+   pulsing as the skeleton recipe does, until the next one mounts in its place. */
+.cawco-stage-frame[data-arriving] > .cawco-stage-drawing { opacity: 0.5; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .cawco-stage-frame[data-arriving] > .cawco-stage-drawing { animation: cawco-pulse var(--duration-loop) var(--ease-in-out) infinite; }
+}
 /* Another states file cross-fading into the drawing's frame (stage.ts \`crossFade\`): the browser's pictures of the two. */
 ::view-transition-old(cawco-stage-drawing), ::view-transition-new(cawco-stage-drawing) {
   animation-duration: var(--duration-base, 200ms); animation-timing-function: var(--ease-in-out, ease-in-out); }

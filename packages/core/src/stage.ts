@@ -13,6 +13,7 @@
  * supervision, and its preview's doc keeps its state the same way.
  */
 
+import { canonicalJson } from "./canonical-json";
 import { type CanvasDial, canvasDialsOf } from "./canvas-dial";
 import type { LayoutRead } from "./layout-guides";
 import type {
@@ -336,6 +337,8 @@ export const STAGE_RENDER = "stageRender";
 
 /** One state a render is asked for: its story and interaction, for its picture. */
 interface RenderState {
+  /** The direction it is drawn in, by its key ({@link directionKey}), where the design's directions are arg values over its states file. */
+  direction?: string;
   interaction?: Interaction;
   scheme?: "light" | "dark";
   /** Its story's name, or `file:Story` where two of the canvas's states files name one story alike. */
@@ -345,6 +348,8 @@ interface RenderState {
 
 /** What {@link STAGE_RENDER} is asked: the canvas's states files, and a picture of one state, or of the stage in view. The stage's page reads each file whole, whatever stories a person's graph names (the hub keeps those, {@link namedKept}). */
 export interface RenderAsk {
+  /** The design's directions set by their args over its states files: the page draws every story in each, and a state in one of them. */
+  directions?: CanvasDirection[];
   files: string[];
   /** The alignment guides (core layout-guides.ts) laid over `state`'s picture, and their read answered. */
   layout?: boolean;
@@ -590,6 +595,8 @@ export interface FrameRender {
     /** How many more elements changed than `changed` lists; absent when none. */
     more?: number;
   };
+  /** The direction it is drawn in, by its key ({@link directionKey}), where the design's directions are arg values over its states file; absent otherwise. */
+  direction?: string;
   /** The elements its body held and the first of them its reading walked, when it held more than a reading walks (agent canvas measure.ts `ELEMENTS_READ`); absent when it read them all. */
   elements?: { of: number; read: number };
   error?: PageError;
@@ -918,18 +925,56 @@ export const designPages = (design: {
 };
 
 /**
- * One direction of a design (the design graph's directions): one of the
- * canvas's states files, its name as the person reads it, and the agent's
- * one line on what it tries. A canvas with two or more opens them as one
- * design, a switch between them in the panel's head.
+ * One direction of a design (the design graph's directions): its name as
+ * the person reads it, the agent's one line on what it tries, and what
+ * draws it. A direction is a state of the design's one states file set
+ * another way: its `args`, set over every story of `file`, so the live
+ * instance takes them in place and a flip is a re-render. Directions that
+ * differ in code are each a states file of their own, with no `args`. A
+ * canvas with two or more opens them as one design, a switch between them
+ * in the panel's head.
  */
 export interface CanvasDirection {
+  /** The args it sets over every story of its states file; none for a direction that is a states file of its own. */
+  args?: Record<string, unknown>;
   /** Its states file, from the toolchain root, as the canvas's files name it. */
   file: string;
   /** What it tries, in one line. */
   line: string;
   name: string;
 }
+
+/** `directions` each once by its key ({@link directionKey}), the first kept: a spec written before keys named two stories of one file as two directions (tsk-613). */
+export const distinctDirections = <T extends CanvasDirection>(
+  directions: readonly T[]
+): T[] =>
+  directions.filter(
+    (one, at) =>
+      directions.findIndex(
+        (other) => directionKey(other) === directionKey(one)
+      ) === at
+  );
+
+/** The directions of `spec` set by their args over states file `file`, in the design's order: each story of it is drawn in each. */
+export const argDirectionsOf = (
+  spec: CanvasSpec,
+  file: string
+): (CanvasDirection & { args: Record<string, unknown> })[] =>
+  (spec.directions ?? []).flatMap((one) =>
+    one.file === file && one.args ? [{ ...one, args: one.args }] : []
+  );
+
+/**
+ * The key a direction is told apart by ({@link CanvasDirection}): its
+ * states file, with its args where it sets them. A design's pick
+ * (`picked`) and a pin's direction name it so.
+ */
+export const directionKey = (
+  direction: Pick<CanvasDirection, "args" | "file">
+): string =>
+  direction.args
+    ? `${direction.file}?${canonicalJson(direction.args)}`
+    : direction.file;
 
 /**
  * What a design folder holds besides a screen, as its agent marks it (the
@@ -958,7 +1003,7 @@ export interface CanvasSpec {
    */
   content?: DesignContent;
   dials?: CanvasDial[];
-  /** The directions of one design, each one of its states files. */
+  /** The directions of one design: arg values over its one states file, or states files of their own. */
   directions?: CanvasDirection[];
   edges?: CanvasEdge[];
   /** Story → the parent story or section heading it groups under. */
@@ -1011,7 +1056,12 @@ const directionOf = (value: unknown): CanvasDirection | undefined => {
   const file = textOf(value.file);
   const name = textOf(value.name);
   return file && name
-    ? { file, name, line: textOf(value.line) ?? "" }
+    ? {
+        file,
+        name,
+        line: textOf(value.line) ?? "",
+        ...(isRecord(value.args) ? { args: value.args } : {}),
+      }
     : undefined;
 };
 

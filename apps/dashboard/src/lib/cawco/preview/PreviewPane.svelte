@@ -1315,9 +1315,9 @@
             }
           }}
           picked={paneSheet.keptPick}
-          onpick={(file) => {
+          onpick={(key) => {
             // His pick among a design's directions is the artifact's: its doc's `picked`, which artifact_read answers.
-            const refused = paneDoc.doc?.keep("picked", file);
+            const refused = paneDoc.doc?.keep("picked", key);
             if (refused) {
               paneNotice.say({ message: refused, again: null });
             }

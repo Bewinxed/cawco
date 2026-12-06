@@ -10,7 +10,7 @@
    * on where it shows. As many across as hold the narrowest drawing worth
    * comparing, one under another below (tiles.ts).
    *
-   * A press, Space or the digit picks, handing the direction's file to
+   * A press, Space or the digit picks, handing the direction's key to
    * `onpick`, which writes the graph's `picked` as the graph head's Pick
    * does; `picked` marks the one picked wherever it was. The open act over
    * each drawing (OptionShown `open`) hands the direction to `onopen`,
@@ -42,7 +42,7 @@
   }: {
     artifact: ParkedArtifact;
     directions: ParkedDirection[];
-    /** The direction picked, by its file; null while none is. */
+    /** The direction picked, by its key; null while none is. */
     picked: string | null;
     /** A replaced block's: the tiles a record at rest, unmarked, taking no press. */
     still?: boolean;
@@ -52,8 +52,8 @@
     drawing: Snippet<[ParkedDirection]>;
     /** What stands under the directions inside the card: why a pick wasn't kept. */
     foot?: Snippet;
-    /** A direction picked, by its file. */
-    onpick?: (file: string) => void;
+    /** A direction picked, by its key. */
+    onpick?: (key: string) => void;
     /** A direction's drawing opened large: its design in the panel; none where it opens nowhere. */
     onopen?: (direction: ParkedDirection) => void;
   } = $props();
@@ -82,14 +82,14 @@
   bind:value={
     () => (picked && !still ? [picked] : []),
     (next) => {
-      const [file] = next;
-      if (file && file !== picked) {
-        onpick?.(file);
+      const [key] = next;
+      if (key && key !== picked) {
+        onpick?.(key);
       }
     }
   }
 >
-  {#each directions as direction, at (direction.file)}
+  {#each directions as direction, at (direction.key)}
     <OptionShown
       digit={at < 9 && !still && onpick ? at + 1 : undefined}
       id="{id}-{at}"
@@ -99,7 +99,7 @@
             open: () => onopen(direction),
           }
         : undefined}
-      value={direction.file}
+      value={direction.key}
     >
       {#snippet picture()}{@render drawing(direction)}{/snippet}
       <span class="min-w-0 text-pretty wrap-anywhere type-label"

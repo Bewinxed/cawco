@@ -21,6 +21,8 @@
 import { readWithin } from "@cawco/core/bounded";
 import {
   type AnimationRead,
+  argDirectionsOf,
+  directionKey,
   FORMS,
   type FrameRender,
   type Interaction,
@@ -83,6 +85,10 @@ const PLAY_LIMIT_MS = 6000;
 const SETTLE_LIMIT_MS = 3000;
 /** The quiet after the last change before a report is posted. Ours. */
 const REPORT_QUIET_MS = 200;
+/** A story's probe's key among its section's: the story, in the direction it was drawn in where it was. */
+const probeKey = (story: string, direction: string | undefined): string =>
+  direction === undefined ? story : `${direction}|${story}`;
+
 /** The gap between two stories' boxes in a section's read, px: their places in the report, one under another. */
 const ROW_GAP = 24;
 
@@ -508,8 +514,12 @@ export function readerOf(page: Page): Reader {
     width: view.widths?.[0] ?? "own",
   });
 
-  /** A story mounted in the rig, in a body of its own dressed as the drawing would be. */
-  function mountInRig(section: Section, story: Story) {
+  /** A story mounted in the rig, in a body of its own dressed as the drawing would be: in a direction, with its args over the story's. */
+  function mountInRig(
+    section: Section,
+    story: Story,
+    direction: Record<string, unknown> | undefined
+  ) {
     const body = document.createElement("div");
     body.className = "cawco-frame-body";
     page.dressBody(body, rigColumn(), story, page.fills(section, story.name));
@@ -519,11 +529,25 @@ export function readerOf(page: Page): Reader {
       body,
       section,
       story.name,
-      page.argsOf(section, story.name),
+      { ...page.argsOf(section, story.name), ...direction },
       into
     );
     return { body, mounted, into };
   }
+
+  /**
+   * The ways a section's stories are drawn: in each direction of the
+   * design set by its args over this states file (each its key and args),
+   * else once, as written.
+   */
+  const waysOf = (
+    section: Section
+  ): { args?: Record<string, unknown>; key?: string }[] => {
+    const directions = argDirectionsOf(page.spec, section.file);
+    return directions.length > 0
+      ? directions.map((one) => ({ key: directionKey(one), args: one.args }))
+      : [{}];
+  };
 
   /** Each section's stories as the rig read them, for the report. */
   const reads = new Map<Section, FrameRender[]>();
@@ -537,66 +561,102 @@ export function readerOf(page: Page): Reader {
    * drawn, then probed in each interaction its CSS reaches ({@link probe}),
    * each state's frame read as its values are; then taken down, its box
    * under the one before, as a column. One mount serves its frames and its
-   * probe.
+   * probe. Where the design's directions are arg values over this states
+   * file, every story is read in each direction, each frame naming it.
    */
   async function readInRig(section: Section): Promise<void> {
     const stories = section.mod?.SHEET.stories ?? [];
     const read: FrameRender[] = [];
     const probes = new Map<string, Probe>();
+    const reachedOf = new Map<string, Set<Interaction>>();
     let y = 0;
-    for (const story of stories) {
-      await nextTask();
-      sweepOn(section, "draw");
-      // As it mounts and draws its first frames, the component's own scrolls of the page are stopped (held-scroll.ts).
-      const one = await stillPage(async () => {
-        const mounted = mountInRig(section, story);
-        await frameTick();
-        return mounted;
-      });
-      try {
-        // Read in a task of its own, never inside the frame it waited for.
-        await nextTask();
-        page.rewriteAll();
-        if (page.fillsScreen(section, story, one.body)) {
-          page.dressBody(one.body, rigColumn(), story, true);
-        }
-        const reached = reachedIn(one.body);
-        section.interactions.set(story.name, reached);
-        const at = y;
-        const frameIn = (interaction: Interaction) =>
-          frameOf(
-            story,
-            one.body,
-            { ...rigColumn(), interaction },
-            one.into.error,
-            {
-              x: 0,
-              y: at,
-              w: one.body.offsetWidth,
-              h: one.body.offsetHeight,
-            }
-          );
-        read.push(frameIn("rest"));
-        sweepOn(section, "probe");
-        const probed = await probe(
-          one.body,
-          reached.filter(
-            (interaction): interaction is Exclude<Interaction, "rest"> =>
-              interaction !== "rest"
-          ),
-          (interaction) => read.push(frameIn(interaction))
-        );
-        if (probed.delta.size > 0) {
-          probes.set(story.name, probed);
-        }
-        y += one.body.offsetHeight + ROW_GAP;
-      } finally {
-        one.mounted?.unmount();
-        one.body.remove();
+    for (const way of waysOf(section)) {
+      for (const story of stories) {
+        y = await readStory(section, story, way, {
+          read,
+          probes,
+          reachedOf,
+          y,
+        });
       }
+    }
+    for (const [name, reached] of reachedOf) {
+      section.interactions.set(name, [...reached]);
     }
     reads.set(section, read);
     section.probes = probes;
+  }
+
+  /** One story of a section read in the rig in one way ({@link waysOf}), its frames and probe kept in `into`: the next story's place under it. */
+  async function readStory(
+    section: Section,
+    story: Story,
+    way: { args?: Record<string, unknown>; key?: string },
+    into: {
+      probes: Map<string, Probe>;
+      read: FrameRender[];
+      reachedOf: Map<string, Set<Interaction>>;
+      y: number;
+    }
+  ): Promise<number> {
+    const { read, probes } = into;
+    let { y } = into;
+    await nextTask();
+    sweepOn(section, "draw");
+    // As it mounts and draws its first frames, the component's own scrolls of the page are stopped (held-scroll.ts).
+    const one = await stillPage(async () => {
+      const mounted = mountInRig(section, story, way.args);
+      await frameTick();
+      return mounted;
+    });
+    try {
+      // Read in a task of its own, never inside the frame it waited for.
+      await nextTask();
+      page.rewriteAll();
+      if (page.fillsScreen(section, story, one.body)) {
+        page.dressBody(one.body, rigColumn(), story, true);
+      }
+      const reached = reachedIn(one.body);
+      const all = into.reachedOf.get(story.name) ?? new Set<Interaction>();
+      for (const interaction of reached) {
+        all.add(interaction);
+      }
+      into.reachedOf.set(story.name, all);
+      const at = y;
+      const frameIn = (interaction: Interaction): FrameRender => ({
+        ...frameOf(
+          story,
+          one.body,
+          { ...rigColumn(), interaction },
+          one.into.error,
+          {
+            x: 0,
+            y: at,
+            w: one.body.offsetWidth,
+            h: one.body.offsetHeight,
+          }
+        ),
+        ...(way.key === undefined ? {} : { direction: way.key }),
+      });
+      read.push(frameIn("rest"));
+      sweepOn(section, "probe");
+      const probed = await probe(
+        one.body,
+        reached.filter(
+          (interaction): interaction is Exclude<Interaction, "rest"> =>
+            interaction !== "rest"
+        ),
+        (interaction) => read.push(frameIn(interaction))
+      );
+      if (probed.delta.size > 0) {
+        probes.set(probeKey(story.name, way.key), probed);
+      }
+      y += one.body.offsetHeight + ROW_GAP;
+    } finally {
+      one.mounted?.unmount();
+      one.body.remove();
+    }
+    return y;
   }
 
   /** The sections whose read is under way: a report says them as drawing, never their half-read frames. */
@@ -722,7 +782,9 @@ export function readerOf(page: Page): Reader {
   /** A section's frames as the report says them, each with its probe's delta; null while it has not been read. */
   const framesOf = (section: Section): FrameRender[] | null =>
     reads.get(section)?.map((one) => {
-      const delta = section.probes.get(one.story)?.delta.get(one.interaction);
+      const delta = section.probes
+        .get(probeKey(one.story, one.direction))
+        ?.delta.get(one.interaction);
       return one.interaction === "rest" || !delta ? one : { ...one, delta };
     }) ?? null;
 

@@ -64,6 +64,8 @@ export interface PageAnchor {
    * fits its content).
    */
   sheet?: {
+    /** The design's direction the frame is drawn in, by its key (core stage.ts `directionKey`), where its directions are arg values over this states file. */
+    direction?: string;
     file: string;
     state?: {
       interaction: Interaction;
@@ -427,7 +429,8 @@ const changedAnchor = (was: PageAnchor, now: PageAnchor): boolean =>
   JSON.stringify(was.source) !== JSON.stringify(now.source) ||
   JSON.stringify(was.chain ?? []) !== JSON.stringify(now.chain ?? []) ||
   was.sheet?.file !== now.sheet?.file ||
-  was.sheet?.story !== now.sheet?.story;
+  was.sheet?.story !== now.sheet?.story ||
+  was.sheet?.direction !== now.sheet?.direction;
 
 /**
  * An anchor read off its element now, with what was read as the mark was
@@ -447,6 +450,7 @@ const madeAs = (was: PageAnchor, now: PageAnchor): PageAnchor => {
       sheet: {
         file: now.sheet.file,
         story: now.sheet.story,
+        ...(now.sheet.direction ? { direction: now.sheet.direction } : {}),
         ...(state ? { state } : {}),
       },
     };

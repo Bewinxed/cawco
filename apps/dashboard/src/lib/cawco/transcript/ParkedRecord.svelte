@@ -71,7 +71,7 @@
       return [];
     }
     if (item.kind === "directions") {
-      const at = item.directions.findIndex((one) => one.file === item.picked);
+      const at = item.directions.findIndex((one) => one.key === item.picked);
       return at < 0 ? [] : [{ at, label: item.directions[at]?.name ?? "" }];
     }
     return (item.answer?.options ?? []).flatMap((id) => {

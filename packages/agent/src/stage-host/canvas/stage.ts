@@ -67,6 +67,8 @@ import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { PageBody } from "@cawco/core/page-wire";
 import {
   type AnimationRead,
+  argDirectionsOf,
+  directionKey,
   FORMS,
   type FramePictureRead,
   holdersOf,
@@ -214,6 +216,8 @@ const STAGE_GUTTER_VAR = "--stage-gutter";
 const STAGE_ROOM_VAR = "--stage-room";
 /** The view transition name the drawing's frame takes while another states file cross-fades into it (page-style.ts). */
 const DRAWING_TRANSITION = "cawco-stage-drawing";
+/** On the drawing's frame from a press on another states file to that file's drawing mounted (page-style.ts): the old drawing stands as the wait's stand-in. */
+const ARRIVING = "data-arriving";
 /** On the page's root while the drawing is a whole screen at the page's own window (`screenKey`): page-style.ts stands it from the window's top. */
 const SCREEN_CLASS = "cawco-stage-screen";
 /** How long the drawing holds still before the guides read it again. Ours: past a frame's burst of records, short of a person's notice. */
@@ -311,9 +315,13 @@ function takenOf(
   };
 }
 
-/** A picture's key: a state of a story in an interaction. */
-const pictureKey = (file: string, story: string, interaction: Interaction) =>
-  `${file}|${story}|${interaction}`;
+/** A picture's key: a state of a story in an interaction, in a direction set by its args where it names one (its key, written so no bar in it splits the key). */
+const pictureKey = (
+  file: string,
+  story: string,
+  interaction: Interaction,
+  direction: string | undefined
+) => `${file}|${story}|${interaction}|${encodeURIComponent(direction ?? "")}`;
 
 /**
  * Motion that is the state's own and never a move's: a loop, or one that
@@ -438,7 +446,8 @@ function resolveState(page: Page, ref: StateRef): Target | { refused: string } {
   if (!story) {
     return { refused: `${ref.file} has no story ${drawn}.` };
   }
-  let args = page.argsOf(section, drawn);
+  // A direction set by its args draws every story with them over its own.
+  let args = { ...page.argsOf(section, drawn), ...ref.args };
   if (ref.variant && "records" in ref.variant) {
     const arg = sheet.stories.find((one) => one.name === ref.story)?.records;
     const list = arg ? args[arg] : undefined;
@@ -471,6 +480,15 @@ function markDrawing(
     body.dataset.cawcoVariant = JSON.stringify(target.ref.variant);
   } else {
     delete body.dataset.cawcoVariant;
+  }
+  // A design's direction drawn by its args: a pin made on it names that direction.
+  if (target.ref.args) {
+    body.dataset.cawcoDirection = directionKey({
+      file: section.file,
+      args: target.ref.args,
+    });
+  } else {
+    delete body.dataset.cawcoDirection;
   }
 }
 
@@ -1124,6 +1142,7 @@ export function bootStage(page: Page): Mode {
     moved = new Map();
     const swap = () => {
       live = mountDrawing(page, stage, target, live, () => {
+        frame.toggleAttribute(ARRIVING, false);
         clearFault();
         dress(drawing, target);
         ground();
@@ -1356,13 +1375,29 @@ export function bootStage(page: Page): Mode {
    * (stood there first unless it stands there now), its timeline docked
    * over it; else `to`'s args are set on it in place, or, once he has
    * pressed or typed in it, `to` is mounted afresh. A later reach passes
-   * over one still waiting.
+   * over one still waiting. One that mounts afresh (another states file,
+   * a design's direction that differs in code; any once he has pressed in
+   * the drawing) says so on the drawing at once: it stands as the wait's
+   * stand-in until the next one mounts, so the old drawing never stands
+   * as the one pressed.
    */
   function reach(asking: StageReach): void {
     arrivals += 1;
     latest = arrivals;
     const mine = arrivals;
-    page.quietly(queue(() => reachTurn(asking, mine)));
+    if (
+      live &&
+      (live.section.file !== asking.to.file || (handled && !asking.play))
+    ) {
+      frame.toggleAttribute(ARRIVING, true);
+    }
+    page.quietly(
+      queue(() => reachTurn(asking, mine)).finally(() => {
+        if (mine === latest) {
+          frame.toggleAttribute(ARRIVING, false);
+        }
+      })
+    );
   }
 
   /** A reach's turn, once every reach before it is done. */
@@ -2561,7 +2596,8 @@ export function bootStage(page: Page): Mode {
   /** The section and story a picture names (`Story`, or `file:Story`), or why there is none. */
   async function stateNamed(
     name: string,
-    interaction: Interaction = "rest"
+    interaction: Interaction = "rest",
+    direction?: string
   ): Promise<{ key: string } | { refused: string }> {
     const { story: storyName } = storyRefOf(name);
     // Found by the plans the stage wrote into the page: no other section is loaded, so none is drawn for it.
@@ -2581,12 +2617,21 @@ export function bootStage(page: Page): Mode {
         refused: stageRenderWords.storyInSeveral(storyName, holders),
       };
     }
+    const directions = argDirectionsOf(page.spec, section.file);
+    if (
+      direction !== undefined &&
+      !directions.some((one) => directionKey(one) === direction)
+    ) {
+      return {
+        refused: `${section.file} has no direction ${direction}: its directions are ${directions.map(directionKey).join(", ") || "none"}.`,
+      };
+    }
     // Its read done first: it says which interactions the story reaches.
     await page.loadSection(section);
     await section.settling;
     const reached = section.interactions.get(storyName) ?? ["rest"];
     return reached.includes(interaction)
-      ? { key: pictureKey(section.file, storyName, interaction) }
+      ? { key: pictureKey(section.file, storyName, interaction, direction) }
       : {
           refused: `${name} has no ${interaction} state: its states are ${reached.join(", ")}.`,
         };
@@ -2612,13 +2657,17 @@ export function bootStage(page: Page): Mode {
 
   /** The stage posed at `key` for its picture: mounted afresh at its story, at rest, its interaction forced on the drawing. */
   async function pose(key: string): Promise<{ h: number; w: number } | null> {
-    const [file, story, picked] = key.split("|");
+    const [file, story, picked, way] = key.split("|");
     const interaction = interactionOf(picked);
     if (file === undefined || story === undefined || !interaction) {
       return null;
     }
     if (posed?.key !== key) {
-      const target = resolved({ file, story });
+      const direction = way ? decodeURIComponent(way) : undefined;
+      const args = argDirectionsOf(page.spec, file).find(
+        (one) => directionKey(one) === direction
+      )?.args;
+      const target = resolved({ file, story, ...(args ? { args } : {}) });
       if ("refused" in target) {
         return null;
       }

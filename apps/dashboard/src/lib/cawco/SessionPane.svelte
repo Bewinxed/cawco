@@ -2075,6 +2075,7 @@
 <!-- A direction of a pick parked in the composer, drawn live on its graph's own stage. -->
 {#snippet directionDrawing(pick: ParkedPick, direction: ParkedDirection)}
   <DirectionStage
+    args={direction.args}
     artifact={pick.artifact}
     file={direction.file}
     name={direction.name}

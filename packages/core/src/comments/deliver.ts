@@ -3,7 +3,7 @@
 import { humanSize } from "../attachments";
 import { fileSpotDetail, readFileSpot } from "../file-spot";
 import type { PreviewElement } from "../preview/protocol";
-import type { CanvasDirection } from "../stage";
+import { type CanvasDirection, directionKey } from "../stage";
 import { chainWords, statesFileLine, wroteLine } from "../words/comment-lines";
 import { fileViewerWords } from "../words/file-viewer";
 import { type PageAnchor, wholePage } from "./anchor";
@@ -96,9 +96,12 @@ export const pinStandsOn = (
   }
   const { source } = anchor;
   const chain = chainWords(anchor);
-  // On a design with directions, the one its states file is.
+  // On a design with directions, the one its frame is drawn in: by its key, else the one its states file is.
   const direction = anchor.sheet
-    ? directions?.find((one) => one.file === anchor.sheet?.file)
+    ? directions?.find(
+        (one) =>
+          directionKey(one) === (anchor.sheet?.direction ?? anchor.sheet?.file)
+      )
     : undefined;
   return [
     `## ${pin.number}. ${pin.kind} on ${spotHead(anchor)}`,

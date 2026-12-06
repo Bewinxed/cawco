@@ -98,7 +98,7 @@ export interface OpenItemRows {
   asks: AskRecord[];
   /** Its plan: the tasks and to-dos it works on, and an attempt's task with its to-dos. */
   plan: SessionPlan | null;
-  /** Every question its project holds open for the person, newest first (open-asks.ts). */
+  /** Every question its project holds open for the person, newest first, each naming its asker: the project's list (open-asks.ts). */
   projectAsks: OpenAsk[];
   /** The project its records live in (records-project.ts). */
   projectId: string;
@@ -350,7 +350,7 @@ function openItemsSection(
   }
   if (rows.projectAsks.length > 0) {
     parts.push(
-      "### Open questions to the person in this project, newest first (record his words that answer one with record_pick; close one whose work moved on with question_close and the evidence)",
+      "### Every open question to the person in this project, newest first, each with the session that asked it (record his words that answer one with record_pick; close one whose work moved on with question_close and the evidence)",
       ...rows.projectAsks.map((one) => `${one.line} · ${ago(one.at, now)}`)
     );
   }
