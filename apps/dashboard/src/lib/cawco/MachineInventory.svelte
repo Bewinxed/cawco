@@ -182,9 +182,7 @@
                       class="flex min-w-0 grow basis-60 flex-col gap-space-1"
                     >
                       <span class="flex flex-wrap items-center gap-space-2">
-                        <span
-                          data-slot="name"
-                          class="font-(family-name:--font-mono) text-sm text-tx"
+                        <span data-slot="name" class="type-code text-tx"
                           >{row.name}</span
                         >
                         <Badge variant="outline"><span>{row.scope}</span></Badge

@@ -6,6 +6,7 @@ import path from "node:path";
 import { defineRule } from "golar/unstable";
 import { clipWithMove } from "./clip-move.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
+import { monoInCodeRole } from "./mono-face.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
 import { rawMotion } from "./raw-motion.mjs";
 import { rawClassValues } from "./raw-values.mjs";
@@ -263,6 +264,8 @@ function optionsFor(rule, file) {
       // "Adding the `nopan` class prevents this behavior"
       // (https://svelteflow.dev/learn/customization/utility-classes).
       return { allow: ["nodrag", "nopan"] };
+    case "house/mono-in-code-role":
+      return { file };
     case "house/no-raw-duration-read":
       return file === "src/lib/platform/motion/curves.svelte.ts" ? null : {};
     case "house/no-raw-motion":
@@ -309,6 +312,7 @@ const FIND = {
   "house/no-render-dom-read": renderDomReads,
   "house/no-clip-with-move": clipWithMove,
   "house/no-raw-class-values": rawClassValues,
+  "house/mono-in-code-role": monoInCodeRole,
   "house/no-raw-motion": rawMotion,
   "house/tooltip-provider-at-root": tooltipProviderAtRoot,
   "house/typed-property-read": typedPropertyReads,

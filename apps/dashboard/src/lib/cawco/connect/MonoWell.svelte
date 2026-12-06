@@ -46,7 +46,7 @@
   <!-- What the well is, said once before its lines. -->
   <span class="sr-only">{label}:</span>
   <div
-    class="flex min-w-0 flex-1 flex-col py-space-1 font-mono type-code text-tx"
+    class="flex min-w-0 flex-1 flex-col py-space-1 type-code text-tx"
     aria-live={live ? "off" : undefined}
   >
     {#each shown as line, index (index)}

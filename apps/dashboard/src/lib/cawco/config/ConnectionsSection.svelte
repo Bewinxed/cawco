@@ -973,7 +973,7 @@
                 role="status"
               >
                 <span>{words.deviceEnter}</span>
-                <code class="font-mono type-label text-tx select-all"
+                <code class="type-code text-base text-tx select-all"
                   >{row.device.userCode}</code
                 >
                 <Button

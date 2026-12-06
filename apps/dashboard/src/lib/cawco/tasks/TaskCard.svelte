@@ -112,7 +112,7 @@
   >
     <span
       data-slot="id"
-      class="type-meta font-(family-name:--font-mono) liga-none text-tx-2 group-data-picked/task:text-accent"
+      class="type-code leading-sm text-tx-2 group-data-picked/task:text-accent"
       >{task.id}</span
     >
     {#if task.problem}
@@ -200,8 +200,7 @@
             >{waitsOn[0]?.flag ? "blocked" : "waits on"}</span
           >
           {#if waitsOn[0]?.kind === "task"}
-            <span class="font-(family-name:--font-mono) liga-none text-tx"
-              >{waitsOn[0].target}</span
+            <code class="type-code leading-sm text-tx">{waitsOn[0].target}</code
             >
           {:else}
             <span
@@ -223,9 +222,7 @@
             .kind[link.kind]} {link.ref}"
         >
           <ProviderLogo provider={link.source} size="meta" />
-          <span class="font-(family-name:--font-mono) liga-none text-tx"
-            >{link.ref}</span
-          >
+          <code class="type-code leading-sm text-tx">{link.ref}</code>
         </span>
       {/each}
       {#each task.labels.slice(0, /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 2) as label (label)}
