@@ -43,7 +43,7 @@
  *   reaches through the layout features the face keeps (all of the sans
  *   face's that a browser can apply; {@link HouseFace.leaves}). The cut is
  *   HarfBuzz's subsetter (subset-font 2.9.0, which keeps a face's axes
- *   and drops the mono face's hinting), the compression Google's woff2
+ *   and each face's hinting), the compression Google's woff2
  *   encoder (woff2-encoder 2.0.0), both WebAssembly.
  * - The decision host serves them on every preview origin (decision-host.ts),
  *   the stage host beside the canvas page (agent stage-host/build.ts), the
@@ -231,8 +231,9 @@ const HOUSE_FACES: readonly HouseFace[] = [
     family: "Fragment Mono",
     file: "FragmentMono.ttf",
     dir: "assets",
-    // Dropped by the owner's pick on decision page small-calls-1029.
-    hinting: false,
+    // Its ttfautohint instructions, `prep` and `gasp` kept, as every face's
+    // are (the owner, 2026-12-06).
+    hinting: true,
     // One weight: every mono role sets at 400; a `strong` holding code is
     // the browser's synthetic bold.
     axis: null,
@@ -263,7 +264,7 @@ const HOUSE_FACES: readonly HouseFace[] = [
         ? "jetbrains-mono/JetBrainsMonoVF.ttf"
         : "jetbrains-mono/JetBrainsMonoVF-Italic.ttf",
     dir: "assets",
-    hinting: false,
+    hinting: true,
     axis: "100 800",
     weight: "100 800",
     leaves: PICKER_ONLY,
