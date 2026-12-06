@@ -26,14 +26,48 @@ export interface TriggerLines {
   who: string;
 }
 
+/** The person, by any name a headline may already give them. */
+const NAMES_THE_PERSON = /\b(the person|the owner|you)\b/iu;
+
+/** A headline that already names a routine. */
+const NAMES_A_ROUTINE = /\bthe routine\b/iu;
+
+/** A sentence's closing full stop. */
+const FULL_STOP = /\.$/u;
+
+/**
+ * What happened, with who did it appended only when the line does not
+ * already say: blank, the hub, an actor `what` names, the person when
+ * `what` names them, a routine when `what` names one.
+ */
+const headlineOf = (what: string, who: string): string => {
+  const line = what.trim();
+  const actor = who.trim();
+  const said =
+    actor === "" ||
+    actor.toLowerCase() === "the hub" ||
+    line.toLowerCase().includes(actor.toLowerCase()) ||
+    (actor.toLowerCase() === "you" && NAMES_THE_PERSON.test(line)) ||
+    (actor.toLowerCase().startsWith("the routine") &&
+      NAMES_A_ROUTINE.test(line));
+  return said ? line : `${line.replace(FULL_STOP, "")} (by ${actor}).`;
+};
+
+/** An ISO time as `YYYY-MM-DD HH:MM UTC`. */
+const shortUtc = (at: string): string => {
+  const time = new Date(at);
+  return Number.isNaN(time.getTime())
+    ? at
+    : `${time.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+};
+
 const linesOf = (trigger: TriggerLines): string =>
   [
-    trigger.what,
-    `By ${trigger.who}, at ${trigger.at}.`,
+    headlineOf(trigger.what, trigger.who),
     "",
     trigger.delta,
     "",
-    `For how to handle it, use the ${trigger.skill} skill.`,
+    `Follow the \`${trigger.skill}\` skill.`,
   ].join("\n");
 
 /** One held trigger in the held list. */
@@ -52,7 +86,7 @@ export interface HeldThing {
 
 /** How each answer reaches the person, the same for every fresh session. */
 const WHERE_IT_GOES =
-  "Write what you did on the thing itself: a task's comments with task_comment, a pin's thread with comment_reply, a routine's run with task_result. Anything you need from the person goes to them with ask or a decision card. Never message, hand off to or continue another session, and never write to the project's Caw conversation.";
+  "Record what you did on the thing itself: task_comment on a task, comment_reply on a pin, task_result on a routine's run. Ask the person with ask or a decision card. Keep your work to this thing: other sessions and the project's Caw conversation stay untouched.";
 
 export const triggerWords = {
   /** A fresh session's title: what it handles, a link's label in its place. */
@@ -66,17 +100,16 @@ export const triggerWords = {
     trigger: TriggerLines
   ) =>
     [
-      `You are a fresh session the hub started in ${project} (in ${folder}) for ${thing}, because something happened to it and no session working on it could take it. You know nothing of the project but what you read.`,
+      `The hub started you in ${project} (${folder}) to handle ${thing}.`,
       "",
       linesOf(trigger),
       "",
       WHERE_IT_GOES,
-      `While you live, whatever else happens to ${thing} comes to you. You end once you have been idle ${idleMinutes} minutes with no ask of yours waiting on the person and no delegate of yours still running; call finish_item yourself when you are done before that, its headline what you did.`,
+      `Later triggers on ${thing} come to you. You end after ${idleMinutes} idle minutes with no ask or delegate of yours pending; call finish_item when done sooner, its headline what you did.`,
       READ_THE_REST,
     ].join("\n"),
   /** A later trigger on its thing, to the session that lives on it. */
-  again: (trigger: TriggerLines) =>
-    [`[CawCo] ${linesOf(trigger)}`, "", READ_THE_REST].join("\n"),
+  again: (trigger: TriggerLines) => `[CawCo] ${linesOf(trigger)}`,
   /** The brief of the session that reads what the project held while nothing could start for it. */
   held: (
     project: string,
@@ -92,14 +125,14 @@ export const triggerWords = {
         `## ${thing.name}`,
         "",
         ...thing.held.flatMap((one) => [
-          `- ${one.what} By ${one.who}, at ${one.at}.`,
+          `- ${headlineOf(one.what, one.who)} (${shortUtc(one.at)})`,
           ...one.delta.split("\n").map((line) => `  ${line}`),
         ]),
         "",
       ]),
-      `For how to weigh them, use the ${skill} skill.`,
+      `Follow the \`${skill}\` skill to weigh them.`,
       WHERE_IT_GOES,
-      `You end once you have been idle ${idleMinutes} minutes with no ask of yours waiting on the person and no delegate of yours still running; call finish_item yourself when you are done before that, its headline what you did.`,
+      `You end after ${idleMinutes} idle minutes with no ask or delegate of yours pending; call finish_item when done sooner, its headline what you did.`,
       READ_THE_REST,
     ].join("\n"),
   /** The thing the held list is about: the project itself. */

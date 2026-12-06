@@ -9991,7 +9991,7 @@ export const createServer = (
             id: task.id,
             name: taskLink(projectId, task.id, task.title),
           },
-          what: `${sessionLink(item.instanceId, item.title)}, an attempt at ${taskLink(projectId, task.id, task.title)}, passed its checks.`,
+          what: `${sessionLink(item.instanceId, item.title)} passed checks on ${taskLink(projectId, task.id, task.title)} and needs acceptance judgement.`,
           delta: text,
           who: "the hub",
         }),
@@ -10035,10 +10035,10 @@ export const createServer = (
       thing: { kind: "task", id: taskId, name: `${taskId} (${item.title})` },
       what:
         kind === "delegate-report"
-          ? `${attempt}, an attempt at ${taskId}, ended ${item.state}.`
-          : `${attempt}, an attempt at ${taskId}, was judged.`,
+          ? `${attempt} (attempt at ${taskId}) ended ${item.state}.`
+          : `Acceptance check finished for ${attempt} on ${taskId}.`,
       delta: text,
-      who: attempt,
+      who: kind === "delegate-report" ? attempt : "the hub",
     });
   };
   /** An attempt under its task ended: its report, a trigger on the task. */
