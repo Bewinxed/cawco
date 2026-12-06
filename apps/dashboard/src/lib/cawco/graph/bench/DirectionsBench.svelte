@@ -313,7 +313,7 @@
   $effect(() => {
     const across = width;
     untrack(() => {
-      link.heardLaid({ scale: 1, tall: 0, width: across });
+      link.heardLaid({ scale: 1, whole: 1, tall: 0, width: across });
     });
   });
   onMount(() => {

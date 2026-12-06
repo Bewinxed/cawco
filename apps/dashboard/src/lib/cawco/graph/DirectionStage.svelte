@@ -259,7 +259,7 @@
         screen: "device",
         widths: null,
         motion: "on",
-        fit: true,
+        fit: false,
       },
     } satisfies FrameSays);
     if (reaching) {

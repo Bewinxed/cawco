@@ -706,8 +706,8 @@
   let reduce = $state(false);
   /** The alignment guides over the drawing (the head's More): every edge, near-miss and spacing the stage page measures, at the width and scheme shown. */
   let guides = $state(false);
-  /** Actual size: a width wider than the stage drawn 1:1, the page scrolling across it; off, it is scaled to fit the stage. */
-  let actual = $state(false);
+  /** Fit: a width wider than the stage scaled to stand whole in it; off (his pick on 2026-12-06, "1:1 by default"), drawn 1:1, the page scrolling across it. */
+  let fit = $state(false);
   const still = $derived(reduce || !motionOk.current);
   let surface = $state(0);
   /** DESIGN.md's phone breakpoint (Breakpoints: "640px (phone: …)"), px: in a pane under it the map is a list (DESIGN.md, Map mode). */
@@ -845,7 +845,7 @@
       screen,
       width: device,
       motion: reduce ? "reduce" : "on",
-      fit: !actual,
+      fit,
     } as const;
     const { loads } = link;
     untrack(() => {
@@ -1433,12 +1433,26 @@
       widthPick = next === "adapt" ? "adapt" : Number(next);
     }
   };
-  /** The scale as a figure, while the drawing stands scaled; null at 1:1. */
-  const scalePercent = $derived(
-    link.laid && link.laid.scale < SCALED_UNDER
-      ? figure(Math.round(link.laid.scale * 100))
-      : null
-  );
+  /** A scale as a figure, under 1:1; null at 1:1. */
+  const percentOf = (scale: number | undefined) =>
+    scale !== undefined && scale < SCALED_UNDER
+      ? figure(Math.round(scale * 100))
+      : null;
+  /** The scale as a figure, while the drawing stands scaled (Fit on); null at 1:1. */
+  const scalePercent = $derived(percentOf(link.laid?.scale));
+  /** The scale Fit draws at, while the drawing is wider than the stage; null where it stands whole at 1:1. */
+  const wholePercent = $derived(percentOf(link.laid?.whole));
+  /** The figure, itself the Fit switch, stands while Fit is on or would scale the drawing. */
+  const fitOffered = $derived(fit || wholePercent !== null);
+  /** What a press on the figure does, as its name says it. */
+  const fitLabel = $derived.by(() => {
+    if (fit && scalePercent) {
+      return words.scaleShowActual(scalePercent);
+    }
+    return !fit && wholePercent
+      ? words.fitToPanelAt(wholePercent)
+      : words.fitToPanel;
+  });
 
   /** Its step on the surface ladder (ui/elevated). */
   const surfaceLevel = riseSurface();
@@ -1853,21 +1867,20 @@
 <!-- The view as one button where the tools have no room for it (a phone,
      a narrow card): the widths, the appearance and Compare in a menu that
      opens above it. -->
-<!-- The scale a figure among the view's tools while the drawing stands
-     scaled down to fit, itself the Actual size switch (Apple's Actual
-     Size), in its glyph's place (the owner's pick on the stage notices,
-     "Into the floating tools"); while Actual size is on, 100%. -->
+<!-- The scale a figure among the view's tools, itself the Fit switch, in
+     its glyph's place (the owner's pick on the stage notices, "Into the
+     floating tools"): 100% while the drawing stands 1:1 and scrolls, its
+     scale while Fit stands it whole. Standing while the drawing is wider
+     than the stage, or while Fit is on. -->
 {#snippet scaleFigure()}
   <BarItem
     data-slot="stage-scale"
     form="words"
-    label={scalePercent
-      ? words.scaleShowActual(scalePercent)
-      : words.actualSize}
+    label={fitLabel}
     onclick={() => {
-      actual = !actual;
+      fit = !fit;
     }}
-    pressed={actual}>{words.scalePercent(scalePercent ?? figure(100))}</BarItem
+    pressed={fit}>{words.scalePercent(scalePercent ?? figure(100))}</BarItem
   >
 {/snippet}
 
@@ -1939,14 +1952,14 @@
             ></DropdownMenu.CheckboxItem
           >
         {/if}
-        {#if actual || scalePercent}
-          <!-- Folded, the scale stands with the widths it follows from,
-               in View options, so the row holds to one line. -->
-          <DropdownMenu.CheckboxItem bind:checked={actual}
+        {#if fitOffered}
+          <!-- Folded, Fit stands with the widths it follows from, in View
+               options, so the row holds to one line. -->
+          <DropdownMenu.CheckboxItem bind:checked={fit}
             ><IconMaximize /><span
-              >{scalePercent
-                ? words.actualSizeFrom(scalePercent)
-                : words.actualSize}</span
+              >{wholePercent
+                ? words.fitToPanelAt(wholePercent)
+                : words.fitToPanel}</span
             ></DropdownMenu.CheckboxItem
           >
         {/if}
@@ -1983,8 +1996,8 @@
      to be directly visible"): the widths as their devices' glyphs, the
      component's own first where no listed width is it, each saying its
      figure in its name and tooltip;
-     light or dark; the dials; Compare; the scale, itself Actual size, while
-     the drawing stands scaled, or while Actual size is on. -->
+     light or dark; the dials; Compare; the scale, itself Fit, while the
+     drawing is wider than the stage, or while Fit is on. -->
 {#snippet viewTools()}
   {#if content}
     {@render contentView()}
@@ -2027,7 +2040,7 @@
           pressed={comparing}
         />
       {/if}
-      {#if actual || scalePercent}
+      {#if fitOffered}
         {@render scaleFigure()}
       {/if}
     </BarGlass>
