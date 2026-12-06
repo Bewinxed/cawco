@@ -1303,6 +1303,7 @@
           inspector={paneSheet.inspector}
           link={paneSheet.link}
           keptDials={paneSheet.keptDials}
+          artifactId={paneSubject.artifact.id}
           memory={`cawco-graph-kept:${paneSubject.artifact.id}`}
           keptTuned={paneSheet.keptTuned}
           startFace={paneSheet.startFace}

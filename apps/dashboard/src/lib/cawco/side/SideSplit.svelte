@@ -28,7 +28,7 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
-
+  import { moveInto } from "#lib/platform/move-node.js";
   import type PreviewPaneView from "../preview/PreviewPane.svelte";
   import { previewPaneModule } from "../preview/preview-pane-module";
   import RegionBoundary from "../RegionBoundary.svelte";
@@ -89,19 +89,6 @@
   let surfaceHost = $state<HTMLDivElement>();
   /** Where the surface stands while neither the split's side nor the sheet holds it: unseen, its page kept. */
   let surfaceHold = $state<HTMLDivElement>();
-
-  /**
-   * `node` into `to` as it stands: by `moveBefore`, which keeps a frame's
-   * page loaded and its state (DOM's atomic move), where the browser has
-   * it; else appended, which loads its frames again.
-   */
-  const moveInto = (to: Element, node: Element) => {
-    if (typeof to.moveBefore === "function" && node.isConnected) {
-      to.moveBefore(node, null);
-    } else {
-      to.append(node);
-    }
-  };
 
   /**
    * A place the surface stands in (the split's side, the sheet), while it

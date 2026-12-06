@@ -108,6 +108,7 @@
   import ThreadSheet from "../preview/ThreadSheet.svelte";
   import Dials from "./Dials.svelte";
   import type { DialValue, DialValues, GraphDial } from "./dials";
+  import { directionsAsked } from "./direction-open.svelte";
   import { figureOf, pageLang } from "./figures";
   import type { GraphHead } from "./graph-head";
   import { keepUnder, keptUnder } from "./kept";
@@ -131,6 +132,7 @@
 
   let {
     link,
+    artifactId,
     inspector = null,
     files,
     spec,
@@ -157,6 +159,8 @@
   }: {
     /** The line to the stage page: what it said, and what the graph asks of it. */
     link: StageLink;
+    /** The artifact the graph draws: a pick card's open asks it for a direction by it (direction-open.svelte.ts). */
+    artifactId?: string;
     /** The props of the state on the stage, as its sheet's page says them, and their writes: the Dials card lists them under the agent's dials. */
     inspector?: SheetInspector | null;
     /** The canvas's states files, in its order: the components under review. */
@@ -694,6 +698,21 @@
     // Marked chosen in the head in this frame; the stage flips in place (another states file says it is arriving on the drawing itself).
     arriving = true;
   };
+  // A pick card opened this design on a direction (an option's expand):
+  // that direction in front, once the graph knows it.
+  $effect(() => {
+    const key = artifactId ? directionsAsked.get(artifactId) : undefined;
+    if (!(artifactId && key && directionOf(key))) {
+      return;
+    }
+    untrack(() => {
+      directionsAsked.delete(artifactId);
+      if (comparing) {
+        setComparing(false);
+      }
+      flip(key);
+    });
+  });
   /** The direction he picked (its key), while it is one of the design's. */
   const pickedKey = $derived(picked && directionOf(picked) ? picked : null);
   /** Pick on the direction in front; on the one picked, the pick taken back. */
@@ -2174,6 +2193,18 @@
           : null}
         {frame}
         {lang}
+        pick={directed && pickedKey === null
+          ? {
+              ask,
+              directions: directions.map((one) => ({
+                front: directionKey(one) === frontKey,
+                key: directionKey(one),
+                line: one.line,
+                name: one.name,
+              })),
+              onflip: flip,
+            }
+          : null}
         bind:room={stageRoom}
         ondifference={showDifference}
         onflip={() => {

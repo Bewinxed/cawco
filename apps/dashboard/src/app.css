@@ -396,18 +396,12 @@
     }
   }
   /* The composer's chips (MentionField's script makes them): clear while
-     another draft's words fly in, hidden while an ask's card stands over the
-     field. The / and @ menu's group heading, which bits-ui renders. */
+     another draft's words fly in. The / and @ menu's group heading, which
+     bits-ui renders. */
   [data-slot="composer-field"]
     > [data-editor][data-flying]
     [data-mention-chip] {
     opacity: 0;
-  }
-  [data-asking]
-    [data-slot="composer-field"]
-    > [data-editor]
-    [data-mention-chip] {
-    visibility: hidden;
   }
   [data-slot="menu"] [data-slot="command-group"] [data-command-group-heading] {
     padding: var(--spacing-space-1) var(--spacing-space-2)
