@@ -5195,6 +5195,7 @@ const FrameRenderShape = /* @__PURE__ */ builtOnUse(() =>
           more: z.number().optional(),
         })
         .optional(),
+      direction: z.string().optional(),
       elements: z.object({ of: z.number(), read: z.number() }).optional(),
       error: PageErrorShape.unwrap().optional(),
       form: z.string(),

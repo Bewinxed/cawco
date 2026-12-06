@@ -50,6 +50,7 @@
     path,
     name,
     file,
+    args,
     story = null,
   }: {
     artifact: ParkedArtifact;
@@ -59,6 +60,8 @@
     name: string;
     /** Its states file, as the canvas names it. */
     file: string;
+    /** The args it sets over the story, where the design's directions are arg values over one states file. */
+    args?: Record<string, unknown> | undefined;
     /** Its live story; null for the file's first. */
     story?: string | null;
   } = $props();
@@ -104,7 +107,7 @@
     post({
       type: STAGE_REACH,
       ask,
-      to: { file, story: to },
+      to: { file, story: to, ...(args ? { args } : {}) },
       from: null,
       alone: true,
       play: false,

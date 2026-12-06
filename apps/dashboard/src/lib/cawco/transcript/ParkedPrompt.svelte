@@ -86,8 +86,8 @@
     elsewhere?: string | null;
     /** A direction of the pick, drawn live (DirectionStage). */
     drawing: Snippet<[ParkedPick, ParkedDirection]>;
-    /** A direction picked: the graph's `picked`; a sentence when it was not kept. */
-    onpick: (file: string) => string | null;
+    /** A direction picked, by its key: the graph's `picked`; a sentence when it was not kept. */
+    onpick: (key: string) => string | null;
     /** A card's options picked, or its note: kept on its page; a sentence when it was not. */
     onchoose: (
       card: string,
@@ -113,22 +113,22 @@
     words: words.wordsNotKept,
   };
 
-  /** A direction's pick, as its graph keeps it. */
-  const pickedFile = $derived.by(() => {
+  /** A direction's pick, by its key, as its graph keeps it. */
+  const pickedKey = $derived.by(() => {
     if (item.kind !== "directions") {
       return null;
     }
     const kept = choices.picked?.value;
     return typeof kept === "string" &&
-      item.directions.some((one) => one.file === kept)
+      item.directions.some((one) => one.key === kept)
       ? kept
       : item.picked;
   });
 
-  function pick(file: string) {
+  function pick(key: string) {
     otherOpen = false;
     writing = "pick";
-    refused = onpick(file);
+    refused = onpick(key);
     if (refused === null) {
       onanswered();
     }
@@ -398,7 +398,7 @@
         artifact={item.artifact}
         directions={item.directions}
         onpick={pick}
-        picked={pickedFile}
+        picked={pickedKey}
         question={item.ask}
       >
         {#snippet drawing(direction)}

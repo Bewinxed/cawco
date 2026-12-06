@@ -1800,11 +1800,13 @@ function sheetChain(el: Element): Pick<PageAnchor, "chain" | "sheet"> | null {
   });
   const file = frame.dataset.cawcoFile ?? place[1];
   const interaction = frame.dataset.cawcoInteraction;
+  const direction = frame.dataset.cawcoDirection;
   return {
     chain,
     sheet: {
       file,
       story,
+      ...(direction ? { direction } : {}),
       ...(interaction && frame.dataset.cawcoScheme
         ? {
             state: {

@@ -26,8 +26,12 @@ export interface ParkedArtifact {
 
 /** One direction of a design graph, as its graph's head lists it (core stage.ts `CanvasDirection`). */
 export interface ParkedDirection {
+  /** The args it sets over every story of its states file, where the design's directions are arg values (core stage.ts `CanvasDirection`). */
+  args?: Record<string, unknown>;
   /** Its states file (or a design folder's page), as the canvas names it. */
   file: string;
+  /** What tells it apart from the design's other directions (core stage.ts `directionKey`): the pick names it. */
+  key: string;
   /** The agent's line on it: where in the product its value shows. */
   line: string;
   name: string;
@@ -72,7 +76,7 @@ export interface ParkedPick extends ParkedBase {
   kind: "directions";
   /** Where its graph's stage page is served on the artifact's origin (core stage.ts `canvasPath`): each direction is drawn there, live. */
   path: string;
-  /** The direction he picked, by its file; null while none is. */
+  /** The direction he picked, by its key ({@link ParkedDirection}); null while none is. */
   picked: string | null;
   /** When he picked it, ISO; null while none is. */
   pickedAt: string | null;
