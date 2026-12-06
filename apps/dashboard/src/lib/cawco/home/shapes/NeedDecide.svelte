@@ -57,8 +57,7 @@
 <!-- A card carries no directions here: a design's directions are judged on its graph. -->
 {#snippet noDrawing()}{/snippet}
 
-<!-- Room under it before the next thing waiting. -->
-<div class="relative min-w-0 pt-space-2 pb-space-4" data-slot="decide">
+<div class="relative min-w-0" data-slot="decide">
   {#if need.request}
     <!-- A permission or a question: the composer's own card. -->
     <Prompt

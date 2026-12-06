@@ -4,32 +4,40 @@
  * as props, so its states file feeds it any situation; the build reads the
  * same facts off the stores (home-state, the board, the asks).
  *
- * One fact here has no store yet: a session's `doing`, the one plain
- * sentence of what it is doing now or waiting for. Today a row says only its
- * name and age, and the sentence lives on its hover card (SessionCard's
- * tail). The build derives it there: the ask's summary while it waits on
- * you, the failure's reason, the tool it is in, or its last reply's line.
+ * The unit is the work, never the session or the machine (his pin,
+ * 2026-12-06: "the whole point of this app is to make work the central
+ * element and machines, sessions, harnesse, are just details"): what was
+ * asked, what came of it, what it needs from him. Two facts have no store
+ * yet and the build derives them: a work's `said`, its one plain sentence
+ * (the ask's summary, the failure's reason, the tool it is in, its last
+ * reply's line), and its `outcome` (files changed, checks, what it made).
  */
 
 import type { ParkedCard } from "@cawco/core/parked";
+import { questionsOf } from "@cawco/core/question";
 import type { PendingPermission } from "../../stores/sessions.svelte";
 
-/** Where a session stands, as its one mark says it on Home. */
-export type ShapeState =
-  "needs" | "working" | "thinking" | "failed" | "yours" | "idle" | "away";
+/**
+ * Where a piece of work stands once nothing waits on him: moving (an agent
+ * at it now), held (its machine went away), done (it came back with an
+ * outcome), failed (it came back without one).
+ */
+export type WorkState = "moving" | "held" | "done" | "failed";
 
-export interface ShapeSession {
-  /** Since it last moved, said short ("3m"). */
+/** A piece of work, the unit Home shows: what was asked, and what came of it. */
+export interface ShapeWork {
+  /** Since it last moved or since it came back, said short ("3m"). */
   age: string;
-  /** What it is doing now, or what it is waiting for, in one plain sentence. */
-  doing: string;
+  /** What was asked: the work's own name. */
+  asked: string;
+  /** The small print: where it ran and by whom (project, machine, harness). */
+  detail: string;
   id: string;
-  machine: string;
-  /** Where it runs (its cwd), for its mark's hue. */
-  place: string;
-  project: string;
-  state: ShapeState;
-  title: string;
+  /** What came of it, as facts the outcome carries ("2 files changed"); none while moving. */
+  outcome: string[];
+  /** What it is doing now, or what came of it, in one plain sentence. */
+  said: string;
+  state: WorkState;
 }
 
 /** What a thing waiting on you is: an ask to approve, a question, a page to pick on, a task to review. */
@@ -38,10 +46,10 @@ type ShapeNeedKind = "permission" | "question" | "pick" | "review";
 export interface ShapeNeed {
   /** A decision page's card, as the composer's parked card (ParkedPrompt) answers it. */
   card: ParkedCard | null;
+  /** The small print: where it runs and by whom (project, machine, harness). */
+  detail: string;
   key: string;
   kind: ShapeNeedKind;
-  machine: string;
-  project: string;
   /** A permission or a question, as the composer's card (Prompt) answers it. */
   request: PendingPermission | null;
   /** A task in review: the stages its Approve and Send back move it to. */
@@ -50,7 +58,7 @@ export interface ShapeNeed {
   sessionId: string | null;
   /** Its machine is away: it stands, and answering waits for the machine. */
   stale: boolean;
-  /** Who asks: the session's or the task's name. */
+  /** What was asked: the work's own name (its session's or its task's). */
   title: string;
   /** How long it has waited, said short ("3m"). */
   wait: string;
@@ -58,22 +66,31 @@ export interface ShapeNeed {
   want: string;
 }
 
-export interface ShapeMachine {
-  id: string;
-  name: string;
-  online: boolean;
-  os: string;
-  /** Since it went away, said short; empty while online. */
-  since: string;
-}
-
 export interface ShapeFleet {
-  machines: ShapeMachine[];
-  /** Longest-waiting first. */
+  /** What needs him, longest-waiting first. */
   needs: ShapeNeed[];
-  /** Newest first by when each last moved; what needs you is among them too. */
-  sessions: ShapeSession[];
+  /** The rest of the work, newest first: what is moving and what came back. */
+  work: ShapeWork[];
 }
 
 /** How a thing waiting was settled from Home: a permission's answer, a question answered, a card picked, a review moved on. */
 export type ShapeVerdict = "approve" | "deny" | "answer" | "pick" | "send-back";
+
+/**
+ * The room a thing waiting takes in Home's grid, by what deciding it needs:
+ * one cell for a yes or no (a permission) or a question of two answers; two
+ * for a question of several answers or more than two options, a decision
+ * page's card, and a review, which shows its result above its buttons.
+ */
+export function roomOf(need: ShapeNeed): 1 | 2 {
+  if (need.kind === "pick" || need.kind === "review") {
+    return 2;
+  }
+  if (need.kind === "question" && need.request) {
+    const asked = questionsOf(need.request.toolName, need.request.input) ?? [];
+    return asked.some((one) => one.multiSelect || one.options.length > 2)
+      ? 2
+      : 1;
+  }
+  return 1;
+}
