@@ -1454,7 +1454,6 @@
   // graph has no bar of its own.
   $effect(() => {
     head = {
-      ask: directed && pickedKey === null && ask ? ask : null,
       title: review?.name ?? "",
       line: keptState?.note ?? "",
       more: page ? null : moreItems,
