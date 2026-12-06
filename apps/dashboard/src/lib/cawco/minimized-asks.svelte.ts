@@ -15,7 +15,7 @@ import { drawnFrom } from "./kept.svelte";
  * `drawnFrom`); never told to another device, whose reader has not put the
  * question down.
  */
-const KEY = "cawco-minimized-asks";
+const KEY = "cawco-folded-asks";
 const SHAPE = z.array(z.string());
 
 const minimized = new SvelteSet<string>(readJson(KEY, SHAPE, []));
