@@ -1,5 +1,5 @@
 /**
- * Where a card or a menu hanging from a folder tab stands (PaneTabs, and the
+ * Where a card or a menu hanging from a tab stands (PaneTabs, and the
  * session card's states frame): the shape's own rule (`placeHang`), its top
  * edge running out of each foot's tip, level, to a corner (`radius-lg`) a
  * short run (`HANG_RUN`) past it, within the pane's leading edge (the

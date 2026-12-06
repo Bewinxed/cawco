@@ -5,7 +5,7 @@
  * frame's width, not the page's: the desk's card, `c-panel-w` wide under
  * the glass, at 1440; the phone's, the screen less the bar's leading edge,
  * square on the trailing edge, at 390. And the session card hung from its
- * folder tab (hang-card-tab-frame), the frame its hang layer: 416px at
+ * tab (hang-card-tab-frame), the frame its hang layer: 416px at
  * 1440, margin to margin at 390. The meta's args are every story's; a
  * story's own args are what it changes.
  */

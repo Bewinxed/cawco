@@ -102,14 +102,6 @@
 :where(:where(.lead-mark:not(.lead-words)))::before,
 :where(:where(.mark-icon:not(.lead-words)))::before,
 :where(
-  :where([data-variant="folder"])
-    .in-variant-folder\:aria-selected\:before\:-inset-x-\(--flare\)[aria-selected="true"]
-)::before,
-:where(
-  :where([data-variant="folder"])
-    .in-variant-folder\:aria-selected\:before\:clip-tab-foot[aria-selected="true"]
-)::before,
-:where(
   .\[\&\>li\:not\(\:first-child\)\]\:before\:absolute > li:not(:first-child)
 )::before,
 :where(
@@ -152,7 +144,6 @@
 :where(.before\:bg-ui-2)::before,
 :where(.before\:bottom-full)::before,
 :where(.before\:clip-join)::before,
-:where(.before\:content-\[attr\(data-text\)\])::before,
 :where(.before\:content-data-n)::before,
 :where(.before\:duration-\(--duration-base\))::before,
 :where(.before\:duration-\(--duration-fast\))::before,

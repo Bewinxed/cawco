@@ -3,22 +3,13 @@
   import { tv } from "#lib/utils.js";
 
   /**
-   * The track's recipe (DESIGN.md, Fluid tabs and Folder tabs). Its size
+   * The track's recipe (DESIGN.md, Fluid tabs). Its size
    * ladder is custom properties every tab reads (TabItem): the pad and the
    * item add up to the control height, 36px by default and 28px compact, so
    * the control lines up with the buttons, selects and inputs beside it; a
    * finger takes one step up the ladder, its shape unchanged. `--shape` is
-   * the corner the overlays and items share, `--sheet` a folder tab's
-   * chosen surface.
+   * the corner the overlays and items share.
    *
-   * - `folder`: no well. The items stand on the row's shelf, the chosen one
-   *   a sheet with a rounded top and no bottom flaring out at its foot, so
-   *   the track keeps a flare's room at each end, and neighbours overlap by
-   *   the flare (the leading pad takes the first tab's overlap back). The
-   *   tabs' stacks meet in the track; the outlines bring their top corners
-   *   in by the slopes; a choice travels over `--choose-dur` on
-   *   `--choose-ease`, every part of it together (the owner's "Slow ·
-   *   400ms").
    * - `flat`: no well and no shelf. The items stand on the bar's own
    *   ground as words in the muted ink, the chosen one in the strong ink on
    *   a soft filled pill (the segment, flat: the interface grey, no lift),
@@ -46,8 +37,6 @@
            (theme.css `lift`). */
         segmented: SEGMENTED_TRACK,
         flat: "rounded-none bg-transparent [--flare:0px] [--item:var(--spacing-control-sm)] [--overlap:0px] [--pad:0px] [--radius:var(--radius-sm)] [--shape:var(--radius)]",
-        folder:
-          "isolate gap-0 rounded-none bg-transparent [--item:calc(var(--spacing)_*_7)] [--pad:var(--spacing-space-1)] [--radius:var(--radius-sm)] [--sheet:var(--color-bg)] ps-[calc(var(--flare)_+_var(--overlap))] pe-(--flare) pb-0 [--choose-dur:var(--duration-slow)] [--choose-ease:var(--ease-in-out)] [--flare:var(--radius)] [--overlap:var(--flare)] [--shape:var(--radius)_var(--radius)_0_0] [--slope-end:calc(var(--spacing)_*_0)] [--slope-start:calc(var(--spacing)_*_0.25)] [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:relative [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:isolate [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:z-(--z,var(--z-rest,1)) [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:-ms-(--overlap)",
       },
       fill: {
         true: "flex w-full min-w-0 [&>[data-slot=ff-tab]]:min-w-0 [&>[data-slot=ff-tab]]:flex-1 [&_[data-slot=hit]]:justify-center",
@@ -85,23 +74,9 @@
   import type { HTMLAttributes } from "svelte/elements";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
-  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import {
-    type FoldPose,
-    restPose,
-    samePose,
-  } from "#lib/platform/motion/fold-path.js";
   import { glide } from "#lib/platform/motion/sideways.js";
-  import { msOf } from "#lib/platform/motion/time.js";
   import { cn } from "#lib/utils.js";
-  import { boxMoving } from "./box-runs";
-  import {
-    provideList,
-    restRank,
-    TabsListState,
-    useTabs,
-  } from "./context.svelte";
-  import { lastInput } from "./last-input";
+  import { provideList, TabsListState, useTabs } from "./context.svelte";
   import { TabRects } from "./rects.svelte";
 
   let {
@@ -144,270 +119,10 @@
     list.optimisticIndex = selectedIndex >= 0 ? selectedIndex : null;
   });
 
-  /**
-   * A gesture carrying the indicator (the root's `travel`), and two frames
-   * past it: the folder sheets it drew are handed back to their resting
-   * rules with transitions still off, so the hand-back starts none. One
-   * frame is not enough — a frame's callbacks run before its style, so the
-   * attribute would go in the same style pass as the carried sheets.
-   */
-  let ride = $state(false);
-  $effect(() => {
-    if (tabs.travel) {
-      ride = true;
-      return;
-    }
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        ride = false;
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  });
-
-  /* ── Folder tabs: one stack; a switch comes forward ────────────────
-     Folder tabs overlap like a drawer of real folders (owner: "spacing
-     between inactive tabs should overlap a bit just like actual folder
-     tabs"), so which one is drawn over which is a choice. Each tab, as the
-     track lays it out (the tab, or the box a host wraps round it), is one
-     stack of its own at its rank (`--z`, written here): its sheet and rim,
-     one path (TabItem), and everything written on it. The chosen tab is on
-     top, then each tab above those farther from it, the nearer the first
-     (`restRank`); until the track has measured its tabs (the first render,
-     the server's included) each stands at that rank from the order and the
-     value alone (`--z-rest`). A side whose foot lies under a tab ranked
-     above it, where the two are drawn now, draws no foot (`list.folds`,
-     read by TabItem): the path, not a mask, says so. Read as the tabs are
-     drawn every frame anything in the track moves (`watchFolds`): the
-     neighbour a lifted tab leaves stands on its own foot.
-
-     A switch is a come-forward through the tabs' own sides (owner: "a
-     small c shape svg path at the side of the tab"). Each side of a tab is
-     its C: the foot's flare, the run up the flank, the shoulder (fold-path,
-     `FoldPose`). The chosen tab is drawn whole over its neighbours, its C
-     sides over theirs; a tab under another has its side there tucked, its
-     foot folded. No tab's box moves and no neighbour bends. A side the
-     switch puts under the other tab tucks first, while its tab is still in
-     front: its foot folds and its whole C steps in by the overlap
-     (`--overlap`), onto the edge of the tab behind it. At half way, where
-     that edge is all that shows, the stack is ranked for the new choice in
-     one frame, and nothing drawn changes there. Then each side the switch
-     puts over its neighbour sweeps out: the chosen tab's C sides spread
-     from folded to their full flare over the tabs beside it, while the
-     side that tucked steps back out to its edge, under it, out of sight.
-     The whole runs over the choice's length (`--choose-dur`) on its curve
-     (`--choose-ease`), the sheets' and rims' `--pick` on the same clock:
-     one run on the track (`tab-come-forward`) whose progress each pose is
-     read from each frame, so a slowed or seeked clock draws the paths
-     where it stands, and a jump past several tabs is the same (only the
-     sides the stack re-ranks move). A new switch caught mid-way starts from
-     the paths as drawn then. Under a gesture (the
-     root's `travel`) the run stands where the gesture's fraction puts it,
-     and plays on, or back, as the gesture lets go. A choice that scrolls
-     the strip to show its tab whole scrolls it on the same clock and curve
-     (`forward.ride`), never before the motion's first frame. A choice
-     made from the keyboard (`lastInput`), and every choice with less
-     motion, is instant: the stack ranked for it at once, nothing moves. A
-     tab a hang stands drawn out of (`data-hung`, a card or a menu one
-     silhouette with it, motion/hang-shape) stands over every tab too, both
-     its feet drawn, so its outline is whole where its hang meets it. A
-     tab lifted by a drag (`data-lifted`, workspace/tab-drag) stands over
-     every tab, both its feet drawn. */
-  /** The item a tab is laid out as: the tab, or the host's box round it. */
-  function laidOf(item: HTMLElement, track: HTMLElement): HTMLElement {
-    let laid = item;
-    while (laid.parentElement && laid.parentElement !== track) {
-      laid = laid.parentElement;
-    }
-    return laid;
-  }
-  /** The come-forward's clock: one run on the track. */
-  const FORWARD = "tab-come-forward";
-  /** The item a drag has lifted, laid out (`data-lifted`), if one is. */
-  let lifted = $state<HTMLElement | null>(null);
-  /** The item a hang stands drawn out of (`data-hung`), if one does. */
-  let hung = $state<HTMLElement | null>(null);
-  /** Each tab's rank as the stack was last ranked, by its item. */
-  const ranks = new Map<HTMLElement, number>();
-  /**
-   * Ranks the stack for the choice at `chosen` (the lifted tab over every
-   * other), writes each tab's rank (`--z`) and folds the sides that stand
-   * under a tab above them. It watches them while anything moves them only
-   * when something can: a slide follows a change to the tabs' order (a tab
-   * opening, closing, or put elsewhere) or to a lift, a frame after the
-   * change ranks the stack. Ranked again with the same tabs in the same
-   * order, nothing lifted or let go and the hang where it was (a choice, a
-   * come-forward's flip, the tabs measured anew as a streamed reply resizes
-   * one), its folds are where the track measured them; watched, every frame
-   * of the watch asked each tab for its runs and restyled the page
-   * (two-pane-perf: 75-140ms of `getAnimations` over a stream, 4ms of style
-   * in a keyboard switch's frame).
-   */
-  function stack(track: HTMLElement, items: HTMLElement[], chosen: number) {
-    // The same tabs in the same order, compared tab by tab: the order is
-    // handed in as a new array each time (335 of a stream's 20s re-ranks
-    // held the same six tabs in one).
-    const sameOrder =
-      items.length === stood.items.length &&
-      items.every((item, i) => item === stood.items[i]);
-    const watch = !(
-      sameOrder &&
-      lifted === null &&
-      stood.lifted === null &&
-      hung === stood.hung
-    );
-    stood = { items, lifted, hung };
-    const n = items.length;
-    ranks.clear();
-    items.forEach((item, i) => {
-      const laid = laidOf(item, track);
-      const rank = laid === (lifted ?? hung) ? n + 1 : restRank(n, chosen, i);
-      ranks.set(item, rank);
-      const z = String(rank);
-      if (laid.style.getPropertyValue("--z") !== z) {
-        laid.style.setProperty("--z", z);
-      }
-    });
-    fold(items, laidOut);
-    if (watch) {
-      watchFolds(track);
-    }
-  }
-  /** Half a pixel: an edge as drawn, rounded. */
-  const EDGE = 0.5;
-  /** A tab's span along the track, or nothing where it has none yet. */
-  type Span = (item: HTMLElement) => { left: number; right: number } | null;
-  /**
-   * Where a tab is laid out, as the track measured it at its last frame
-   * (`rects`, read at the frame's own time): what a choice reads, in the
-   * task that makes it, so it lays nothing out there, where the stack it
-   * has just written would have the page laid out again on the spot.
-   */
-  const laidOut: Span = (item) => {
-    const r = rects.rects.get(item);
-    return r ? { left: r.left, right: r.left + r.width } : null;
-  };
-  /**
-   * Where a tab is drawn now, moves included (a lifted tab, a slide): read
-   * only in the fold watch's frames, while something moves the boxes.
-   */
-  const drawnNow: Span = (item) => {
-    const box = item.getBoundingClientRect();
-    return { left: box.left, right: box.right };
-  };
-  /**
-   * Folds each side whose foot a tab ranked above it covers (`list.folds`),
-   * where `span` puts them: the other's body reaches from that side's edge
-   * back over the tab. Its sheet then holds the foot whole (its own foot
-   * curving out at least as far), so the side changes out of sight.
-   */
-  function fold(items: HTMLElement[], span: Span) {
-    for (const [item, [start, end]] of coverOf(
-      items,
-      (one) => ranks.get(one) ?? 0,
-      span
-    )) {
-      const was = list.folds.get(item);
-      if (!was || was[0] !== start || was[1] !== end) {
-        list.folds.set(item, [start, end]);
-      }
-    }
-  }
-  /** Which sides of each tab a tab ranked above it (by `rank`) covers where `span` puts them; a tab with no span is left out. */
-  function coverOf(
-    items: HTMLElement[],
-    rank: (item: HTMLElement) => number,
-    span: Span
-  ): Map<HTMLElement, readonly [boolean, boolean]> {
-    const drawn = items.flatMap((item) => {
-      const box = span(item);
-      return box ? [{ item, ...box, z: rank(item) }] : [];
-    });
-    return new Map(
-      drawn.map((t) => {
-        const over = drawn.filter((u) => u.z > t.z);
-        return [
-          t.item,
-          [
-            over.some(
-              (u) => u.left <= t.left + EDGE && u.right >= t.left - EDGE
-            ),
-            over.some(
-              (u) => u.right >= t.right - EDGE && u.left <= t.right + EDGE
-            ),
-          ],
-        ];
-      })
-    );
-  }
-  /**
-   * Frames with nothing moving the folds are kept through before the watch
-   * stops: a slide a change starts is started in the next frame's
-   * callbacks (PaneTabs `slide`), after the change ranks the stack.
-   */
-  const STILL_FRAMES = 3;
-  let watching = 0;
-  /**
-   * Keeps the folds on the tabs as drawn, each frame, while anything moves
-   * them: a lifted tab, or a slide or settle of a tab's box. A frame with
-   * nothing moving them folds them where the track measured them
-   * (`laidOut`), which is where they are drawn then, and lays nothing out:
-   * every re-measure of the tabs (a streamed reply resizing one) watches,
-   * and read as drawn on each of its frames the boxes had the page laid
-   * out in the frame's callbacks (two-pane-perf's stream, 184–279ms of
-   * `getBoundingClientRect`). What moves them is known without asking the
-   * page: the lift, and the runs their starters keep (`moveBox`).
-   */
-  function watchFolds(track: HTMLElement) {
-    if (watching) {
-      return;
-    }
-    let still = 0;
-    const moving = () => lifted !== null || boxMoving(track);
-    const step = () => {
-      const moves = moving();
-      fold(rects.items, moves ? drawnNow : laidOut);
-      still = moves ? 0 : still + 1;
-      watching = still > STILL_FRAMES ? 0 : requestAnimationFrame(step);
-    };
-    watching = requestAnimationFrame(step);
-  }
-  /** The come-forward under way, from one tab to another, and its frame. */
-  interface Forward {
-    /** Its clock: the run on the track whose progress each pose is read at. */
-    clock: Animation;
-    /** The stack is ranked for the tab being chosen (past half way). */
-    flipped: boolean;
-    frame: number;
-    /** Placed by a gesture, not playing on its own. */
-    held: boolean;
-    leaving: HTMLElement;
-    /** The tab being chosen, and the tab it leaves. */
-    mover: HTMLElement;
-    /** Every tab's pose at the clock's progress `p`. */
-    poseAt: (p: number) => Map<HTMLElement, FoldPose>;
-    /**
-     * The strip's scroll riding the clock, when the choice scrolls it
-     * (`place`): from where it stood to where it shows the tab whole, over
-     * the clock's progress from `p0`, where the ride began.
-     */
-    ride: { from: number; to: number; p0: number } | null;
-  }
-  let forward: Forward | null = null;
-  /** How far a come-forward's clock has gone, on its curve, 0 to 1. */
-  const progressOf = (clock: Animation) => {
-    const timing = clock.effect?.getComputedTiming();
-    if (Number(clock.currentTime ?? 0) >= Number(timing?.endTime ?? 0)) {
-      return 1;
-    }
-    return timing?.progress ?? 0;
-  };
-  /** The track's tokens a switch and the edge fades are drawn with. */
+  /** The track's tokens the edge fades are drawn with. */
   interface Measures {
-    duration: number;
-    easing: string;
+    /** A chosen tab's feet past its box (`--flare`), which the fades stand clear of. */
     flare: number;
-    overlap: number;
     /** The track's inline scroll padding: how far clear of each edge's fade a tab is brought. */
     room: { start: number; end: number };
   }
@@ -422,10 +137,7 @@
     const px = (name: string) =>
       Number.parseFloat(style.getPropertyValue(name)) || 0;
     return {
-      duration: msOf(style.getPropertyValue("--choose-dur")) || 0,
-      easing: style.getPropertyValue("--choose-ease").trim() || "ease",
       flare: px("--flare"),
-      overlap: px("--overlap"),
       room: {
         start: Number.parseFloat(style.scrollPaddingInlineStart) || 0,
         end: Number.parseFloat(style.scrollPaddingInlineEnd) || 0,
@@ -441,332 +153,11 @@
    * (42ms at 1x on a session page's first frame).
    */
   let scrolledAt = 0;
-  /** The come-forward's measures: the tokens as last read (read now only before the track's first frame). */
+  /** The tokens as last read (read now only before the track's first frame). */
   function measures(track: HTMLElement): Measures {
     tokens ??= readTokens(track);
     return tokens;
   }
-  /** Where on the clock's progress the stack is ranked for the new choice. */
-  const FLIP = 0.5;
-  /**
-   * Every tab's pose at the clock's progress `p`, from `start` (as drawn
-   * when the switch began) to its rest on the new stack's folds (`after`):
-   * a side going under its neighbour tucks before the flip (its foot folds,
-   * its C steps in by `overlap`) and steps back out after it, under the tab
-   * now in front; a side going over its neighbour sweeps out after the
-   * flip; a side that keeps its fold stands as it is.
-   */
-  function sweep(
-    items: HTMLElement[],
-    start: Map<HTMLElement, FoldPose>,
-    after: Map<HTMLElement, readonly [boolean, boolean]>,
-    overlap: number
-  ) {
-    return (p: number) => {
-      const before = Math.min(1, p / FLIP);
-      const past = Math.max(0, (p - FLIP) / (1 - FLIP));
-      return new Map(
-        items.map((item): [HTMLElement, FoldPose] => {
-          const a = start.get(item) ?? restPose([false, false]);
-          const b = restPose(after.get(item) ?? [false, false]);
-          const side = (k: 0 | 1) => {
-            const from = a.spread[k];
-            const to = b.spread[k];
-            const tuck = a.tuck[k];
-            if (to < from) {
-              return p < FLIP
-                ? {
-                    spread: from + (to - from) * before,
-                    tuck: tuck + (overlap - tuck) * before,
-                  }
-                : { spread: to, tuck: overlap * (1 - past) };
-            }
-            return {
-              spread: from + (to - from) * past,
-              tuck: tuck * (1 - before),
-            };
-          };
-          const s = side(0);
-          const e = side(1);
-          return [
-            item,
-            {
-              spread: [s.spread, e.spread],
-              tuck: [s.tuck, e.tuck],
-            },
-          ];
-        })
-      );
-    };
-  }
-  /**
-   * Each tab's pose for this frame of a come-forward, written only where it
-   * differs from the pose it is drawn in: the frame's poses are new objects
-   * for every tab in the strip, and written whole, each tab drew its path
-   * again from its pose, however far it stood from the two that change places.
-   */
-  function setPoses(poses: Map<HTMLElement, FoldPose>) {
-    for (const [item, pose] of poses) {
-      const drawn = list.poses.get(item);
-      if (!(drawn && samePose(drawn, pose))) {
-        list.poses.set(item, pose);
-      }
-    }
-  }
-  /** Every tab's pose as drawn now: the come-forward's where one runs, else its rest. */
-  function drawnPoses(items: HTMLElement[]) {
-    const running = forward?.poseAt(progressOf(forward.clock));
-    return new Map(
-      items.map((item) => [
-        item,
-        running?.get(item) ?? restPose(list.folds.get(item) ?? [false, false]),
-      ])
-    );
-  }
-  /**
-   * Ends the come-forward: its clock and its poses gone, every tab drawn
-   * at rest on its folds, the stack ranked for `chosen`.
-   */
-  function endForward(
-    track: HTMLElement,
-    items: HTMLElement[],
-    chosen: number
-  ) {
-    const was = forward;
-    if (!was) {
-      return;
-    }
-    forward = null;
-    cancelAnimationFrame(was.frame);
-    was.clock.cancel();
-    stack(track, items, chosen);
-    list.poses.clear();
-  }
-  /**
-   * The tab at `to` comes forward past the tab at `from` through its own
-   * sides (`sweep`). Started from the paths as drawn (a come-forward caught
-   * mid-way included), playing, or held (`paused`) for a gesture to place.
-   */
-  function startForward(
-    track: HTMLElement,
-    items: HTMLElement[],
-    from: number,
-    to: number,
-    paused: boolean
-  ) {
-    const mover = items[to];
-    const leaving = items[from];
-    if (!(mover && leaving)) {
-      return;
-    }
-    const start = drawnPoses(items);
-    if (forward) {
-      cancelAnimationFrame(forward.frame);
-      forward.clock.cancel();
-      forward = null;
-    }
-    const m = measures(track);
-    const n = items.length;
-    const after = coverOf(
-      items,
-      (item) => restRank(n, to, items.indexOf(item)),
-      laidOut
-    );
-    const poseAt = sweep(items, start, after, m.overlap);
-    stack(track, items, from);
-    const clock = track.animate([{ "--forward": 0 }, { "--forward": 1 }], {
-      id: FORWARD,
-      duration: m.duration,
-      easing: m.easing,
-    });
-    if (paused) {
-      clock.pause();
-    }
-    const now: Forward = {
-      clock,
-      flipped: false,
-      mover,
-      leaving,
-      poseAt,
-      frame: 0,
-      held: paused,
-      ride: null,
-    };
-    forward = now;
-    /** The strip's scroll where the clock puts it, while it rides. */
-    const scroll = (p: number) => {
-      const on = now.ride;
-      if (!on) {
-        return;
-      }
-      const f = on.p0 >= 1 ? 1 : Math.max(0, (p - on.p0) / (1 - on.p0));
-      scrolledAt = on.from + (on.to - on.from) * f;
-      track.scrollLeft = scrolledAt;
-    };
-    // Ranked by the tabs themselves, in the strip as it stands each frame:
-    // a tab that opens or closes meanwhile moves the others' places.
-    const rank = (around: HTMLElement) => {
-      const fresh = rects.items;
-      return { fresh, at: fresh.indexOf(around) };
-    };
-    /** The stack ranked for the side of the flip the clock stands on. */
-    const flipAt = (p: number) => {
-      const flip = p >= FLIP;
-      if (flip !== now.flipped) {
-        now.flipped = flip;
-        const { fresh, at } = rank(flip ? mover : leaving);
-        stack(track, fresh, at);
-      }
-    };
-    const step = () => {
-      if (forward !== now) {
-        return;
-      }
-      const t = Number(clock.currentTime ?? 0);
-      const back = clock.playbackRate < 0;
-      const p = progressOf(clock);
-      flipAt(p);
-      const done =
-        !now.held && (back ? clock.playState === "finished" : t >= m.duration);
-      scroll(done ? 1 : p);
-      if (done) {
-        const { fresh, at } = rank(back ? leaving : mover);
-        endForward(track, fresh, at);
-        return;
-      }
-      setPoses(poseAt(p));
-      now.frame = requestAnimationFrame(step);
-    };
-    setPoses(poseAt(0));
-    now.frame = requestAnimationFrame(step);
-  }
-  /** The tab the stack was last ranked for, and the tabs the strip held then. */
-  let shown: HTMLElement | null = null;
-  let held = new Set<HTMLElement>();
-  /** The order, the lift and the hang the stack was last ranked with. */
-  let stood: {
-    items: HTMLElement[];
-    lifted: HTMLElement | null;
-    hung: HTMLElement | null;
-  } = {
-    items: [],
-    lifted: null,
-    hung: null,
-  };
-  $effect(() => {
-    const track = node;
-    const { items } = rects;
-    const chosen = list.optimisticIndex ?? -1;
-    const { travel } = tabs;
-    // A hang drawn out of a tab, or put away, re-ranks the stack too, and so
-    // does the track measuring its tabs anew (the folds read its boxes).
-    const [lift] = [lifted, hung, rects.rects];
-    if (!track?.closest('[data-variant="folder"]')) {
-      return;
-    }
-    untrack(() => {
-      const toward = travel ? tabs.order.indexOf(travel.toward) : -1;
-      if (travel && toward >= 0 && chosen >= 0 && toward !== chosen) {
-        follow(track, items, chosen, toward, travel.fraction);
-      } else {
-        land(track, items, chosen, lift === null);
-      }
-    });
-  });
-  /** A gesture places the come-forward toward the tab it heads to, by its fraction. */
-  function follow(
-    track: HTMLElement,
-    items: HTMLElement[],
-    chosen: number,
-    toward: number,
-    fraction: number
-  ) {
-    if (!(
-      forward?.held &&
-      forward.leaving === items[chosen] &&
-      forward.mover === items[toward]
-    )) {
-      startForward(track, items, chosen, toward, true);
-    }
-    const clock = forward?.clock;
-    if (clock) {
-      clock.currentTime =
-        Math.min(1, Math.max(0, fraction)) *
-        Number(clock.effect?.getTiming().duration ?? 0);
-    }
-  }
-  /**
-   * The choice where it now stands: a gesture let go (its come-forward plays
-   * on to its tab, or back to where it began), a choice between two tabs
-   * the strip already held that comes forward, or the stack ranked for it
-   * at once. A tab that has just opened grows in at its place in front
-   * (PaneTabs `entering`), a choice that moves because its tab closed
-   * moves at once, and a choice made from the keyboard (`lastInput`) is
-   * instant: none of them comes forward. The same choice again (the tabs
-   * measured anew) leaves a come-forward under way to run its course.
-   */
-  function land(
-    track: HTMLElement,
-    items: HTMLElement[],
-    chosen: number,
-    moves: boolean
-  ) {
-    const next = items[chosen] ?? null;
-    const from = shown ? items.indexOf(shown) : -1;
-    if (forward?.held) {
-      forward.held = false;
-      if (next === forward.mover) {
-        forward.clock.play();
-      } else {
-        forward.clock.reverse();
-      }
-    } else if (next === shown) {
-      if (!forward) {
-        stack(track, items, chosen);
-      }
-    } else if (
-      moves &&
-      from >= 0 &&
-      next &&
-      held.has(next) &&
-      motionOk.current &&
-      lastInput.current === "pointer"
-    ) {
-      startForward(track, items, from, chosen, false);
-    } else {
-      endForward(track, items, chosen);
-      stack(track, items, chosen);
-    }
-    shown = next;
-    held = new Set(items);
-  }
-  /** A drag's lift (`data-lifted` on a tab's box), heard as it comes and goes. */
-  $effect(() => {
-    const track = node;
-    if (!track) {
-      return;
-    }
-    const read = () => {
-      lifted = track.querySelector<HTMLElement>(":scope > [data-lifted]");
-      hung = track.querySelector<HTMLElement>(":scope > [data-hung]");
-    };
-    const watch = new MutationObserver(read);
-    watch.observe(track, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-lifted", "data-hung"],
-    });
-    return () => watch.disconnect();
-  });
-  $effect(() => () => {
-    cancelAnimationFrame(watching);
-    watching = 0;
-    if (forward) {
-      cancelAnimationFrame(forward.frame);
-      forward.clock.cancel();
-      forward = null;
-    }
-  });
 
   const selectedRect = $derived(rects.at(list.optimisticIndex));
   const focusRect = $derived(rects.at(list.focusedIndex));
@@ -857,9 +248,7 @@
   // scroll is read and written in the next frame's callbacks, never in the
   // task that moved the choice: reading it there lays the page out mid-task,
   // and a swipe's release paid 30ms for it. The callbacks run before that
-  // frame's layout, so it paints already scrolled. While a choice comes
-  // forward the scroll rides that clock instead (`forward.ride`): the
-  // strip moves with the motion, on its curve, never ahead of it.
+  // frame's layout, so it paints already scrolled.
   //
   // Mid-gesture the track stands between where it rests for the chosen
   // item and where it rests for the one the gesture is heading to, by the
@@ -923,19 +312,8 @@
       }
       if (Math.abs(to - at) > 0.5) {
         stopGlide();
-        // A choice that comes forward carries the scroll on its own clock
-        // and curve, from where the strip stands now (owner's preview: the
-        // strip had jumped before the motion's first frame).
-        const riding =
-          !travel && forward && !forward.held && forward.clock.playbackRate > 0
-            ? forward
-            : null;
-        if (riding) {
-          riding.ride = { from: at, to, p0: progressOf(riding.clock) };
-        } else {
-          scrolledAt = to;
-          track.scrollLeft = to;
-        }
+        scrolledAt = to;
+        track.scrollLeft = to;
       }
       capFades();
     };
@@ -957,8 +335,8 @@
    * choosing a tab never moves the strip under the others. The owner:
    * "switching between them kinda shifts things around in a way that
    * doesn't make sense" — the track had stood only where no tab's box
-   * straddled its leading edge, which overlapping folder tabs never allow,
-   * so every choice right-aligned the chosen tab. A tab cut at either edge
+   * straddled its leading edge, so every choice right-aligned the chosen
+   * tab. A tab cut at either edge
    * dissolves into that edge's fade (`.kit-edge-fade`).
    */
   function inView(
@@ -979,7 +357,7 @@
     };
     const roomy = fit(room);
     /* While a switch runs, the tab it leaves is still drawn chosen: it
-       stays whole too, its feet with it (`feet`, a folder tab's flare), the
+       stays whole too, its feet with it (`feet`, the track's flare), the
        edges' fades standing aside for both (`capFades`), when the two fit
        the track together. Where they do not, the tab being chosen is the
        one shown whole, feet and all. */
@@ -1017,20 +395,15 @@
       lastChosen = now;
     });
   });
-  /* A switch lands, on every track, once its come-forward has run its course (at
-     once on a track that draws no folder tabs): the tab it left is no
-     longer drawn chosen, so the edges' fades stop standing aside for it.
-     Not under a gesture, whose landing is the gesture's release. */
+  /* A switch lands in the frame after it: the tab it left is no longer
+     drawn chosen, so the edges' fades stop standing aside for it. Not
+     under a gesture, whose landing is the gesture's release. */
   $effect(() => {
     const { travel } = tabs;
     if (list.optimisticIndex === null || travel) {
       return;
     }
-    let frame = requestAnimationFrame(function step() {
-      if (forward) {
-        frame = requestAnimationFrame(step);
-        return;
-      }
+    const frame = requestAnimationFrame(() => {
       outgoing = null;
       capFades();
     });
@@ -1040,10 +413,8 @@
    * A scrolling track's edge fades never lie over a tab drawn chosen (the
    * chosen tab, and the one a switch is leaving) while it stands clear of
    * that edge: the edge's fade is cut short at the nearest of them, at the
-   * tip of its foot (a folder tab's `--flare` past its box: a fade over the
-   * foot washed out the sheet under the outline there, the one edge where
-   * a card hangs from it), `--fade-cap-start`, `--fade-cap-end`, read by
-   * the fade's mask. One the
+   * tip of its foot (`--flare` past its box, where a card hangs from it),
+   * `--fade-cap-start`, `--fade-cap-end`, read by the fade's mask. One the
    * track has been scrolled past, cut by the edge, caps nothing there: that
    * edge's fade is drawn whole, the cue that the strip goes on that way
    * (a phone that swiped its views on showed none, its chosen tab half cut
@@ -1183,16 +554,10 @@
      children. A track that scrolls keeps every tab at its own width and
      scrolls past the edge (its fades say there is more), never squeezing a
      tab toward an ellipsis to fit: a tab's own cap is what ends a long
-     title. In a folder strip each tab, or the host's box round it, steps
-     back over its leading neighbour by the overlap and is one stack at its
-     rank (`--z`, the script; `--z-rest` until the track has ranked it): its
-     sheet, rim and everything written on it rise and fall together. The
-     track's own layers are not tabs: the highlight's ghost and pills
-     (absolutely placed, components/ui/highlight). The hover ghost is the
-     kit's, and folder tabs overlap, each in its own stack, so no one layer
-     can glide between a tab's card and its label: in a folder strip the
-     ghost stands down and the tab under the pointer lights its own card
-     (TabItem, `data-ghosted`). -->
+     title. The track's own layers are not tabs: the highlight's ghost and
+     pills (absolutely placed, components/ui/highlight). In a flat strip
+     the ghost stands down and the tab under the pointer lights itself in
+     place (TabItem, `data-ghosted`). -->
 <div
   data-slot="ff-tabs-list"
   class={cn(
@@ -1209,20 +574,17 @@
   data-landing={landing ? "" : undefined}
   data-overflows={overflows ? "" : undefined}
   data-scrollable={scrollable || undefined}
-  data-ride={ride ? "" : undefined}
   {onfocusin}
   {onfocusout}
   {onkeydown}
   role="tablist"
   bind:this={node}
-  style:--stack-top={4 * (tabs.order.length + 1)}
   use:rects.container
   use:sideways
   {@attach highlight({
     rows: '[data-slot="ff-tab"]',
     axis: "x",
-    // Folder and flat tabs draw their own hover off the row the ghost
-    // marks, in place: only the chosen tab's pill travels.
+    // Flat tabs draw their own hover off the row the ghost marks, in place: only the chosen tab's pill travels.
     ghost: tabs.variant === "segmented" ? true : "unseen",
     covered: '[data-slot="ff-tab"][data-tab-item-selected]',
     laidOut: () => rects.rects,
@@ -1234,10 +596,7 @@
        moving between tabs is then a compositor-only translate. Only the
        width change lays out, and it lays out one empty absolutely-positioned
        box. The active segment: lifted (theme.css `lift`), at the moderate tier — critically
-       damped, lands without overshoot. Folder tabs draw their own sheet
-       (TabItem): it has to sit exactly on the chosen tab in the same frame
-       the tabs reflow, and a box placed from measurements lands a frame
-       late, wherever the tab used to be. -->
+       damped, lands without overshoot. -->
   {#if selectedRect}
     {@const at = segmentRect ?? selectedRect}
     <div
@@ -1247,7 +606,7 @@
         list.optimisticIndex === rects.items.length - 1) ||
         undefined}
       aria-hidden="true"
-      class="pointer-events-none absolute start-0 top-0 z-1 rounded-(--shape) lift [--lift-ground:var(--ground)] in-variant-flat:bg-ui in-variant-flat:shadow-none in-variant-folder:hidden hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
+      class="pointer-events-none absolute start-0 top-0 z-1 rounded-(--shape) lift [--lift-ground:var(--ground)] in-variant-flat:bg-ui in-variant-flat:shadow-none hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
       style:transform="translate({at.left}px,{at.top}px)"
       style:width="{at.width}px"
       style:height="{at.height}px"
@@ -1261,12 +620,10 @@
     <div
       data-slot="ring"
       aria-hidden="true"
-      class="pointer-events-none absolute start-0 top-0 z-4 rounded-(--shape) border-2 border-accent in-variant-folder:z-(--ring-z) in-variant-folder:rounded-(--ring-r) motion-safe:transition-[transform,width,height] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+      class="pointer-events-none absolute start-0 top-0 z-4 rounded-(--shape) border-2 border-accent motion-safe:transition-[transform,width,height] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
       style:transform="translate({focusRect.left}px,{focusRect.top}px)"
       style:width="{focusRect.width}px"
       style:height="{focusRect.height}px"
-      style:--ring-z="calc(var(--stack-top) + 2)"
-      style:--ring-r="calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0"
     ></div>
   {/if}
   {@render children()}

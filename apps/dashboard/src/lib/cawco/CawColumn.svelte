@@ -79,7 +79,7 @@
 
 <aside
   aria-label="Caw"
-  class="flex h-full w-caw-column min-w-0 flex-none flex-col border-s border-line"
+  class="flex h-full w-xs min-w-0 flex-none flex-col border-s border-line"
   data-slot="caw-column"
 >
   <!-- What needs you and the notices: the column's list, scrolling in it. -->

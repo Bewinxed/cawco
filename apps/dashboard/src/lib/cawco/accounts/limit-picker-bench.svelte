@@ -94,7 +94,7 @@
    *   daemon's does inside a turn, so its status and a move's wait for the
    *   turn agree.
    *
-   * The card hangs from its folder tab (HangCard `tab`, hang-card-tab-frame),
+   * The card hangs from its tab (HangCard `tab`, hang-card-tab-frame),
    * as PaneTabs hangs it, at the bench's width: the desk's 416px card, or
    * a phone's margin to margin. Its popovers and tooltips portal to the
    * page's body, as the app's do, on the floating layer: the card's outline

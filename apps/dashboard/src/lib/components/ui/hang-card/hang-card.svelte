@@ -29,7 +29,7 @@
    * instead: the cut, the square flush corner and the clip of its shadow,
    * and shut it stands down past its own height.
    *
-   * `tab`: one silhouette with its folder tab (motion/hang-shape): no edge,
+   * `tab`: one silhouette with its tab (motion/hang-shape): no edge,
    * cut or shadow of its own (the outline layer, hang-outline, draws them),
    * cut to nothing shut and grown out of the tab's foot, never sliding.
    * Otherwise it is shut up past its own height by the reach of its shadow
@@ -270,7 +270,7 @@
       /** The surface it stands on, when not the raised one: the tab's menu, on its tab's. */
       surface?: "recess";
       /**
-       * It hangs from a folder tab (the session card, the tab's menu): one
+       * It hangs from a tab (the session card, the tab's menu): one
        * silhouette with it, grown out of its foot (motion/hang-shape,
        * hang-outline).
        */
