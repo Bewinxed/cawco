@@ -4,33 +4,24 @@
   import {
     type ReadFault,
     type SessionState,
+    session,
     sessionsState,
   } from "#lib/cawco/stores/sessions.svelte.js";
-  import { workItemsState } from "#lib/cawco/stores/work-items.svelte.js";
   import type { Message } from "#lib/cawco/types.js";
-  import {
-    DELEGATES,
-    SESSIONS,
-    seedParts,
-  } from "#lib/design-board/parts/fleet.js";
+  import { SESSIONS, seedParts } from "#lib/design-board/parts/fleet.js";
 
   // The parts' fleet, once a page (fleet.ts), and a hub this page has had:
   // the band speaks of a drop only on a page that once reached the hub.
   seedParts();
   connectionState.status = "connected";
 
-  // Only the connection changes from state to state: the fleet's delegate
-  // asking for my go stands down, and the asking conversation's delegates
-  // leave its tray, so nothing grows out of the composer.
-  const asker = sessionsState.sessions[DELEGATES.needs];
-  if (asker) {
-    asker.pending = [];
-  }
-  for (const [id, item] of Object.entries(workItemsState.workItems)) {
-    if (item.parentInstanceId === SESSIONS.asking) {
-      delete workItemsState.workItems[id];
-    }
-  }
+  /**
+   * The conversation on show: the fleet's idle one, "Usage tracker cleanup"
+   * on build-box, which waits on no ask and started no delegates, so only
+   * its connection moves from state to state.
+   */
+  const ID = SESSIONS.idle;
+  const MACHINE = "m-build-box";
 
   /** A turn of the conversation, `minutes` ago. */
   const turn = (
@@ -39,42 +30,43 @@
     content: string,
     minutes: number
   ): Message => ({
-    id: `${SESSIONS.asking}-states-${n}`,
-    instanceId: SESSIONS.asking,
+    id: `${ID}-states-${n}`,
+    instanceId: ID,
     type,
     content,
     timestamp: new Date(Date.now() - minutes * 60_000).toISOString(),
     metadata: {},
   });
 
-  /** A handful of short turns, the asking conversation's whole history here. */
+  /** Its history: a handful of short turns. */
   const SAID = (() => {
-    const held = sessionsState.sessions[SESSIONS.asking];
-    if (!held) {
-      return null;
-    }
     const said = [
       turn(
         1,
         "user",
-        "Why does the migration check refuse the nightly branch?",
+        "The usage tracker still writes a row per token. Can it write one per turn?",
         14
       ),
       turn(
         2,
         "assistant",
-        "It reads a migration that hasn't run yet as the branch being ahead, so it refuses a branch that is only behind.",
+        "Yes. It can sum a turn's tokens as they stream and write the row when the turn ends.",
         13
       ),
-      turn(3, "user", "Can it run the pending ones on a copy first?", 9),
+      turn(3, "user", "And the rows it already wrote?", 9),
       turn(
         4,
         "assistant",
-        "Yes. I'll copy the hub's database, run what's pending on the copy, and refuse only if one of them fails.",
+        "A migration can fold them by turn. I'll run it on a copy of the database first.",
         8
       ),
       turn(5, "user", "Do that.", 6),
     ];
+    const held = session(ID);
+    held.machineId = MACHINE;
+    held.cwd = "/srv/cockpit";
+    held.harness = "claude";
+    held.initialized = true;
     held.blocks = said;
     held.messages = said;
     return { blocks: said, messages: said };
@@ -138,7 +130,7 @@
    * under the bar (Shell, HubBand), the real conversation pane (SessionPane:
    * its transcript, its named states) and the group's composer docked over
    * its foot (PaneLeaf), over the parts' fleet (fleet.ts): a handful of
-   * short turns about the migration check, no ask and no delegates. `connection`
+   * short turns about the usage tracker, no ask and no delegates. `connection`
    * writes what the hub and the machine would have said into the stores the
    * pane reads, so each turn of its dial plays the pane's own move from the
    * state before; `placement` is where the direction on show says it.
@@ -188,11 +180,9 @@
   const layer = provideHangLayer(uid);
   standOnPane();
 
-  const ID = SESSIONS.asking;
   /** Nothing of the conversation read yet: its opening, or a first read that failed. */
   const bare = $derived(situation === "Opening" || !holding);
   const lent = $derived(composerBindings.get(ID));
-  const MACHINE = "m-build-box";
 
   let root = $state<HTMLElement>();
 
@@ -206,8 +196,8 @@
   const leaf = $state<LeafNode>({
     id: "transcript-states",
     t: "l",
-    tabs: [SESSIONS.asking, SESSIONS.working, SESSIONS.long],
-    active: SESSIONS.asking,
+    tabs: [ID, SESSIONS.working, SESSIONS.long],
+    active: ID,
   });
 
   // Its history held or not: written before the pane reads it.
