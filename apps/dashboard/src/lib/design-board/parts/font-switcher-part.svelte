@@ -14,25 +14,10 @@
 <script lang="ts">
   /**
    * The whole screen with the rail's Font menu in its settings, to flip the
-   * font set and see every part turn (lib/platform/font-set.svelte.ts). The
-   * canvas page is not the app's own (app.html links the picked set's
-   * sheet there), so this links the set in use the way app.html does, once,
-   * and the menu's pick swaps it as it does in the app.
+   * font set and see every part turn (lib/platform/font-set.svelte.ts); the
+   * stories' preview links the set in use (.storybook/preview.ts).
    */
   import Shell from "#lib/cawco/Shell.svelte";
-  import { FACE_SHEETS } from "#lib/platform/face-sheets.js";
-  import { FACE_SHEET_ID, fontSet } from "#lib/platform/font-set.svelte.js";
-
-  $effect(() => {
-    if (document.getElementById(FACE_SHEET_ID)) {
-      return;
-    }
-    const sheet = document.createElement("link");
-    sheet.id = FACE_SHEET_ID;
-    sheet.rel = "stylesheet";
-    sheet.href = FACE_SHEETS[fontSet.current];
-    document.head.append(sheet);
-  });
 </script>
 
 <!-- A desk's screen: the shell a desk window tall, never the window's own
