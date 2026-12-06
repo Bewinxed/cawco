@@ -1,7 +1,8 @@
 /**
- * The font sets the screen's graph offers as directions of one pick, one
- * states file each (font-sets/), in the order the free-font research ranks
- * them (project assets a78780bf/font-pairs-free.md), each named by its
+ * The font sets the screen's graph offers as directions of one pick, each
+ * the `fontSet` it sets over FontSets.stories.ts, in the order the
+ * free-font research ranks them (project assets
+ * a78780bf/font-pairs-free.md), each named by its
  * faces and who ships them ("pairing ours" where the research paired them
  * itself): a face for the words, labels and small text, one for the titles
  * and one for the code (theme.css `data-face-body`, `data-face-title`,
