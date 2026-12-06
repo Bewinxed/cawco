@@ -2234,12 +2234,14 @@
     transparent 0
   );
 }
-/* The bar hosted session tabs stand on (Shell): the shell's own ground,
-   the flat tabs on it (tab-strips), and a hairline in its bottom pixel
-   over the pane under it. */
+/* The shelf hosted session tabs stand on (Shell), its hairline one
+   background layer over it: the shelf's own ground (`shelf`), a step under
+   the unchosen tabs, the chosen tab at the pane's ground (tab-strips). */
 @utility shelf-hairline {
-  background: linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100%
-    1px no-repeat;
+  background:
+    linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100% 1px
+      no-repeat,
+    var(--color-shelf);
 }
 /* The bar's glass, a step blurrier than the panel material (Shell). */
 @utility glass-backdrop {
@@ -3454,10 +3456,9 @@
    container width, less the room an inline block keeps at its trailing side
    for its acts' glass where it keeps one (`block-acts-room`), so a piece that
    asks the whole width never stands under its acts (the owner on a pick at
-   a phone's width, 2026-12-01: "the buttons should adapt somehow"). Past the
-   phone line only (InlineBlock): on a phone the block takes the whole width
-   and its acts float over its top trailing corner, as agreed on the board's
-   pin 23. */
+   a phone's width, 2026-12-01: "the buttons should adapt somehow"), at
+   every width, a phone's too (InlineBlock; the owner's pick, 2026-12-04:
+   "Beside the block"). */
 @utility block-acts-room {
   padding-inline-end: var(--spacing-block-acts);
   --block-room: calc(100cqi - var(--spacing-block-acts));

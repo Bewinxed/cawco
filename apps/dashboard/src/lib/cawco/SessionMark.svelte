@@ -40,10 +40,8 @@
   } = $props();
 </script>
 
-<!-- The mark in its tile, as the tab's (owner, on the reference layout:
-     "add the surrounding container for the avatars"). The deck's cards are
-     the tile's own colour (`lift`'s ground one step up, theme.css), so a
-     delegate rides out of a card the colour of its own. -->
+<!-- The deck's cards are the mark's own tile (`lift`'s ground one step up,
+     theme.css), so a delegate rides out of a card the colour of its own. -->
 <TreeMark {count} faceAlways fill="var(--ground-up)" {ontoggle} {open}>
   {#snippet face()}
     <AgentMark

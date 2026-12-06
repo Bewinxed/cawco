@@ -56,6 +56,7 @@
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import linesBones from "#lib/components/ui/skeleton/bones/usage-lines.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconKey, IconRefresh, IconSubagents } from "#lib/icons.js";
@@ -186,12 +187,6 @@
     ...plans.map((plan) => ({ ring: plan.ring, name: plan.name })),
   ]);
   /** The strip trigger's look in each variant. */
-  /** The ground each variant stands on, which its dials' reserve notch is cut in: the rail's, the sidebar's, the phone home's raised card. */
-  const STRIP_GROUNDS = {
-    rail: undefined,
-    home: "var(--color-bg)",
-    lines: "var(--color-bg-2)",
-  } as const;
   const LOOKS = {
     rail: "strip",
     home: "strip-home",
@@ -1232,7 +1227,7 @@
     class="group/strip relative w-full min-w-0 rounded-sm bg-(--ring-ground) variant-home:rounded-sm"
     data-variant={variant}
     style:--ring-ground="var(--strip-ground, var(--color-bg))"
-    style:--strip-ground={STRIP_GROUNDS[variant]}
+    style:--strip-ground={variant === "home" ? "var(--color-bg)" : undefined}
   >
     {#if touch.current}
       <!-- On touch every account rises in the house sheet, as a tab's details
@@ -1285,19 +1280,13 @@
 {#if variant === "lines"}
   <!-- Its rows' skeleton while the limits are on their way. -->
   <SkeletonOf
-    bones={linesSketch}
+    bones={linesBones}
     label={waitWords.limits}
     loading={!(shown || gap || limitsRead)}
     place="usage:lines"
-    typical={LINES_TYPICAL}
+    typical={{ count: 2 }}
   >
-    <!-- No account and no plan to draw a line for: no strip. Drawn, it was
-         an empty button a line tall that stood up under the rail's last
-         row once the limits were read, where the skeleton of no lines had
-         kept no room. -->
-    {#if lineRings.length > 0}
-      {@render strip()}
-    {/if}
+    {@render strip()}
   </SkeletonOf>
 {:else}
   {@render strip()}

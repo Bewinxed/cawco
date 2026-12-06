@@ -43,7 +43,7 @@
   import { skillWords } from "@cawco/core/skill-words";
   import { mount, unmount, untrack } from "svelte";
   import type { ClassValue, HTMLAttributes } from "svelte/elements";
-  import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { chipParts, chipVariants } from "#lib/components/ui/chip/index.js";
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
@@ -668,7 +668,12 @@
     editor.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
-  /** A chip: its kind's glyph and its label, one atom in the text. */
+  /**
+   * A chip: its kind's glyph in its lead and its label as its name, one atom
+   * in the text, laid out by the kit chip's own parts (ui/chip `chipParts`),
+   * as the chip part (`Chip`) lays them out: a field's atom is built here,
+   * in script.
+   */
   function chipShape(chip: {
     serialised: string;
     label: string;
@@ -686,6 +691,7 @@
     // state (a flight, an ask), and Chrome keys an attribute selector there
     // to the attribute's name alone.
     span.setAttribute("data-mention-chip", "");
+    span.dataset.chip = "inline";
     span.contentEditable = "false";
     span.dataset.mention = chip.serialised;
     span.dataset.copies = chip.serialised;
@@ -698,13 +704,13 @@
     // The glyph in its chip's status ink (the chip's own `data-tone`), at
     // the chip's mark size (ui/chip `--chip-mark`), or a session's live
     // mark in its own; its hook is its own attribute, as the chip's is.
-    glyph.className =
-      "inline-grid size-(--chip-mark) place-items-center text-tx-2 [[data-tone=live]>&]:text-live [[data-tone=attn]>&]:text-caution [[data-tone=fail]>&]:text-danger";
+    glyph.className = `${chipParts.lead} text-tx-2 [[data-tone=live]>&]:text-live [[data-tone=attn]>&]:text-caution [[data-tone=fail]>&]:text-danger`;
     glyph.setAttribute("data-mention-glyph", "");
     glyph.setAttribute("aria-hidden", "true");
     glyph.setAttribute("data-box", "");
     const words = document.createElement("span");
     words.dataset.slot = "label";
+    words.className = chipParts.name;
     words.textContent = chip.label;
     span.append(glyph, words);
     const mounted = mount(FindGlyph, {

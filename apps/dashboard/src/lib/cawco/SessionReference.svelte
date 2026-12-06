@@ -18,7 +18,7 @@
   import HoverPanel from "./HoverPanel.svelte";
   import { sessionName } from "./home/home-state.svelte";
   import { conversationHref } from "./links";
-  import ReferenceFace, { referenceChipClass } from "./ReferenceFace.svelte";
+  import ReferenceFace from "./ReferenceFace.svelte";
   import SessionCard from "./SessionCard.svelte";
   import { sessionAgentMark } from "./session-status";
   import { boardStore } from "./stores/board.svelte";
@@ -41,18 +41,17 @@
 <!-- The chip stands in a line of text as a word does (ui/chip `inline`),
      and nothing stands between it and the panel's portal, or the line would
      draw a space before the words after it. -->
-<button
+<ReferenceFace
+  {agent}
   aria-controls={panelId}
   aria-expanded={panel.open}
   aria-haspopup="dialog"
-  class={referenceChipClass(true)}
   data-session-chip={id}
   onclick={panel.press}
   type="button"
-  bind:this={panel.chip}
->
-  <ReferenceFace {agent} words={title} />
-</button><Portal>
+  words={title}
+  bind:ref={panel.chip}
+/><Portal>
   <HoverPanel
     aria-label={title}
     id={panelId}
