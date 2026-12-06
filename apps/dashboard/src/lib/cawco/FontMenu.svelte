@@ -26,7 +26,6 @@
             {...props}
             aria-label={shellWords.font}
             data-font-menu
-            shape="inset"
             size="icon-sm"
             variant="ghost"
           >
