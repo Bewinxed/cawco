@@ -186,6 +186,8 @@
   import WaitingChip from "./waiting/WaitingChip.svelte";
   import ConnectionWave, {
     CONNECTION_WAVE,
+    CONNECTION_WAVE_NIGHT,
+    CONNECTION_WAVE_TINT,
   } from "./wave/ConnectionWave.svelte";
   import { DistortionWave } from "./wave/distortion-wave.svelte";
   import {
@@ -1953,6 +1955,8 @@
     outMs: dur("--duration-loop") * 2,
     backMs: dur("--duration-loop"),
     numbers: CONNECTION_WAVE,
+    night: CONNECTION_WAVE_NIGHT,
+    tint: CONNECTION_WAVE_TINT,
   }));
   /**
    * The room this pane's transcript keeps clear at its foot for the
