@@ -197,7 +197,7 @@
         >
           <IconArrowUp />
         </Button>
-        <span class="truncate font-mono type-meta text-tx-2" title={path}
+        <span class="truncate type-code leading-sm text-tx-2" title={path}
           >{path}</span
         >
       </div>

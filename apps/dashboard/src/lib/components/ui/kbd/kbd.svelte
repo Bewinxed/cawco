@@ -35,7 +35,7 @@
       look: {
         key: "mark-line mark-cap group-data-[variant=primary]/button:bg-transparent group-data-[variant=primary]/button:edge-flat group-data-[variant=primary]/button:edge-ink-on-accent-wash group-data-[variant=primary]/button:text-on-accent",
         keycap:
-          "inline-grid h-space-4 min-w-space-4 flex-none place-items-center font-mono text-tx leading-none group-aria-checked/option:bg-accent group-aria-checked/option:text-on-accent group-aria-pressed/option:bg-accent group-aria-pressed/option:text-on-accent group-data-chosen/option:bg-accent group-data-chosen/option:text-on-accent motion-safe:[transition:background-color_var(--duration-fast)_var(--ease-out),color_var(--duration-fast)_var(--ease-out)]",
+          "inline-grid h-space-4 min-w-space-4 flex-none place-items-center type-code text-tx leading-none group-aria-checked/option:bg-accent group-aria-checked/option:text-on-accent group-aria-pressed/option:bg-accent group-aria-pressed/option:text-on-accent group-data-chosen/option:bg-accent group-data-chosen/option:text-on-accent motion-safe:[transition:background-color_var(--duration-fast)_var(--ease-out),color_var(--duration-fast)_var(--ease-out)]",
       },
       /** Its figures in tabular widths (DESIGN.md, The Tabular Figure Rule). */
       figures: { tabular: "tabular-nums" },

@@ -976,7 +976,7 @@
           <button
             data-slot="cwd"
             aria-label={`Copy working directory ${cwd}`}
-            class="select-none min-w-0 p-0 type-body font-(family-name:--font-mono) text-start wrap-anywhere text-inherit hover:text-tx active:opacity-72"
+            class="select-none min-w-0 p-0 type-code text-start wrap-anywhere text-inherit hover:text-tx active:opacity-72"
             onclick={() => copy("Working directory", cwd)}
             title={cwd}
             type="button"
