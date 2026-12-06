@@ -16,8 +16,8 @@
  *
  * The ladder, as theme.css's surface recipes say it:
  * - its ground: by day level -2 is the recess under bg-2 at 89.3%, -1 bg-2,
- *   0 the page, 1 a panel at 98%, 2 and up the raised white; by night the
- *   page's black up to level 0, then Flexoki's base 950, 900, 850, 800, and
+ *   0 the page, 1 a panel at 98%, 2 and up the raised white; by night base
+ *   1000 under the page, the page's black at level 0, then Flexoki's base 950, 900, 850, 800, and
  *   750 from level 5;
  * - a glass's ground: the ground at 72%, at the level (`--glass`, a glass
  *   that is a level of its own) and a step up (`--glass-up`);
@@ -30,9 +30,9 @@
  * - a tinted ring (`lift-tint`): the ink at 0.28 by day and 0.34 by night;
  * - a recess's edge: sunk below the page (level 0 and under), flat from
  *   level 1, where the level it lands on is some surface's own ground;
- * - one split ladder, `pane`: the session pane, a step above the shell's
- *   bg-2 it stands on in both schemes (level 0 by day, level 2 by night), and each level a surface rises to from it (`pane+1` up), its day
- *   and night each a step higher.
+ * - one ladder for the pane, `pane`: the session pane, a step above the
+ *   shell's ground (the page's, level 0) in both schemes, level 1, and
+ *   each level a surface rises to from it (`pane+1` up), a step higher.
  *
  *   bun run tokens
  *   bun scripts/tokens.ts --check   (part of `bun run check`: writes nothing,
@@ -54,9 +54,9 @@ const OUT = "src/lib/tokens/tokens.css";
 /** The deepest level a surface opens at: a menu in a popover in a dialog in a sheet, and two more. */
 const TOP = 12;
 /**
- * The lowest: a well cut into a recess of the shell's bg-2 (level -1) by
- * day, a level under that; the pane stands at level 0 by day and its
- * recess at -1, and at level 2 by night with its recess at 1.
+ * The lowest: a well cut into a recess of the shell's bar (level -1, the
+ * tab shelf's ground), a level under that; the pane stands at level 1 and
+ * its recess at 0, the shell's own ground.
  */
 const BOTTOM = -2;
 
@@ -149,8 +149,7 @@ const NIGHT = [
 /**
  * Where a surface stands on the ladder, by day and by night: one level for
  * both on every surface but a split one, whose ground is one role that
- * stands at a different level in each scheme (the session pane's bg-2:
- * level -1 by day, the day's floor, and level 1 by night).
+ * may stand at a different level in each scheme.
  */
 interface Place {
   day: number;
@@ -163,10 +162,20 @@ const moved = (place: Place, by: number): Place => ({
   night: place.night + by,
 });
 
+/**
+ * By night, the one step under the page's black: Flexoki's base 1000, where
+ * a surface stands under the page (the top bar's shelf under the tabs, a
+ * well cut into the page), so it still reads a step down in the dark.
+ */
+const NIGHT_UNDER = "{base-1000}";
+
 /** The ground a piece at `place` stands on (theme.css's ladder). */
 const groundCss = (place: Place) => {
   const day = DAY[Math.min(DAY.length - 1, Math.max(0, place.day - BOTTOM))];
-  const night = NIGHT[Math.min(NIGHT.length - 1, Math.max(0, place.night))];
+  const night =
+    place.night < 0
+      ? NIGHT_UNDER
+      : NIGHT[Math.min(NIGHT.length - 1, place.night)];
   return `light-dark(${day}, ${night})`;
 };
 
@@ -236,7 +245,7 @@ const block = (selector: string, decls: string[]) =>
  * flat surface between the rail and Caw's column, which stand on the
  * ground.
  */
-const PANE: Place = { day: 0, night: 2 };
+const PANE: Place = { day: 1, night: 1 };
 
 const levels: string[] = [];
 for (let level = BOTTOM; level <= TOP; level += 1) {
@@ -249,8 +258,8 @@ for (let level = BOTTOM; level <= TOP; level += 1) {
   );
 }
 /**
- * The session pane (PaneLeaf): a step above the shell's bg-2, the ladder's
- * level 0 by day and level 2 by night, so what is lifted in it stands a real step
+ * The session pane (PaneLeaf): a step above the shell's ground (the page's,
+ * level 0), the ladder's level 1 in both schemes, so what is lifted in it stands a real step
  * above it in both schemes; and each level a surface rises to inside it
  * (ui/elevated `rise` from the pane: `pane+1`, `pane+2`, …), the pane's
  * split carried up a step at a time, as far as the ladder's top by night.

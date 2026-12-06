@@ -1607,7 +1607,8 @@
     data-under-wide={underSides?.wide || undefined}
     data-under-drawer={underSides?.drawer || undefined}
     data-under-upright={underSides?.upright || undefined}
-    class="@container/shell relative top-(--shell-top) flex flex-col h-dvh w-full bg-bg-2 overflow-hidden under:timeline-scope-transcript-head"
+    data-level="0"
+    class="@container/shell relative top-(--shell-top) flex flex-col h-dvh w-full bg-(--ground) overflow-hidden under:timeline-scope-transcript-head"
     style:height={visibleArea.height > 0
       ? `min(${visibleArea.height}px, 100dvh)`
       : null}
@@ -1651,6 +1652,7 @@
       data-peek-beside={peekBeside() || undefined}
       data-floating={floating || undefined}
       data-hosting={hosting || undefined}
+      data-level={hosting ? "-1" : undefined}
       data-under={(!underSides && under) || undefined}
       data-under-wide={underSides?.wide || undefined}
       data-under-drawer={underSides?.drawer || undefined}
@@ -2097,7 +2099,7 @@
           <!-- The scroll edge effect under the bar floating over the page:
              what scrolls beneath it blurs and fades into the shell's ground,
              from the first scroll (HeadFade, as BarFloat draws it). -->
-          <HeadFade band="var(--spacing-top-bar)" tint="bg-bg-2" />
+          <HeadFade band="var(--spacing-top-bar)" tint="bg-(--ground)" />
         {/if}
         <HubBand />
 
@@ -2127,7 +2129,7 @@
             data-under-wide={underSides?.wide || undefined}
             data-under-drawer={underSides?.drawer || undefined}
             data-under-upright={underSides?.upright || undefined}
-            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line desk:data-grip-lit:border-tx-2 motion-safe:transition-[border-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out under:pt-top-bar under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-bg-2 max-desk:data-floating:to-bg-2 max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
+            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line desk:data-grip-lit:border-tx-2 motion-safe:transition-[border-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out under:pt-top-bar under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-(--ground) max-desk:data-floating:to-(--ground) max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
             data-safe={!onSession || undefined}
             data-safe-bottom
             id="main-content"
