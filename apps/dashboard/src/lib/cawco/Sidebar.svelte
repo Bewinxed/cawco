@@ -1210,7 +1210,6 @@
                 current="selected"
                 data-rail-configure
                 href={configureHref}
-                shape="inset"
                 size="icon-sm"
                 variant="ghost"
               >
