@@ -333,13 +333,17 @@ export class FleetConverger {
    * `dropWrittenDenials`): the boundaries in use are looked at for it then.
    */
   #writePolicy(
-    policy: { deniedTools: readonly string[]; ownTools: OwnTools },
+    policy: {
+      deniedTools: readonly string[];
+      deniedInstead: Readonly<Record<string, string>>;
+      ownTools: OwnTools;
+    },
     moved: boolean
   ): void {
     const generation = this.#ledger.generation ?? 0;
     const hash = this.#ledger.hashOf("policy");
     const started = Date.now();
-    applyFleetDenials(policy.deniedTools, policy.ownTools).then(
+    applyFleetDenials(policy).then(
       (cleanup) => {
         this.#ledger.policyWritten();
         if (moved) {

@@ -53,7 +53,7 @@ import { gatedCawco, throughMcpGate } from "../mcp-gate";
 import { procIdFor } from "../proc-id";
 import type { SessiondClient } from "../sessiond-client";
 import { agyHookHeld } from "./agy-canary";
-import { agyDeniedTools } from "./agy-judge";
+import { agyDeniedTools, agyInstead } from "./agy-judge";
 import {
   type AgySessionPlace,
   agyLaunch,
@@ -548,7 +548,7 @@ const continuesOwn = async (
 export const spawnAgy = async (
   spec: SpawnPayload,
   ctx: HarnessContext,
-  denied: readonly string[]
+  denials: { denied: readonly string[]; useInstead: Record<string, string> }
 ): Promise<HarnessSession> => {
   const own = await continuesOwn(spec, ctx);
   const accountId = spec.accountDir?.accountId;
@@ -630,7 +630,8 @@ export const spawnAgy = async (
         ? { sessionCredential: ctx.sessionCredential }
         : {}),
       mcpServers,
-      denied: [...denied],
+      denied: [...denials.denied],
+      useInstead: denials.useInstead,
       clientVersion: runtimeVersion,
       // A work item's session: every command through its executor, every
       // file tool by its policy (agy-judge.ts), every fleet hook through its
@@ -702,7 +703,14 @@ export const adoptAgy = async (
   return session;
 };
 
-/** The denials a session's judge holds it to, in agy's names. */
-export const agyDenials = (names: readonly string[]): string[] => [
-  ...agyDeniedTools(names),
-];
+/**
+ * The denials a session's judge holds it to, in agy's names, each with the
+ * tool to use instead where its denial (in Claude Code's names) names one.
+ */
+export const agyDenials = (
+  names: readonly string[],
+  useInstead: Readonly<Record<string, string>>
+): { denied: string[]; useInstead: Record<string, string> } => ({
+  denied: [...agyDeniedTools(names)],
+  useInstead: agyInstead(useInstead),
+});

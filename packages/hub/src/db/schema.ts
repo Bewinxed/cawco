@@ -1714,6 +1714,8 @@ export const delegateTypeDenyTools = sqliteTable(
   {
     typeName: delegateTypeName(),
     tool: text("tool").notNull(),
+    /** The tool its sessions are told to use instead (core `DelegateType.useInstead`). Null: none. */
+    useInstead: text("use_instead"),
   },
   (table) => [primaryKey({ columns: [table.typeName, table.tool] })]
 );
@@ -4411,6 +4413,8 @@ export const supervisorConfig = sqliteTable("supervisor_config", {
  */
 export const fleetDeniedTools = sqliteTable("fleet_denied_tools", {
   tool: text("tool").primaryKey(),
+  /** The tool a session is told to use instead (core `FleetConfig.deniedInstead`). Null: none. */
+  useInstead: text("use_instead"),
 });
 /** The one row of {@link spendSettings}. */
 export const SPEND_SETTINGS_ID = "spend";

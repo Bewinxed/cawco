@@ -349,6 +349,12 @@ export interface SpawnPayload {
    */
   title?: string;
   /**
+   * The tool to use instead of one of {@link denyTools}, by that denied name
+   * (its type's `useInstead`): what a harness that refuses the call at call
+   * time names in its refusal.
+   */
+  useInstead?: Record<string, string>;
+  /**
    * The workspace whose boundary every shell command of this session runs
    * inside. Set on each spawn of a work item's session — the first, and every
    * restore, revive and relaunch after it — and on no other session. A

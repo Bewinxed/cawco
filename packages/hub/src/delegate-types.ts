@@ -62,6 +62,7 @@ export const delegateTypeBody = t.Object({
   effort: t.Optional(t.UnionEnum(EFFORT_LEVELS)),
   skills: t.Optional(t.Array(t.String())),
   denyTools: t.Optional(t.Array(t.String())),
+  useInstead: t.Optional(t.Record(t.String(), t.String())),
   mayStart: t.Optional(t.Array(t.String())),
   account: t.Optional(t.String()),
   connections: t.Optional(t.Array(t.String())),

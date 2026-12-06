@@ -9,6 +9,7 @@ import type { ConnectionView } from "@cawco/core/connections";
 import type { DelegateType } from "@cawco/core/delegate-types";
 import {
   type FleetAgent,
+  type FleetDeniedTool,
   type FleetMarketplace,
   type FleetMemory,
   type FleetMemoryDoc,
@@ -121,6 +122,26 @@ export const delegateTypeSettingsWords = (
     types: [saved],
     ...(accountNames ? { accountNames } : {}),
   }).replace(CATALOG_HEAD, "Saved delegate type:\n");
+};
+
+/** admin_denied_tools: the fleet's denied tools, or the one written or taken off. */
+export const deniedToolSettingsWords = (
+  answer: FleetDeniedTool[] | FleetDeniedTool | { removed: string }
+): Presented => {
+  if ("removed" in answer) {
+    return `${answer.removed} is no longer denied.`;
+  }
+  const line = (row: FleetDeniedTool) =>
+    `- ${row.tool}${row.useInstead ? ` · use ${row.useInstead} instead` : ""}`;
+  if (Array.isArray(answer)) {
+    return answer.length === 0
+      ? "The fleet denies no tool."
+      : lines(
+          `The fleet denies ${count(answer.length, "tool")}:`,
+          answer.map(line)
+        );
+  }
+  return `Saved: ${line(answer).slice(2)}. Each machine takes it on its next sync; a session as it starts.`;
 };
 
 const connectionLine = (connection: ConnectionView): string =>

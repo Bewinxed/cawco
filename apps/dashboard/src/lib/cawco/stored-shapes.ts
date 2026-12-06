@@ -517,6 +517,7 @@ const DelegateTypeShape = /* @__PURE__ */ builtOnUse(() =>
     role: SessionRoleShape.unwrap().optional(),
     skills: z.array(z.string()).optional(),
     startingSet: StartingSetShape.unwrap().optional(),
+    useInstead: z.record(z.string(), z.string()).optional(),
   })
 );
 export type DelegateTypeOutput = z.output<typeof DelegateTypeShape>;

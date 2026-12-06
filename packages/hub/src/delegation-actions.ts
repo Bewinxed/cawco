@@ -11,7 +11,11 @@
  */
 
 import type { AddressedControl } from "@cawco/core/control-table";
-import type { DelegateType, MayStart } from "@cawco/core/delegate-types";
+import {
+  type DelegateType,
+  type MayStart,
+  typeDenials,
+} from "@cawco/core/delegate-types";
 import { boundedRead, Unanswered } from "@cawco/core/effect/bounded";
 import type { MachineWriteOp } from "@cawco/core/forge-post";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
@@ -97,8 +101,11 @@ import type { Unlanded } from "./workspaces";
 const namedTypeSettings = (
   type: DelegateType | undefined,
   projectId: string | undefined
-): Pick<SpawnPayload, "delegateType" | "denyTools" | "role"> => ({
-  denyTools: type?.denyTools,
+): Pick<
+  SpawnPayload,
+  "delegateType" | "denyTools" | "useInstead" | "role"
+> => ({
+  ...typeDenials(type),
   // Kept on the row, so the type's word reads the same for every session.
   ...(type
     ? { delegateType: { name: type.name, ...(projectId ? { projectId } : {}) } }

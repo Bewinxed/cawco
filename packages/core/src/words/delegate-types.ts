@@ -72,6 +72,8 @@ export const delegateTypesWords = {
   skillsPlaceholder: "svelte-foundations:coding, impeccable",
   denied: "Tools denied",
   deniedPlaceholder: "Write, Edit, NotebookEdit",
+  /** The label of the replacement input beside one denied tool. */
+  useInsteadOf: (tool: string) => `Instead of ${tool}`,
   startingSkills: "Skills its sessions start with",
   startingSkillsPlaceholder: "svelte-foundations:coding, frontend-design",
   startingSetHint:
@@ -101,6 +103,13 @@ export const delegateTypesWords = {
   /** A project type file's `starting_set:` with a value on its own line, or nothing under it. */
   problemStartingSetForm:
     "starting_set lists its skills and servers on indented lines under it, like “  skills: [grill]” and “  servers: [exa]”",
+  problemInsteadNotDenied: (tool: string) =>
+    `“${tool}” has a replacement but is not denied`,
+  problemInsteadBlank: (tool: string) =>
+    `the replacement for “${tool}” is blank`,
+  /** A project type file's `use_instead:` pair that is not `denied: replacement`. */
+  problemUseInsteadPair: (pair: string) =>
+    `use_instead takes “tool: replacement” pairs, not “${pair}”`,
   problemTrimmerRole:
     "role trimmer is the unused skills and servers routine's: the hub starts that run itself, and it denies shell, edit and web tools",
 };

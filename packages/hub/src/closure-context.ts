@@ -1457,7 +1457,7 @@ export interface ClosureContext {
   /** A row's delegate type as a spawn names it, with the tools that type denies. */
   typeSettingsOf: (
     row: Pick<InstanceRow, "delegateType" | "delegateTypeProject">
-  ) => Pick<SpawnPayload, "delegateType" | "denyTools">;
+  ) => Pick<SpawnPayload, "delegateType" | "denyTools" | "useInstead">;
   unansweredError: (
     machineId: string,
     answer: Unanswered,

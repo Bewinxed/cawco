@@ -1291,6 +1291,7 @@ const DELEGATE_TYPE_FIELDS = [
   "effort",
   "skills",
   "denyTools",
+  "useInstead",
   "mayStart",
   "connections",
   "startingSet",
@@ -1340,6 +1341,19 @@ function connectionsWrite(
     default:
       return only(`Change connection ${name}`, fieldsOf(input));
   }
+}
+
+/** `admin_denied_tools_write`: a tool every session is denied, and what it is told to use instead. */
+function deniedToolsWrite(input: Record<string, unknown>): Presented {
+  const tool = text(input.tool) ?? "(unnamed)";
+  const instead = text(input.use_instead);
+  const affects = shownField("affects", "every session started after it");
+  return input.action === "remove"
+    ? only(`Allow ${tool} again`, [affects])
+    : only(`Deny ${tool}`, [
+        ...(instead ? [shownField("use instead", instead)] : []),
+        affects,
+      ]);
 }
 
 /** `admin_previews_write`: how every preview on the fleet is reached. */
@@ -1409,6 +1423,8 @@ function adminGroupWrite(
       return connectionsWrite(input, context);
     case "previews":
       return previewsWrite(input, context);
+    case "denied_tools":
+      return deniedToolsWrite(input);
     default:
       return undefined;
   }

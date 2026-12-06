@@ -1973,7 +1973,10 @@ export const createSpawns = (ctx: SpawnsContext) => {
       Parameters<DbShape["openInstance"]>[0],
       "delegateType" | "mayStart" | "role" | "startingSet"
     >;
-    spawn: Pick<SpawnPayload, "delegateType" | "denyTools" | "mayStart">;
+    spawn: Pick<
+      SpawnPayload,
+      "delegateType" | "denyTools" | "useInstead" | "mayStart"
+    >;
   } => {
     if (!source) {
       return {
