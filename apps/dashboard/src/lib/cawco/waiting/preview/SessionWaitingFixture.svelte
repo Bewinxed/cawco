@@ -386,7 +386,7 @@
       class="relative z-2 box-content flex h-control-lg flex-none items-end gap-space-3 pbs-space-3 ps-space-3 pe-space-2"
     >
       <div class="relative min-w-0 flex-auto">
-        <Tabs value="this" variant="folder">
+        <Tabs value="this" variant="flat">
           <TabsList aria-label="Sessions">
             <TabItem label="Continue CawCo open tasks" value="this">
               {#snippet lead()}

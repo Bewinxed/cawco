@@ -170,7 +170,7 @@ export interface Hang {
    */
   folded?: () => boolean;
   /**
-   * A card hanging from a folder tab (motion/hang-shape): it grows out of
+   * A card hanging from a tab (motion/hang-shape): it grows out of
    * the tab's foot as one shape with it instead of sliding down from behind
    * a cut. Called with how far out it is drawn, 0 (the tab alone) to 1,
    * every frame it moves, and again at rest.

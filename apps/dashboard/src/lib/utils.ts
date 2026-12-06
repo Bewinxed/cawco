@@ -122,7 +122,6 @@ const twMergeConfig = {
       "scroll-timeline": ["scroll-timeline-transcript-head"],
       // Recipes: each sets its own custom properties.
       "pane-tab-pads": ["pane-tab-pads"],
-      "pane-tab-rims": ["pane-tab-rims"],
       "divider-chevron": ["divider-chevron"],
       "turn-pad": ["turn-pad"],
       // tailwind-merge's `break` group holds `break-words`, which Tailwind 4
@@ -144,7 +143,6 @@ const twMergeConfig = {
         { "clip-path": arbitrary },
         "clip-block-start",
         "clip-block-end",
-        "clip-tab-foot",
       ],
       "grid-areas": [{ "grid-areas": arbitrary }],
       "line-clamp-std": [{ "line-clamp-std": [validators.isInteger] }],
@@ -223,7 +221,6 @@ const twMerge = extendTailwindMerge<
   | "overflow-anchor"
   | "scroll-timeline"
   | "pane-tab-pads"
-  | "pane-tab-rims"
   | "divider-chevron"
   | "turn-pad"
   | "word-break-word"

@@ -1,5 +1,5 @@
 /**
- * A surface that hangs from a folder tab (the session card, the tab's menu)
+ * A surface that hangs from a tab (the session card, the tab's menu)
  * as one silhouette with it: one closed path, the tab's own outline
  * (fold-path) running down its flank, round its foot's flare and on as the
  * hang's edge all the way round (owner: "in both of these the rim doesn't
@@ -32,7 +32,7 @@ import {
 } from "#lib/platform/motion/fold-path.js";
 
 /** Half the outline's 1px stroke: the outline is drawn this far in from the silhouette's edge. */
-export const HALF = 0.5;
+const HALF = 0.5;
 
 /** A box on the page, css px. */
 export interface Span {

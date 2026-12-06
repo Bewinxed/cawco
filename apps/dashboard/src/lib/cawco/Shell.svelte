@@ -1350,8 +1350,8 @@
    * blurs it under the controls"): wherever it hosts no conversation's
    * tabs and floats over none of theirs, the page runs to the content's top
    * beneath it, its scroller padding its top by the bar's height. Hosting
-   * the tabs on a desk it is their shelf, the chosen tab a sheet of the
-   * conversation under it (DESIGN.md, Shapes, Folder tabs).
+   * the tabs on a desk it is their shelf, the chosen tab at the pane's
+   * ground (tab-strips.ts).
    */
   const under = $derived(!(full || floating || hosting));
   /**
@@ -1615,7 +1615,7 @@
     style:--shell-top={visibleArea.top > 0 ? `${visibleArea.top}px` : null}
   >
     <!-- The bar: the comp's height (`--spacing-top-bar`, so what floats under
-         it lands under it); hosted folder tabs stand on its floor. The
+         it lands under it); hosted tabs stand on its floor. The
          right inset is the content's right pad, so the cluster's edge
          stands over the page's; the left inset is the crumb's own, so the
          slot starts at the bar's edge whether it holds the crumb or the

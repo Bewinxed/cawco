@@ -4,7 +4,7 @@
   import type { Snippet } from "svelte";
   /**
    * The session card (HangCard `details`, `tab`) in a frame of its own (its
-   * states file's): hung open from the chosen folder tab of a session strip,
+   * states file's): hung open from the chosen tab of a session strip,
    * placed by the strip's own rule (hang-place `placeUnder`), with stand-in
    * rows where SessionDetails stands, so no store is read; or, given
    * `children`, the card a bench draws in it (the real SessionDetails on
@@ -72,7 +72,7 @@
 
 <div
   bind:this={shell}
-  class="@container/shell contain-layout relative w-(--frame-w) h-(--frame-h) bg-bg-2"
+  class="@container/shell contain-layout relative w-(--frame-w) h-(--frame-h) bg-(--ground)"
   data-hang-layer={layer.id}
   style:--frame-h={`${height}px`}
   style:--frame-w={`${width}px`}
@@ -83,26 +83,20 @@
     strip={SESSION_STRIP}
     value={chosen}
     values={tabs}
-    variant="folder"
+    variant="flat"
   >
     <TabsList aria-label={transcriptWords.openTabs(1, 1)}>
       {#each tabs as tab (tab)}
         {@const hung = tab === chosen && joined}
         <!-- The tab's box the card hangs from, as PaneTabs wraps its tabs. -->
         <div
-          class="group/tab pane-tab-pads pane-tab-rims relative flex max-w-60 min-w-0 flex-none"
+          class="group/tab pane-tab-pads relative flex max-w-60 min-w-0 flex-none"
           data-chosen={tab === chosen ? "" : undefined}
           data-flush={hung ? (flush ?? undefined) : undefined}
           data-hung={hung ? "" : undefined}
           data-slot="tab"
         >
-          <TabItem
-            data-session-tab={tab}
-            flush={hung ? (flush ?? undefined) : undefined}
-            {hung}
-            label={tab}
-            value={tab}
-          />
+          <TabItem data-session-tab={tab} label={tab} value={tab} />
         </div>
       {/each}
     </TabsList>

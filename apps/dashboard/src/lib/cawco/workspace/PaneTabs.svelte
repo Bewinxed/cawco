@@ -48,8 +48,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import {
-    moveBox,
-    restRank,
     TabItem,
     Tabs,
     TabsList,
@@ -266,17 +264,6 @@
       }
     });
   });
-
-  /** Where the chosen tab stands, -1 with the board showing. */
-  const chosenAt = $derived(tabs.findIndex((tab) => tab.id === leaf.active));
-  /**
-   * A tab's place in the track's stack at rest, until the track ranks it
-   * (TabItem's own): read as the tab mounts, the server's render included.
-   * The track ranks every tab (`--z`) in the flush that mounts it, so a
-   * rest rank kept up to date was written again on every tab at every
-   * choice, never read.
-   */
-  const restAt = (i: number) => restRank(tabs.length, chosenAt, i);
 
   /**
    * A split is offered where it can be seen: a deck shows one group at a
@@ -930,12 +917,9 @@
       el,
       dx: was - el.getBoundingClientRect().left,
     }));
-    // Kept as started (`moveBox`): the track's fold watch reads from there
-    // whether a tab's box moves, asking no tab for its runs.
     for (const { el, dx } of moves) {
       if (Math.abs(dx) > 0.5) {
-        moveBox(
-          el,
+        el.animate(
           [{ transform: `translateX(${dx}px)` }, { transform: "none" }],
           { id: SLIDE, duration, easing }
         );
@@ -1030,10 +1014,10 @@
       return { duration: 0 };
     }
     const narrow = motionOk.current;
-    // Taken out of the flow, it keeps its place in the stack as it fades.
+    // Taken out of the flow, it stands over its neighbours as it fades.
     return lifting(
       node,
-      pinnedOut(node, () => ({ "z-index": "var(--z, 1)" })),
+      pinnedOut(node, () => ({ "z-index": "1" })),
       {
         duration: dur("--duration-base"),
         easing: easeOut,
@@ -1393,7 +1377,6 @@
       {@const chosen = leaf.active === tab.id}
       {@const cardHere = cardJoined && detailId === tab.id}
       {@const menuHere = menuHung === tab.id}
-      {@const restZ = untrack(() => restAt(i))}
       <!-- The caret marks where a drop would land, drawn on the side the
            pointer is nearest. Graphite, like every structural mark here:
            the one loud colour belongs to a session asking for something. -->
@@ -1415,8 +1398,7 @@
         data-drop-after={(dropHint.tabIndexIn(leaf.id) === i + 1 &&
           i === tabs.length - 1) ||
           undefined}
-        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 min-w-0 flex-none touch-pan-x data-drop-after:z-(--drop-z) data-drop-before:z-(--drop-z) motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-space-1 data-drop-before:before:-start-space-1 data-drop-before:before:z-4 data-drop-before:before:w-space-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-space-1 data-drop-after:after:-end-space-1 data-drop-after:after:z-4 data-drop-after:after:w-space-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
-        style:--drop-z="calc(var(--stack-top) + 1)"
+        class="group/tab pane-tab-pads pane-tab-needs relative flex max-w-60 min-w-0 flex-none touch-pan-x data-drop-after:z-5 data-drop-before:z-5 motion-safe:reordering:not-data-following:transition-[translate] motion-safe:reordering:not-data-following:duration-(--duration-slow) motion-safe:reordering:not-data-following:ease-drawer data-drop-before:before:absolute data-drop-before:before:inset-y-space-1 data-drop-before:before:-start-space-1 data-drop-before:before:z-4 data-drop-before:before:w-space-1 data-drop-before:before:rounded-pill data-drop-before:before:bg-tx data-drop-after:after:absolute data-drop-after:after:inset-y-space-1 data-drop-after:after:-end-space-1 data-drop-after:after:z-4 data-drop-after:after:w-space-1 data-drop-after:after:rounded-pill data-drop-after:after:bg-tx"
         data-chosen={chosen ? "" : undefined}
         data-flush={hungFlush(cardHere, menuHere)}
         data-hung={cardHere || menuHere ? "" : undefined}
@@ -1457,7 +1439,6 @@
           leaveDetails();
         }}
         style:--tone={RIM_INK[tab.tone]}
-        style:--z-rest={restZ}
         use:tabDropTarget={{ leafId: leaf.id, index: i, sessionId: tab.id }}
         out:leavingTab={tab.id}
         {@attach attachmentsOf(tab.id).enter}
@@ -1565,8 +1546,6 @@
                 ? `${tab.label}, ${tab.statusLabel}`
                 : `${tab.label}, ${tab.statusLabel}${chosen ? " — open session details" : ""}`}
               data-session-tab={tab.id}
-              flush={hungFlush(cardHere, menuHere)}
-              hung={cardHere || menuHere}
               href={tab.href}
               label={tab.label}
               onauxclick={(event) => middleClose(tab.id, event)}

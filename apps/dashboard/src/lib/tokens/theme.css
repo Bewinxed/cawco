@@ -36,7 +36,8 @@
        2026-11-24, "the dark tone of flexoki shouldn't be changed"). */
     --base-black: #100f0f;
     /* A step under Flexoki's black, as far below it as its 950 stands
-       above it: the shelf's alone (`shelf`). */
+       above it: the ladder's ground under the page by night (level -1,
+       scripts/tokens.ts `NIGHT_UNDER`). */
     --base-1000: #060505;
     --base-950: #1c1b1a;
     --base-900: #282726;
@@ -339,8 +340,6 @@
      rows and between one part and the next. */
   --spacing-rail-pad-x: var(--spacing-space-2);
   --spacing-rail-pad-y: var(--spacing-space-1);
-  /* Caw's column on a desk (CawColumn): what needs you over his composer. */
-  --spacing-caw-column: calc(var(--spacing) * 80);
   /* The label column of a task's fields and its relations, one width so
      their values start on one edge. */
   --spacing-task-label: calc(var(--spacing) * 24);
@@ -370,11 +369,6 @@
      share that lands on its 900, 850 and 800 over the page. */
   --color-bg: light-dark(var(--neutral-95), var(--base-black));
   --color-bg-2: light-dark(var(--neutral-92), var(--base-950));
-  /* The shelf session tabs stand on, two steps under the pane's ground
-     (bg-2) in each scheme: its chosen tab at the pane's ground, its other
-     tabs a step down, the shelf a step under them. No ground on the ladder
-     stands that low and no status words stand on it, so it is the shelf's
-     alone (tab-strips, design.css `shelf-hairline`). */
   --color-ui: light-dark(
     oklch(from var(--neutral-17) l c h / 0.09),
     oklch(from var(--base-200) l c h / 0.126)
@@ -525,7 +519,7 @@
     "Nunito Variable", "Nunito Variable Fallback", ui-rounded, system-ui,
     sans-serif;
   /* The words' face, and the titles' (type-title, type-kpi): one face, two
-     tokens, so a face can be put to each alone (the design board's dials). */
+     tokens, so a font set can put a face to each alone. */
   --font-sans:
     "Timeless Sans", "Timeless Sans Fallback", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
@@ -541,9 +535,9 @@
   --font-weight-normal: 400;
   --font-weight-medium: 500;
 
-  /* Each type role's own parameters, which the face put to it may set
-     (below): its weight, figures, features and tracking. The product's
-     faces set them as they read here. */
+  /* Each type role's own parameters, which a font set may set: its
+     weight, figures, features and tracking. The product's faces set them
+     as they read here. */
   --type-body-weight: var(--font-weight-normal);
   --type-label-weight: var(--font-weight-medium);
   --type-meta-weight: var(--font-weight-normal);

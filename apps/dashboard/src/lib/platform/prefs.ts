@@ -71,7 +71,7 @@ export type Pref = (typeof PREFS)[number];
  * `narrow:` and `wide:`, screen-line.svelte.ts), the desk rail's foot
  * height (Sidebar `footReserve`), the delegate tray's fit (its row's
  * container queries, DelegateTray `foldRules`) and the folder tabs' shapes
- * (drawn by the stylesheet, design.css `clip-tab-fold`). A request still carrying
+ * (the folder tabs are gone). A request still carrying
  * one has it deleted (hooks.server.ts), and the page forgets its
  * localStorage copy (hooks.client.ts), so no browser carries them again.
  */

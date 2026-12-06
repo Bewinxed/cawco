@@ -81,7 +81,7 @@ import { watchRendered } from "#lib/platform/rendered.js";
  *   rows' own highlight drives it (`data-follow`). It fades in place over
  *   --duration-fast; gliding (`GLIDES.ghost`), it moves 80ms on --ease-in-out.
  *   Unseen (`data-unseen`), it still marks the row it is on (`data-ghosted`)
- *   and is not drawn: folder tabs draw their own hover.
+ *   and is not drawn: flat tabs draw their own hover.
  * - The pill is the selection, the wash its row's selected ink stands on;
  *   gliding, it moves 320ms on the house's spring (--ease-spring), as
  *   Apple's selection indicators settle: at 120ms on --ease-drawer it had
@@ -231,7 +231,7 @@ export interface HighlightOptions {
   /**
    * `false` for a pill alone, under a list that an outer ghost covers;
    * `"unseen"` for a ghost that marks its row (`data-ghosted`) and is not
-   * drawn, under rows that draw their own hover (folder tabs).
+   * drawn, under rows that draw their own hover (flat tabs).
    */
   ghost?: boolean | "unseen";
   /** A row attribute that says which row is hovered, instead of the pointer. */
