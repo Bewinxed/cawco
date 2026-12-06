@@ -87,7 +87,7 @@ import { tv } from "#lib/utils.js";
  * edge", the same at rest, under the pointer and sunk).
  */
 export const chipVariants = tv({
-  base: "inline-flex items-center rounded-sm text-tx type-label",
+  base: "inline-flex items-center rounded-sm type-label text-tx",
   variants: {
     variant: {
       option:
