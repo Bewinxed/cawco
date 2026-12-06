@@ -23,6 +23,7 @@ import {
   FLEET_WATCH,
   FRESH_START,
   firstSentence,
+  ITEM_CONCLUDED,
   LIMIT_REACHED,
   MOVED_HERE,
   NOTICES_ENDED,
@@ -96,6 +97,7 @@ import { delegateWaitWords } from "./words/delegates";
 import { FRESH_START_LINE } from "./words/harness-lines";
 import { noticeLine, noticeWords } from "./words/notices";
 import { returnRecapWords } from "./words/return-recap";
+import { triggerWords } from "./words/triggers";
 import { unsentWords } from "./words/unsent";
 import { workflowWords } from "./words/workflows";
 
@@ -1190,6 +1192,17 @@ export function mapFrame(
             systemLine(base, "ui.system_note", "", {
               subtype: NOTICES_ENDED,
               noteKind: unsentWords.noteKind,
+              noteTitle: sdk.content ?? "",
+            })
+          );
+          break;
+        // What a session the hub started on a project's thing concluded, its
+        // last line: its item's headline, titled, with the done glyph.
+        case ITEM_CONCLUDED:
+          mapping.blocks.push(
+            systemLine(base, "ui.system_note", "", {
+              subtype: ITEM_CONCLUDED,
+              noteKind: triggerWords.concludedKind,
               noteTitle: sdk.content ?? "",
             })
           );

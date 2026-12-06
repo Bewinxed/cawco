@@ -5,8 +5,14 @@
  * lines about it.
  */
 
+import { externalItemWords } from "./external-items";
+
 /** A markdown link, its label kept. */
 const MARKDOWN_LINK = /\[([^\]]*)\]\([^)]*\)/gu;
+
+/** `text` with each markdown link's label in its place: what a title or a notice's line reads. */
+export const plainOf = (text: string): string =>
+  text.replace(MARKDOWN_LINK, "$1");
 
 /** Where the rest of the project is read: the last line of everything a fresh session reads. */
 const READ_THE_REST =
@@ -61,14 +67,50 @@ const shortUtc = (at: string): string => {
     : `${time.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 };
 
+/** What came of a trigger beside its headline: what changed, and the skill for it. */
+const detailOf = (trigger: TriggerLines): string =>
+  [trigger.delta, "", `Follow the \`${trigger.skill}\` skill.`].join("\n");
+
 const linesOf = (trigger: TriggerLines): string =>
-  [
-    headlineOf(trigger.what, trigger.who),
-    "",
-    trigger.delta,
-    "",
-    `Follow the \`${trigger.skill}\` skill.`,
-  ].join("\n");
+  [headlineOf(trigger.what, trigger.who), "", detailOf(trigger)].join("\n");
+
+/**
+ * What each kind of trigger did to its thing, after the thing's name in the
+ * title of the session the hub starts for it (hub trigger-event.ts
+ * `EventKind`).
+ */
+const DID = {
+  "routine-run": "run",
+  "routine-report": "report",
+  "delegate-report": "report",
+  "attempt-judgement": "review",
+  "task-move": "moved",
+  "inbound-event": "event",
+  "person-request": "your request",
+  "task-input": "comment",
+  "fleet-watch": "stuck",
+  connection: "signed in",
+  decision: "decision",
+  "project-setup": "setup",
+  "view-request": "view request",
+  "held-triggers": "held items",
+} as const;
+
+/** The senders an inbound event's source names that are no service, as a title says them (hub event-routes.ts): a connector poll whose service is unknown, a relay. */
+const SENDERS: Readonly<Record<string, string>> = {
+  conn: "Connection",
+  hook: "Relay",
+};
+
+/** An inbound event's sender, by its source (`github:<repo>`, `conn:<service>:…`, `hook:<name>`): the service it names, else what sent it. */
+const senderOf = (provider: string, where: readonly string[]): string => {
+  const services: Readonly<Record<string, string>> = externalItemWords.source;
+  const service = provider === "conn" ? (where[0] ?? "") : provider;
+  return services[service] ?? SENDERS[provider] ?? provider;
+};
+
+/** An event kind's item, as a title says it: `pull_request` → "pull request". */
+const itemOf = (noun: string): string => noun.replaceAll("_", " ");
 
 /** One held trigger in the held list. */
 interface HeldLine {
@@ -89,9 +131,38 @@ const WHERE_IT_GOES =
   "Record what you did on the thing itself: task_comment on a task, comment_reply on a pin, task_result on a routine's run. Ask the person with ask or a decision card. Keep your work to this thing: other sessions and the project's Caw conversation stay untouched.";
 
 export const triggerWords = {
-  /** A fresh session's title: what it handles, a link's label in its place. */
-  title: (thing: string) => `Handle ${thing.replace(MARKDOWN_LINK, "$1")}`,
-  /** A fresh session's brief: who it is, the trigger that started it, how it ends, and where the rest is read. */
+  /** What happened, and who did it when the line does not say: the notice a fresh session's brief opens with. */
+  headline: headlineOf,
+  /**
+   * A fresh session's title, where its trigger names none of its own: its
+   * thing's name, a link's label in its place, and what happened to it
+   * ("Fix the tray · new comment").
+   */
+  title: (thing: string, kind: keyof typeof DID) => {
+    const plain = plainOf(thing);
+    return `${plain.charAt(0).toUpperCase()}${plain.slice(1)} · ${DID[kind]}`;
+  },
+  /**
+   * An inbound event's session's title: what arrived and on what ("GitHub
+   * issue #35 opened", "GitHub comment on #35", "Linear item created"),
+   * from its source, its kind (`issue.opened`) and its item's number.
+   */
+  inboundTitle: (source: string, kind: string, number?: number) => {
+    const [provider = "", ...where] = source.split(":");
+    const from = senderOf(provider, where);
+    const [noun = kind, verb = ""] = kind.split(".");
+    const on = number === undefined ? "" : ` #${number}`;
+    if (noun === "comment" || noun.endsWith("_comment")) {
+      return `${from} ${itemOf(noun)}${on ? ` on${on}` : ""}`;
+    }
+    return `${from} ${itemOf(noun)}${on}${verb ? ` ${verb}` : ""}`;
+  },
+  /**
+   * A fresh session's brief, after CawCo's notice of what happened (hub
+   * work-items.ts `notice`, {@link triggerWords.headline}): what changed,
+   * the skill for it, then who it is, how it ends, and where the rest is
+   * read.
+   */
   brief: (
     project: string,
     folder: string,
@@ -100,17 +171,19 @@ export const triggerWords = {
     trigger: TriggerLines
   ) =>
     [
-      `The hub started you in ${project} (${folder}) to handle ${thing}.`,
+      detailOf(trigger),
       "",
-      linesOf(trigger),
+      `The hub started you in ${project} (${folder}) to handle ${thing}. Once you know what it is about, name yourself for it with set_title.`,
       "",
       WHERE_IT_GOES,
-      `Later triggers on ${thing} come to you. You end after ${idleMinutes} idle minutes with no ask or delegate of yours pending; call finish_item when done sooner, its headline what you did.`,
+      `Later triggers on ${thing} come to you. You end after ${idleMinutes} idle minutes with no ask or delegate of yours pending; call finish_item when done sooner, its headline your conclusion in one sentence.`,
       READ_THE_REST,
     ].join("\n"),
   /** A later trigger on its thing, to the session that lives on it. */
   again: (trigger: TriggerLines) => `[CawCo] ${linesOf(trigger)}`,
-  /** The brief of the session that reads what the project held while nothing could start for it. */
+  /** The notice that opens the held list's session: why it was started. */
+  heldNotice: (project: string) => `Held items for ${project}`,
+  /** The brief of the session that reads what the project held while nothing could start for it, after {@link triggerWords.heldNotice}. */
   held: (
     project: string,
     folder: string,
@@ -132,11 +205,13 @@ export const triggerWords = {
       ]),
       `Follow the \`${skill}\` skill to weigh them.`,
       WHERE_IT_GOES,
-      `You end after ${idleMinutes} idle minutes with no ask or delegate of yours pending; call finish_item when done sooner, its headline what you did.`,
+      `You end after ${idleMinutes} idle minutes with no ask or delegate of yours pending; call finish_item when done sooner, its headline your conclusion in one sentence.`,
       READ_THE_REST,
     ].join("\n"),
   /** The thing the held list is about: the project itself. */
   heldThing: (project: string) => `what ${project} held`,
+  /** The kind of note a hub-started session's conclusion is, its last line (core harness.ts `ITEM_CONCLUDED`). */
+  concludedKind: "Done",
   /** What came with a trigger, sent after a fresh session's brief. */
   carried: "What came with it.",
   /** The headline the hub writes on a fresh session it ended idle that wrote none. */

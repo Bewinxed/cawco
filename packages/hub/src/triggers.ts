@@ -12,7 +12,9 @@
  * - **The thing's own session** hears it: the fresh session already on the
  *   thing (so a burst on one thing reaches one session), else its live
  *   owner (a task's running attempt, the filer of a task the person
- *   approved, a page's writer), when that session is still open, even idle
+ *   approved, the session whose panel shows a page to the person, then its
+ *   writer and up the writer's delegation chain), when that session is
+ *   still open, even idle
  *   past its cache, and its context is under its token cap
  *   (core `STANDING_CONTEXT_SHARE`).
  * - **Else a fresh session** takes it: an ordinary hub-started session, a
@@ -73,6 +75,9 @@ import type { TriggerSettingsShape } from "./trigger-settings";
 import type { Parent } from "./work-item-state";
 import { isLive } from "./work-item-state";
 import type { WorkItems } from "./work-items";
+
+/** What an artifact's fresh session is keyed by ({@link createTriggers}'s `keyThingOf`): `work:<the root session of its writer's chain>`. */
+const WORK_OF = "work:";
 
 /** How often the idle sweep looks at the live fresh sessions. */
 const SWEEP_MS = 15_000;
@@ -159,6 +164,8 @@ export interface TriggersDeps {
   /** The person's words to a session, theirs alone with CawCo's note beside them (server.ts `sendYours`). */
   readonly sendYours: (row: InstanceRow, said: PersonsSend) => void;
   readonly settings: Pick<TriggerSettingsShape, "forEvent">;
+  /** The sessions whose panel shows the artifact `artifactId` to the person now (preview.ts `previewTargets`). */
+  readonly showing: (artifactId: string) => string[];
   readonly tasks: Pick<Tasks, "get">;
   readonly workItems: Pick<WorkItems, "endForHub" | "startForHub">;
 }
@@ -193,7 +200,15 @@ export const createTriggers = (deps: TriggersDeps) => {
   const row = (id: string): InstanceRow | undefined =>
     db.getInstancesByIds([id])[0];
 
-  /** The fresh session on `thing` that lives now: its item, and its session's row. */
+  /**
+   * The fresh session on `thing`: the session of the live item the hub
+   * started for it, and that item, whatever its process is doing. One whose
+   * launch failed, or whose process is gone, is still the thing's own: a
+   * trigger said to it wakes it (server.ts `wakeForSend`), so a second
+   * trigger on the thing never starts a second session beside it
+   * (2026-12-06: a launch refused its mode, and the next wake of the same
+   * cause started another that failed the same way).
+   */
   const freshOn = (projectId: string, thing: Thing) => {
     const item = db
       .liveWorkItemsOf(thingParentId(thing))
@@ -203,9 +218,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         (one) => one.projectId === projectId && !one.taskId && isLive(one.state)
       );
     const session = item ? row(item.instanceId) : undefined;
-    return item && session && !OVER_STATUSES.has(session.status)
-      ? { item, session }
-      : undefined;
+    return item && session ? { item, session } : undefined;
   };
 
   /**
@@ -278,6 +291,40 @@ export const createTriggers = (deps: TriggersDeps) => {
     return filer ? [filer] : [];
   };
 
+  /** `session`, then the session that started it and up, each once, to the first that no session started (core `isHubParent`: the hub's own parent has no row). */
+  const chainOf = (session: InstanceRow): InstanceRow[] => {
+    const chain = [session];
+    const seen = new Set([session.id]);
+    let up = session.parentInstanceId
+      ? row(session.parentInstanceId)
+      : undefined;
+    while (up && !seen.has(up.id)) {
+      chain.push(up);
+      seen.add(up.id);
+      up = up.parentInstanceId ? row(up.parentInstanceId) : undefined;
+    }
+    return chain;
+  };
+
+  /**
+   * The thing a fresh session for `thing` is keyed by, so a burst on it
+   * reaches one session: the thing itself, but for an artifact the work it
+   * belongs to, the root of its writer's delegation chain ({@link
+   * chainOf}): marks on several pages of one piece of work reach one
+   * session (2026-12-06: two pins on two design graphs one delegate wrote
+   * started two). An artifact whose writer the hub keeps no row of is its
+   * own.
+   */
+  const keyThingOf = (thing: TriggerEvent["thing"]): TriggerEvent["thing"] => {
+    if (thing.kind !== "artifact") {
+      return thing;
+    }
+    const writer = db.artifacts.get(thing.id)?.instanceId;
+    const written = writer ? row(writer) : undefined;
+    const root = written ? chainOf(written).at(-1) : undefined;
+    return root ? { ...thing, id: `${WORK_OF}${root.id}` } : thing;
+  };
+
   /** The sessions that own `thing` for `event`, most specific first. */
   const ownersOf = async (
     project: ProjectRow,
@@ -288,9 +335,23 @@ export const createTriggers = (deps: TriggersDeps) => {
       case "task":
         return await taskOwners(project, event);
       case "artifact": {
+        // The session whose panel shows it to the person now, its writer,
+        // then the writer's parent and up its delegation chain (the owner's
+        // card "What a trigger wakes": "the writer of the page, a delegate's
+        // parent"), which can reopen the ended writer in its own session.
+        // 2026-12-06: two design graphs written by an ended delegate, shown
+        // by its live parent, were pinned, and each pin started a fresh
+        // session that knew nothing of them.
         const writer = db.artifacts.get(thing.id)?.instanceId;
-        const session = writer ? row(writer) : undefined;
-        return session ? [session] : [];
+        const showing = deps.showing(thing.id).filter((id) => id !== writer);
+        const written = writer ? row(writer) : undefined;
+        const owners = [
+          ...showing.flatMap((id) => row(id) ?? []),
+          ...(written ? chainOf(written) : []),
+        ];
+        return owners.filter(
+          (one, at) => owners.findIndex((each) => each.id === one.id) === at
+        );
       }
       case "card":
       case "cause":
@@ -366,17 +427,26 @@ export const createTriggers = (deps: TriggersDeps) => {
       : (sent.reason ?? "its session did not take it");
   };
 
-  /** A fresh session for `thing` at `place`, briefed with `prompt`, on the settings its kind takes. */
+  /**
+   * A fresh session for `thing` at `place`, on the settings its kind takes,
+   * named for it (its trigger's `title`, else its thing's name and what
+   * happened), its brief opening with `notice`, why it was started, as
+   * CawCo's notice, then `prompt`.
+   */
   const startFresh = async (
     project: ProjectRow,
     place: Place,
     thing: Thing & { name: string },
     kind: TriggerKind | undefined,
-    event: Pick<TriggerEvent, "carried" | "kind" | "route" | "routine">,
+    event: Pick<
+      TriggerEvent,
+      "carried" | "kind" | "route" | "routine" | "title"
+    >,
+    notice: string,
     prompt: (folder: string) => string
   ): Promise<Routed> => {
     const set = deps.settings.forEvent(project, kind, event);
-    const title = triggerWords.title(thing.name);
+    const title = event.title ?? triggerWords.title(thing.name, event.kind);
     const parent: Parent = {
       id: thingParentId(thing),
       projectId: project.id,
@@ -393,6 +463,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     const begun = await deps.workItems.startForHub(
       {
         title,
+        notice,
         prompt: prompt(place.cwd),
         host: true,
         cwd: place.cwd,
@@ -459,7 +530,8 @@ export const createTriggers = (deps: TriggersDeps) => {
    */
   const heardOnThing = async (
     project: ProjectRow,
-    event: TriggerEvent
+    event: TriggerEvent,
+    keyed: Thing
   ): Promise<Routed | undefined> => {
     const parent =
       event.kind === "delegate-report"
@@ -468,17 +540,22 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (parent && (await tell(parent, event)) === undefined) {
       return { to: "owner", instanceId: parent.id };
     }
-    const on = freshOn(project.id, event.thing);
+    const on = freshOn(project.id, keyed);
     if (on) {
       const why = await tell(on.session, event);
-      return why === undefined
-        ? {
-            to: "fresh",
-            started: false,
-            instanceId: on.session.id,
-            itemId: on.item.id,
-          }
-        : { to: "lost", why };
+      if (why === undefined) {
+        return {
+          to: "fresh",
+          started: false,
+          instanceId: on.session.id,
+          itemId: on.item.id,
+        };
+      }
+      // Its own session refused it: it waits on the project, never on a
+      // second session; fleet watch's is never held (the person is told).
+      return event.kind === "fleet-watch"
+        ? { to: "lost", why }
+        : hold(project, event, why);
     }
     const owner = await liveOwner(project, event);
     if (owner) {
@@ -493,9 +570,10 @@ export const createTriggers = (deps: TriggersDeps) => {
   /** {@link route} once no start for its thing is under way. */
   const routeNow = async (
     project: ProjectRow,
-    event: TriggerEvent
+    event: TriggerEvent,
+    keyed: TriggerEvent["thing"]
   ): Promise<Routed> => {
-    const heard = await heardOnThing(project, event);
+    const heard = await heardOnThing(project, event, keyed);
     if (heard) {
       return heard;
     }
@@ -525,9 +603,10 @@ export const createTriggers = (deps: TriggersDeps) => {
     return await startFresh(
       project,
       place,
-      event.thing,
+      keyed,
       settingKindOf(event),
       event,
+      triggerWords.headline(event.what, event.who),
       (folder) =>
         triggerWords.brief(
           `the project “${project.name}”`,
@@ -544,8 +623,9 @@ export const createTriggers = (deps: TriggersDeps) => {
    * thing's fresh session, else its live owner, else a fresh one; held on
    * the project while its triggers are off, it is past its spend cap, or no
    * machine of its is online.
-   * Triggers on one thing are routed one at a time: one that comes while
-   * its fresh session starts waits for it.
+   * Triggers on one thing (on an artifact, on any of its work's: {@link
+   * keyThingOf}) are routed one at a time: one that comes while its fresh
+   * session starts waits for it.
    */
   const route = async (
     projectId: string,
@@ -555,8 +635,9 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (!project) {
       return { to: "lost", why: `The hub keeps no project ${projectId}.` };
     }
-    return await routing.run(keyOf(projectId, event.thing), () =>
-      routeNow(project, event).catch((error: unknown): Routed => ({
+    const keyed = keyThingOf(event.thing);
+    return await routing.run(keyOf(projectId, keyed), () =>
+      routeNow(project, event, keyed).catch((error: unknown): Routed => ({
         to: "lost",
         why: errorWords(error),
       }))
@@ -729,7 +810,11 @@ export const createTriggers = (deps: TriggersDeps) => {
         name: triggerWords.heldThing(project.name),
       },
       undefined,
-      { kind: "held-triggers" },
+      {
+        kind: "held-triggers",
+        title: triggerWords.title(project.name, "held-triggers"),
+      },
+      triggerWords.heldNotice(project.name),
       (folder) =>
         triggerWords.held(
           `the project “${project.name}”`,

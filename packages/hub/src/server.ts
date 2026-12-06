@@ -2240,6 +2240,7 @@ export const createServer = (
     endLeak,
     leaksTold,
     noteAtLimit,
+    noteConcluded,
     noteMovedHere,
     noteProject,
     noteWatch,
@@ -8636,6 +8637,8 @@ export const createServer = (
   };
   const workItems = createWorkItems({
     workPlace: workPlaceOf,
+    // A hub-started session's conclusion, its transcript's last line.
+    concluded: noteConcluded,
     // A delegate whose tools reach the fleet's chrome-devtools is told the
     // dashboard's address off this machine (core `withDashboardLine`).
     browserDashboard: (machineId, projectId) => {
@@ -9598,6 +9601,10 @@ export const createServer = (
     place: (project) => caw.placeFor(project),
     refusal: (row) =>
       inputRefusal(row.id, { kind: "system", name: PROJECT_ORIGIN })?.reason,
+    showing: (artifactId) =>
+      [...previewTargets.entries()].flatMap(([instanceId, target]) =>
+        target.artifact.id === artifactId ? [instanceId] : []
+      ),
     send: (row, said) => {
       const sent = deliverToSession(
         byIdNow({

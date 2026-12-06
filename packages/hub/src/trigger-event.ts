@@ -77,6 +77,13 @@ export interface TriggerEvent {
   routine?: string;
   /** The thing, and how a reader names it, its link included. */
   thing: Thing & { name: string };
+  /**
+   * The name a fresh session started for it takes, in plain words, when its
+   * kind's own (core words/triggers.ts `title`: the thing's name and what
+   * happened to it) says less than its caller knows: what arrived and on
+   * what, the stuck session fleet watch is on.
+   */
+  title?: string;
   /** What happened, one line with the thing's link. */
   what: string;
   /** Who did it: "you", a session's link, "the hub". */

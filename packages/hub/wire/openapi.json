@@ -50013,6 +50013,10 @@
             "description": "Started clean ({@link SpawnPayload.clean}): written by its first spawn\nand kept, so every launch of it is clean and a comparison can tell it\nfrom a session started with its context.",
             "type": "boolean"
           },
+          "concluded": {
+            "description": "What a session the hub started on a project's thing (core\ntriggers.ts `isThingParent`) concluded, once its work item ended done:\nthe item's headline, which its transcript ends with as CawCo's notice.\nLaid over by the hub (board.ts), never stored; absent on any other.\nIts row is drawn done, and says it to a pointer that rests on it.",
+            "type": "string"
+          },
           "continuedInto": {
             "description": "The session a continuation moved this one's work item to: this one never\nruns again ({@link relaunchOf} refuses it), and what is sent to it goes\nthere. Null on every other session.",
             "type": "string"
@@ -94191,6 +94195,10 @@
             },
             "clean": {
               "type": "boolean"
+            },
+            "concluded": {
+              "description": "What a session the hub started on a project's thing (core\ntriggers.ts `isThingParent`) concluded, once its work item ended done:\nthe item's headline, which its transcript ends with as CawCo's notice.\nLaid over by the hub (board.ts), never stored; absent on any other.\nIts row is drawn done, and says it to a pointer that rests on it.",
+              "type": "string"
             },
             "continuedInto": {
               "type": "string"

@@ -70,6 +70,7 @@ export const ROW_KEYS = [
   "queuedSends",
   "runningDelegates",
   "stalled",
+  "concluded",
   "mayStart",
   "startingSet",
 ] as const satisfies readonly (keyof InstanceRow)[];

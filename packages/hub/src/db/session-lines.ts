@@ -35,6 +35,9 @@ const UNSENT_LINES_KEPT = 20;
 // @limit measured: peaked at 8 per session over 12 sessions (session_lines on the hub, to 2026-11-26); kept at twice that
 const RECAP_LINES_KEPT = 16;
 
+/** How many of a session's conclusions are kept ({@link DbShape.noteConcludedLine}): the hub starts a session for one work item, which ends once. */
+const CONCLUDED_LINES_KEPT = 1;
+
 /** A session's move line ({@link DbShape.noteMovedHere}). */
 interface MovedHere {
   at: number;
@@ -43,12 +46,21 @@ interface MovedHere {
 }
 
 export interface SessionLinesDb {
+  /** The conclusions kept on the session's row (core `ITEM_CONCLUDED`), oldest first. */
+  readonly concludedLinesOf: (id: string) => LimitNote[];
   /** The session's lines about its context ({@link DbShape.noteContextLine}), oldest first. */
   readonly contextLinesOf: (id: string) => LimitNote[];
   /** The lines its machine said, kept on the session's row, each kind oldest first. */
   readonly machineLinesOf: (id: string) => MachineLine[];
   /** The move a session started from, as {@link noteMovedHere} kept it; null when none. */
   readonly movedHereOf: (id: string) => MovedHere | null;
+  /**
+   * Keeps what a session the hub started on a project's thing concluded on
+   * its row (core `ITEM_CONCLUDED`), the last {@link CONCLUDED_LINES_KEPT}.
+   * False when one under its id is kept already, or the hub keeps no row
+   * for the session.
+   */
+  readonly noteConcludedLine: (id: string, line: LimitNote) => boolean;
   /**
    * Keeps a line about the session's context on its row (core
    * `CONTEXT_LINE`, its `content` the line as JSON), the last {@link
@@ -206,6 +218,14 @@ export const sessionLinesDb = (core: DbCore): SessionLinesDb => {
     noteUnsentLine: (id, line) =>
       keepLine(id, "unsent", line, UNSENT_LINES_KEPT),
     noteRecapLine: (id, line) => keepLine(id, "recap", line, RECAP_LINES_KEPT),
+    noteConcludedLine: (id, line) =>
+      keepLine(id, "concluded", line, CONCLUDED_LINES_KEPT),
+    concludedLinesOf: (id) =>
+      linesOf(id, "concluded").map(({ id: lineId, at, content }) => ({
+        id: lineId,
+        at,
+        content,
+      })),
     recapLinesOf: (id) =>
       linesOf(id, "recap").map(({ id: lineId, at, content }) => ({
         id: lineId,

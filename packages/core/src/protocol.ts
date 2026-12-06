@@ -1275,6 +1275,14 @@ export interface InstanceRow {
    */
   clean?: boolean;
   /**
+   * What a session the hub started on a project's thing (core
+   * triggers.ts `isThingParent`) concluded, once its work item ended done:
+   * the item's headline, which its transcript ends with as CawCo's notice.
+   * Laid over by the hub (board.ts), never stored; absent on any other.
+   * Its row is drawn done, and says it to a pointer that rests on it.
+   */
+  concluded?: string;
+  /**
    * The session a continuation moved this one's work item to: this one never
    * runs again ({@link relaunchOf} refuses it), and what is sent to it goes
    * there. Null on every other session.

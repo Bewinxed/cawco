@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { ArtifactKind } from "@cawco/core/artifact-kinds";
-  import { ARTIFACT_RESPONSES, MOVED_HERE } from "@cawco/core/harness";
+  import {
+    ARTIFACT_RESPONSES,
+    ITEM_CONCLUDED,
+    MOVED_HERE,
+  } from "@cawco/core/harness";
   import type { Component } from "svelte";
   import { showArtifact } from "#lib/cawco/artifact-api.js";
   import { revealPreview } from "#lib/cawco/stores/previews.svelte.js";
@@ -96,9 +100,14 @@
   /**
    * The line a session moved to its machine opens on (core `MOVED_HERE`):
    * what moved, with the done glyph, and what stayed under it, open. It is
-   * where the project came from, kept in history, so nothing is folded.
+   * where the project came from, kept in history, so nothing is folded. And
+   * the line a session the hub started ends on (core `ITEM_CONCLUDED`):
+   * what it concluded, with the same glyph.
    */
-  const moved = $derived(message?.metadata?.subtype === MOVED_HERE);
+  const moved = $derived(
+    message?.metadata?.subtype === MOVED_HERE ||
+      message?.metadata?.subtype === ITEM_CONCLUDED
+  );
   /**
    * One of CawCo's artifact notices to the session (core `ARTIFACT_NOTICES`,
    * drawn as `ARTIFACT_RESPONSES`): one quiet line, its lead ("Comments on")
