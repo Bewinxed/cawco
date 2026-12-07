@@ -1,12 +1,12 @@
 <script lang="ts">
   /**
    * A question on Home: what it asks, then its options as the kit's option
-   * chips (OptionGroup, the composer's own), each named by its label, its
+   * chips on equal columns (OptionGroup `grid`), each named by its label, its
    * description its tooltip, and Other the last chip, which opens a field
    * for his own words under them. A question of one answer is answered by
    * its chip's press; one of several, by Send once a chip is chosen, at the
-   * acts' end (NeedActs). The chips and the field start on the question's
-   * edge.
+   * acts' end (NeedActs). The chips' columns and the field start on the
+   * question's edge.
    */
   import { questionsOf } from "@cawco/core/question";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -39,6 +39,13 @@
   let chosen = $state<Record<string, string[]>>({});
   let words = $state("");
   const several = $derived(asked.some((ask) => ask.multiSelect));
+  /**
+   * The chips' least column: the longest label's words in `ch` (a figure's
+   * width, a little over a letter's) and a chip's mark and padding, so no
+   * label breaks inside its chip and the columns are as many as hold it.
+   */
+  const cellOf = (labels: string[]): string =>
+    `calc(${Math.max(...labels.map((label) => label.length))}ch + var(--spacing) * 12)`;
   const other = $derived(
     Object.values(chosen).some((labels) => labels.includes(OTHER))
   );
@@ -64,8 +71,12 @@
     </p>
     <OptionGroup
       aria-labelledby="{uid}-q{qi}"
-      layout="chips"
+      layout="grid"
       multiple={ask.multiSelect}
+      style="--option-cell: {cellOf([
+        ...ask.options.map((option) => option.label),
+        'Other',
+      ])}"
       bind:value={
         () => chosen[ask.question] ?? [],
         (labels) => choose(ask.question, ask.multiSelect, labels)
@@ -76,7 +87,8 @@
           title={option.description || undefined}
           value={option.label}
         >
-          <span class="min-w-0 truncate">{option.label}</span>
+          <span class="min-w-0 text-pretty wrap-break-word">{option.label}</span
+          >
         </OptionGroupItem>
       {/each}
       <OptionGroupItem value={OTHER}>

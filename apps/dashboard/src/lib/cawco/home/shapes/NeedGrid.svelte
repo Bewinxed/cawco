@@ -11,6 +11,13 @@
    * came back) is a cell of the same grid, pinned to its last column's
    * top, so the cards take the room under it rather than a column standing
    * half empty beside them.
+   *
+   * The heads stand on the grid's first row, over the columns they head
+   * (`head` over the cards' columns, `asideHead` over the aside's), on one
+   * baseline, so the first card and the aside's first row start together
+   * under them (the owner's pin 1 on Home: "Needs you" stood a row over
+   * "Moving" and pushed its column down). The row is laid on the pack's own
+   * tracks (fit-cells `--pack-heads`) and the cells are packed under it.
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
@@ -24,6 +31,8 @@
     onpast,
     drawing,
     onanswer,
+    head,
+    asideHead,
     aside,
   }: {
     needs: ShapeNeed[];
@@ -33,6 +42,10 @@
     onpast?: (count: number) => void;
     drawing: Snippet<[ParkedPick, ParkedDirection]>;
     onanswer: (key: string, verdict: ShapeVerdict) => void;
+    /** The cards' head, over the cards' columns; none where a control names the category (HomeTabs). */
+    head?: Snippet;
+    /** The aside's head, over its column, on the cards' head's baseline. */
+    asideHead?: Snippet;
     /** The grid's quiet cell, pinned to its last column's top. */
     aside?: Snippet;
   } = $props();
@@ -40,16 +53,29 @@
 
 <div
   class={[
-    "relative min-h-0 gap-x-space-3 data-packed:[&>*]:absolute data-packed:[&>*]:start-0 data-packed:[&>*]:top-0 data-packed:[&>*]:w-(--pack-lane) data-packed:[&>[data-room='2']]:w-(--pack-pair)",
+    "relative min-h-0 gap-x-space-3 data-packed:[&>:not([data-head])]:absolute data-packed:[&>:not([data-head])]:start-0 data-packed:[&>:not([data-head])]:top-0 data-packed:[&>:not([data-head])]:w-(--pack-lane) data-packed:[&>[data-room='2']]:w-(--pack-pair)",
     open ? "h-(--pack-height)" : "flex-auto [&>[data-past]]:invisible",
   ]}
   data-slot="bento"
   style:--pack-cell="var(--spacing-board-column)"
+  style:--pack-heads="minmax(0, 1fr) var(--pack-cell)"
   {@attach fitCells(
     (count) => onpast?.(count),
     () => open
   )}
 >
+  {#if head}
+    <!-- Until the first pack, the aside's head stands on the least column. -->
+    <div
+      class="grid grid-cols-(--pack-heads) items-baseline gap-x-space-3 pb-space-3"
+      data-head
+    >
+      <div class="min-w-0">{@render head()}</div>
+      {#if asideHead}
+        <div class="min-w-0">{@render asideHead()}</div>
+      {/if}
+    </div>
+  {/if}
   {#if aside}
     <div class="min-w-0 pb-space-3" data-pin data-room="1">
       {@render aside()}

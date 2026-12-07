@@ -4,8 +4,7 @@
  * WaitingList's `KIND_GLYPH`); the hue its tile draws the glyph in is
  * NeedCard's, keyed on the cell's kind. A
  * kind is told apart, never a status, so its hue is a label's (DESIGN.md,
- * Colour: "a hue picked to tell things apart"); work that failed is a
- * status, its tile the danger tone's.
+ * Colour: "a hue picked to tell things apart").
  */
 import type { Component } from "svelte";
 import type { SVGAttributes } from "svelte/elements";
@@ -20,8 +19,7 @@ import {
 import type { ShapeNeedKind } from "./home-shape";
 
 interface NeedKind {
-  /** Its glyph; none where its tone draws its status's own. */
-  icon?: Component<SVGAttributes<SVGSVGElement>>;
+  icon: Component<SVGAttributes<SVGSVGElement>>;
   tone: IconTileTone;
   word: string;
 }
@@ -52,5 +50,4 @@ export const NEED_KIND: Record<ShapeNeedKind, NeedKind> = {
     icon: IconListCheck,
     tone: "default",
   },
-  failed: { word: "Failed", tone: "danger" },
 };
