@@ -366,8 +366,8 @@
   /* A pane's own face (a snippet Who does not render) in the mark's box. */
   [data-slot="dot"][data-face] svg {
     display: block;
-    inline-size: var(--spacing-icon-sm);
-    block-size: var(--spacing-icon-sm);
+    inline-size: var(--spacing-icon-16);
+    block-size: var(--spacing-icon-16);
   }
   /* A peer's label opens its turn: the whole label is the hit, its ring the
      house's. MessageRow's speaker line (Who) dims for a ghost and eases for

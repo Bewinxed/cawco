@@ -143,7 +143,7 @@
       empty: install.returning === null && install.state !== "joined",
     })}
     style:color={machineHue(index, install.state === "joined")}
-    ><Icon class="size-icon-md flex-none" /></span
+    ><Icon class="size-icon-16 flex-none" /></span
   >
   <span data-slot="words" class="flex min-w-0 flex-1 flex-col gap-space-1">
     <span class="mark-line flex min-w-0 items-center gap-space-2">

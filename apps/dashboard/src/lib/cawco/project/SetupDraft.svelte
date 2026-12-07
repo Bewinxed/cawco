@@ -109,7 +109,7 @@
         <p class="mark-line m-0 flex items-center gap-space-2">
           <IconNeedsYou
             aria-hidden="true"
-            class="size-icon-md flex-none text-orange"
+            class="size-icon-16 flex-none text-orange"
           />
           <span class="type-label text-tx">{setupWords.waitingOn(waiting)}</span
           >

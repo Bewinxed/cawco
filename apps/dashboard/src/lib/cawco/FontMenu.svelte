@@ -29,7 +29,7 @@
             size="icon-sm"
             variant="ghost"
           >
-            <IconFont class="size-icon-md" />
+            <IconFont />
           </Button>
         {/snippet}
       </DropdownMenu.Trigger>

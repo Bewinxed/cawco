@@ -50,7 +50,7 @@
         class="inline-grid size-(--lead-size) flex-none place-items-center text-tx-2"
         data-box
         style:--lead-size="var(--mark-size, var(--spacing-space-4))"
-        ><OsMark class="size-icon-md" os={item.lead.os} /></span
+        ><OsMark class="size-icon-16" os={item.lead.os} /></span
       >
     {:else}
       <span
@@ -58,7 +58,7 @@
         class="inline-grid size-(--lead-size) flex-none place-items-center text-tx-2"
         data-box
         style:--lead-size="var(--mark-size, var(--spacing-space-4))"
-        ><item.lead.icon aria-hidden="true" class="size-icon-md" /></span
+        ><item.lead.icon aria-hidden="true" class="size-icon-16" /></span
       >
     {/if}
     <span

@@ -102,7 +102,7 @@
     <ContextMenu.Sub>
       <!-- The kit's sub-trigger is the one menu row without the item's gap. -->
       <ContextMenu.SubTrigger gap="item">
-        <IconPalette class="size-icon-md" />
+        <IconPalette class="size-icon-16" />
         <span>Customize</span>
       </ContextMenu.SubTrigger>
       <ContextMenu.SubContent pad="card" width="wide">
@@ -142,7 +142,7 @@
                    ink; focus on it recolours that one ring. A swatch shows the
                    colour it would apply, at the ink lightness it lands on. -->
               <span
-                class="identity-ink size-icon-lg rounded-full bg-current"
+                class="identity-ink size-icon-20 rounded-full bg-current"
                 style:--identity-h={hue}
               ></span>
             </button>

@@ -126,8 +126,8 @@
         <span aria-hidden="true" class="mark-cell"
           ><span
             data-slot="mark"
-            class="flex size-4.25 flex-none items-center justify-center rounded-xs bg-accent-surface leading-0 text-on-accent"
-            data-box><IconUser class="size-2.75" /></span
+            class="flex size-icon-20 flex-none items-center justify-center rounded-xs bg-accent-surface leading-0 text-on-accent"
+            data-box><IconUser class="size-icon-16" /></span
           ></span
         >
         <span

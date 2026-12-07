@@ -356,7 +356,7 @@
 </script>
 
 <div
-  class="relative h-icon-lg w-full select-none"
+  class="relative h-icon-20 w-full select-none"
   data-slot="run-lane"
   {@attach frameSize(
     (node: HTMLElement) =>
@@ -532,9 +532,9 @@
         aria-hidden="true"
         class="pointer-events-none absolute inset-y-0 start-(--from) grid place-items-center ps-space-1 text-tx-2"
         style:--from="min({pct(span.to + times * period)}, calc(100% -
-        var(--spacing-icon-sm) - var(--spacing-space-1)))"
+        var(--spacing-icon-16) - var(--spacing-space-1)))"
       >
-        <IconRepeat class="size-icon-sm" />
+        <IconRepeat class="size-icon-16" />
       </span>
     {/if}
   {/each}

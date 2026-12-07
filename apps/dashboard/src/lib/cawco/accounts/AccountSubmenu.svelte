@@ -27,7 +27,7 @@
   <ContextMenu.Sub>
     <!-- The kit's sub-trigger is the one menu row without the item's gap. -->
     <ContextMenu.SubTrigger gap="item">
-      <IconAccounts class="size-icon-md" />
+      <IconAccounts class="size-icon-16" />
       <span>Account</span>
     </ContextMenu.SubTrigger>
     <ContextMenu.SubContent width="wide">

@@ -716,7 +716,7 @@
 
 <!-- A machine signed in to another account than the one being set up. -->
 {#snippet someoneElse()}
-  <IconWarningTriangle aria-hidden="true" class="size-icon-sm" /><span
+  <IconWarningTriangle aria-hidden="true" class="size-icon-16" /><span
     >{words.someoneElse}</span
   >
 {/snippet}
@@ -917,7 +917,7 @@
                 );
               }
             }}
-            style:--choice-cols={"var(--spacing-row-compact) minmax(0, 1fr) var(--spacing-icon-md)"}
+            style:--choice-cols={"var(--spacing-row-compact) minmax(0, 1fr) var(--spacing-icon-16)"}
             type="button"
           >
             <IconTile data-box data-slot="ptile"
@@ -932,7 +932,7 @@
               data-slot="chev"
               aria-hidden="true"
               class="flex text-tx-2"
-              data-box><IconChevronRight class="size-icon-md" /></span
+              data-box><IconChevronRight class="size-icon-16" /></span
             >
           </button>
         {/snippet}

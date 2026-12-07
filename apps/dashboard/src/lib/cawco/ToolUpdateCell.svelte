@@ -154,22 +154,22 @@
   <span
     class="mark-line inline-flex min-w-0 items-center gap-space-2 type-meta text-tx-2"
   >
-    <span class="mark-cell grid w-icon-md flex-none place-items-center">
+    <span class="mark-cell grid w-icon-16 flex-none place-items-center">
       {#if update.kind === "runs"}
         <IconCheck
           aria-label={update.updatedAt === undefined && !ownCopy
             ? words.current
             : undefined}
-          class="size-icon-md text-green"
+          class="size-icon-16 text-green"
         />
       {:else if update.kind === "updating"}
         <Spinner />
       {:else if update.kind === "failed"}
-        <IconWarningTriangle class="size-icon-md text-red" />
+        <IconWarningTriangle class="size-icon-16 text-red" />
       {:else if update.kind === "own" || (update.kind === "asked" && blocks)}
-        <IconNeedsYou class="size-icon-md text-orange" />
+        <IconNeedsYou class="size-icon-16 text-orange" />
       {:else}
-        <IconNotYet class="size-icon-md" />
+        <IconNotYet class="size-icon-16" />
       {/if}
     </span>
     {#if update.kind === "runs" && ownCopy}

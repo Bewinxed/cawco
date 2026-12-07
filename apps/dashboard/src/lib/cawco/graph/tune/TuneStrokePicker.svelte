@@ -237,14 +237,14 @@
               <span
                 aria-hidden="true"
                 class={[
-                  "block size-icon-md flex-none rounded-pill border border-ui-2 bg-(--paint) transition duration-(--duration-slow) ease-out",
+                  "block size-icon-16 flex-none rounded-pill border border-ui-2 bg-(--paint) transition duration-(--duration-slow) ease-out",
                   shownPx <= 0 && "opacity-45",
                 ]}
                 style:--paint={swatchPaint}
               ></span>
               <IconChevronDown
                 class={[
-                  "size-icon-sm flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
+                  "size-icon-16 flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
                   open && "rotate-180 text-tx",
                 ]}
               />

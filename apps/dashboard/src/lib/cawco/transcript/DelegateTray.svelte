@@ -993,7 +993,7 @@
   <span
     data-slot="mark"
     aria-hidden="true"
-    class="mark-icon grid size-4.5 flex-none place-items-center mark-size-4.5"
+    class="mark-icon grid size-icon-16 flex-none place-items-center mark-size-icon-16"
     data-box
     {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
   >
@@ -1006,7 +1006,7 @@
             <span class="text-success"><LiveDot size="md" status="done" /></span
             >
           {:else if key === "cancelled"}
-            <IconStop class="size-icon-md block text-tx-2" />
+            <IconStop class="size-icon-16 block text-tx-2" />
           {:else}
             <AgentMark {agent} size="dot" state={key} />
           {/if}
@@ -1041,7 +1041,7 @@
 
 {#snippet glyphOf(tone: Tone)}
   {#if tone === "cancelled"}
-    <IconStop class="size-icon-md block" />
+    <IconStop class="size-icon-16 block" />
   {:else}
     <!-- A state is the kit's live glyph, in its status's own ink. -->
     <LiveDot size="md" status={TONE_GLYPH[tone]} />
@@ -1153,7 +1153,7 @@
       >
       <span
         aria-hidden="true"
-        class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger status-needs:text-caution"
+        class="flex-none size-icon-16 grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger status-needs:text-caution"
         data-delegate-tray-tone={tone}
         data-box
         data-status={tone}
@@ -1351,7 +1351,7 @@
               >
               <span
                 aria-label={stateWords(openChip)}
-                class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger status-needs:text-caution"
+                class="flex-none size-icon-16 grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger status-needs:text-caution"
                 data-delegate-tray-tone={tone}
                 data-box
                 data-status={tone}

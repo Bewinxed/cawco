@@ -138,7 +138,7 @@
             <span
               aria-hidden="true"
               data-box
-              class="block size-icon-sm flex-none rounded-pill edge-flat bg-(--paint)"
+              class="block size-icon-16 flex-none rounded-pill edge-flat bg-(--paint)"
               style:--paint={paint(option)}
             ></span>
             {words[at]}

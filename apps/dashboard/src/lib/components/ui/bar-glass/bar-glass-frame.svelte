@@ -64,7 +64,7 @@
           </BarItem>
         {/snippet}
         <BarItem label="Jump to session" layout="desk" tip={false}>
-          <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
+          <IconSearch aria-hidden="true" class="text-tx-2" />
         </BarItem>
         <BarItem icon={IconServer} label="Machines" layout="desk" tip={false} />
       </BarGlass>

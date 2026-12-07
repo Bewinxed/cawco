@@ -4,14 +4,16 @@
    * group's in a list (Recent's days, Projects' areas). It takes no level
    * of the tree under it: its name in the muted ink at the meta size, on
    * the rows' own left edge, no glyph before it. One that folds
-   * (`ontoggle`) is folded from its name, a small square glyph after it
-   * saying which way (minus, shown under the pointer, while its rows are
-   * out; plus while they are folded). Its controls (`actions`) stand at its
+   * (`ontoggle`) is folded from its name, a plain chevron after it saying
+   * which way, down while its rows are out and right while they are folded,
+   * turning between the two; nothing at rest, the chevron only under the
+   * pointer, for keyboard focus and always under a finger (the owner,
+   * 2026-12-07: "plain chevron but only on hover"). Its controls (`actions`) stand at its
    * end, each the xs control (Button `icon-xs`, 24px), so they stand inside
    * its 28px row as a session row's own controls do.
    */
   import type { Snippet } from "svelte";
-  import { IconSectionFold, IconSectionUnfold } from "#lib/icons.js";
+  import { IconChevronRight } from "#lib/icons.js";
 
   let {
     label,
@@ -43,14 +45,13 @@
       <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
         >{label}</span
       >
-      {#if open}
-        <IconSectionFold
-          aria-hidden="true"
-          class="size-icon-md flex-none opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100"
-        />
-      {:else}
-        <IconSectionUnfold aria-hidden="true" class="size-icon-md flex-none" />
-      {/if}
+      <IconChevronRight
+        aria-hidden="true"
+        class={[
+          "size-icon-16 flex-none opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100 coarse:opacity-100 motion-safe:transition-[rotate,opacity] motion-safe:duration-(--duration-base) motion-safe:ease-out",
+          open && "rotate-90",
+        ]}
+      />
     </button>
   {:else}
     <span

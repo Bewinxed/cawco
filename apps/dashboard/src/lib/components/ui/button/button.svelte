@@ -37,34 +37,37 @@
       },
       size: {
         default: "h-control-md mark-h-control-md",
-        /* Its glyph at the kit's 16px icon, not 12: a 24-unit Solar glyph
-           drawn at 12px blurs into a blot on a 1x screen (the owner's pin 34
-           on the well's Copy: "the icon is very distorted here … at this
-           size"), and a 24px control holds a 16px glyph as the others do. */
-        xs: "h-control-xs mark-h-control-xs type-label [--mark-size:var(--spacing-icon-md)]",
+        /* Its glyph at its label words' step, 16 (theme.css `--type-icon`):
+           a 24-unit Solar glyph drawn at 12px blurs into a blot on a 1x
+           screen (the owner's pin 34 on the well's Copy: "the icon is very
+           distorted here … at this size"). */
+        xs: "h-control-xs mark-h-control-xs type-label",
         /* In a head control's compact form (side/head.ts, `data-form`), its
            words not drawn, it stands as its glyph: the mark box's sides
            round the glyph's cap-wide footprint make it the height's square,
            the glyph centred inside its edge, and a count it still says kept
            that inset from the glyph and the edge. */
-        sm: "h-control-sm mark-h-control-sm glass-item:h-glass-item glass-item:mark-h-glass-item glass-item:[--mark-size:--spacing(4.5)] in-form-compact:min-w-control-sm type-label",
+        sm: "h-control-sm mark-h-control-sm glass-item:h-glass-item glass-item:mark-h-glass-item glass-item:[--mark-size:var(--spacing-icon-20)] in-form-compact:min-w-control-sm type-label",
         lg: "h-control-lg mark-h-control-lg",
         /* A control standing in a composer shell (the composer's surface brief, Composer:
            "34px Attach … and Send/Stop … each at the concentric 4px
            radius"): the default's recipe at the composer field's height. */
         composer: "h-control-md mark-h-control-md",
-        icon: "size-control-md",
-        "icon-xs": "size-control-xs [--mark-size:var(--spacing-icon-md)]",
+        /* A glyph alone is a control's own symbol, at the control step, 20
+           (theme.css, the icon scale), from the 32px square up; the 24px
+           square holds the 16 step, as its words would. */
+        icon: "size-control-md mark-size-icon-20",
+        "icon-xs": "size-control-xs mark-size-icon-16",
         "icon-sm":
-          "size-control-sm glass-item:size-glass-item glass-item:[--mark-size:--spacing(4.5)]",
+          "size-control-sm mark-size-icon-20 glass-item:size-glass-item",
         /* A phone's icon control at the touch row's height (Find's Clear,
            Back and Peek). */
-        "icon-lg": "size-control-lg",
+        "icon-lg": "size-control-lg mark-size-icon-20",
         /* A row's own square: the nav row's height (`--spacing-row`), for an
            action standing at the end of a row of the rail's (the sidebar
            header's Start session, beside the sheet's Close). */
-        "icon-row": "size-row",
-        "icon-composer": "size-control-md",
+        "icon-row": "size-row mark-size-icon-20",
+        "icon-composer": "size-control-md mark-size-icon-20",
       },
       /* The looks its callers draw over a variant, each as they drew it. */
       /** The ink: muted, muted until the pointer is on it, or destructive. */
@@ -97,7 +100,7 @@
       fit: {
         prompt: "rounded-sm type-label",
         "prompt-wide": "rounded-sm px-space-4 type-label",
-        "square-24": "size-control-xs",
+        "square-24": "size-control-xs mark-size-icon-16",
       },
       /** A control inset in a composer shell takes its concentric corner:
           the shell's radius less its inset and its edge, never under

@@ -105,7 +105,7 @@
   >
     {#if compacting}
       <span class="breathe loops inline-flex" data-box {@attach loopInStep}
-        ><IconCompact class="size-space-4" /></span
+        ><IconCompact class="size-icon-16" /></span
       >
       <span>Compacting</span>
     {:else}
@@ -116,7 +116,7 @@
       <IconWindow
         aria-hidden={usage ? "true" : "false"}
         aria-label={usage ? undefined : "Context usage unknown"}
-        class="size-space-4 shrink-0"
+        class="size-icon-16 shrink-0"
         role="img"
       />
       <span
@@ -127,7 +127,7 @@
         role="progressbar">{usage ? `${shown}%` : "—"}</span
       >
       {#if recentlyCompacted}
-        <IconCompact class="size-icon-sm text-tx-2" />
+        <IconCompact class="size-icon-16 text-tx-2" />
       {/if}
     {/if}
   </Popover.Trigger>
@@ -136,7 +136,7 @@
     <div
       class="mark-line flex items-center gap-2 border-b border-ui-2 px-3 py-2.5"
     >
-      <IconWindow class="size-icon-md text-tx-2" />
+      <IconWindow class="size-icon-16 text-tx-2" />
       <span class="type-label">Context window</span>
       {#if usage}
         <span
@@ -193,7 +193,7 @@
         class="mark-line flex items-center gap-2 border-t border-ui-2 px-3 py-2 type-label"
       >
         <span class="breathe loops inline-flex" data-box {@attach loopInStep}
-          ><IconCompact class="size-space-4" /></span
+          ><IconCompact class="size-icon-16" /></span
         >
         <span>Compacting now. The session is rewriting its own context.</span>
       </p>

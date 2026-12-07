@@ -241,7 +241,7 @@
             <IconChevronRight
               data-chev
               aria-hidden="true"
-              class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
+              class="size-icon-16 flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
               style="--chev-turn: rotate(90deg)"
             />
             <span>What's new in {displayVersion(release.version)}</span>

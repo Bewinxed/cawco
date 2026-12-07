@@ -150,7 +150,7 @@
             <!-- mark-line: a mark set in running text, beside the figure's digits -->
             <span
               aria-hidden="true"
-              class="me-space-1 inline-grid size-icon-md align-middle text-tx-2"
+              class="me-space-1 inline-grid size-icon-16 align-middle text-tx-2"
               data-box><IconRefresh class="size-full" /></span
             >
           {/if}
@@ -180,7 +180,7 @@
             <!-- mark-line: a mark set in running text, beside the figure's digits -->
             <span
               aria-hidden="true"
-              class="me-space-1 inline-grid size-icon-lg align-middle text-tx-2"
+              class="me-space-1 inline-grid size-icon-20 align-middle text-tx-2"
               data-box><IconRefresh class="size-full" /></span
             >
           {/if}
@@ -198,7 +198,7 @@
     <span
       data-slot="glyph"
       aria-hidden="true"
-      class="inline-flex size-icon-md"
+      class="inline-flex size-icon-16"
       data-box><ClaudeIcon class="size-full" /></span
     >
     <span data-slot="name">Claude</span>
@@ -258,7 +258,7 @@
       <span
         data-slot="glyph"
         aria-hidden="true"
-        class="inline-flex size-icon-md"
+        class="inline-flex size-icon-16"
         data-box><OpenCodeLogo class="size-full" /></span
       >
       <span data-slot="name">opencode Go</span>
@@ -291,7 +291,7 @@
       <span
         data-slot="glyph"
         aria-hidden="true"
-        class="inline-flex size-icon-md"
+        class="inline-flex size-icon-16"
         data-box><LogoAntigravity class="size-full" /></span
       >
       <span data-slot="name">Antigravity</span>

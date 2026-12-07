@@ -212,7 +212,7 @@
                 class="mark-line m-0 flex items-center gap-space-2 type-label text-tx"
                 id="{id}-title"
               >
-                <IconKey class="size-icon-md text-orange" />
+                <IconKey class="size-icon-16 text-orange" />
                 <span>Unlock {machine.hostname}</span>
               </p>
               <p data-slot="body" class="m-0 type-meta text-pretty text-tx-2">

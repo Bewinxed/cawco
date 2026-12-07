@@ -131,7 +131,7 @@
               <li
                 data-check={check.check}
                 data-state={check.state}
-                class="mark-line flex h-icon-lg items-center gap-space-2"
+                class="mark-line flex h-icon-20 items-center gap-space-2"
                 {@attach land(() => checkKey(check.check))}
               >
                 <StepMark state={check.state} size="sm" />

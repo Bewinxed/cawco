@@ -163,7 +163,7 @@
         <span class="mark-cell"
           ><IconWarningTriangle
             aria-hidden="true"
-            class="size-icon-sm flex-none"
+            class="size-icon-16 flex-none"
           /></span
         >
         <span>{words.mismatch(machine, flow.email)}</span>

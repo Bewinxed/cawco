@@ -67,7 +67,7 @@
     >
       <IconChevronDown
         aria-hidden="true"
-        class="size-icon-md transition-transform duration-(--duration-fast) group-aria-expanded/button:rotate-180"
+        class="transition-transform duration-(--duration-fast) group-aria-expanded/button:rotate-180"
       />
       <span>Details</span>
     </Button>
@@ -107,7 +107,7 @@
         </TabsList>
       </Tabs>
       {#if tab === "facts"}
-        <FactList cell="grid size-icon-md place-items-center" {facts} />
+        <FactList cell="grid size-icon-16 place-items-center" {facts} />
       {:else}
         <div class="grid min-w-0 gap-space-1">
           <pre

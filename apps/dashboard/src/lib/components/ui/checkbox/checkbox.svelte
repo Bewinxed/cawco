@@ -69,7 +69,7 @@
      ticked, the neutral ring round its fill stands (pins 112, 113). -->
 <CheckboxPrimitive.Root
   class={cn(
-    "peer relative flex size-icon-lg coarse:size-6 shrink-0 items-center",
+    "peer relative flex size-icon-20 coarse:size-6 shrink-0 items-center",
     "justify-center rounded-xs border border-transparent focus-halo [--focus-border:transparent]",
     /* Drawn at 20px under a pointer and 24px under a finger, matching Switch's
        20px/24px thumb and HIG proportions, with a 16px/20px glyph; its hit
@@ -107,7 +107,7 @@
   {#snippet children({ checked, indeterminate })}
     <div
       data-grid
-      class="grid place-content-center text-current [&>svg]:size-icon-md coarse:[&>svg]:size-icon-lg"
+      class="grid place-content-center text-current [&>svg]:size-icon-16 coarse:[&>svg]:size-icon-20"
       data-slot="checkbox-indicator"
     >
       <!-- Both glyphs stay mounted in one cell: the dash fades in and out on

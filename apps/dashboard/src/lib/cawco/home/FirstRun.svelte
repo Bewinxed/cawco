@@ -291,7 +291,7 @@
     style="--row-cols: var(--spacing-row-compact) minmax(0, 1fr)"
   >
     <span class="row-span-2 mark-cell"
-      ><IconFolder aria-hidden="true" class="size-icon-md text-tx-2" /></span
+      ><IconFolder aria-hidden="true" class="size-icon-16 text-tx-2" /></span
     >
     <h2 class="m-0 text-tx type-label">{firstRunWords.title}</h2>
     <span class="text-tx-2 type-meta num"

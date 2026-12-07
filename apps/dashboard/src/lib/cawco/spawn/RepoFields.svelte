@@ -29,7 +29,7 @@
 
 <span class={LEAD} data-box
   ><span class="mark-cell w-row-compact"
-    ><RepoAvatar size="size-icon-lg" who={repo.owner} /></span
+    ><RepoAvatar size="size-icon-20" who={repo.owner} /></span
   ></span
 >
 <!-- Its `owner/` folds to nothing while one owner is chosen: its

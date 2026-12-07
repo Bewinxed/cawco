@@ -115,7 +115,7 @@
           {#snippet mark()}
             <IconFolder
               aria-hidden="true"
-              class="size-icon-md text-(--c)"
+              class="size-icon-16 text-(--c)"
               style="--c: {markColour(group.project.hue)}"
             />
           {/snippet}

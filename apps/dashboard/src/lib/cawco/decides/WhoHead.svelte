@@ -49,11 +49,11 @@
     class="m-0 flex list-none flex-wrap items-center gap-x-space-4 gap-y-space-1 p-0 type-meta text-tx-2"
   >
     <li class="mark-line flex items-center gap-x-space-1">
-      <IconGlobe aria-hidden="true" class="size-icon-sm" />
+      <IconGlobe aria-hidden="true" class="size-icon-16" />
       <span>{decidesWords.followsFleet}</span>
     </li>
     <li class="mark-line flex min-w-0 items-center gap-x-space-1">
-      <IconFolder aria-hidden="true" class="size-icon-sm flex-none" />
+      <IconFolder aria-hidden="true" class="size-icon-16 flex-none" />
       <span class="wrap-anywhere">{decidesWords.own(name)}</span>
     </li>
   </ul>

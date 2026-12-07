@@ -154,7 +154,7 @@
     href={fixHref(fix)}
   >
     <span>{fix.label}</span>
-    <IconChevronRight aria-hidden="true" class="size-icon-sm" data-box />
+    <IconChevronRight aria-hidden="true" class="size-icon-16" data-box />
   </a>
 {/snippet}
 
@@ -289,7 +289,7 @@
                 <span
                   class="grid w-row-compact flex-none place-items-center text-tx-2"
                 >
-                  <OsMark class="size-icon-md" os={machine.os} />
+                  <OsMark class="size-icon-16" os={machine.os} />
                 </span>
                 <span class="flex min-w-0 flex-auto flex-col">
                   <span

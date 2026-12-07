@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The role label leading every turn — a mark (the agent's live mark, the
-   * reader's person drawn in the same dot matrix on the same 18px tile), the
+   * reader's person drawn in the same dot matrix on the same 16px tile), the
    * speaker's name at the body step, and the turn's clock time held back
    * until the reader asks for it.
    */
@@ -131,7 +131,7 @@
       <span
         data-slot="dot"
         aria-hidden="true"
-        class="lead-mark size-4.5 rounded-xs flex-none overflow-visible"
+        class="lead-mark size-icon-16 rounded-xs flex-none overflow-visible"
         data-face
         data-box>{@render voice.face(live)}</span
       >

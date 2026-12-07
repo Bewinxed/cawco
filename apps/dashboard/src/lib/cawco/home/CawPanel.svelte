@@ -231,7 +231,7 @@
           data-caw-panel-glyph
           class="me-space-1 grid w-row-compact flex-none place-items-center self-center text-caution"
           data-box
-          ><IconNeedsYou aria-hidden="true" class="size-icon-md" /></span
+          ><IconNeedsYou aria-hidden="true" class="size-icon-16" /></span
         >
         <span data-slot="title" class="type-label text-tx" id="caw-needs"
           >{commonWords.needsYou}</span
@@ -266,7 +266,7 @@
         <span
           data-slot="glyph"
           class="me-space-1 grid w-row-compact flex-none place-items-center self-center text-tx-2"
-          data-box><IconNotices aria-hidden="true" class="size-icon-md" /></span
+          data-box><IconNotices aria-hidden="true" class="size-icon-16" /></span
         >
         <span data-slot="title" class="type-label text-tx" id="caw-notices"
           >Notices</span

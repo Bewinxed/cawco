@@ -1335,7 +1335,7 @@
                        it, bare, on every width. -->
                   <TreeMark faceAlways>
                     {#snippet face()}
-                      <IconFolder aria-hidden="true" class="size-icon-sm" />
+                      <IconFolder aria-hidden="true" class="size-icon-16" />
                     {/snippet}
                   </TreeMark>
                 {:else}

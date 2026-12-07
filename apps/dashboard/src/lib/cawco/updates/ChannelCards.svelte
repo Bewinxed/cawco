@@ -167,7 +167,7 @@
             <svg
               data-slot="check"
               aria-hidden="true"
-              class="size-icon-md flex-none self-center fill-none"
+              class="size-icon-16 flex-none self-center fill-none"
               stroke-linecap="round"
               stroke-linejoin="round"
               viewBox="0 0 20 20"

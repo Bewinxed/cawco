@@ -162,7 +162,7 @@
           >
             <IconCloudCross
               aria-hidden="true"
-              class="size-icon-md flex-none"
+              class="size-icon-16 flex-none"
               data-box
             />
             <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
@@ -292,7 +292,7 @@
   <IconChevronDown
     aria-hidden="true"
     class={[
-      "size-icon-sm flex-none text-tx-2 transition-transform duration-(--duration-fast) ease-out",
+      "size-icon-16 flex-none text-tx-2 transition-transform duration-(--duration-fast) ease-out",
       listShown && "rotate-180",
     ]}
     data-box

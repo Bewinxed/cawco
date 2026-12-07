@@ -181,7 +181,7 @@
 
 <Collapsible.Root onOpenChange={toggle} {open}>
   <Collapsible.Trigger look="fold">
-    <IconFolder class="size-icon-md" />
+    <IconFolder class="size-icon-16" />
     <span>Browse</span>
   </Collapsible.Trigger>
 

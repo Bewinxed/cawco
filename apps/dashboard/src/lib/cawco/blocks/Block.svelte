@@ -139,7 +139,7 @@
     <span
       data-slot="glyph"
       aria-hidden="true"
-      class="grid flex-none place-items-center text-tx-2 [&>*]:size-icon-md"
+      class="grid flex-none place-items-center text-tx-2 [&>*]:size-icon-16"
       data-box><Glyph /></span
     >
     <h2

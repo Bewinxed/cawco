@@ -449,7 +449,7 @@
         pending={sendingNote}
         shape="inset"
         size="icon-composer"
-        style="--btn-icon: var(--spacing-icon-md)"
+        style="--btn-icon: var(--spacing-icon-16)"
         type="submit"
         variant="neutral"
       />

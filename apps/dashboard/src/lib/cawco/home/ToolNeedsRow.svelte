@@ -125,7 +125,7 @@
          given any, and the name broke a letter to a line. -->
     <ul
       class="relative col-start-2 col-end-4 row-4 m-0 mt-space-2 grid list-none grid-cols-(--line-cols) gap-x-space-2 gap-y-space-1 p-0 type-meta"
-      style:--line-cols="var(--spacing-icon-md) minmax(0, 1fr) auto"
+      style:--line-cols="var(--spacing-icon-16) minmax(0, 1fr) auto"
     >
       {#each item.lines as line (line.machineId)}
         {@const pending = pressPending(line.machineId, item.spec.id)}
@@ -139,7 +139,7 @@
           <!-- The machine's mark as its row draws it (ui/machine-row). -->
           <Machine
             aria-hidden="true"
-            class="mark-line col-start-1 row-start-1 size-icon-md self-center text-tx-2"
+            class="mark-line col-start-1 row-start-1 size-icon-16 self-center text-tx-2"
             data-box
           />
           <span

@@ -228,7 +228,7 @@
     {#if lead}
       {@render lead()}
     {:else if Icon}
-      <Icon class="size-(--icon) flex-none" />
+      <Icon class="size-icon-16 flex-none" />
     {/if}
     <!-- A tab's name is in the label role whatever its state; the colour and
          the pill say which one is chosen. Clipped for the ellipsis, so the

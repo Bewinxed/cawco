@@ -92,7 +92,7 @@
    * His head's side, px: the compacted still fills it, drawn at that size.
    * The face's box takes it from the glass's form, which follows the shell
    * container (BarGlass `@max-desk/shell`), not the window: in the wide
-   * bar's group the icon its label pairs with (`icon-md`), on the phone's glass his own
+   * bar's group the icon its label pairs with (`icon-16`), on the phone's glass his own
    * glass less the same 4px margin (`--spacing-space-6`). The script
    * reads the box back (`faceSide`), since a container query is the
    * stylesheet's alone. Before the box is read (the first paint, both

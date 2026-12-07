@@ -90,7 +90,7 @@
           {#if task.kind === "you"}
             <IconNeedsYou
               data-view-made-glyph
-              class="size-icon-sm text-needs"
+              class="size-icon-16 text-needs"
             />
           {/if}
           <span>{stageLabel(task.stage)}</span>

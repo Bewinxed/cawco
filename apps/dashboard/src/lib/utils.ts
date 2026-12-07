@@ -159,6 +159,10 @@ const twMergeConfig = {
       "mark-py": [
         { "mark-py": [validators.isAny], "mark-h": [validators.isAny] },
       ],
+      // A mark box's glyph size, a step of the icon scale (design.css
+      // `mark-size-*`): a later step replaces an earlier one (a 24px
+      // square's 16 over its glyph-only size's 20, ui/button).
+      "mark-size": [{ "mark-size": [validators.isAny] }],
     },
     // A `font` shorthand class (a type role, `font-inherit`) resets every
     // font longhand, so it replaces an earlier class that set one, as a
@@ -244,6 +248,7 @@ const twMerge = extendTailwindMerge<
   | "prompt-fs"
   | "fade-inset-end"
   | "mark-py"
+  | "mark-size"
 >(mergeExtension);
 
 /** `tv` for kit recipes, merging with the same theme as `cn`. */

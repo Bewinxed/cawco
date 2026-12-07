@@ -631,7 +631,7 @@
                 <span
                   class="grid w-row-compact flex-none place-items-center text-tx-2"
                   data-box
-                  ><IconLayers aria-hidden="true" class="size-icon-md" /></span
+                  ><IconLayers aria-hidden="true" class="size-icon-16" /></span
                 >
                 <span
                   class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
@@ -665,7 +665,7 @@
               <span
                 class="grid w-row-compact flex-none place-items-center text-tx-2"
                 data-box
-                ><IconPaperclip aria-hidden="true" class="size-icon-md" /></span
+                ><IconPaperclip aria-hidden="true" class="size-icon-16" /></span
               >
               <span
                 class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
@@ -708,9 +708,9 @@
     >
       {#snippet item(way)}
         {#if way.id === "list"}
-          <IconListRows aria-hidden="true" class="size-icon-md" />
+          <IconListRows aria-hidden="true" class="size-icon-16" />
         {:else}
-          <IconThumbnails aria-hidden="true" class="size-icon-md" />
+          <IconThumbnails aria-hidden="true" class="size-icon-16" />
         {/if}
       {/snippet}
     </Rail>

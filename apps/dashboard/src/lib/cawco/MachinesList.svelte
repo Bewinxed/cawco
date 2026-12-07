@@ -72,7 +72,7 @@
       : "gap-space-2 px-space-2"
   );
   /** The glyph's box: the sheet's nav row's (space-5), or the glyph's own. */
-  const glyphBox = $derived(rail ? "w-space-4" : "w-icon-md");
+  const glyphBox = "w-icon-16";
   const TILE_LEAD =
     "calc(var(--spacing-space-3) - (var(--spacing-row-compact) - var(--spacing-space-4)) / 2)";
 
@@ -318,7 +318,7 @@
           <span
             data-slot="glyph"
             class={["inline-grid flex-none place-items-center", glyphBox]}
-            style:color={way.hue}><Icon class="size-icon-md" /></span
+            style:color={way.hue}><Icon class="size-icon-16" /></span
           >
           <span data-slot="words" class="flex min-w-0 flex-col">
             <span data-slot="name" class="type-label text-tx">{way.name}</span>
@@ -347,7 +347,7 @@
       <li
         data-machine={machine.machineId}
         style:--fault-end="var(--spacing-space-2)"
-        style:--fault-indent={"calc(var(--spacing-space-2) * 2 + var(--spacing-icon-md))"}
+        style:--fault-indent={"calc(var(--spacing-space-2) * 2 + var(--spacing-icon-16))"}
       >
         {#if back}
           <!-- A machine coming back: its own row grows into its install's, its name kept. -->
@@ -417,7 +417,7 @@
     <span
       aria-hidden="true"
       class={["inline-grid flex-none place-items-center", glyphBox]}
-      data-box><IconPlus class="size-icon-md" /></span
+      data-box><IconPlus class="size-icon-16" /></span
     >
     <span>{connectWords.addMachine}</span>
   </button>

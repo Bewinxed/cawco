@@ -71,7 +71,7 @@
     type="button"
     variant="neutral"
   >
-    <Documents aria-hidden="true" class="size-icon-sm text-tx-2" data-box />
+    <Documents aria-hidden="true" class="size-icon-16 text-tx-2" data-box />
     <span aria-live="polite">{said}</span>
   </Button>
 </div>

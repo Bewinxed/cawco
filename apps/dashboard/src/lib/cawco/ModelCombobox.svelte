@@ -147,7 +147,7 @@
         >
         <!-- 16px, the control size, so this unfold mark matches the one on
              the disclosure trigger. -->
-        <IconUnfold class="size-icon-md shrink-0 opacity-50" />
+        <IconUnfold class="shrink-0 opacity-50" />
       </Button>
     {/snippet}
   </Popover.Trigger>

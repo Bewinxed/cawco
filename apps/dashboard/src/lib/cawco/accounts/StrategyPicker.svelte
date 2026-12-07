@@ -176,7 +176,7 @@
         >
           <span
             aria-hidden="true"
-            class="grid size-icon-md flex-none place-items-center rounded-pill border-2 border-tx-2 transition-[border-color] duration-(--duration-base) ease-out group-aria-checked:border-accent"
+            class="grid size-icon-16 flex-none place-items-center rounded-pill border-2 border-tx-2 transition-[border-color] duration-(--duration-base) ease-out group-aria-checked:border-accent"
           >
             <span
               class="size-space-2 scale-50 rounded-pill bg-accent opacity-0 transition-[scale,opacity] duration-(--duration-base) ease-out group-aria-checked:scale-100 group-aria-checked:opacity-100"
@@ -242,7 +242,7 @@
     </p>
   {/if}
   <p class="mark-line type-meta flex items-center gap-space-2 text-tx-2">
-    <IconSubagent class="size-icon-md" />
+    <IconSubagent class="size-icon-16" />
     <span>{words.forks}</span>
   </p>
 </div>

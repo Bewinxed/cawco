@@ -1701,7 +1701,7 @@
         type="button"
         bind:this={burger}
       >
-        <IconSidebar class="size-icon-lg max-desk:size-4.5" />
+        <IconSidebar class="size-icon-20" />
       </button>
       {#if railed !== false}
         <!-- On a desk the bar keeps the room
@@ -1949,7 +1949,7 @@
                   barGlass.toggle("jump");
                 }}
               >
-                <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
+                <IconSearch aria-hidden="true" class="text-tx-2" />
               </BarItem>
               <MachinesButton />
             </BarGlass>

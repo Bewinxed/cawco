@@ -113,7 +113,7 @@
     <span
       data-slot="glyph"
       aria-hidden="true"
-      class="group inline-grid w-icon-sm flex-none glyph-none:w-0 glyph-none:-me-space-1 motion-safe:transition-[width,margin] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+      class="group inline-grid w-icon-16 flex-none glyph-none:w-0 glyph-none:-me-space-1 motion-safe:transition-[width,margin] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
       data-box
       data-glyph={mark}
     >
@@ -209,7 +209,7 @@
             in:appear
           >
             <span class="mark-cell"
-              ><IconWarningTriangle class="size-icon-sm flex-none" /></span
+              ><IconWarningTriangle class="size-icon-16 flex-none" /></span
             >
             <span>{refused[machine.machineId]}</span>
           </p>
@@ -241,7 +241,7 @@
             class="mark-line flex items-start gap-space-2 px-space-2 pt-0 pb-space-2 type-meta wrap-anywhere text-tx-2"
           >
             <span class="mark-cell"
-              ><IconInfo class="size-icon-sm flex-none" /></span
+              ><IconInfo class="size-icon-16 flex-none" /></span
             >
             <span>{item.detail}</span>
           </p>

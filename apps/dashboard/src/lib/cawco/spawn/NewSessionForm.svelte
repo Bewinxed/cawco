@@ -2415,7 +2415,7 @@
       {:else}
         <span
           class="inline-flex size-space-6 flex-none items-center justify-center rounded-xs bg-tx text-bg"
-          ><Bolt class="size-icon-sm" /></span
+          ><Bolt class="size-icon-16" /></span
         >
       {/if}
       <!-- Step 2's title is the move's question, "Move ~/code/chip to
