@@ -83,10 +83,6 @@
       </p>
     {/if}
     {#if looks(ask.options)}
-      {@const tracks = tileTracks(
-        ask.options.length,
-        "var(--spacing-tile-picture-compact)"
-      )}
       {@render looksPicker(ask, qi, labelledby, false)}
     {:else}
       <OptionGroup
@@ -160,7 +156,9 @@
 )}
   {@const tracks = tileTracks(
     ask.options.length,
-    large ? "var(--spacing-tile-picture)" : "var(--spacing-tile-picture-compact)"
+    large
+      ? "var(--spacing-tile-picture)"
+      : "var(--spacing-tile-picture-compact)"
   )}
   <OptionGroup
     aria-labelledby={labelledby}

@@ -336,10 +336,11 @@
      below). */
   --spacing-board-column: calc(var(--spacing) * 60);
   --spacing-board-column-max: calc(var(--spacing) * 88);
-  /* An ask card's least width (ui/ask-card; Home's grid of them, home/shapes
-     NeedGrid, takes it for its column): its command, its options' lines and
-     its diff read across the card without breaking a word a line; two side
-     by side and Home's quiet column beside them at a 1311px panel. */
+  /* An ask card's least width (ui/ask-card; the kit's lanes, ui/bento
+     design.css `bento`, take it for a lane, and Home's quiet column beside
+     them, home/shapes NeedGrid): its command, its options' lines and its
+     diff read across the card without breaking a word a line; two lanes
+     and Home's quiet column beside them at a 1311px panel. */
   --spacing-ask-card: calc(var(--spacing) * 80);
   /* The sidebar's width: the desk's rail at its default (the reader's own
      width wins, Shell `--rail-w`), room for its sections' rows hung a step

@@ -213,6 +213,11 @@ export const GROUPS: { title: string; families: Family[] }[] = [
     families: [
       { file: "components/ui/elevated/elevated.stories.ts" },
       { file: "components/ui/ask-card/ask-card.stories.ts", wide: true },
+      {
+        file: "components/ui/bento/bento.stories.ts",
+        wide: true,
+        fill: true,
+      },
       { file: "components/ui/well/well.stories.ts" },
       { file: "components/ui/screen-frame/screen-frame.stories.ts" },
       { file: "components/ui/popover/popover.stories.ts" },
