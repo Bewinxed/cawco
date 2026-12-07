@@ -371,7 +371,7 @@ export const workWords = {
     count: number,
     reason: string
   ) =>
-    `Workspace ${ws} of “${title}” on ${machine} could not be retired ${count} times in a row: ${reason} CawCo tries again up to once an hour, and this goes once it retires.`,
+    `Couldn’t remove workspace ${ws} (“${title}” on ${machine}) after ${count} tries: ${reason}. Retrying hourly.`,
   /**
    * `discard_workspace` refused (hub work-items.ts `discardFor`) while what
    * the workspace serves waits on the person: `ws` its handle, `links` each
