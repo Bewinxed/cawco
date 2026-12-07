@@ -48,6 +48,7 @@ import {
   SAME_EDGE,
   type SpacingRead,
 } from "@cawco/core/layout-guides";
+import { seeThrough } from "./ground";
 import { describe, sourceOf } from "./measure";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -62,33 +63,17 @@ const SOURCE_DEPTH = 6;
 /** Two text runs on one line this close (a share of their font size) are one run: a word space and a little more. Ours. */
 const RUN_JOIN_EM = 0.6;
 
-/** A legacy comma colour's alpha: `rgba(0, 0, 0, 0)`. */
-const LEGACY_ALPHA = /^(?:rgba|hsla)\((?:[^,]+,){3}\s*([\d.]+)\s*\)$/u;
-
 /** A number rounded to a hundredth of a px, as the read says it. */
 const px = (value: number): number => Math.round(value * 100) / 100;
 
 const lengthOf = (value: string): number => Number.parseFloat(value) || 0;
-
-/** Whether a computed colour is see-through. */
-function clear(color: string): boolean {
-  if (color === "transparent") {
-    return true;
-  }
-  const slash = color.lastIndexOf("/");
-  if (slash >= 0) {
-    return Number.parseFloat(color.slice(slash + 1)) === 0;
-  }
-  const comma = color.match(LEGACY_ALPHA);
-  return comma ? Number.parseFloat(comma[1] ?? "1") === 0 : false;
-}
 
 /** A box's four sides, as computed style names its borders. */
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
 /** Whether an element draws a surface: a background, a visible border or a shadow. */
 function isSurface(style: CSSStyleDeclaration): boolean {
-  if (!clear(style.backgroundColor) || style.backgroundImage !== "none") {
+  if (!seeThrough(style.backgroundColor) || style.backgroundImage !== "none") {
     return true;
   }
   if (style.boxShadow !== "none") {
@@ -103,7 +88,7 @@ function isSurface(style: CSSStyleDeclaration): boolean {
       width > 0 &&
       line !== "none" &&
       line !== "hidden" &&
-      !clear(style.getPropertyValue(`border-${side}-color`))
+      !seeThrough(style.getPropertyValue(`border-${side}-color`))
     );
   });
 }
@@ -784,7 +769,7 @@ function layerReach(layer: string): { part: EdgePart; past: Past } | null {
     return null;
   }
   const colour = layer.match(COLOUR)?.[0] ?? "";
-  if (colour && clear(colour)) {
+  if (colour && seeThrough(colour)) {
     return null;
   }
   const [x = 0, y = 0, blur = 0, spread = 0] = (
