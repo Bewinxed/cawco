@@ -62,15 +62,11 @@ export interface SessionCallsDeps {
   readonly cloneForContinuation: (
     sourceId: string
   ) => Promise<(() => void) | ContinuationUnplaced>;
-  /** The session's workspace's own state, and Jev's word on a cold session that holds nothing unlanded. */
+  /** What a cold session's workspace holds on no remote. */
   readonly coldReading: (
     row: KeepAliveRow & { projectId: string | null; workItemId: string | null },
-    state: TurnReading,
-    message: string | undefined
-  ) => Promise<{
-    jev?: { attach: boolean; noul: number } | { error: string };
-    unlanded?: Unlanded | { error: string };
-  }>;
+    state: TurnReading
+  ) => Promise<{ unlanded?: Unlanded | { error: string } }>;
   readonly continuationJob: (row: ContinuationSlip) => ContinuationJob;
   readonly continuationRefusal: (
     prepared: PreparedContinuation,
@@ -131,11 +127,9 @@ export interface SessionCallsDeps {
   readonly writes: Writes;
 }
 
-/** What `POST /api/followup-state` takes: the session or the workspace to read, and the message a Jev may weigh. */
+/** What `POST /api/followup-state` takes: the session or the workspace to read. */
 export interface FollowupAsk {
   instanceId?: string | undefined;
-  /** The message or brief the caller would send: Attach or fresh's question, with Jev on. */
-  message?: string | undefined;
   workspace?: string | undefined;
 }
 
@@ -227,7 +221,7 @@ export const followupCalls = ({
       hasTurns: state.hasTurns,
       lastTurnAt: state.lastTurnAt,
       activityBound: state.activityBound,
-      ...(await coldReading(row, state, ask.message)),
+      ...(await coldReading(row, state)),
     };
   },
 });
