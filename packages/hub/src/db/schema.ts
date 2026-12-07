@@ -652,8 +652,8 @@ export const projects = sqliteTable("projects", {
     .notNull()
     .default(true),
   /**
-   * Whether the person's comment on a task reaches its attempt (jev-tasks.ts
-   * Attach or fresh): a live attempt reads it; an ended one's session takes
+   * Whether the person's comment on a task reaches its attempt
+   * (task-input.ts): a live attempt reads it; an ended one's session takes
    * it, goes on compressed with it, or a fresh attempt starts.
    */
   attemptsHearComments: integer("attempts_hear_comments", { mode: "boolean" })

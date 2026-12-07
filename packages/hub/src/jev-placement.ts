@@ -46,7 +46,6 @@ import { CRITERIA_MAX } from "./task-file";
 
 /** The table's rows, by the words a log line uses. */
 const ROWS = {
-  attach: "Attach or fresh",
   ready: "Ready to dispatch",
   triage: "Triage",
   duplicates: "Duplicates",
@@ -145,60 +144,6 @@ export const offLine = (
 /** The option a choice answer names, typed to its criteria's keys. */
 const picked = <Option extends string>(answer: { choice: Option }) =>
   answer.choice;
-
-// --- Attach or fresh (yes/no) ---------------------------------------------------
-
-/** A yes probability (kept as `noul`) at or above this continues the last session. Our own call: the likelier of two. */
-const ATTACH_THRESHOLD = 0.5;
-
-/**
- * Whether a new message continues the session that last worked on it
- * (attach) rather than a fresh one: Jev's yes/no on whether that session's
- * history matters to it. The caller reads the cache: a yes on a warm one
- * sends to the session; a yes on a cold one compresses its history into a
- * new session in the same workspace (§5.3).
- */
-export async function jevAttach(
-  access: JevAccess,
-  projectId: string | null,
-  input: {
-    /** Whether that session's prompt cache is warm now. */
-    cache: "warm" | "cold";
-    /** What that session did last: its report, or its last words. */
-    lastWork: string;
-    message: string;
-    /** The session, by its title. */
-    session: string;
-    task?: string;
-  }
-): Promise<{ attach: boolean; noul: number }> {
-  const result = await askRow(
-    "attach",
-    projectId,
-    access,
-    {
-      message: head(input.message, 4000),
-      session: head(input.session, 200),
-      ...(input.task ? { task: head(input.task, 300) } : {}),
-      last_work: tailOf(input.lastWork, 4000),
-      cache: input.cache,
-    },
-    {
-      attach: {
-        type: "boolean",
-        instructions:
-          "Does `message` build on what `session` already did (`last_work`) so closely that a fresh session, briefed with only the task and this message, would have to redo or re-read that work? `cache` says how its history would go on: warm, `session` itself takes `message`, cheaply; cold, its history is compressed into a summary that a new session in the same workspace continues from, so its whole transcript is never re-read.",
-        criteria: {
-          true: "Continue `session`'s history (itself when warm, compressed when cold): it is needed to act on `message`.",
-          false:
-            "Start fresh: the task, `last_work` and `message` are enough for a new session.",
-        },
-      },
-    }
-  );
-  const { probability } = result.answers.attach;
-  return { attach: probability >= ATTACH_THRESHOLD, noul: probability };
-}
 
 // --- Ready to dispatch (score) and Dispatch order (score ×3) --------------------
 
