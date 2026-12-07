@@ -43,6 +43,21 @@ export const QuestionsInARow = { args: { kind: "inARow" } };
 /** Two questions in one ask, answered together. */
 export const QuestionsInOneAsk = { args: { kind: "twoInOne" } };
 
+/** A question waiting while I write one line under it. */
+export const QuestionOverOneLine = {
+  args: { kind: "question", draftLines: 1 },
+};
+
+/** A question waiting while I write three lines under it. */
+export const QuestionOverThreeLines = {
+  args: { kind: "question", draftLines: 3 },
+};
+
+/** A question waiting while I write twelve lines under it, past the field's ceiling. */
+export const QuestionOverTwelveLines = {
+  args: { kind: "question", draftLines: 12 },
+};
+
 /** A question folded to its bar over the composer while I read. */
 export const QuestionMinimized = { args: { kind: "minimized" } };
 

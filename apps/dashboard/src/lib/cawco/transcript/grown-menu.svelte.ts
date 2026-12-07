@@ -18,6 +18,7 @@ import type { Attachment } from "svelte/attachments";
 import type { TransitionConfig } from "svelte/transition";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
+import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { GrownShape, measureShape } from "./grown";
 
 /** What the composer hands its menus to grow out of. */
@@ -32,8 +33,6 @@ export class GrownMenu {
   up = $state(false);
   readonly #parts: GrownMenuParts;
   #shape: GrownShape | null = null;
-  /** The pill's height when it grew: the shape's foot, which the menu stands on. */
-  #base = 0;
   /** The newest menu box; an older one folding leaves the shape to it. */
   #box: HTMLElement | null = null;
 
@@ -85,15 +84,37 @@ export class GrownMenu {
       fade: false,
     });
     this.#shape = shape;
-    this.#base = size.base;
     this.up = true;
-    // Its rows come up from inside the shape, never above its edge.
-    shape.clip(box, () => ({
-      left: 0,
-      bottom: this.#base,
-      height: shape.ext,
-    }));
+    // Its rows come up from inside the shape, never above its edge. The box
+    // stands on the pill's top inside the pill, so the pill's cut carries
+    // it as a line comes or goes, and it stands on the shape's foot.
+    shape.clip(
+      box,
+      () => ({
+        left: 0,
+        bottom: shape.base,
+        height: shape.ext,
+      }),
+      { carried: true }
+    );
     shape.morphTo(1, ext, dur("--duration-slow"));
+  }
+
+  /**
+   * The pill grew or shrank under the menu on its cut's run (a mention's
+   * word wrapping to a new line): the shape's foot takes the change on the
+   * same frames, as the box on it is carried.
+   */
+  followPill(change: GrowChange): void {
+    this.#shape?.glideBase(change);
+  }
+
+  /** The pill laid out at a height no cut drew: the shape's foot takes it at once. */
+  pillLaid(base: number): void {
+    const shape = this.#shape;
+    if (shape && Math.abs(base - shape.base) > 0.5) {
+      shape.base = base;
+    }
   }
 
   /** Its rows changed (a filter narrowed them, the hub answered): the shape takes the box's height. */

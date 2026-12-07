@@ -118,31 +118,6 @@ export class QueuedEdit {
       untrack(() => (lifting ? this.#growEdit() : this.#foldEdit()));
     });
 
-    // The field grows and shrinks as the words are edited: the grown shape and
-    // its row stay on the pill's top edge. A change the pill's cut draws
-    // reaches them as it starts (`followPill`), and they glide with it; one
-    // no one watches (the window narrowing, less motion) lands here.
-    $effect(() => {
-      const node = parts.pill();
-      if (!(node && this.edit)) {
-        return;
-      }
-      // biome-ignore lint/style/noRestrictedGlobals: the grown shape (grown.ts, absolutely placed behind the pill) is redrawn, a path and its own height, which resize no box watched; it stands on the pill in the frame the pill grew
-      const sizes = new ResizeObserver(([entry]) => {
-        const base = entry.borderBoxSize[0].blockSize;
-        if (
-          this.#editShape &&
-          this.edit &&
-          Math.abs(base - this.edit.base) > 0.5
-        ) {
-          this.edit.base = base;
-          this.#editShape.base = base;
-        }
-      });
-      sizes.observe(node, { box: "border-box" });
-      return () => sizes.disconnect();
-    });
-
     $effect(() => {
       if (this.editRow && this.#editShape && this.edit) {
         // What it says comes up from inside the shape, never above its edge.
@@ -177,6 +152,17 @@ export class QueuedEdit {
         this.edit.base = change.to;
       }
     });
+  }
+
+  /**
+   * The pill laid out at a height no cut drew (the window narrowing, less
+   * motion): the grown shape and its row stand on its top at once.
+   */
+  pillLaid(base: number): void {
+    if (this.#editShape && this.edit && Math.abs(base - this.edit.base) > 0.5) {
+      this.edit.base = base;
+      this.#editShape.base = base;
+    }
   }
 
   /** Your newest message, when it is queued and can still be edited. */
