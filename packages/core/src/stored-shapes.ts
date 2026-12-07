@@ -4826,6 +4826,7 @@ const PermissionPresentationShape = /* @__PURE__ */ builtOnUse(() =>
       setTables: z.array(SetChangeTableShape.unwrap()).optional(),
       subject: PermissionSubjectShape.unwrap().optional(),
       summary: z.string(),
+      waits: z.string().optional(),
     }),
     "PermissionPresentation",
     "packages/core/src/permission-presentation.ts"

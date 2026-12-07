@@ -1413,6 +1413,17 @@
       style:--part="1"
       style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
     >
+      <!-- What waits on the answer (core ask-card.ts's second part), in
+           CawCo's words (core permission-presentation.ts `waits`): the
+           session's turn stopped on it, or this call alone. -->
+      {#if presentation.waits}
+        <p
+          data-slot="waits"
+          class="mb-space-2 type-body text-tx-2 max-w-measure wrap-anywhere text-pretty"
+        >
+          {presentation.waits}
+        </p>
+      {/if}
       <!-- What will happen, in the title's weight: the line the grant is
            made on. What it acts on, where it is one thing (a page, a file,
            a search, another server's tool), stands as its reference after

@@ -41,7 +41,7 @@ import { isSecretName, looksSecret } from "./secret-shapes";
 import { DAY_MS } from "./time";
 import type { TriggerKind } from "./triggers";
 import { areaWords } from "./words/areas";
-import { askStanceLine } from "./words/ask-lines";
+import { askStanceLine, permissionWaitsLine } from "./words/ask-lines";
 import { scopeWords } from "./words/memory-scope";
 import { projectAccountWords } from "./words/project-account";
 import {
@@ -160,6 +160,13 @@ export interface PermissionPresentation {
    * two commits are on origin/main"), its command under it in `command`.
    */
   summary: string;
+  /**
+   * What waits on a permission's answer (core ask-card.ts's second part),
+   * in CawCo's words: the asking session's turn, stopped on it, or this one
+   * call alone while the session carries on (an approval the hub runs).
+   * Absent for a question, whose own `detail` says it.
+   */
+  waits?: string;
 }
 
 /**
@@ -376,6 +383,13 @@ export interface PresentationContext {
   projectName: (id: string) => string | undefined;
   /** An install's or a link's source, read when it was proposed; undefined for any other call. */
   source?: SourceFacts;
+  /**
+   * What the asking session does while it waits: `stopped`, its turn held on
+   * the call (a harness's prompt, a kept permit); `goesOn`, it carried on
+   * past it (an approval the hub runs on yes). Undefined where the hub
+   * can't say.
+   */
+  stance?: "goesOn" | "stopped";
   /**
    * A starting set as it stands and its sessions' calls (hub
    * unused-trim.ts): what a change to it is drawn against. Undefined where
@@ -2084,5 +2098,13 @@ export function presentPermission(
     (admin ? adminWrite(admin[1], input, context) : undefined) ??
     (MCP_NAME.test(toolName) ? undefined : builtIn(toolName, input)) ??
     anyTool(toolName, input);
-  return { ...who, ...presented };
+  return { ...who, ...presented, ...waitsOf(context) };
 }
+
+/** What waits on a permission, as its stance says it (ask-lines.ts `permissionWaitsLine`). */
+const waitsOf = (
+  context: PresentationContext
+): Pick<PermissionPresentation, "waits"> =>
+  context.stance
+    ? { waits: permissionWaitsLine(context.asker, context.stance) }
+    : {};

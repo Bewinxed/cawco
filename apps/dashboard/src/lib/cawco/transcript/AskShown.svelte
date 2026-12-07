@@ -64,10 +64,11 @@
     src={file.href}
   />
 {:else if "video" in shown && file}
-  <!-- CawCo's one player (MediaPlayer): its metadata alone loads until it
-       is played, and it plays as a person watches a timing. -->
+  <!-- CawCo's one player (MediaPlayer): it stands on its last frame, where
+       a cut's choice shows, its metadata and that frame alone loaded until
+       it is played, and it plays from its start as a timing is watched. -->
   <div class="min-w-0" data-slot="ask-shown-video">
-    <MediaPlayer kind="video" name={shown.alt} source={file} />
+    <MediaPlayer kind="video" name={shown.alt} rest="end" source={file} />
   </div>
 {:else if "artifact" in shown}
   <div class="flex min-w-0 flex-col gap-space-1" data-slot="ask-shown-design">
