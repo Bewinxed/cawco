@@ -11,6 +11,11 @@ import GlassControlsPart from "./glass-controls-part.svelte";
 export default {
   title: "Parts/Glass controls",
   component: GlassControlsPart,
+  /* Today's values, which the page's dials start from: the 36px control;
+     the side padding the mark box works out for it in the body face,
+     (36 - 1lh) / 2 less the 1px edge, plus (1lh - 1cap) / 2 (design.css
+     `mark-box`); no least width. */
+  args: { height: 36, padding: 12.38, minWidth: 0 },
 };
 
 /** Every glass and capsule control together, light over dark. */
