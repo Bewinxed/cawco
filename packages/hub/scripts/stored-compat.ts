@@ -175,6 +175,11 @@ const REWRITES: readonly Rewrite[] = [
     migration: "0519_session_pulls_person_gone",
     why: "a request recorded by a person's hand is no session's own: each such row is deleted, and the requests sessions opened before ownership was recorded are recorded again from the hub's own backfill",
   },
+  {
+    column: "session_pulls.via",
+    migration: "0520_session_pulls_ledger_gone",
+    why: "a request the write ledger named owned is no session's own unless the call that opened it is read: each such row is deleted, and the transcript backfill records each request again by its opening call",
+  },
 ];
 
 type Schema = Record<string, unknown>;

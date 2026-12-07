@@ -14,12 +14,15 @@
  *
  * A request nobody opened through a session is nobody's, and nothing
  * follows it. Those opened before the hub recorded this are recorded once
- * from the write ledger (db pull-owners-ledger.ts) and from each machine's
- * transcripts (pull-owners-backfill.ts).
+ * from each machine's transcripts, each by the call that opened it, any of
+ * the three ways (pull-owners-backfill.ts).
  */
+
+import { isRecord } from "@cawco/core/is-record";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { NeutralMessage } from "@cawco/core/session-messages";
 import {
+  createsPull,
   type PullVia,
   pullUrlsIn,
   shellOpensPull,
@@ -85,25 +88,49 @@ const commandOf = (input: unknown): string => {
   return "";
 };
 
+/** CawCo's `forge_post`, as each harness names an MCP server's tool (`mcp__cawco__forge_post`, `cawco_forge_post`). */
+const FORGE_POST = /(?:^|_)forge_post$/u;
+
 /**
- * A reader of one session's frames, in the order it said them: a shell call
- * that opens a request is kept by its id; its result, when it did not fail,
- * names the requests the session opened. Answers each frame's. The live
- * stream reads a session with one ({@link createSessionPulls} `observe`), and
- * the backfill reads a window of a stored transcript with another
- * (pull-owners-backfill.ts), so both read alike.
+ * The way a call opens a pull or merge request, by its name and input:
+ * a forge CLI's create in a shell, `forge_post` asked for a pull request
+ * (delegation-tools.ts `forgeWriteOf`), or a tool whose name says it
+ * creates one (core `createsPull`); undefined for a call that opens none.
  */
-export const pullReader = () => {
-  /** The shell calls that open a request, by their tool_use id, until their result comes. */
-  const opening = new Set<string>();
-  const read = (message: NeutralMessage): string[] => {
+const opensVia = (name: string, input: unknown): PullVia | undefined => {
+  if (shellOpensPull(commandOf(input))) {
+    return "shell";
+  }
+  if (FORGE_POST.test(name)) {
+    return isRecord(input) && input.kind === "pull_request"
+      ? "forge_post"
+      : undefined;
+  }
+  return createsPull(name) ? "connection" : undefined;
+};
+
+/**
+ * A reader of one session's frames, in the order it said them: a call that
+ * opens a request, by one of the `ways` it reads, is kept by its id; its
+ * result, when it did not fail, names the requests the session opened, each
+ * with the way. Answers each frame's. The live stream reads a session's
+ * shell with one ({@link createSessionPulls} `observe`; a `forge_post` and a
+ * connection's create are recorded where the hub makes or relays them), and
+ * the backfill reads a stored transcript's every way with another
+ * (pull-owners-backfill.ts), so both read a call alike.
+ */
+export const pullReader = (ways: ReadonlySet<PullVia>) => {
+  /** The calls that open a request, by their tool_use id, until their result comes. */
+  const opening = new Map<string, PullVia>();
+  const read = (message: NeutralMessage): { url: string; via: PullVia }[] => {
     if (message.type === "assistant") {
       for (const block of message.message.content) {
-        if (
-          block.type === "tool_use" &&
-          shellOpensPull(commandOf(block.input))
-        ) {
-          opening.add(block.id);
+        const via =
+          block.type === "tool_use"
+            ? opensVia(block.name, block.input)
+            : undefined;
+        if (block.type === "tool_use" && via && ways.has(via)) {
+          opening.set(block.id, via);
         }
       }
       return [];
@@ -117,9 +144,14 @@ export const pullReader = () => {
     }
     return message.message.content.flatMap((block: unknown) => {
       const result = toolResultOf(block);
-      return result && opening.delete(result.id) && !result.error
-        ? pullUrlsIn(resultText(result.content))
-        : [];
+      const via = result ? opening.get(result.id) : undefined;
+      if (!(result && via)) {
+        return [];
+      }
+      opening.delete(result.id);
+      return result.error
+        ? []
+        : pullUrlsIn(resultText(result.content)).map((url) => ({ url, via }));
     });
   };
   return {
@@ -128,6 +160,9 @@ export const pullReader = () => {
     waiting: () => opening.size > 0,
   };
 };
+
+/** What the live stream reads: the shell's opens, which only its stream shows. */
+const STREAM_WAYS: ReadonlySet<PullVia> = new Set(["shell"]);
 
 export const createSessionPulls = ({ db }: SessionPullsDeps) => {
   /** Each session's reader while a call it kept waits on its result. */
@@ -176,9 +211,9 @@ export const createSessionPulls = ({ db }: SessionPullsDeps) => {
    * session now owns.
    */
   const observe = (instanceId: string, message: NeutralMessage): void => {
-    const reader = readers.get(instanceId) ?? pullReader();
-    for (const url of reader.read(message)) {
-      own(instanceId, url, "shell");
+    const reader = readers.get(instanceId) ?? pullReader(STREAM_WAYS);
+    for (const { url, via } of reader.read(message)) {
+      own(instanceId, url, via);
     }
     if (reader.waiting()) {
       readers.set(instanceId, reader);

@@ -37,6 +37,7 @@ import {
 } from "@cawco/core/forge-post";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { isOneOf } from "@cawco/core/one-of";
+import { createsItem } from "@cawco/core/session-pulls";
 import { secondsOf } from "@cawco/core/time";
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { changeRequestWords } from "@cawco/core/words/forge";
@@ -514,13 +515,17 @@ export const createWrites = (deps: WritesDeps) => {
    * What a session's call of a connection's write tool made, read off its
    * answer (provider spec §2.8, last bullet): each URL in it that names a
    * comment on a linked service is a comment it posted; each that names an
-   * issue or pull request, one it wrote. Answers the rows recorded.
+   * issue or pull request, one it wrote, and one it opened only when the
+   * tool's own name says it creates one (core `createsItem`). Answers the
+   * rows recorded.
    */
   const recordAnswer = (input: {
     projectId: string | null;
     sessionId: string;
     taskId: string | null;
     text: string;
+    /** The tool's name: whether it creates what its answer names. */
+    tool: string;
   }): number => {
     const urls = new Set(input.text.match(URLS) ?? []);
     let recorded = 0;
@@ -545,10 +550,12 @@ export const createWrites = (deps: WritesDeps) => {
         entryAt: null,
         // What a tool's answer says of an item is that it names it: its
         // opening is the one event it may have caused that it can be
-        // known by. A close or a label it made is not told apart.
-        events: commentId
-          ? []
-          : [eventKeys.opened(itemKindOf(link.kind), item.key)],
+        // known by, and only a tool that creates one opened it. A close or
+        // a label it made is not told apart.
+        events:
+          !commentId && createsItem(input.tool, itemKindOf(link.kind))
+            ? [eventKeys.opened(itemKindOf(link.kind), item.key)]
+            : [],
         at: new Date(),
       });
       recorded += 1;

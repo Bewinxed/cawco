@@ -9897,8 +9897,8 @@ export const createServer = (
       tasks: await tasksWaiting(),
     }),
   });
-  // The requests sessions opened from their shell before ownership was
-  // recorded, read once from each machine's transcripts as it registers.
+  // The requests sessions opened before ownership was recorded, read once
+  // from each machine's transcripts as it registers.
   const pullOwnersBackfill = createPullOwnersBackfill(ctx);
   // Read whole once on its own thread; from here on it hears what moved.
   viewsThread.start();
@@ -10971,6 +10971,7 @@ export const createServer = (
         sessionId: actor.id,
         taskId: item?.projectId === projectId ? (item?.taskId ?? null) : null,
         text: answer,
+        tool,
       });
       if (recorded > 0) {
         console.info(
