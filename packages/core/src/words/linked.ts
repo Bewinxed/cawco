@@ -79,6 +79,8 @@ export const linkedWords = {
       `${session} rolls this back to the release before it.`,
     question: (act: string, title: string) => `${act} “${title}”?`,
     cancel: "Cancel",
+    /** The act's button while it goes to the session. */
+    sending: "Sending…",
   },
   /** Said beside the chip once an act went: who has it. */
   sent: (session: string) => `Sent to ${session}`,
@@ -97,6 +99,32 @@ export const linkedWords = {
     merge: (thing: string) => `Merge ${thing} into its base branch.`,
     undo: (thing: string) => `Take back ${thing} where it was sent.`,
     rollback: (thing: string) => `Roll back ${thing} to the release before it.`,
+  },
+  /** Its card, the chip's peek: what it says beyond the chip. */
+  card: {
+    /** When it was made or changed, from the board's age (`2m`, `3h`, `now`). */
+    when: (age: string) => (age === "now" ? "just now" : `${age} ago`),
+    /** Who made it. */
+    by: (who: string) => `by ${who}`,
+    /** A pull request's checks on its head. */
+    checks: {
+      passing: "Checks passing",
+      failing: "Checks failing",
+      running: "Checks running",
+    },
+    /** A pull request's reviewers, as a sentence; none asked yet. */
+    reviewers: (logins: readonly string[]) =>
+      logins.length === 0
+        ? "No reviewers yet"
+        : `Review from ${logins.length === 1 ? logins[0] : `${logins.slice(0, -1).join(", ")} and ${logins.at(-1)}`}`,
+    /** A commit's change: its head, the files it changed. */
+    files: (count: number) =>
+      count === 1 ? "1 file changed" : `${count} files changed`,
+    /** A file's lines added and removed, read out. */
+    lines: (added: number | null, removed: number | null) =>
+      added === null || removed === null
+        ? "binary"
+        : `${added} added, ${removed} removed`,
   },
   /** The changed files of a landed commit, drawn in place: its head, read out. */
   changes: (files: number) => (files === 1 ? "1 file" : `${files} files`),

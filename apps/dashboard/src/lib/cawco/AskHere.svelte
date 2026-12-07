@@ -1,6 +1,7 @@
 <script lang="ts">
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import type { Snippet } from "svelte";
+  import type { Asker } from "#lib/components/ui/ask-first/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     above,
@@ -25,11 +26,10 @@
    * control above; a host that sets `--ask-indent` and `--ask-end` for every
    * question inside it passes neither.
    */
-  import { failureWords } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { cn } from "#lib/utils.js";
   import AskItems from "./AskItems.svelte";
-  import type { Asker, AskHereRequest } from "./ask-here.svelte";
+  import type { AskHereRequest } from "./ask-here.svelte";
   import RowFault from "./RowFault.svelte";
 
   let {
@@ -70,27 +70,12 @@
     }
     return asked?.destructive ? "destructive" : "primary";
   });
-  let running = $state(false);
-  /** Why the last run was refused (the question stays), or null. */
-  let failure = $state<string | null>(null);
+  const running = $derived(asker.running);
+  /** Why the last run was refused (the question stays), or null: the Asker's one copy. */
+  const failure = $derived(asker.refused);
 
-  // A new question starts clean.
-  $effect.pre(() => {
-    if (asked) {
-      failure = null;
-    }
-  });
-
-  async function accept() {
-    running = true;
-    failure = null;
-    try {
-      await asker.accept();
-    } catch (caught) {
-      failure = failureWords(caught);
-    } finally {
-      running = false;
-    }
+  function accept(): void {
+    asker.accept();
   }
 
   /**

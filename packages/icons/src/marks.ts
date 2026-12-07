@@ -14,6 +14,7 @@
  */
 export { default as LogoAntigravity } from "~icons/logos/antigravity";
 export { default as SvgAntigravity } from "~icons/logos/antigravity?raw";
+export { default as LogoBluesky } from "~icons/logos/bluesky";
 export { default as SvgCerebras } from "~icons/logos/cerebras-icon?raw";
 export { default as LogoClaude } from "~icons/logos/claude-icon";
 export { default as SvgClaude } from "~icons/logos/claude-icon?raw";
@@ -26,11 +27,14 @@ export { default as SvgHuggingface } from "~icons/logos/hugging-face-icon?raw";
 export { default as LogoLinear } from "~icons/logos/linear-icon";
 export { default as LogoMistral } from "~icons/logos/mistral-ai-icon";
 export { default as LogoMoonshot } from "~icons/logos/moonshot-ai-icon";
+export { default as LogoNetlify } from "~icons/logos/netlify-icon";
 export { default as LogoOpenai } from "~icons/logos/openai-icon";
 export { default as SvgPerplexity } from "~icons/logos/perplexity-icon?raw";
 export { default as LogoQwen } from "~icons/logos/qwen-icon";
 export { default as LogoSlack } from "~icons/logos/slack-icon";
 export { default as SvgTogether } from "~icons/logos/togetherai-icon?raw";
+export { default as LogoVercel } from "~icons/logos/vercel-icon";
+export { default as LogoX } from "~icons/logos/x";
 export { default as SvgBaseten } from "~icons/thesvg-color/baseten?raw";
 export { default as SvgBedrock } from "~icons/thesvg-color/bedrock-aws?raw";
 export { default as SvgCloudflare } from "~icons/thesvg-color/cloudflare?raw";

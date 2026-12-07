@@ -1,5 +1,6 @@
 <script lang="ts" module>
-  import { Asker, type AskHereRequest, type AskItem } from "./ask-here.svelte";
+  import { Asker } from "#lib/components/ui/ask-first/index.js";
+  import type { AskHereRequest, AskItem } from "./ask-here.svelte";
   import { projectsStore } from "./stores/projects.svelte";
 
   /** One question about the machines at a time, under the row it is about. */

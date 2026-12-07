@@ -41,6 +41,7 @@
   import { projectTrashWords } from "@cawco/core/words/project-trash";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
+  import { Asker } from "#lib/components/ui/ask-first/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -57,7 +58,7 @@
   } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import AskHere from "../AskHere.svelte";
-  import { Asker, type AskHereRequest } from "../ask-here.svelte";
+  import type { AskHereRequest } from "../ask-here.svelte";
   import FromDiskBox from "../FromDiskBox.svelte";
   import RowFault from "../RowFault.svelte";
 

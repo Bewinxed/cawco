@@ -123,15 +123,17 @@
   }
 </script>
 
-<div
-  class={wellVariants({ look: "code", flush: true, class: "overflow-hidden" })}
->
-  <!-- The well's head, on the well's own ground: its path in the code
-       role, then the layout's switch and the expand button at its end. A
-       head too narrow for the path beside them (a phone's card) puts them
-       on a line of their own under it, the path kept whole on its line. -->
+<div class="flex min-w-0 flex-col gap-space-2" data-slot="diff">
+  <!-- The diff's head, on the surface the diff stands on, as the full
+       view's stands on its dialog (DiffModal): its path in the code role,
+       then the layout's switch, the kit's segmented control sunk one step
+       below that surface as everywhere, and the expand button at its end.
+       Only the rows are cut into the well under it, so the switch is never
+       a recess drawn on a recess of the same step. A head too narrow for
+       the path beside them (a phone's card) puts them on a line of their
+       own under it, the path kept whole on its line. -->
   <div
-    class="flex flex-wrap items-center justify-end gap-x-space-2 gap-y-space-1 px-space-3 py-space-2 type-code text-tx-2"
+    class="flex flex-wrap items-center justify-end gap-x-space-2 gap-y-space-1 type-code text-tx-2"
   >
     <span class="min-w-0 flex-1 basis-40 break-all">{filePath}</span>
     <DiffLayoutSwitch class="shrink-0" />
@@ -152,7 +154,15 @@
 
   <!-- The rows lay out unseen under the skeleton, at the height they will
        take, and it hands its place to them once they have drawn. -->
-  <div data-slot="body" class="relative grid" {@attach morph()}>
+  <div
+    class={wellVariants({
+      look: "code",
+      flush: true,
+      class: "relative grid overflow-hidden",
+    })}
+    data-slot="body"
+    {@attach morph()}
+  >
     {#if failure}
       <div
         class="mark-line row-start-1 col-start-1 min-w-0 flex items-center justify-center gap-space-2 p-space-8 type-label text-danger"

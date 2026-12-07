@@ -19,10 +19,11 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { harnessLabel } from "@cawco/core/harness/kinds";
 import { unhandled } from "@cawco/core/unhandled";
 import { decidesWords } from "@cawco/core/words/decides";
-import { Asker, type AskHereRequest } from "#lib/cawco/ask-here.svelte.js";
+import type { AskHereRequest } from "#lib/cawco/ask-here.svelte.js";
 import { modelLabel } from "#lib/cawco/models.svelte.js";
 import type { CawLead } from "#lib/cawco/project/caw-lead.svelte.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
+import { Asker } from "#lib/components/ui/ask-first/index.js";
 import { failureWords } from "#lib/platform/hub-read.js";
 import {
   type AgentBody,

@@ -52,6 +52,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { previewWords } from "@cawco/core/words/preview";
   import { type Snippet, tick, untrack } from "svelte";
+  import { Asker } from "#lib/components/ui/ask-first/index.js";
   import {
     BarGlass,
     BarItem,
@@ -79,7 +80,7 @@
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import AskHere from "../AskHere.svelte";
-  import { Asker, type AskHereRequest } from "../ask-here.svelte";
+  import type { AskHereRequest } from "../ask-here.svelte";
   import MessageBody from "../MessageBody.svelte";
   import { markdownFleetHere, plainReferenceOf } from "../markdown-fleet";
   import RowFault from "../RowFault.svelte";

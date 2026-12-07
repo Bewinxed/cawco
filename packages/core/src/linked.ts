@@ -13,7 +13,7 @@
  * (the item's `landed` and `prUrl`); a report names the rest by the address
  * where each lives ({@link NamedLink}).
  */
-import type { ForgeId } from "@cawco/providers/provider";
+import type { ChecksState, ForgeId } from "@cawco/providers/provider";
 
 /** Every kind of linked result, each a reference kind its chip draws. */
 const LINKED_KINDS = [
@@ -115,17 +115,31 @@ export const asksFirst = (act: LinkedAct): act is AskedAct =>
 export interface LinkedView {
   /** Its acts, the press's first. */
   acts: LinkedAct[];
+  /** When it was made or last changed, ms epoch: a commit's time, an item's last change on its forge; null when not known. */
+  at: number | null;
+  /** Who made it: a commit's author, an item's opener, by name or login; null when not known. */
+  author: string | null;
   /** A commit's base branch: what "on main" names. */
   base: string | null;
+  /** A pull or merge request's checks on its head; null when not known. */
+  checks: ChecksState | null;
+  /** A commit's change, file by file: its lines added and removed, null each for a binary file. */
+  files: { added: number | null; path: string; removed: number | null }[];
   /** The forge it is on, when CawCo knows which. */
   forge: ForgeId | null;
   /** Its `cawco:` reference (references.ts). */
   href: string;
   kind: LinkedKind;
+  /** Where it lives, whose mark its chip wears ({@link placeOf}); null: its kind's own. */
+  place: LinkedPlace | null;
   /** Why its state could not be read now, in words; null when it was. */
   problem: string | null;
   /** The pull or merge request a commit came in by. */
   pullUrl: string | null;
+  /** How its forge numbers it: `#12`, `!7`; null for what has no number. */
+  ref: string | null;
+  /** A pull or merge request's reviewers, by login. */
+  reviewers: string[];
   /** Where changes are asked for on a pull request: its review of the files. */
   reviewUrl: string | null;
   /** A commit's full id. */
@@ -168,4 +182,54 @@ const TRAILING_SLASHES = /\/+$/u;
 export const reviewPage = (forge: ForgeId, url: string): string => {
   const bare = url.replace(QUERY, "").replace(TRAILING_SLASHES, "");
   return forge === "gitlab" ? `${bare}/diffs` : `${bare}/files`;
+};
+
+/** The places a linked result's chip wears the mark of: a forge, or a service it was sent to. */
+const LINKED_PLACES = [
+  "github",
+  "gitlab",
+  "gitea",
+  "linear",
+  "slack",
+  "gmail",
+  "x",
+  "bluesky",
+  "vercel",
+  "netlify",
+] as const satisfies readonly string[];
+export type LinkedPlace = (typeof LINKED_PLACES)[number];
+
+/** A service's place by its hosts: the host itself or any under it. */
+const PLACE_HOSTS: readonly [string, LinkedPlace][] = [
+  ["x.com", "x"],
+  ["twitter.com", "x"],
+  ["bsky.app", "bluesky"],
+  ["vercel.com", "vercel"],
+  ["vercel.app", "vercel"],
+  ["netlify.com", "netlify"],
+  ["netlify.app", "netlify"],
+  ["slack.com", "slack"],
+  ["linear.app", "linear"],
+  ["mail.google.com", "gmail"],
+];
+
+/** Where a linked result lives, by its forge, else by its address's host; null for a host none names. */
+export const placeOf = (
+  url: string | null,
+  forge: ForgeId | null
+): LinkedPlace | null => {
+  if (forge) {
+    return forge;
+  }
+  let host = "";
+  try {
+    host = url ? new URL(url).hostname.toLowerCase() : "";
+  } catch {
+    return null;
+  }
+  return (
+    PLACE_HOSTS.find(
+      ([name]) => host === name || host.endsWith(`.${name}`)
+    )?.[1] ?? null
+  );
 };

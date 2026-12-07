@@ -50,6 +50,7 @@ import {
   type LinkedView,
   type MadeView,
   type NamedLink,
+  placeOf,
   reviewPage,
 } from "@cawco/core/linked";
 import { isOneOf } from "@cawco/core/one-of";
@@ -103,9 +104,15 @@ const FRESH = Duration.minutes(1);
 /** How often what a page watches is read again (server.ts): as often as a read goes stale. */
 export const MADE_REFRESH = FRESH;
 const LINE = /^([a-z-]+)\t?(.*)$/u;
+const DIGITS = /^\d+$/u;
 
 /** A commit as git read it in its checkout. */
 interface CommitRead {
+  /** Its author's name and its author time, ms epoch. */
+  at: number | null;
+  author: string | null;
+  /** What it changed, file by file, from where its landing started. */
+  files: LinkedView["files"];
   problem: string | null;
   /** origin's URL; empty when it has none. */
   remote: string;
@@ -119,7 +126,12 @@ interface CommitRead {
  * origin's URL, whether its fetch failed, the commit's subject, then
  * `base`, `pushed` or `local`, and the first release tag holding it.
  */
-const commitShell = (sha: string, base: string, branch: string | null) => {
+const commitShell = (
+  sha: string,
+  base: string,
+  branch: string | null,
+  onto: string | null
+) => {
   const refspecs = [base, ...(branch ? [branch] : [])]
     .map((ref) => shellQuote(`+refs/heads/${ref}:refs/remotes/origin/${ref}`))
     .join(" ");
@@ -130,6 +142,10 @@ printf 'remote\\t%s\\n' "$remote"
 if [ -n "$remote" ]; then git fetch --quiet --no-tags origin ${refspecs} 2>/dev/null || echo fetch-failed; fi
 git cat-file -e "$s^{commit}" 2>/dev/null || { echo missing; exit 0; }
 printf 'subject\\t%s\\n' "$(git log -1 --format=%s "$s")"
+printf 'author\\t%s\\n' "$(git log -1 --format=%an "$s")"
+printf 'at\\t%s\\n' "$(git log -1 --format=%at "$s")"
+f=${onto ? shellQuote(onto) : `"$(git merge-base ${onBase} "$s" 2>/dev/null)"`}
+[ -n "$f" ] && git diff --numstat -M "$f" "$s" -- 2>/dev/null | awk '{ print "file\\t" $0 }'
 if git merge-base --is-ancestor "$s" ${onBase} 2>/dev/null; then
   echo base
   git ls-remote --tags origin 2>/dev/null | awk '{ n = $2; sub("^refs/tags/", "", n); p = sub("\\\\^\\\\{\\\\}$", "", n); if (p || !(n in t)) t[n] = $1 } END { for (n in t) print t[n] "\\t" n }' | {
@@ -150,9 +166,26 @@ else
 fi`;
 };
 
+/** A `git diff --numstat` line as a file's change; none for a line that names no file. */
+const numstatOf = (line: string): LinkedView["files"] => {
+  const [added = "", removed = "", path = ""] = line.split("\t");
+  return path
+    ? [
+        {
+          path,
+          added: added === "-" ? null : Number(added),
+          removed: removed === "-" ? null : Number(removed),
+        },
+      ]
+    : [];
+};
+
 /** What git's lines say of the commit; `fallback` its state when they say none. */
 const commitOf = (out: string, fallback: LinkedState<"commit">): CommitRead => {
   const read: CommitRead = {
+    at: null,
+    author: null,
+    files: [],
     remote: "",
     state: null,
     subject: null,
@@ -167,6 +200,17 @@ const commitOf = (out: string, fallback: LinkedState<"commit">): CommitRead => {
         break;
       case "subject":
         read.subject = value.trim() || null;
+        break;
+      case "author":
+        read.author = value.trim() || null;
+        break;
+      case "at":
+        read.at = DIGITS.test(value.trim())
+          ? Number(value.trim()) * 1000
+          : null;
+        break;
+      case "file":
+        read.files.push(...numstatOf(value));
         break;
       case "tag":
         read.tag = value.trim() || null;
@@ -237,9 +281,49 @@ const forgeItemActs = (
   ];
 };
 
+/** A pull or merge request or an issue as its forge, the mirror or its report say it now. */
+interface ForgeItemNow {
+  at: number | null;
+  author: string | null;
+  checks: LinkedView["checks"];
+  forge: ForgeId | null;
+  problem: string | null;
+  ref: string | null;
+  reviewers: string[];
+  state: ExternalState | string | null;
+  stateName: string;
+  title: string;
+}
+
+/** Why an item's state is not read now: the mirror's last problem, else the forge's refusal when nothing read it. */
+const problemOf = (
+  row: ItemRow | undefined,
+  got: unknown,
+  read: ForgeReadVerdict | undefined
+): string | null => {
+  if (row) {
+    return row.problem;
+  }
+  return !got && read?.kind === "refused" ? read.why : null;
+};
+
+/** A mirrored item's version as the time its forge last changed it, ms epoch. */
+const versionAt = (version: string | null): number | null =>
+  version !== null && DIGITS.test(version) ? Number(version) : null;
+
 /** A linked result whose fields are not its kind's: none of them. */
-const BLANK = {
+const blank = (): Omit<
+  LinkedView,
+  "acts" | "href" | "kind" | "state" | "title" | "url"
+> => ({
+  at: null,
+  author: null,
   base: null,
+  checks: null,
+  files: [],
+  place: null,
+  ref: null,
+  reviewers: [],
   forge: null,
   problem: null,
   pullUrl: null,
@@ -247,7 +331,7 @@ const BLANK = {
   sha: null,
   stateName: null,
   tag: null,
-} as const;
+});
 
 /** What a URL reads as when nothing names it: its host and path. */
 const SCHEME = /^[a-z]+:\/\//iu;
@@ -262,6 +346,9 @@ export const createLinked = (deps: LinkedDeps) => {
     const fallback = item ? landedState(item) : "local";
     const workspace = item ? deps.workspace(item.workspaceId) : undefined;
     const unread = (problem: string): CommitRead => ({
+      at: null,
+      author: null,
+      files: [],
       remote: "",
       state: fallback,
       subject: null,
@@ -281,7 +368,8 @@ export const createLinked = (deps: LinkedDeps) => {
         commitShell(
           sha,
           workspace.base,
-          item.landedOnto ? null : landingBranch(item)
+          item.landedOnto ? null : landingBranch(item),
+          item.landedOnto
         ),
         READ_MS
       )
@@ -390,13 +478,17 @@ export const createLinked = (deps: LinkedDeps) => {
       "checkout",
     ];
     return {
-      ...BLANK,
+      ...blank(),
       href: referenceHref("commit", `${item.id}/${sha}`),
       kind: "commit",
       title: read.subject ?? item.title,
       state: read.state,
       url,
       forge,
+      place: placeOf(url, forge),
+      author: read.author,
+      at: read.at,
+      files: read.files,
       sha,
       base: workspace?.base ?? null,
       tag: read.tag,
@@ -415,41 +507,26 @@ export const createLinked = (deps: LinkedDeps) => {
     item: WorkItemRow,
     link: NamedLink & { kind: "change-request" | "issue" },
     url: string
-  ): Promise<{
-    forge: ForgeId | null;
-    problem: string | null;
-    state: ExternalState | string | null;
-    stateName: string;
-    title: string;
-  }> => {
+  ): Promise<ForgeItemNow> => {
     const named = itemOfUrl(url);
     const row = deps.mirrored(url);
-    if (row) {
-      return {
-        forge: isForge(named?.provider) ? named.provider : null,
-        problem: row.problem,
-        state: row.state,
-        stateName: row.stateName,
-        title: row.title,
-      };
-    }
+    // Its card's facts (reviewers, checks, when) are the forge's own read,
+    // the mirror holding none of them; its state the mirror's when it has it.
     const read = await forgeRead(item, url);
-    if (read?.kind === "read" && read.item) {
-      return {
-        forge: read.forge,
-        problem: null,
-        state: read.item.state,
-        stateName: read.item.stateName,
-        title: read.item.title,
-      };
-    }
+    const got = read?.kind === "read" ? read.item : null;
     const urlForge = isForge(named?.provider) ? named.provider : null;
+    const reported = isLinkedState(link.kind, link.state) ? link.state : null;
     return {
       forge: read?.kind === "read" ? read.forge : urlForge,
-      problem: read?.kind === "refused" ? read.why : null,
-      state: isLinkedState(link.kind, link.state) ? link.state : null,
-      stateName: "",
-      title: "",
+      problem: problemOf(row, got, read),
+      state: row?.state ?? got?.state ?? reported,
+      stateName: row?.stateName || got?.stateName || "",
+      title: row?.title || got?.title || "",
+      author: row?.author?.login ?? got?.author ?? null,
+      at: got?.changedAt ?? versionAt(row?.version ?? null),
+      ref: got?.ref ?? named?.ref ?? null,
+      reviewers: got?.pull?.reviewers ?? [],
+      checks: got?.pull?.checks ?? null,
     };
   };
 
@@ -469,7 +546,7 @@ export const createLinked = (deps: LinkedDeps) => {
         ? reviewPage(said.forge, url)
         : null;
     return {
-      ...BLANK,
+      ...blank(),
       href: referenceHref(link.kind, `${item.id}/${link.url}`),
       kind: link.kind,
       title:
@@ -481,6 +558,12 @@ export const createLinked = (deps: LinkedDeps) => {
         link.kind === "issue" && said.stateName ? said.stateName : null,
       url: link.url,
       forge: said.forge,
+      place: placeOf(link.url, said.forge),
+      author: said.author,
+      at: said.at,
+      ref: said.ref,
+      reviewers: said.reviewers,
+      checks: said.checks,
       reviewUrl: review,
       problem: said.problem,
       acts: forgeItemActs(link.kind, state, review),
@@ -498,12 +581,13 @@ export const createLinked = (deps: LinkedDeps) => {
         ? ["open", ...(link.undo ? (["undo"] as const) : [])]
         : ["open", "rollback"];
     return {
-      ...BLANK,
+      ...blank(),
       href: referenceHref(link.kind, `${item.id}/${link.url}`),
       kind: link.kind,
       title: link.title || bareUrl(link.url),
       state,
       url: link.url,
+      place: placeOf(link.url, null),
       acts,
     };
   };

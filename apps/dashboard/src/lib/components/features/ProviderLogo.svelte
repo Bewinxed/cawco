@@ -14,6 +14,7 @@
    * centred in the square at its full height or width.
    */
   import {
+    LogoBluesky as IconBluesky,
     LogoClaude as IconClaude,
     LogoDeepseek as IconDeepseek,
     LogoFigma as IconFigma,
@@ -29,10 +30,13 @@
     LogoMinimax as IconMinimax,
     LogoMistral as IconMistral,
     LogoMoonshot as IconMoonshot,
+    LogoNetlify as IconNetlify,
     LogoNvidia as IconNvidia,
     LogoOpenai as IconOpenai,
     LogoQwen as IconQwen,
     LogoSlack as IconSlack,
+    LogoVercel as IconVercel,
+    LogoX as IconX,
     LogoZhipu as IconZhipu,
   } from "@cawco/icons/marks";
   import type { Component } from "svelte";
@@ -84,11 +88,23 @@
     gmail: IconGmail,
     figma: IconFigma,
     drive: IconGoogleDrive,
+    x: IconX,
+    bluesky: IconBluesky,
+    vercel: IconVercel,
+    netlify: IconNetlify,
   } satisfies Record<string, Component>;
 
   /* The marks drawn in a single ink. Upstream they carry a fixed dark fill
      (the GitHub mark) or none at all, which paints black. */
-  const INK = new Set(["openai", "xai", "moonshot", "github", "linear"]);
+  const INK = new Set([
+    "openai",
+    "xai",
+    "moonshot",
+    "github",
+    "linear",
+    "x",
+    "vercel",
+  ]);
 
   /** A provider a mark is drawn for. */
   export type MarkedProvider = keyof typeof LOGOS;
@@ -102,7 +118,8 @@
   /**
    * A provider's mark, as a passive glyph: the lab behind a model (next to its
    * name in a delegate's header or a picker row), or a provider named outright
-   * (GitHub on the clone controls, OpenAI on the Codex tab). A caller never
+   * (GitHub on the clone controls, OpenAI on the Codex tab), or the place a
+   * linked result lives (GitHub, X, Vercel on its chip, core linked.ts). A caller never
    * tints a mark: it may only place it. Multi-colour marks keep their brand
    * colours. A mark drawn in one ink (see `INK`) ships as fixed black, which
    * vanishes on the dark theme, so it is filled with `--color-tx` instead and

@@ -3242,6 +3242,27 @@ const ForgeIdShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type ForgeIdOutput = z.output<typeof ForgeIdShape>;
 
+const ChecksStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["passing", "failing", "running"]),
+    "ChecksState",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type ChecksStateOutput = z.output<typeof ChecksStateShape>;
+
+const PullDetailsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      checks: ChecksStateShape.unwrap().nullable(),
+      reviewers: z.array(z.string()),
+    }),
+    "PullDetails",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type PullDetailsOutput = z.output<typeof PullDetailsShape>;
+
 export const ExternalStateShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.enum(["open", "draft", "merged", "closed", "canceled"]),
@@ -3268,6 +3289,10 @@ export type MirrorStateOutput = z.output<typeof MirrorStateShape>;
 const ForgeItemSaidShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      author: z.string().nullable(),
+      changedAt: z.number().nullable(),
+      pull: PullDetailsShape.unwrap().nullable(),
+      ref: z.string(),
       state: MirrorStateShape.unwrap().nullable(),
       stateName: z.string(),
       title: z.string(),

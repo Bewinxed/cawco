@@ -30,9 +30,10 @@
   import { commonWords } from "@cawco/core/words/common";
   import { STREAM_RELAY_WORDS as words } from "@cawco/core/words/stream-relay";
   import AskHere from "#lib/cawco/AskHere.svelte";
-  import { Asker, type AskHereRequest } from "#lib/cawco/ask-here.svelte.js";
+  import type { AskHereRequest } from "#lib/cawco/ask-here.svelte.js";
   import CopyBox from "#lib/cawco/CopyBox.svelte";
   import Field from "#lib/cawco/config/Field.svelte";
+  import { Asker } from "#lib/components/ui/ask-first/index.js";
   import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";

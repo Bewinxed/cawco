@@ -142,7 +142,9 @@ typeOverrides:
     LinkMode: OpenEnums.LinkMode
     LinkedKind: OpenEnums.LinkedKind
     LinkedViewActs: OpenEnums.LinkedViewActs
+    LinkedViewChecks: OpenEnums.LinkedViewChecks
     LinkedViewForge: OpenEnums.LinkedViewForge
+    LinkedViewPlace: OpenEnums.LinkedViewPlace
     LinkedViewState: OpenEnums.LinkedViewState
     LocalNameState: OpenEnums.LocalNameState
     MachineCapabilityId: OpenEnums.MachineCapabilityId

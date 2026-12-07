@@ -23,15 +23,18 @@ import { externalItemWords } from "@cawco/core/words/external-items";
 import { giteaItems } from "@cawco/providers/gitea/items";
 import { giteaWrites } from "@cawco/providers/gitea/writes";
 import { githubTokenClient } from "@cawco/providers/github/client";
+import { githubPullDetails } from "@cawco/providers/github/details";
 import { githubItems } from "@cawco/providers/github/items";
 import { githubWrites } from "@cawco/providers/github/writes";
 import { gitlabClient } from "@cawco/providers/gitlab/client";
+import { gitlabPullDetails } from "@cawco/providers/gitlab/details";
 import { gitlabItems } from "@cawco/providers/gitlab/items";
 import { gitlabWrites } from "@cawco/providers/gitlab/writes";
 import type {
   ForgeId,
   ItemRead,
   MirroredRef,
+  PullDetails,
   WriteMade,
 } from "@cawco/providers/provider";
 import {
@@ -229,6 +232,41 @@ const itemRead = (
   }
 };
 
+const DIGITS = /^\d+$/u;
+
+/** A revision's version as the time the forge last changed it: its updated-at in ms, as GitHub, GitLab and Gitea give it. */
+const changedAtOf = (version: string): number | null =>
+  DIGITS.test(version) ? Number(version) : null;
+
+/** A pull or merge request's reviewers and checks through the forge's provider; none where the forge has no such read (Gitea, through gitea-mcp). */
+const pullRead = (
+  forge: ForgeId,
+  signIn: ForgeSignIn,
+  item: MirroredRef
+): Effect.Effect<PullDetails | null, ProviderFailure> => {
+  switch (forge) {
+    case "github":
+      return githubPullDetails(
+        githubTokenClient({
+          api: signIn.api,
+          token: signIn.token,
+          userAgent: "CawCo",
+          ...(signIn.socket ? { socket: signIn.socket } : {}),
+        }),
+        item,
+        CALL_MS
+      );
+    case "gitlab":
+      return gitlabPullDetails(
+        gitlabClient({ api: signIn.api, token: signIn.token }),
+        item,
+        CALL_MS
+      );
+    case "gitea":
+      return Effect.succeed(null);
+  }
+};
+
 /**
  * A read the hub asked for a result chip (core linked.ts): the forge the
  * address's host is on, found by the host's sign-in as a write finds it
@@ -259,7 +297,19 @@ export const forgeRead = async (
   const what = `${externalItemWords.source[forge]} on ${signIn.host}`;
   const outcome = await runPromise(
     Effect.result(
-      itemRead(forge, signIn, item).pipe(
+      Effect.all(
+        [
+          itemRead(forge, signIn, item),
+          // Its card's reviewers and checks: a refusal of them leaves the
+          // item's own read standing.
+          item.kind === "pr"
+            ? pullRead(forge, signIn, item).pipe(
+                Effect.catch(() => Effect.succeed(null))
+              )
+            : Effect.succeed(null),
+        ],
+        { concurrency: "unbounded" }
+      ).pipe(
         Effect.timeoutOrElse({
           duration: CALL_MS,
           orElse: () =>
@@ -276,13 +326,17 @@ export const forgeRead = async (
       why: `${what} failed: ${failureWords(outcome.failure)}`,
     };
   }
-  const read = outcome.success;
+  const [read, pull] = outcome.success;
   const said: ForgeItemSaid | null =
     read.kind === "read"
       ? {
           title: read.revision.snapshot.title,
           state: read.revision.snapshot.state,
           stateName: read.revision.snapshot.stateName,
+          author: read.revision.snapshot.author?.login ?? null,
+          changedAt: changedAtOf(read.revision.version),
+          ref: item.ref,
+          pull,
         }
       : null;
   return { kind: "read", forge, host: signIn.host, item: said };
