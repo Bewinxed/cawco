@@ -30,5 +30,5 @@ export const SSH_MACHINES_HUB = "ssh_machines_hub";
 export const FILE_HASHES = `file_hashes:${FILE_HASH_SCHEME}`;
 /** db/migrate.ts's `opened` step, shed-artifact-histories.ts: again since it sheds a doc with its held next version. */
 export const ARTIFACT_HISTORIES_SHED = "artifact_histories_shed:held";
-/** pull-owners-backfill.ts, once each machine's transcripts answered: this, `:`, the machine's id. Past `pull_owners_transcripts`, which read the shell's opens alone. */
-export const PULL_OWNERS_TRANSCRIPTS = "pull_owners_opened";
+/** pull-owners-backfill.ts, once each machine's transcripts answered: this, `:`, the machine's id. Past `pull_owners_transcripts`, which read the shell's opens alone, and `pull_owners_opened`, which passed over a shell create whose call failed after it printed and one run in the background. */
+export const PULL_OWNERS_TRANSCRIPTS = "pull_owners_reread";

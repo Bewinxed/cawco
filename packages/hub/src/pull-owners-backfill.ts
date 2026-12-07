@@ -15,10 +15,11 @@
  *   (history.ts `storedWindow`), a window at a time, until the window holds
  *   the call of every result the candidate carries; then the same reader
  *   the live stream uses reads it (session-pulls.ts `pullReader`), every
- *   way: an opening call, then its result that did not fail, naming the
- *   requests.
+ *   way: an opening call, then its result naming the requests. A candidate
+ *   that reads a background run's output (`cat …/tasks/<id>.output`) is
+ *   read back further, to the call whose result started that run.
  * - **Once a machine.** A machine's pass runs as it registers, and is
- *   recorded (`data_migrations`, `pull_owners_transcripts:<machine id>`)
+ *   recorded (`data_migrations`, {@link PULL_OWNERS_TRANSCRIPTS}`:<machine id>`)
  *   once its index answered whole and every window it asked for was
  *   answered. A machine offline, or one whose index is still catching up,
  *   is passed over and asked again the next time it registers.
@@ -31,7 +32,11 @@ import {
   type NeutralMessage,
   type SessionMessage,
 } from "@cawco/core/session-messages";
-import { PULL_VIA, type PullVia } from "@cawco/core/session-pulls";
+import {
+  backgroundRunOf,
+  PULL_VIA,
+  type PullVia,
+} from "@cawco/core/session-pulls";
 import { shortId } from "@cawco/core/short-id";
 import type {
   TranscriptWhere,
@@ -43,7 +48,12 @@ import type { DbShape } from "./db";
 import { PULL_OWNERS_TRANSCRIPTS } from "./db/migration-names";
 import type { Find } from "./find";
 import type { HubLifetimeShape } from "./lifetime";
-import { pullReader, type SessionPulls } from "./session-pulls";
+import {
+  pullReader,
+  resultText,
+  type SessionPulls,
+  toolResultOf,
+} from "./session-pulls";
 
 /** Every way a call opens a request. */
 const EVERY_WAY: ReadonlySet<PullVia> = new Set(PULL_VIA);
@@ -65,6 +75,9 @@ const PAGE_ROWS = 500;
 /** Records a window: older ones are read until the calls are found. */
 const WINDOW_ENTRIES = 8;
 
+/** Records a window while reading back to the call that started a background run, which may stand many calls before the one reading its output. */
+const RUN_ENTRIES = 64;
+
 interface Candidate {
   conversation: string;
   cwd: string;
@@ -77,21 +90,6 @@ class PassedOver extends Schema.TaggedError<PassedOver>()("PassedOver", {
   why: Schema.String,
 }) {}
 
-/** The tool_use ids of a user frame's results; empty for any other frame. */
-const resultIds = (message: NeutralMessage): string[] =>
-  message.type === "user" && Array.isArray(message.message.content)
-    ? message.message.content.flatMap((block: unknown) => {
-        if (!(block && typeof block === "object")) {
-          return [];
-        }
-        const id: unknown = Reflect.get(block, "tool_use_id");
-        return Reflect.get(block, "type") === "tool_result" &&
-          typeof id === "string"
-          ? [id]
-          : [];
-      })
-    : [];
-
 /** The ids of the calls an assistant frame made; empty for any other frame. */
 const callIds = (message: NeutralMessage): string[] =>
   message.type === "assistant"
@@ -99,6 +97,63 @@ const callIds = (message: NeutralMessage): string[] =>
         block.type === "tool_use" ? [block.id] : []
       )
     : [];
+
+/** Each result a user frame carries, by its call's id, with its words; empty for any other frame. */
+const resultsOf = (message: NeutralMessage): { id: string; words: string }[] =>
+  message.type === "user" && Array.isArray(message.message.content)
+    ? message.message.content.flatMap((block: unknown) => {
+        const result = toolResultOf(block);
+        return result
+          ? [{ id: result.id, words: resultText(result.content) }]
+          : [];
+      })
+    : [];
+
+/**
+ * A background run's id as a call that reads its output names it: Claude
+ * Code's output file (`…/tasks/<id>.output`), or the id its output tools
+ * take (`bash_id`, `task_id`).
+ */
+const RUN_NAMED =
+  /tasks\/([\w-]+)\.output|"(?:bash_id|task_id|shell_id)":"([\w-]+)"/gu;
+
+/** The background runs the calls `ids` read the output of, by the ids their inputs name. */
+const runsRead = (
+  entries: readonly NeutralMessage[],
+  ids: ReadonlySet<string>
+): Set<string> => {
+  const runs = new Set<string>();
+  for (const entry of entries) {
+    if (entry.type !== "assistant") {
+      continue;
+    }
+    for (const block of entry.message.content) {
+      if (block.type === "tool_use" && ids.has(block.id)) {
+        for (const named of String(JSON.stringify(block.input)).matchAll(
+          RUN_NAMED
+        )) {
+          const run = named[1] ?? named[2];
+          if (run) {
+            runs.add(run);
+          }
+        }
+      }
+    }
+  }
+  return runs;
+};
+
+/** Whether a call among `calls` has its result in `entries`, naming one of `runs` as the background run it started. */
+const startsRun = (
+  entries: readonly NeutralMessage[],
+  calls: ReadonlySet<string>,
+  runs: ReadonlySet<string>
+): boolean =>
+  entries.some((entry) =>
+    resultsOf(entry).some(
+      ({ id, words }) => calls.has(id) && runs.has(backgroundRunOf(words) ?? "")
+    )
+  );
 
 const neutral = (entries: readonly SessionMessage[]): NeutralMessage[] =>
   entries.flatMap((entry: unknown) => (isNeutralMessage(entry) ? [entry] : []));
@@ -254,21 +309,39 @@ export const createPullOwnersBackfill = (ctx: PullOwnersBackfillDeps) => {
       }
       let entries = neutral(first.entries);
       const last = entries.at(-1);
-      const wanted = new Set(last ? resultIds(last) : []);
+      const wanted = new Set(
+        last ? resultsOf(last).map((result) => result.id) : []
+      );
       const called = () => new Set(entries.flatMap(callIds));
       let { older } = first;
-      while (older !== null && [...wanted].some((id) => !called().has(id))) {
-        const before = yield* read({ before: older, limit: WINDOW_ENTRIES });
-        if (!before) {
-          break;
-        }
-        entries = [...neutral(before.entries), ...entries];
-        ({ older } = before);
-      }
+      /** Older windows, `limit` entries each, while `more` says so and the transcript goes back. */
+      const back = (more: () => boolean, limit: number) =>
+        Effect.gen(function* () {
+          while (older !== null && more()) {
+            const before = yield* read({ before: older, limit });
+            if (!before) {
+              return;
+            }
+            entries = [...neutral(before.entries), ...entries];
+            ({ older } = before);
+          }
+        });
+      yield* back(
+        () => [...wanted].some((id) => !called().has(id)),
+        WINDOW_ENTRIES
+      );
+      // A call that reads a background run's output: back on to the call
+      // that started the run, whose result names the run, so the reader
+      // knows which call opened what the output names.
+      const runs = runsRead(entries, wanted);
+      yield* back(
+        () => runs.size > 0 && !startsRun(entries, called(), runs),
+        RUN_ENTRIES
+      );
       return entries;
     });
 
-  /** One candidate read by its own reader: the requests its session opened there, recorded; how many were new. */
+  /** One candidate read by its own reader: the requests its session opened there, recorded; how many were new, or null for a transcript its machine could not read. */
   const readOne = (
     machineId: string,
     candidate: Candidate,
@@ -285,9 +358,12 @@ export const createPullOwnersBackfill = (ctx: PullOwnersBackfillDeps) => {
         row.harness,
         signal
       );
+      if (!entries) {
+        return null;
+      }
       const reader = pullReader(EVERY_WAY);
       let made = 0;
-      for (const entry of entries ?? []) {
+      for (const entry of entries) {
         for (const { url, via } of reader.read(entry)) {
           made += ctx.sessionPulls.own(row.id, url, via) ? 1 : 0;
         }
@@ -302,12 +378,15 @@ export const createPullOwnersBackfill = (ctx: PullOwnersBackfillDeps) => {
       const { signal } = ctx.lifetime;
       const candidates = yield* candidatesOn(machineId, signal);
       let made = 0;
+      let unread = 0;
       for (const candidate of candidates) {
-        made += yield* readOne(machineId, candidate, signal);
+        const one = yield* readOne(machineId, candidate, signal);
+        made += one ?? 0;
+        unread += one === null ? 1 : 0;
       }
       ctx.db.markDataMigrated(name);
       console.info(
-        `[session-pulls] ${ctx.machineName(machineId)}'s transcripts read for the requests its sessions opened: ${candidates.length} result(s) read, ${made} request(s) recorded on the sessions that opened them`
+        `[session-pulls] ${ctx.machineName(machineId)}'s transcripts read for the requests its sessions opened: ${candidates.length} result(s) read, ${made} request(s) recorded on the sessions that opened them, ${unread} result(s) whose transcript the machine could not read`
       );
     }).pipe(
       Effect.catchTag("PassedOver", (over) =>

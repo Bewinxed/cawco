@@ -151,7 +151,7 @@ const pullKey = (url: string): string => `pull:${url}`;
 
 /**
  * A request the session owns, as its tray says it: running while open (its
- * checks failing are its chip's note, as a stalled delegate's limit is),
+ * checks failing are its chip's ink, as a stalled delegate's limit is),
  * starting until the hub first reads it, done once merged, cancelled once
  * closed. It runs no turn of its own: open, it stays; ended, it holds for
  * its moment as a delegate's chip does and leaves.

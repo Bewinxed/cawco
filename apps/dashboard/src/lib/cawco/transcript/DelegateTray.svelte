@@ -1,5 +1,6 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
+  import { labelWidth } from "@cawco/core/label-width";
   import { commonWords } from "@cawco/core/words/common";
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import type { WorkItemState } from "@cawco/core/work-items";
@@ -13,9 +14,10 @@
    * shows what the child is doing in words and one mark, opens a panel with
    * the detail on hover or press, and leaves on its own once the work is
    * done: a delegate's work item, a started session's turn, a request's
-   * merge or close. A request stands while it is open, its state's glyph in
-   * its mark cell and its checks its note, failing ones in the failure ink
-   * as a stalled delegate's limit is. Work that
+   * merge or close. A request stands while it is open, named by its whole
+   * ref (never cut: its chip is as wide as the ref), its state's glyph in
+   * its mark cell, failing checks in the failure ink as a stalled
+   * delegate's limit is. Work that
    * starts again (a started session's next turn, a delegate's item reopened
    * after it reported) brings its chip back.
    *
@@ -91,11 +93,18 @@
   let {
     parentId,
     held = false,
+    away = false,
   }: {
     /** The session whose delegates the tray shows: only those it made. */
     parentId: string;
     /** A swipe is carrying the conversation: the chips wait. */
     held?: boolean;
+    /**
+     * Another conversation of the pane is the one written to (Composer
+     * `showing`): this tray keeps its clock, its holds and its news, and
+     * draws no chip once its fade out has ended (`drawn`).
+     */
+    away?: boolean;
   } = $props();
 
   /** How long a finished chip stays on screen, counted only while it is seen. */
@@ -104,27 +113,52 @@
   const SETTLE = 1500;
   /**
    * The row's measures, from its tokens, for the fold (`foldRules`): a
-   * chip's width (`w-30`: every chip in the row stands at it, its title and
-   * its state cut inside it), the gap between
-   * chips (`gap-space-2`) and the "+N" chip's width (`w-13`).
+   * delegate's chip's width (`w-30`: its title and its state cut inside
+   * it), the gap between chips (`gap-space-2`) and the "+N" chip's width
+   * (`w-13`).
    */
   const CHIP = 120;
   const GAP = 8;
   const MORE = 52;
+  /**
+   * A request's chip is as wide as its ref, which is never cut: the ref's
+   * width in the label face at `type-label`'s 14px (core `labelWidth`, the
+   * widest a browser draws it), a hair over (`REF_SLACK`, so a rounding
+   * never cuts it), beside the chip's mark and its room (`REF_CHROME`). The
+   * mark box (design.css `mark-box`, `mark-icon`) stands its mark
+   * `--mark-px` in from the start, `--mark-gap` (the same) before the words
+   * and `--mark-px` after them, each `(row − 1cap) / 2` on the 28px row
+   * (`h-row-compact`); its mark cell draws 1cap wide (its overhang is
+   * negative margin): `(3 × 28 − 1cap) / 2` in all, the sans face's cap
+   * 0.71 of its 14px (theme.css `--cap-height-sans`).
+   */
+  const LABEL = 14;
+  const REF_SLACK = 0.5;
+  const REF_CHROME = (3 * 28 - 0.71 * LABEL) / 2;
+  /** A request's ref's room in its chip, in px; undefined for a delegate's chip. */
+  const refRoom = (item: TrayChild): number | undefined =>
+    item.pull ? labelWidth(item.title, LABEL) + REF_SLACK : undefined;
+  /** A chip's width on the row, in px, as the fold counts it. */
+  const widthOf = (item: TrayChild): number => {
+    const room = refRoom(item);
+    return room === undefined ? CHIP : Math.ceil(REF_CHROME + room);
+  };
 
   /**
-   * The container queries that fold a row of `total` chips by its own width:
-   * as many chips as fit beside "+N" at their width (`CHIP`), the rest in
-   * "+N", and every one where all fit; one "+K" stands for the width that
-   * leaves `K` out. Written by the server with its HTML,
-   * so the row is right at any width from the first paint, and nothing in
-   * it is measured.
+   * The container queries that fold a row of chips `widths` wide by its own
+   * width: as many chips as fit beside "+N", the rest in "+N", and every one
+   * where all fit; one "+K" stands for the width that leaves `K` out.
+   * Written by the server with its HTML, so the row is right at any width
+   * from the first paint, and nothing in it is measured.
    */
-  function foldRules(id: string, total: number): string {
+  function foldRules(id: string, widths: readonly number[]): string {
     const row = `[data-fold-row="${id}"]`;
-    const all = total * CHIP + (total - 1) * GAP;
-    /** The least width for `k` chips beside "+N". */
-    const beside = (k: number) => (k === 0 ? 0 : k * (CHIP + GAP) + MORE);
+    const total = widths.length;
+    /** The least width for the first `k` chips beside "+N" (or alone, `k` the whole row). */
+    const beside = (k: number) =>
+      widths.slice(0, k).reduce((sum, width) => sum + width + GAP, 0) +
+      (k === total ? -GAP : MORE);
+    const all = beside(total);
     const rules: string[] = [];
     for (let i = 0; i < total; i += 1) {
       const least = i === total - 1 ? all : beside(i + 1);
@@ -134,7 +168,7 @@
     }
     rules.push(`${row}>[data-fold-more]{display:none}`);
     for (let count = 1; count <= total; count += 1) {
-      const from = beside(total - count);
+      const from = total - count === 0 ? 0 : beside(total - count);
       const to = count === 1 ? all : beside(total - count + 1);
       rules.push(
         `@container tray (min-width: ${from}px) and (not (min-width: ${to}px)){${row}>[data-fold-more="${count}"]{display:flex}}`
@@ -235,6 +269,42 @@
   let openKey = $state<string | null>(null);
   /** Whether the shelf listing what "+N" holds is open. */
   let shelf = $state(false);
+
+  /**
+   * Whether the row is in the page: while its conversation is written to,
+   * and through the fade out it plays as another is handed the composer
+   * (Composer's slot, `transition-fade-hide`, `--duration-base`). After
+   * that it is gone from the page, so the pane's DOM holds only the chips
+   * it draws; its clock, holds and news keep on (the script above).
+   */
+  let leaving = $state(false);
+  const drawn = $derived(!away || leaving);
+  let shown = untrack(() => !away);
+  $effect(() => {
+    if (!away) {
+      shown = true;
+      leaving = false;
+      return;
+    }
+    if (!shown) {
+      return;
+    }
+    shown = false;
+    leaving = true;
+    const gone = setTimeout(() => {
+      leaving = false;
+    }, dur("--duration-base"));
+    return () => clearTimeout(gone);
+  });
+  // Away, its panel and its shelf shut: nothing of it stands open unseen.
+  $effect(() => {
+    if (!drawn) {
+      untrack(() => {
+        close();
+        closeShelf(false);
+      });
+    }
+  });
 
   /**
    * A delegate whose card has had its chance to be on screen and is not:
@@ -461,7 +531,12 @@
    */
   const foldId = `${panelId}-fold`;
   const foldStyle = $derived(
-    chips.length > 1 ? foldRules(foldId, chips.length) : ""
+    chips.length > 1
+      ? foldRules(
+          foldId,
+          chips.map((chip) => widthOf(chip.item))
+        )
+      : ""
   );
   /** Each "+N" the queries may show: one per count. */
   const foldCounts = $derived(
@@ -553,17 +628,6 @@
   const hrefOf = (item: TrayChild) =>
     item.pull?.url ??
     conversationHref(item.instanceId, boardStore.instanceIndex);
-  /** A request's note on its chip: its checks while open, else its state; nothing while it is open with none. */
-  const pullNote = (item: TrayChild): string => {
-    const { pull } = item;
-    if (!pull) {
-      return "";
-    }
-    if (!(pull.state === "open" || pull.state === "draft")) {
-      return sessionPullWords.state(pull);
-    }
-    return pull.checks ? sessionPullWords.checks[pull.checks] : "";
-  };
   /** Whether a request's chip stands in the failure ink: its checks failed, or the hub could not read it. */
   const pullFailing = (item: TrayChild): boolean =>
     !!item.pull &&
@@ -1113,7 +1177,7 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-none w-30 status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip touch-hit flex-none max-w-full not-data-pull:w-30 status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
     data-fold-chip={at}
@@ -1124,6 +1188,7 @@
     data-flip-enter={entry === "fade" ? undefined : "own"}
     data-fly={flies || undefined}
     data-key={item.id}
+    data-pull={item.pull ? "" : undefined}
     data-status={chip.item.stalled || pullFailing(item) ? "failed" : tone}
     onblur={() => {
       focusedKey = null;
@@ -1145,21 +1210,21 @@
       class="mark-line min-w-0 flex items-baseline gap-space-2 motion-safe:group-data-fly/chip:animate-fade-in motion-safe:group-data-fly/chip:anim-dur-fast motion-safe:group-data-fly/chip:anim-delay-fast"
       data-box
     >
+      <!-- A request's ref is its whole name, never cut: its room is its
+           width in the label face (`refRoom`), and the chip stands to it. -->
       <span
         data-slot="title"
-        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-        >{item.title}</span
+        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap group-data-pull/chip:w-(--ref-room)"
+        style:--ref-room={refRoom(item) === undefined
+          ? undefined
+          : `${refRoom(item)}px`}>{item.title}</span
       >
       <!-- The state gives way like the title, to its floor (`measureFloor`),
            cut with an ellipsis inside the chip, before its glyph. -->
       {#if item.pull}
-        {#if pullNote(item)}
-          <span
-            data-slot="note"
-            class="min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
-            >{pullNote(item)}</span
-          >
-        {/if}
+        <!-- A request's state is its mark's glyph and its ink (failing
+             checks, a failed read); its words are its panel's and its
+             accessible name's. -->
       {:else if item.queued}
         <span
           data-slot="note"
@@ -1237,7 +1302,7 @@
   class="pointer-events-none pe-(--host-end)"
   style:--host-end="var(--ring-room, 0px)"
 >
-  {#if chips.length}
+  {#if chips.length && drawn}
     <!-- The row of chips, standing a step off the composer's top edge: no
          surface of its own, one line, never wrapping or scrolling sideways.
          Its chip and step are the app's tray tokens, the row the composer
