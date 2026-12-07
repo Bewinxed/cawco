@@ -20,7 +20,10 @@
    * group. In a `tiles` group it is a tile (`tile`): its words, on the
    * chip's own radius (one radius for every form of the option: chip, row
    * and tile), its words bare under a picture of its own (`bare`, OptionShown),
-   * or a picture on a square. A click runs the option's own `onclick` first; one that prevents
+   * or a picture on a square, or (`reply`) the chip it is in a chips group:
+   * an answer in his own words (Other, Wrong direction) standing in the
+   * tiles' reply row (OptionReply) rather than as a tile among the
+   * options. A click runs the option's own `onclick` first; one that prevents
    * the default (an "Other" that opens its field instead) is not a pick.
    *
    * In a `chips` or `list` group it leads with the mark of its kind, so the
@@ -46,8 +49,8 @@
   > & {
     value: string;
     digit?: number;
-    /** In a `tiles` group: its name over its note, the same with no card of its own until picked or pointed at (`bare`, under a drawing that is its picture), or a picture filling a square tile. */
-    tile?: "words" | "bare" | "picture";
+    /** In a `tiles` group: its name over its note, the same with no card of its own until picked or pointed at (`bare`, under a drawing that is its picture), a picture filling a square tile, or a chip in the reply row (`reply`, OptionReply). */
+    tile?: "words" | "bare" | "picture" | "reply";
   } = $props();
 
   const group = useOptionGroup();
@@ -70,6 +73,7 @@
     group.layout === "list" &&
       "grid min-w-0 grid-cols-auto-fluid auto-cols-auto content-center items-box-start [&>[data-slot=option-end]]:col-start-3 [&>[data-slot=option-end]]:row-start-1",
     group.layout === "tiles" &&
+      tile !== "reply" &&
       (tile === "picture"
         ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"
         : [
@@ -107,7 +111,7 @@
   bind:this={ref}
   {...restProps}
 >
-  {#if group.layout !== "tiles"}
+  {#if group.layout !== "tiles" || tile === "reply"}
     <!-- The chip's mark (a mark box's `mark-icon`): centred on the label's
          first line however many lines the option runs to. -->
     <span
