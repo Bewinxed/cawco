@@ -5787,6 +5787,224 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/LinkedKind`.
+    public enum LinkedKind: OpenEnum {
+        case changeRequest
+        case commit
+        case issue
+        case message
+        case release
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "change-request": self = .changeRequest
+            case "commit": self = .commit
+            case "issue": self = .issue
+            case "message": self = .message
+            case "release": self = .release
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .changeRequest: "change-request"
+            case .commit: "commit"
+            case .issue: "issue"
+            case .message: "message"
+            case .release: "release"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.changeRequest, .commit, .issue, .message, .release]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/LinkedViewActs`.
+    public enum LinkedViewActs: OpenEnum {
+        case changes
+        case checkout
+        case copy
+        case merge
+        case open
+        case pull
+        case revert
+        case rollback
+        case undo
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "changes": self = .changes
+            case "checkout": self = .checkout
+            case "copy": self = .copy
+            case "merge": self = .merge
+            case "open": self = .open
+            case "pull": self = .pull
+            case "revert": self = .revert
+            case "rollback": self = .rollback
+            case "undo": self = .undo
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .changes: "changes"
+            case .checkout: "checkout"
+            case .copy: "copy"
+            case .merge: "merge"
+            case .open: "open"
+            case .pull: "pull"
+            case .revert: "revert"
+            case .rollback: "rollback"
+            case .undo: "undo"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.changes, .checkout, .copy, .merge, .open, .pull, .revert, .rollback, .undo]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/LinkedViewForge`.
+    public enum LinkedViewForge: OpenEnum {
+        case gitea
+        case github
+        case gitlab
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "gitea": self = .gitea
+            case "github": self = .github
+            case "gitlab": self = .gitlab
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .gitea: "gitea"
+            case .github: "github"
+            case .gitlab: "gitlab"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.gitea, .github, .gitlab]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/LinkedViewState`.
+    public enum LinkedViewState: OpenEnum {
+        case base
+        case building
+        case closed
+        case draft
+        case failed
+        case live
+        case local
+        case merged
+        case open
+        case pushed
+        case reviewed
+        case sent
+        case shipped
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "base": self = .base
+            case "building": self = .building
+            case "closed": self = .closed
+            case "draft": self = .draft
+            case "failed": self = .failed
+            case "live": self = .live
+            case "local": self = .local
+            case "merged": self = .merged
+            case "open": self = .open
+            case "pushed": self = .pushed
+            case "reviewed": self = .reviewed
+            case "sent": self = .sent
+            case "shipped": self = .shipped
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .base: "base"
+            case .building: "building"
+            case .closed: "closed"
+            case .draft: "draft"
+            case .failed: "failed"
+            case .live: "live"
+            case .local: "local"
+            case .merged: "merged"
+            case .open: "open"
+            case .pushed: "pushed"
+            case .reviewed: "reviewed"
+            case .sent: "sent"
+            case .shipped: "shipped"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.base, .building, .closed, .draft, .failed, .live, .local, .merged, .open, .pushed, .reviewed, .sent, .shipped]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/LocalNameState`.
     public enum LocalNameState: OpenEnum {
         case absent
@@ -6288,6 +6506,50 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.approval, .clone, .lfs, .snapshot, .start]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/NamedKind`.
+    public enum NamedKind: OpenEnum {
+        case changeRequest
+        case issue
+        case message
+        case release
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "change-request": self = .changeRequest
+            case "issue": self = .issue
+            case "message": self = .message
+            case "release": self = .release
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .changeRequest: "change-request"
+            case .issue: "issue"
+            case .message: "message"
+            case .release: "release"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.changeRequest, .issue, .message, .release]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

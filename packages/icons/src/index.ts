@@ -444,6 +444,8 @@ export { default as IconTextEmptyLinear } from "~icons/solar/text-cross-linear";
  */
 export { default as IconTextLinear } from "~icons/solar/text-linear";
 export { default as IconTextNoSpacesLinear } from "~icons/solar/text-selection-linear";
+/** An issue or ticket in another tool: a linked result's chip (ThingReference). */
+export { default as IconTicket } from "~icons/solar/ticket-bold-duotone";
 /** A transfer; a tab moved to another group (its menu's Move to group). */
 export {
   default as IconMoveTab,

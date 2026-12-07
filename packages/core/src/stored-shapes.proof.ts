@@ -296,6 +296,11 @@ import type {
   Past as PastType,
   SpacingRead as SpacingReadType,
 } from "./layout-guides";
+import type {
+  Made as MadeType,
+  NamedKind as NamedKindType,
+  NamedLink as NamedLinkType,
+} from "./linked";
 import type { MachinePath as MachinePathType } from "./machine-path";
 import type {
   MoveAsk as MoveAskType,
@@ -752,6 +757,7 @@ import type {
   MachineProviderListsOutput,
   MachineStateOutput,
   MadeCommentOutput,
+  MadeOutput,
   MayStartOutput,
   McpHttpServerConfigOutput,
   McpPlatformOutput,
@@ -787,6 +793,8 @@ import type {
   MoveStepOutput,
   NamedAccountOutput,
   NamedHarnessReportOutput,
+  NamedKindOutput,
+  NamedLinkOutput,
   NamedMachineCapabilitiesOutput,
   NamedMoveRequestOutput,
   NearMissOutput,
@@ -1339,6 +1347,9 @@ prove<
     Same<OpencodeProviderOutput, OpencodeProviderType>,
     Same<PiProviderOutput, PiProviderType>,
     Same<MachineProviderListsOutput, MachineProviderListsType>,
+    Same<NamedKindOutput, NamedKindType>,
+    Same<NamedLinkOutput, NamedLinkType>,
+    Same<MadeOutput, MadeType>,
     Same<MoveLfsResultOutput, MoveLfsResultType>,
     Same<MoveClonedOutput, MoveClonedType>,
     Same<MoveLargeFileOutput, MoveLargeFileType>,

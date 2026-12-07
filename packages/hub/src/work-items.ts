@@ -70,6 +70,7 @@ import {
   withLandingLine,
   withWorkspaceLine,
 } from "@cawco/core/injected";
+import type { Made, NamedLink } from "@cawco/core/linked";
 import type { MachinePath } from "@cawco/core/machine-path";
 import type {
   InstanceRow,
@@ -128,6 +129,7 @@ import {
 } from "@cawco/core/workspace-policy";
 import { Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
+import type { Artifacts } from "./artifacts/service";
 import type { HandedReceiver } from "./artifacts/shapes";
 import { briefingFor } from "./briefings";
 import type { DbShape } from "./db";
@@ -180,6 +182,7 @@ import {
 import { type HubLifetimeShape, type HubTimer, soon } from "./lifetime";
 import { awayProblem, MachineProblem, thrownAgain } from "./machine-answers";
 import { machineName } from "./machine-name";
+import { madeRefusal } from "./made-refusal";
 import { signedInOn } from "./placement";
 import { folderPath } from "./project-folder";
 import type { ProblemsOf } from "./refusal";
@@ -629,6 +632,15 @@ interface WorkItemDeps extends Pick<
   WorkspacesDeps,
   "call" | "command" | "db" | "end"
 > {
+  /**
+   * The whole id of the artifact session `instanceId` names by its handle,
+   * id, link or name (artifacts/service.ts `named`), or its refusal: what
+   * a `finish_item`'s `artifacts` are read by.
+   */
+  readonly artifactNamed: (
+    instanceId: string,
+    asked: string
+  ) => ReturnType<Artifacts["named"]>;
   /**
    * Whether a send to the session is still pending, owed or handed, other
    * than a keep-alive ping (cut-turns.ts `awaitsSend`): that send is its next
@@ -1396,6 +1408,7 @@ const FOLLOW_HOLDS = [
 const ASLEEP_HOLDS = holdsBut("verifying");
 
 export const createWorkItems = ({
+  artifactNamed,
   projectReached,
   awaitsSend,
   browserDashboard,
@@ -1658,6 +1671,86 @@ export const createWorkItems = ({
     }
     return item;
   };
+  /**
+   * What `finish_item` named it made, read: each artifact by the whole id
+   * its handle names for the item's session, and each link as written, with
+   * what it made in earlier rounds before it, each once. Undefined when it
+   * names nothing; a sentence when an artifact names none the session can
+   * name, or a link's address or state does not read.
+   */
+  const madeOf = (
+    item: WorkItemRow,
+    request: WorkItemSubmission
+  ): Made | string | undefined => {
+    const artifacts = madeArtifacts(item, request.artifacts ?? []);
+    if (typeof artifacts === "string") {
+      return artifacts;
+    }
+    const links = madeLinks(item, request.links ?? []);
+    if (typeof links === "string") {
+      return links;
+    }
+    return artifacts.length > 0 || links.length > 0
+      ? { artifacts, links }
+      : undefined;
+  };
+
+  /** The artifacts it made before and the ones `asked` names now, each by its whole id once; the refusal of one that names none. */
+  const madeArtifacts = (
+    item: WorkItemRow,
+    asked: readonly string[]
+  ): string[] | string => {
+    const artifacts: string[] = [...(item.made?.artifacts ?? [])];
+    for (const one of asked) {
+      const id = artifactNamed(item.instanceId, one.trim());
+      if (id instanceof ElysiaStatus) {
+        return madeRefusal.artifact(one, id.response.detail);
+      }
+      if (!artifacts.includes(id)) {
+        artifacts.push(id);
+      }
+    }
+    return artifacts;
+  };
+
+  /** The links it made before and the ones `named` now, each address once; the refusal of one that does not read. */
+  const madeLinks = (
+    item: WorkItemRow,
+    named: readonly NamedLink[]
+  ): NamedLink[] | string => {
+    const links: NamedLink[] = [...(item.made?.links ?? [])];
+    for (const link of named) {
+      const said = madeRefusal.link(link);
+      if (said) {
+        return said;
+      }
+      if (!links.some((one) => one.url === link.url.trim())) {
+        links.push({ ...link, url: link.url.trim() });
+      }
+    }
+    return links;
+  };
+
+  /**
+   * What `finish_item` named it made, kept on the item before it lands:
+   * the landing's report reads it (landing-run.ts `reportLanding`), and a
+   * report that names nothing and lands nothing is handed back there. The
+   * sentence that refuses it when one of them does not read.
+   */
+  const keepMade = (
+    item: WorkItemRow,
+    request: WorkItemSubmission
+  ): string | undefined => {
+    const made = madeOf(item, request);
+    if (typeof made === "string") {
+      return made;
+    }
+    if (made) {
+      update(item.id, { made });
+    }
+    return undefined;
+  };
+
   const update = (
     id: string,
     asked: Parameters<DbShape["updateWorkItem"]>[1]
@@ -6139,6 +6232,10 @@ export const createWorkItems = ({
         chatPointer(request.headline) ?? chatPointer(request.summary);
       if (pointer) {
         return chatPointerRefusal(pointer);
+      }
+      const unmade = keepMade(item, request);
+      if (unmade) {
+        return unmade;
       }
       clearWait(item);
       const held = await finishHeld(item, request);

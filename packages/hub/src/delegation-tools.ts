@@ -21,6 +21,7 @@ import {
   MAX_REFERENCE_IMAGES,
 } from "@cawco/core/image-generation";
 import { LANDS_MODES } from "@cawco/core/injected";
+import { NAMED_KINDS } from "@cawco/core/linked";
 import { NO_REPLY_OWED, NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import { REACH_RIGHTS } from "@cawco/core/reach-rights";
 import { REFERENCE_GUIDANCE } from "@cawco/core/references";
@@ -222,21 +223,23 @@ const forgeWriteOf = (asked: {
  */
 const finishItemDescription = (lands: ItemEnd = "main"): string => {
   const report = "Your work item's report, which ends the item";
+  const made =
+    " It hands back what the work made, which your parent judges as the thing itself: your landed commit's diff, the artifacts in `artifacts`, the files in $TMPDIR/outputs/, and what you made elsewhere in `links`. A report that names nothing it made and lands nothing is refused.";
   const committed =
     " Use it once your work is committed and the checks your project's instructions name pass, or with `blocked` when something outside your control stops the work.";
   const done =
     " Use it once the work is done, or with `blocked` when something outside your control stops it.";
   switch (lands) {
     case "host":
-      return `${report}; nothing is landed, as you ran on the machine itself.${done}`;
+      return `${report}; nothing is landed, as you ran on the machine itself.${made}${done}`;
     case "branch":
-      return `${report}; the hub then pushes your branch to origin, not to the base branch.${committed}`;
+      return `${report}; the hub then pushes your branch to origin, not to the base branch.${made}${committed}`;
     case "pr":
-      return `${report}; the hub then pushes your branch and opens a pull request against the base branch, or updates the open one.${committed}`;
+      return `${report}; the hub then pushes your branch and opens a pull request against the base branch, or updates the open one.${made}${committed}`;
     case "none":
-      return `${report}; nothing is pushed.${done}`;
+      return `${report}; nothing is pushed.${made}${done}`;
     case "main":
-      return `${report}; the hub then rebases your commits onto the base branch and pushes them.${committed}`;
+      return `${report}; the hub then rebases your commits onto the base branch and pushes them.${made}${committed}`;
   }
 };
 
@@ -255,9 +258,9 @@ const summaryDescription = (lands: ItemEnd = "main"): string => {
     "the work's loose ends: each caveat, what is left undone, each defect found, what your boundary could not run. With none, one line saying so";
   switch (lands) {
     case "host":
-      return `${alone} It carries the findings and changes whole, then ${ends}.`;
+      return `${alone} What you made is in artifacts, links or $TMPDIR/outputs/, so it holds the changes you made to the machine, then ${ends}.`;
     case "none":
-      return `${alone} It carries the deliverable whole, or names the file in $TMPDIR/outputs/ holding a long one, then ${ends}.`;
+      return `${alone} What you made is in artifacts, links or $TMPDIR/outputs/, so it holds ${ends}.`;
     case "branch":
     case "pr":
     case "main":
@@ -963,6 +966,43 @@ export function handoffTools(view: ToolView) {
           .array(z.object({ title: z.string(), detail: z.string() }))
           .optional()
           .describe("Noticed outside the brief."),
+        artifacts: z
+          .array(z.string().trim().min(1))
+          .optional()
+          .describe(
+            "Each artifact the work made, by the handle, id or link artifact_create answered, drawn whole in your report: a page for research, a report or data; the design graph of a changed screen or part; a preview to try."
+          ),
+        links: z
+          .array(
+            z.object({
+              kind: z
+                .enum(NAMED_KINDS)
+                .describe(
+                  "change-request: a pull or merge request. issue: an issue or ticket. message: a sent message, post or email. release: a release or deploy."
+                ),
+              url: z.string().trim().min(1).describe("Where it lives."),
+              title: z
+                .string()
+                .optional()
+                .describe(
+                  "Its title; a pull request's and an issue's are read from where they live."
+                ),
+              state: z
+                .string()
+                .optional()
+                .describe(
+                  "A message's: draft or sent. A release's: building, live or failed."
+                ),
+              undo: z
+                .boolean()
+                .optional()
+                .describe("A message its service lets be taken back."),
+            })
+          )
+          .optional()
+          .describe(
+            "What the work made outside CawCo, each drawn as a chip with its live state. Your landed commit and the hub's pull request are named for you."
+          ),
         blocked: z
           .object({ command: z.string(), error: z.string() })
           .optional()

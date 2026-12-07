@@ -140,6 +140,10 @@ typeOverrides:
     LandsMode: OpenEnums.LandsMode
     LinkKind: OpenEnums.LinkKind
     LinkMode: OpenEnums.LinkMode
+    LinkedKind: OpenEnums.LinkedKind
+    LinkedViewActs: OpenEnums.LinkedViewActs
+    LinkedViewForge: OpenEnums.LinkedViewForge
+    LinkedViewState: OpenEnums.LinkedViewState
     LocalNameState: OpenEnums.LocalNameState
     MachineCapabilityId: OpenEnums.MachineCapabilityId
     MachineCapabilityMedia: OpenEnums.MachineCapabilityMedia
@@ -151,6 +155,7 @@ typeOverrides:
     MoveProgressFrameStage: OpenEnums.MoveProgressFrameStage
     MoveStage: OpenEnums.MoveStage
     MoveStep: OpenEnums.MoveStep
+    NamedKind: OpenEnums.NamedKind
     NeedsRowTaskWaits: OpenEnums.NeedsRowTaskWaits
     NeutralOriginLive: OpenEnums.NeutralOriginLive
     NeutralOriginSubkind: OpenEnums.NeutralOriginSubkind

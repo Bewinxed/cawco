@@ -237,6 +237,10 @@ const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
   workspace: thing("workspace"),
   commit: thing("commit"),
   file: thing("file"),
+  "change-request": thing("change-request"),
+  issue: thing("issue"),
+  message: thing("message"),
+  release: thing("release"),
 };
 
 const isKind = (kind: string): kind is ReferenceKind =>

@@ -162,13 +162,18 @@ export async function openArtifactIn(
  * a step opens over its session's composer, at the step; a machine opens
  * the machines onto its row, where the dashboard keeps them (the bar's
  * card, a phone's sidebar); an artifact (a design folder's workspace) opens
- * where a chip of it opens.
+ * where a chip of it opens; what finished work made outside CawCo opens
+ * where it lives, in a tab of its own.
  */
 export async function openThing(
   thing: Thing,
   beside?: string | null
 ): Promise<void> {
   const { place } = thing;
+  if ("away" in place) {
+    window.open(place.away, "_blank", "noopener");
+    return;
+  }
   if ("machines" in place) {
     barGlass.showMachine(place.machines);
     return;

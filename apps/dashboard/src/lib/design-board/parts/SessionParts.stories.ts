@@ -35,7 +35,7 @@ export const ComposerRecall = { component: ComposerRecallPart };
 /** The delegates' chips over the composer: one working, one needing me, one done. */
 export const DelegateTray = { component: TrayPart };
 
-/** Every inline chip a conversation draws, one kind to a line: sessions, machines, a project, a file, a task and its to-do, a plan and its step, artifacts, a pin, a change, a decision, a routine, a workspace and a commit. */
+/** Every inline chip a conversation draws, one kind to a line: sessions, machines, a project, a file, a task and its to-do, a plan and its step, artifacts, a pin, a change, a decision, a routine, a workspace, and what finished work made: a commit on main and one pushed, a pull request, a sent post and a failed deploy, each with its live state. */
 export const InlineChips = {
   component: InlineChipsPart,
   parameters: { viewport: 1440 },

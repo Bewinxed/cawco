@@ -37,6 +37,7 @@
   import { conversationHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
   import { modelLabel } from "../models.svelte";
+  import ReportMade from "../ReportMade.svelte";
   import { agentState } from "../session-mark";
   import { sessionAnswer, sessionTitle } from "../session-names.svelte";
   import { asksStore } from "../stores/asks.svelte";
@@ -630,6 +631,13 @@
         <ReportOutputs files={report.outputs} {projectId} />
       </div>
     {/if}
+    <!-- And what it made, under its outcome: its change and its artifacts in
+         place, then a chip for each thing it made elsewhere (ReportMade). -->
+    {#if report && row?.workItemId && !open}
+      <div class="rail-hang mt-space-3 min-w-0">
+        <ReportMade item={row.workItemId} />
+      </div>
+    {/if}
 
     <!-- The asks register: each ask still waiting on an answer, on its own
          line, its state the needs glyph with its word for a screen reader,
@@ -723,6 +731,11 @@
                 {/if}
               </h4>
               <MessageBody source={report.body} />
+              {#if row?.workItemId}
+                <div class="mt-space-3 min-w-0">
+                  <ReportMade chips={false} item={row.workItemId} />
+                </div>
+              {/if}
             </Elevated>
           {/if}
         {/snippet}

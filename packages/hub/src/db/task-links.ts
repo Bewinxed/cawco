@@ -32,7 +32,7 @@ import {
   type ProviderId,
 } from "@cawco/providers/provider";
 import { itemOfUrl } from "@cawco/providers/registry";
-import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { type ItemPatch, type ItemRow, writeItemById } from "./external-items";
 import { itemFor } from "./intake";
@@ -273,6 +273,13 @@ export interface TaskLinksDb {
     projectId: string,
     taskId: string
   ) => ExternalCommentRow[];
+  /**
+   * What the mirror holds of the item at `url` (its URL as the registry
+   * writes it, `itemOfUrl`), in any project, the one read last first: a
+   * linked result's state (linked.ts). Undefined while no project's link
+   * named it.
+   */
+  readonly mirrored: (url: string) => ItemRow | undefined;
   /** Every link of the project's tasks and plans, each task's record first: what the board's index and the poll's reads read. */
   readonly ofProject: (projectId: string) => LinkedItem[];
   /** A task's links, its record first. */
@@ -326,6 +333,14 @@ export const taskLinksDb = (db: BunSQLiteDatabase): TaskLinksDb => {
       .from(taskLinks)
       .innerJoin(externalItems, eq(externalItems.id, taskLinks.itemId));
   return {
+    mirrored: (url) =>
+      db
+        .select()
+        .from(externalItems)
+        .where(eq(externalItems.url, url))
+        .orderBy(desc(externalItems.readAt))
+        .limit(1)
+        .get(),
     byItem: (projectId, item, held = "board") => {
       const where = and(eq(taskLinks.projectId, projectId), itemNamed(item));
       return held === "any"

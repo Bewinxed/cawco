@@ -16,7 +16,9 @@
    * at `space-2` in so the three stand where Send keeps its room. `look`: the trigger by its role.
    * `attach`: the composer's Attach (the composer's surface brief, Composer: "34px Attach
    * (raised, control edge) … at the concentric 4px radius. They scale to
-   * 0.97 on press"); while the composer's controls are inert under an ask
+   * 0.97 on press"); `chip`: a result chip's acts (ThingReference), a
+   * chevron in the chip's own mark box at its end, in the chip's muted ink;
+   * while the composer's controls are inert under an ask
    * (`group/ctrls`), its edge is the outline button's and it lifts.
    */
   const dropdownMenuTriggerVariants = tv({
@@ -26,6 +28,7 @@
         count: "px-space-2",
       },
       look: {
+        chip: "grid size-(--chip-mark) flex-none place-items-center rounded-xs text-tx-2 can-hover:hover:text-tx",
         attach:
           "control hit-edge-hair grid size-control-md place-items-center sc-concentric-xs text-tx-2 hover:text-tx",
       },

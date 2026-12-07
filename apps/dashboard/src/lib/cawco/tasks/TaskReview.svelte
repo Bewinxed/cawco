@@ -10,7 +10,9 @@
    *    hub's words.
    * 2. The stage: the artifact the session presented (`task_result`'s
    *    primary artifact), drawn whole by the artifact panel's own renderer
-   *    (PreviewPane, inset). Nothing presented: its words whole, with what to
+   *    (PreviewPane, inset). Nothing presented: what its work item made
+   *    (ReportMade: its landed change and artifacts in place, a chip for
+   *    each thing it made elsewhere), then its words whole, with what to
    *    check as a list. The app never draws a file's format here.
    * 3. The decision, pinned: the note field ("What should change"), always
    *    there, then Approve → the next stage the moves allow you, Comment,
@@ -68,6 +70,7 @@
     stageLabel,
     type TaskView,
   } from "../project-tasks";
+  import ReportMade from "../ReportMade.svelte";
   import RowFault from "../RowFault.svelte";
   import { referenceOf } from "../references";
   import SessionMark from "../SessionMark.svelte";
@@ -530,11 +533,19 @@
     {#if presented}
       <Presented {presented} />
     {:else if wordsStage}
-      <div class="flex flex-col gap-space-2">
-        <MessageBody source={whole} />
-        {@render checkList()}
+      <div class="flex flex-col gap-space-3">
+        {#if from}
+          <ReportMade item={from.workItemId} />
+        {/if}
+        <div class="flex flex-col gap-space-2">
+          <MessageBody source={whole} />
+          {@render checkList()}
+        </div>
       </div>
     {:else}
+      {#if from}
+        <ReportMade item={from.workItemId} />
+      {/if}
       <p class="m-0 type-body text-tx-2">
         {#if attached.length > 0}
           Nothing presented, only its files.

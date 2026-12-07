@@ -45,6 +45,7 @@ import {
 import { MALFORMED_REPLY, MachineProblem } from "./machine-answers";
 import { machineName } from "./machine-name";
 import { CommandStopped, WouldWait } from "./machine-pause";
+import { madeRefusal } from "./made-refusal";
 import {
   FOLDER_FILE_LIMIT,
   folderFreeBytes,
@@ -271,6 +272,17 @@ const landedFields = (
         ...(landing.prUrl ? { prUrl: landing.prUrl } : {}),
       }
     : {};
+/**
+ * Whether an item, as its landing leaves it, made anything its report can
+ * show: a commit it landed (now or in an earlier round), a pull request,
+ * an artifact or link its report named, or an output it handed in.
+ */
+const madeAnything = (item: WorkItemRow, outputs: readonly string[]) =>
+  item.landedSha !== null ||
+  item.prUrl !== null ||
+  (item.made?.artifacts.length ?? 0) > 0 ||
+  (item.made?.links.length ?? 0) > 0 ||
+  outputs.length > 0;
 /** A landing its item's stop ended before it pushed (landing.ts `Stopped`): nothing landed, nothing reported. */
 const stoppedLanding = (item: WorkItemRow): Landed => ({
   kind: "stopped",
@@ -470,6 +482,12 @@ export interface LandingsHub {
    */
   readonly keptBoth: (item: WorkItemRow, kept: KeptOnCommit[]) => void;
   /**
+   * What an item made, as its report names it to its reader: each artifact
+   * and linked result by its `cawco:` link (linked.ts `reportLines`); empty
+   * when it made none.
+   */
+  readonly madeLines: (item: WorkItemRow) => string;
+  /**
    * Where a reader opens a session in the dashboard: the link a pull request
    * carries back, and each landed commit's `Agent-Logs-Url` trailer.
    */
@@ -521,6 +539,7 @@ export const createLandingRun = ({
   heldForGroup,
   keptBoth,
   lifetime,
+  madeLines,
   published,
   report,
   sessionUrl,
@@ -1409,12 +1428,25 @@ export const createLandingRun = ({
     // A refused landing's outputs are collected too: its item fails, and
     // its workspace, $TMPDIR with it, goes once nothing holds it.
     const collected = await collectOutputs(workspace, item);
+    // What it made as its landing leaves it: what it named, what landed now
+    // or in an earlier round, its pull request.
+    const fields = landedFields(landing);
+    const after: WorkItemRow = {
+      ...item,
+      landedSha: fields.landed?.sha ?? item.landedSha,
+      landedOnto: fields.landed ? fields.landed.onto : item.landedOnto,
+      prUrl: fields.prUrl ?? item.prUrl,
+    };
+    if (landing.kind === "done" && !madeAnything(after, collected.paths)) {
+      endLanding(item.id);
+      return { done: false, text: madeRefusal.nothing };
+    }
     const failure = failureOf(landing, collected);
     const body = finishedReport(
       submission.summary,
       landing,
       collected,
-      `${isHostFolder(workspace) ? "" : await reportedChanges(workspace, item, landing)}${findingsBlock(submission.findings)}`
+      `${isHostFolder(workspace) ? "" : await reportedChanges(workspace, item, landing)}${findingsBlock(submission.findings)}${madeLines(after)}`
     );
     const ended = finish(db.workItem(item.id) ?? item, {
       ...(failure ? { state: "failed", error: failure } : { state: "done" }),

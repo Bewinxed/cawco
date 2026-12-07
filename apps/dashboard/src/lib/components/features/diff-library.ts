@@ -13,5 +13,6 @@ export const diffLibrary = () =>
       houseDiff: theme.houseDiff,
       isHighlighterLoaded: diffs.isHighlighterLoaded,
       parseDiffFromFile: diffs.parseDiffFromFile,
+      parsePatchFiles: diffs.parsePatchFiles,
     })
   );
