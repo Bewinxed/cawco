@@ -35,6 +35,9 @@
    * a list of rows, a picture), so it takes no padding of its own.
    * `pad: "tile"`: a tile whose content is a well of its own (the stat
    * tile, DESIGN.md's one card inside a card), a half step in.
+   * `pad: "desk"`: a card whose content reads close to its edge on a desk,
+   * a half step in there and a whole one on a phone (Home's cards: an ask
+   * card and the cards of what is moving pad the same).
    * `press`: the whole card is one control (a link, a button): it tints
    * under the pointer and the press, and holds still (DESIGN.md, Motion).
    * `bare` (the component's): it stands in a surface of its own that draws
@@ -68,7 +71,7 @@
           "after:absolute after:inset-x-(--pad) after:-inset-bs-px after:h-px after:bg-ui after:opacity-0 motion-safe:after:transition-[opacity] motion-safe:after:duration-(--duration-slow) motion-safe:after:ease-out theme-flip:after:transition-none not-data-lifted:data-grouped:after:opacity-100 data-lifted:after:opacity-0",
         ],
       },
-      pad: { tile: "p-space-2" },
+      pad: { tile: "p-space-2", desk: "desk:p-space-2" },
       flush: { true: "overflow-clip p-0" },
       press: {
         true: "press-tint select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui",
