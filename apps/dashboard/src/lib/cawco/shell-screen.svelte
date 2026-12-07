@@ -1,0 +1,55 @@
+<script lang="ts">
+  /**
+   * The real Shell as a states file's screen: laid out at the frame's width,
+   * so a desk's frame draws the desk's Shell and a phone's the phone's (the
+   * stage answers its media queries and `matchMedia` there). The frame is
+   * the screen: the Shell's fixed layers (its sheets, the hang layer) stand
+   * in it (`contain: strict`), and what it portals (bits-ui's Portal) is
+   * drawn in it too, in the frame's scheme and at its width.
+   *
+   * `opens` names what a person presses to open the part the story is
+   * about, pressed once it is shown (press-shown.ts): a control the width
+   * hides is never pressed, so the part stands as the app draws it there.
+   * `band` cuts the frame to the screen's top band of that height, where
+   * the bar stands; without it the frame is a screen tall.
+   */
+  import { BitsConfig } from "bits-ui";
+  import { pressShown } from "./press-shown";
+  import Shell from "./Shell.svelte";
+
+  let {
+    railHidden = false,
+    opens,
+    band,
+  }: {
+    /** The desk's rail put away behind its toggle. */
+    railHidden?: boolean;
+    /** What a person presses to open the part, as a selector. */
+    opens?: string;
+    /** The top band's height, as CSS: the frame shows that much of the screen. */
+    band?: string;
+  } = $props();
+
+  /** Where the Shell's portalled layers stand: in the frame. */
+  let layer = $state<HTMLElement | null>(null);
+</script>
+
+<div
+  class={[
+    "relative w-full overflow-clip contain-strict",
+    band === undefined ? "h-190" : "h-(--band)",
+  ]}
+  style:--band={band}
+  {@attach opens === undefined ? undefined : pressShown(opens)}
+>
+  <div class="absolute inset-x-0 top-0 h-190 [&_[data-slot=shell]]:h-full!">
+    {#if layer}
+      <BitsConfig defaultPortalTo={layer}>
+        <Shell {railHidden}>
+          {#snippet children()}{/snippet}
+        </Shell>
+      </BitsConfig>
+    {/if}
+  </div>
+  <div bind:this={layer}></div>
+</div>

@@ -12,17 +12,16 @@
    * brought up as a person brings it up, ↑ in the empty field, over what
    * they sent in that conversation (fleet.ts `RECALLED`). Its buttons fold
    * under Send while the wheel is up, Send's glyph the one that shows.
-   * Light beside dark.
    */
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
   import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import { RECALLED } from "./fleet";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   const frame = $props.id();
-  const drafts = { light: new ComposerDraft(), dark: new ComposerDraft() };
+  const draft = new ComposerDraft();
   /** A press the fixture answers with nothing: sending is the conversation's. */
   const nothing = () => undefined;
 
@@ -50,29 +49,27 @@
   standOnPane();
 </script>
 
-<SchemePair>
-  {#snippet children(scheme)}
-    <figure class="flex min-w-0 flex-col gap-space-2">
-      <div
-        class="level-pane relative h-110 min-w-0 overflow-clip bg-(--ground) contain-layout"
-        {@attach recall}
-      >
-        <div class="pointer-events-none absolute inset-0 z-1">
-          <Composer
-            agentName="Claude Code"
-            draft={drafts[scheme]}
-            fleet={composerFleet}
-            mentionsFrom={RECALLED}
-            onstop={nothing}
-            onsubmit={nothing}
-            recallOf={RECALLED}
-            showing={`parts-recall-${frame}-${scheme}`}
-          />
-        </div>
+<PartFrame>
+  <figure class="flex min-w-0 flex-col gap-space-2">
+    <div
+      class="level-pane relative h-110 min-w-0 overflow-clip bg-(--ground) contain-layout"
+      {@attach recall}
+    >
+      <div class="pointer-events-none absolute inset-0 z-1">
+        <Composer
+          agentName="Claude Code"
+          {draft}
+          fleet={composerFleet}
+          mentionsFrom={RECALLED}
+          onstop={nothing}
+          onsubmit={nothing}
+          recallOf={RECALLED}
+          showing={`parts-recall-${frame}`}
+        />
       </div>
-      <figcaption class="text-tx-2 type-meta max-phone:ps-space-4">
-        The recall wheel open
-      </figcaption>
-    </figure>
-  {/snippet}
-</SchemePair>
+    </div>
+    <figcaption class="text-tx-2 type-meta max-phone:ps-space-4">
+      The recall wheel open
+    </figcaption>
+  </figure>
+</PartFrame>

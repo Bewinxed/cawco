@@ -34,7 +34,7 @@
   import { standOnPane } from "#lib/components/ui/elevated/index.js";
   /**
    * The looks on the parts page only the owner can choose, each drawn as a
-   * real state of the real component, light beside dark (SchemePair):
+   * real state of the real component:
    * - `you-*`: the reader's mark on a turn (Who `youMark`), the kit's person
    *   mark or the name alone, a turn of the agent's under it;
    * - `chips-*`: the state an inline chip says after its words (its chip
@@ -50,7 +50,7 @@
   import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { AGENT } from "./asks";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   let { look }: { look: CallLook } = $props();
 
@@ -126,73 +126,71 @@ tmp = Option("/tmp on build-box", null, "Gone at the next reboot. Nothing else r
 beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but one typo away from the live one.")`;
 </script>
 
-<SchemePair>
-  {#snippet children()}
-    {#if look === "you-person" || look === "you-name"}
-      <div
-        class="level-pane tx-columns min-w-0 bg-(--ground) pt-space-2 pb-space-6 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
-      >
-        <Turn you>
-          <Who name="You" timestamp="2026-11-11T14:02:00Z" you />
-          <Well
-            ><MessageBody
-              said
-              source="Run the check on a copy, not the live file."
-            /></Well
-          >
-        </Turn>
-        <Turn>
-          <Who name={AGENT} timestamp="2026-11-11T14:03:00Z" />
-          <MessageBody
-            source="I'll copy the hub's database to /tmp on build-box first, then run the check there."
-          />
-        </Turn>
-      </div>
-    {:else if look === "chips-machines" || look === "chips-all"}
-      <div
-        class="level-pane flex min-w-0 flex-col gap-space-3 bg-(--ground) px-space-6 py-space-4 type-body text-tx max-desk:px-space-4"
-      >
-        {#each LINES as line (line.chip)}
-          <p class="m-0 max-w-measure">
-            {line.before}
-            <ReferenceFace
-              as="span"
-              glyph={line.task ? TASK_MARK.glyph : undefined}
-              state={glyphed(line.state) ? null : line.state.words}
-              words={line.chip}
-            />{#if glyphed(line.state)}<LiveDot
-                status={line.state.glyph}
-                tone={line.state.tone}
-              /><span class="sr-only">{line.state.words}</span>{/if}
-            {line.after}
-          </p>
-        {/each}
-      </div>
-    {:else if look === "pick-room" || look === "pick-row"}
-      <div class="level-pane min-w-0 bg-(--ground)">
-        <InlineBlockReply
-          asked="Run the check on a copy, not the live file."
-          before="The copy can stand in one of two places on build-box. Pick one and I'll make it and run the check there:"
-          name={PICK_BLOCK}
-          phoneActs={look === "pick-room" ? "room" : "row"}
-          picks={{
-            [pickKey(PICK_BLOCK, "copy")]: {
-              open: true,
-              record: pickRecord(PICK_BLOCK, "copy", {}),
-            },
-          }}
-          source={PICK_SOURCE}
+<PartFrame>
+  {#if look === "you-person" || look === "you-name"}
+    <div
+      class="level-pane tx-columns min-w-0 bg-(--ground) pt-space-2 pb-space-6 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
+    >
+      <Turn you>
+        <Who name="You" timestamp="2026-11-11T14:02:00Z" you />
+        <Well
+          ><MessageBody
+            said
+            source="Run the check on a copy, not the live file."
+          /></Well
+        >
+      </Turn>
+      <Turn>
+        <Who name={AGENT} timestamp="2026-11-11T14:03:00Z" />
+        <MessageBody
+          source="I'll copy the hub's database to /tmp on build-box first, then run the check there."
         />
-      </div>
-    {:else}
-      <div
-        class="level-pane min-w-0 bg-(--ground) px-space-6 py-space-4 max-desk:px-space-4"
-      >
-        <SetChangeTable
-          rows={look === "rows-parted" ? "parted" : "ruled"}
-          table={UNLISTED_SHORT}
-        />
-      </div>
-    {/if}
-  {/snippet}
-</SchemePair>
+      </Turn>
+    </div>
+  {:else if look === "chips-machines" || look === "chips-all"}
+    <div
+      class="level-pane flex min-w-0 flex-col gap-space-3 bg-(--ground) px-space-6 py-space-4 type-body text-tx max-desk:px-space-4"
+    >
+      {#each LINES as line (line.chip)}
+        <p class="m-0 max-w-measure">
+          {line.before}
+          <ReferenceFace
+            as="span"
+            glyph={line.task ? TASK_MARK.glyph : undefined}
+            state={glyphed(line.state) ? null : line.state.words}
+            words={line.chip}
+          />{#if glyphed(line.state)}<LiveDot
+              status={line.state.glyph}
+              tone={line.state.tone}
+            /><span class="sr-only">{line.state.words}</span>{/if}
+          {line.after}
+        </p>
+      {/each}
+    </div>
+  {:else if look === "pick-room" || look === "pick-row"}
+    <div class="level-pane min-w-0 bg-(--ground)">
+      <InlineBlockReply
+        asked="Run the check on a copy, not the live file."
+        before="The copy can stand in one of two places on build-box. Pick one and I'll make it and run the check there:"
+        name={PICK_BLOCK}
+        phoneActs={look === "pick-room" ? "room" : "row"}
+        picks={{
+          [pickKey(PICK_BLOCK, "copy")]: {
+            open: true,
+            record: pickRecord(PICK_BLOCK, "copy", {}),
+          },
+        }}
+        source={PICK_SOURCE}
+      />
+    </div>
+  {:else}
+    <div
+      class="level-pane min-w-0 bg-(--ground) px-space-6 py-space-4 max-desk:px-space-4"
+    >
+      <SetChangeTable
+        rows={look === "rows-parted" ? "parted" : "ruled"}
+        table={UNLISTED_SHORT}
+      />
+    </div>
+  {/if}
+</PartFrame>

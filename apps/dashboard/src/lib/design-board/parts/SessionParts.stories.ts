@@ -2,11 +2,11 @@
  * CawCo's session parts as the design system builds them (Component Story
  * Format 3, live components): a conversation group's tab strip, the
  * conversation, the composer and the delegate tray, each the real
- * component mounted whole, light beside dark (SchemePair), over one
+ * component mounted whole and drawn once, over one
  * product-shaped fleet (fleet.ts). The conversation is the fleet's session
  * that is waiting on me: "Why does the hub's migration check refuse a
- * nightly branch". The design graph's View draws each at a desk's width
- * and a phone's.
+ * nightly branch". The design graph's width selector draws each on a desk
+ * or a phone, and its scheme selector light or dark.
  */
 import ComposerPart from "./composer-part.svelte";
 import ComposerRecallPart from "./composer-recall-part.svelte";

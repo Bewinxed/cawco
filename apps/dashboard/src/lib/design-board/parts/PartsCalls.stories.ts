@@ -1,6 +1,6 @@
 /**
  * The looks on CawCo's parts page only the owner can choose, each option
- * a real state of the real component, light beside dark (calls-part.svelte),
+ * a real state of the real component (calls-part.svelte),
  * one story to an option, put to him on one decision page. Once he picks,
  * the option kept is built and these stories go.
  */

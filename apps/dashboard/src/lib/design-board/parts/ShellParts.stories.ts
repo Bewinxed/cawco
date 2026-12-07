@@ -1,13 +1,12 @@
 /**
  * CawCo's shell parts as the design system builds them (Component Story
  * Format 3, live components): the sidebar, the top bar, Caw's panel, a
- * session's card and Home, each the real component mounted whole, light beside dark
- * (SchemePair; the sidebar and the top bar are the shell's own, and the
- * shell is one to a page, so each stands once, in the View's scheme), over one product-shaped
- * fleet (fleet.ts): four projects,
+ * session's card and Home, each the real component mounted whole and drawn
+ * once, over one product-shaped fleet (fleet.ts): four projects,
  * studio-mac and build-box online with nimbus-build-02 away, and a session
- * in every state. The design graph's View draws each at a desk's width and
- * a phone's.
+ * in every state. The design graph's width selector draws each on a desk or
+ * a phone, in the app's own form for that width, and its scheme selector
+ * light or dark.
  */
 import CardsPart from "./cards-part.svelte";
 import CawPanelPart from "./caw-panel-part.svelte";
@@ -24,23 +23,25 @@ export default {
   parameters: { viewport: 1440 },
 };
 
-/** The sidebar on a desk, in the Shell's rail on the page's ground. */
+/** The sidebar: the Shell's rail on a desk, the sheet opened over the page on a phone. */
 export const Sidebar = {};
 
-/** The sidebar on a phone, as the sheet it opens in. */
-export const SidebarOnPhone = {
-  args: { at: "sheet" },
-  parameters: { viewport: 390 },
-};
-
 /** The sidebar put away behind its toggle: the bar's corner, hosting the tabs. */
-export const SidebarAway = { args: { at: "away" } };
+export const SidebarAway = { args: { away: true } };
 
 /** The bar across the top of the screen, a conversation open under it. */
 export const TopBar = { component: TopBarPart };
 
-/** Caw on a desk: his column beside the pane, as the Shell stands it; on a phone his panel hung from the bar's glass: an update, a failed update with its error, a page to judge, and this browser's notifications. */
-export const CawPanel = { component: CawPanelPart };
+/** Caw: on a desk his column beside the pane, as the Shell stands it; on a phone his panel hung from the bar's glass, pressed open from his head. */
+export const CawPanel = {
+  component: CawPanelPart,
+  // His panel hangs in the glass's one card (bar-glass), which every Shell
+  // on the page reads: held in this story's own runner, it hangs in this
+  // story's frames alone.
+  async beforeEach() {
+    await import("#lib/cawco/bar-glass.svelte.js");
+  },
+};
 
 /** A session's card when I rest on its row: working, idle, away, needing me, and failed. */
 export const SessionCards = { component: CardsPart };
@@ -70,5 +71,5 @@ export const HomeNoMachines = {
   },
 };
 
-/** The New Session dialog on a desk, open over the fleet. */
+/** The New Session dialog open over the fleet: a popover on a desk, a bottom sheet on a phone. */
 export const NewSession = { component: NewSessionPart };
