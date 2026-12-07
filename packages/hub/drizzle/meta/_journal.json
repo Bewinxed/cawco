@@ -3578,6 +3578,13 @@
       "when": 1796639073282,
       "tag": "0518_session_pulls",
       "breakpoints": true
+    },
+    {
+      "idx": 519,
+      "version": "6",
+      "when": 1796640652792,
+      "tag": "0519_session_pulls_person_gone",
+      "breakpoints": true
     }
   ]
 }

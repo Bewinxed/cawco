@@ -14028,8 +14028,7 @@
     "enum": [
       "forge_post",
       "connection",
-      "shell",
-      "person"
+      "shell"
     ]
   },
   "skills.refresh_outcome": {

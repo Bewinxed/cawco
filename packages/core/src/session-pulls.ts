@@ -14,12 +14,7 @@ import type { ChecksState } from "@cawco/providers/provider";
 import { itemOfUrl } from "@cawco/providers/registry";
 
 /** How a session opened a request it owns. */
-export const PULL_VIA = [
-  "forge_post",
-  "connection",
-  "shell",
-  "person",
-] as const;
+export const PULL_VIA = ["forge_post", "connection", "shell"] as const;
 export type PullVia = (typeof PULL_VIA)[number];
 
 /** A request's checks on its head commit, as the last read found them. */

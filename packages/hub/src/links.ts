@@ -485,7 +485,10 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
   /**
    * One owned request's follow, where its forge has one: the request read
    * as any item is, what happened on it since its mark as events, and its
-   * mark now, with whether what its owners' rows show of it moved.
+   * mark now, with whether what its owners' rows show of it moved. A mark
+   * that never read a head is a first follow, a baseline (no version), even
+   * on an item the mirror read before for a task's link: a session that
+   * owns a request is told what happens on it from then on.
    */
   const followOne = async <Client>(
     item: ItemRow,
@@ -506,7 +509,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
           {
             ...mark,
             etag: item.etag,
-            since: versionOf(item),
+            since: mark.head === null ? null : versionOf(item),
             snapshot: {
               labels: item.labels,
               state: item.state,
