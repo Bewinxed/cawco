@@ -28,6 +28,7 @@ import {
   type ResultArtifact,
   type ResultArtifactKind,
 } from "@cawco/core/deliverables";
+import { CAUSE_FINGERPRINT_FIELD } from "@cawco/core/fleet-watch";
 import { SESSION_CHOSEN_MODES } from "@cawco/core/harness/modes";
 import { LANDS_MODES } from "@cawco/core/injected";
 import {
@@ -36,6 +37,7 @@ import {
   stepHandle,
 } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { taskLink } from "@cawco/core/references";
 import {
   MADE_ROUTINE_TARGETS,
   ROUTINE_VERDICTS,
@@ -44,12 +46,12 @@ import {
 import type { AttemptStart } from "@cawco/core/task-views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { routineToolWords } from "@cawco/core/words/routines";
+import { linkOfUrl } from "@cawco/providers/registry";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
 import type { Artifacts } from "./artifacts/service";
 import { BUILD_TITLE, type DesignOffers } from "./design-offers";
 import type { Dispatcher } from "./dispatch";
-import type { JevTasks } from "./jev-tasks";
 import { tool } from "./mcp-tool";
 import type { PlanChangeCalls } from "./plan-change-calls";
 import type { WrittenStep } from "./plans";
@@ -94,14 +96,6 @@ export interface TaskToolContext {
    * `fileBuild`): a `task_create` with that title gives only its stage.
    */
   designBuild?: DesignOffers["fileBuild"];
-  /**
-   * Duplicates (§5.9) for a task this session just filed (jev-tasks.ts
-   * `filed`): Jev's verdict, or the candidates the session compares.
-   */
-  duplicates?: (
-    projectId: string,
-    task: TaskView
-  ) => ReturnType<JevTasks["filed"]>;
   /**
    * Where a task this session files was found, as the hub reads it (tasks.ts
    * `found_in`): its work item's task, else the pin thread its ask came
@@ -228,6 +222,62 @@ const taskRef = () =>
       "A task id, like tsk-12, or its link, cawco:task/<project>/tsk-12."
     );
 
+/** An outside item's URL as two filings compare it: its source's own URL, any case; undefined for no source's item. */
+const itemKey = (url: string): string | undefined =>
+  linkOfUrl(url.trim())?.url.toLowerCase();
+
+/**
+ * The refusal of a task_create that repeats an open task exactly: one that
+ * already tracks an outside item it links (its issue, or an issue or pull
+ * request in its `links:`; a pull request it only waits on is not tracked),
+ * or that carries its fleet-watch cause's fingerprint. Whether it repeats
+ * one in other words is the filer's to see, as its title is (owner,
+ * 2026-12-07); nothing when it repeats none.
+ */
+const repeatOf = async (
+  projectId: string,
+  tasks: Tasks,
+  draft: {
+    fields?: Record<string, string | string[]>;
+    links?: string[];
+  }
+) => {
+  const items = new Set(
+    (draft.links ?? []).flatMap((url) => itemKey(url) ?? [])
+  );
+  const cause = draft.fields?.[CAUSE_FINGERPRINT_FIELD];
+  const fingerprint = typeof cause === "string" ? cause.trim() : "";
+  if (items.size === 0 && !fingerprint) {
+    return;
+  }
+  const board = await tasks.list(projectId, {});
+  if (board instanceof ElysiaStatus) {
+    return board;
+  }
+  for (const open of board.tasks) {
+    if (
+      open.kind === "done" ||
+      open.kind === "dropped" ||
+      open.duplicateOf !== null
+    ) {
+      continue;
+    }
+    const tracked = open.links.find(
+      (link) =>
+        !open.waitsOn.includes(link.url) && items.has(itemKey(link.url) ?? "")
+    );
+    const same =
+      fingerprint !== "" &&
+      open.fields[CAUSE_FINGERPRINT_FIELD]?.trim() === fingerprint;
+    if (tracked || same) {
+      return problem(409, {
+        code: "task-repeats",
+        detail: `${taskLink(projectId, open.id, open.title)} already tracks ${tracked ? tracked.url : "this fleet-watch cause"}. Add to it with task_update or task_comment instead of filing it again.`,
+      });
+    }
+  }
+};
+
 /** Whether a task's answer names other tasks: its links, or a to-do promoted to one. */
 const namesTasks = (task: TaskView): boolean =>
   task.waits.some((wait) => wait.via !== null) ||
@@ -242,6 +292,40 @@ const namesTasks = (task: TaskView): boolean =>
 const WAIT_TARGETS =
   "tsk-12 (a routine only with a stop condition: it settles once stopped), a card <page>#<card> (any pick settles it; <page>#<card>=<option> only that pick), a pin <page>/<number>, a GitHub PR or Actions run URL, a session handle (cockpit#5a167bde), or an ISO date (UTC without offset)";
 
+/**
+ * A routine's check, one line: quiet (no output) while there is nothing to
+ * do. What `check` shows, and what a stop without one is refused with.
+ */
+const CHECK_EXAMPLE =
+  "gh pr list --search 'review-requested:@me' --json url --jq '.[].url'";
+
+/**
+ * A routine that stops on a condition with no check, refused: a model would
+ * read the condition in words each slot (the owner's pick of 2026-11-22: a
+ * check runs before each slot, and an empty answer means no model).
+ */
+const uncheckedStop = () =>
+  problem(400, {
+    code: "routine-stop-unchecked",
+    detail: `A routine that stops on a condition needs a check: the shell line that says when there is work, run before each slot with no model. Add check, like: ${CHECK_EXAMPLE}`,
+  });
+
+/**
+ * Whether a task_update leaves its routine stopping on a condition with no
+ * check: a stop given, or the check taken away, refused as at task_create.
+ */
+const stopsUnchecked = (
+  patch: RoutinePatch,
+  routine: { command: string | null; stop: string | null }
+): boolean => {
+  if (patch.stop === undefined && patch.check === undefined) {
+    return false;
+  }
+  const stops = patch.stop === undefined ? routine.stop : patch.stop;
+  const checks = patch.check === undefined ? routine.command : patch.check;
+  return Boolean(stops) && !checks;
+};
+
 /** A routine's lines (§5.5), as task_create and task_update take them: `on` or `target` makes a task one. */
 const ROUTINE_SHAPE = {
   on: z
@@ -253,6 +337,17 @@ const ROUTINE_SHAPE = {
     .describe(
       "Makes it a routine that starts on this schedule, its first run at once as a test; say why in your reply first, since the owner is told with what you said."
     ),
+  check: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      `What wakes it: one shell line run before each slot, no model. Empty stdout, or a last line {"wakeAgent": false}, means no run; other stdout is the run's input. Like: ${CHECK_EXAMPLE}. Runs on every check_on machine as the agent's user, unsandboxed; a non-zero exit fails the run; it keeps its own state.`
+    ),
+  check_on: z
+    .array(z.string())
+    .optional()
+    .describe("The check's machines, by hostname or id."),
   target: z
     .enum(MADE_ROUTINE_TARGETS)
     .optional()
@@ -263,7 +358,7 @@ const ROUTINE_SHAPE = {
     .string()
     .optional()
     .describe(
-      "When the routine may stop, in words: each run answers keep, stop or ask (task_result routine). Tasks wait on a routine only with one."
+      "When the routine may stop, in words: each run answers keep, stop or ask (task_result routine). Needs a check. Tasks wait on a routine only with one."
     ),
   deadline: z
     .string()
@@ -284,17 +379,6 @@ const ROUTINE_SHAPE = {
     .boolean()
     .optional()
     .describe("Past 7 days, only on the owner's word."),
-  check: z
-    .string()
-    .nullable()
-    .optional()
-    .describe(
-      "Gates the routine: one shell line run before each run on every check_on machine, as the agent's user, unsandboxed, no model. Empty stdout, or a last line {\"wakeAgent\": false}, is quiet: no run. Other stdout is the run's input. Non-zero exit fails it. It keeps its own state."
-    ),
-  check_on: z
-    .array(z.string())
-    .optional()
-    .describe("The check's machines, by hostname or id."),
 };
 
 /** A routine's deadline as a tool writes it; refused when it does not read. */
@@ -785,6 +869,9 @@ export function taskTools(context: TaskToolContext | undefined) {
           : "Discovery cannot execute tools",
       });
     }
+    if (input.stop && !input.check) {
+      return uncheckedStop();
+    }
     const made = routineCreated(input);
     if (made instanceof ElysiaStatus) {
       return made;
@@ -838,6 +925,9 @@ export function taskTools(context: TaskToolContext | undefined) {
     if (patch instanceof ElysiaStatus) {
       return patch;
     }
+    if (stopsUnchecked(patch, routine)) {
+      return uncheckedStop();
+    }
     const done = await context.routines.updatedFor(
       context.actor,
       routine.id,
@@ -879,6 +969,10 @@ export function taskTools(context: TaskToolContext | undefined) {
     if (draft.title.trim() === BUILD_TITLE && context?.designBuild) {
       return await context.designBuild(projectId, actor, draft.stage);
     }
+    const repeat = await repeatOf(projectId, tasks, draft);
+    if (repeat) {
+      return repeat;
+    }
     const task = await tasks.create(
       projectId,
       {
@@ -893,7 +987,6 @@ export function taskTools(context: TaskToolContext | undefined) {
     if (task instanceof ElysiaStatus) {
       return task;
     }
-    const duplicates = await context?.duplicates?.(projectId, task);
     // Suggested, never set: the session decides.
     const suggest =
       task.runsOn || context?.projectRunsOn?.(projectId)
@@ -904,20 +997,11 @@ export function taskTools(context: TaskToolContext | undefined) {
             task.acceptance,
             ...task.checks,
           ]);
-    // A verdict names the task it duplicates.
-    const named =
-      duplicates !== undefined &&
-      "duplicateOf" in duplicates &&
-      duplicates.duplicateOf !== null;
-    const answer = await titled(projectId, task, format, named);
+    const answer = await titled(projectId, task, format);
     if (answer instanceof ElysiaStatus) {
       return answer;
     }
-    return {
-      ...answer,
-      ...(duplicates ? { duplicates } : {}),
-      ...(suggest ? { suggest } : {}),
-    };
+    return { ...answer, ...(suggest ? { suggest } : {}) };
   };
 
   /**
@@ -1044,7 +1128,7 @@ export function taskTools(context: TaskToolContext | undefined) {
     ),
     tool(
       "task_create",
-      "Tasks filed on your project's board: work that must outlive this conversation or run without you. Use it for follow-up work you find, or work to run later or elsewhere.",
+      "Tasks filed on your project's board: work that must outlive this conversation or run without you. Use it for follow-up work you find, or work to run later or elsewhere. As you choose its title, look on the board (task_read) for an open task that already covers the work, and add to that one instead; a task tracking the same issue or pull request, or the same fleet-watch cause, as an open one is refused.",
       TASK_CREATE_SHAPE,
       async (input, format) =>
         routineAsked(input)

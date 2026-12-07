@@ -20,6 +20,7 @@ import { ElysiaStatus, problem } from "elysia";
 import type { DbShape } from "./db";
 import type { WorkItemRow, WorkspaceRow } from "./db/project-work";
 import type {
+  AcceptanceStatement,
   LandingPhase,
   WorkItemSubmission,
   WorkLanding,
@@ -78,7 +79,7 @@ const COMMIT_ID = /^[0-9a-f]{40}([0-9a-f]{24})?$/u;
 /** A git tree's name, as `git rev-parse <commit>^{tree}` prints it. */
 const TREE_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
 /** The branch an item that lands `branch` or `pr` is pushed to: `cawco/tsk-12`. */
-export const landingBranch = (item: Pick<WorkItemRow, "id" | "taskId">) =>
+const landingBranch = (item: Pick<WorkItemRow, "id" | "taskId">) =>
   `cawco/${landingKey(item)}`;
 const MIB = 1024 * 1024;
 /**
@@ -235,6 +236,23 @@ const landedLine = (
       : "";
   return `${workWords.landedOn(base)} at ${shortSha(landed.sha)}, rebased on top of ${base}; ${after}${stepped}.`;
 };
+/** The statement of `line` among an attempt's (`finish_item`'s `acceptance`), matched as the task writes it, any case and spacing; undefined when it stated none. */
+export const statementOf = (
+  stated: readonly AcceptanceStatement[] | null | undefined,
+  line: string
+): AcceptanceStatement | undefined => {
+  const key = (text: string) => text.trim().replace(/\s+/gu, " ").toLowerCase();
+  return stated?.find((one) => key(one.line) === key(line));
+};
+
+/** What an attempt stated of its task's acceptance lines, one line each; nothing when it stated none. */
+export const acceptanceBlock = (
+  stated: WorkItemSubmission["acceptance"]
+): string =>
+  stated?.length
+    ? `\n\nAcceptance:\n${stated.map((one) => `- ${one.met ? "Met" : "Unmet"}: ${one.line} (${one.evidence})`).join("\n")}`
+    : "";
+
 /** The findings, numbered; nothing when there are none. */
 export const findingsBlock = (
   findings: WorkItemSubmission["findings"]
@@ -1414,7 +1432,7 @@ export const createLandingRun = ({
       submission.summary,
       landing,
       collected,
-      `${isHostFolder(workspace) ? "" : await reportedChanges(workspace, item, landing)}${findingsBlock(submission.findings)}`
+      `${isHostFolder(workspace) ? "" : await reportedChanges(workspace, item, landing)}${acceptanceBlock(submission.acceptance)}${findingsBlock(submission.findings)}`
     );
     const ended = finish(db.workItem(item.id) ?? item, {
       ...(failure ? { state: "failed", error: failure } : { state: "done" }),

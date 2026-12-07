@@ -37,7 +37,6 @@ import type {
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { taskLinkWords } from "@cawco/core/words/task-links";
 import { derivedName } from "@cawco/providers/derived-name";
-import type { DuplicateOutcome } from "../jev-tasks";
 import { slotLabel } from "../routine-schedule";
 import type { TaskComment } from "../task-file";
 import type { Closing, LinkOutcome, TaskView } from "../tasks";
@@ -501,27 +500,6 @@ export const taskReadWords = (
 ): string =>
   "list" in read ? taskListWords(read, links) : taskWords(read, links);
 
-/** What the duplicates check came to for a task just filed, each task by its link; nothing found, nothing said. */
-const duplicateWords = (
-  outcome: DuplicateOutcome,
-  links: LinkScope
-): string | false => {
-  if ("candidates" in outcome) {
-    return `Possible duplicates, to act on: ${listed(outcome.candidates.map((one) => taskName(links, one.id, one.title)))}. ${outcome.ask}${notComparedWords(outcome.notCompared)}`;
-  }
-  if (outcome.duplicateOf !== null) {
-    return `Judged a duplicate of ${edgeName(links, outcome.duplicateOf)} (${outcome.by}): it is dropped.`;
-  }
-  const said = [outcome.note, notComparedWords(outcome.notCompared).trim()]
-    .filter(Boolean)
-    .join(" ");
-  return said || false;
-};
-
-/** What a duplicates check says of the open tasks it left out, with a space before it; nothing when it left none. */
-const notComparedWords = (left: number | undefined): string =>
-  left ? ` ${taskLinkWords.notCompared(left)}` : "";
-
 /** Where a task stands on a filing's first line: its stage, its whole, where it was found. */
 const filedWhere = (task: TaskAnswer, links: LinkScope): string =>
   [
@@ -545,7 +523,7 @@ const foundInName = (task: TaskAnswer, links: LinkScope): string => {
  * ready, and what Jev or the hub suggests of it.
  */
 export const taskCreatedWords = (
-  created: TaskAnswer & { duplicates?: DuplicateOutcome; suggest?: unknown },
+  created: TaskAnswer & { suggest?: unknown },
   links: LinkScope = NO_LINKS
 ): string => {
   const scope = scopeOf(created, links);
@@ -554,7 +532,6 @@ export const taskCreatedWords = (
     waitsLine(created, scope),
     [
       readyWords(created, scope),
-      created.duplicates ? duplicateWords(created.duplicates, scope) : "",
       created.suggest === undefined
         ? ""
         : `Suggested, not set: ${valueExcerpt(created.suggest, 600)}`,

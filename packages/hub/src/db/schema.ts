@@ -180,6 +180,7 @@ import { hubSecrets, openOrNull } from "../secret-box";
 import { storedEnum, storedJson } from "../stored-json";
 import { machineColumn, projectColumn, sessionColumn } from "./owner-columns";
 import {
+  AcceptanceStatedSchema,
   AccountMoveBodySchema,
   AgentAuthSchema,
   AgentStatusSchema,
@@ -2209,6 +2210,12 @@ export const workItems = sqliteTable(
     endedBlocked: integer("ended_blocked", { mode: "boolean" })
       .notNull()
       .default(false),
+    /**
+     * Its task's acceptance lines as its `finish_item` stated them, each met
+     * or not with its evidence; null when it stated none. Who decides' `done`
+     * member settles the task on them (dispatch.ts `acceptanceOf`).
+     */
+    acceptance: storedJson(AcceptanceStatedSchema)("acceptance"),
     createdAt: stampedNow("created_at"),
     endedAt: timestamp("ended_at"),
     /**

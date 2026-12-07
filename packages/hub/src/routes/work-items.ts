@@ -20,7 +20,6 @@ export const workItemRoutes = (
     HubContext,
     | "coldWork"
     | "db"
-    | "delegateTypeFor"
     | "delegatedAttempt"
     | "discardAsked"
     | "discarded"
@@ -166,6 +165,15 @@ export const workItemRoutes = (
             instanceId: t.String({ minLength: 1 }),
             headline: t.String({ minLength: 1 }),
             summary: t.String(),
+            acceptance: t.Optional(
+              t.Array(
+                t.Object({
+                  line: t.String(),
+                  met: t.Boolean(),
+                  evidence: t.String(),
+                })
+              )
+            ),
             findings: t.Optional(
               t.Array(t.Object({ title: t.String(), detail: t.String() }))
             ),

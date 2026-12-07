@@ -5001,6 +5001,28 @@
   "design_checks.submission": {
     "type": "object",
     "properties": {
+      "acceptance": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "evidence": {
+              "type": "string"
+            },
+            "line": {
+              "type": "string"
+            },
+            "met": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "evidence",
+            "line",
+            "met"
+          ]
+        }
+      },
       "blocked": {
         "type": "object",
         "properties": {
@@ -14703,6 +14725,28 @@
       "both"
     ]
   },
+  "work_items.acceptance": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "evidence": {
+          "type": "string"
+        },
+        "line": {
+          "type": "string"
+        },
+        "met": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "evidence",
+        "line",
+        "met"
+      ]
+    }
+  },
   "work_items.blocked_kind": {
     "type": "string",
     "enum": [
@@ -14833,6 +14877,28 @@
   "work_items.submission": {
     "type": "object",
     "properties": {
+      "acceptance": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "evidence": {
+              "type": "string"
+            },
+            "line": {
+              "type": "string"
+            },
+            "met": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "evidence",
+            "line",
+            "met"
+          ]
+        }
+      },
       "blocked": {
         "type": "object",
         "properties": {

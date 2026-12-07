@@ -1,18 +1,17 @@
 /**
  * Jev placement (§5.9) on a project's tasks: the rows that act on the board.
  *
- * - **Duplicates** (yes/no), as a task is filed. Jev on: Jev compares it
- *   with the project's open tasks and a yes drops it as a duplicate (the
- *   hub links `duplicate_of`). Off: a session that filed it is handed the
- *   candidates to compare (task_create's answer); filed by no session (you
- *   at the dashboard, the hub), an open task with exactly its files and
- *   checks makes it a duplicate.
+ * - **Duplicates are the filer's**, as its title is: the session that files
+ *   a task looks for one it repeats before it files (task_create's
+ *   description), and task_create refuses an exact repeat (task-tools.ts
+ *   `repeatOf`). No model is asked (owner, 2026-12-07: "the agent who
+ *   starts the session should just look if it duplicates something else").
  * - **Triage** (choice), as a task is filed while Jev is on: its `triage`
  *   field. Off: a session triages when asked (the triage skill).
  * - **Jev failing** takes each row's off rule, as Jev off does
  *   (jev-placement.ts `orOff`): nothing waits on Jev.
- * - **Not a routine.** A task that starts on its own (§5.5) is filed with
- *   neither: it is no one-off work, and only its trigger starts it.
+ * - **Not a routine.** A task that starts on its own (§5.5) is filed
+ *   untriaged: it is no one-off work, and only its trigger starts it.
  * - **Phone requests** (choice + fill): a sentence from the phone about the
  *   project. Jev on: Jev picks the action and fills it (the task, the
  *   stage). Off: the project's conversation reads the sentence. The push's own buttons are
@@ -25,21 +24,15 @@ import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { Caw } from "./caw";
 import type { DbShape } from "./db";
 import type { Dispatcher } from "./dispatch";
-import { grepScore, wordsOf } from "./grep-score";
 import { type JevAccess, jevAccess } from "./jev";
 import {
-  type DuplicateBrief,
-  duplicateBriefSize,
   head,
-  JEV_BUDGET_CHARS,
   type JevFailed,
-  jevDuplicate,
   jevPhone,
   jevTriage,
   offLine,
   orOff,
   type PhoneAction,
-  sameFilesAndChecks,
   TRIAGE_FIELD,
 } from "./jev-placement";
 import type { HubLifetimeShape } from "./lifetime";
@@ -69,36 +62,8 @@ export interface JevTasksDeps {
   readonly tasks: Tasks;
 }
 
-/** What Duplicates did with a task filed. */
-export type DuplicateOutcome =
-  | { by: "jev" | "rule"; duplicateOf: string; noul?: number }
-  | {
-      by: "session";
-      candidates: { id: string; title: string }[];
-      /** What the filing session reads. */
-      ask: string;
-      /** Open tasks left out of the comparison: past the nearest ones that fit Jev's window. */
-      notCompared?: number;
-    }
-  | {
-      by: "jev" | "rule" | "session";
-      duplicateOf: null;
-      note?: string;
-      /** Open tasks left out of the comparison: past the nearest ones that fit Jev's window. */
-      notCompared?: number;
-    };
-
 const words = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-
-/** A task as Duplicates compares it. */
-const briefOf = (task: TaskView): DuplicateBrief => ({
-  id: task.id,
-  title: task.title,
-  description: task.description,
-  checks: task.checks,
-  files: [...task.owns, ...task.outputs],
-});
 
 /** What the hub did for a phone request. */
 export interface PhoneDone {
@@ -117,193 +82,6 @@ export const createJevTasks = ({
   tasks,
 }: JevTasksDeps) => {
   const key = () => jevAccess(db);
-
-  /**
-   * The open tasks filed before `newTask` whose titles share the most words
-   * with it (the newest changed first among equals), as many as fit Jev's
-   * window, as their files read, and how many more were not taken: a task is a duplicate of one that was there first, never of
-   * one filed after it (two filed together are each judged once, the later
-   * against the earlier).
-   */
-  const openTasks = async (projectId: string, newTask: TaskView) => {
-    const list = await tasks.list(projectId);
-    if (list instanceof ElysiaStatus) {
-      return list;
-    }
-    const wanted = wordsOf(`${newTask.title}\n${newTask.description}`);
-    const eligible = list.tasks
-      .filter(
-        (task) =>
-          task.number < newTask.number &&
-          task.kind !== "done" &&
-          task.kind !== "dropped" &&
-          task.duplicateOf === null
-      )
-      .map((task) => ({ task, score: grepScore(wanted, task.title) }))
-      .sort((a, b) => b.score - a.score || b.task.updatedAt - a.task.updatedAt);
-    const candidates: TaskView[] = [];
-    let used = JSON.stringify(briefOf(newTask)).length;
-    for (const { task } of eligible) {
-      const view = await tasks.get(projectId, task.id);
-      if (view instanceof ElysiaStatus) {
-        return view;
-      }
-      used += duplicateBriefSize(briefOf(view));
-      if (used > JEV_BUDGET_CHARS && candidates.length > 0) {
-        break;
-      }
-      candidates.push(view);
-    }
-    return { candidates, notCompared: eligible.length - candidates.length };
-  };
-
-  /** Drops `task` as a duplicate of `of`, as the hub, saying why; the words of its refusal when it was not dropped. */
-  const markDuplicate = async (
-    projectId: string,
-    task: TaskView,
-    of: string,
-    why: string
-  ): Promise<string | undefined> => {
-    const linked = await tasks.link(
-      projectId,
-      task.id,
-      { duplicateOf: of },
-      hubActor(why)
-    );
-    return linked instanceof ElysiaStatus ? linked.response.detail : undefined;
-  };
-
-  /** Duplicates with Jev on: Jev compares; a yes drops the task. */
-  const duplicateByJev = async (
-    jev: JevAccess,
-    projectId: string,
-    task: TaskView,
-    candidates: TaskView[]
-  ): Promise<DuplicateOutcome> => {
-    const found = await jevDuplicate(
-      jev,
-      projectId,
-      briefOf(task),
-      candidates.map(briefOf)
-    );
-    if (!found) {
-      return { by: "jev", duplicateOf: null };
-    }
-    const refusedWhy = await markDuplicate(
-      projectId,
-      task,
-      found.id,
-      `Jev: duplicate of ${found.id} (${found.noul.toFixed(2)})`
-    );
-    console.log(
-      `[tasks] ${task.id} in ${projectId}: Jev judged it a duplicate of ${found.id} (${found.noul.toFixed(2)})${refusedWhy ? `, but it was not dropped: ${refusedWhy}` : ""}`
-    );
-    return refusedWhy
-      ? {
-          by: "jev",
-          duplicateOf: null,
-          note: `Jev judged it a duplicate of ${taskLink(projectId, found.id, candidates.find((one) => one.id === found.id)?.title ?? found.id)}, but it was not dropped: ${refusedWhy}`,
-        }
-      : { by: "jev", duplicateOf: found.id, noul: found.noul };
-  };
-
-  /** Duplicates with Jev off, filed by a session: it compares the candidates. */
-  const duplicateBySession = (
-    projectId: string,
-    task: TaskView,
-    candidates: TaskView[],
-    failed?: JevFailed
-  ): DuplicateOutcome => {
-    offLine(
-      "duplicates",
-      projectId,
-      `${task.id} was filed by a session; it compares ${candidates.length} open tasks`,
-      failed
-    );
-    return {
-      by: "session",
-      candidates: candidates.map((each) => ({
-        id: each.id,
-        title: each.title,
-      })),
-      ask: 'Compare it with these open tasks. If it repeats one, link it to that one with task_link, edge "duplicate_of", which drops it.',
-    };
-  };
-
-  /**
-   * Duplicates for a task just filed, by a session (`filer: "session"`) or
-   * by no session (you at the dashboard, the hub).
-   */
-  const filed = async (
-    projectId: string,
-    task: TaskView,
-    filer: "session" | "none"
-  ) => {
-    const jev = key();
-    const opened = await openTasks(projectId, task);
-    if (opened instanceof ElysiaStatus) {
-      return opened;
-    }
-    const { candidates, notCompared } = opened;
-    if (candidates.length === 0) {
-      const none: DuplicateOutcome = {
-        by: jev ? "jev" : "rule",
-        duplicateOf: null,
-      };
-      return none;
-    }
-    const byOffRule = (failed?: JevFailed) =>
-      filer === "session"
-        ? duplicateBySession(projectId, task, candidates, failed)
-        : duplicateByRule(projectId, task, candidates, failed);
-    const outcome: DuplicateOutcome = jev
-      ? await orOff(
-          () => duplicateByJev(jev, projectId, task, candidates),
-          byOffRule
-        )
-      : await byOffRule();
-    return notCompared > 0 &&
-      (!("duplicateOf" in outcome) || outcome.duplicateOf === null)
-      ? { ...outcome, notCompared }
-      : outcome;
-  };
-
-  /** Duplicates with Jev off, filed by no session: an open task with exactly its files and checks. */
-  const duplicateByRule = async (
-    projectId: string,
-    task: TaskView,
-    candidates: TaskView[],
-    failed?: JevFailed
-  ): Promise<DuplicateOutcome> => {
-    const mine = briefOf(task);
-    const same = candidates.find((each) =>
-      sameFilesAndChecks(mine, briefOf(each))
-    );
-    if (!same) {
-      offLine(
-        "duplicates",
-        projectId,
-        `${task.id} was filed by no session; no open task has exactly its files and checks`,
-        failed
-      );
-      return { by: "rule", duplicateOf: null };
-    }
-    const refusedWhy = await markDuplicate(
-      projectId,
-      task,
-      same.id,
-      `same files and checks as ${same.id}`
-    );
-    offLine(
-      "duplicates",
-      projectId,
-      `${task.id} was filed by no session; ${same.id} has exactly its files and checks, so it is a duplicate${refusedWhy ? `, but it was not dropped: ${refusedWhy}` : ""}`,
-      failed
-    );
-    return refusedWhy
-      ? { by: "rule", duplicateOf: null, note: refusedWhy }
-      : { by: "rule", duplicateOf: same.id };
-  };
 
   /** Triage with Jev on, for a task just filed: its `triage` field, written as the hub. */
   const triage = async (projectId: string, id: string) => {
@@ -344,41 +122,27 @@ export const createJevTasks = ({
     console.log(`[tasks] ${id} in ${projectId}: Jev triaged it ${state}`);
   };
 
-  /** A task just filed, judged: Duplicates (a session's are compared in task_create, where it reads the answer), then Triage; a routine neither. */
-  const judgeFiled = async (
-    event: Extract<TaskEvent, { kind: "created" }>,
-    bySession: boolean
-  ) => {
+  /** A task just filed, triaged; a routine not. */
+  const judgeFiled = async (event: Extract<TaskEvent, { kind: "created" }>) => {
     const task = await tasks.get(event.projectId, event.id);
     if (task instanceof ElysiaStatus) {
       return task;
     }
-    // A routine starts on its trigger and is no one-off work to compare
-    // or triage (§5.5): its runs never come from dispatch's frontier.
+    // A routine starts on its trigger and is no one-off work to triage
+    // (§5.5): its runs never come from dispatch's frontier.
     if (task.routine) {
       return;
-    }
-    // A session's filing is compared in task_create, where it reads the answer.
-    if (!bySession) {
-      const outcome = await filed(event.projectId, task, "none");
-      if (outcome instanceof ElysiaStatus) {
-        return outcome;
-      }
-      if ("duplicateOf" in outcome && outcome.duplicateOf) {
-        return;
-      }
     }
     return await triage(event.projectId, event.id);
   };
 
-  /** What runs after a change to a project's tasks: Duplicates and Triage on filing. */
+  /** What runs after a change to a project's tasks: Triage on filing. */
   const taskChanged = (event: TaskEvent): void => {
     if (event.kind === "created") {
-      const bySession = event.actor.mover === "session";
-      const work = () => judgeFiled(event, bySession);
+      const work = () => judgeFiled(event);
       const unjudged = (why: string) =>
         console.warn(
-          `[tasks] ${event.id} in ${event.projectId} was filed; its duplicates and triage were not judged: ${why}`
+          `[tasks] ${event.id} in ${event.projectId} was filed; its triage was not judged: ${why}`
         );
       lifetime.fork(
         "task filed",
@@ -654,7 +418,7 @@ export const createJevTasks = ({
     );
   };
 
-  return { filed, taskChanged, phoneRequest };
+  return { taskChanged, phoneRequest };
 };
 
 export type JevTasks = ReturnType<typeof createJevTasks>;

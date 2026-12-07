@@ -519,8 +519,25 @@ export interface WorkLanding {
   sha: string;
 }
 
+/**
+ * One acceptance line of an attempt's task, as the attempt stated it at
+ * `finish_item`: met or not, and what shows it.
+ */
+export interface AcceptanceStatement {
+  /** What shows it: a command's output, a file, a commit. */
+  evidence: string;
+  /** The line, as its task's acceptance writes it (task-file.ts `criteriaOf`). */
+  line: string;
+  met: boolean;
+}
+
+/** Every acceptance line of an attempt's task, as it stated them (work_items.acceptance). */
+export type AcceptanceStated = AcceptanceStatement[];
+
 /** What a delegate hands in with `finish_item`. */
 export interface WorkItemSubmission {
+  /** Its task's acceptance lines, each met or not with its evidence; required while its task has any. */
+  acceptance?: AcceptanceStatement[];
   blocked?: { command: string; error: string };
   findings?: { title: string; detail: string }[];
   /** The outcome in one or two sentences, shown whole wherever a report is glanced at. */

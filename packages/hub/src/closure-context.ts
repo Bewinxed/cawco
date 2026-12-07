@@ -484,7 +484,6 @@ export interface ClosureContext {
   decisions: ReturnType<typeof createDecisions>;
   decisionsChanged: (projectId: string) => void;
   delegatedAttempt: WorkItemCallsDeps["delegatedAttempt"];
-  delegateTypeFor: WorkItemCallsDeps["delegateTypeFor"];
   delegateTypes: DelegateTypesShape;
   delegateWaits: ReturnType<typeof createDelegateWaits>;
   deletedProjects: ReturnType<typeof projectDelete>;

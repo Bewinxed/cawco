@@ -48,17 +48,6 @@ export interface WorkItemCallsDeps {
       >
     | Exclude<Awaited<ReturnType<Dispatcher["startAttempt"]>>, { task: string }>
   >;
-  /** The delegate type a `delegate` with none names runs as. */
-  readonly delegateTypeFor: (request: {
-    fork?: boolean;
-    harness?: string;
-    model?: string;
-    parentInstanceId: string;
-    prompt: string;
-    title: string;
-    type?: string;
-    workspace?: string;
-  }) => Promise<{ type?: string }>;
   /**
    * Asks the person whether workspace `id` goes (asks.ts); a problem when
    * the workspace is not the session's, without a reason, or for a session
@@ -118,7 +107,19 @@ const delegated = (
       };
 
 /** What `delegate` asks for, as its route's body takes it. */
-type DelegateAsk = Parameters<WorkItemCallsDeps["delegateTypeFor"]>[0] &
+/** What a `delegate` call names of the session it starts; one naming no type runs as "medium" (work-items' default). */
+interface DelegateNamed {
+  fork?: boolean;
+  harness?: string;
+  model?: string;
+  parentInstanceId: string;
+  prompt: string;
+  title: string;
+  type?: string;
+  workspace?: string;
+}
+
+type DelegateAsk = DelegateNamed &
   Omit<Parameters<WorkItemCallsDeps["delegatedAttempt"]>[0], "task"> & {
     task?: string;
   };
@@ -199,10 +200,7 @@ export const workItemCalls = (ctx: WorkItemCallsDeps) => {
       if (task) {
         return await ctx.delegatedAttempt({ ...plain, task });
       }
-      const started = await ctx.workItems.delegate({
-        ...plain,
-        ...(await ctx.delegateTypeFor(plain)),
-      });
+      const started = await ctx.workItems.delegate(plain);
       return started instanceof ElysiaStatus
         ? started
         : delegated(started, plain.title);

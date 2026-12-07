@@ -3564,6 +3564,13 @@
       "when": 1796635548151,
       "tag": "0516_external_items_digest",
       "breakpoints": true
+    },
+    {
+      "idx": 517,
+      "version": "6",
+      "when": 1796637211536,
+      "tag": "0517_work_items_acceptance",
+      "breakpoints": true
     }
   ]
 }

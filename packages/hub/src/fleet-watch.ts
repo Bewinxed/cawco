@@ -49,6 +49,10 @@
  *   the project's switch and spend cap, and never holds it; one it cannot
  *   start goes to you. The run decides once with `triage_decide` (steer,
  *   interrupt, stop, tell, leave); the hub carries it out and ends its item.
+ *   It runs only while its loop is open and you are not in it (the owner's
+ *   pick, 2026-12-07): a run whose episode closes before it decides is
+ *   stopped, and none starts on a session you are in or own; you get the
+ *   notice instead.
  * - **Visible.** Each rung is a line in the watched session's transcript
  *   (core `FLEET_WATCH`), the word to the session or its steward drawn as
  *   one; the run nests under the session it is on (core `railParentOf`).
@@ -67,6 +71,7 @@ import type { HubEnvelope } from "@cawco/core/envelopes";
 import { FLEET_PROJECT_ID } from "@cawco/core/fleet-project";
 import {
   acknowledgesOnly,
+  CAUSE_FINGERPRINT_FIELD,
   CAUSE_KINDS,
   type CauseKind,
   DESIGNED_WAITS,
@@ -156,8 +161,6 @@ const BRIEF_LIMIT = READS.brief;
 const ORIGIN = { kind: "system", name: FLEET_WATCH_ORIGIN } as const;
 /** The label a cause's task carries. */
 const FLEET_WATCH_LABEL = "fleet-watch";
-/** The task field its cause's fingerprint is kept in. */
-const FINGERPRINT_FIELD = "fingerprint";
 /** What a session said after it was told, kept: its last few messages. */
 const SAID_KEPT = 5;
 /** Fleet watch's word to a session about its own loop: a note that starts no turn (hub-words.ts). */
@@ -297,6 +300,8 @@ interface Episode {
   /** Its hit on a cause (schema `fleet_watch_hits`), when a signal of it had a fingerprint. */
   hit?: { cause: CauseRef; id: string };
   id: string;
+  /** The work item of the overseer run started for it: stopped once the episode closes. */
+  run?: string;
   /** The rungs delivered, each once. */
   rung: Rung;
   /** What the session said after it was told: evidence for its steward, never a verdict (story 7). */
@@ -436,6 +441,8 @@ export interface FleetWatchDeps {
   online: (machineId: string) => boolean;
   /** A notice to the person's phone. */
   push: (notice: FleetWatchNotice) => void;
+  /** Whether the person reads the session now: a client has it in front (notifications.ts `reading`). */
+  reading: (instanceId: string) => boolean;
   /** A done task moved back to its project's first open stage: its cause came back. */
   reopenTask: (projectId: string, taskId: string) => Promise<void>;
   /** A trigger on the stuck session, to the router (triggers.ts `route`): where it went. */
@@ -444,6 +451,8 @@ export interface FleetWatchDeps {
   send: (envelope: HubEnvelope<"send">) => void;
   /** Stops a session's process. */
   stop: (instanceId: string) => void;
+  /** Stops an overseer run whose loop closed before it decided: its item and its turn (work-items.ts `stopForHub`). */
+  stopRun: (itemId: string) => void;
   /** A task's title and when it moved into a done stage (ms; null while open), or undefined when it is gone. */
   taskOf: (
     projectId: string,
@@ -917,17 +926,42 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
    */
   const progressed = (id: string, watch: Watch) => {
     if (watch.open.size === 0 && watch.episode) {
-      closeHit(watch.episode, "progress");
-      watch.episode = undefined;
+      endEpisode(watch, "progress");
       dropNotice(id);
       log(rowOf(id), id, "moved on");
     }
   };
 
+  /**
+   * An episode closed: its hit closed, and the overseer run started for it
+   * stopped unless another open episode shares it (a cause's run), so no
+   * run goes on after the loop it was for has ended (the owner's pick,
+   * 2026-12-07: "Only while the loop is open and you're not in it").
+   */
+  const endEpisode = (watch: Watch, by: HitClose): void => {
+    const { episode } = watch;
+    closeHit(episode, by);
+    watch.episode = undefined;
+    const run = episode?.run;
+    if (
+      run &&
+      ![...watches.values()].some((other) => other.episode?.run === run)
+    ) {
+      deps.stopRun(run);
+    }
+  };
+
+  /**
+   * The person is in the session or it is theirs (core `personsOwn`: they
+   * started it or wrote in it): no overseer run starts on it, and its
+   * ladder goes to them instead.
+   */
+  const personHolds = (row: InstanceRow): boolean =>
+    personsOwn(row) || deps.reading(row.id);
+
   /** The person's word: a fresh window, its episode and every count gone. */
   const fresh = (watch: Watch): void => {
-    closeHit(watch.episode, "steered");
-    watch.episode = undefined;
+    endEpisode(watch, "steered");
     watch.open.clear();
     watch.last = undefined;
     watch.errors = [];
@@ -1039,6 +1073,12 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     episode.rung = 2;
     toldAt(episode, "steward");
     if (steward.kind === "caw") {
+      // A session the person is in or owns gets them, never a run on it.
+      if (personHolds(row)) {
+        log(row, row.id, "no overseer run: the person is in it or owns it");
+        tellPerson(row, watch, episode, kind);
+        return;
+      }
       // Caw's hearing is the overseer run: on the cause, or on the session
       // when the episode has none.
       episode.history.push(`${line} · ${triageWords.started}`);
@@ -1232,6 +1272,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         switch (routed.to) {
           case "fresh":
           case "owner":
+            if (routed.to === "fresh") {
+              keepRun(watch, episode, routed.itemId);
+            }
             deps.line(
               row.id,
               `${line} · ${triageWords.started}\n${sessionLink(routed.instanceId, title)}`
@@ -1251,6 +1294,18 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         log(row, row.id, `triage did not start: ${words}`);
         tellPerson(row, watch, episode, kind, words);
       });
+  };
+
+  /**
+   * The run started for `episode`, kept on it to stop when it closes; one
+   * whose episode closed while it started is stopped at once.
+   */
+  const keepRun = (watch: Watch, episode: Episode, itemId: string): void => {
+    if (watch.episode === episode) {
+      episode.run = itemId;
+      return;
+    }
+    deps.stopRun(itemId);
   };
 
   /** An overseer run's name, by the stuck session that woke it: the router names the run so, and each line links it so. */
@@ -1420,7 +1475,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       const row = hit.closedAt ? undefined : rowOf(hit.instanceId);
       const watch = watches.get(hit.instanceId);
       const episode = watch?.episode;
-      return row && watch && episode?.hit?.id === hit.id
+      // A session the person is in or owns is theirs to steer: its ladder
+      // goes on to them.
+      return row && watch && episode?.hit?.id === hit.id && !personHolds(row)
         ? [{ row, watch: { ...watch, episode } }]
         : [];
     });
@@ -1494,7 +1551,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           .filter(Boolean)
           .join("\n\n"),
         labels: [FLEET_WATCH_LABEL],
-        fields: { [FINGERPRINT_FIELD]: ref.fingerprint },
+        fields: { [CAUSE_FINGERPRINT_FIELD]: ref.fingerprint },
       })
       .then((task) => {
         if (typeof task === "string") {
@@ -1571,6 +1628,18 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     if (!cause) {
       return;
     }
+    // A session the person is in or owns wakes no run: rung 2 goes to them.
+    if (personHolds(row)) {
+      log(
+        row,
+        row.id,
+        `cause ${cause.fingerprint} not woken (${why}): the person is in it or owns it`
+      );
+      if (why === "steward" && kind) {
+        tellPerson(row, watch, episode, kind);
+      }
+      return;
+    }
     const own = recordsProjectOf(db, row);
     const name = causeWords.name(cause.signal, cause.tool);
     const title = runTitle(row);
@@ -1589,6 +1658,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         switch (routed.to) {
           case "fresh":
           case "owner":
+            if (routed.to === "fresh") {
+              keepRun(watch, episode, routed.itemId);
+            }
             deps.line(
               row.id,
               `${line} · ${triageWords.started}\n${sessionLink(routed.instanceId, title)}`
@@ -2099,8 +2171,11 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
      * notice goes: there is nothing left to act on.
      */
     forget(id: string): void {
-      closeHit(watches.get(id)?.episode, "ended");
+      const watch = watches.get(id);
       watches.delete(id);
+      if (watch) {
+        endEpisode(watch, "ended");
+      }
       dropNotice(id);
     },
 
@@ -2137,7 +2212,14 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     switched(next: boolean): void {
       on = next;
       if (!next) {
+        // Its runs go with what it watched: no loop is open any more.
+        const runs = new Set(
+          [...watches.values()].flatMap((watch) => watch.episode?.run ?? [])
+        );
         watches.clear();
+        for (const run of runs) {
+          deps.stopRun(run);
+        }
       }
     },
 

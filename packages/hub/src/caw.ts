@@ -22,8 +22,9 @@
  *   through the one send path ({@link Caw.tell}), its context line
  *   ({@link eventContext}) in the send's reminder after their words. A
  *   delegate it started reports to it as any delegate reports to its
- *   parent, whatever its size. Every other trigger (a comment, a task's
- *   move, a pin, a card, a routine's run or report, an inbound event) goes
+ *   parent, whatever its size. Every other trigger (a comment, the
+ *   person's approval of a task, a pin, a card, a routine's run or report,
+ *   an inbound event) goes
  *   through the trigger router (triggers.ts) and never reaches it.
  * - **Notes of the chat's own acts**: the outcome of what the person's chat
  *   with Caw did (a project made, a setting changed, a type proposal
@@ -72,7 +73,7 @@ import {
   type ProjectSpend,
 } from "@cawco/core/project-conversation";
 import type { InstanceRow, SpawnPayload } from "@cawco/core/protocol";
-import { projectLink, taskLink } from "@cawco/core/references";
+import { projectLink } from "@cawco/core/references";
 import type { RelayProvider } from "@cawco/core/relays";
 import type { NeutralOrigin } from "@cawco/core/session-messages";
 import { unhandled } from "@cawco/core/unhandled";
@@ -83,7 +84,6 @@ import { projectWords } from "@cawco/core/words/project";
 import { conversationWords } from "@cawco/core/words/project-conversation";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { placeIdOf } from "@cawco/core/workspace-id";
-import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { z } from "zod";
 import type { Blocks } from "./blocks";
@@ -93,7 +93,6 @@ import type { ProjectRow } from "./db/projects";
 import type { StoredSendRefusal } from "./db/stored-types";
 import { boardTitle } from "./labels";
 import type { createLeadHome } from "./lead-home";
-import type { HubLifetimeShape } from "./lifetime";
 import { awayProblem } from "./machine-answers";
 import { defineTool, type McpTool, sentence } from "./mcp-tool";
 import { personsTier } from "./memory";
@@ -130,13 +129,7 @@ import {
 } from "./setup";
 import type { SpawnProblem } from "./spawn-problems";
 import { readStages } from "./stages";
-import {
-  MODE,
-  stagesFileOf,
-  type TaskEvent,
-  type Tasks,
-  type TaskView,
-} from "./tasks";
+import { MODE, stagesFileOf } from "./tasks";
 import {
   type Carried,
   EVENT_SKILLS,
@@ -505,8 +498,6 @@ export interface CawDeps {
    * no machine is.
    */
   readonly leadHome: ReturnType<typeof createLeadHome>;
-  /** What the conversation's let-go work runs on (lifetime.ts). */
-  readonly lifetime: HubLifetimeShape;
   /** The machines online now, and the name CawCo shows a machine by. */
   readonly machines: {
     name: (machineId: string) => string;
@@ -571,14 +562,6 @@ export interface CawDeps {
    * goes to one fresh session (triggers.ts `switchedOn`).
    */
   readonly switchedOn: (projectId: string) => void;
-  /** A task as its project's files have it, or the problem of its read (tasks.ts `get`). */
-  readonly task: (
-    projectId: string,
-    id: string
-  ) => Promise<
-    | Pick<TaskView, "id" | "kind" | "stage" | "title">
-    | ProblemsOf<ReturnType<Tasks["get"]>>
-  >;
   /** A trigger on a thing of the project, to the router (triggers.ts `routeQuietly`). */
   readonly trigger: (projectId: string, event: TriggerEvent) => void;
   /**
@@ -627,7 +610,6 @@ export const createCaw = ({
   end,
   folderChanged,
   leadHome,
-  lifetime,
   machines,
   noted,
   online,
@@ -637,7 +619,6 @@ export const createCaw = ({
   send,
   spawn,
   stops,
-  task,
   turnEnded,
   views,
   workPlace,
@@ -1786,58 +1767,6 @@ export const createCaw = ({
           );
         }
       }
-    },
-
-    /**
-     * A task changed: one that entered a stage of kind `you` by anyone but
-     * the person is a trigger on the task (triggers.ts), so whoever is on it
-     * makes sure the person has what they need.
-     */
-    taskChanged(event: TaskEvent): void {
-      // What the person or their own Caw conversation did is no news to them.
-      if (
-        event.kind === "changed" ||
-        event.actor.mover === "you" ||
-        isProjectConversation(
-          { id: event.actor.instanceId ?? "", projectId: event.projectId },
-          db.project
-        )
-      ) {
-        return;
-      }
-      const { projectId, id } = event;
-      /** The task as read now: one waiting in a stage of kind `you` is the trigger. */
-      const triggerIfWaiting = (
-        waiting: Awaited<ReturnType<typeof task>>
-      ): void => {
-        if ("kind" in waiting && waiting.kind === "you") {
-          trigger(projectId, {
-            kind: "task-move",
-            thing: {
-              kind: "task",
-              id: waiting.id,
-              name: taskLink(projectId, waiting.id, waiting.title),
-            },
-            what: `${taskLink(projectId, waiting.id, waiting.title)} moved to ${waiting.stage}, a stage that waits for the person.`,
-            delta: `It moved there${"reason" in event && event.reason ? `: ${event.reason}` : "."}`,
-            who:
-              event.actor.mover === "session"
-                ? event.actor.author.name
-                : `the ${event.actor.mover}`,
-            ...(event.actor.instanceId ? { by: event.actor.instanceId } : {}),
-          });
-        }
-      };
-      lifetime.fork(
-        "a task that waits for the person told",
-        Effect.tryPromise(() => task(projectId, id)).pipe(
-          Effect.flatMap((waiting) =>
-            Effect.sync(() => triggerIfWaiting(waiting))
-          ),
-          // A task that does not read sends nothing, as a failed read did.
-          Effect.ignore
-        )
-      );
     },
 
     /**
