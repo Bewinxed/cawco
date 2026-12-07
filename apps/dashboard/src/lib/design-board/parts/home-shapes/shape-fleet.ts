@@ -2,13 +2,13 @@
  * The parts page's fleet (fleet.ts) as Home's shapes are fed it
  * (cawco/home/shapes/home-shape.ts), as pieces of work: what was asked,
  * what came of it or what it is doing in one plain sentence, and where it
- * ran as small print. Seven things wait on the person, each answered where it
- * stands on Home: work that failed with its last line, a finished task to
- * review with its diff, a design's three directions to pick between, drawn
+ * ran as small print. Six things wait on the person, each answered where it
+ * stands on Home: a finished task to review with its diff, a design's three directions to pick between, drawn
  * (PricingHeroStandIn), a question of several answers and one of one, and
  * the migration check's Bash ask and its delegate's. Two pieces are moving,
- * one is held by a machine that went away, and two came back. `waiting` sets how
- * many of the seven stand.
+ * Caw is at a third that failed (the ledger export, which ran out of
+ * memory), one is held by a machine that went away, and two came back.
+ * `waiting` sets how many of the six stand.
  */
 
 import type { ParkedPick } from "@cawco/core/parked";
@@ -23,6 +23,17 @@ import { idOf } from "#lib/cawco/sidebar-fixture.js";
 import type { PendingPermission } from "#lib/cawco/stores/sessions.svelte.js";
 import { DELEGATES, SESSIONS } from "../fleet";
 
+/** The fleet's projects (sidebar-fixture's), as Home names them. */
+const PROJECTS = {
+  cockpit: { id: "p-cockpit", name: "cockpit" },
+  landing: { id: "p-landing", name: "caw-landing" },
+  northwind: {
+    id: "p-northwind",
+    name: "Northwind onboarding and billing migration",
+  },
+  evals: { id: "p-evals", name: "agent-evals" },
+} as const;
+
 /** How many things wait on the person: the dial's stops. */
 export type Waiting = "all" | "asks" | "one" | "none";
 
@@ -34,7 +45,7 @@ const WORK: ShapeWork[] = [
     said: "Editing SessionRow.svelte so each age stands in the row grid's trailing column",
     state: "moving",
     age: "now",
-    detail: "cockpit",
+    project: PROJECTS.cockpit,
     outcome: [],
   },
   {
@@ -43,7 +54,16 @@ const WORK: ShapeWork[] = [
     said: "Copying the hub's database to /tmp before it runs the migrations",
     state: "moving",
     age: "1m",
-    detail: "cockpit",
+    project: PROJECTS.cockpit,
+    outcome: [],
+  },
+  {
+    id: SESSIONS.failed,
+    asked: "Reconcile the ledger export",
+    said: "Caw is running it again in batches after it ran out of memory on row 418,204",
+    state: "moving",
+    age: "4m",
+    project: PROJECTS.northwind,
     outcome: [],
   },
   {
@@ -52,7 +72,7 @@ const WORK: ShapeWork[] = [
     said: "Was on shard 5 of 8 when nimbus-build-02 stopped answering; it holds its place",
     state: "held",
     age: "2h",
-    detail: "agent-evals",
+    project: PROJECTS.evals,
     outcome: [],
   },
   {
@@ -61,7 +81,7 @@ const WORK: ShapeWork[] = [
     said: "Nightly adds one migration over main: 0142_ledger_cursor.sql, from the ledger export work.",
     state: "done",
     age: "1m",
-    detail: "cockpit",
+    project: PROJECTS.cockpit,
     outcome: ["1 migration found"],
   },
   {
@@ -70,7 +90,7 @@ const WORK: ShapeWork[] = [
     said: "Removed the old usage poller and its tests; the strip reads the forecast alone now.",
     state: "done",
     age: "1d",
-    detail: "cockpit",
+    project: PROJECTS.cockpit,
     outcome: ["3 files changed", "214 lines removed", "Checks pass"],
   },
 ];
@@ -168,27 +188,16 @@ const CHECK_AFTER = `export async function checkMigrations(branch: string) {
 }
 `;
 
-/** The seven things waiting, longest-waiting first: work that failed, a task to review, a design's directions, a question of several answers, one of one, and two permissions. */
+/** The six things waiting, longest-waiting first: a task to review, a design's directions, a question of several answers, one of one, and two permissions. */
 function allNeeds(): ShapeNeed[] {
   return [
-    {
-      key: "failed-ledger",
-      kind: "failed",
-      title: "Reconcile the ledger export",
-      want: "The export ran out of memory at 2.1 GB, on row 418,204.",
-      log: "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
-      wait: "2h",
-      detail: "Northwind onboarding and billing migration",
-      sessionId: SESSIONS.failed,
-      stale: false,
-    },
     {
       key: "review-tsk-142",
       kind: "review",
       title: "Copy the hub's database before every migration check",
       want: "The check now copies the hub's database to /tmp first and runs every pending migration against the copy. Nightly passes; main still passes.",
       wait: "1h",
-      detail: "cockpit",
+      project: PROJECTS.cockpit,
       sessionId: null,
       review: { approveTo: "Done", backTo: "Doing" },
       changes: [
@@ -208,7 +217,7 @@ function allNeeds(): ShapeNeed[] {
       title: "Pricing page copy pass",
       want: HERO.ask,
       wait: "25m",
-      detail: "caw-landing",
+      project: PROJECTS.landing,
       sessionId: idOf(8),
       pick: HERO,
       stale: false,
@@ -219,7 +228,7 @@ function allNeeds(): ShapeNeed[] {
       title: "Checkout returns 404 after payment",
       want: "Which payment paths should the regression tests cover?",
       wait: "12m",
-      detail: "Northwind onboarding and billing migration",
+      project: PROJECTS.northwind,
       sessionId: SESSIONS.unread,
       request: parked(
         SESSIONS.unread,
@@ -265,7 +274,7 @@ function allNeeds(): ShapeNeed[] {
         "Cut the hero video to six seconds and caption it in four languages",
       want: "Where should the six-second cut end?",
       wait: "6m",
-      detail: "caw-landing",
+      project: PROJECTS.landing,
       sessionId: SESSIONS.long,
       request: parked(
         SESSIONS.long,
@@ -303,7 +312,7 @@ function allNeeds(): ShapeNeed[] {
       title: "Check which hubs in the fleet still stand at 0141",
       want: "Read the schema version of the hub on nimbus-build-02 over SSH",
       wait: "3m",
-      detail: "cockpit",
+      project: PROJECTS.cockpit,
       sessionId: SESSIONS.asking,
       request: parked(
         DELEGATES.needs,
@@ -325,7 +334,7 @@ function allNeeds(): ShapeNeed[] {
       title: "Why does the hub's migration check refuse a nightly branch",
       want: "Run the migration check against a copy of the hub's database",
       wait: "2m",
-      detail: "cockpit",
+      project: PROJECTS.cockpit,
       sessionId: SESSIONS.asking,
       request: parked(
         SESSIONS.asking,

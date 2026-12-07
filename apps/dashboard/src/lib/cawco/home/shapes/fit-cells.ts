@@ -12,7 +12,11 @@
  * on filling the room, so a small decision that waited less still shows
  * where a large one does not fit. Opened (`open`), nothing is past and
  * the box takes the height its columns need. How many stand past is
- * answered, for the category's "Show N more". Read as the box or any cell
+ * answered, for the category's "Show N more". A head row (`data-head`,
+ * the first child) stays in the page's flow at the box's top and every
+ * cell is packed under it; its tracks (`--pack-heads`) are the pack's own:
+ * the cards' columns, and the last one apart where a cell is pinned there,
+ * so a head stands over what it heads. Read as the box or any cell
  * changes size, in the frame's layout (frame-observer `frameObserver`), and
  * written in the frame after, never in a task of its own.
  */
@@ -25,6 +29,8 @@ const EDGE = 0.5;
 interface Measure {
   asks: Ask[];
   gap: number;
+  /** The head row's height and the gap under it: where the cells start. */
+  head: number;
   least: number;
   room: number;
   width: number;
@@ -180,17 +186,20 @@ export function fitCells(
     let read: Measure | null = null;
     const cellsOf = () =>
       [...grid.children].filter(
-        (cell): cell is HTMLElement => cell instanceof HTMLElement
+        (cell): cell is HTMLElement =>
+          cell instanceof HTMLElement && !cell.hasAttribute("data-head")
       );
+    const headOf = () =>
+      grid.querySelector<HTMLElement>(":scope > [data-head]");
     const watch = frameObserver(
       () => {
         if (!read) {
           return;
         }
-        const { asks, gap, least, room, width } = read;
+        const { asks, gap, head, least, room, width } = read;
         const lanes = Math.max(1, Math.floor((width + gap) / (least + gap)));
         const lane = (width - gap * (lanes - 1)) / lanes;
-        const limit = open() ? Number.POSITIVE_INFINITY : room;
+        const limit = open() ? Number.POSITIVE_INFINITY : room - head;
         const { feet, places } = arrange(asks, lanes, limit);
         cellsOf().forEach((cell, i) => {
           const place = places[i] ?? null;
@@ -198,7 +207,7 @@ export function fitCells(
           // A cell past the room waits unseen at the box's top, inside it,
           // so the box needs no clip (which would cut the edge cards' rings).
           cell.style.translate = place
-            ? `${place.lane * (lane + gap)}px ${place.top}px`
+            ? `${place.lane * (lane + gap)}px ${head + place.top}px`
             : "0px 0px";
         });
         grid.style.setProperty("--pack-lane", `${lane}px`);
@@ -207,8 +216,14 @@ export function fitCells(
           `${lanes > 1 ? lane * 2 + gap : lane}px`
         );
         grid.style.setProperty(
+          "--pack-heads",
+          lanes > 1 && asks.some((ask) => ask.pin)
+            ? `minmax(0, 1fr) ${lane}px`
+            : "minmax(0, 1fr)"
+        );
+        grid.style.setProperty(
           "--pack-height",
-          open() ? `${Math.max(...feet)}px` : "auto"
+          open() ? `${head + Math.max(...feet)}px` : "auto"
         );
         // Until the first pack the cells stand in the page's flow, one under
         // another; packed, each stands where its column puts it.
@@ -222,6 +237,7 @@ export function fitCells(
             width: grid.clientWidth,
             room: grid.clientHeight,
             gap: Number.parseFloat(style.columnGap) || 0,
+            head: headOf()?.offsetHeight ?? 0,
             least:
               Number.parseFloat(style.getPropertyValue("--pack-cell")) || 1,
             asks: cellsOf().map((cell) => ({

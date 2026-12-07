@@ -23,7 +23,9 @@
    * or a picture on a square. A click runs the option's own `onclick` first; one that prevents
    * the default (an "Other" that opens its field instead) is not a pick.
    *
-   * In a `chips` or `list` group it leads with the mark of its kind, so the
+   * In a `grid` group it fills its column, its words wrapping inside it.
+   *
+   * In a `chips`, `grid` or `list` group it leads with the mark of its kind, so the
    * set reads as a choice before anything is picked (fuck-dropdowns' peer
    * options, "a mark each"; HIG, Toggles: radio buttons and checkboxes): a
    * circle for one pick, a square for several, empty at rest, filled in

@@ -12,8 +12,11 @@
    *   opening large (NeedPreview);
    * - a decision: its question, its options in words (NeedDecision);
    * - a review: what came of it, its change as a diff, Send back and
-   *   Approve (NeedReview);
-   * - work that failed: why, its last lines, Try again (NeedFailed).
+   *   Approve (NeedReview).
+   * Work that failed is no card: its project's Caw takes the report and
+   * handles it, the work showing as moving, and only a question Caw puts
+   * to him reaches him, as a question (PRD, Needs you: "Something reaches
+   * the person only when it holds a question for him").
    *
    * Every line of the card starts on one edge, the panel's padding: the
    * tile, what was asked, and the body and its acts under it (his pin on
@@ -32,12 +35,12 @@
     type ShapeVerdict,
   } from "./home-shape";
   import NeedDecision from "./NeedDecision.svelte";
-  import NeedFailed from "./NeedFailed.svelte";
   import NeedPermission from "./NeedPermission.svelte";
   import NeedPreview from "./NeedPreview.svelte";
   import NeedQuestion from "./NeedQuestion.svelte";
   import NeedReview from "./NeedReview.svelte";
   import { NEED_KIND } from "./need-kind";
+  import ProjectLink from "./ProjectLink.svelte";
 
   let {
     need,
@@ -53,14 +56,11 @@
 
   const uid = $props.id();
   const kind = $derived(NEED_KIND[need.kind]);
-  /** The head's facts after its kind: its project, and how much a review changed. */
-  const facts = $derived(
-    [
-      need.detail,
-      need.kind === "review"
-        ? `${need.changes.length} ${need.changes.length === 1 ? "file" : "files"}`
-        : null,
-    ].filter((fact): fact is string => fact !== null)
+  /** How much a review changed, after its project. */
+  const changed = $derived(
+    need.kind === "review"
+      ? `${need.changes.length} ${need.changes.length === 1 ? "file" : "files"}`
+      : null
   );
 </script>
 
@@ -87,9 +87,9 @@
           <span
             class="min-w-0 flex-auto truncate type-meta text-tx-2"
             data-slot="kind-words"
-            >{#each [kind.word, ...facts] as fact, at (at)}{#if at > 0}{" · "}{/if}<span
-                class={at === 0 ? "text-tx" : undefined}>{fact}</span
-              >{/each}</span
+            ><span class="text-tx">{kind.word}</span>{" · "}<ProjectLink
+              project={need.project}
+            />{#if changed}{" · "}<span>{changed}</span>{/if}</span
           >
           <span class="flex-none type-meta num text-tx-2" data-slot="age"
             >{need.wait}</span
@@ -111,10 +111,8 @@
           <NeedPreview {drawing} {need} {onsettled} />
         {:else if need.kind === "decision"}
           <NeedDecision {need} {onsettled} />
-        {:else if need.kind === "review"}
-          <NeedReview {need} {onsettled} />
         {:else}
-          <NeedFailed {need} {onsettled} />
+          <NeedReview {need} {onsettled} />
         {/if}
       </div>
     </div>
