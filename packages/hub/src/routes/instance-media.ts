@@ -1,5 +1,5 @@
 import { IMAGE_PROVIDERS } from "@cawco/core/image-generation";
-import { Elysia, problem, t } from "elysia";
+import { Elysia, t } from "elysia";
 import { hidden } from "../hidden";
 import type { HubContext } from "../hub-context";
 import type { MachineReadsContext } from "../machine-reads";
@@ -35,27 +35,6 @@ export const instanceMediaRoutes = (
         ({ params, body, request, server }) => {
           server?.timeout(request, 0);
           return forgePost(params.id, body);
-        }
-      )
-      // A request recorded on the session that opened it, by the person
-      // (session-pulls.ts, via `person`): one opened where the hub saw it
-      // nowhere, so its updates reach that session from now on.
-      .post(
-        "/api/instances/:id/pulls",
-        { ...hidden, body: t.Object({ url: t.String({ minLength: 1 }) }) },
-        ({ params, body }) => {
-          const owned = ctx.sessionPulls.own(params.id, body.url, "person");
-          return owned
-            ? {
-                ...owned,
-                pulls:
-                  ctx.db.sessionPulls.ofSessions([params.id]).get(params.id) ??
-                  [],
-              }
-            : problem(400, {
-                code: "pull-unowned",
-                detail: `Nothing was recorded: ${body.url} names no pull or merge request, or ${params.id} no session.`,
-              });
         }
       )
       .post(

@@ -13,7 +13,8 @@
  *   result comes, and each request the result names is the session's.
  *
  * A request nobody opened through a session is nobody's, and nothing
- * follows it.
+ * follows it. Those opened before the hub recorded this were recorded once
+ * from their sessions' transcripts (db pull-owners-backfill.ts).
  */
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { NeutralMessage } from "@cawco/core/session-messages";
@@ -89,15 +90,10 @@ export const createSessionPulls = ({ db }: SessionPullsDeps) => {
 
   /**
    * `instanceId` owns the request at `url`: recorded on it, under the
-   * project its records live in. Answers the request's own URL and whether
-   * it is new to the session; undefined for a URL that names no pull or
-   * merge request, or no session.
+   * project its records live in. A URL that names no pull or merge
+   * request, or no session, records nothing.
    */
-  const own = (
-    instanceId: string,
-    url: string,
-    via: PullVia
-  ): { made: boolean; url: string } | undefined => {
+  const own = (instanceId: string, url: string, via: PullVia): void => {
     const ref = itemOfUrl(url);
     const [row] = db.getInstancesByIds([instanceId]);
     if (!(ref?.kind === "pr" && row)) {
@@ -114,7 +110,6 @@ export const createSessionPulls = ({ db }: SessionPullsDeps) => {
         `[session-pulls] ${shortId(instanceId)} owns ${ref.url} (${via})`
       );
     }
-    return { made, url: ref.url };
   };
 
   /** Each request a text names, owned by `actor` (a connection's answer, a shell call's output). */

@@ -30,3 +30,5 @@ export const SSH_MACHINES_HUB = "ssh_machines_hub";
 export const FILE_HASHES = `file_hashes:${FILE_HASH_SCHEME}`;
 /** db/migrate.ts's `opened` step, shed-artifact-histories.ts: again since it sheds a doc with its held next version. */
 export const ARTIFACT_HISTORIES_SHED = "artifact_histories_shed:held";
+/** db/migrate.ts's `opened` step, pull-owners-backfill.ts. */
+export const PULL_OWNERS = "pull_owners_backfill";
