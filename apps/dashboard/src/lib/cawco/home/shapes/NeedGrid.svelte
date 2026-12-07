@@ -18,11 +18,26 @@
    * under them (the owner's pin 1 on Home: "Needs you" stood a row over
    * "Moving" and pushed its column down). The row is laid on the pack's own
    * tracks (fit-cells `--pack-heads`) and the cells are packed under it.
+   *
+   * Each project's needs stand together as one cell, its name heading them
+   * (the owner, 2026-12-07: "micro-bentos for each project that groups all
+   * bentos related to it below it"), so a card never says its project. The
+   * groups keep the needs' order: the project whose need waited longest
+   * among stopped work leads (his pick, ask_08c3487e). A group of one card
+   * takes that card's room; a larger one takes two columns and lays its
+   * cards in pairs.
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
+  import CategoryHead from "./CategoryHead.svelte";
   import { fitCells } from "./fit-cells";
-  import type { ShapeNeed, ShapeVerdict } from "./home-shape";
+  import {
+    projectHref,
+    roomOf,
+    type ShapeNeed,
+    type ShapeProject,
+    type ShapeVerdict,
+  } from "./home-shape";
   import NeedCard from "./NeedCard.svelte";
 
   let {
@@ -49,6 +64,23 @@
     /** The grid's quiet cell, pinned to its last column's top. */
     aside?: Snippet;
   } = $props();
+
+  /** The needs by project, each group where its first need stands in the needs' order. */
+  const groups = $derived.by(() => {
+    const byProject = new Map<string, { project: ShapeProject; needs: ShapeNeed[] }>();
+    for (const need of needs) {
+      const group = byProject.get(need.project.id);
+      if (group) {
+        group.needs.push(need);
+      } else {
+        byProject.set(need.project.id, { project: need.project, needs: [need] });
+      }
+    }
+    return [...byProject.values()].map((group) => ({
+      ...group,
+      room: group.needs.length > 1 ? 2 : roomOf(group.needs[0] as ShapeNeed),
+    }));
+  });
 </script>
 
 <div
@@ -81,11 +113,36 @@
       {@render aside()}
     </div>
   {/if}
-  {#each needs as need (need.key)}
-    <NeedCard
-      {drawing}
-      {need}
-      onsettled={(verdict) => onanswer(need.key, verdict)}
-    />
+  {#each groups as group (group.project.id)}
+    <section
+      aria-labelledby="needs-{group.project.id}"
+      class="flex min-w-0 flex-col gap-space-2"
+      data-room={group.room}
+      data-slot="project-needs"
+    >
+      <CategoryHead
+        count={group.needs.length}
+        href={projectHref(group.project)}
+        id="needs-{group.project.id}"
+        label={group.project.name}
+      />
+      <!-- Two columns, the needs dealt across them in order, so a short
+           card never leaves a hole under it beside a tall one. -->
+      <div class="grid min-w-0 grid-cols-(--group-cols) items-start gap-x-space-3"
+        style:--group-cols={group.needs.length > 1 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)"}
+      >
+        {#each group.needs.length > 1 ? [0, 1] : [0] as column (column)}
+          <div class="flex min-w-0 flex-col">
+            {#each group.needs.filter((_, at) => at % (group.needs.length > 1 ? 2 : 1) === column) as need (need.key)}
+              <NeedCard
+                {drawing}
+                {need}
+                onsettled={(verdict) => onanswer(need.key, verdict)}
+              />
+            {/each}
+          </div>
+        {/each}
+      </div>
+    </section>
   {/each}
 </div>

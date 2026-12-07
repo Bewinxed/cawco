@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   /**
    * The head of one of Home's categories: its name and how much is in it,
    * one run of words, so the count stands on the name's baseline, and
@@ -9,7 +10,7 @@
    * mark starts (the owner's pin 6 on Home: the head stood between the
    * rows' marks and their titles, on neither).
    */
-  import type { Snippet } from "svelte";
+  import { Link } from "#lib/components/ui/link/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
 
   let {
@@ -17,6 +18,7 @@
     label,
     count,
     loud = false,
+    href,
     end,
   }: {
     /** The heading's id, for its section's name. */
@@ -25,6 +27,8 @@
     count: number;
     /** What needs him: the loud head, led by the needs mark; else a quiet label. */
     loud?: boolean;
+    /** Where its name opens (a project's page), when it names a place. */
+    href?: string;
     /** What stands at the head's end, on its line (the category's "Show more"). */
     end?: Snippet;
   } = $props();
@@ -45,7 +49,11 @@
     {#if loud && count > 0}
       <span class="lead-mark"><LiveDot size="md" status="needs" /></span>
     {/if}
-    <span class="min-w-0">{@render words()}</span>
+    {#if href}
+      <Link class="min-w-0" {href}>{@render words()}</Link>
+    {:else}
+      <span class="min-w-0">{@render words()}</span>
+    {/if}
   </h2>
   {#if end}
     <div class="lead-mark">{@render end()}</div>

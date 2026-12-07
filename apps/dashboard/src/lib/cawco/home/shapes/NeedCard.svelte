@@ -5,8 +5,9 @@
    * word for its kind and no mark for its asker (the owner, 2026-12-07: "the
    * agent should just put what it wants straight up"; of the asker's mark,
    * "doesn't it say needs you above anyways?"). Its headline opens the
-   * conversation it was asked in, its project stands under it as the
-   * project's reference chip, opening the project, and its context is the
+   * conversation it was asked in, with no row for its project (the owner,
+   * 2026-12-07: "do you ask a question and then say 'oh btw this is for
+   * project x'?"), and its context is the
    * agent's words: what is going on, why it asks now, and what it went
    * ahead with where its work did not stop (tsk-676). The work's own name
    * is left to the conversation the headline opens. Under them, the thing
@@ -27,11 +28,8 @@
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
   import { AskCard } from "#lib/components/ui/ask-card/index.js";
-  import { openProjectPress } from "../../project-press";
-  import ReferenceFace from "../../ReferenceFace.svelte";
   import {
     hrefOf,
-    projectHref,
     roomOf,
     type ShapeNeed,
     type ShapeVerdict,
@@ -60,17 +58,6 @@
   );
 </script>
 
-{#snippet place()}
-  <ReferenceFace
-    as="a"
-    data-slot="project"
-    href={projectHref(need.project)}
-    onclick={(event: MouseEvent) =>
-      openProjectPress(event, need.project.id, false)}
-    title={need.project.name}
-    words={need.project.name}
-  />
-{/snippet}
 
 <!-- The grid places the cell (fit-cells); the card inside it is the kit's,
      its foot pad the room to the cell under it. -->
@@ -86,7 +73,6 @@
     headline={need.want}
     held={need.stale}
     href={hrefOf(need)}
-    {place}
   >
     {#snippet children(headline)}
       {#if need.kind === "permission"}
