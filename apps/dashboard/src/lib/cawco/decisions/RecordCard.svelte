@@ -17,6 +17,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { IconChevronDown, IconUser } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
@@ -111,15 +112,11 @@
       </p>
     {/if}
     {#if card.dials.length > 0}
-      <p class="type-meta max-w-full text-tx-2">
-        {#each card.dials as [name, value], index (name)}
-          <span
-            >{index > 0 ? " · " : ""}{name}{" "}<span class="num text-tx"
-              >{value}</span
-            ></span
-          >
+      <Facts as="p" class="max-w-full">
+        {#each card.dials as [name, value] (name)}
+          <span>{name} <span class="num text-tx">{value}</span></span>
         {/each}
-      </p>
+      </Facts>
     {/if}
     {#if card.note}
       <p

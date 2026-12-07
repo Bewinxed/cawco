@@ -13,8 +13,9 @@
  * (scripts/lint/eden-answers-read.ts) over the dashboard's source; the switch check (scripts/lint/switch-exhaustiveness.ts) over
  * the dashboard's and every package's `.ts`, `.svelte.ts` and `.svelte`
  * files, every script's (scripts/, each package's and the dashboard's
- * scripts/), cawrier's and the site's, and the design rules (scripts/lint/design) over the dashboard's
- * `src`, each with the fixtures that prove it (scripts/lint/fixtures). The
+ * scripts/), cawrier's and the site's, the design rules (scripts/lint/design) over the dashboard's
+ * `src`, and the separator rule (scripts/lint/design/separators.mjs) over the
+ * dashboard's `src` and the product's words (packages/core/src/words), each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the list
  * `CAWCO_CHECK_FILES` names (one repository path a line) when it is set.
  *
@@ -44,6 +45,8 @@ const HUB_PATH_FIXTURES = `${LINT_FIXTURES}hub-path.ts`;
 const EDEN_ANSWERS_FIXTURES = `${LINT_FIXTURES}eden-answers.ts`;
 /** The closed sets held as a `text(...).$type<T>()` label that the column rule must refuse. */
 const CLOSED_TEXT_FIXTURES = `${LINT_FIXTURES}closed-text-column.ts`;
+/** The seams the separator rule must refuse in markup, code and words. */
+const SEPARATOR_FIXTURES = `${LINT_FIXTURES}separators/**/*.{svelte,ts}`;
 /** The bindings of `fetch` to another sender the alias rule must refuse. */
 const FETCH_ALIAS_FIXTURES = `${LINT_FIXTURES}fetch-alias*.ts`;
 
@@ -111,6 +114,9 @@ const schema = within(tracked("packages/hub/src/db/schema.ts"));
 const designed = within(
   tracked("apps/dashboard/src/**/*.ts", "apps/dashboard/src/**/*.svelte")
 );
+// The product's words, every string of which a person reads
+// (scripts/lint/design/separators.mjs).
+const words = within(tracked("packages/core/src/words/**/*.ts"));
 
 // The design rules load Tailwind's design system and Svelte's parser: only
 // `golar lint` reads them, not `golar tsc`. A lint worker thread hears its
@@ -119,9 +125,11 @@ const linting = isMainThread
   ? process.argv.includes("lint")
   : (getEnvironmentData("golar-env") as { mode?: string } | undefined)?.mode ===
     "lint";
-const design = linting
-  ? (await import("./scripts/lint/design/index.mjs")).designRules
-  : [];
+const designModule = linting
+  ? await import("./scripts/lint/design/index.mjs")
+  : null;
+const design = designModule?.designRules ?? [];
+const separators = designModule ? [designModule.separatorRule] : [];
 
 export default defineConfig({
   lint: {
@@ -133,6 +141,14 @@ export default defineConfig({
       {
         files: [...designed.map(literal), DESIGN_FIXTURES],
         rules: design,
+      },
+      {
+        files: [
+          ...designed.map(literal),
+          ...words.map(literal),
+          SEPARATOR_FIXTURES,
+        ],
+        rules: separators,
       },
       {
         files: [...hubCallers.map(literal), HUB_PATH_FIXTURES],

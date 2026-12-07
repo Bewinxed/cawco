@@ -351,7 +351,7 @@ export const createProjectOffers = (deps: ProjectOffersDeps) => {
       const conversation = joined
         ? undefined
         : await deps.setup(project.id, {
-            title: `Project · made from ${from}`,
+            title: `Made the project from ${from}`,
             event: { kind: "project", what: "made", name: project.name, from },
             body: "",
           });

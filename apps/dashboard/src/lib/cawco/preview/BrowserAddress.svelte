@@ -84,7 +84,7 @@
       data-mine={mine || undefined}
       data-slot="browser-address"
       role="status"
-      title={origin ? `${origin} · ${control}` : control}
+      title={origin ? `${control}: ${origin}` : control}
     >
       <span aria-hidden="true" class="mark-cell flex-none text-tx-2"
         >{@render glyph()}</span

@@ -126,12 +126,13 @@
             {specimen.duration}
             <span class="text-tx-2 tabular-nums"
               >{ms.get(specimen.duration) ?? 0}ms</span
-            >{#if specimen.curve}
-              · {specimen.curve}{/if}
+            >{#if specimen.curve}<span class="ms-space-3">{specimen.curve}</span
+              >{/if}
           </p>
           <p class="text-tx-2 type-code">
-            --duration-{specimen.duration}{#if specimen.curve}
-              · --ease-{specimen.curve}{/if}
+            --duration-{specimen.duration}{#if specimen.curve}<span
+                class="ms-space-3">--ease-{specimen.curve}</span
+              >{/if}
           </p>
           <p class="text-tx-2 type-meta">{specimen.use}</p>
         </div>
@@ -176,7 +177,7 @@
                 inert={!opened}
               >
                 <Elevated
-                  ><p class="type-label">studio-mac · 2 sessions</p></Elevated
+                  ><p class="type-label">studio-mac, 2 sessions</p></Elevated
                 >
               </div>
             </div>

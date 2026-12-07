@@ -59,13 +59,19 @@
     remove: (row) => deleteRule(store, row),
   });
 
-  const fired = (row: RuleRow) =>
-    (row.stats.totalFires === 0
+  const fired = (row: RuleRow): string[] => [
+    row.stats.totalFires === 0
       ? "Has not caught anything yet"
-      : `Fired ${times(row.stats.totalFires)}, last ${since(row.stats.lastFiredAt)}`) +
-    (row.stats.unjudged > 0
-      ? ` · ${rulesWords.unjudged(row.stats.unjudged, row.stats.lastUnjudgedWhy ?? "no reason kept")}`
-      : "");
+      : `Fired ${times(row.stats.totalFires)}, last ${since(row.stats.lastFiredAt)}`,
+    ...(row.stats.unjudged > 0
+      ? [
+          rulesWords.unjudged(
+            row.stats.unjudged,
+            row.stats.lastUnjudgedWhy ?? "no reason kept"
+          ),
+        ]
+      : []),
+  ];
 </script>
 
 <SectionFrame
@@ -151,7 +157,7 @@
           href="/config/rules/{row.id}"
           hue={HUE}
           icon={IconRules}
-          meta="{fired(row)} · {ruleSentence(row)}"
+          meta={[...fired(row), ruleSentence(row)]}
           name={row.name}
           ontoggle={(next) => acts.toggle(row, next)}
           toggling={acts.busy[row.id] === true}

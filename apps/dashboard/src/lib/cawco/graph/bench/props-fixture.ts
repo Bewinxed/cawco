@@ -23,6 +23,7 @@ const prop = (
   ...more,
 });
 const oneOf = (name: string, options: string[], fallback?: string) =>
+  // golar-ignore-next-line house/no-separator-glyph -- a TypeScript union, the prop's type as code
   prop(name, "enum", options.map((one) => `"${one}"`).join(" | "), {
     options,
     ...(fallback ? { defaultValue: `"${fallback}"` } : {}),

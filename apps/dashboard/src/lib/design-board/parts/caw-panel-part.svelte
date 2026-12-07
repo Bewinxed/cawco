@@ -101,7 +101,7 @@
     machineId: `m-${BUILD.name}`,
     ownSend: false,
     pending: [{ kind: "answers", asked: 1, answered: 0 }],
-    place: `${BUILD.name} · ${PROJECT.name}`,
+    place: `${PROJECT.name} on ${BUILD.name}`,
     project: PROJECT,
     raisedAt: ago(22),
     stale: false,

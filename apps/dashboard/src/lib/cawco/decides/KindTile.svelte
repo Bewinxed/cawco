@@ -105,7 +105,7 @@
     if (brief) {
       return own && scopeTip ? `${kind.example} ${scopeTip}` : kind.example;
     }
-    return scopeTip ? `${said.handOver} · ${scopeTip}` : said.handOver;
+    return scopeTip ? `${said.handOver}. ${scopeTip}` : said.handOver;
   });
 </script>
 

@@ -14,12 +14,12 @@ export default {
     cols: 3,
     value: null,
     options: [
-      { id: "build-box", name: "build-box", note: "Linux · 3 sessions" },
-      { id: "studio", name: "studio-mac", note: "macOS · idle" },
+      { id: "build-box", name: "build-box", note: "Linux, 3 sessions" },
+      { id: "studio", name: "studio-mac", note: "macOS, idle" },
       {
         id: "nimbus",
         name: "nimbus-build-02",
-        note: "Linux · away",
+        note: "Linux, away",
         disabled: true,
       },
     ],

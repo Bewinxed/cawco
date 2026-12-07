@@ -12,7 +12,7 @@ export const spendWords = {
   /** The one field's label. */
   onCap: "When one is reached",
   /** The settings could not be read, with the hub's clause. */
-  unread: (clause: string) => `Could not read the spend settings — ${clause}.`,
+  unread: (clause: string) => `Could not read the spend settings: ${clause}.`,
 };
 
 /** What reaching a budget can do, in the order the field lists them. */

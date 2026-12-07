@@ -67,7 +67,7 @@ export const updatesWords = {
   waitsForHubTrial: (version: string) =>
     `Waits for its hub to finish installing ${version}`,
   /** The machine's line in the notice of an install under way, while it waits for its hub. */
-  installLineWaitsForHub: (name: string) => `· ${name} · waiting for its hub`,
+  installLineWaitsForHub: (name: string) => `${name} waits for its hub`,
   /** The agent's log line when its hub refused or dropped the connection (`code`) before it answered `what`: no answer, never a failed attempt. */
   /** A step of an install (a service manager call, a build's `binary-units`) given its bound, and stopped past it. */
   didNotEnd: (what: string, seconds: number) =>

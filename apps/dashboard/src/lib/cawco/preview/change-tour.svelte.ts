@@ -94,7 +94,7 @@ export class ChangeTour {
     );
     const pinLabel = (id: string) => {
       const pin = this.#deps.paneDoc.pins.find((one) => one.id === id);
-      return pin ? `Pin ${pin.number} · ${pinName(pin)}` : "";
+      return pin ? `Pin ${pin.number}, ${pinName(pin)}` : "";
     };
     const told = new Set<string>();
     const stops: ChangeStop[] = [];

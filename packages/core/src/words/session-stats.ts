@@ -10,7 +10,7 @@ export const sessionStatWords = {
   context: (used: number): string => `${Math.round(used)}% of context`,
   /** The context meter's tooltip: "76k of 200k tokens", and when it was read while the session isn't running. */
   contextTokens: (used: string, max: string, readAt: string | null): string =>
-    `${used} of ${max} tokens${readAt ? ` · read at ${readAt}` : ""}`,
+    `${used} of ${max} tokens${readAt ? `, read at ${readAt}` : ""}`,
   /** In the meter's place while the context is being read. */
   contextReading: "Reading context…",
   /** In the meter's place while a running turn holds the session and it can't be asked. */
@@ -24,5 +24,5 @@ export const sessionStatWords = {
   limitResets: (at: string | null, age: string | null): string =>
     [at ? `Resets ${at}` : null, age ? `read ${age} ago` : null]
       .filter(Boolean)
-      .join(" · ") || "No reset reported",
+      .join(", ") || "No reset reported",
 };

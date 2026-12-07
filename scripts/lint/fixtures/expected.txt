@@ -78,3 +78,15 @@ scripts/lint/fixtures/design/planted.svelte:49:13 design/no-arbitrary-values
 scripts/lint/fixtures/design/planted.svelte:49:13 house/no-raw-class-values
 scripts/lint/fixtures/design/planted.svelte:50:14 house/mono-in-code-role
 scripts/lint/fixtures/design/planted.svelte:51:14 house/mono-in-code-role
+scripts/lint/fixtures/separators/planted.svelte:12:27 house/no-separator-glyph
+scripts/lint/fixtures/separators/planted.svelte:13:29 house/no-separator-glyph
+scripts/lint/fixtures/separators/planted.svelte:20:13 house/no-separator-glyph
+scripts/lint/fixtures/separators/planted.svelte:21:11 house/no-separator-glyph
+scripts/lint/fixtures/separators/planted.svelte:22:17 house/no-separator-glyph
+scripts/lint/fixtures/separators/planted.svelte:23:13 house/no-separator-glyph
+scripts/lint/fixtures/separators/planted.ts:7:14 house/no-separator-glyph
+scripts/lint/fixtures/separators/planted.ts:8:63 house/no-separator-glyph
+scripts/lint/fixtures/separators/words/planted.ts:8:49 house/no-separator-glyph
+scripts/lint/fixtures/separators/words/planted.ts:9:9 house/no-separator-glyph
+scripts/lint/fixtures/separators/words/planted.ts:10:9 house/no-separator-glyph
+scripts/lint/fixtures/separators/words/planted.ts:14:41 house/no-separator-glyph

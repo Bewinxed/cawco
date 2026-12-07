@@ -27,9 +27,9 @@ public enum Words {
             "Configure › \(label)"
         }
 
-        /// A page's document title: "Accounts · Configure · CawCo".
+        /// A page's document title: "Configure Accounts".
         public static func documentTitle(title: String) -> String {
-            "\(title) · Configure · CawCo"
+            "Configure \(title)"
         }
 
         /// A rail row whose editor holds edits not saved yet.
@@ -205,13 +205,13 @@ public enum Words {
 
         /// An Antigravity account's sign-in method, as its picker row and its account name it (core harness/agy-account.ts `AgyMethod`): agy's four ACP methods.
         public enum AgyMethods {
-            public static let oauthPersonal = "Antigravity · Google account"
+            public static let oauthPersonal = "Antigravity with a Google account"
 
-            public static let oauthBusiness = "Antigravity · Gemini Enterprise"
+            public static let oauthBusiness = "Antigravity with Gemini Enterprise"
 
-            public static let geminiApiKey = "Antigravity · Gemini API key"
+            public static let geminiApiKey = "Antigravity with a Gemini API key"
 
-            public static let agentPlatform = "Antigravity · Agent Platform"
+            public static let agentPlatform = "Antigravity on Agent Platform"
 
             /// Each word by the key it stands under, for a lookup by data value.
             public static let byKey: [String: String] = ["oauth-personal": oauthPersonal, "oauth-business": oauthBusiness, "gemini-api-key": geminiApiKey, "agent-platform": agentPlatform]
@@ -534,7 +534,7 @@ public enum Words {
 
             /// An account whose setup was left before it was done, on its row in the list.
             public static func unfinished(step: String) -> String {
-                "Setup not finished · \(step)"
+                "Setup not finished, left at \(step)"
             }
 
             public enum Steps {
@@ -654,7 +654,7 @@ public enum Words {
             }
 
             public static func withMoves(line: String) -> String {
-                "\(line) · Moves at the limit"
+                "\(line). Moves at the limit"
             }
         }
 
@@ -673,11 +673,6 @@ public enum Words {
             public static let yours = "Your sessions"
 
             public static let delegates = "Delegates"
-
-            /// The strategy a tab has, after its name: "Your sessions · Spread".
-            public static func trail(strategy: String) -> String {
-                "· \(strategy)"
-            }
 
             public static let pinnedAccount = "Pinned account"
 
@@ -715,9 +710,9 @@ public enum Words {
                 "\(strategy) to \(account)"
             }
 
-            /// "You: Pinned to you@gmail.com · Delegates: Soonest reset".
+            /// "You: Pinned to you@gmail.com. Delegates: Soonest reset".
             public static func line(yours: String, delegates: String) -> String {
-                "You: \(yours) · Delegates: \(delegates)"
+                "You: \(yours). Delegates: \(delegates)"
             }
         }
 
@@ -869,7 +864,7 @@ public enum Words {
 
             /// Any of the above, held on an account whose provider's saved at-limit policy does not read (hub db/accounts.ts `atLimitUnread`): the hub acts on the restrictive policy (core `RESTRICTIVE_AT_LIMIT`) until it is saved again.
             public static func policyUnread(stalled: String) -> String {
-                "\(stalled) · Saved at-limit policy unreadable: no automatic moves, compaction or filing until saved in Configure › Accounts"
+                "\(stalled). The saved at-limit policy can't be read, so nothing moves, compacts or files by itself until it is saved again in Configure › Accounts"
             }
         }
 
@@ -935,9 +930,9 @@ public enum Words {
                 "\(scope) \(name)"
             }
 
-            /// A model's own window as a bar's label: "Week · Fable".
+            /// A model's own window as a bar's label: "Week for Fable".
             public static func scopedLabel(label: String, scope: String) -> String {
-                "\(label) · \(scope)"
+                "\(label) for \(scope)"
             }
 
             /// A window of no known length where placement lists an account's windows: "another window 20%".
@@ -1679,7 +1674,7 @@ public enum Words {
         }
 
         /// While the session's machine is offline.
-        public static let connectOffline = "Machine offline — can't connect yet."
+        public static let connectOffline = "The machine is offline, so it can't connect yet."
 
         /// The line the card becomes once it settled, in the tool row's form: connected, as whom and with what access; not connected; and a kept sign-in that later lapsed.
         public static func recordConnected(server: String) -> String {
@@ -1833,17 +1828,17 @@ public enum Words {
         public static let archiveHeldPending = "Saving…"
 
         /// The projects list is empty and no machine runs CawCo yet.
-        public static let noProjectsNoMachines = "No projects yet — start one with New project. Once CawCo runs on a machine, its checkouts group here too."
+        public static let noProjectsNoMachines = "No projects yet. Start one with New project. Once CawCo runs on a machine, its checkouts group here too."
 
         /// The projects list is empty while machines are joined.
-        public static let noProjects = "No projects yet — name a checkout to group its sessions."
+        public static let noProjects = "No projects yet. Name a checkout to group its sessions."
 
         /// The phone's and narrow window's burger, which opens the sidebar over the page.
         public static let openNavigation = "Open navigation"
 
         /// The sessions' sort: its button, named with the order it holds, and the order by last activity.
         public static func sortSessions(order: String) -> String {
-            "Sort sessions — currently \(order)"
+            "Sort sessions, currently \(order)"
         }
 
         public static let lastActivity = "Last activity"
@@ -1934,7 +1929,7 @@ public enum Words {
 
         /// Where the row comes from: onboarding, on the hub's machine's Tailscale.
         public static func meta(host: String) -> String {
-            "Onboarding · Tailscale on \(host)"
+            "Onboarding, Tailscale on \(host)"
         }
 
         /// MagicDNS is off, and HTTPS Certificates need it (tailscale.com/kb/1153/enabling-https: "Enable MagicDNS if not already enabled").
@@ -2406,7 +2401,7 @@ public enum Words {
 
         /// A machine as the select lists it: its label, then its OS.
         public static func machineOption(label: String, os: String) -> String {
-            "\(label) · \(os)"
+            "\(label) (\(os))"
         }
 
         /// The select before the person has chosen one: no machine is offered for them.
@@ -2645,7 +2640,7 @@ public enum Words {
         public static let story = "Story"
 
         public static func storyOption(name: String, edited: Bool) -> String {
-            edited ? "\(name) · edited" : name
+            edited ? "\(name) (edited)" : name
         }
 
         public static let duplicateStory = "Duplicate the story"
@@ -2918,7 +2913,7 @@ public enum Words {
 
         /// The machine's line in the notice of an install under way, while it waits for its hub.
         public static func installLineWaitsForHub(name: String) -> String {
-            "· \(name) · waiting for its hub"
+            "\(name) waits for its hub"
         }
 
         /// A step of an install (a service manager call, a build's `binary-units`) given its bound, and stopped past it.
@@ -3024,19 +3019,19 @@ public enum Words {
             decided == cards ? "\(decided) decided" : "\(decided) of \(cards) decided"
         }
 
-        /// What a decided page made, after its figure: `12 decided · 14 tasks`.
+        /// What a decided page made, after its figure: `12 decided, 14 tasks`.
         public static func decidedTasks(figure: String, tasks: Int) -> String {
-            "\(figure) · \(tasks) \(tasks == 1 ? "task" : "tasks")"
+            "\(figure), \(tasks) \(tasks == 1 ? "task" : "tasks")"
         }
 
-        /// `· 3 notes` after a page's figure while it is picked on.
+        /// `3 notes` after a page's figure while it is picked on.
         public static func notes(notes: Int) -> String {
-            "· \(notes) \(notes == 1 ? "note" : "notes")"
+            "\(notes) \(notes == 1 ? "note" : "notes")"
         }
 
-        /// A decided page's head meta: its figure and when it was decided, `12 decided · 3d ago`.
+        /// A decided page's head meta: its figure and when it was decided, `12 decided, 3d ago`.
         public static func decidedAt(figure: String, age: String) -> String {
-            "\(figure) · \(age == "now" ? "now" : "\(age) ago")"
+            "\(figure), \(age == "now" ? "now" : "\(age) ago")"
         }
 
         /// A page's state pill: sent to its session or Caw, then decided.
@@ -3057,7 +3052,7 @@ public enum Words {
 
         /// The pill's whole state, for a pointer that rests on it.
         public static func pillTitle(word: String, who: String) -> String {
-            "\(word) · \(who)"
+            "\(word), \(who)"
         }
 
         /// The page's one coral act while it is picked on, and while it runs.
@@ -3483,7 +3478,7 @@ public enum Words {
 
         /// A run's word and its exact time, for a hover.
         public static func wordAt(word: String, at: String) -> String {
-            "\(word) · \(at)"
+            "\(word) at \(at)"
         }
 
         public static let runNow = "Run now"
@@ -3807,9 +3802,9 @@ public enum Words {
         /// The hub is away, so nothing can be counted (why is the connection band's to say).
         public static let waiting = "Waiting for the hub"
 
-        /// After what he says, while any notice stands: " · 2 notices".
+        /// After what he says, while any notice stands: "2 notices".
         public static func notices(count: Int) -> String {
-            " · \(count) \(count == 1 ? "notice" : "notices")"
+            "\(count) \(count == 1 ? "notice" : "notices")"
         }
     }
 
@@ -3820,7 +3815,7 @@ public enum Words {
 
         /// His composer's hint, in the panel's hero and on his conversation: it names him, never "the agent".
         public enum Placeholder {
-            public static let full = "Message Caw…  /  for commands, @ to mention"
+            public static let full = "Message Caw… Type / for commands, @ to mention"
 
             public static let short = "Message Caw…"
 
@@ -3846,11 +3841,11 @@ public enum Words {
         public enum Status {
             /// Events off, with what the conversation started still finishing.
             public static func offFinishing(count: Int) -> String {
-                "Events off · \(count) still finishing"
+                "Events off, \(count) still finishing"
             }
 
             /// Events off, nothing running: only the person's words reach it.
-            public static let off = "Events off · answers when you write"
+            public static let off = "Events off, answers when you write"
 
             /// It waits on an answer of yours.
             public static let waiting = "Waiting on you"
@@ -4156,7 +4151,7 @@ public enum Words {
         public static let ghNone = "No machine's gh is signed in. Run gh auth login on one, or sign in with a code."
 
         public static func ghUnread(clause: String) -> String {
-            "Could not ask the machines about gh — \(clause)."
+            "Could not ask the machines about gh: \(clause)."
         }
 
         /// The list of gh accounts, as a screen reader names it.
@@ -4184,7 +4179,7 @@ public enum Words {
 
         /// Where a gh account is: its machine, and its host when that is a GitHub Enterprise.
         public static func ghWhere(machine: String, host: String) -> String {
-            host == "github.com" ? machine : "\(machine) · \(host)"
+            host == "github.com" ? machine : "\(host) on \(machine)"
         }
 
         public static func ghConnectOne(login: String, machine: String) -> String {
@@ -4275,7 +4270,7 @@ public enum Words {
         }
 
         public static func unread(clause: String) -> String {
-            "Could not read the connections — \(clause)."
+            "Could not read the connections: \(clause)."
         }
 
         // packages/core/src/words/connections.ts `CONNECTION_SERVICES`
@@ -4378,15 +4373,15 @@ public enum Words {
 
         public static let nameKept = "The name is the key a running call already asks for by; renaming means creating a new type."
 
-        public static let nameRule = "Lowercase letters, digits and hyphens — the exact string a delegate call's type param names."
+        public static let nameRule = "Lowercase letters, digits and hyphens: the exact string a delegate call's type param names."
 
         public static let duplicate = "Another delegate type already has that name. Two types called the same thing are two a calling agent cannot tell apart."
 
-        public static let newSessions = "Changes apply to new sessions only — running sessions keep the type list they started with."
+        public static let newSessions = "Changes apply to new sessions only. Running sessions keep the type list they started with."
 
         public static let description = "Description"
 
-        public static let descriptionHint = "What the calling model reads to decide whether this is the type to route to — not a note for you, a routing signal for it."
+        public static let descriptionHint = "What the calling model reads to decide whether this is the type to route to. It is a routing signal for the model, not a note for you."
 
         public static let descriptionPlaceholder = "Read-only codebase exploration and fan-out search; returns conclusions, not file dumps."
 
@@ -4404,7 +4399,7 @@ public enum Words {
 
         public static let reach = "What it can reach"
 
-        public static let reachNote = "Comma-separated. Skills and tools denied are optional narrowings — empty means the delegate has the harness's ordinary defaults."
+        public static let reachNote = "Comma-separated. Skills and tools denied are optional narrowings; left empty, the delegate has the harness's ordinary defaults."
 
         public static let skills = "Skills"
 
@@ -4444,7 +4439,7 @@ public enum Words {
             "“\(name)” in Types it may start is not a type name: lowercase letters, digits and hyphens"
         }
 
-        public static let problemDescription = "a delegate type needs a description — it is the whole of how the calling model routes to it"
+        public static let problemDescription = "a delegate type needs a description, since it is the whole of how the calling model routes to it"
 
         public static let problemModel = "a delegate type needs a model"
 
@@ -4500,7 +4495,7 @@ public enum Words {
 
         /// A remote server's meta line leads with its transport.
         public static func transportOf(transport: String, url: String) -> String {
-            "\(transport) · \(url)"
+            "\(transport) at \(url)"
         }
 
         /// A row's sign-in, for a server that signs in with OAuth.
@@ -4564,7 +4559,7 @@ public enum Words {
         }
 
         public static func callsAs(name: String) -> String {
-            "What sessions call its tools — `mcp__\(name)__…`. New sessions pick it up; a running session keeps the servers it started with."
+            "What sessions call its tools: `mcp__\(name)__…`. New sessions pick it up; a running session keeps the servers it started with."
         }
 
         public static let howItRuns = "How machines run it"
@@ -4609,14 +4604,14 @@ public enum Words {
 
         public static let transportHttp = "HTTP"
 
-        public static let transportSse = "SSE · deprecated"
+        public static let transportSse = "SSE (deprecated)"
 
         public static let headers = "Headers"
 
         public static let environment = "Environment"
 
         /// Backticks mark what is set in the code face (Coded.svelte, `coded`).
-        public static let expanded = "`${VAR}` is expanded on each machine, from that machine's own environment — secrets never pass through the hub."
+        public static let expanded = "`${VAR}` is expanded on each machine, from that machine's own environment, so secrets never pass through the hub."
 
         public static let headerKey = "Authorization"
 
@@ -4627,7 +4622,7 @@ public enum Words {
         public static let envValue = "${MY_API_KEY}"
 
         /// A secret the hub holds, in its value's place: the hub never says it, so typing replaces it and removing the line clears it.
-        public static let secretSet = "Set · type to replace"
+        public static let secretSet = "Set, type to replace"
 
         /// Under the URL of a server whose address carries a key (a query parameter or a password).
         public static let urlKeyHeld = "Key held for this address. Type a new one in the address to replace it."
@@ -4706,10 +4701,10 @@ public enum Words {
 
         public static let everySession = "Loaded into every session"
 
-        public static let noMemory = "The fleet keeps no memory yet — write one, or adopt a machine's copy"
+        public static let noMemory = "The fleet keeps no memory yet. Write one, or adopt a machine's copy"
 
         public static func facts(size: String, ago: String) -> String {
-            "\(size) · saved \(ago)"
+            "\(size), saved \(ago)"
         }
 
         /// How long ago, as utils/time.ts `formatDistanceToNow` says it.
@@ -4719,7 +4714,7 @@ public enum Words {
             "\(span) ago"
         }
 
-        public static let unsavedDraft = " · unsaved draft"
+        public static let unsavedDraft = "Unsaved draft"
 
         public static let deleteEverywhere = "Delete everywhere"
 
@@ -4738,7 +4733,7 @@ public enum Words {
 
         public static let creating = "Creating…"
 
-        public static let needsPath = "A document needs a path — models/deepseek-v4.md, say."
+        public static let needsPath = "A document needs a path, such as models/deepseek-v4.md."
 
         public static func alreadyLinked(path: String) -> String {
             "“\(path)” is already a linked document."
@@ -4784,9 +4779,9 @@ public enum Words {
         public static let unsaved = "Unsaved changes"
 
         /// Said after `unsaved` only where a keyboard can press it.
-        public static let saveShortcut = " · ⌘S saves"
+        public static let saveShortcut = "⌘S saves"
 
-        public static let unsavedShort = " · unsaved"
+        public static let unsavedShort = "unsaved"
 
         public static let contents = "Contents"
 
@@ -4830,14 +4825,14 @@ public enum Words {
 
         public static let noMachines = "No machines yet"
 
-        public static let landsFirst = " — this lands on the first one that registers."
+        public static let landsFirst = "This lands on the first one that registers."
 
         public static func inSyncOn(count: Int) -> String {
             "In sync on \(count) machine\(count == 1 ? "" : "s")."
         }
 
         public static func offlineSync(names: String) -> String {
-            "\(names) offline — they sync when back."
+            "\(names) offline. They sync when back."
         }
 
         public static let inSync = "In sync"
@@ -4848,7 +4843,7 @@ public enum Words {
 
         public static let notReported = "Not reported"
 
-        public static let offlineWhenBack = " · offline, it syncs when back"
+        public static let offlineWhenBack = "offline, it syncs when back"
 
         public static let adoptCopy = "Adopt this copy"
 
@@ -4863,26 +4858,26 @@ public enum Words {
         public static let noCopy = "This machine has no copy of this file."
 
         /// Why a document's path cannot be used (fleet.ts `memoryDocProblem`).
-        public static let problemNotMarkdown = "a linked document is markdown — its path has to end in .md"
+        public static let problemNotMarkdown = "a linked document is markdown, so its path has to end in .md"
 
         public static func problemAbsolute(path: String, layer: String) -> String {
-            "“\(path)” is absolute — a document's path is relative to \(layer)/"
+            "“\(path)” is absolute, but a document's path is relative to \(layer)/"
         }
 
         public static func problemBackslash(path: String) -> String {
-            "“\(path)” uses backslashes — the path is the same string on every machine, so it is forward-slashed"
+            "“\(path)” uses backslashes, but the path is the same string on every machine, so it is forward-slashed"
         }
 
         public static func problemAt(path: String) -> String {
-            "“\(path)” has an @ — a machine reports a project's copy of a document as <path>@<place>"
+            "“\(path)” has an @, which a machine uses to report a project's copy of a document as <path>@<place>"
         }
 
         public static func problemSegments(path: String) -> String {
-            "“\(path)” is not a usable path — no empty, “.” or “..” segments"
+            "“\(path)” is not a usable path: it can have no empty, “.” or “..” segments"
         }
 
         public static func problemDotted(path: String) -> String {
-            "“\(path)” hides a segment behind a dot — the set is documents, not dotfiles"
+            "“\(path)” hides a segment behind a dot, but the set is documents, not dotfiles"
         }
 
         /// The parts a document's sessions are said in (fleet.ts `scopeWords`).
@@ -4984,7 +4979,7 @@ public enum Words {
         public static let checking = "Checking…"
 
         public static func updateAvailable(from: String, to: String) -> String {
-            "Update available · \(from) → \(to)"
+            "Update available: \(from) → \(to)"
         }
 
         /// The update badge's action, and its tooltip naming what it fetches.
@@ -5000,7 +4995,7 @@ public enum Words {
 
         /// A refresh's outcome and how long ago it landed (lib/utils/time.ts `formatAgeShort`).
         public static func outcomeAge(outcome: String, age: String) -> String {
-            "\(outcome) · \(age == "now" ? "just now" : "\(age) ago")"
+            "\(outcome), \(age == "now" ? "just now" : "\(age) ago")"
         }
 
         public static func alreadyLatest(version: String) -> String {
@@ -5054,7 +5049,7 @@ public enum Words {
 
         public static let namePlaceholder = "impeccable"
 
-        public static let landsIn = "The directory it lands in —"
+        public static let landsIn = "The directory it lands in:"
 
         public static func inProjectFolders(project: String) -> String {
             " in each of \(project)'s folders"
@@ -5090,7 +5085,7 @@ public enum Words {
         public static let readingManifest = "Reading its marketplace.json…"
 
         public static func installsAs(name: String) -> String {
-            "What its plugins are installed as — `plugin@\(name)`."
+            "What its plugins are installed as: `plugin@\(name)`."
         }
 
         public static func callsItself(name: String) -> String {
@@ -5114,11 +5109,11 @@ public enum Words {
         /// On each machine.
         public static let onEachMachine = "On each machine"
 
-        public static let inventoryNote = "What each machine really has, whoever put it there — read live, never stored. Anything the fleet does not manage can be adopted into it."
+        public static let inventoryNote = "What each machine really has, whoever put it there, read live and never stored. Anything the fleet does not manage can be adopted into it."
 
         public static let noMachines = "No machines yet"
 
-        public static let noMachinesAfter = " — each one reports what it has once it registers."
+        public static let noMachinesAfter = ". Each one reports what it has once it registers."
 
         public static let showWhatItHas = "Show what it has"
 
@@ -5144,11 +5139,11 @@ public enum Words {
 
         /// A marketplace the hub could not read or link, with its reason.
         public static func couldNotRead(what: String, why: String) -> String {
-            "Could not read \(what) — \(why)."
+            "Could not read \(what): \(why)."
         }
 
         public static func couldNotLink(what: String, why: String) -> String {
-            "Could not link \(what) — \(why)."
+            "Could not link \(what): \(why)."
         }
 
         public static let saidNothing = "it said nothing"
@@ -5197,7 +5192,7 @@ public enum Words {
 
         /// The setting could not be read.
         public static func unread(why: String) -> String {
-            "Could not read Find's settings — \(why)."
+            "Could not read Find's settings: \(why)."
         }
     }
 
@@ -5210,7 +5205,7 @@ public enum Words {
 
         /// The settings could not be read, with the hub's clause.
         public static func unread(clause: String) -> String {
-            "Could not read the spend settings — \(clause)."
+            "Could not read the spend settings: \(clause)."
         }
 
         // packages/core/src/words/spend.ts `SPEND_ON_CAP`

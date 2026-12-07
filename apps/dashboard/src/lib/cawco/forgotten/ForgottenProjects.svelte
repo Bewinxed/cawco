@@ -42,6 +42,7 @@
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import pickersForgottenLedgerBones from "#lib/components/ui/skeleton/bones/pickers-forgotten-ledger.bones.json";
   import pickersForgottenLedgerEmptyBones from "#lib/components/ui/skeleton/bones/pickers-forgotten-ledger.empty.bones.json";
@@ -451,11 +452,13 @@
                   {@render columns(count, forgot)}
                   <span
                     data-slot="facts"
-                    class="col-start-2 hidden type-meta text-pretty text-tx-2 @max-desk/forgotten:block"
-                    >{projectTrashWords.heldFacts(
-                      one.rows.length,
-                      forgot
-                    )}</span
+                    class="col-start-2 hidden @max-desk/forgotten:block"
+                    ><Facts
+                      facts={[
+                        projectTrashWords.heldFacts(one.rows.length),
+                        projectEndWords.forgottenAt(forgot),
+                      ]}
+                    /></span
                   >
                   <div
                     data-box
@@ -602,8 +605,13 @@
                  named, since the heads are gone. -->
                   <span
                     data-slot="facts"
-                    class="col-start-2 hidden type-meta text-pretty text-tx-2 @max-desk/forgotten:block"
-                    >{projectEndWords.factsLine(facts, forgot)}</span
+                    class="col-start-2 hidden @max-desk/forgotten:block"
+                    ><Facts
+                      facts={[
+                        projectEndWords.bringsBack(facts),
+                        projectEndWords.forgottenAt(forgot),
+                      ]}
+                    /></span
                   >
                   <div
                     data-box

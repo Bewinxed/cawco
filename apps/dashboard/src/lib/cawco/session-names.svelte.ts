@@ -239,9 +239,7 @@ export function sessionHarness(name: string): string | null {
  * a card or a tail says it in place of its live transcript: its state, its
  * row's facts (project, role, machine) and its age, the finder's words.
  */
-export function sessionFacts(answer: NamedSession, now = Date.now()): string {
+export function sessionFacts(answer: NamedSession, now = Date.now()): string[] {
   const shown = rowOf(answer, now);
-  return [shown.state.word, ...shown.meta, age(answer.lastActivity, now)]
-    .filter(Boolean)
-    .join(" · ");
+  return [shown.state.word, ...shown.meta, age(answer.lastActivity, now)];
 }

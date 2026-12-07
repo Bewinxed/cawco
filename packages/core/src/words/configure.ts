@@ -308,8 +308,8 @@ export const configureWords = {
    * through here (configurePage, by its slug, on the web and the machines).
    */
   page: (label: string) => `Configure › ${label}`,
-  /** A page's document title: "Accounts · Configure · CawCo". */
-  documentTitle: (title: string) => `${title} · Configure · CawCo`,
+  /** A page's document title: "Configure Accounts". */
+  documentTitle: (title: string) => `Configure ${title}`,
   /** A rail row whose editor holds edits not saved yet. */
   unsaved: "Unsaved changes",
   /** The badge's words, for the pointer and a screen reader. */

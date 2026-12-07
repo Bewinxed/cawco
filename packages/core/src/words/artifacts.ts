@@ -107,7 +107,7 @@ export const artifactWords = {
   noStories: (file: string) => `${file} has no stories yet. Add one below.`,
   story: "Story",
   storyOption: (name: string, edited: boolean) =>
-    edited ? `${name} · edited` : name,
+    edited ? `${name} (edited)` : name,
   duplicateStory: "Duplicate the story",
   duplicate: "Duplicate",
   moveStoryUp: "Move the story up",

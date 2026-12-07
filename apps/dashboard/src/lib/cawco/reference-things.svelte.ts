@@ -270,7 +270,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
       label: view.title,
       state: stageLabel(view.stage),
       peek: [
-        `${view.id} · ${projectsStore.project(project)?.name ?? project}`,
+        `${view.id} in ${projectsStore.project(project)?.name ?? project}`,
         view.description.split("\n").find((line) => line.trim()) ?? "",
       ].filter(Boolean),
       place: {
@@ -294,7 +294,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
       ? {
           label: found.text,
           state: found.done ? TICKED : UNTICKED,
-          peek: [`${view.id} · ${view.title}`],
+          peek: [`${view.id}: ${view.title}`],
           place: {
             href: `${projectHref(project)}?task=${encodeURIComponent(task)}&todo=${encodeURIComponent(todo)}`,
             task: { projectId: project, taskId: task, todo },
@@ -317,7 +317,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
           0,
           /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 3
         )
-        .map((step) => `${STEP_WORDS[step.status] ?? ""} · ${step.content}`),
+        .map((step) => `${STEP_WORDS[step.status] ?? ""}: ${step.content}`),
       place: { plan: id },
     };
   },

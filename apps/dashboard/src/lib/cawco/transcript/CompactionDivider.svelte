@@ -137,7 +137,7 @@
       row.preTokens && `${Math.round(row.preTokens / 1000)}k tokens before`,
     ]
       .filter(Boolean)
-      .join(" · ")
+      .join(", ")
   );
 
   /**

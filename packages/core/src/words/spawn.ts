@@ -387,7 +387,8 @@ export const spawnWords = {
     noMatches: "No matches",
     /** The prompt's placeholder, and its keys beside it. */
     promptPlaceholder: "What should the agent do first?",
-    promptKeys: "@ machine or project · / skills and plugins",
+    // golar-ignore-next-line house/no-separator-glyph -- the slash is the key to type, named as itself
+    promptKeys: "Type @ for a machine or project, / for skills and plugins",
   },
 
   /** The account chip. */
@@ -447,7 +448,7 @@ export const spawnWords = {
     idle: "Idle",
     running: (count: number) => `${count} session${count === 1 ? "" : "s"}`,
     willClone: "will clone",
-    willCloneSized: (size: string) => `will clone · ${size}`,
+    willCloneSized: (size: string) => `will clone ${size}`,
     noneCheckedIn: "No machines have checked in.",
     connect: "Connect a machine…",
   },
@@ -513,7 +514,7 @@ export const spawnWords = {
     oldDaemon: (machine: string) =>
       `CawCo on ${machine} is too old to list repositories. Update it (Configure › Updates), or paste a git URL.`,
     /** A pasted URL's host, before its `owner/name`, where the host is not GitHub. */
-    onHost: (host: string) => `${host} · `,
+    onHost: (host: string) => `${host}/`,
     /** A pasted GitHub URL where the machine's gh sees no repository. */
     notOnGithub: (machine: string) =>
       `GitHub has no repository here that gh can see. Cloning uses ${machine}'s git credentials.`,

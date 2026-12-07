@@ -18,7 +18,7 @@ import { extensionOf } from "../lightbox/extension";
 export function sizeLine(content: string): string {
   const lines = content.split("\n").length;
   const bytes = new TextEncoder().encode(content).length;
-  return `${lines} ${lines === 1 ? "line" : "lines"} · ${humanSize(bytes)}`;
+  return `${lines} ${lines === 1 ? "line" : "lines"}, ${humanSize(bytes)}`;
 }
 
 /** "12 lines": what a text's chip says after its name, where a tile says its size too. */

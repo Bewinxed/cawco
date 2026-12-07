@@ -181,8 +181,8 @@
           <TabItem {label} value={kind}>
             {#snippet trail()}
               <span
-                class="ms-space-1 font-normal text-tx-2 @max-sm/kinds:hidden"
-                >{words.trail(strategyLabel(draft[kind].strategy))}</span
+                class="ms-space-2 font-normal text-tx-2 @max-sm/kinds:hidden"
+                >{strategyLabel(draft[kind].strategy)}</span
               >
             {/snippet}
           </TabItem>

@@ -36,8 +36,8 @@
   const types = $derived(store.types.value ?? []);
   const projects = $derived(store.projectTypes.value ?? []);
 
-  /** Harness, model, effort, and every narrowing, as one short line. */
-  function runsOn(row: DelegateType): string {
+  /** Harness, model, effort, and every narrowing, each a fact of its own. */
+  function runsOn(row: DelegateType): string[] {
     const parts = [row.harness, row.model];
     if (row.effort) {
       parts.push(words.effortOf(row.effort));
@@ -55,7 +55,7 @@
           : words.mayStartShort(row.mayStart.join(", "))
       );
     }
-    return parts.join(" · ");
+    return parts;
   }
 
   /** Delete: at once, with Undo in the toast (deletes.ts). */
@@ -99,7 +99,7 @@
             actions={[acts.deleteAction(row, words.remove)]}
             flash={store.flash === row.name}
             href="/config/delegate-types/{row.name}"
-            meta="{row.description} · {runsOn(row)}"
+            meta={[row.description, ...runsOn(row)]}
             mono
             name={row.name}
           >
@@ -126,7 +126,7 @@
           {#each entry.types as row (row.name)}
             <SectionRow
               href={folderFileHref(entry.project.id, row.path)}
-              meta="{row.path} · {row.description} · {runsOn(row)}"
+              meta={[row.path, row.description, ...runsOn(row)]}
               mono
               name={row.name}
             >

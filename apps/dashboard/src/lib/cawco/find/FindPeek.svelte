@@ -91,7 +91,7 @@
           shown,
           { before: "report “", after: "”" }
         )}
-      ></span><span class="px-space-1">·</span><span data-slot="num" class="num"
+      ></span><span data-slot="num" class="ms-space-3 num"
         >{age(conversation.lastReport.at, now)}</span
       ></span
     >
@@ -127,10 +127,12 @@
               before: "“",
               after: "”",
             })}
-            >{AUTHOR[moment.author]}{#if moment.at !== null}<span
-                class="px-space-1">·</span
-              ><span data-slot="num" class="num">{age(moment.at, now)}</span
-              >{/if}<span class="px-space-1">·</span></span
+            ><span class="me-space-3"
+              >{AUTHOR[moment.author]}{#if moment.at !== null}<span
+                  data-slot="num"
+                  class="ms-space-3 num">{age(moment.at, now)}</span
+                >{/if}</span
+            ></span
           >
           <span
             data-slot="enter"
@@ -152,8 +154,8 @@
   {:else if momentsState.state === "missing"}
     <span data-slot="find-peek-label" class="text-tx-2">said</span>
     <span data-slot="value" class="min-w-0 text-tx-2"
-      >{momentsState.machine} didn't answer<span class="px-space-1">·</span
-      ><Button
+      >{momentsState.machine} didn't answer<Button
+        class="ms-space-3"
         pad="none"
         size="xs"
         variant="link"
@@ -166,8 +168,8 @@
     <span data-slot="find-peek-label" class="text-tx-2">delegates</span>
     <span data-slot="value" class="min-w-0 text-tx"
       ><span data-slot="num" class="num">{conversation.children.count}</span
-      >{#if conversation.children.needsYou > 0}<span class="px-space-1">·</span
-        ><span class="text-orange font-medium"
+      >{#if conversation.children.needsYou > 0}<span
+          class="ms-space-3 text-orange font-medium"
           ><span data-slot="num" class="num"
             >{conversation.children.needsYou}</span
           > needs you</span
@@ -176,7 +178,7 @@
   {/if}
   {#if !phone}
     <span data-slot="foot" class="col-span-full text-tx-2" aria-hidden="true"
-      >↵ open<span class="px-space-1">·</span>← fold</span
+      >↵ open<span class="ms-space-3">← fold</span></span
     >
   {/if}
 </div>

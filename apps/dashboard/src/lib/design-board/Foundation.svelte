@@ -70,7 +70,7 @@
         if (kind === "type") {
           read.set(
             token,
-            `${style.fontSize} on ${style.lineHeight} · ${style.fontWeight} · ${firstFace(style.fontFamily)}`
+            `${style.fontSize} on ${style.lineHeight}, weight ${style.fontWeight}, ${firstFace(style.fontFamily)}`
           );
         } else {
           read.set(token, style.getPropertyValue(property));
@@ -115,7 +115,7 @@
       use: "Reading text",
     },
     "type-meta": {
-      sample: "2 min ago · studio-mac · 3 files",
+      sample: "Changed 3 files on studio-mac 2 min ago",
       use: "Times, counts and facts beside a name",
     },
     "type-code": {
@@ -206,7 +206,7 @@
                     : "Move the session to studio-mac"}
                 </span>
                 <span class="text-tx-2 type-meta">
-                  {short(name)} · {shelf.kind === "face"
+                  {short(name)}: {shelf.kind === "face"
                     ? firstFace(readings.get(name))
                     : readings.get(name)}
                 </span>

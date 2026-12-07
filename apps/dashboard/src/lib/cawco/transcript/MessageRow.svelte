@@ -393,7 +393,7 @@
         return "sent";
       }
       if (lifted) {
-        return "queued · editing it below";
+        return "queued, editing it below";
       }
       return "queued";
     }
@@ -1057,7 +1057,7 @@
               {:else}
                 <!-- A stored transcript can name an image it no longer carries. -->
                 <Badge kind="meta" variant="secondary"
-                  ><span>Image {i + 1} · {img.mediaType}</span></Badge
+                  ><span>Image {i + 1} ({img.mediaType})</span></Badge
                 >
               {/if}
             {/each}

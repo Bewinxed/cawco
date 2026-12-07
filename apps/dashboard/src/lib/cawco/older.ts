@@ -93,11 +93,11 @@ export const failedIn = (rows: Iterable<BoardRow>): number => {
 
 /**
  * What a folded line keeps out of sight, as its words say it after its own
- * count: "· 3 failed", "· 2 running". One form for every line that folds
- * rows away (an "N older" row, a machine's "Show N more", a closed Recent).
+ * count, apart from it: "3 failed", "2 running". One form for every line
+ * that folds rows away (an "N older" row, a machine's "Show N more", a
+ * closed Recent).
  */
-const foldedWords = (count: number, word: string): string =>
-  `· ${count} ${word}`;
+const foldedWords = (count: number, word: string): string => `${count} ${word}`;
 
 /** The failures a folded line keeps out of sight, as its words say them. */
 export const failedWords = (failed: number): string =>

@@ -83,7 +83,7 @@
       live: false,
     },
   }));
-  const FACTS = "Done · Cawco-Dev · Delegate · build-box · 2 h ago";
+  const FACTS = ["Done", "Cawco-Dev", "Delegate", "build-box", "2 h ago"];
 
   /** What a draft about a release note is likely to need. */
   const CHIPS: SuggestionChip[] = [
@@ -132,7 +132,7 @@
   import Piece from "../Piece.svelte";
 </script>
 
-{#snippet tail(rows: { key: string; row: TailRow }[], facts?: string)}
+{#snippet tail(rows: { key: string; row: TailRow }[], facts?: string[])}
   <div class="text-tx" style:--row="calc(var(--spacing) * 6)">
     <DelegateTailView {facts} {rows} />
   </div>

@@ -58,9 +58,7 @@
       item.waiting > 1 ? needsRowWords.waiting(item.waiting) : null,
       answers?.manyProjects && item.project ? item.project.name : null,
       item.stale ? "machine offline" : null,
-    ]
-      .filter(Boolean)
-      .join(" · ")
+    ].filter((fact) => fact !== null)
   );
 </script>
 
@@ -79,8 +77,8 @@
     <SessionMark {...sessionMarkOf(item.instanceId)} />
   {/snippet}
   {#snippet below()}
-    {#if meta}
-      <NeedsMeta text={meta} />
+    {#if meta.length > 0}
+      <NeedsMeta facts={meta} />
     {/if}
   {/snippet}
 </NeedsRow>

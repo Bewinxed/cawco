@@ -1,16 +1,17 @@
 <script lang="ts">
-  /**
-   * One machine in an editor's Per machine list: its row, and when its copy
-   * drifted, Compare, Adopt this copy and Send ours; why a settle was
-   * refused or waits for the machine; what it reported failing; and its
-   * copy folded open under it, read and diffed against ours.
-   */
   import { machineLabel } from "@cawco/core/machine-names";
   import { memoryWords as words } from "@cawco/core/words/memory";
   import MachineAway from "#lib/cawco/MachineAway.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import DiffView from "#lib/components/features/DiffView.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  /**
+   * One machine in an editor's Per machine list: its row, and when its copy
+   * drifted, Compare, Adopt this copy and Send ours; why a settle was
+   * refused or waits for the machine; what it reported failing; and its
+   * copy folded open under it, read and diffed against ours.
+   */
+  import type { Fact } from "#lib/components/ui/facts/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import {
     MachineRow,
@@ -48,8 +49,8 @@
     index: number;
     /** The row's data-slot. */
     slot: string;
-    /** Where its copy stands, its OS, and whether it is online. */
-    meta: string;
+    /** Where its copy stands, its OS, and whether it is online: each a fact of its own (ui/facts). */
+    meta: readonly Fact[];
     /** Its settles stand: Adopt this copy, and when it `drifted`, Compare and Send ours. */
     acts: boolean;
     drifted: boolean;

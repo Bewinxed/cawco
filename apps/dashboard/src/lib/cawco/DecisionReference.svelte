@@ -43,7 +43,7 @@
   });
   const words = $derived(label || named?.card || "");
   const title = $derived(
-    picked === null ? words : `${words} · ${picked ? "picked" : "not picked"}`
+    picked === null ? words : `${words}, ${picked ? "picked" : "not picked"}`
   );
 </script>
 

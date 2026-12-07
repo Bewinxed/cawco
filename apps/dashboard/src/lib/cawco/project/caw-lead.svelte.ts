@@ -550,7 +550,7 @@ export class CawLead {
   /** The cap's line: reached, and when the next period starts it clear. */
   readonly capLine = $derived.by((): string | null =>
     this.cap
-      ? `Budget reached · resets ${resetLabel(new Date(this.cap.resetsAt).toISOString(), clockStore.now)}`
+      ? `Budget reached, resets ${resetLabel(new Date(this.cap.resetsAt).toISOString(), clockStore.now)}`
       : null
   );
 
@@ -574,7 +574,7 @@ export class CawLead {
         const id = this.conversationId;
         const tool = id ? asksStore.currentToolOf(id) : null;
         return tool
-          ? [tool.name, tool.glance].filter(Boolean).join(" · ")
+          ? [tool.name, tool.glance].filter(Boolean).join(": ")
           : said.working;
       }
       case "trying":

@@ -50,8 +50,7 @@ export function machineVerdict(
   }
   return {
     sync: syncNotice(machineSync(machine, now), span),
-    blocked:
-      blocks.length > 0 ? blocks.map(harnessWords.row).join(" · ") : null,
+    blocked: blocks.length > 0 ? blocks.map(harnessWords.row).join(". ") : null,
     signIn: signIn || null,
     faults,
   };

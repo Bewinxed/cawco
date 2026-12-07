@@ -13,7 +13,7 @@ import { commonWords } from "./common";
 export const tailnetWords = {
   title: "HTTPS on your tailnet",
   /** Where the row comes from: onboarding, on the hub's machine's Tailscale. */
-  meta: (host: string) => `Onboarding · Tailscale on ${host}`,
+  meta: (host: string) => `Onboarding, Tailscale on ${host}`,
   /** MagicDNS is off, and HTTPS Certificates need it (tailscale.com/kb/1153/enabling-https: "Enable MagicDNS if not already enabled"). */
   enableMagicDns:
     "Turn on MagicDNS, then HTTPS Certificates, on Tailscale's DNS page, and every device on your tailnet opens CawCo over HTTPS. Tailscale lists your machine names in the public certificate log.",

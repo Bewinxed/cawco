@@ -150,15 +150,18 @@
             <span class="col-start-2 row-start-2 min-w-0 text-tx-2"
               >{#if line.state.found}<code class="num type-code"
                   >{line.state.found}</code
-                >{/if}{#if line.state.found && why}{" · "}{/if}{#if line.state.kind === "failed" && line.state.output}<button
-                  aria-controls={outputId}
-                  aria-expanded={opened[line.machineId] === true}
-                  class="pointer-hit touch-hit rounded-xs text-danger underline decoration-dotted underline-offset-2 hover:text-tx"
-                  onclick={() => {
-                    opened[line.machineId] = !opened[line.machineId];
-                  }}
-                  type="button">{why}</button
-                >{:else}{why ?? ""}{/if}</span
+                >{/if}{#if why}<span
+                  class={line.state.found ? "ms-space-3" : undefined}
+                  >{#if line.state.kind === "failed" && line.state.output}<button
+                      aria-controls={outputId}
+                      aria-expanded={opened[line.machineId] === true}
+                      class="pointer-hit touch-hit rounded-xs text-danger underline decoration-dotted underline-offset-2 hover:text-tx"
+                      onclick={() => {
+                        opened[line.machineId] = !opened[line.machineId];
+                      }}
+                      type="button">{why}</button
+                    >{:else}{why}{/if}</span
+                >{/if}</span
             >
           {/if}
           <Button

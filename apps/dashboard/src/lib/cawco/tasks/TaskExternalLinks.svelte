@@ -285,7 +285,7 @@
           </p>
         {/if}
         <span
-          class="mark-line flex min-w-0 items-center gap-x-space-2 type-label font-normal text-tx-2"
+          class="mark-line flex min-w-0 items-center gap-x-space-3 type-label font-normal text-tx-2"
           data-slot="link-meta"
         >
           <span
@@ -295,14 +295,12 @@
             class:text-tx-2={glyph === "pending"}
             data-slot="link-state">{said}</span
           >
-          <span aria-hidden="true" class="flex-none text-tx-2">·</span>
           <ProviderLogo class="flex-none" provider={link.source} />
           <span
             class="flex-none whitespace-nowrap type-code num"
             data-slot="link-ref">{link.ref}</span
           >
           {#if place}
-            <span aria-hidden="true" class="flex-none text-tx-2">·</span>
             <span
               class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
               data-slot="link-place"

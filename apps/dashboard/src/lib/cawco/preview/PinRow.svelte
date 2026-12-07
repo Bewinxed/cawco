@@ -225,8 +225,8 @@
             data-speaker={back.by}><Speaker class="size-icon-sm" /></span
           ><span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
             >{#if back.unread}<span
-                class="font-medium text-needs"
-                data-slot="new-answer">{`${said.newAnswer} · `}</span
+                class="me-space-3 font-medium text-needs"
+                data-slot="new-answer">{said.newAnswer}</span
               >{/if}{#each segments(marked.length > 0 ? aroundHit(back.text, marked) : back.text, marked) as part, at (at)}{#if part.hit}<mark
                   class="rounded-xs bg-accent/20 text-inherit">{part.text}</mark
                 >{:else}{part.text}{/if}{/each}</span

@@ -6,6 +6,7 @@
    * order), Working or Queued, its dates, and its labels at the line's end.
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import * as Select from "#lib/components/ui/select/index.js";
   import { IconNeedsYou, IconWorking } from "#lib/icons.js";
   import { formatDistanceToNow, formatTimestamp } from "#lib/utils/time.js";
@@ -66,20 +67,22 @@
   {:else if queued}
     <Badge variant="secondary"><span>Queued</span></Badge>
   {/if}
-  <span class="type-meta text-tx-2 whitespace-nowrap">
-    Created
-    <time
-      datetime={new Date(task.createdAt).toISOString()}
-      title={when(task.createdAt)}
-      >{formatTimestamp(new Date(task.createdAt))}</time
+  <Facts line="one">
+    <span
+      >Created <time
+        datetime={new Date(task.createdAt).toISOString()}
+        title={when(task.createdAt)}
+        >{formatTimestamp(new Date(task.createdAt))}</time
+      ></span
     >
-    · Updated
-    <time
-      datetime={new Date(task.updatedAt).toISOString()}
-      title={when(task.updatedAt)}
-      >{formatDistanceToNow(new Date(task.updatedAt))}</time
+    <span
+      >Updated <time
+        datetime={new Date(task.updatedAt).toISOString()}
+        title={when(task.updatedAt)}
+        >{formatDistanceToNow(new Date(task.updatedAt))}</time
+      ></span
     >
-  </span>
+  </Facts>
   {#if task.labels.length > 0}
     <!-- Its labels, as the board's card draws them: facts at the
          line's end, never a row of their own. -->

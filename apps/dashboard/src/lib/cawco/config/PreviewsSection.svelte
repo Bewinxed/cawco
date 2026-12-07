@@ -40,7 +40,7 @@
     hubData(hub.api["preview-settings"].get())
       .then(read)
       .catch((error: unknown) => {
-        problem = `Could not read how previews are reached — ${error instanceof Error ? error.message : String(error)}.`;
+        problem = `Could not read how previews are reached: ${error instanceof Error ? error.message : String(error)}.`;
       });
   });
 

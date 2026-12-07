@@ -421,7 +421,10 @@
               <IconExternal class="size-icon-sm" />
             </a>
             <span data-slot="num" class="num type-meta text-tx-2"
-              >{installedOn(spec)}/{machines.length} installed{#if cantRunOn(spec) > 0}{` · ${toolWords.cantRunCount(cantRunOn(spec))}`}{/if}</span
+              >{installedOn(spec)}/{machines.length} installed{#if cantRunOn(spec) > 0}<span
+                  class="ms-space-3"
+                  >{toolWords.cantRunCount(cantRunOn(spec))}</span
+                >{/if}</span
             >
           </span>
           <label

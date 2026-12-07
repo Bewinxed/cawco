@@ -578,7 +578,7 @@ export const TOOL_KINDS: ToolKind[] = [
     renderer: "fields",
     sentence: {
       label: {
-        template: "Screen · {}",
+        template: "Screen: {}",
         slot: { from: ["action"] },
         fallback: "Screen",
       },

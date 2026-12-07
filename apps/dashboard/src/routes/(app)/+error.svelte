@@ -13,7 +13,6 @@
 <svelte:head
   ><title>
     {missing ? shellWords.pageNotFound : shellWords.somethingWentWrong}
-    · CawCo
   </title></svelte:head
 >
 

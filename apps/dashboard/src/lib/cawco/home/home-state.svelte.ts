@@ -862,18 +862,18 @@ function projectMarkOfRow(row: BoardRow): ProjectMarking | null {
   return projectAt(top.machineId, top.cwd);
 }
 
-/** "machine · project". */
+/** "project on machine". */
 function placeOf(machineId: string, cwd: string | null | undefined): string {
   const where = projectOf(machineId, cwd);
   return where
-    ? `${machineName(machineId)} · ${where}`
+    ? `${where} on ${machineName(machineId)}`
     : machineName(machineId);
 }
 
 function placeOfRow(row: BoardRow): string {
   const where = projectOfRow(row);
   return where
-    ? `${machineName(row.machineId)} · ${where}`
+    ? `${where} on ${machineName(row.machineId)}`
     : machineName(row.machineId);
 }
 
@@ -1291,7 +1291,7 @@ class Home {
         title:
           action.taskTitle ??
           action.proposerTitle ??
-          `${action.connection} · ${action.tool}`,
+          `${action.tool} on ${action.connection}`,
         place: project?.name ?? action.projectName ?? "",
         project: project
           ? { name: project.name, hue: markHue(folderOf(project)) }

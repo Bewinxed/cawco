@@ -52,7 +52,7 @@
       return "Paste something a session might say, and see whether this rule catches it.";
     }
     if (hits.length === 0) {
-      return "No match — this rule would stay quiet.";
+      return "No match, so this rule would stay quiet.";
     }
     return hits.length === 1
       ? "Matched once. This rule fires."

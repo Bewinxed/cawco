@@ -533,7 +533,7 @@ export class ComposerDraft {
         this.attach(
           new Blob([text], { type: "text/plain" }),
           "text",
-          `Pasted text · ${text.length.toLocaleString()} chars`
+          `Pasted text, ${text.length.toLocaleString()} chars`
         ),
         "attach"
       );
@@ -544,7 +544,7 @@ export class ComposerDraft {
         ...this.texts,
         {
           kind: "text",
-          name: `Pasted text · ${text.length.toLocaleString()} chars`,
+          name: `Pasted text, ${text.length.toLocaleString()} chars`,
           content: text,
         },
       ];

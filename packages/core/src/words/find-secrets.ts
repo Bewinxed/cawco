@@ -21,5 +21,5 @@ export const findSecretWords = {
     "On: a password or key in Find's results shows as dots until you click it, so a screenshot of Find shows none.",
   settingOff: "Off: Find shows every result's words as they were said.",
   /** The setting could not be read. */
-  unread: (why: string) => `Could not read Find's settings — ${why}.`,
+  unread: (why: string) => `Could not read Find's settings: ${why}.`,
 };

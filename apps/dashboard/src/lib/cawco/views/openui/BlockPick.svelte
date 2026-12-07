@@ -29,6 +29,7 @@
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import {
     OptionCard,
     OptionGroup,
@@ -359,7 +360,7 @@
       class="m-0 max-w-measure type-meta text-pretty text-tx-2 wrap-anywhere"
       role="status"
     >
-      {said.join(" · ")}
+      <Facts tone="inherit" facts={said} />
     </p>
   {/if}
   {#if live && multiple}

@@ -148,9 +148,9 @@ interface Keeping {
   step: string;
 }
 
-/** A step as a person reads it: `space-3 · 12px`. */
+/** A step as a person reads it: `space-3 (12px)`. */
 export const stepSaid = (step: TuneStep): string =>
-  step.value ? `${step.name} · ${step.value}` : step.name;
+  step.value ? `${step.name} (${step.value})` : step.name;
 
 /** Off-step notice when untouched and written off the scale. */
 const offOf = (
@@ -206,7 +206,7 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
   } else if (view.step) {
     said = stepSaid(view.step);
   } else if (view.off) {
-    said = `${view.off.code} · ${view.off.value}`;
+    said = `${view.off.code} (${view.off.value})`;
   }
   return {
     short: shortOf(view),

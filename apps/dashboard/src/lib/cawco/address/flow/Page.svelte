@@ -274,7 +274,7 @@
     >
       <figure class="m-0 grid min-w-0 grid-cols-1 content-start gap-space-3">
         <figcaption class="type-meta text-tx-2">
-          Desk · Needs you, onboarding
+          Desk, Needs you in onboarding
         </figcaption>
         <DeskNeeds bind:this={needs} {flow} />
       </figure>
@@ -282,12 +282,12 @@
         class="m-0 grid min-w-0 grow basis-120 grid-cols-1 content-start gap-space-3"
       >
         <figcaption class="type-meta text-tx-2">
-          Desk · Configure › Devices
+          Desk, Configure › Devices
         </figcaption>
         <DeskSettings bind:this={settings} {flow} />
       </figure>
       <figure class="m-0 grid min-w-0 grid-cols-1 content-start gap-space-3">
-        <figcaption class="type-meta text-tx-2">Phone · 390</figcaption>
+        <figcaption class="type-meta text-tx-2">Phone, 390 wide</figcaption>
         <PhoneSheet bind:this={phone} {flow} />
       </figure>
     </main>

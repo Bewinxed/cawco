@@ -75,6 +75,7 @@
 - A button that grants says Approve.
 - An error says what happened, what is safe and the next step, with its code in parentheses.
 - A place the person emptied says so and names the next action.
+- Facts about one thing are each their own element, set apart by the rhythm (`Facts`), a line of their own, or a sentence; never by a dot, bullet, dash, slash or pipe between them (`house/no-separator-glyph`).
 
 ## Skills
 - Any motion: `animate`.
@@ -87,6 +88,6 @@
 
 ## Where the rest is
 - Tokens: `apps/dashboard/src/lib/tokens/theme.css` (a raw length or colour refused by `scripts/lint/design/raw-values.mjs` and `scripts/lint/no-raw-css-values.grit`, WCAG contrast checked by `scripts/token-contrast-check.ts`).
-- Components: `apps/dashboard/src/lib/components/ui` (`Row`/`RowList` subgrid rows, `OptionTiles` row-subgrid cards, `Dialog`, `FluidTabs`, `IconToggle`).
+- Components: `apps/dashboard/src/lib/components/ui` (`Row`/`RowList` subgrid rows, `OptionTiles` row-subgrid cards, `Facts` side-by-side facts, `Dialog`, `FluidTabs`, `IconToggle`).
 - Board: `apps/dashboard/src/lib/design-board/`, showing roles, scales, and core kit components in both schemes.
 - Checks: `bun run check`.

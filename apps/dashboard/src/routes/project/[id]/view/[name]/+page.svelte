@@ -99,7 +99,7 @@
 </script>
 
 <!-- Named as the project page's tab names it. -->
-<svelte:head><title>{stageLabel(name)} · CawCo</title></svelte:head>
+<svelte:head><title>{stageLabel(name)}</title></svelte:head>
 
 <!-- The page's inset (DESIGN.md, Layout): 25px on the start and 21px on the
      end, as the project page and Usage stand; under the desk line 18px a

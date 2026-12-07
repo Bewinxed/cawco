@@ -1,5 +1,6 @@
 <script lang="ts">
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   /**
    * What CawCo adds, drawn: the network's line with the computer the hub
    * runs on, the one device CawCo adds to it (new, in the brand's ink), and
@@ -62,7 +63,9 @@
   <figcaption
     class="grid gap-space-1 type-meta text-center text-pretty text-tx-2"
   >
-    <span>{network} · <span class="whitespace-nowrap">{domain}</span></span>
+    <Facts class="justify-self-center" facts={[network]} tone="inherit"
+      ><span class="whitespace-nowrap">{domain}</span></Facts
+    >
     {#if taken}
       <span class="text-tx" data-slot="taken"
         >A device named cawco is already on <span class="whitespace-nowrap"

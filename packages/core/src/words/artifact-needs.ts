@@ -11,7 +11,7 @@ import { artifactWords } from "./artifacts";
 
 /** The row's line: every reason ("3 of 9 answered"). */
 export const reasonLine = (pending: readonly ArtifactReason[]): string =>
-  pending.map(reasonWords).join(" · ");
+  pending.map(reasonWords).join(", ");
 
 /** What was never done, as an ended session's notice says it. */
 const neverDone = (reason: ArtifactReason, title: string): string =>

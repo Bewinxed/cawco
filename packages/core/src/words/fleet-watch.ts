@@ -53,7 +53,7 @@ export const triageWords = {
   /** It decided after the session moved on: nothing was done. */
   movedOn: "Moved on before triage decided",
   /** The run's name, by the session it is on: what the router names it, and every line's link to it. */
-  title: (session: string): string => `Fleet watch · ${session}`,
+  title: (session: string): string => `Fleet watch on ${session}`,
 } as const;
 
 /** What a rung of the ladder did, as the tail of a fleet-watch line. */

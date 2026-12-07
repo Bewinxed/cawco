@@ -48,8 +48,7 @@
   const narrowToasts = new MediaQuery("(max-width: 640px)");
 </script>
 
-<svelte:head
-  ><title>{preview?.artifact.title || "Artifact"} · CawCo</title></svelte:head
+<svelte:head><title>{preview?.artifact.title || "Artifact"}</title></svelte:head
 >
 
 <!-- Outside the app's group: nothing of the app around it, only what the pane

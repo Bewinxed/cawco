@@ -145,7 +145,7 @@
   {#if projectId === null}
     <title>{configureWords.documentTitle(section.label)}</title>
   {:else if project}
-    <title>{decidesWords.title(name)} · CawCo</title>
+    <title>{decidesWords.title(name)}</title>
   {/if}
 </svelte:head>
 

@@ -1379,8 +1379,7 @@
           <p class="type-body text-tx-2 mb-space-2 max-w-measure">
             This would allow <code class="type-code">{rule.full}</code>
             for
-            {rule.scope}
-            — a wider grant than the request above.
+            {rule.scope}, a wider grant than the request above.
           </p>
           <!-- A standing grant must read as consequential: the kit's grant
              (warning tint, warning ink, a real edge). -->

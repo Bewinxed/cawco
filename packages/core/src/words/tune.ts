@@ -118,11 +118,12 @@ export const tuneFaceWords = {
   scope: "What a change moves",
   thisLine: "This line",
   /** This line, with how many elements it moves in the element's frame. */
-  thisLineCount: (count: number) => `This line · ${count}`,
+  thisLineCount: (count: number) =>
+    `This line, ${count} ${count === 1 ? "element" : "elements"}`,
   everyUse: "Every use",
   /** Every use, with how many files use the place it writes. */
   everyUseCount: (files: number) =>
-    `Every use · ${files} ${files === 1 ? "file" : "files"}`,
+    `Every use, ${files} ${files === 1 ? "file" : "files"}`,
   /** The files beyond the drawing Every use moves: the first few by name. */
   beyond: (names: string[], rest: number) =>
     rest > 0 ? `Also ${names.join(", ")} +${rest}` : `Also ${names.join(", ")}`,

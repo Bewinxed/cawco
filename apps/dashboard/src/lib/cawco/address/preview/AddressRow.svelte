@@ -77,6 +77,6 @@
   />
   <span
     class="pointer-events-none relative col-start-2 col-end-4 row-3 overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
-    data-slot="meta">Onboarding · {domain}</span
+    data-slot="meta">Onboarding, on {domain}</span
   >
 </div>

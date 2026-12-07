@@ -157,9 +157,8 @@ export const projectTrashWords = {
   // ── The held rows' entry in Forgotten projects ──
   /** What the entry holds, in its row. */
   heldEntry: (n: number) => `${rows(n)} not restored`,
-  /** Under the entry's name on a phone, where the heads are gone: what it holds and when its project was forgotten. */
-  heldFacts: (n: number, when: string) =>
-    `${rows(n)} not restored · forgotten ${when}`,
+  /** Under the entry's name on a phone, where the heads are gone: what it holds, beside when its project was forgotten (project-ends `forgottenAt`). */
+  heldFacts: (n: number) => `${rows(n)} not restored`,
   /** The entry's name, to a reader: it opens the project. */
   heldOpenProject: (name: string) => `Open ${name}`,
   /** The entry's rows, to a reader. */

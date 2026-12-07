@@ -883,7 +883,7 @@
       state = "Not sent";
     }
     const age = entry.at === null ? "" : formatAgeShort(entry.at);
-    return [state, age].filter(Boolean).join(" · ");
+    return [state, age].filter(Boolean).join(", ");
   };
 </script>
 
@@ -950,7 +950,7 @@
           {#if draft}
             {oneLine(draft)}
           {:else}
-            <span class="text-tx-2">Your draft · type to search</span>
+            <span class="text-tx-2">Your draft, type to search</span>
           {/if}
         {:else if entry.parts}
           {#each entry.parts as part, p (p)}
