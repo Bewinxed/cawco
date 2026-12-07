@@ -235,7 +235,7 @@
                 of="preview"
                 onclose={() => undefined}
                 placement="beside"
-                title="Onboarding · sign-in"
+                title="Onboarding sign-in"
               >
                 <div
                   class="flex size-full flex-col gap-space-2 bg-bg p-space-6 pt-(--side-room)"
