@@ -74,7 +74,7 @@
     <Elevated
       aria-labelledby="{key}-{group.project.id}"
       as="section"
-      class="flex min-w-0 flex-col gap-space-3"
+      class="flex min-w-0 flex-col gap-space-3 desk:px-space-2"
       look="panel"
     >
       <CategoryHead
