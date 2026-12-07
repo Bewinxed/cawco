@@ -142,6 +142,7 @@ import { quote } from "@cawco/providers/quote";
 import { differences, partsRead } from "./diff";
 import { tellHolder } from "./embed";
 import { forcedPlace } from "./forced";
+import { paintedBy } from "./ground";
 import { drawGuides, readLayout } from "./guides";
 import { harnessMarked, harnessWork } from "./harness";
 import { focusOfPage } from "./held-focus";
@@ -211,6 +212,8 @@ const IDLE_MOST_MS = 2000;
 const GUTTER = "--spacing-space-4";
 /** The gutter the page keeps beside the drawing now (page-style.ts): {@link GUTTER}'s, or less where the window lacks the room. */
 const STAGE_GUTTER_VAR = "--stage-gutter";
+/** The drawing's ground, which the page paints round it (page-style.ts). */
+const STAGE_GROUND_VAR = "--stage-ground";
 /**
  * The room the stage's floating head takes over the page's top (page-style.ts), px as the panel said it, set on the page's
  * root. A drawing reads it, inherited, as its top inset, the way a page reads a safe area's: a whole screen at the page's
@@ -999,11 +1002,23 @@ export function bootStage(page: Page): Mode {
       page.fills(target.section, target.story.name)
     );
 
-  /** The page round the drawing in the drawing's own ground and scheme: the page the component lives on, the gutter its own. */
+  /**
+   * The page round the drawing in the drawing's own ground and scheme: the
+   * page the component lives on, the gutter, the room under the head and
+   * its scroll edge's fade its own (page-style.ts `--stage-ground`). The
+   * ground is the drawing's body's colour as computed in its scheme, so a
+   * token it names answers the drawing's scheme, not the page's; one that
+   * paints none leaves the page's own.
+   */
   const ground = () => {
     const rootStyle = document.documentElement.style;
-    rootStyle.backgroundColor = drawing.style.backgroundColor;
     rootStyle.colorScheme = drawing.style.colorScheme;
+    const painted = paintedBy(drawing);
+    if (painted) {
+      rootStyle.setProperty(STAGE_GROUND_VAR, painted);
+    } else {
+      rootStyle.removeProperty(STAGE_GROUND_VAR);
+    }
   };
 
   /** The drawing's own marks, at the width it is laid out at; none at the page's own window, which its box says as it stands (overlay made-view.ts `frameWidth`). */
