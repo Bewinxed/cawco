@@ -122,7 +122,7 @@
     <Elevated
       aria-labelledby="needs-{group.project.id}"
       as="section"
-      class="mb-space-3 flex min-w-0 flex-col gap-space-3"
+      class="mb-space-3 flex min-w-0 flex-col gap-space-3 desk:px-space-2"
       data-room={group.room}
       data-slot="project-needs"
       look="panel"
