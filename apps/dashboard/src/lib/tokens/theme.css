@@ -336,6 +336,12 @@
      below). */
   --spacing-board-column: calc(var(--spacing) * 60);
   --spacing-board-column-max: calc(var(--spacing) * 88);
+  /* An ask card's least width (ui/ask-card; the kit's lanes, ui/bento
+     design.css `bento`, take it for a lane, and Home's quiet column beside
+     them, home/shapes NeedGrid): its command, its options' lines and its
+     diff read across the card without breaking a word a line; two lanes
+     and Home's quiet column beside them at a 1311px panel. */
+  --spacing-ask-card: calc(var(--spacing) * 80);
   /* The sidebar's width: the desk's rail at its default (the reader's own
      width wins, Shell `--rail-w`), room for its sections' rows hung a step
      in from their heads, and the phone's sheet, the sidebar under the
@@ -1179,7 +1185,11 @@
      ground is the ladder's next level unless its look fills it otherwise. */
   --surface-ground: var(--ground-up);
   @apply recess-base;
-  background-color: var(--control-fill, var(--surface-ground));
+  /* Its ground: its look's fill, or that lifted one. It draws it itself
+     unless a pill glides under it (`control-glide`), when the highlight
+     draws it as the row's base, under the pill (highlight `bases`). */
+  --control-ground: var(--control-fill, var(--surface-ground));
+  background-color: var(--control-glide-fill, var(--control-ground));
   /* Positioned and isolated for its layer, at no weight, so a caller's
      own position (`absolute`) stands. */
   :where(&) {
@@ -1442,15 +1452,19 @@
   --control-lift: 0 0 #0000;
 }
 
-/* An option a gliding pill marks: chosen, it draws neither edge, layer nor
-   lift, the pill under it does, alone (its lift kept over the pill stacked
+/* An option a gliding pill marks: it draws no ground of its own, so the
+   pill shows through it; the highlight draws its ground under the pill
+   instead (highlight `bases`, from `--control-ground`), so every option
+   stands its step up and the pill glides over their grounds (the owner's
+   pin 27 on Home: "why isn't these elevated"). Chosen, it draws neither
+   edge, layer nor lift, the pill under it does, alone (its lift kept over the pill stacked
    a raised option's shadow on the pill's sunk ground and coral ring: the
    owner's pin on the option group, "so many overlapping shadows/tints").
    Chosen, no hover or press layer washes the pill either: under the
    pointer that picked it, the hover's grey over the pill's left it darker
    than the pick. */
 @utility control-glide {
-  --control-fill: transparent;
+  --control-glide-fill: transparent;
   --control-on-edge: transparent;
   --control-on-layer: transparent;
   /* The pill is the one mark that moves (DESIGN.md, Motion: what exists on

@@ -7,20 +7,26 @@
    * discover there are categories of things i need to look at, the layout
    * has failed"). What needs him leads and is the loud one: every thing
    * waiting as its card, each its own anatomy and the room it needs
-   * (NeedGrid). What is moving and what came back stand at the grid's top
-   * end, a row a piece of work, a quiet cell of the same grid, so the cards
-   * take the room under it; the heads of what needs him and of what is
-   * moving share the grid's first row, each over its own columns. A category
-   * shows what the first screen holds and keeps the rest one press away on
-   * its head's line (Show more), never below the fold.
+   * (NeedGrid). What is moving and what came back stand in the grid's
+   * quiet column beside them, a row a piece of work; the heads of what
+   * needs him and of what is moving share the grid's first row, each over
+   * its own column.
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { RowList } from "#lib/components/ui/row/index.js";
+  import { IconFolder } from "#lib/icons.js";
+  import { markColour } from "../../mark";
   import CategoryHead from "./CategoryHead.svelte";
   import HomeRow from "./HomeRow.svelte";
-  import type { ShapeFleet, ShapeVerdict, ShapeWork } from "./home-shape";
+  import {
+    projectHref,
+    type ShapeFleet,
+    type ShapeProject,
+    type ShapeVerdict,
+    type ShapeWork,
+  } from "./home-shape";
   import NeedGrid from "./NeedGrid.svelte";
 
   let {
@@ -33,111 +39,105 @@
     onanswer: (key: string, verdict: ShapeVerdict) => void;
   } = $props();
 
-  /** How many rows each quiet category shows before Show more. */
-  const SHOWN = 3;
-
-  /** The categories he opened past what the first screen holds. */
-  let opened = $state<Set<string>>(new Set());
-  const open = (category: string): void => {
-    opened = new Set([...opened, category]);
-  };
-
+  /** Everything is laid out, every need and every row (the owner, 2026-12-07: "why do we have to show x more ? everything should be there"). */
   const moving = $derived(fleet.work.filter((one) => one.state !== "done"));
   const back = $derived(fleet.work.filter((one) => one.state === "done"));
-  const needsOpen = $derived(opened.has("needs"));
-  /** How many needs stand past the first screen's room. */
-  let needsPast = $state(0);
-  const movingShown = $derived(
-    opened.has("moving") ? moving : moving.slice(0, SHOWN)
-  );
-  const backShown = $derived(opened.has("back") ? back : back.slice(0, SHOWN));
+
+  /** Work by project, each group where its first piece stands. */
+  function groupsOf(
+    works: ShapeWork[]
+  ): { project: ShapeProject; works: ShapeWork[] }[] {
+    const byProject = new Map<
+      string,
+      { project: ShapeProject; works: ShapeWork[] }
+    >();
+    for (const one of works) {
+      const group = byProject.get(one.project.id);
+      if (group) {
+        group.works.push(one);
+      } else {
+        byProject.set(one.project.id, { project: one.project, works: [one] });
+      }
+    }
+    return [...byProject.values()];
+  }
 </script>
 
-<!-- What a category holds past the first screen, one press away on its
-     head's line, so no category spends a row of its own on it. -->
-{#snippet more(category: string, left: number)}
-  {#if left > 0}
-    <Button
-      label="Show {left} more"
-      onclick={() => open(category)}
-      size="xs"
-      variant="ghost"
-    />
-  {/if}
-{/snippet}
-
-{#snippet rows(works: ShapeWork[])}
-  <RowList>
-    {#each works as one (one.id)}
-      <HomeRow
-        age={one.age}
-        brief
-        doing={one.said}
-        held={one.state === "held"}
-        href="/session/{one.id}"
-        state={one.state}
-        title={one.asked}
-        facts={one.outcome}
-        project={one.project}
-      />
+<!-- Moving and Came back by project, as Needs you is (his pin 23 on Home:
+     "these should have grouping as well"): the project's mark and name over
+     its rows, the rows no longer saying it. -->
+{#snippet rows(works: ShapeWork[], key: string)}
+  <div class="flex min-w-0 flex-col gap-space-4">
+    {#each groupsOf(works) as group (group.project.id)}
+      <section
+        aria-labelledby="{key}-{group.project.id}"
+        class="flex min-w-0 flex-col gap-space-3"
+      >
+        <CategoryHead
+          count={group.works.length}
+          href={projectHref(group.project)}
+          id="{key}-{group.project.id}"
+          label={group.project.name}
+        >
+          {#snippet mark()}
+            <IconFolder
+              aria-hidden="true"
+              class="size-icon-md text-(--c)"
+              style="--c: {markColour(group.project.hue)}"
+            />
+          {/snippet}
+        </CategoryHead>
+        <!-- The project's rows on a raised panel, as its needs stand on cards
+           (his pin 24: "the content should be on a card too"). -->
+        <Elevated look="panel">
+          <RowList>
+            {#each group.works as one (one.id)}
+              <HomeRow
+                age={one.age}
+                brief
+                doing={one.said}
+                held={one.state === "held"}
+                href="/session/{one.id}"
+                state={one.state}
+                title={one.asked}
+                facts={one.outcome}
+              />
+            {/each}
+          </RowList>
+        </Elevated>
+      </section>
     {/each}
-  </RowList>
+  </div>
 {/snippet}
 
-<!-- The page is the screen's height while a category is shut, so what needs
-     him fills the room left and the rest stand past its foot; opened, it
-     runs on and the shell's page scrolls. It takes no foot pad: each
-     card's own (NeedCard) stands its last card clear of the screen's foot. -->
+<!-- The page runs on with everything laid out, and the shell's page scrolls. -->
 <section
   aria-label="Home"
-  class={[
-    "flex min-w-0 flex-auto flex-col gap-space-3 bg-(--ground) px-space-6 pt-space-6",
-    needsOpen ? "min-h-full" : "h-full",
-  ]}
+  class="flex min-h-full min-w-0 flex-auto flex-col gap-space-3 bg-(--ground) p-space-6"
   data-shape="board"
 >
-  <NeedGrid
-    {drawing}
-    needs={fleet.needs}
-    {onanswer}
-    onpast={(count) => {
-      needsPast = count;
-    }}
-    open={needsOpen}
-  >
+  <NeedGrid {drawing} needs={fleet.needs} {onanswer}>
     {#snippet head()}
       <CategoryHead
         count={fleet.needs.length}
         id="board-needs"
         label={fleet.needs.length > 0 ? "Needs you" : "Nothing needs you"}
         loud
-      >
-        {#snippet end()}
-          {#if !needsOpen}
-            {@render more("needs", needsPast)}
-          {/if}
-        {/snippet}
-      </CategoryHead>
+      ></CategoryHead>
     {/snippet}
     {#snippet asideHead()}
-      <CategoryHead count={moving.length} id="board-moving" label="Moving">
-        {#snippet end()}
-          {@render more("moving", moving.length - movingShown.length)}
-        {/snippet}
-      </CategoryHead>
+      <CategoryHead count={moving.length} id="board-moving" label="Moving"
+      ></CategoryHead>
     {/snippet}
     {#snippet aside()}
       <div class="flex min-w-0 flex-col gap-space-6">
         <section aria-labelledby="board-moving">
-          {@render rows(movingShown)}
+          {@render rows(moving, "moving")}
         </section>
         <section aria-labelledby="board-back" class="flex flex-col gap-space-3">
-          <CategoryHead count={back.length} id="board-back" label="Came back">
-            {#snippet end()}
-              {@render more("back", back.length - backShown.length)}
-            {/snippet}
-          </CategoryHead>
-          {@render rows(backShown)}
+          <CategoryHead count={back.length} id="board-back" label="Came back"
+          ></CategoryHead>
+          {@render rows(back, "back")}
         </section>
       </div>
     {/snippet}

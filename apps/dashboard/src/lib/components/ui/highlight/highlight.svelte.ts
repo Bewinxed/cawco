@@ -89,6 +89,12 @@ import { watchRendered } from "#lib/platform/rendered.js";
  *   owner's pin on the option group, "the morph here is too fast"). The trail is the old selection
  *   fading where it was (`data-fade`), and never glides. With less motion a
  *   selection that moves cross-fades (`data-swap`) over --duration-base.
+ * - The bases (`bases`) are each row's own ground (its `--control-ground`,
+ *   theme.css `control`), drawn under every other layer, for rows that
+ *   stand clear so the pill shows through them (a gliding option group's
+ *   options, `control-glide`): each row reads its step up, and the pill
+ *   glides over their grounds under their content. They never move on
+ *   their own; each stands on its row's box, at the row's opacity.
  * - `card` (the host's `data-highlight`, its pill and trail's `data-card`): a grid of icon cards
  *   (updates/ChannelCards.svelte), whose pill is the channel card's
  *   selection frame, a 1px coral ring over the recess at the card's own
@@ -135,6 +141,12 @@ const LAYERS = `
 }
 [data-slot="highlight-trail"][data-fade][data-swap] {
   transition: opacity var(--duration-base) var(--ease-out);
+}
+[data-highlight-bases] {
+  display: contents;
+}
+[data-slot="highlight-base"] {
+  will-change: auto;
 }
 [data-highlight-frame] {
   pointer-events: none;
@@ -222,6 +234,11 @@ interface LaidOut {
 export interface HighlightOptions {
   /** How nearness to the pointer is measured: `xy` for a grid. */
   axis?: Axis;
+  /**
+   * Each row's own ground drawn under the layers (`--control-ground`), for
+   * rows that stand clear so the pill shows through them (`control-glide`).
+   */
+  bases?: boolean;
   /**
    * Rows whose own surface covers the ghost — a chosen tab's sheet. The
    * ghost glides beneath one and fades there, instead of showing through
@@ -589,6 +606,7 @@ export function highlight(options: HighlightOptions) {
       axis = "y",
       ghost: withGhost = true,
       look,
+      bases = false,
     } = options;
     // The list isolates, so the layers at -1 stand under its rows and over
     // nothing outside it. Unpositioned, it is the layers' containing block
@@ -637,9 +655,14 @@ export function highlight(options: HighlightOptions) {
     const line = document.createElement("span");
     line.dataset.highlightFrame = "";
     line.setAttribute("aria-hidden", "true");
+    /** The rows' grounds (`bases`), before every other layer: drawn under them. */
+    const baseHost = document.createElement("span");
+    baseHost.dataset.highlightBases = "";
+    baseHost.setAttribute("aria-hidden", "true");
     // First in the shadow root, before the slot: drawn under the children.
     rootOf(container).prepend(
       line,
+      ...(bases ? [baseHost] : []),
       ...(withGhost ? [ghost.el] : []),
       trail.el,
       pill.el
@@ -794,6 +817,8 @@ export function highlight(options: HighlightOptions) {
     let pillRow: HTMLElement | null = null;
     /** The rows the layers stand on, watched for their own size (set below, with its observer). */
     let watchRows: () => void = () => undefined;
+    /** The rows' grounds, watched and read again (`bases`; set below, with its observer). */
+    let watchBases: () => void = () => undefined;
 
     /**
      * The ghost stands shown, or not: on its layer, and on the container as
@@ -1483,6 +1508,8 @@ export function highlight(options: HighlightOptions) {
       // A row the layers stand on, taken out (a virtual list scrolling it
       // away), is let go of here, in the task that took it out (`watchRows`).
       watchRows();
+      // Rows that came, went or changed: their grounds are read again.
+      watchBases();
       // A row moved without a size of its own changing: a list's padding, or
       // a virtual list's rows placed by their inline style (virtua's `top`).
       // The layers follow, without a glide, in the next frame.
@@ -1570,6 +1597,7 @@ export function highlight(options: HighlightOptions) {
       pillRow = null;
       pillBox = null;
       syncPill(false);
+      watchBases();
       const box = ghostRow?.isConnected ? boxOf(ghostRow) : undefined;
       if (box) {
         drawGhost(box, false);
@@ -1636,11 +1664,97 @@ export function highlight(options: HighlightOptions) {
      * shallower than that delivery reached, and the page reports a
      * ResizeObserver loop (frame-observer).
      */
+    /**
+     * Each row's ground under it (`bases`): its `--control-ground` on its
+     * box and corners, at its opacity. Read in a delivery, on the layout the
+     * frame has just done, as a row reports a size of its own, the list
+     * resizes or settles, or its rows change, and written once every site
+     * there has read. A row of a list nested in this one is that list's.
+     */
+    const baseEls: HTMLElement[] = [];
+    const baseRows = () =>
+      [...container.querySelectorAll<HTMLElement>(rows)].filter(
+        (row) => row.closest("[data-highlight]") === container
+      );
+    const readBases = () => {
+      if (skipped) {
+        return;
+      }
+      const grounds = baseRows().map((row) => {
+        const box = shownBoxOf(row);
+        if (!box) {
+          return null;
+        }
+        const style = getComputedStyle(row);
+        return {
+          box,
+          fill: style.getPropertyValue("--control-ground").trim(),
+          opacity: style.opacity,
+        };
+      });
+      return () => {
+        if (skipped) {
+          return;
+        }
+        while (baseEls.length < grounds.length) {
+          const el = document.createElement("span");
+          el.dataset.slot = "highlight-base";
+          baseHost.append(el);
+          baseEls.push(el);
+        }
+        for (const el of baseEls.splice(grounds.length)) {
+          el.remove();
+        }
+        grounds.forEach((ground, at) => {
+          const el = baseEls[at];
+          if (!el) {
+            return;
+          }
+          if (!ground) {
+            el.style.opacity = "0";
+            return;
+          }
+          const shape = shapeStyle(ground.box);
+          el.style.translate = placeStyle(ground.box).translate;
+          el.style.width = shape.width;
+          el.style.height = shape.height;
+          el.style.borderRadius = shape.borderRadius;
+          el.style.backgroundColor = ground.fill || "transparent";
+          el.style.opacity = ground.opacity;
+        });
+      };
+    };
+    const baseWatch = frameObserver(null, { inside: readBases });
+    /** The rows whose grounds are drawn, each watched for its own size. */
+    const baseWatched = new Set<Element>();
+    watchBases = () => {
+      if (!bases) {
+        return;
+      }
+      const now = new Set<Element>(baseRows());
+      for (const row of baseWatched) {
+        if (!now.has(row)) {
+          baseWatch.unobserve(row);
+          baseWatched.delete(row);
+        }
+      }
+      for (const row of now) {
+        if (!baseWatched.has(row)) {
+          baseWatched.add(row);
+          baseWatch.observe(row, { box: "border-box" });
+        }
+      }
+      baseWatch.readNext();
+    };
+    watchBases();
     const watchedRows = new Set<Element>();
     // A watched row's report, and a move heard without one, aim the layers
     // in a delivery, on the layout the frame has just done.
     const rowWatch = frameObserver(null, { inside: realign });
-    const toRealign = () => rowWatch.readNext();
+    const toRealign = () => {
+      rowWatch.readNext();
+      watchBases();
+    };
     watchRows = () => {
       for (const row of watchedRows) {
         if ((row !== pillRow && row !== ghostRow) || !row.isConnected) {
@@ -1761,6 +1875,8 @@ export function highlight(options: HighlightOptions) {
       }
       container.removeEventListener("load", toRealign, true);
       rowWatch.disconnect();
+      baseWatch.disconnect();
+      baseHost.remove();
       watch.disconnect();
       sizes.disconnect();
       watching.stop();

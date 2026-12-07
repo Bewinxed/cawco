@@ -82,7 +82,7 @@
         {#if fleet.needs.length === 0}
           <p class="m-0 type-title text-tx">Nothing needs you</p>
         {:else}
-          <NeedGrid {drawing} needs={fleet.needs} {onanswer} open />
+          <NeedGrid {drawing} needs={fleet.needs} {onanswer} />
         {/if}
       {:else}
         <RowList>

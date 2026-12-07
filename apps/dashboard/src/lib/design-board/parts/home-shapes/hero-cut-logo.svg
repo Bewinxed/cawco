@@ -1,0 +1,11 @@
+<svg height="360" viewBox="0 0 640 360" width="640" xmlns="http://www.w3.org/2000/svg" >
+  <title>The video's last frame at 6.0s: the Caw&amp;Co logo settled in the middle of the dark ground.</title>
+  <!-- The hero video's frame at 6.0s: the logo settled, centred on the dark ground. -->
+  <rect fill="#151311" height="360" width="640" />
+  <rect fill="#e8674a" height="104" rx="26" width="104" x="268" y="128" />
+  <path d="M298 196c14-26 38-40 60-38-10 6-16 14-18 24 8-2 16 0 22 4-18 2-30 10-38 22-8-6-16-10-26-12z" fill="#151311"/>
+  <circle cx="338" cy="166" fill="#e8674a" r="4" />
+  <text fill="#f4efe9" font-family="Nunito, 'Source Sans 3', system-ui, sans-serif" font-size="30" font-weight="700" text-anchor="middle" x="320" y="278" >Caw&amp;Co</text>
+  <rect fill="#000" fill-opacity=".6" height="36" rx="8" width="88" x="536" y="308" />
+  <text fill="#fff" font-family="'Source Code Pro', ui-monospace, monospace" font-size="22" text-anchor="middle" x="580" y="333" >6.0s</text>
+</svg>

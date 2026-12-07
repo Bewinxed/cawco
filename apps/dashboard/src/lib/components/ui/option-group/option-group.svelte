@@ -242,6 +242,7 @@
         axis: "xy",
         ghost: false,
         look: "card",
+        bases: true,
       })}
 >
   {@render children?.()}
