@@ -742,6 +742,7 @@ const CHIP_TASK = {
   id: "tsk-142",
   title: "Copy the hub's database before every migration check",
   stage: "doing",
+  kind: "active",
   description: "",
   comments: [],
   todos: [

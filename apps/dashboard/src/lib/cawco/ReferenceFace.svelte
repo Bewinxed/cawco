@@ -17,6 +17,9 @@
   import type { Component, Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { Progress } from "#lib/components/ui/progress/index.js";
+  import type { ThingStatus } from "./reference-things.svelte";
   import { Chip } from "#lib/components/ui/chip/index.js";
   import { cn } from "#lib/utils.js";
 
@@ -30,6 +33,8 @@
     tone = "text-tx-2",
     agent,
     mark,
+    status = null,
+    progress = null,
     ...rest
   }: HTMLAttributes<HTMLElement> & {
     ref?: HTMLElement;
@@ -48,6 +53,10 @@
     /** A session's: its harness (null: the neutral mark) and what its mark plays. */
     agent?: { agent: string | null; state: SessionMarkState };
     mark?: Snippet;
+    /** Its state as the kit's status glyph in the trail, the word kept for a screen reader. */
+    status?: ThingStatus | null;
+    /** Its share done as the kit's progress bar in the trail, "k of n" kept for a screen reader. */
+    progress?: { done: number; total: number } | null;
   } = $props();
 </script>
 
@@ -62,7 +71,19 @@
 {/snippet}
 
 {#snippet stateWords()}
-  <span data-slot="state" class={stateClass}>{state}</span>
+  {#if status}
+    <LiveDot aria-hidden="true" status={status.glyph} tone={status.tone} />
+    <span class="sr-only" data-slot="state">{state}</span>
+  {:else if progress}
+    <Progress
+      aria-label={state ?? undefined}
+      class="w-space-6"
+      max={progress.total}
+      value={progress.done}
+    />
+  {:else}
+    <span data-slot="state" class={stateClass}>{state}</span>
+  {/if}
 {/snippet}
 
 <Chip

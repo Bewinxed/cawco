@@ -16,7 +16,7 @@
    */
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { IconFolder } from "#lib/icons.js";
-  import type { MarkHue } from "./mark";
+  import { MARK_INK, type MarkHue } from "./mark";
   import TreeMark from "./TreeMark.svelte";
 
   let {
@@ -47,17 +47,6 @@
     chevronOnReach?: boolean;
   } = $props();
 
-  /** The folder's ink in each hue (theme.css `--color-label-*`). */
-  const HUE_INK: Record<MarkHue, string> = {
-    orange: "text-label-orange",
-    yellow: "text-label-yellow",
-    green: "text-label-green",
-    cyan: "text-label-cyan",
-    blue: "text-label-blue",
-    purple: "text-label-purple",
-    magenta: "text-label-magenta",
-    red: "text-label-red",
-  };
 
   const switchLabel = $derived.by(() => {
     if (rowToggles) {
@@ -88,7 +77,7 @@
   {#snippet face()}
     <IconFolder
       aria-hidden="true"
-      class={["size-icon-16", hue && HUE_INK[hue]]}
+      class={["size-icon-16", hue && MARK_INK[hue]]}
     />
   {/snippet}
 </TreeMark>

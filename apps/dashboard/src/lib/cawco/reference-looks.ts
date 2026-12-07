@@ -17,9 +17,9 @@ import type {
 } from "@cawco/core/reference-faces";
 import type { Component } from "svelte";
 import {
+  IconAsk,
   IconBolt,
   IconCalendar,
-  IconDecisions,
   IconFileCode,
   IconRefresh,
   IconTaskList,
@@ -95,7 +95,8 @@ export function markLook(mark: ReferenceMark): MarkLook {
     case "artifact":
       return { glyph: ARTIFACT_GLYPH[mark.kind] };
     case "decision":
-      return { glyph: IconDecisions };
+      // A card is a question put to the person: the question mark (the owner's pin on a decision's chip).
+      return { glyph: IconAsk };
     case "change":
       return { glyph: IconRefresh, tone: "text-label-green" };
     case "task":

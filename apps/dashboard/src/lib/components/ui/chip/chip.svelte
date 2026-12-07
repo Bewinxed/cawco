@@ -15,11 +15,12 @@
      * centred in it; a mark wider than it (a pin's numbered pill) widens it.
      */
     lead: "grid h-(--chip-lead) min-w-(--chip-lead) flex-none place-items-center",
-    name: "min-w-0 overflow-clip text-ellipsis whitespace-nowrap",
+    /** The name takes whatever width the chip is given past its content, so a chip stretched by its list keeps its lead at the start and its trail at the end. */
+    name: "min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap",
     /** A name's end kept whole as it truncates (a file's extension). */
     keep: "flex-none whitespace-nowrap",
     /** One step up from the chip (the owner's pin on a chip's state, 2026-12-07: "this slot should be 1 level up"), as a keycap stands. */
-    trail: "flex flex-none items-center gap-space-1 rounded-xs lift px-space-1",
+    trail: "flex flex-none items-center gap-space-1 rounded-e-xs lift px-space-1",
   } as const;
 </script>
 
@@ -111,7 +112,7 @@
   {/if}
   {#if tail}
     <!-- The name's head truncates and its end stays whole beside it. -->
-    <span data-slot="label" class="flex min-w-0"
+    <span data-slot="label" class="flex min-w-0 flex-1"
       >{#if head}<span class={chipParts.name}>{head}</span>{/if}<span
         class={chipParts.keep}>{tail}</span
       ></span
@@ -128,7 +129,6 @@
     variant,
     class: cn(
       LAYOUT[variant],
-      !lead && "ps-space-2",
       lead && leadShape === "pill" && "ps-space-1",
       atom && "cursor-default select-all",
       unseen && "invisible",
@@ -141,7 +141,7 @@
   {#if onpress && as === "span"}
     <button
       aria-label={pressLabel}
-      class="press-tint focus-inset touch-hit pointer-hit inline-flex h-full min-w-0 items-center gap-[inherit] rounded-xs border-none bg-transparent p-0 text-start text-inherit select-none can-hover:hover:bg-ui"
+      class="press-tint focus-inset touch-hit pointer-hit inline-flex h-full min-w-0 flex-1 items-center gap-[inherit] rounded-xs border-none bg-transparent p-0 text-start text-inherit select-none"
       data-slot="body"
       onclick={onpress}
       type="button"

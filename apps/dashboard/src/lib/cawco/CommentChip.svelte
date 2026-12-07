@@ -42,7 +42,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Chip } from "#lib/components/ui/chip/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import { IconArrowUpRight } from "#lib/icons.js";
+  import { IconArrowUpRight, IconComment } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import { ARTIFACT_GLYPH } from "./artifact-glyph";
@@ -62,7 +62,7 @@
   } from "./preview/artifact-doc";
   import { commentAttachments } from "./preview/comment-rows";
   import PinCard from "./preview/PinCard.svelte";
-  import PinMark, { markState } from "./preview/PinMark.svelte";
+  import { markState } from "./preview/PinMark.svelte";
   import { pinQuestions } from "./preview/pin-questions";
   import ThreadSheet from "./preview/ThreadSheet.svelte";
   import RowFault from "./RowFault.svelte";
@@ -471,16 +471,25 @@
      the pin's numbered mark in its lead, its words, and an answered pin's
      state in its trail. -->
 {#snippet pinLead()}
-  <PinMark
-    dot={unread ? "unread" : null}
-    gone={!!pin?.movedAt}
-    number={named?.number ?? null}
-    size="inline"
-    state={pin ? markState(pin) : "sent"}
+  <!-- The comment glyph in the chip's raised lead, as any chip's mark
+       stands, in the comment coral while the pin is open and the muted ink
+       once it is answered, moved or gone; the pin's number is its status,
+       in the trail (the owner's pin on the pin chip: "put the count in
+       status and the comment icon in the first slot"). -->
+  <IconComment
+    class={[
+      "block size-full",
+      pin && (markState(pin) === "resolved" || pin.movedAt)
+        ? "text-tx-2"
+        : "text-accent",
+    ]}
   />
 {/snippet}
-{#snippet answered()}
-  <span class="text-tx-2" data-slot="state">{stateWord}</span>
+{#snippet pinTrail()}
+  <span class="num text-tx-2" data-slot="state">{named?.number ?? ""}</span>
+  {#if answer}
+    <span class="text-tx-2">{stateWord}</span>
+  {/if}
 {/snippet}
 <Chip
   aria-controls={panelId}
@@ -488,7 +497,6 @@
   aria-haspopup="dialog"
   aria-label={title}
   as="button"
-  leadShape="pill"
   data-comment-chip={id}
   data-pin-chip={answer ? undefined : id}
   data-state={pin ? markState(pin) : undefined}
@@ -498,7 +506,7 @@
   onclick={press}
   onpointerenter={rest}
   onpointerleave={() => clearTimeout(restTimer)}
-  trail={answer ? answered : undefined}
+  trail={pinTrail}
   type="button"
   variant="inline"
   bind:ref={chip}
