@@ -15007,82 +15007,6 @@
   "work_items.task_result": {
     "type": "object",
     "properties": {
-      "artifacts": {
-        "type": "array",
-        "items": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "primary": {
-                  "type": "boolean"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "file",
-                    "post"
-                  ]
-                },
-                "path": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "path"
-              ]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "primary": {
-                  "type": "boolean"
-                },
-                "kind": {
-                  "type": "string",
-                  "const": "link"
-                },
-                "url": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "url"
-              ]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "primary": {
-                  "type": "boolean"
-                },
-                "kind": {
-                  "type": "string",
-                  "const": "artifact"
-                },
-                "artifactId": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "artifactId"
-              ]
-            }
-          ]
-        }
-      },
       "at": {
         "type": "number"
       },
@@ -15097,7 +15021,6 @@
       }
     },
     "required": [
-      "artifacts",
       "at",
       "check",
       "summary"

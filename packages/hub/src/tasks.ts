@@ -62,7 +62,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { EndedBy } from "@cawco/core/accounts";
-import type { AttemptResult, ResultArtifact } from "@cawco/core/deliverables";
+import type { AttemptResult } from "@cawco/core/deliverables";
 import { failureOf } from "@cawco/core/detach";
 import { makeJoin } from "@cawco/core/effect/join";
 import type {
@@ -134,7 +134,6 @@ import {
   folderFileRaw,
   folderFileTimes,
   folderHistory,
-  folderPath,
   folderUncommitted,
   hasProjectFolder,
   IMAGE_TYPES,
@@ -849,66 +848,6 @@ const taskText = async (projectId: string, path: string) => {
 
 const hashOf = (content: string): string =>
   new Bun.CryptoHasher("sha256").update(content).digest("hex");
-
-const WEB_LINK = /^https?:\/\//iu;
-
-/** The refusal of a file or a post a result hands in that is neither one of the task's `outputs` nor in the project folder, or a post that is no `*.post.json`. */
-const fileProblem = async (
-  projectId: string,
-  outputs: string[],
-  artifact: Extract<ResultArtifact, { path: string }>
-) => {
-  const path = folderPath(artifact.path);
-  if (path instanceof ElysiaStatus) {
-    return path;
-  }
-  if (artifact.kind === "post" && !path.endsWith(".post.json")) {
-    return problem(422, {
-      code: "task-result-post-unfit",
-      detail: `${path} is no post: a post is a <task>.post.json file.`,
-    });
-  }
-  if (outputs.includes(path)) {
-    return;
-  }
-  const there = await folderFileRaw(projectId, path).catch(() => undefined);
-  if (there === undefined || there instanceof ElysiaStatus) {
-    return problem(422, {
-      code: "task-result-file-unknown",
-      detail: `${path} is neither one of the task's outputs nor a file in the project folder. Name it as the task's outputs do, from the folder's root.`,
-    });
-  }
-};
-
-/**
- * The refusal of an artifact a result may not hand in, in a sentence naming
- * it: a file or a post that is neither one of the task's `outputs` nor in
- * the project folder, a post that is no `*.post.json`, a link that is not
- * http(s); nothing when it may.
- */
-const artifactProblem = async (
-  projectId: string,
-  outputs: string[],
-  artifact: ResultArtifact
-) => {
-  if (artifact.kind === "link") {
-    return WEB_LINK.test(artifact.url)
-      ? undefined
-      : problem(422, {
-          code: "task-result-link-unfit",
-          detail: `${artifact.url} is not an http(s) link.`,
-        });
-  }
-  if (artifact.kind === "artifact") {
-    return artifact.artifactId.trim()
-      ? undefined
-      : problem(422, {
-          code: "task-result-artifact-unnamed",
-          detail: "Name the artifact by its id.",
-        });
-  }
-  return await fileProblem(projectId, outputs, artifact);
-};
 
 // --- what a caller may write ------------------------------------------------------
 
@@ -5672,40 +5611,6 @@ export const createTasks = (store: TaskStore) => {
     }
   };
 
-  /** A result's artifacts as kept: a file's or a post's path from the folder's root; the refusal of the first a result may not hand in, or of two marked primary. */
-  const handedIn = async (
-    projectId: string,
-    outputs: string[],
-    artifacts: ResultArtifact[]
-  ) => {
-    for (const artifact of artifacts) {
-      const misfit = await artifactProblem(projectId, outputs, artifact);
-      if (misfit) {
-        return misfit;
-      }
-    }
-    if (artifacts.filter((artifact) => artifact.primary).length > 1) {
-      return problem(422, {
-        code: "task-result-primary-twice",
-        detail:
-          "Mark one artifact `primary` at most: the one the reviewer sees first.",
-      });
-    }
-    const handed: AttemptResult["artifacts"] = [];
-    for (const artifact of artifacts) {
-      if (artifact.kind === "link" || artifact.kind === "artifact") {
-        handed.push(artifact);
-        continue;
-      }
-      const rel = folderPath(artifact.path);
-      if (rel instanceof ElysiaStatus) {
-        return rel;
-      }
-      handed.push({ ...artifact, path: rel });
-    }
-    return handed;
-  };
-
   /** A task's file deleted ({@link Tasks.remove}), inside the project's turn; refused while another task waits on it or is part of it. */
   const removeFile = async (
     projectId: string,
@@ -6153,12 +6058,10 @@ export const createTasks = (store: TaskStore) => {
     },
 
     /**
-     * Keeps what an attempt's session handed in on its task (`task_result`),
-     * replacing what it handed in before. A file or a post names one of the
-     * task's `outputs` (the hub copies those in as the attempt finishes) or a
-     * file the project folder holds; a post is a `*.post.json`; a link is
-     * http(s). One artifact at most is primary; none marked, the first is.
-     * Listeners hear the task changed, so every screen reads it again.
+     * Keeps what an attempt's session said on its task (`task_result`),
+     * replacing what it said before: what it did and what to check. What it
+     * made is its `finish_item`'s (work-items.ts `madeOf`). Listeners hear
+     * the task changed, so every screen reads it again.
      */
     async result(
       projectId: string,
@@ -6167,7 +6070,6 @@ export const createTasks = (store: TaskStore) => {
       written: {
         summary: string;
         check?: string[];
-        artifacts?: ResultArtifact[];
       }
     ) {
       const tracker = known(projectId);
@@ -6178,11 +6080,6 @@ export const createTasks = (store: TaskStore) => {
       if (place instanceof ElysiaStatus) {
         return place;
       }
-      const content = await taskText(projectId, place.path);
-      if (content instanceof ElysiaStatus) {
-        return content;
-      }
-      const { outputs } = new TaskDoc(place.path, content).read().fields;
       const summary = written.summary.trim();
       if (!summary) {
         return problem(422, {
@@ -6190,18 +6087,9 @@ export const createTasks = (store: TaskStore) => {
           detail: "Say what you did in `summary`: the reviewer reads it first.",
         });
       }
-      const handed = await handedIn(
-        projectId,
-        outputs,
-        written.artifacts ?? []
-      );
-      if (handed instanceof ElysiaStatus) {
-        return handed;
-      }
       const result: AttemptResult = {
         summary,
         check: (written.check ?? []).map((line) => line.trim()).filter(Boolean),
-        artifacts: handed,
         at: Date.now(),
       };
       store.saveResult(workItemId, result);

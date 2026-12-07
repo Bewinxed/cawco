@@ -55,7 +55,6 @@
  *   and nothing is held or finished.
  */
 
-import type { ResultArtifact } from "@cawco/core/deliverables";
 import { answerShare } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
@@ -210,36 +209,26 @@ const pickLine = (pick: DesignPick | null | undefined): string =>
 
 /** A result's artifacts, as the verifier is told them. */
 const artifactsOf = (
-  artifacts: ResultArtifact[],
+  artifacts: readonly string[],
   read: DesignVerifyDeps["artifact"]
 ): string => {
   if (artifacts.length === 0) {
     return "It names no artifacts: judge the screens and styles its changes touch.";
   }
   return artifacts
-    .map((each) => {
-      switch (each.kind) {
-        case "artifact": {
-          const found = read(each.artifactId);
-          if (!found) {
-            return `- artifact ${each.artifactId} (gone from the hub)`;
-          }
-          const html = found.html
-            ? `\n\n\`\`\`html\n${found.html.length > PAGE_CHARS ? `${found.html.slice(0, PAGE_CHARS)}\n<!-- cut here -->` : found.html}\n\`\`\``
-            : "";
-          const sheet =
-            found.kind === "component"
-              ? " (a design graph: open its states file with artifact_create kind component on your own stage, then read what was drawn with artifact_read, each state's delta with state)"
-              : "";
-          return `- ${found.kind} “${found.name}”${sheet}${html}`;
-        }
-        case "link":
-          return `- link ${each.url}`;
-        case "file":
-        case "post":
-          break;
+    .map((id) => {
+      const found = read(id);
+      if (!found) {
+        return `- artifact ${id} (gone from the hub)`;
       }
-      return `- ${each.kind} ${each.path}`;
+      const html = found.html
+        ? `\n\n\`\`\`html\n${found.html.length > PAGE_CHARS ? `${found.html.slice(0, PAGE_CHARS)}\n<!-- cut here -->` : found.html}\n\`\`\``
+        : "";
+      const sheet =
+        found.kind === "component"
+          ? " (a design graph: open its states file with artifact_create kind component on your own stage, then read what was drawn with artifact_read, each state's delta with state)"
+          : "";
+      return `- ${found.kind} “${found.name}”${sheet}${html}`;
     })
     .join("\n");
 };
@@ -363,7 +352,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       : `Your clone is checked out at it, detached. Read the changes with \`git diff origin/${base}...${at.head}\`.`;
     return [
       `${VERIFIER_BRIEF} for project “${project}”. A builder session handed in ${task.id} “${task.title}”. Before the person sees it, you judge it against the project's design system. You never edit or fix the work: you judge, and the builder fixes.`,
-      `## The work\n\nThe builder's work sits on commit ${at.head}, on top of origin/${base}; its objects are in your clone. ${setUp}\n\nThe task:\n\n${task.description.trim() || "(no description)"}\n\nThe builder's hand-in:\n\n${result?.summary.trim() || "(none)"}\n\nWhat it shows:\n\n${artifactsOf(result?.artifacts ?? [], deps.artifact)}`,
+      `## The work\n\nThe builder's work sits on commit ${at.head}, on top of origin/${base}; its objects are in your clone. ${setUp}\n\nThe task:\n\n${task.description.trim() || "(no description)"}\n\nThe builder's hand-in:\n\n${result?.summary.trim() || "(none)"}\n\nWhat it shows:\n\n${artifactsOf(item.made?.artifacts ?? [], deps.artifact)}`,
       systemSection(at),
       `## How\n\nRender what the work changed in your own workspace: a component or screen with artifact_create kind component on your stage, read with artifact_read (what was drawn, a state's computed-style delta with state, the moves' animations; render: true draws it in the machine's browser when no panel has); a page with artifact_create kind page. Read the computed styles of the elements it touched. ${judgedAgainst(at)}`,
       "## Your answer\n\nCall design_verdict once. Each finding is a must-fix tied to one element: its file and line, its CSS selector, what is wrong and what the system says instead. No findings is a pass. When the result offers variants, name the one that holds to the system best in `pick`, and why. design_verdict puts your clone back as it was cut (the uncommitted part reversed, your own branch checked out again) and finishes your item: then end your turn.",

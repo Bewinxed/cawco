@@ -11,11 +11,10 @@
  * with where it stands) and "Unblocks"; a write of them, a filing and a
  * close each answer in three lines at most.
  */
-import type { AttemptResult, ResultArtifact } from "@cawco/core/deliverables";
+import type { AttemptResult } from "@cawco/core/deliverables";
 import type { ExternalRef } from "@cawco/core/external-items";
 import type { SessionPlan, TaskTodo } from "@cawco/core/plan";
 import {
-  artifactLink,
   markdownLink,
   planLink,
   sessionLink,
@@ -331,28 +330,10 @@ const attemptLine = (
 ): string =>
   `- ${sessionLink(attempt.instanceId, derivedName(title))} · ${attempt.state} · started ${ago(attempt.startedAt, now)}${attempt.endedAt ? ` · ended ${ago(attempt.endedAt, now)}` : ""}${attempt.endedHow ? ` · ${attempt.endedHow}` : ""}${attempt.headline ? `: ${quote(attempt.headline)}` : ""}`;
 
-const artifactWords = (artifact: ResultArtifact): string => {
-  const shown = artifact.name ? `${artifact.name}: ` : "";
-  switch (artifact.kind) {
-    case "link":
-      return `${shown}${artifact.url}`;
-    case "artifact":
-      return artifact.name
-        ? artifactLink(artifact.artifactId, artifact.name)
-        : `artifact ${shortId(artifact.artifactId)}`;
-    case "file":
-    case "post":
-      return `${shown}${artifact.path}`;
-  }
-};
-
 /** A handed-in result, in words. */
 const resultLines = (result: AttemptResult, now: number): string[] => [
   `Result, handed in ${ago(result.at, now)}: ${excerpt(result.summary, 1200)}`,
   ...(result.check.length > 0 ? [`To check: ${result.check.join("; ")}`] : []),
-  ...(result.artifacts.length > 0
-    ? [`Made: ${result.artifacts.map(artifactWords).join("; ")}`]
-    : []),
 ];
 
 const commentLine = (comment: TaskComment, now: number): string =>

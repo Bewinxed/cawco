@@ -4,7 +4,7 @@
  * output is proved to be its type exactly in stored-shapes.proof.ts beside it.
  */
 import { HOOK_SCHEMES } from "@cawco/providers/connection/descriptor";
-import { LINK_KINDS, PROVIDER_IDS } from "@cawco/providers/provider";
+import { FORGE_IDS, LINK_KINDS, PROVIDER_IDS } from "@cawco/providers/provider";
 import { z } from "zod";
 import type {
   AccountKind as AccountKindType,
@@ -631,40 +631,9 @@ export const MayStartShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type MayStartOutput = z.output<typeof MayStartShape>;
 
-const ArtifactBaseShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({ name: z.string().optional(), primary: z.boolean().optional() }),
-    "ArtifactBase",
-    "packages/core/src/deliverables.ts"
-  )
-);
-
-const ResultArtifactShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.union([
-      ArtifactBaseShape.unwrap().extend({
-        kind: z.enum(["file", "post"]),
-        path: z.string(),
-      }),
-      ArtifactBaseShape.unwrap().extend({
-        kind: z.literal("link"),
-        url: z.string(),
-      }),
-      ArtifactBaseShape.unwrap().extend({
-        kind: z.literal("artifact"),
-        artifactId: z.string(),
-      }),
-    ]),
-    "ResultArtifact",
-    "packages/core/src/deliverables.ts"
-  )
-);
-export type ResultArtifactOutput = z.output<typeof ResultArtifactShape>;
-
 const AttemptResultShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
-      artifacts: z.array(ResultArtifactShape.unwrap()),
       at: z.number(),
       check: z.array(z.string()),
       summary: z.string(),
@@ -3268,6 +3237,65 @@ const ForgeAskShape = /* @__PURE__ */ builtOnUse(() =>
 export const ForgeAskSchema = ForgeAskShape;
 export type ForgeAskOutput = z.output<typeof ForgeAskShape>;
 
+const ForgeIdShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(FORGE_IDS), "ForgeId", "packages/providers/src/provider.ts")
+);
+export type ForgeIdOutput = z.output<typeof ForgeIdShape>;
+
+export const ExternalStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["open", "draft", "merged", "closed", "canceled"]),
+    "ExternalState",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type ExternalStateOutput = z.output<typeof ExternalStateShape>;
+
+const MirrorStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      ExternalStateShape.unwrap(),
+      z.literal("running"),
+      z.literal("green"),
+      z.literal("red"),
+    ]),
+    "MirrorState",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type MirrorStateOutput = z.output<typeof MirrorStateShape>;
+
+const ForgeItemSaidShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      state: MirrorStateShape.unwrap().nullable(),
+      stateName: z.string(),
+      title: z.string(),
+    }),
+    "ForgeItemSaid",
+    "packages/core/src/forge-post.ts"
+  )
+);
+export type ForgeItemSaidOutput = z.output<typeof ForgeItemSaidShape>;
+
+const ForgeReadVerdictShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        forge: ForgeIdShape.unwrap(),
+        host: z.string(),
+        item: ForgeItemSaidShape.unwrap().nullable(),
+        kind: z.literal("read"),
+      }),
+      z.object({ kind: z.literal("refused"), why: z.string() }),
+    ]),
+    "ForgeReadVerdict",
+    "packages/core/src/forge-post.ts"
+  )
+);
+export const ForgeReadVerdictSchema = ForgeReadVerdictShape;
+export type ForgeReadVerdictOutput = z.output<typeof ForgeReadVerdictShape>;
+
 const MadeCommentShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({ at: z.number(), id: z.string(), url: z.string() }),
@@ -3969,15 +3997,6 @@ const InstanceStatusShape = /* @__PURE__ */ builtOnUse(() =>
 export const InstanceStatusSchema: z.ZodLazy<z.ZodType<InstanceStatusType>> =
   InstanceStatusShape;
 export type InstanceStatusOutput = z.output<typeof InstanceStatusShape>;
-
-export const ExternalStateShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.enum(["open", "draft", "merged", "closed", "canceled"]),
-    "ExternalState",
-    "packages/providers/src/provider.ts"
-  )
-);
-export type ExternalStateOutput = z.output<typeof ExternalStateShape>;
 
 const HarnessToolShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

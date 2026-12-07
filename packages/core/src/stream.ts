@@ -622,12 +622,16 @@ import type { TailnetServing } from "./tailnet-https";
  *    tray after its hold, and a queued delegate that leaves the queue
  *    without starting is said `cancelled` with its `endedAt`. A page built
  *    for 123 keeps a withdrawn queued chip, so it reloads first.
+ * 125: an attempt's result (`task_result`) drops `artifacts`: what an
+ *    attempt made is its work item's (`GET /api/work-items/:id/made`, core
+ *    linked.ts), drawn in its review and its report. A page built for 124
+ *    reads a result's artifacts, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 124;
+export const WIRE_PROTOCOL = 125;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

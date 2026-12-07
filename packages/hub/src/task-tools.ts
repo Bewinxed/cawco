@@ -22,12 +22,7 @@
  * on a run answers keep, stop or ask (`routine`), a conversation's naming
  * its `run`. The role that makes no routines is refused a trigger.
  */
-import {
-  type AttemptResult,
-  RESULT_ARTIFACT_KINDS,
-  type ResultArtifact,
-  type ResultArtifactKind,
-} from "@cawco/core/deliverables";
+import type { AttemptResult } from "@cawco/core/deliverables";
 import { SESSION_CHOSEN_MODES } from "@cawco/core/harness/modes";
 import { LANDS_MODES } from "@cawco/core/injected";
 import {
@@ -46,7 +41,6 @@ import { withoutUndefined } from "@cawco/core/without-undefined";
 import { routineToolWords } from "@cawco/core/words/routines";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
-import type { Artifacts } from "./artifacts/service";
 import { BUILD_TITLE, type DesignOffers } from "./design-offers";
 import type { Dispatcher } from "./dispatch";
 import type { JevTasks } from "./jev-tasks";
@@ -75,18 +69,10 @@ import { sessionActor, type Tasks, type TaskView } from "./tasks";
 export type TaskTool = (typeof TASK_TOOL_NAMES)[number];
 export const TASK_TOOLS: ReadonlySet<string> = new Set(TASK_TOOL_NAMES);
 
-/** `named` of the artifacts, asked for the calling session. */
-type SessionArtifactNamed = (asked: string) => ReturnType<Artifacts["named"]>;
-
 export interface TaskToolContext {
   actor: InstanceRow;
   /** It changes tasks (roles.ts `changesAnyTask`): its todo_write and task_comment name any task, not only its own work item's. */
   anyTask: boolean;
-  /**
-   * The whole id of the artifact the actor names by its name, handle or
-   * id (artifacts/service.ts `named`), or its refusal.
-   */
-  artifactNamed?: SessionArtifactNamed;
   /** The call's tool_use id, when its harness names it: a routine it makes reads its why off the call's frame. */
   callId?: string;
   /**
@@ -147,77 +133,6 @@ export interface TaskToolContext {
    */
   writePlan?: PlanChangeCalls["written"];
 }
-
-/**
- * One artifact as `task_result` takes it, read as the kind it names: a file
- * or a post its `path`, a link its `url`, a page artifact its `artifactId`;
- * refused when it names none.
- */
-const resultArtifact = (
-  written: {
-    kind: ResultArtifactKind;
-    path?: string;
-    url?: string;
-    artifactId?: string;
-    name?: string;
-    primary?: boolean;
-  },
-  artifactNamed: SessionArtifactNamed
-) => {
-  const shown = {
-    ...(written.name ? { name: written.name } : {}),
-    ...(written.primary ? { primary: true } : {}),
-  };
-  const need = (value: string | undefined, field: string) =>
-    value?.trim()
-      ? value.trim()
-      : problem(400, {
-          code: "task-result-artifact-unnamed",
-          detail: `A ${written.kind} artifact names its ${field}.`,
-        });
-  if (written.kind === "link") {
-    const url = need(written.url, "url");
-    if (url instanceof ElysiaStatus) {
-      return url;
-    }
-    const link: ResultArtifact = { kind: "link", url, ...shown };
-    return link;
-  }
-  if (written.kind === "artifact") {
-    const named = need(written.artifactId, "artifactId");
-    if (named instanceof ElysiaStatus) {
-      return named;
-    }
-    const artifactId = artifactNamed(named);
-    if (artifactId instanceof ElysiaStatus) {
-      return artifactId;
-    }
-    const page: ResultArtifact = { kind: "artifact", artifactId, ...shown };
-    return page;
-  }
-  const path = need(written.path, "path");
-  if (path instanceof ElysiaStatus) {
-    return path;
-  }
-  const file: ResultArtifact = { kind: written.kind, path, ...shown };
-  return file;
-};
-
-/** A result's artifacts as `task_result` takes them ({@link resultArtifact}); the first refusal when one names nothing. */
-const resultArtifacts = (
-  written: Parameters<typeof resultArtifact>[0][],
-  artifactNamed: SessionArtifactNamed
-) => {
-  const artifacts: ResultArtifact[] = [];
-  for (const one of written) {
-    const artifact = resultArtifact(one, artifactNamed);
-    if (artifact instanceof ElysiaStatus) {
-      return artifact;
-    }
-    artifacts.push(artifact);
-  }
-  return artifacts;
-};
 
 const taskRef = () =>
   z
@@ -310,9 +225,6 @@ const deadlineOf = (written: string | undefined) => {
       })
     : at;
 };
-
-/** An artifact named where no session can resolve it (discovery): as given. */
-const same = (asked: string): string => asked;
 
 /** A step as `todo_write` takes it: the task or to-do it names, its status, its depth optional. */
 const stepParameter = () =>
@@ -1362,7 +1274,7 @@ export function taskTools(context: TaskToolContext | undefined) {
     ),
     tool(
       "task_result",
-      "Your task attempt's work, handed in for the person who asked for it: they read it to learn it is done and what needs them. Use it before finish_item, and on a routine's run before your turn or work ends.",
+      "Your task attempt's words for the person who asked for it: what is done and what needs them. What the work made goes in finish_item's artifacts and links. Use it before finish_item, and on a routine's run before your turn or work ends.",
       {
         summary: z
           .string()
@@ -1391,34 +1303,8 @@ export function taskTools(context: TaskToolContext | undefined) {
           .describe(
             "The loose ends that are theirs, and each thing they must look at or decide, one line each."
           ),
-        artifacts: z
-          .array(
-            z.object({
-              kind: z.enum(RESULT_ARTIFACT_KINDS),
-              path: z
-                .string()
-                .optional()
-                .describe(
-                  "A file or a post: its path in the project's folder."
-                ),
-              url: z.string().optional().describe("A link: its URL."),
-              artifactId: z
-                .string()
-                .optional()
-                .describe("An artifact: its name, handle, id or cawco: link."),
-              name: z.string().optional().describe("The name it is shown by."),
-              primary: z
-                .boolean()
-                .optional()
-                .describe("The one the review draws first."),
-            })
-          )
-          .optional()
-          .describe(
-            "The thing itself where a person can use it: the screen or component running (an artifact_create preview, first, primary), a post or document as it will read, a file, a link. None for work a person cannot open."
-          ),
       },
-      async ({ summary, check, artifacts, run, routine }) => {
+      async ({ summary, check, run, routine }) => {
         const ran = runAnswered(summary, run, routine);
         if (ran !== undefined) {
           return ran;
@@ -1437,17 +1323,9 @@ export function taskTools(context: TaskToolContext | undefined) {
               "task_result hands in an attempt at a task, and this session works none. Say what you did in finish_item instead.",
           });
         }
-        const handed =
-          artifacts === undefined
-            ? undefined
-            : resultArtifacts(artifacts, context?.artifactNamed ?? same);
-        if (handed instanceof ElysiaStatus) {
-          return handed;
-        }
         return await tasks.result(projectId, own, workItemId, {
           summary,
           check,
-          artifacts: handed,
         });
       },
       (said: string | AttemptResult) =>

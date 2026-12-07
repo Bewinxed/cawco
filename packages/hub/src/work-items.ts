@@ -6225,7 +6225,7 @@ export const createWorkItems = ({
       if (typeof open === "string" || open instanceof ElysiaStatus) {
         return open;
       }
-      const { row, item } = open;
+      const { row, item: opened } = open;
       // The parent reads the report alone: one that points at the chat for
       // its result hands in nothing, blocked or not (report-pointer.ts).
       const pointer =
@@ -6233,10 +6233,12 @@ export const createWorkItems = ({
       if (pointer) {
         return chatPointerRefusal(pointer);
       }
-      const unmade = keepMade(item, request);
+      const unmade = keepMade(opened, request);
       if (unmade) {
         return unmade;
       }
+      // Read again: what it made is on the row now, for the design check.
+      const item = db.workItem(opened.id) ?? opened;
       clearWait(item);
       const held = await finishHeld(item, request);
       if (held !== undefined) {

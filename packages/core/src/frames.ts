@@ -30,6 +30,7 @@ import type { FolderMoveProgressFrame } from "./folder-move";
 import type { HarnessKind } from "./harness/kinds";
 import type { HubAuthFrame } from "./hub-auth";
 import type { InstallsFrame } from "./install";
+import type { MadeView } from "./linked";
 import type { MoveJob, MoveProgressFrame, MovesFrame } from "./move";
 import type { DeskAlertFrame, PersonFrame } from "./notifications";
 import type { PermissionPresentation } from "./permission-presentation";
@@ -874,6 +875,17 @@ export interface FleetFetchFrame {
   skill?: FleetSkillMeta;
 }
 
+interface MadeChangedFrame {
+  instanceId?: undefined;
+  /**
+   * Hub-originated: what a work item made reads otherwise now (its landing,
+   * a linked result's state on its forge; hub linked.ts), whole.
+   */
+  item: string;
+  kind: "made.changed";
+  made: MadeView;
+}
+
 interface TasksChangedFrame {
   instanceId?: undefined;
   /**
@@ -967,6 +979,7 @@ export type FramePayload =
   | ScratchWorktreeFrame
   | PulseFrame
   | WorkItemFrame
+  | MadeChangedFrame
   | ProjectOfferFrame
   | TasksChangedFrame
   | QuestionsMovedFrame
