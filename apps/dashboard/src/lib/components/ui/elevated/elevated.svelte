@@ -38,6 +38,9 @@
    * `pad: "desk"`: a card whose content reads close to its edge on a desk,
    * a half step in there and a whole one on a phone (Home's cards: an ask
    * card and the cards of what is moving pad the same).
+   * `pad: "rows"`: a card of rows (ui/row) whose rows bring their own block
+   * room, so the card adds only what tops that room up to `desk`'s: its
+   * rows' words stand as far from its edges as an ask card's do.
    * `press`: the whole card is one control (a link, a button): it tints
    * under the pointer and the press, and holds still (DESIGN.md, Motion).
    * `bare` (the component's): it stands in a surface of its own that draws
@@ -71,7 +74,11 @@
           "after:absolute after:inset-x-(--pad) after:-inset-bs-px after:h-px after:bg-ui after:opacity-0 motion-safe:after:transition-[opacity] motion-safe:after:duration-(--duration-slow) motion-safe:after:ease-out theme-flip:after:transition-none not-data-lifted:data-grouped:after:opacity-100 data-lifted:after:opacity-0",
         ],
       },
-      pad: { tile: "p-space-2", desk: "desk:p-space-2" },
+      pad: {
+        tile: "p-space-2",
+        desk: "desk:p-space-2",
+        rows: "py-space-2 desk:px-space-2 desk:py-0",
+      },
       flush: { true: "overflow-clip p-0" },
       press: {
         true: "press-tint select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui",
