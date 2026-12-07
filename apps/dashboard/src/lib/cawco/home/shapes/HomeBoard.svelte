@@ -106,8 +106,8 @@
           />
         {/each}
       </RowList>
-      </section>
-    </Elevated>
+      </Elevated>
+    </section>
   {/each}
   </div>
 {/snippet}
