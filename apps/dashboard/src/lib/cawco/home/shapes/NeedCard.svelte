@@ -62,7 +62,7 @@
 <!-- The grid places the cell (fit-cells); the card inside it is the kit's,
      its foot pad the room to the cell under it. -->
 <div
-  class="min-w-0 pb-space-3"
+  class="min-w-0"
   data-held={need.stale || undefined}
   data-kind={need.kind}
   data-room={roomOf(need)}
