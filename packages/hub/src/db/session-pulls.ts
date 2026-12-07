@@ -9,18 +9,22 @@
  * archived (its status `discarded`): an archived session hears nothing, and
  * nothing is read for it.
  */
+
+import { isOneOf } from "@cawco/core/one-of";
 import type { PullVia, SessionPull } from "@cawco/core/session-pulls";
 import { unhandled } from "@cawco/core/unhandled";
-import type {
-  ChecksState,
-  ItemRef,
-  ProviderId,
+import {
+  type ChecksState,
+  FORGE_IDS,
+  type ItemRef,
+  type ProviderId,
 } from "@cawco/providers/provider";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type { ItemRow } from "./external-items";
 import { itemFor } from "./intake";
 import { externalItems, instances, sessionPulls } from "./schema";
+import type { ForgeOfProject } from "./task-links";
 
 /** Where the follow of a request stands, as the poll keeps it between reads. */
 export interface PullMark {
@@ -58,6 +62,8 @@ export interface SessionPullsDb {
     projectId: string,
     forge: { host: string; provider: ProviderId }
   ) => ItemRow[];
+  /** Each project and forge a session that is not archived owns a request on: where the poll's follows go. */
+  readonly forges: () => ForgeOfProject[];
   /** Where the follow of item `itemId` stands; undefined when no session owns it. */
   readonly markOf: (itemId: string) => PullMark | undefined;
   /** The requests each session owns, oldest first, by session; a session that owns none is left out. */
@@ -127,6 +133,23 @@ export const sessionPullsDb = (db: BunSQLiteDatabase): SessionPullsDb => ({
       .all();
     return rows.map((row) => row.item);
   },
+  forges: () =>
+    db
+      .selectDistinct({
+        projectId: sessionPulls.projectId,
+        provider: externalItems.provider,
+        host: sql<string>`lower(${externalItems.host})`,
+      })
+      .from(sessionPulls)
+      .innerJoin(externalItems, eq(externalItems.id, sessionPulls.itemId))
+      .innerJoin(instances, eq(instances.id, sessionPulls.instanceId))
+      .where(notArchived)
+      .all()
+      .flatMap((row) =>
+        isOneOf(FORGE_IDS, row.provider)
+          ? [{ ...row, provider: row.provider }]
+          : []
+      ),
   markOf: (itemId) =>
     db
       .select({
