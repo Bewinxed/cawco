@@ -2226,6 +2226,7 @@ export const createServer = (
     processGeneration,
     reportToParent,
     settleRefusal,
+    tellLiveReportees,
     tellParentOfWait,
   } = createAskRouting(ctx);
   const {
@@ -8671,6 +8672,18 @@ export const createServer = (
     // What workspaces read of the hub (workspaces.ts `WorkspacesHub`).
     forWorkspaces: {
       stageRuns: stageHold,
+      // A workspace's housekeeping that keeps failing: the session that
+      // started its work hears it while it takes input; else you, in Needs
+      // you, while the workspace stands. Never a trigger: nothing is started
+      // for it.
+      tellOfHousekeeping: (delegate, workspaceId, words) => {
+        if (!tellLiveReportees(delegate, words.toSession, words.headline)) {
+          watchPort
+            .now()
+            ?.tellYou(delegate, words.headline, words.toPerson, workspaceId);
+        }
+      },
+      untellOfHousekeeping: (instanceId) => watchPort.now()?.untell(instanceId),
       // What a workspace serves that waits on the person refuses its archive
       // or discard (workspaces.ts `waitingFrom`); the artifacts service is
       // made above.

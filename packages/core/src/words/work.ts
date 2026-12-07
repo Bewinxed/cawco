@@ -360,6 +360,19 @@ export const workWords = {
   /** That notice's headline. */
   notRetiredHeadline: (ws: string) => `Workspace ${ws} could not be retired.`,
   /**
+   * {@link workWords.notRetiredNotice} as the person reads it in Needs you,
+   * when no session that started its work takes input (hub server.ts
+   * `tellOfHousekeeping`): it stands until the workspace retires.
+   */
+  notRetiredYours: (
+    ws: string,
+    title: string,
+    machine: string,
+    count: number,
+    reason: string
+  ) =>
+    `Workspace ${ws} of “${title}” on ${machine} could not be retired ${count} times in a row: ${reason} CawCo tries again up to once an hour, and this goes once it retires.`,
+  /**
    * `discard_workspace` refused (hub work-items.ts `discardFor`) while what
    * the workspace serves waits on the person: `ws` its handle, `links` each
    * waiting artifact by its link. The words name each, then the session's

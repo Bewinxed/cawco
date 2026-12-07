@@ -405,6 +405,7 @@ export interface FleetWatchDeps {
     | "watchNotices"
     | "workItem"
     | "workItemTexts"
+    | "workspacesNamed"
   >;
   /** Ends an overseer run's item once it decided (work-items.ts `endForHub`), with its headline. */
   endRun: (itemId: string, headline: string) => void;
@@ -569,7 +570,12 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
   const publishNotices = () => deps.notices(db.watchNotices());
 
-  const raiseNotice = (row: InstanceRow, title: string, body: string) => {
+  const raiseNotice = (
+    row: InstanceRow,
+    title: string,
+    body: string,
+    workspaceId: string | null = null
+  ) => {
     const notice: FleetWatchNotice = {
       id: crypto.randomUUID(),
       instanceId: row.id,
@@ -578,6 +584,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       title,
       body,
       at: Date.now(),
+      workspaceId,
     };
     db.putWatchNotice(notice);
     publishNotices();
@@ -608,14 +615,30 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     return !!item && item.instanceId === row.id && !isLive(item.state);
   };
 
+  /**
+   * Whether a stored notice is over: one about a workspace (`workspaceId`)
+   * once that workspace is archived or gone, whatever its session is; any
+   * other once its session runs no more ({@link over}).
+   */
+  const noticeOver = (notice: FleetWatchNotice): boolean => {
+    if (notice.workspaceId === null) {
+      return over(notice.instanceId);
+    }
+    const [workspace] = db.workspacesNamed(notice.workspaceId);
+    return (
+      workspace?.id !== notice.workspaceId || workspace.state === "archived"
+    );
+  };
+
   // At the hub's start: each stored notice whose session runs no more, or
-  // whose item ended while the hub was not there to hear it, goes.
+  // whose item ended while the hub was not there to hear it, goes; one about
+  // a workspace goes once that workspace is archived.
   for (const notice of db.watchNotices()) {
-    if (over(notice.instanceId) && db.dropWatchNotice(notice.instanceId)) {
+    if (noticeOver(notice) && db.dropWatchNotice(notice.instanceId)) {
       log(
         rowOf(notice.instanceId),
         notice.instanceId,
-        `its notice (${notice.title}) goes at the hub's start: the session runs no more`
+        `its notice (${notice.title}) goes at the hub's start: ${notice.workspaceId === null ? "the session runs no more" : `workspace ${notice.workspaceId} is archived`}`
       );
     }
   }
@@ -2055,10 +2078,18 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     /**
      * The hub's own notice about a session in Needs you, beside the watch's
      * (work-items.ts `blockAsleep`): kept, pushed, and gone as the watch's
-     * are, when you write to the session or its item ends.
+     * are, when you write to the session or its item ends. One about a
+     * workspace (`workspaceId`, workspaces.ts `settleFailed`) outlives its
+     * session's end and a hub start ({@link noticeOver}), and goes with
+     * {@link untell} as the workspace settles.
      */
-    tellYou(row: InstanceRow, title: string, body: string): void {
-      raiseNotice(row, title, body);
+    tellYou(
+      row: InstanceRow,
+      title: string,
+      body: string,
+      workspaceId: string | null = null
+    ): void {
+      raiseNotice(row, title, body, workspaceId);
     },
 
     /**

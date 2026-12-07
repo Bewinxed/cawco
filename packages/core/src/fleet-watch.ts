@@ -184,6 +184,12 @@ export interface FleetWatchNotice {
   projectId: string | null;
   /** The line: its signals, joined with " · ". */
   title: string;
+  /**
+   * The workspace a notice of the hub's own housekeeping tells of (hub
+   * workspaces.ts `settleFailed`): it stands while that workspace does,
+   * past its session's end. Null for a notice about the session itself.
+   */
+  workspaceId: string | null;
 }
 
 /** Hub-originated: every open fleet-watch notice, whole, on each change. */

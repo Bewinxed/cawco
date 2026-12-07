@@ -154,14 +154,20 @@ const holdsWorkWords = (held: HeldWork): string => {
 
 /**
  * A failed settle tried again by the sweep (workspaces.ts `settleFailed`):
- * from the sweep's minute, doubling to an hour, thirty times in a row (about
- * a day); then only a settle someone asks for tries it, its session told
- * long before ({@link SETTLE_FAILS_LASTING}).
+ * from the sweep's minute, doubling to an hour, for as long as it fails. A
+ * settle that keeps failing is a machine's cleanup (its outputs unread, its
+ * folder not removed) that a machine back, or a fix shipped to it, lets go
+ * through on the next try with nobody asking; its session or the person
+ * was told long before ({@link SETTLE_FAILS_LASTING}), in words that promise
+ * these tries.
  */
 const SETTLE_RETRIES: BackoffPolicy = {
   firstMs: MINUTE_MS,
   mostMs: HOUR_MS,
-  giveUp: { afterTries: 30 },
+  giveUp: {
+    never:
+      "a stuck workspace's notice says CawCo tries again up to once an hour, and nothing else retires it once its machine is fixed",
+  },
 };
 
 /** Failures in a row after which a settle's failure is lasting, and its session is told once. */
@@ -399,6 +405,21 @@ export interface WorkspacesHub {
    */
   readonly starterGone: (parentInstanceId: string) => boolean;
   /**
+   * The hub's own word about a workspace's housekeeping that keeps failing
+   * ({@link settleFailed}), `delegate` its latest item's session (server.ts):
+   * a notice to each session that hears its reports and takes input now,
+   * straight to it; when none does, to the person in Needs you, standing
+   * while workspace `workspaceId` does. Never a trigger, so no session is
+   * started for a fault only its machine can mend.
+   */
+  readonly tellOfHousekeeping: (
+    delegate: InstanceRow,
+    workspaceId: string,
+    words: { headline: string; toSession: string; toPerson: string }
+  ) => void;
+  /** That word's notice in Needs you gone, its workspace settled: `instanceId` the session it was told on. */
+  readonly untellOfHousekeeping: (instanceId: string) => void;
+  /**
    * Of the artifacts a workspace serves, those waiting on the person (what
    * Needs you lists), with the decision pages waiting on him that show one
    * of them (artifacts service `waitingOnPerson`): its archive or discard on
@@ -477,6 +498,8 @@ export const createWorkspaces = ({
   sendWakes,
   stageRuns,
   starterGone,
+  tellOfHousekeeping,
+  untellOfHousekeeping,
   waitingOnPerson,
   workspaceChanged,
 }: WorkspacesDeps) => {
@@ -1211,60 +1234,92 @@ export const createWorkspaces = ({
     (items.length > 0 || workspaceOf(workspace).kind === "stageClone") &&
     !items.some((item) => LIVE.has(item.state));
   /**
-   * Each workspace's settle failures in a row ({@link settle}): how many,
-   * when the sweep may try it again ({@link SETTLE_RETRIES}), and whether
-   * its session was told. On 2026-10-29 five workspaces failed every minute,
-   * each failure a log line of its own (its carry's path, stamped with the
-   * time, made each reason new), and nobody was told.
+   * Each workspace's settle failures in a row ({@link settle}) in this hub's
+   * run: how many, and when the sweep may try it again
+   * ({@link SETTLE_RETRIES}). Whether it was told is on its row
+   * (`settleToldAt`), so a hub start never tells it again. On 2026-10-29
+   * five workspaces failed every minute, each failure a log line of its own
+   * (its carry's path, stamped with the time, made each reason new), and
+   * nobody was told.
    */
-  const settleFailures = new Map<
-    string,
-    { count: number; retryAt: number; told: boolean }
-  >();
+  const settleFailures = new Map<string, { count: number; retryAt: number }>();
   /**
    * A settle that failed: its first failure logged, the next try put off
-   * ({@link SETTLE_RETRIES}; past its end, until someone asks), and once it has failed
-   * {@link SETTLE_FAILS_LASTING} times in a row, the session that started its
-   * work told once, as a notice, and the log says so once.
+   * ({@link SETTLE_RETRIES}, up to an hour apart, for as long as it fails),
+   * and once it has failed {@link SETTLE_FAILS_LASTING} times in a row and
+   * was never told, told once in the workspace's life
+   * ({@link tellStuck}), the log saying so once.
    */
   const settleFailed = (workspace: WorkspaceRow, reason: string): void => {
     const machine = machineName(db, workspace.machineId);
-    const was = settleFailures.get(workspace.id);
-    const count = (was?.count ?? 0) + 1;
+    const count = (settleFailures.get(workspace.id)?.count ?? 0) + 1;
     const step = backoffStep(SETTLE_RETRIES, count, 0);
-    const wait = step.kind === "wait" ? step.ms : Number.POSITIVE_INFINITY;
-    const failure = {
-      count,
-      retryAt: Date.now() + wait,
-      told: was?.told ?? false,
-    };
-    if (step.kind === "gave-up") {
-      console.warn(
-        `[workspaces] ${workspace.id} on ${machine}: its settle failed ${count} times in a row; the sweep tries it no more, a settle asked for still does: ${reason}`
-      );
-    }
+    const wait = step.kind === "wait" ? step.ms : HOUR_MS;
+    settleFailures.set(workspace.id, { count, retryAt: Date.now() + wait });
     if (count === 1) {
       console.warn(
         `[workspaces] ${workspace.id} on ${machine}: ${workWords.notRetired(reason)} ${workWords.retriedIn(Math.round(wait / MINUTE_MS))}`
       );
     }
-    if (count >= SETTLE_FAILS_LASTING && !failure.told) {
-      failure.told = true;
-      console.warn(
-        `[workspaces] ${workspace.id} on ${machine}: ${workWords.stillNotRetired(count, reason)}`
-      );
-      workspaceNotice(workspace, (latest) => ({
-        text: workWords.notRetiredNotice(
-          shortId(workspace.id),
-          latest.title,
-          machine,
-          count,
-          reason
-        ),
-        headline: workWords.notRetiredHeadline(shortId(workspace.id)),
-      }));
+    if (count < SETTLE_FAILS_LASTING) {
+      return;
     }
-    settleFailures.set(workspace.id, failure);
+    const [now] = db.workspacesNamed(workspace.id);
+    if (now?.id !== workspace.id || now.settleToldAt !== null) {
+      return;
+    }
+    db.updateWorkspace(workspace.id, { settleToldAt: new Date() });
+    console.warn(
+      `[workspaces] ${workspace.id} on ${machine}: ${workWords.stillNotRetired(count, reason)}`
+    );
+    tellStuck(now, machine, count, reason);
+  };
+  /**
+   * The word that workspace `workspace`'s retirement keeps failing, about
+   * its latest item ({@link tellOfHousekeeping}): its session's parent hears
+   * it while it takes input, else the person does. A workspace with no item
+   * (a stage clone) has no one to tell, and its log line stands alone.
+   */
+  const tellStuck = (
+    workspace: WorkspaceRow,
+    machine: string,
+    count: number,
+    reason: string
+  ): void => {
+    const [latest] = db.workItemsIn(workspace.id);
+    const [row] = latest ? db.getInstancesByIds([latest.instanceId]) : [];
+    if (!(latest && row)) {
+      return;
+    }
+    const words = [
+      shortId(workspace.id),
+      latest.title,
+      machine,
+      count,
+      reason,
+    ] as const;
+    tellOfHousekeeping(row, workspace.id, {
+      headline: workWords.notRetiredHeadline(shortId(workspace.id)),
+      toSession: workWords.notRetiredNotice(...words),
+      toPerson: workWords.notRetiredYours(...words),
+    });
+  };
+  /**
+   * A workspace whose settle went through: its failures in a row forgotten,
+   * and its stuck word, when it was told one, over: told again should it
+   * ever stick again, and its notice in Needs you gone.
+   */
+  const settleWent = (workspace: WorkspaceRow): void => {
+    settleFailures.delete(workspace.id);
+    const [now] = db.workspacesNamed(workspace.id);
+    if (now?.id !== workspace.id || now.settleToldAt === null) {
+      return;
+    }
+    db.updateWorkspace(workspace.id, { settleToldAt: null });
+    const [latest] = db.workItemsIn(workspace.id);
+    if (latest) {
+      untellOfHousekeeping(latest.instanceId);
+    }
   };
   /**
    * The closer of the landing gate's clones (2026-11-17: the hub runs no
@@ -1314,7 +1369,7 @@ export const createWorkspaces = ({
     if (closed instanceof ElysiaStatus) {
       return closed;
     }
-    settleFailures.delete(workspace.id);
+    settleWent(workspace);
     workEndedFor.delete(workspace.id);
     workEndFailures.delete(workspace.id);
     if (closed.held) {
@@ -1616,7 +1671,7 @@ export const createWorkspaces = ({
     } catch (error) {
       return stays(error instanceof Error ? error.message : String(error));
     }
-    settleFailures.delete(workspace.id);
+    settleWent(workspace);
     const archived =
       db.updateWorkspace(workspace.id, {
         state: "archived",
