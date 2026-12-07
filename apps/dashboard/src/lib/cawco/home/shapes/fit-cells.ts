@@ -80,6 +80,17 @@ function placeFor(
   const tops = [0, ...taken.flat().map((box) => box.foot)].sort(
     (a, b) => a - b
   );
+  // A cell taller than the whole room fits nowhere, yet hiding it hides
+  // what waits first (a project's group of needs): it takes the first
+  // columns still empty, its foot past the room, and Show more opens the rest.
+  if (tall > limit + EDGE) {
+    for (let lane = 0; lane + span <= taken.length; lane += 1) {
+      if (taken.slice(lane, lane + span).every((column) => column.length === 0)) {
+        return { lane, top: 0 };
+      }
+    }
+    return null;
+  }
   for (const top of tops) {
     if (top + tall > limit + EDGE) {
       return null;
@@ -127,7 +138,8 @@ const pastOf = (asks: Ask[], places: Place[]): number =>
  * order they wait in first, then, while one stands past, each cell tried
  * at each other place in the order, an order kept only where fewer stand
  * past. So the longest-waiting lead wherever every one fits as they wait,
- * and a cell moves only where that brings one more into the room.
+ * and a cell moves only where that brings one more into the room without
+ * pushing out one that already stood in it.
  * Pinned cells are placed before any other in every order. The places
  * answer in `asks`' own order, as the cells stand in the page.
  */
@@ -168,7 +180,12 @@ function arrange(
           order[from] as number,
           ...rest.slice(to),
         ]);
-        if (tried.past < best.past) {
+        // A move may bring one more into the room, never push out one that
+        // stood: what waits first stays on the first screen.
+        const keeps = best.places.every(
+          (place, i) => place === null || tried.places[i] !== null
+        );
+        if (keeps && tried.past < best.past) {
           best = tried;
           moved = true;
         }
