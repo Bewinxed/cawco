@@ -144,6 +144,12 @@ interface ItemSnapshot {
 
 /** One item as the service holds it at one version. */
 export interface ItemRevision {
+  /**
+   * A record's content, hashed: what a route reads of it, its version
+   * field left out (connection/ingest.ts). A newer version with the digest
+   * the mirror holds changed nothing a route reads, so it is no change.
+   */
+  digest?: string;
   /** The ETag a conditional read answered with; left out when it was no such read. */
   etag?: string | null;
   item: MirroredRef;
@@ -230,12 +236,6 @@ export interface Ingested {
   board?: BoardRead;
   events: SourceEvent[];
   revisions: ItemRevision[];
-  /**
-   * The revisions are every item of this container now (a connector
-   * poll's answer): an item of it not among them goes, so its return is
-   * new again.
-   */
-  whole?: { container: string };
 }
 
 /** Whether a watch's container is synced with its project's tasks: `off` only reads it; `inbound` and `both` are a tracker's directions. */

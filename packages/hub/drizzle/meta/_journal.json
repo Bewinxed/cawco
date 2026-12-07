@@ -3557,6 +3557,13 @@
       "when": 1796633843703,
       "tag": "0515_workspace_settle_told",
       "breakpoints": true
+    },
+    {
+      "idx": 516,
+      "version": "6",
+      "when": 1796635548151,
+      "tag": "0516_external_items_digest",
+      "breakpoints": true
     }
   ]
 }
