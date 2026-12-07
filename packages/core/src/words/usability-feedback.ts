@@ -61,8 +61,7 @@ export const usabilityFeedbackWords = {
   notSaved: "Not saved",
   refused: (said: string) => `${said}. The earlier answer stays.`,
   unsent: (why: string) => `${why} The earlier answer stays.`,
-  unread: (clause: string) =>
-    `Could not read the feedback setting — ${clause}.`,
+  unread: (clause: string) => `Could not read the feedback setting: ${clause}.`,
 
   /** The first run's step. */
   step: "Choose whether agents send feedback",

@@ -196,11 +196,11 @@
 <Piece name="usage-project-spend"
   ><ProjectSpendView
     budgetAction={setBudget}
-    budgetLine="$2.00 · 40 turns · 30 min"
+    budgetLine="$2.00, 40 turns, 30 min"
     capAction={setBudget}
     capTone="neutral"
-    capUnit="this month · 69%"
-    capValue="$41.20 / $60.00"
+    capUnit="this month, 69%"
+    capValue="$41.20 of $60.00"
     leadOn={true}
     projectId="cawco"
     projectName="Caw&Co"

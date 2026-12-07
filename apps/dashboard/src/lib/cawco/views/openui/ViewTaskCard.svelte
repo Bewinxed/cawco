@@ -1,6 +1,7 @@
 <script lang="ts">
   /** One task: the board's own card, and the values `fields` names under it. */
   import TaskCard from "#lib/cawco/tasks/TaskCard.svelte";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { fieldText, isViewTaskRow, viewContext } from "./context";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
 
@@ -19,7 +20,7 @@
   <div class="flex flex-col gap-space-1">
     <TaskCard href={view.hrefOf(task.id)} onopen={view.onopen} {task} />
     {#if extra.length > 0}
-      <p class="type-meta px-space-3 text-tx-2">{extra.join(" · ")}</p>
+      <Facts as="p" class="mx-space-3" facts={extra} />
     {/if}
   </div>
 {/if}

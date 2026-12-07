@@ -422,11 +422,10 @@
     >
     {#if activity === "working" && tool}
       <span
-        class="mark-line flex min-w-0 items-center gap-1.5 text-tx-2"
+        class="mark-line flex min-w-0 items-center gap-space-2 text-tx-2"
         data-box
       >
         <span class="shrink-0">{toolWord(tool.name)}</span>
-        <span class="shrink-0">·</span>
         <code
           class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-code"
           >{tool.glance}</code
@@ -557,7 +556,9 @@
   {#if progress && progress.total > 0}
     <div class="flex flex-col border-t border-ui-2/50 pb-3">
       <p class="px-4 pt-3 pb-space-1 type-label">
-        {planWords.plan} · {progress.done} of {progress.total}
+        {planWords.plan}<span class="ms-space-3 text-tx-2"
+          >{progress.done} of {progress.total}</span
+        >
       </p>
       <div
         data-slot="peek-plan"
@@ -593,12 +594,11 @@
       {:else}
         {#each tail as message, index (message.id ?? index)}
           {#if message.type === "tool.use" || message.type === "tool.handoff"}
-            <p class="flex items-baseline gap-1.5 type-meta text-tx-2">
+            <p class="flex items-baseline gap-space-2 type-meta text-tx-2">
               <span class="shrink-0"
                 >{toolWord(message.metadata?.toolName ?? message.content)}</span
               >
               {#if glanceOf(message)}
-                <span class="shrink-0">·</span>
                 <code class="truncate type-code leading-sm"
                   >{glanceOf(message)}</code
                 >

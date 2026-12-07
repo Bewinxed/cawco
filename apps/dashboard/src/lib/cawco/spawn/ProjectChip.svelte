@@ -228,7 +228,7 @@
         <span data-slot="text" class="min-w-0 flex-1">
           <span data-slot="name" class="type-label block">{row.name}</span>
           <span data-slot="meta" class="type-meta block truncate text-tx-2"
-            >{row.machine ? `${row.machine} · ${row.path}` : row.path}</span
+            >{row.machine ? `${row.path} on ${row.machine}` : row.path}</span
           >
         </span>
         {#if on}

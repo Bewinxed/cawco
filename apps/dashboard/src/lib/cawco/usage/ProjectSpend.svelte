@@ -75,7 +75,7 @@
       budget.minutes === undefined ? null : `${budget.minutes} min`,
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
   });
 
   let budgetOpen = $state(false);
@@ -268,7 +268,7 @@
           >When it is reached
           <NativeSelect class="w-full" id="cap-on" bind:value={capOnCap}>
             <NativeSelectOption value=""
-              >Fleet default · {fleetDefault}</NativeSelectOption
+              >Fleet default ({fleetDefault})</NativeSelectOption
             >
             <NativeSelectOption value="pause"
               >{ON_CAP_LABEL.pause}</NativeSelectOption
@@ -413,8 +413,8 @@
           {budgetLine}
           {capAction}
           {capTone}
-          capUnit={cap ? `this ${cap.period} · ${share}%` : undefined}
-          capValue={cap ? `${usd(cap.spentUsd)} / ${usd(cap.usd)}` : "None"}
+          capUnit={cap ? `this ${cap.period}, ${share}%` : undefined}
+          capValue={cap ? `${usd(cap.spentUsd)} of ${usd(cap.usd)}` : "None"}
           {leadOn}
           {projectId}
           {projectName}

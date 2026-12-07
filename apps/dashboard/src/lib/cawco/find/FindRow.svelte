@@ -157,7 +157,7 @@
           data-tone={row.state.tone}>{row.state.word}</span
         >
         {#each row.meta as word (word)}
-          <span class="px-space-1">·</span>{word}
+          <span class="ms-space-3">{word}</span>
         {/each}
       </span>
     {/if}

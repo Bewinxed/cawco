@@ -94,7 +94,7 @@
 </script>
 
 <svelte:head>
-  <title>{projectEndWords.forgottenTitle} &middot; CawCo</title>
+  <title>{projectEndWords.forgottenTitle}</title>
 </svelte:head>
 
 <ForgottenPage

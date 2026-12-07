@@ -11,6 +11,7 @@
   import type { Snippet } from "svelte";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { Facts as FactLine } from "#lib/components/ui/facts/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconTransfer } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
@@ -54,12 +55,6 @@
     /** Its name alone, its job in the house tooltip on its head (Roster `brief`). */
     brief?: boolean;
   } = $props();
-
-  const factsLine = $derived(
-    [facts?.text, parked ? decidesWords.unsaved : null]
-      .filter(Boolean)
-      .join(" · ")
-  );
 
   /** Its step on the surface ladder (ui/elevated). */
   const ownLevel = rise("panel");
@@ -124,12 +119,12 @@
       facts?.attention ? "text-caution" : "text-tx-2",
     ]}
   >
-    {#if parked && facts?.text}
-      {facts.text} ·
-      <span class="text-tx">{decidesWords.unsaved}</span>
-    {:else}
-      {factsLine}
-    {/if}
+    <FactLine tone="inherit">
+      {#if facts?.text}<span>{facts.text}</span>{/if}
+      {#if parked}<span class={facts?.text ? "text-tx" : undefined}
+          >{decidesWords.unsaved}</span
+        >{/if}
+    </FactLine>
   </p>
   <!-- Its tiles are a reflow list: a tile arriving opens its place, one
        leaving closes it (Roster). -->

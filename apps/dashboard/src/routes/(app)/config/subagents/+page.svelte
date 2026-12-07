@@ -97,7 +97,7 @@
     )
   );
 
-  function describe(row: FleetAgent): string {
+  function describe(row: FleetAgent): string[] {
     const front = parseAgentFrontMatter(row.content);
     const parts: string[] = [];
     if (front.description) {
@@ -112,7 +112,7 @@
     if (front.effort) {
       parts.push(`${front.effort} effort`);
     }
-    return parts.join(" · ");
+    return parts;
   }
 
   /** Remove: at once, with Undo in the toast (deletes.ts). */
@@ -228,8 +228,7 @@
   {#each Object.entries(unpushable) as [machineId, why] (machineId)}
     {@const machine = machines.find((row) => row.machineId === machineId)}
     <p data-slot="note" class="type-meta max-w-measure text-tx-2">
-      {machine ? machineLabel(machine.hostname) : machineId}
-      — {why}.
+      {machine ? machineLabel(machine.hostname) : machineId}: {why}.
     </p>
   {/each}
 
@@ -266,9 +265,7 @@
           {@const key = `${machine.machineId}:${row.name}`}
           {@const same = stored !== undefined && stored.content === row.content}
           <SectionRow
-            meta="{machineLabel(machine.hostname)}{row.description
-              ? ` · ${row.description}`
-              : ''}"
+            meta={[machineLabel(machine.hostname), row.description]}
             mono
             name={row.name}
           >
@@ -278,12 +275,12 @@
             {#snippet trailing()}
               {#if same}
                 <span class="type-meta whitespace-nowrap text-tx-2"
-                  >Managed · in sync</span
+                  >Managed, in sync</span
                 >
               {:else}
                 {#if stored}
                   <span class="type-meta whitespace-nowrap text-orange"
-                    >Managed · differs</span
+                    >Managed, differs</span
                   >
                 {/if}
                 <Button

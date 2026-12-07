@@ -135,4 +135,4 @@ export const UNKNOWN_LABEL = "Unknown";
 
 /** Why an unknown row is not the same as idle or asleep, for its tooltip. */
 export const UNKNOWN_HINT =
-  "Unknown — the hub can't currently reach this session's machine.";
+  "Unknown, because the hub can't reach this session's machine right now.";

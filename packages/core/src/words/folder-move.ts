@@ -169,7 +169,7 @@ export const folderMoveWords = {
     bytes: number,
     bytesTotal: number
   ) =>
-    `${files.toLocaleString("en")} of ${count(filesTotal, "file", "files")} · ${moveSize(bytes)} of ${moveSize(bytesTotal)}`,
+    `${files.toLocaleString("en")} of ${count(filesTotal, "file", "files")}, ${moveSize(bytes)} of ${moveSize(bytesTotal)}`,
   checkProgress: (files: number, filesTotal: number) =>
     `${files.toLocaleString("en")} of ${count(filesTotal, "file", "files")} checked`,
   removeProgress: (files: number, filesTotal: number) =>

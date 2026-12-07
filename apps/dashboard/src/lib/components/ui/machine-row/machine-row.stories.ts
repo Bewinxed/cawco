@@ -13,7 +13,7 @@ export default {
     icon: IconServerSquare,
     hue: "var(--color-label-orange)",
     name: "build-box",
-    meta: "Linux · 3 sessions · home",
+    meta: ["Linux", "3 sessions", "home"],
     presence: "online",
   },
 };
@@ -27,7 +27,7 @@ export const Away = {
     icon: IconLaptopAlt,
     hue: "var(--color-label-yellow)",
     name: "studio-mac",
-    meta: "macOS · last seen 2 hours ago",
+    meta: ["macOS", "last seen 2 hours ago"],
     presence: "away",
   },
 };
@@ -37,7 +37,7 @@ export const Off = {
   args: {
     hue: "var(--color-tx-2)",
     name: "nimbus-build-02",
-    meta: "Linux · off since Tuesday",
+    meta: ["Linux", "off since Tuesday"],
     presence: "off",
   },
 };

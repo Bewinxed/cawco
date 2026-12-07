@@ -28,7 +28,7 @@ const gapsOf = (values: readonly number[]): string =>
     .join(", ");
 
 const missLine = (miss: NearMiss): string =>
-  `- ${miss.kind}, ${miss.apart}px apart (${miss.within === "group" ? "in one group" : "across surfaces"}): ${miss.a.at} ${placed(miss.a)} | ${miss.b.at} ${placed(miss.b)}`;
+  `- ${miss.kind}, ${miss.apart}px apart (${miss.within === "group" ? "in one group" : "across surfaces"}): ${miss.a.at} ${placed(miss.a)} against ${miss.b.at} ${placed(miss.b)}`;
 
 const spacingLine = (one: SpacingRead): string =>
   `- ${one.kind === "gap" ? `gap ${one.side === "x" ? "across" : "down"}` : `padding-${one.side}`} ${one.px}px in ${placed(one)}${one.free ? ", handed out of free room (an auto margin or space-between)" : ""}${one.count > 1 ? `, ${one.count} times` : ""}`;

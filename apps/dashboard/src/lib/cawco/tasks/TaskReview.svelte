@@ -286,7 +286,7 @@
   /** An artifact handed in with no name of its own is named by its title, never its id. */
   const nameOf = (one: ResultArtifact): string => {
     if (one.kind === "link") {
-      return `${artifactName(one)} · ${host(one.url)}`;
+      return `${artifactName(one)} on ${host(one.url)}`;
     }
     if (one.kind === "artifact" && !one.name) {
       return artifactNamed(one.artifactId)?.title ?? "Its page";
@@ -480,7 +480,7 @@
               class="flex-auto min-w-0 m-0 type-body text-tx-2 text-pretty line-clamp-1 group-data-more/words:block"
             >
               <span class="font-medium text-tx">Check:</span>
-              {check.join(" · ")}
+              {check.join(", ")}
             </p>
           {/if}
           {#if clipped || more}

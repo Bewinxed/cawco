@@ -12,7 +12,7 @@ import AddressTrayDesk from "./preview/AddressTrayDesk.svelte";
 import AddressTrayPhone from "./preview/AddressTrayPhone.svelte";
 
 export default {
-  title: "Address tray/A · The Family tray, Caw peeking over its edge",
+  title: "Address tray/A: The Family tray, Caw peeking over its edge",
   component: AddressTrayDesk,
   args: { direction: "family" },
 };

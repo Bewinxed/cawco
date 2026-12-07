@@ -159,7 +159,7 @@
       {:else if flags.live}
         <LiveDot data-slot="dot" data-task-card-live size="row" />
         {#if retry}
-          <span>retrying · attempt {task.attempts.length}</span>
+          <span>retrying, attempt {task.attempts.length}</span>
         {:else}
           <span>{task.type ?? "attempt"} working</span>
         {/if}

@@ -4,27 +4,26 @@ import type { PickFrom, SettledBy } from "../choices";
 import type { Kind, RouteState } from "../decides";
 import { unhandled } from "../unhandled";
 import { decidesWords } from "./decides";
+import { sentences } from "./helpers";
 
-/** The fleet's kinds as every session's instructions list them: `Kinds: look (layout, copy, …) · …`. */
+/** The fleet's kinds as every session's instructions list them: `Kinds: look (layout, copy, …); …`. */
 export const kindsLine = (kinds: readonly Kind[]): string =>
   decidesWords.kindsLine(
-    kinds.map((kind) => `${kind.id} (${kind.example})`).join(" · ")
+    kinds.map((kind) => `${kind.id} (${kind.example})`).join("; ")
   );
 
 /**
- * A member's answer in words: "Decided by Advisor · Claude Code · Opus 5.5
- * · why · 2 sources"; the person's own pick says nothing more than it does.
+ * A member's answer in words: "Decided by Advisor, running Opus 5.5 on Claude
+ * Code. Why. 2 sources"; the person's own pick says nothing more than it does.
  */
 export const decidedByLine = (
   settled: Pick<SettledBy, "name" | "runs" | "sources" | "why">
 ): string =>
-  [
+  sentences(
     decidesWords.decidedBy(settled.name, settled.runs),
     settled.why,
-    ...(settled.sources.length > 0
-      ? [decidesWords.sources(settled.sources.length)]
-      : []),
-  ].join(" · ");
+    settled.sources.length > 0 && decidesWords.sources(settled.sources.length)
+  );
 
 /** Where a pick recorded from the person's words came from: his comment on the page, or a message he typed. */
 const sourceOf = (from: PickFrom): "comment" | "message" =>

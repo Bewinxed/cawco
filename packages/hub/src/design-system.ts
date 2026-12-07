@@ -1857,7 +1857,7 @@ export const createDesignSystem = (deps: {
       input: { files: row.preview, why: row.why, project },
       designProposal: row.id,
       projectId: row.projectId,
-      proposer: `Design system · ${project}`,
+      proposer: `Design system for ${project}`,
       raisedAt: row.createdAt.getTime(),
       originInstanceId: row.instanceId,
       ...(row.toolUseId ? { toolUseId: row.toolUseId } : {}),

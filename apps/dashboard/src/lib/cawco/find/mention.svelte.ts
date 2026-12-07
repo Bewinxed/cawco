@@ -101,7 +101,7 @@ const tipOf = (result: FindResult, now: number): string => {
   const row = rowOf(result, now);
   return [row.state.word, ...row.meta, age(result.lastActivity, now)]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 };
 
 /**
@@ -146,7 +146,7 @@ function chipOf(result: Handled, candidates: Handled[], now: number): Chip {
     (c) => c !== result && c.title.trim().toLowerCase() === title.toLowerCase()
   );
   const label =
-    twins.length > 0 ? `${title} · ${apart(result, twins, now)}` : title;
+    twins.length > 0 ? `${title} (${apart(result, twins, now)})` : title;
   return {
     result,
     handle,
@@ -213,6 +213,8 @@ export const readAs = (text: string): string => {
 
 /** A session's handle: `<dir>#<id8>` (hub labels.ts). */
 const SESSION_HANDLE = /#[0-9a-f]{6,}$/iu;
+/** What a label says after its title to tell it from a twin of the same title: " (…)". */
+const TWIN_APART = /\s\([^()]*\)$/u;
 
 /** What would make a label's words markdown. */
 const MARKDOWN = /[\\`*_[\]<>]/gu;
@@ -312,7 +314,9 @@ export function lookUp(written: Written): Promise<Chip | null> {
   const oldSession = handle !== null && SESSION_HANDLE.test(handle);
   const sessionHandle =
     reference?.kind === "session" ? reference.id : oldSession && handle;
-  const title = label.split(" · ")[0]?.trim() ?? label;
+  // The title the label was written with, before what told it from its
+  // twins: "(…)", or " · …" in a draft kept from before.
+  const title = (label.split(" · ")[0] ?? label).replace(TWIN_APART, "").trim();
   const names = (result: Handled): boolean =>
     href === null
       ? result.handle === handle

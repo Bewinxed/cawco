@@ -93,7 +93,7 @@
           href="/config/hooks/{row.id}"
           hue={HUE}
           icon={IconHook}
-          meta="{row.event} · {hookSentence(row).replaceAll('`', '')}"
+          meta={[row.event, hookSentence(row).replaceAll("`", "")]}
           name={row.name}
           ontoggle={(next) => acts.toggle(row, next)}
           toggling={acts.busy[row.id] === true}

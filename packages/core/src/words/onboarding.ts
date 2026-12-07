@@ -269,8 +269,7 @@ export const firstRunWords = {
   title: "Your first project",
   /** Said before a done step's label, for a screen reader. */
   stepDone: "Done:",
-  meta: (done: number, total: number) =>
-    `Onboarding · ${done} of ${total} done`,
+  meta: (done: number, total: number) => `Onboarding, ${done} of ${total} done`,
   machine: "Add a machine",
   machineNote: "Caw and every session run on a machine you add.",
   machineOnline: (name: string) => `${name} is online`,

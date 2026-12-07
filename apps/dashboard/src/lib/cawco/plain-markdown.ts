@@ -166,6 +166,7 @@ function items(list: Tag, depth: number): string[] {
       .trim();
     const nested = blocks(item, depth + 1);
     const [head = "", ...rest] = words ? [words, ...nested] : nested;
+    // golar-ignore-next-line house/no-separator-glyph -- a list item's bullet at its line's start, as the list draws it in plain text
     return [`${indent}• ${head}`, ...rest].join("\n");
   });
 }

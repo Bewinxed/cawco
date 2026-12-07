@@ -47,7 +47,7 @@
   });
 </script>
 
-<svelte:head><title>Finishing sign-in · CawCo</title></svelte:head>
+<svelte:head><title>Finishing sign-in</title></svelte:head>
 
 <div class="min-w-0 flex-auto overflow-y-auto p-space-6">
   {#if failure}

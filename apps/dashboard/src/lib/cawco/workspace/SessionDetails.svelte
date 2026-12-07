@@ -959,20 +959,18 @@
       <p
         data-slot="meta"
         class={[
-          "m-0 flex flex-wrap items-center gap-space-2 px-space-4 pt-0 type-meta leading-base text-tx-2",
+          "m-0 flex flex-wrap items-center gap-x-space-3 gap-y-space-2 px-space-4 pt-0 type-meta leading-base text-tx-2",
           contextRead ? "pb-0" : "pb-space-3",
         ]}
         bind:this={metaEl}
       >
         <SessionStatus {sessionId} />
         {#if machine?.hostname || machineId}
-          <span aria-hidden="true">·</span>
           <span data-slot="host"
             ><MorphText text={machine?.hostname || machineId || ""} /></span
           >
         {/if}
         {#if cwd}
-          <span aria-hidden="true">·</span>
           <button
             data-slot="cwd"
             aria-label={`Copy working directory ${cwd}`}
@@ -987,7 +985,6 @@
         <!-- Started clean, so a comparison tells it from one started with its
              context (core `SpawnPayload.clean`). -->
         {#if row?.clean}
-          <span aria-hidden="true">·</span>
           <span data-slot="clean">{spawnWords.context.mark}</span>
         {/if}
       </p>

@@ -291,7 +291,7 @@
           checked={policy.autoUpdate}
           hint={policy.autoUpdate
             ? "Each machine installs a new build once its work in flight ends, within 30 minutes. Turns keep running through it."
-            : "Off — a new build waits until you install it."}
+            : "Off. A new build waits until you install it."}
           id="auto-update"
           label="Install updates automatically"
           onchange={setAuto}

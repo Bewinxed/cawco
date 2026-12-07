@@ -191,8 +191,11 @@
     </span>
   {/if}
   <span class="ps-space-2 type-meta text-tx-2">
-    {one.flag ? `Blocked: ${one.label} ${one.flag}` : one.state}{#if one.via}
-      · through {byId.get(one.via)?.title ?? one.via}{/if}
+    {one.flag
+      ? `Blocked: ${one.label} ${one.flag}`
+      : one.state}{#if one.via}<span class="ms-space-3"
+        >through {byId.get(one.via)?.title ?? one.via}</span
+      >{/if}
   </span>
 {/snippet}
 

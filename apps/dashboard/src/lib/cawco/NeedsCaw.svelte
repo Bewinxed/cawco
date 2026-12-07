@@ -119,12 +119,14 @@
   const count = $derived(askCount(needs));
   const noticeCount = $derived(cawNotices.count);
   const quiet = $derived(cawQuiet());
-  /** "· 2 notices" after what he says, while any notice stands. */
-  const noticeWords = $derived(
-    noticeCount > 0 ? cawHeadWords.notices(noticeCount) : ""
-  );
+  /** "2 notices" after what he says, while any notice stands. */
   const label = $derived(
-    `${count > 0 ? cawHeadWords.needs(count) : quiet}${noticeWords}`
+    [
+      count > 0 ? cawHeadWords.needs(count) : quiet,
+      noticeCount > 0 && cawHeadWords.notices(noticeCount),
+    ]
+      .filter(Boolean)
+      .join(", ")
   );
 
   /* ── The count ─────────────────────────────────────────────────────── */
@@ -182,7 +184,12 @@
   const arcSlots = $derived(slots(arcCount));
   const lapSlots = $derived(slots(lapCount));
   const tipText = $derived(
-    `${count > 0 ? needCount(count, "you") : quiet}${noticeWords}`
+    [
+      count > 0 ? needCount(count, "you") : quiet,
+      noticeCount > 0 && cawHeadWords.notices(noticeCount),
+    ]
+      .filter(Boolean)
+      .join(", ")
   );
 
   /** A point on the rim, `deg` clockwise from 12 o'clock. */

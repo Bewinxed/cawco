@@ -21,7 +21,7 @@ export const mcpWords = {
     "Every machine gets the servers you add. Start with a package name.",
   remove: "Remove everywhere",
   /** A remote server's meta line leads with its transport. */
-  transportOf: (transport: string, url: string) => `${transport} · ${url}`,
+  transportOf: (transport: string, url: string) => `${transport} at ${url}`,
 
   /** A row's sign-in, for a server that signs in with OAuth. */
   signIn: "Sign in",
@@ -63,7 +63,7 @@ export const mcpWords = {
   renamed: (name: string) =>
     `A new name makes a new server; ${name} stays as it is.`,
   callsAs: (name: string) =>
-    `What sessions call its tools — \`mcp__${name}__…\`. New sessions pick it up; a running session keeps the servers it started with.`,
+    `What sessions call its tools: \`mcp__${name}__…\`. New sessions pick it up; a running session keeps the servers it started with.`,
   howItRuns: "How machines run it",
   kind: "Kind",
   kindBunx: "bunx package",
@@ -86,13 +86,13 @@ export const mcpWords = {
   urlPlaceholder: "https://mcp.example.com/sse",
   transport: "Transport",
   transportHttp: "HTTP",
-  transportSse: "SSE · deprecated",
+  transportSse: "SSE (deprecated)",
   headers: "Headers",
   environment: "Environment",
   /** Backticks mark what is set in the code face (Coded.svelte, `coded`). */
   expanded:
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the words show the machine's own `${VAR}` syntax, which each machine expands; not a placeholder of this string.
-    "`${VAR}` is expanded on each machine, from that machine's own environment — secrets never pass through the hub.",
+    "`${VAR}` is expanded on each machine, from that machine's own environment, so secrets never pass through the hub.",
   headerKey: "Authorization",
   // biome-ignore lint/suspicious/noTemplateCurlyInString: an example of the `${VAR}` a machine expands in a header.
   headerValue: "Bearer ${MY_TOKEN}",
@@ -100,7 +100,7 @@ export const mcpWords = {
   // biome-ignore lint/suspicious/noTemplateCurlyInString: an example of the `${VAR}` a machine expands in its environment.
   envValue: "${MY_API_KEY}",
   /** A secret the hub holds, in its value's place: the hub never says it, so typing replaces it and removing the line clears it. */
-  secretSet: "Set · type to replace",
+  secretSet: "Set, type to replace",
   /** Under the URL of a server whose address carries a key (a query parameter or a password). */
   urlKeyHeld:
     "Key held for this address. Type a new one in the address to replace it.",

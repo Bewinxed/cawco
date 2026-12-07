@@ -1737,7 +1737,7 @@ export const createCaw = ({
         noticeIn(
           project,
           ask.note ?? {
-            title: `Project · ${project.name} made`,
+            title: `Made the project ${project.name}`,
             event: { kind: "project", what: "made", name: project.name },
           }
         );
@@ -1958,7 +1958,7 @@ export const createCaw = ({
             return drafted;
           }
           api.noteOwnAct(calling.actor, {
-            title: `View · ${by} drafted “${drafted.view}”`,
+            title: `${by} drafted the view “${drafted.view}”`,
             event: { kind: "view", name: drafted.view },
           });
           return drafted;

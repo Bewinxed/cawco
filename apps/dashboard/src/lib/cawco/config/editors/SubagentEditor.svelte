@@ -11,6 +11,7 @@
   import { untrack } from "svelte";
   import DiffView from "#lib/components/features/DiffView.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { IconDocument } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -211,9 +212,12 @@ You are a <role>, working in one repository at a time.
 
   <EditorSection hue={HUE} icon={IconDocument} label="Definition">
     {#snippet right()}
-      <span data-slot="num" class="num type-meta max-w-measure text-tx-2"
-        >{claims.join(" · ")}</span
-      >
+      <Facts
+        class="max-w-measure"
+        data-slot="num"
+        facts={claims}
+        figures="tabular"
+      />
     {/snippet}
     {#if conflict}
       <div class="flex flex-col gap-space-2" in:unfold out:unfold>
@@ -250,7 +254,7 @@ You are a <role>, working in one repository at a time.
     {/if}
     {#if problem}
       <p class="type-meta text-caution">
-        Not storable yet — {problem}.
+        Not storable yet: {problem}.
       </p>
     {:else if front.description}
       <p data-slot="note" class="type-meta max-w-measure text-tx-2">

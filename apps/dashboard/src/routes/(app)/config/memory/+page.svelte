@@ -131,7 +131,7 @@
         hue={HUE}
         icon={IconBook}
         meta={memory
-          ? `${words.everySession} · ${facts(memory)}${drafted(MAIN)}`
+          ? [words.everySession, facts(memory), drafted(MAIN)]
           : words.noMemory}
         mono
         name={fileLabel(MAIN)}
@@ -166,9 +166,11 @@
         href={fileHref(doc.path)}
         hue={HUE}
         icon={IconBook}
-        meta="{loadedInto(doc.scope, projectsStore.projects)} · {facts(
-          doc
-        )}{drafted(doc.path)}"
+        meta={[
+          loadedInto(doc.scope, projectsStore.projects),
+          facts(doc),
+          drafted(doc.path),
+        ]}
         mono
         name={docLabel(doc.path, doc.scope)}
       >

@@ -48,14 +48,14 @@ export const delegateTypesWords = {
   nameKept:
     "The name is the key a running call already asks for by; renaming means creating a new type.",
   nameRule:
-    "Lowercase letters, digits and hyphens — the exact string a delegate call's type param names.",
+    "Lowercase letters, digits and hyphens: the exact string a delegate call's type param names.",
   duplicate:
     "Another delegate type already has that name. Two types called the same thing are two a calling agent cannot tell apart.",
   newSessions:
-    "Changes apply to new sessions only — running sessions keep the type list they started with.",
+    "Changes apply to new sessions only. Running sessions keep the type list they started with.",
   description: "Description",
   descriptionHint:
-    "What the calling model reads to decide whether this is the type to route to — not a note for you, a routing signal for it.",
+    "What the calling model reads to decide whether this is the type to route to. It is a routing signal for the model, not a note for you.",
   descriptionPlaceholder:
     "Read-only codebase exploration and fan-out search; returns conclusions, not file dumps.",
   runsOn: "What it runs on",
@@ -67,7 +67,7 @@ export const delegateTypesWords = {
   unset: "Unset",
   reach: "What it can reach",
   reachNote:
-    "Comma-separated. Skills and tools denied are optional narrowings — empty means the delegate has the harness's ordinary defaults.",
+    "Comma-separated. Skills and tools denied are optional narrowings; left empty, the delegate has the harness's ordinary defaults.",
   skills: "Skills",
   skillsPlaceholder: "svelte-foundations:coding, impeccable",
   denied: "Tools denied",
@@ -93,7 +93,7 @@ export const delegateTypesWords = {
   problemMayStartName: (name: string) =>
     `“${name}” in Types it may start is not a type name: lowercase letters, digits and hyphens`,
   problemDescription:
-    "a delegate type needs a description — it is the whole of how the calling model routes to it",
+    "a delegate type needs a description, since it is the whole of how the calling model routes to it",
   problemModel: "a delegate type needs a model",
   problemHarness: (harness: string) =>
     `“${harness}” is not a harness a delegate type can run on`,

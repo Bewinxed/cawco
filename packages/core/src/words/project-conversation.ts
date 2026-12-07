@@ -10,7 +10,8 @@ export const conversationWords = {
    * names him, never "the agent".
    */
   placeholder: {
-    full: "Message Caw…  /  for commands, @ to mention",
+    // golar-ignore-next-line house/no-separator-glyph -- the slash is the key to type, named as itself
+    full: "Message Caw… Type / for commands, @ to mention",
     short: "Message Caw…",
   },
   /** The docked head's action on a desk: puts his panel away; the conversation goes on. The phone's sheet keeps its Close. */
@@ -33,9 +34,9 @@ export const conversationWords = {
   /** Caw's sentence on the project head and in his panel: what the project's conversation is doing. */
   status: {
     /** Events off, with what the conversation started still finishing. */
-    offFinishing: (count: number) => `Events off · ${count} still finishing`,
+    offFinishing: (count: number) => `Events off, ${count} still finishing`,
     /** Events off, nothing running: only the person's words reach it. */
-    off: "Events off · answers when you write",
+    off: "Events off, answers when you write",
     /** It waits on an answer of yours. */
     waiting: "Waiting on you",
     /** A task just landed. */

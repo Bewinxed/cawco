@@ -58,8 +58,9 @@
             {/snippet}
           </Tooltip.Trigger>
           <Tooltip.Content
-            >{label(point.at)}
-            · {chart.approx}{money(point.cost)}</Tooltip.Content
+            >{label(point.at)}, {chart.approx}{money(
+              point.cost
+            )}</Tooltip.Content
           >
         </Tooltip.Root>
       {/if}

@@ -99,18 +99,18 @@ export const causeLine = (install: Install): string => {
     case "joined":
       return "In the fleet";
     case "lost":
-      return "Lost when the hub restarted · open it to retry";
+      return "Lost when the hub restarted. Open it to retry";
     case "stopped":
       if (install.route === "command") {
-        return "Stopped · its command no longer works";
+        return "Stopped, and its command no longer works";
       }
       if (!install.signedIn) {
-        return "Stopped before it signed in · nothing on it changed";
+        return "Stopped before it signed in, so nothing on it changed";
       }
       if (installerRan(install)) {
-        return "Stopped while it installed · it may be part-way in";
+        return "Stopped while it installed, so it may be part-way in";
       }
-      return `Stopped before it installed · ${keysStay(install) ?? "nothing on it changed"}`;
+      return `Stopped before it installed, and ${keysStay(install) ?? "nothing on it changed"}`;
     case "failed": {
       if (!problem) {
         return "Failed";
@@ -122,7 +122,7 @@ export const causeLine = (install: Install): string => {
         problem.kind === "check"
           ? `it lacks ${CHECK_WORDS[problem.check]}`
           : CAUSE[problem.kind];
-      return `Failed at ${step} · ${cause}`;
+      return `Failed at ${step}: ${cause}`;
     }
   }
 };

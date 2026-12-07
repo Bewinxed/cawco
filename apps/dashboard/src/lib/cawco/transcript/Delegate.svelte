@@ -545,7 +545,6 @@
             >{/if}
           <MorphText text={pillWords} />
           {#if elapsed}
-            {pillWords ? " · " : ""}
             <!-- The clock is plain tabular figures: a second ticking over
                  changes digits in place, never the pill's width, and nothing
                  animates on a tick. It is a timer (live off): in the
@@ -555,7 +554,10 @@
                  digit-widths, so the pill, pushed to the end of the head,
                  never steps sideways as the seconds change. -->
             <span
-              class="data-ticking:inline-block data-ticking:min-w-ch-7 data-ticking:text-end"
+              class={[
+                "data-ticking:inline-block data-ticking:min-w-ch-7 data-ticking:text-end",
+                pillWords && "ms-space-3",
+              ]}
               data-ticking={inFlight || undefined}
               role="timer"
               {@attach clock.watch}>{elapsed}</span
@@ -715,9 +717,9 @@
               <h4
                 class="type-label tracking-caps uppercase text-tx-2 group-data-failed/report:text-danger mb-space-2"
               >
-                {report.failed ? "Report — failed" : "Report"}
+                {report.failed ? "Report, failed" : "Report"}
                 {#if report.count > 1}
-                  · latest of {report.count}
+                  <span class="ms-space-2">latest of {report.count}</span>
                 {/if}
               </h4>
               <MessageBody source={report.body} />

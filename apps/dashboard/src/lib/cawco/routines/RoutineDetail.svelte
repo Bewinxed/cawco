@@ -96,7 +96,7 @@
   const checkSaid = (one: CheckMachineView): string =>
     one.outcome === null || one.checkedAt === null
       ? checkWords.notYet
-      : `${checkOutcomeWords[one.outcome]} · ${checkWords.checked(since(one.checkedAt))}`;
+      : `${checkOutcomeWords[one.outcome]}, ${checkWords.checked(since(one.checkedAt))}`;
 
   // --- its condition -------------------------------------------------------------
 

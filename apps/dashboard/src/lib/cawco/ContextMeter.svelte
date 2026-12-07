@@ -195,7 +195,7 @@
         <span class="breathe loops inline-flex" data-box {@attach loopInStep}
           ><IconCompact class="size-space-4" /></span
         >
-        <span>Compacting now — the session is rewriting its own context.</span>
+        <span>Compacting now. The session is rewriting its own context.</span>
       </p>
     {:else if compaction}
       <p class="border-t border-ui-2 px-3 py-2 type-label text-tx-2">

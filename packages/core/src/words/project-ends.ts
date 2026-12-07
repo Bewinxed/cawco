@@ -195,11 +195,11 @@ export const projectEndWords = {
   headProject: "Project",
   headBrings: "Brings back",
   headForgotten: "Forgotten",
-  /** Under a row's name on a phone, where the heads are gone: what it brings back and when it was forgotten. */
-  factsLine: (brings: string, when: string) =>
-    `Brings back ${brings.charAt(0).toLowerCase()}${brings.slice(1)} · forgotten ${when}`,
+  /** Under a row's name on a phone, where the heads are gone: what it brings back, beside when it was forgotten. */
+  bringsBack: (brings: string) =>
+    `Brings back ${brings.charAt(0).toLowerCase()}${brings.slice(1)}`,
   /** A named row's checkout, under its name. */
-  placeAt: (machine: string, path: string) => `${machine} · ${path}`,
+  placeAt: (machine: string, path: string) => `${path} on ${machine}`,
   /**
    * What a nameless folder says of itself, under its name: its newest task,
    * its pages, its stages, when its files last changed; a bare stub says so.
@@ -219,7 +219,7 @@ export const projectEndWords = {
     const line = [
       ...(parts.length > 0 ? parts : ["no tasks, pages or stages"]),
       ...(said.changed ? [`files changed ${said.changed}`] : []),
-    ].join(" · ");
+    ].join(", ");
     return line.charAt(0).toUpperCase() + line.slice(1);
   },
   /** A nameless row, to a reader and in its delete question. */

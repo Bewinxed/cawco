@@ -213,7 +213,7 @@
     } else if (activity !== "idle") {
       status =
         activity === "working" && tool
-          ? `${ACTIVITY_LABEL.working} — ${tool}`
+          ? `${ACTIVITY_LABEL.working}: ${tool}`
           : ACTIVITY_LABEL[activity];
     }
     const state = sessionStatusOf(id);
@@ -1602,7 +1602,7 @@
               aria-keyshortcuts="Delete Shift+F10"
               aria-label={tab.projectId
                 ? `${tab.label}, ${tab.statusLabel}`
-                : `${tab.label}, ${tab.statusLabel}${chosen ? " — open session details" : ""}`}
+                : `${tab.label}, ${tab.statusLabel}${chosen ? ", open session details" : ""}`}
               data-session-tab={tab.id}
               flush={hungFlush(cardHere, menuHere)}
               hung={cardHere || menuHere}

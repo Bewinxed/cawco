@@ -80,7 +80,7 @@ export const checkWords = {
 
   /** The conversation's line when the check failed on some machine. */
   failedNote: (slot: string, machines: string) =>
-    `Run · ${slot} · its check failed on ${machines}`,
+    `Run at ${slot}: its check failed on ${machines}`,
 
   /** A session made a routine with a check: under the notice's line, the command it runs, whole. */
   madeCommand: (command: string, machines: string) =>

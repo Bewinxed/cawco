@@ -104,7 +104,7 @@
           key,
           kind: "peer",
           icon: IconRules,
-          lead: "Rule ·",
+          lead: "From rule",
           name: meta.ruleName ?? "",
         };
       case "result.error":

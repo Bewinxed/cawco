@@ -17,7 +17,7 @@ export const limitPickWords = {
    * "At its limit until 15:40 · checked 3h 10m ago".
    */
   atLimit: (until: string, age?: Age): string =>
-    `At its limit until ${until}${age ? ` · checked ${age} ago` : ""}`,
+    `At its limit until ${until}${age ? `, checked ${age} ago` : ""}`,
   /** Room left in the window that runs out first: "62% left". */
   left: (percent: number): string => `${percent}% left`,
   /** No reading of the account's windows has come yet. */
@@ -36,7 +36,7 @@ export const limitPickWords = {
    * anyway stands there at once: "Couldn't check · at its limit until 15:40".
    */
   unchecked: (until: string): string =>
-    `Couldn't check · at its limit until ${until}`,
+    `Couldn't check, so at its limit until ${until}`,
   /** The force past a limit, on an account's row. */
   moveAnyway: "Move anyway",
   /** The force past a limit, on a model's row. */

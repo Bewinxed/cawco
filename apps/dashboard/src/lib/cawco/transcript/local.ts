@@ -111,7 +111,7 @@ export function answeredNote(
     instanceId,
     type: "ui.system_note",
     content: word
-      ? `Already answered — ${word} ${where}`
+      ? `Already answered: ${word} ${where}`
       : `Already answered ${where}`,
     timestamp: new Date().toISOString(),
   };

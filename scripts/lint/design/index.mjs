@@ -16,6 +16,7 @@ import {
   rawDurationReads,
   scrollIntoViews,
 } from "./restricted.mjs";
+import { separatorGlyphs } from "./separators.mjs";
 import {
   arbitraryValues,
   inlineStyles,
@@ -345,3 +346,29 @@ export const designRules = Object.entries(FIND).map(([name, find]) =>
     },
   })
 );
+
+/**
+ * A module of the product's words (packages/core/src/words), or its
+ * fixture: every string in it is text a person reads.
+ */
+const WORDS =
+  /\/(?:packages\/core\/src|scripts\/lint\/fixtures\/separators)\/words\//u;
+
+/**
+ * house/no-separator-glyph (separators.mjs), over the dashboard's source and
+ * the product's words, which golar.config.ts hands it apart from the design
+ * rules: the words are no dashboard file.
+ */
+export const separatorRule = defineRule({
+  name: "house/no-separator-glyph",
+  setup(context) {
+    const file = context.sourceFile.fileName;
+    const model = modelOf(file);
+    const words = WORDS.test(file);
+    for (const finding of separatorGlyphs(model, { words })) {
+      if (!ignored(model, "house/no-separator-glyph", finding.start)) {
+        reportAt(context, finding.start, finding.end, finding.message);
+      }
+    }
+  },
+});

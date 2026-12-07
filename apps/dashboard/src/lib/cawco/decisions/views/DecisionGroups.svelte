@@ -187,10 +187,6 @@
   </span>
 {/snippet}
 
-{#snippet sep()}
-  <span aria-hidden="true" class="text-tx-2">·</span>
-{/snippet}
-
 {#snippet fact(page: DecisionPageSummary)}
   {@const open = page.cards - page.picked}
   {#if page.state === "picking"}
@@ -211,10 +207,8 @@
       >{words.pickedOf(page.picked, page.cards)}</span
     >
     {#if !page.writer || page.writer.ended}
-      {@render sep()}
       <span class="whitespace-nowrap">{words.sessionEnded}</span>
     {:else if working(page)}
-      {@render sep()}
       <span
         class="mark-line inline-flex items-center gap-space-1 whitespace-nowrap"
         ><LiveDot /><span>{words.workingOn}</span></span
@@ -278,7 +272,7 @@
       onclick={(event) => opening(event, page.name)}>{@render hl(page.title)}</a
     >
     <span
-      class="col-start-3 row-start-1 flex min-w-0 flex-wrap items-center gap-x-space-1 type-meta num text-tx-2 @max-phone/decisions:col-span-2 @max-phone/decisions:col-start-2 @max-phone/decisions:row-start-2"
+      class="col-start-3 row-start-1 flex min-w-0 flex-wrap items-center gap-x-space-3 type-meta num text-tx-2 @max-phone/decisions:col-span-2 @max-phone/decisions:col-start-2 @max-phone/decisions:row-start-2"
       data-slot="fact"
     >
       {@render fact(page)}

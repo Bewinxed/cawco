@@ -133,7 +133,7 @@ export const ownToolsWords = {
   unsent: (why: string) => `${why} The earlier setting stays.`,
   /** The settings couldn't be read. */
   unread: (clause: string) =>
-    `Could not read the helpers and step lists settings — ${clause}.`,
+    `Could not read the helpers and step lists settings: ${clause}.`,
 
   /** First-run steps. */
   stepHelpers: "Choose a session's helpers",

@@ -36,6 +36,7 @@
     above,
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { Progress } from "#lib/components/ui/progress/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import {
@@ -143,25 +144,25 @@
     switch (step) {
       case "approval":
         if (job.ask?.gitInit) {
-          return `Initialised · 1 commit${big.length > 0 ? ` · ${plural(big.length, "large file")}` : ""}`;
+          return `Initialised with 1 commit${big.length > 0 ? ` and ${plural(big.length, "large file")}` : ""}`;
         }
-        return `Moved ${plural(big.length, "file")} to large files · ${sizeWords(bigBytes)}`;
+        return `Moved ${plural(big.length, "file")} to large files, ${sizeWords(bigBytes)}`;
       case "snapshot":
         return job.snapshot?.files
-          ? `Snapshot of your work on ${source} · ${plural(job.snapshot.files, "file")}`
+          ? `Snapshot of your work on ${source}, ${plural(job.snapshot.files, "file")}`
           : `Snapshot of your work on ${source}`;
       case "clone":
         // A folder that was no repository had no history to size.
-        return `${fromHub ? "Cloned" : "Fetched"}${job.bytes > 0 && !job.ask?.gitInit ? ` · ${sizeWords(job.bytes)}` : ""}`;
+        return `${fromHub ? "Cloned" : "Fetched"}${job.bytes > 0 && !job.ask?.gitInit ? ` ${sizeWords(job.bytes)}` : ""}`;
       case "lfs":
         return job.lfs
-          ? `Large files · ${sizeWords(job.lfs.bytes)} · ${plural(job.lfs.files, "file")}`
+          ? `Large files, ${sizeWords(job.lfs.bytes)} in ${plural(job.lfs.files, "file")}`
           : "Large files";
       case "start":
         break;
     }
     return job.moved
-      ? [job.moved, job.stayed].filter(Boolean).join(" · ")
+      ? [job.moved, job.stayed].filter(Boolean).join(". ")
       : `Ready on ${target}`;
   }
 
@@ -174,7 +175,7 @@
           return `Ready on ${target}`;
         }
         return step === "lfs" && job.lfs
-          ? `Downloading large files · ${sizeWords(job.lfs.bytes)}`
+          ? `Downloading ${sizeWords(job.lfs.bytes)} of large files`
           : running(step);
       case "failed":
         return step === "start"
@@ -510,15 +511,16 @@
                     aria-label={row.label}
                     value={share(progress.bytes, progress.total)}
                   />
-                  <span
+                  <Facts
                     data-num
                     data-slot="meta"
-                    class="type-meta text-tx-2 num"
-                    >{share(progress.bytes, progress.total)}% ·
-                    {partWords(progress.bytes, progress.total)}{left
-                      ? ` · ${left}`
-                      : ""}</span
-                  >
+                    facts={[
+                      `${share(progress.bytes, progress.total)}%`,
+                      partWords(progress.bytes, progress.total),
+                      left,
+                    ]}
+                    figures="tabular"
+                  />
                 </div>
               {/if}
               <!-- The file in flight, when it is one of several: alone, it is

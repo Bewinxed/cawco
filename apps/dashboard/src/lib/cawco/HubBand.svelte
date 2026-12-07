@@ -211,8 +211,8 @@
   /** The retry, as the countdown or the try that is out now. */
   const retry = $derived(
     connectionStore.status === "connecting" || retryIn === 0
-      ? "retrying now"
-      : `retrying in ${retryIn}s`
+      ? "Retrying now"
+      : `Retrying in ${retryIn}s`
   );
 
   /**
@@ -234,9 +234,9 @@
         );
       case "lost":
       case "retrying":
-        return `${connectionWords.unreachable} — ${retry}.`;
+        return `${connectionWords.unreachable}. ${retry}.`;
       case "refused":
-        return `— ${retry}.`;
+        return `${retry}.`;
       case "back":
         return shown.updated === undefined
           ? "Hub reconnected."
@@ -255,7 +255,7 @@
 
   /** What the band says, plain: its visible words and its live region's. */
   const said = $derived(
-    shown?.kind === "refused" ? `${REFUSED} ${hubSocketUrl()} ${words}` : words
+    shown?.kind === "refused" ? `${REFUSED} ${hubSocketUrl()}. ${words}` : words
   );
 
   /** Its tint: a fault in the fail or attention pair, the update live, the return done. */
@@ -357,7 +357,7 @@
         >
           {#if shown?.kind === "refused"}
             {REFUSED}
-            <code class="type-code">{hubSocketUrl()}</code>{" "}
+            <code class="type-code">{hubSocketUrl()}</code>.{" "}
           {/if}{#key episode}<MorphText
               text={words}
               wrap={shown?.kind !== "refused"}

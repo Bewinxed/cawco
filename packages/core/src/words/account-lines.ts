@@ -16,6 +16,7 @@ import { compactorOf } from "../harness/traits";
 import { MINUTE_MS } from "../time";
 import { accountsWords } from "./accounts";
 import { configurePage } from "./configure";
+import { sentences } from "./helpers";
 import { onePlanWords } from "./one-plan";
 import { spawnWords } from "./spawn";
 
@@ -56,7 +57,7 @@ const WAIT_WHY: Record<WaitReason, (tokens: string) => string> = {
   off: () => "Moving to another account at the limit is switched off",
   full: () => "No other account has room for it",
   free: (tokens) =>
-    `Its cache lasts past the reset, so waiting costs nothing · moving would re-read ${tokens} cold`,
+    `Its cache lasts past the reset, so waiting costs nothing. Moving would re-read ${tokens} cold`,
   room: (tokens) =>
     `Another account has room, but re-reading ${tokens} there would take more than half of what it has left`,
   soon: (tokens) =>
@@ -148,7 +149,7 @@ const waitingDetail = (
     ? `it moves to ${move.frees.name} at ${clockWords(move.until)}, before ${move.account.name} resets`
     : "";
   if (!move.accounts) {
-    return [WAIT_WHY[move.why](tokens), ...(then ? [then] : [])].join(" · ");
+    return sentences(WAIT_WHY[move.why](tokens), then);
   }
   const left = move.until - now;
   let lead = WAIT_WHY[move.why](tokens);
@@ -157,13 +158,13 @@ const waitingDetail = (
   } else if (move.why === "soon") {
     lead = `${move.account.name} resets${left > 0 ? ` in ${spanWords(left)}` : ""}, sooner than re-reading ${tokens} elsewhere is worth`;
   }
-  return [
+  return sentences(
     lead,
     ...(move.accounts.length === 0
       ? ["no other account is signed in for it"]
       : move.accounts.map((one) => heldAccountWords(one, now))),
-    ...(then ? [then] : []),
-  ].join(" · ");
+    then
+  );
 };
 
 /** A stop (Caw off) in words at `now`: it counts down to its account's reset, then asks for a message. */
@@ -173,11 +174,11 @@ const stoppedWords = (
 ): { line: string; detail: string } => {
   const left = move.resetsAt === null ? 0 : move.resetsAt - now;
   return {
-    line: `Stopped at ${move.account.name}'s limit · Caw is off`,
+    line: `Stopped at ${move.account.name}'s limit, with Caw off`,
     detail:
       left > 0
-        ? `Nothing sends it on while Caw is off · ${move.account.name} resets in ${spanWords(left)}`
-        : "Nothing sends it on while Caw is off · send it a message to carry on",
+        ? `Nothing sends it on while Caw is off. ${move.account.name} resets in ${spanWords(left)}`
+        : "Nothing sends it on while Caw is off. Send it a message to carry on",
   };
 };
 
@@ -189,7 +190,7 @@ const movedWords = (
   const priced = priceWords(move.price);
   if (move.because?.kind === "cold") {
     return {
-      line: `Moved to ${move.to.name}${move.because.wake ? " at wake" : " between turns"} · its cache was cold, so it re-reads ${tokenWords(move.tokens)}${costWords(move.cost, move.to.name)} on either account`,
+      line: `Moved to ${move.to.name}${move.because.wake ? " at wake" : " between turns"}, and its cache was cold, so it re-reads ${tokenWords(move.tokens)}${costWords(move.cost, move.to.name)} on either account`,
       detail: `Moved here from ${move.from.name}${priced}`,
     };
   }
@@ -224,8 +225,8 @@ const movedWords = (
     };
   }
   const line = move.sameOrganization
-    ? `Moved to ${move.to.name} · same organization, cache kept`
-    : `Moved to ${move.to.name} · re-read ${tokenWords(move.tokens)}${cost}`;
+    ? `Moved to ${move.to.name} in the same organization, cache kept`
+    : `Moved to ${move.to.name}, re-reading ${tokenWords(move.tokens)}${cost}`;
   if (move.because?.kind === "forecast") {
     return {
       line,
@@ -262,35 +263,35 @@ export const dollarWords = (usd: number | null): string =>
 
 /**
  * What the hub's decision chose and passed over, as a move's detail ends:
- * " · chose $4.17 over moving, then compacting on B at $6.33", or " · chose
+ * ". Chose $4.17 over moving, then compacting on B at $6.33", or ". Chose
  * $0.03, the only option that held". Nothing when the line has no price.
  */
 const priceWords = (price: MovePrice | undefined): string => {
   if (!price) {
     return "";
   }
-  const chose = `chose ${dollarWords(price.usd)}`;
+  const chose = `Chose ${dollarWords(price.usd)}`;
   if (!price.next) {
-    return ` · ${chose}, the only option that held`;
+    return `. ${chose}, the only option that held`;
   }
   const where = price.next.to ? ` to ${price.next.to}` : "";
-  return ` · ${chose} over ${OPTION_WORDS[price.next.what]}${where} at ${dollarWords(price.next.usd)}`;
+  return `. ${chose} over ${OPTION_WORDS[price.next.what]}${where} at ${dollarWords(price.next.usd)}`;
 };
 
 /**
- * What a move ended, after its line: " · a command was running and was ended
- * by the move; run it again if its result matters". Nothing when it ended
+ * What a move ended, after its line: ", and a command that was running was
+ * ended by the move; run it again if its result matters". Nothing when it ended
  * nothing.
  */
 const endedWorkWords = (ended: { tasks: number; wakeups: number }): string => {
   if (ended.tasks === 1) {
-    return " · a command was running and was ended by the move; run it again if its result matters";
+    return ", and a command that was running was ended by the move; run it again if its result matters";
   }
   if (ended.tasks > 1) {
-    return ` · ${ended.tasks} commands were running and were ended by the move; run them again if their results matter`;
+    return `, and ${ended.tasks} commands that were running were ended by the move; run them again if their results matter`;
   }
   return ended.wakeups > 0
-    ? ` · ${ended.wakeups === 1 ? "a wake-up it had scheduled was" : `${ended.wakeups} wake-ups it had scheduled were`} ended by the move`
+    ? `, and ${ended.wakeups === 1 ? "a wake-up it had scheduled was" : `${ended.wakeups} wake-ups it had scheduled were`} ended by the move`
     : "";
 };
 
@@ -306,13 +307,11 @@ interface MoveSent {
   window: string | null;
 }
 
-/** Whose limit sent it and when that resets: "A hit its weekly limit · resets in 3d 4h". */
+/** Whose limit sent it and when that resets: "A hit its weekly limit, which resets in 3d 4h". */
 const limitHitWords = (move: MoveSent, now: number): string => {
   const left = move.resetsAt === null ? 0 : move.resetsAt - now;
-  return [
-    `${move.from.name} hit its ${move.window ? `${move.window} ` : ""}limit`,
-    ...(left > 0 ? [`resets in ${spanWords(left)}`] : []),
-  ].join(" · ");
+  const hit = `${move.from.name} hit its ${move.window ? `${move.window} ` : ""}limit`;
+  return left > 0 ? `${hit}, which resets in ${spanWords(left)}` : hit;
 };
 
 /** A share of a window as a line says it: "≈3%", or "under 1%". */
@@ -330,8 +329,8 @@ const costWords = (
 
 /**
  * What sent a move at its limit, as its line's last clause says it: the
- * window that refused it and when that resets ("A hit its 5-hour limit ·
- * resets in 3h 10m"), or its refused sign-in.
+ * window that refused it and when that resets ("A hit its 5-hour limit,
+ * which resets in 3h 10m"), or its refused sign-in.
  */
 const hitWords = (move: MoveSent, now: number): string => {
   if (move.because?.kind === "refused") {
@@ -362,15 +361,6 @@ const aheadWords = (move: MoveSent, now: number): string => {
   return move.asked ? "as asked" : hitWords(move, now);
 };
 
-/** A line with a clause after its first: "Moved to B, compacting next · no summary: … · re-read 412k tokens". */
-const afterFirst = (line: string, clause: string | undefined): string => {
-  if (!clause) {
-    return line;
-  }
-  const [head, ...rest] = line.split(" · ");
-  return [head, clause, ...rest].join(" · ");
-};
-
 /** What a harness's own /compact did with the open items, on every harness: filed first and listed back after it. */
 const COMPACTED_WORDS =
   "Its open items were filed first and are listed back to it";
@@ -390,52 +380,73 @@ const compactedMoveWords = (
   const said = move.compactFirst
     ? compactedFirstWords(move, cost, now)
     : compactedAfterWords(move, cost, now);
+  const summary = move.summaryRefused
+    ? ` (no summary: ${move.summaryRefused})`
+    : "";
   return {
-    line: afterFirst(
-      said.line,
-      move.summaryRefused ? `no summary: ${move.summaryRefused}` : undefined
-    ),
+    line: `${said.head}${summary}, ${said.tail}`,
     detail: said.detail,
   };
 };
 
+/** A compacted move's line, as its head and the clause after it, and its detail. */
+interface CompactedWords {
+  detail: string;
+  head: string;
+  tail: string;
+}
+
 /** The harness whose /compact runs, by name. */
 const compactHarness = (move: Extract<AccountMove, { kind: "moved" }>) =>
   harnessName(compactorOf(move.compactBy));
+
+/** Why a relaunched session's turn was started again, as its detail's sentence. */
+const RELAUNCHED =
+  "its process ended before it took that turn, so the hub started it again";
 
 /** A compaction on `to` after the move, by its stage. */
 const compactedAfterWords = (
   move: Extract<AccountMove, { kind: "moved" }>,
   cost: string,
   now: number
-): { line: string; detail: string } => {
+): CompactedWords => {
   const to = move.to.name;
   const tokens = tokenWords(move.tokens);
   const harness = compactHarness(move);
-  const hit = move.relaunched
-    ? `its process ended before it took that turn, so the hub started it again · ${hitWords(move, now)}`
-    : hitWords(move, now);
+  const hit = sentences(move.relaunched && RELAUNCHED, hitWords(move, now));
   switch (move.compact) {
     case "filing":
       return {
-        line: `Moved to ${to}, compacting next · re-read ${tokens}${cost}`,
-        detail: `It files its open items, then ${harness} compacts it; what is sent to it waits until then · stop the turn to send it now · ${hit}`,
+        head: `Moved to ${to}, compacting next`,
+        tail: `re-reading ${tokens}${cost}`,
+        detail: sentences(
+          `It files its open items, then ${harness} compacts it; what is sent to it waits until then`,
+          "stop the turn to send it now",
+          hit
+        ),
       };
     case "compacting":
       return {
-        line: `Moved to ${to}, compacting · re-read ${tokens}${cost}`,
-        detail: `${harness}’s own /compact; what is sent to it waits until then · stop the turn to send it now · ${hit}`,
+        head: `Moved to ${to}, compacting`,
+        tail: `re-reading ${tokens}${cost}`,
+        detail: sentences(
+          `${harness}’s own /compact; what is sent to it waits until then`,
+          "stop the turn to send it now",
+          hit
+        ),
       };
     case "compacted":
       return {
-        line: `Moved to ${to}, then compacted · re-read ${tokens} once${cost}`,
-        detail: `${COMPACTED_WORDS} · ${hit}`,
+        head: `Moved to ${to}, then compacted`,
+        tail: `re-reading ${tokens} once${cost}`,
+        detail: sentences(COMPACTED_WORDS, hit),
       };
     case "stopped":
     case undefined:
       return {
-        line: `Moved to ${to} · compaction stopped, ${tokens} kept`,
-        detail: `It goes on with its whole conversation · ${hit}`,
+        head: `Moved to ${to}`,
+        tail: `compaction stopped, ${tokens} kept`,
+        detail: sentences("It goes on with its whole conversation", hit),
       };
   }
 };
@@ -445,35 +456,45 @@ const compactedFirstWords = (
   move: Extract<AccountMove, { kind: "moved" }>,
   cost: string,
   now: number
-): { line: string; detail: string } => {
+): CompactedWords => {
   const { name: to } = move.to;
   const { name: from } = move.from;
   const tokens = tokenWords(move.tokens);
   const harness = compactHarness(move);
-  const why = move.relaunched
-    ? `its process ended before it took that turn, so the hub started it again · ${aheadWords(move, now)}`
-    : aheadWords(move, now);
+  const why = sentences(move.relaunched && RELAUNCHED, aheadWords(move, now));
   switch (move.compact) {
     case "filing":
       return {
-        line: `Compacting before its move to ${to} · ${tokens} on ${from}`,
-        detail: `It files its open items, then ${harness} compacts it on ${from}; what is sent to it waits until it has moved · stop the turn to move it whole now · ${why}`,
+        head: `Compacting before its move to ${to}`,
+        tail: `${tokens} on ${from}`,
+        detail: sentences(
+          `It files its open items, then ${harness} compacts it on ${from}; what is sent to it waits until it has moved`,
+          "stop the turn to move it whole now",
+          why
+        ),
       };
     case "compacting":
       return {
-        line: `Compacting before its move to ${to} · ${tokens} on ${from}`,
-        detail: `${harness}’s own /compact, on ${from}; what is sent to it waits until it has moved · stop the turn to move it whole now · ${why}`,
+        head: `Compacting before its move to ${to}`,
+        tail: `${tokens} on ${from}`,
+        detail: sentences(
+          `${harness}’s own /compact, on ${from}; what is sent to it waits until it has moved`,
+          "stop the turn to move it whole now",
+          why
+        ),
       };
     case "compacted":
       return {
-        line: `Compacted on ${from}, then moved to ${to} · re-read ${tokens}${cost}`,
-        detail: `${COMPACTED_WORDS} · ${why}`,
+        head: `Compacted on ${from}, then moved to ${to}`,
+        tail: `re-reading ${tokens}${cost}`,
+        detail: sentences(COMPACTED_WORDS, why),
       };
     case "stopped":
     case undefined:
       return {
-        line: `Moved to ${to} whole · compaction stopped, re-read ${tokens}${cost}`,
-        detail: `It goes on with its whole conversation · ${why}`,
+        head: `Moved to ${to} whole`,
+        tail: `compaction stopped, re-reading ${tokens}${cost}`,
+        detail: sentences("It goes on with its whole conversation", why),
       };
   }
 };
@@ -489,7 +510,7 @@ const movingWords = (
       left > 0
         ? `Moves whole to ${move.to.name} in ${spanWords(left)}`
         : `Moves whole to ${move.to.name}`,
-    detail: `Re-read ${tokenWords(move.tokens)}${costWords(move.cost, move.to.name)} · stop the session to keep it on ${move.from.name}`,
+    detail: `Re-reads ${tokenWords(move.tokens)}${costWords(move.cost, move.to.name)}. Stop the session to keep it on ${move.from.name}`,
   };
 };
 
@@ -510,10 +531,10 @@ export const accountMoveWords = (
       const next = move.frees ?? move.account;
       let line =
         left > 0
-          ? `Waiting for ${next.name} to reset · ${spanWords(left)}`
+          ? `Waiting ${spanWords(left)} for ${next.name} to reset`
           : `Continued on ${next.name}`;
       if (move.unknownReset) {
-        line = `Waiting at ${move.account.name}'s limit · reset time not known`;
+        line = `Waiting at ${move.account.name}'s limit, reset time not known`;
       }
       return {
         line,
@@ -526,7 +547,7 @@ export const accountMoveWords = (
       return stoppedWords(move, now);
     case "signed-out":
       return {
-        line: `Sign in to ${move.account.name} · its sign-in was refused`,
+        line: `Sign in to ${move.account.name} again: its sign-in was refused`,
         detail: `No other account can take it, so what it is sent waits until ${move.account.name} is signed in again in ${configurePage("accounts")}`,
       };
     case "ended":
@@ -595,11 +616,11 @@ export const accountRunWords = (
   const where = newest.kind === "unmoved" ? unmovedWords(newest) : own.line;
   const earlier = costliestWords(moves.slice(0, -1));
   return {
-    line: earlier ? `${where} · earlier ${earlier}` : where,
-    detail: [
+    line: earlier ? `${where}, after it ${earlier}` : where,
+    detail: sentences(
       `${moves.length} account changes in a row`,
-      newest.kind === "unmoved" ? newest.reason : own.detail,
-    ].join(" · "),
+      newest.kind === "unmoved" ? newest.reason : own.detail
+    ),
   };
 };
 
@@ -682,12 +703,12 @@ const continuedMoveWords = (
   const from = move.from?.name ?? "the conversation before";
   const sent: MoveSent = { ...as, from: { name: from } };
   return {
-    line: `Continued${move.to ? ` on ${move.to.name}` : ""} from a summary · ${tokenWords(move.tokens)} stayed on ${from}`,
-    detail: [
+    line: `Continued${move.to ? ` on ${move.to.name}` : ""} from a summary, and ${tokenWords(move.tokens)} stayed on ${from}`,
+    detail: sentences(
       "It goes on from the summary, its open items, the files it touched and its last few turns",
-      ...(move.writtenOn ? [`summary written on ${move.writtenOn.name}`] : []),
-      as.at === "limit" ? hitWords(sent, now) : aheadWords(sent, now),
-    ].join(" · "),
+      move.writtenOn && `summary written on ${move.writtenOn.name}`,
+      as.at === "limit" ? hitWords(sent, now) : aheadWords(sent, now)
+    ),
   };
 };
 
@@ -702,21 +723,19 @@ const continuedWords = (
   const stayed = `${tokenWords(move.tokens)} stayed ${move.from ? `on ${move.from.name}` : "in the conversation before"}`;
   if (move.asks) {
     return {
-      line: `Restarted${move.to ? ` on ${move.to.name}` : ""} from the person's messages · ${stayed}`,
-      detail: [
-        ...(move.by ? [`Asked by ${move.by}`] : []),
-        "nothing was summarised: the fresh conversation opened on the person's own messages alone",
-      ].join(" · "),
+      line: `Restarted${move.to ? ` on ${move.to.name}` : ""} from the person's messages, and ${stayed}`,
+      detail: sentences(
+        move.by && `Asked by ${move.by}`,
+        "nothing was summarised: the fresh conversation opened on the person's own messages alone"
+      ),
     };
   }
   const written = move.writtenOn
     ? `summary written on ${move.writtenOn.name}`
     : "summary written as it was asked";
   return {
-    line: `Continued${move.to ? ` on ${move.to.name}` : ""} from a summary · ${stayed}`,
-    detail: move.by
-      ? `Asked by ${move.by} · ${written}`
-      : `S${written.slice(1)}`,
+    line: `Continued${move.to ? ` on ${move.to.name}` : ""} from a summary, and ${stayed}`,
+    detail: sentences(move.by && `Asked by ${move.by}`, written),
   };
 };
 

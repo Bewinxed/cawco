@@ -272,9 +272,7 @@
       <span>{words.dueNow}</span>
     {/if}
     {#if paused && presses}
-      <span aria-hidden="true" class="text-tx-2">·</span><span
-        data-slot="paused">{words.machinePaused}</span
-      >
+      <span class="ms-space-1" data-slot="paused">{words.machinePaused}</span>
     {/if}
   </span>
   {#if update.kind === "failed"}

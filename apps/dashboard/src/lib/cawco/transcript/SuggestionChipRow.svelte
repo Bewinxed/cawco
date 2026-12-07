@@ -88,7 +88,7 @@
           "h-control-sm gap-space-2 max-w-full ps-space-2 pe-space-3 text-tx type-label whitespace-nowrap flex-none motion-safe:transition-suggest-chip before:bg-suggest-tint can-hover:hover:before:bg-suggest-tint-hover mark-line touch-hit hit-edge-hair",
       })}
       onclick={() => onchoose(candidate)}
-      title={`Likely needed · ${Math.round(noul * 100)}%${candidate.description ? `\n${candidate.description}` : ""}`}
+      title={`Likely needed, ${Math.round(noul * 100)}%${candidate.description ? `\n${candidate.description}` : ""}`}
       type="button"
       style:--conf={confidence(noul)}
       style:--tint="calc(8% + var(--conf) * 24%)"
@@ -128,7 +128,7 @@
         <Kbd aria-hidden="true" data-box reach="keyboard">Tab</Kbd>
       {/if}
       <span class="sr-only"
-        >— add “{suggestionLine(candidate)}” to the message</span
+        >, add “{suggestionLine(candidate)}” to the message</span
       >
     </button>
   {/each}

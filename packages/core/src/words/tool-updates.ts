@@ -18,7 +18,7 @@ const wanted = (wants: ToolWants): string =>
 
 export const toolUpdateWords = {
   /** The group's head while some machine and tool pair is behind. */
-  behindHead: (count: number) => `Out of date · ${count}`,
+  behindHead: (count: number) => `${count} out of date`,
   /** The group's head with nothing behind: the state itself, no line under it. */
   quietHead: "Up to date",
   /** The group's and Needs you's press: every pair a press can reach now. */

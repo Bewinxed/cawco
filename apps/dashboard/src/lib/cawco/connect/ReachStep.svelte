@@ -26,6 +26,7 @@
   import { connectWords } from "@cawco/core/words/connect";
   import { flushSync } from "svelte";
   import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import {
     TabItem,
     Tabs,
@@ -597,10 +598,11 @@
                           class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap type-code text-tx"
                           >{row.address.replace(SCHEME, "")}</span
                         >
-                        <span
-                          class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2"
-                          >{row.name} · {row.where}</span
-                        >
+                        <Facts
+                          class="min-w-0"
+                          facts={[row.name, row.where]}
+                          line="one"
+                        />
                       </span>
                     {:else}
                       <!-- A missing kind keeps its row's shape: what is missing,
