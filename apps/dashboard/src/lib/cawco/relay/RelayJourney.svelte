@@ -377,7 +377,7 @@
 {#snippet stepMark(mark: Mark, n: number)}
   <span class="mark-cell">
     <span
-      class="grid size-icon-md place-items-center text-tx-2"
+      class="grid size-icon-16 place-items-center text-tx-2"
       data-slot="step-mark"
     >
       {#if mark === "done" || mark === "failed" || mark === "working"}
@@ -455,13 +455,13 @@
     class="mark-line flex min-w-0 items-center gap-space-3 @max-sm:gap-space-2"
   >
     <span
-      class="grid w-row-compact flex-none place-items-center text-tx-2 @max-sm:w-icon-md"
+      class="grid w-row-compact flex-none place-items-center text-tx-2 @max-sm:w-icon-16"
       data-box
     >
       {#if done}
         <LiveDot size="md" status="done" />
       {:else}
-        <IconMonitor aria-hidden="true" class="size-icon-md" />
+        <IconMonitor aria-hidden="true" class="size-icon-16" />
       {/if}
     </span>
     <h3 class="min-w-0 type-label text-tx text-balance">
@@ -800,7 +800,7 @@
       <ol
         class="m-0 rows-grid list-none gap-x-space-2 gap-y-space-3 p-0"
         role="list"
-        style:--row-cols="var(--spacing-icon-md) minmax(0, 1fr)"
+        style:--row-cols="var(--spacing-icon-16) minmax(0, 1fr)"
       >
         <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
         {#each steps as step, index (step.step)}

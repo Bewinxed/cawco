@@ -953,7 +953,7 @@
               >
               <span
                 data-box
-                class="grid size-icon-md flex-none place-items-center"
+                class="grid size-icon-16 flex-none place-items-center"
               >
                 <Checkbox
                   id="{uid}-all"

@@ -41,7 +41,7 @@
   >
     {#snippet lead()}
       <span data-slot="glyph" class="grid place-items-center text-tx-2"
-        ><IconAccounts aria-hidden="true" class="size-icon-md" /></span
+        ><IconAccounts aria-hidden="true" class="size-icon-16" /></span
       >
     {/snippet}
     <h3 data-slot="head" class="type-label m-0 pe-(--x-room) text-tx">

@@ -39,7 +39,7 @@
     {@const Glyph = machineIcon(machine.os)}
     <OptionGroupItem value={machine.id}>
       <span class="mark-line flex min-w-0 items-center gap-x-space-2">
-        <Glyph aria-hidden="true" class="size-icon-md flex-none" />
+        <Glyph aria-hidden="true" class="size-icon-16 flex-none" />
         <span>{machine.name}</span>
         {#if !machine.online}
           <Badge data-box variant="attn"><span>{words.places.away}</span></Badge

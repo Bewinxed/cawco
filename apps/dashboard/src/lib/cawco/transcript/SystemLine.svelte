@@ -174,7 +174,7 @@
 <!-- A note's mark and its words, at the rail's glyph cell and text column. -->
 {#snippet noteHead(title: string)}
   <span data-slot="rail-cell" class="rail-cell"
-    ><IconInfo class="size-icon-sm" /></span
+    ><IconInfo class="size-icon-16" /></span
   >
   <span data-slot="ftitle" class="min-w-0 overflow-clip text-ellipsis"
     >{title}</span
@@ -212,7 +212,7 @@
   <span
     data-open={open || undefined}
     class="inline-flex flex-none data-open:rotate-90 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-    data-box><IconChevronRight class="size-icon-sm" /></span
+    data-box><IconChevronRight class="size-icon-16" /></span
   >
 {/snippet}
 
@@ -256,7 +256,7 @@
   <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
     <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
       <span data-slot="rail-cell" class="rail-cell"
-        ><IconInfo class="size-icon-sm" /></span
+        ><IconInfo class="size-icon-16" /></span
       >
       <span
         class="flex-none text-tx data-bad:text-danger"
@@ -278,7 +278,7 @@
   <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
     <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
       <span data-slot="rail-cell" class="rail-cell"
-        ><IconTerminal class="size-icon-sm" /></span
+        ><IconTerminal class="size-icon-16" /></span
       >
       <span data-slot="ftitle" class="min-w-0 overflow-clip text-ellipsis"
         >{foldCommand ?? "Output"}</span
@@ -298,7 +298,7 @@
   <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
     <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
       <span data-slot="rail-cell" class="rail-cell"
-        ><IconStop class="size-icon-sm" /></span
+        ><IconStop class="size-icon-16" /></span
       >
       <span data-slot="ftitle" class="min-w-0 overflow-clip text-ellipsis"
         >Interrupted</span
@@ -321,7 +321,7 @@
       class="inline-flex max-w-full type-label text-tx-2 gap-space-2 items-baseline rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell"
-        ><ResponseGlyph class="size-icon-sm" /></span
+        ><ResponseGlyph class="size-icon-16" /></span
       >
       <!-- Clipped along the line only, so the name's reach above and
            below it (`pointer-hit`, `touch-hit`) is never cut. -->
@@ -372,7 +372,7 @@
   >
     <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
       <span data-slot="rail-cell" class="text-success rail-cell"
-        ><IconSuccess class="size-icon-sm" /></span
+        ><IconSuccess class="size-icon-16" /></span
       >
       <span
         data-slot="ftitle"
@@ -393,7 +393,7 @@
   <div data-tx-rail data-slot="note" class="type-label text-tx rail-row">
     <span class="inline-flex max-w-full type-label text-danger rail-line">
       <span data-slot="rail-cell" class="rail-cell"
-        ><IconError class="size-icon-sm" /></span
+        ><IconError class="size-icon-16" /></span
       >
       <span data-slot="ftitle" class="min-w-0 overflow-clip text-ellipsis"
         >{failTitle}</span

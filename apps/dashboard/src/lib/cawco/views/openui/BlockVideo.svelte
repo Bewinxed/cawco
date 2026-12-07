@@ -103,7 +103,7 @@
         })}
         data-slot="clip-still"
       >
-        <IconVideo class="size-icon-md" />
+        <IconVideo class="size-icon-16" />
         <span class="type-meta">{transcriptWords.blockVideoStill}</span>
       </div>
     {/if}

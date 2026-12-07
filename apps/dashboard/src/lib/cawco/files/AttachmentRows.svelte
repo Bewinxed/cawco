@@ -115,7 +115,7 @@
         src={file.picture}
       />
     {:else}
-      <IconDocument aria-hidden="true" class="size-icon-md" />
+      <IconDocument aria-hidden="true" class="size-icon-16" />
     {/if}
   </span>
   <span class="flex min-w-0 flex-auto flex-col">

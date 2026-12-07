@@ -130,8 +130,8 @@
         <span
           data-slot="chev"
           aria-hidden="true"
-          class="size-icon-sm flex-none grid place-items-center text-tx-2 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-state-open/bhead:rotate-90"
-          data-box><IconChevronRight class="size-icon-sm block" /></span
+          class="size-icon-16 flex-none grid place-items-center text-tx-2 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-state-open/bhead:rotate-90"
+          data-box><IconChevronRight class="size-icon-16 block" /></span
         >
         {#if title !== branch.subagentType}
           <span

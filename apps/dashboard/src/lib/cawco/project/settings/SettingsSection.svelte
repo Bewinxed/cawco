@@ -61,15 +61,15 @@
     {#if state !== "settled"}
       <span
         aria-hidden="true"
-        class="grid size-icon-md flex-none place-items-center mark-line"
+        class="grid size-icon-16 flex-none place-items-center mark-line"
         data-box
       >
         {#if state === "busy"}
           <LiveDot />
         {:else if state === "away"}
-          <IconWarningTriangle class="size-icon-md text-orange" />
+          <IconWarningTriangle class="size-icon-16 text-orange" />
         {:else}
-          <IconError class="size-icon-md text-red" />
+          <IconError class="size-icon-16 text-red" />
         {/if}
       </span>
     {/if}

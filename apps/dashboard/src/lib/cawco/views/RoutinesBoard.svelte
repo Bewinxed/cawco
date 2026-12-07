@@ -771,7 +771,7 @@
   {/if}
   {#if said.needs > 0}
     <span data-slot="needs" class="inline-flex text-needs" title={said.said}
-      ><IconNeedsYou aria-hidden="true" class="size-icon-sm" /><span
+      ><IconNeedsYou aria-hidden="true" class="size-icon-16" /><span
         class="sr-only">, {said.said}</span
       ></span
     >
@@ -901,7 +901,7 @@
               aria-label={rowLead.said}
               class="grid w-row-compact place-items-center text-tx-2 lead-expiring:text-caution lead-paused:text-tx-2"
               data-lead={leadOf(routine)}
-              role="img"><rowLead.glyph class="size-icon-md" /></span
+              role="img"><rowLead.glyph class="size-icon-16" /></span
             >
           </Table.Cell>
           <Table.Cell {rule} variant="list-opens">
@@ -1088,7 +1088,7 @@
           data-slot="lead"
           aria-label={words.trimLabel}
           class="grid w-row-compact place-items-center text-tx-2"
-          role="img"><SuggestionGlyph class="size-icon-md" /></span
+          role="img"><SuggestionGlyph class="size-icon-16" /></span
         >
       </Table.Cell>
       <!-- Its Last run would stand empty, so the routine cell takes that
@@ -1177,7 +1177,7 @@
       <Glyph
         data-starter-glyph
         aria-hidden="true"
-        class="size-icon-md flex-none text-tx-2"
+        class="size-icon-16 flex-none text-tx-2"
       />
       <span>{text}</span>
     </button>

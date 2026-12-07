@@ -601,18 +601,18 @@
     }
     &::-webkit-slider-thumb {
       appearance: none;
-      inline-size: var(--spacing-icon-md);
-      block-size: var(--spacing-icon-md);
+      inline-size: var(--spacing-icon-16);
+      block-size: var(--spacing-icon-16);
       margin-block-start: calc(
-        (var(--spacing-space-1) - var(--spacing-icon-md)) / 2
+        (var(--spacing-space-1) - var(--spacing-icon-16)) / 2
       );
       border: none;
       border-radius: var(--radius-pill);
       background: var(--color-accent);
     }
     &::-moz-range-thumb {
-      inline-size: var(--spacing-icon-md);
-      block-size: var(--spacing-icon-md);
+      inline-size: var(--spacing-icon-16);
+      block-size: var(--spacing-icon-16);
       border: none;
       border-radius: var(--radius-pill);
       background: var(--color-accent);
@@ -701,8 +701,8 @@
      Solar's icons and the local glyphs are drawn at width="1.2em", which
      would size them off the text beside them; this replaces it. */
   svg[width="1.2em"] {
-    width: var(--spacing-icon-md);
-    height: var(--spacing-icon-md);
+    width: var(--spacing-icon-16);
+    height: var(--spacing-icon-16);
   }
 
   /* Numbers that sit in columns line up. Anywhere else a changing figure
@@ -939,7 +939,7 @@
    `@max-desk/shell`). Set by the stylesheet, so his box and its offsets
    stand at their size from the first paint, before the script has read it. */
 @utility caw-head-side {
-  --side: var(--spacing-icon-md);
+  --side: var(--spacing-icon-16);
   /* `@max-desk/shell`: the shell container under the desk width. */
   @container shell (width < --theme(--container-desk)) {
     --side: var(--spacing-space-6);
@@ -1742,7 +1742,7 @@
 @utility tx-columns {
   --x-rail: 0px;
   --x-glyph: calc(var(--x-rail) + var(--spacing-space-3));
-  --w-glyph: var(--spacing-icon-md);
+  --w-glyph: var(--spacing-icon-16);
   --x-text: calc(var(--x-glyph) + var(--w-glyph) + var(--spacing-space-2));
   /* How far a hung body sits from the rail row's content edge (the glyph
      column): the text column, relative. */
@@ -2753,6 +2753,20 @@
   }
 }
 
+/* ---- An icon's size ------------------------------------------------------
+   Every icon (`data-house-icon`: the house's icons, packages/icons
+   compiler.ts, and its local glyphs) given no size of its own draws at the icon step its
+   words take (theme.css `--type-icon`, 16 outside any type role), never at
+   the 1.2em an icon is drawn at by default, which off the 16px body size
+   is off the scale. Any utility or recipe that sizes it, the kit's
+   `--mark-size` among them, outranks this from a later layer. */
+@layer base {
+  :where([data-house-icon]) {
+    inline-size: var(--type-icon, var(--spacing-icon-16));
+    block-size: var(--type-icon, var(--spacing-icon-16));
+  }
+}
+
 /* ---- Behaviours --------------------------------------------------------
    The behaviours the whole app names, one custom utility each
    (tailwindcss.com/docs/adding-custom-styles#adding-custom-utilities), so a
@@ -2946,7 +2960,9 @@
   /* A box of words is never a mark; the selector says so, and is its own. */
   :where(&:not(.mark-icon)) {
     --mark-py: 0px;
-    --mark-size: var(--spacing-icon-md);
+    /* Its words' icon step (theme.css `--type-icon`): a box of title words
+       holds a 20 mark, one of label words a 16. */
+    --mark-size: var(--type-icon, var(--spacing-icon-16));
     /* `--box-px`, where a box sets it (a capsule given `--capsule-px`,
        ui/button), stands in for the even room. */
     --mark-px: var(--box-px, calc(var(--mark-py) + (1lh - 1cap) / 2));
@@ -3028,9 +3044,10 @@
 @utility mark-px-* {
   --mark-px: --value(--spacing-*, [*]);
 }
-/* A mark of its own size in a mark box (a live agent mark's 18px tile in a
-   chip): the size its box's room and its own pull into it are worked from,
-   in place of the box's icon-md. */
+/* A mark of its own step in a mark box (a glyph-only control's 20, a
+   live agent mark's 16px tile in a chip): the size its box's room and its
+   own pull into it are worked from, in place of its words' step. Only a
+   step of the icon scale (`mark-size-icon-16`): house/icon-size. */
 @utility mark-size-* {
   --mark-size: --value(--spacing-*, [*]);
   --mark-size: calc(var(--spacing) * --value(number));
@@ -3690,13 +3707,13 @@
      level steps in from. */
   --line-root: calc(
     var(--tree-inset, var(--spacing-space-2)) +
-      var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2
+      var(--tree-glyph, var(--mark-size, var(--spacing-icon-20))) / 2
   );
   /* A rail to the edge of the glyph one level in: a tree mark's step less
      half the mark, so a narrower glyph stands closer in. */
   --line-arm: var(
     --tree-arm,
-    calc(var(--spacing-space-6) - var(--mark-size, var(--spacing-icon-lg)) / 2)
+    calc(var(--spacing-space-6) - var(--mark-size, var(--spacing-icon-20)) / 2)
   );
   /* The air the line keeps from every glyph it leaves or reaches: under a
      parent's glyph before its rail starts, and before a child's glyph where
@@ -3705,7 +3722,7 @@
   /* Glyph centre to glyph centre, one level in. */
   --line-step: calc(
     var(--line-arm) +
-      var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2
+      var(--tree-glyph, var(--mark-size, var(--spacing-icon-20))) / 2
   );
   position: relative;
   min-width: 0;
@@ -3716,7 +3733,7 @@
   }
   &[data-roots-tall] {
     --line-root: calc(
-      var(--spacing-space-3) + var(--mark-size, var(--spacing-icon-lg)) / 2
+      var(--spacing-space-3) + var(--mark-size, var(--spacing-icon-20)) / 2
     );
   }
 }
@@ -3728,7 +3745,7 @@
   padding-inline-start: calc(
     var(--line-depth) * var(--line-step) + var(--line-root) -
       var(--tree-inset, var(--spacing-space-2)) -
-      var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2
+      var(--tree-glyph, var(--mark-size, var(--spacing-icon-20))) / 2
   );
   &[data-line-depth="0"] {
     margin-block-start: var(--line-root-gap);
@@ -3750,7 +3767,7 @@
      stand over the line that reaches it. Its glyph is the tree mark's box
      (TreeMark, 16px), so every rail and arm is placed from the box the
      rows draw. */
-  --tree-glyph: var(--spacing-space-4);
+  --tree-glyph: var(--spacing-icon-16);
   --tree-arm: calc(var(--tree-glyph) / 2 + var(--spacing-space-2));
   --tree-air: var(--tree-inset, var(--spacing-space-2));
   @variant coarse {
@@ -3773,7 +3790,7 @@
 /* A plan's steps (PlanTree): each row's mark an icon wide and a label line
    tall, at the row's own start and top. */
 @utility kit-tree-plan {
-  --tree-glyph: var(--spacing-icon-md);
+  --tree-glyph: var(--spacing-icon-16);
   --tree-inset: 0px;
   --tree-y: calc(var(--leading-base) / 2);
   --tree-foot: var(--tree-y);
@@ -3781,13 +3798,13 @@
 /* A row whose mark stands at the top of a first line as tall as the mark
    (an away row on a narrow stop tray, its status on a second line). */
 @utility kit-tree-on-mark {
-  --tree-y: calc(var(--mark-size, var(--spacing-icon-lg)) / 2);
+  --tree-y: calc(var(--mark-size, var(--spacing-icon-20)) / 2);
 }
 @utility kit-tree-line {
   --line-y: var(--tree-y, calc(var(--spacing-row-compact) / 2));
   --line-foot: var(
     --tree-foot,
-    calc(var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2)
+    calc(var(--tree-glyph, var(--mark-size, var(--spacing-icon-20))) / 2)
   );
   /* The row's whole box, from its own start: right to left mirrors it. */
   position: absolute;

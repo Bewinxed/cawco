@@ -41,7 +41,7 @@
       >
         <IconDocument
           data-slot="file-icon"
-          class="size-icon-md flex-none text-tx-2 group-aria-current-page/file:text-accent"
+          class="size-icon-16 flex-none text-tx-2 group-aria-current-page/file:text-accent"
         />
         <bdi
           data-slot="path"

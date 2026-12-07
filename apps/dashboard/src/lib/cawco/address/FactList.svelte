@@ -14,7 +14,7 @@
     cell,
   }: {
     facts: Fact[];
-    cell: "grid size-icon-md place-items-center" | "w-icon-md";
+    cell: "grid size-icon-16 place-items-center" | "w-icon-16";
   } = $props();
 </script>
 
@@ -25,13 +25,13 @@
     <li class="mark-line flex min-w-0 items-start gap-space-2 type-body">
       <span class={["mark-cell", cell]}>
         {#if fact.mark === "yes"}
-          <IconSuccess aria-label="Yes" class="size-icon-md text-green" />
+          <IconSuccess aria-label="Yes" class="size-icon-16 text-green" />
         {:else if fact.mark === "no"}
-          <IconNeutral aria-label="No" class="size-icon-md text-tx-2" />
+          <IconNeutral aria-label="No" class="size-icon-16 text-tx-2" />
         {:else if fact.mark === "wait"}
           <LiveDot />
         {:else}
-          <IconNotYet class="size-icon-md text-tx-2" />
+          <IconNotYet class="size-icon-16 text-tx-2" />
         {/if}
       </span>
       <span class="mark-text min-w-0 text-tx"><Words text={fact.text} /></span>

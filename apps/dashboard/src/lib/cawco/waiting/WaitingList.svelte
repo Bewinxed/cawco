@@ -84,7 +84,7 @@
             title={waitingWords.kind[row.kind]}
             data-box
           >
-            <Glyph aria-hidden="true" class="size-icon-md" />
+            <Glyph aria-hidden="true" class="size-icon-16" />
           </span>
           <span class="flex min-w-0 flex-col gap-space-1">
             <span class="type-body line-clamp-3 wrap-anywhere text-tx"

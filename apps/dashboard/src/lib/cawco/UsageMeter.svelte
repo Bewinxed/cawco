@@ -612,7 +612,7 @@
           data-cell="claude"
         >
           <span
-            class="flex h-icon-md min-w-0 items-center gap-space-2 whitespace-nowrap"
+            class="flex h-icon-16 min-w-0 items-center gap-space-2 whitespace-nowrap"
           >
             <span
               data-slot="mark"
@@ -625,7 +625,7 @@
                  up inside (slotAt), so the Claude mark and the digits always
                  stand whole inside the cells' clip. -->
             <span
-              class="relative h-icon-md min-w-icon-md shrink grow-0"
+              class="relative h-icon-16 min-w-icon-16 shrink grow-0"
               data-strip-marks
               style:flex-basis="{claude.accounts.length * SLOT - 4}px"
               {@attach roomFor}
@@ -649,7 +649,7 @@
                 <span
                   data-slot="slot"
                   data-more
-                  class="absolute top-0 grid h-icon-md min-w-icon-md place-items-center type-meta num text-tx-2 transition-[inset-inline-start] duration-(--duration-base) ease-in-out motion-reduce:transition-off"
+                  class="absolute top-0 grid h-icon-16 min-w-icon-16 place-items-center type-meta num text-tx-2 transition-[inset-inline-start] duration-(--duration-base) ease-in-out motion-reduce:transition-off"
                   data-strip-more
                   style:inset-inline-start={slotAt(
                     stripMarks.length,
@@ -664,7 +664,7 @@
               <span
                 aria-hidden="true"
                 class="inline-grid flex-none text-tx-2"
-                data-strip-back><IconRefresh class="size-icon-sm" /></span
+                data-strip-back><IconRefresh class="size-icon-16" /></span
               >
             {/if}
             <!-- The strip's time: its line here, the figure face on its own
@@ -700,7 +700,7 @@
             data-cell={group.id}
           >
             <span
-              class="flex h-icon-md min-w-0 items-center gap-space-2 whitespace-nowrap"
+              class="flex h-icon-16 min-w-0 items-center gap-space-2 whitespace-nowrap"
             >
               <span
                 data-slot="mark"
@@ -714,7 +714,7 @@
                  duotone, muted. -->
               {#if time.kind === "back"}
                 <span aria-hidden="true" class="inline-grid flex-none text-tx-2"
-                  ><IconRefresh class="size-icon-sm" /></span
+                  ><IconRefresh class="size-icon-16" /></span
                 >
               {/if}
               <span class="flex-none type-label num text-tx" data-strip-go-time
@@ -793,7 +793,7 @@
           class="col-2 row-2 inline-grid self-center justify-self-box-end text-tx-2"
           data-status-slot
           role="img"
-          ><IconRefresh aria-hidden="true" class="size-icon-sm" /></span
+          ><IconRefresh aria-hidden="true" class="size-icon-16" /></span
         >
       {/snippet}
     </Tip>
@@ -923,7 +923,7 @@
         <span
           data-slot="mark"
           aria-hidden="true"
-          class="inline-flex size-icon-md flex-none overflow-hidden rounded-xs"
+          class="inline-flex size-icon-16 flex-none overflow-hidden rounded-xs"
           ><Mark class="size-full" /></span
         >
       {/if}
@@ -947,7 +947,7 @@
               data-delegates
               role="img"
             >
-              <IconSubagents aria-hidden="true" class="size-icon-sm" />
+              <IconSubagents aria-hidden="true" class="size-icon-16" />
             </span>
           {/snippet}
         </Tip>
@@ -1026,7 +1026,7 @@
                   <span
                     aria-hidden="true"
                     class="me-space-1 inline-grid align-middle text-tx-2"
-                    data-stop-back><IconRefresh class="size-icon-md" /></span
+                    data-stop-back><IconRefresh class="size-icon-16" /></span
                   >
                 {/if}
                 <Figure text={stop?.figure ?? ""} /></span
@@ -1089,7 +1089,7 @@
             data-slot="wall"
             class="grid grid-cols-(--wall-cols) gap-space-1"
             data-flyover-span
-            style:--wall-cols={"repeat(2, auto var(--spacing-icon-sm) minmax(0, 1fr) var(--spacing-icon-sm) auto)"}
+            style:--wall-cols={"repeat(2, auto var(--spacing-icon-16) minmax(0, 1fr) var(--spacing-icon-16) auto)"}
           >
             {#each wall as block (block.org ?? "")}
               <div
@@ -1141,7 +1141,7 @@
             data-slot="wall"
             class="grid grid-cols-(--wall-cols) gap-space-1"
             data-flyover-span
-            style:--wall-cols={"repeat(2, auto var(--spacing-icon-sm) minmax(0, 1fr) var(--spacing-icon-sm) auto)"}
+            style:--wall-cols={"repeat(2, auto var(--spacing-icon-16) minmax(0, 1fr) var(--spacing-icon-16) auto)"}
           >
             {#each planGroups as group, i (group.id)}
               <div data-slot="block" class="contents" data-org-group={group.id}>

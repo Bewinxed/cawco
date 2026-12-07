@@ -121,7 +121,7 @@
       >
         <IconCloudCross
           aria-hidden="true"
-          class="size-icon-md flex-none"
+          class="size-icon-16 flex-none"
           data-box
         />
         <span>{words.hubAway}</span>

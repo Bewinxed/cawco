@@ -62,11 +62,11 @@
   >
     {#if uploading}
       <UploadRing
-        class="size-icon-md m-space-1"
+        class="size-icon-16 m-space-1"
         progress={file?.progress ?? 0}
       />
     {:else}
-      <Glyph class="size-icon-md m-space-1" />
+      <Glyph class="size-icon-16 m-space-1" />
     {/if}
   </span>
   <span data-slot="text" class="flex flex-col min-w-0">

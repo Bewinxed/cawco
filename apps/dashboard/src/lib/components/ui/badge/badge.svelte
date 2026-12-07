@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   export const badgeVariants = tv({
-    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&_svg]:pointer-events-none",
+    base: "group/badge mark-box mark-h-icon-20 [--mark-size:var(--spacing-icon-16)] inline-flex h-icon-20 w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&_svg]:pointer-events-none",
     variants: {
       variant: {
         /* Every badge but a ghost, a link, a corner count and a meta tag
@@ -63,7 +63,7 @@
         count:
           "pointer-events-none px-[clamp(var(--spacing-space-1),calc(var(--spacing-space-2)_-_var(--tight,0px)_*_1000),var(--spacing-space-2))] tabular-nums",
         /** A count standing in its row (a filter's, a section's faults): at least square, its figures in tabular widths, centred, with the room round them every badge's words have (`mark-box`). */
-        tally: "min-w-icon-lg tabular-nums",
+        tally: "min-w-icon-20 tabular-nums",
         /**
          * A control's count, the usual notification badge on its glyph's
          * top trailing corner (HIG, Tab bars: "a badge — a red oval
@@ -87,7 +87,7 @@
          * as a held row's pill is.
          */
         corner:
-          "pointer-events-none absolute top-[calc(var(--count-foot,0%)_-_var(--spacing-icon-md)_/_2)] start-[calc(50%_+_var(--count-glyph)_/_2_-_var(--spacing-icon-md)_/_2)] h-icon-md min-w-icon-md rounded-pill bg-tx px-space-1 type-label text-bg tabular-nums data-[look=attn]:bg-bg-2 data-[look=attn]:text-caution data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:bg-bg data-[look=held]:text-tx",
+          "pointer-events-none absolute top-[calc(var(--count-foot,0%)_-_var(--spacing-icon-16)_/_2)] start-[calc(50%_+_var(--count-glyph)_/_2_-_var(--spacing-icon-16)_/_2)] h-icon-16 min-w-icon-16 rounded-pill bg-tx px-space-1 type-label text-bg tabular-nums data-[look=attn]:bg-bg-2 data-[look=attn]:text-caution data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:bg-bg data-[look=held]:text-tx",
       },
       /** Its figures in tabular widths (DESIGN.md, The Tabular Figure Rule). */
       figures: { tabular: "tabular-nums" },

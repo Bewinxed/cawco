@@ -59,7 +59,7 @@
   aria-hidden="true"
   class={edgeVariants({
     class:
-      "relative inline-flex flex-none items-center justify-center h-row-compact min-w-row-compact data-inline:h-icon-md data-inline:min-w-icon-md rounded-pill px-space-2 whitespace-nowrap type-label num data-tail:rounded-es-xs data-[state=provisional]:edge-ink-accent data-[state=provisional]:bg-bg data-[state=unsent]:edge-ink-accent data-[state=unsent]:bg-bg data-[state=unsent]:text-accent data-[state=sent]:bg-accent data-[state=sent]:text-on-accent data-[state=resolved]:bg-ui-2 data-[state=resolved]:text-tx data-focused:outline-2 data-focused:outline-offset-2 data-focused:outline-solid data-focused:outline-accent not-data-focused:data-gone:outline-dashed not-data-focused:data-gone:outline-offset-2 not-data-focused:data-gone:outline-1 not-data-focused:data-gone:outline-ui-2",
+      "relative inline-flex flex-none items-center justify-center h-row-compact min-w-row-compact data-inline:h-icon-16 data-inline:min-w-icon-16 rounded-pill px-space-2 whitespace-nowrap type-label num data-tail:rounded-es-xs data-[state=provisional]:edge-ink-accent data-[state=provisional]:bg-bg data-[state=unsent]:edge-ink-accent data-[state=unsent]:bg-bg data-[state=unsent]:text-accent data-[state=sent]:bg-accent data-[state=sent]:text-on-accent data-[state=resolved]:bg-ui-2 data-[state=resolved]:text-tx data-focused:outline-2 data-focused:outline-offset-2 data-focused:outline-solid data-focused:outline-accent not-data-focused:data-gone:outline-dashed not-data-focused:data-gone:outline-offset-2 not-data-focused:data-gone:outline-1 not-data-focused:data-gone:outline-ui-2",
   })}
   data-focused={focused || undefined}
   data-gone={gone || undefined}

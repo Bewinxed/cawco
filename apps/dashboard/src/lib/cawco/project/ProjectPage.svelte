@@ -1851,7 +1851,7 @@
                 <span
                   aria-hidden="true"
                   class="grid flex-none place-items-center text-tx-2"
-                  data-box><IconArtifactSheet class="size-icon-md" /></span
+                  data-box><IconArtifactSheet class="size-icon-16" /></span
                 >
                 <h2
                   class="type-label m-0 min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap text-tx"

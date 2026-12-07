@@ -50,6 +50,7 @@
 </script>
 
 <svg
+  data-house-icon=""
   aria-hidden="true"
   fill="none"
   height="1.2em"

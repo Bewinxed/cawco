@@ -105,7 +105,7 @@
           <span class="text-label-red">−{stats.removed}</span>
         </span>
       {/if}
-      <IconMaximize class="size-icon-md flex-none" />
+      <IconMaximize class="size-icon-16 flex-none" />
     </span>
   </span>
   <span class="flex min-w-0 flex-col pb-space-2" data-slot="lines">

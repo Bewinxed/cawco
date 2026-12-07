@@ -178,7 +178,7 @@
   onclick={() => disclosed.set(!open)}
   type="button"
   style:--lead={lead === null ? undefined : `${lead}ms`}
-  style:--room="calc((var(--spacing-icon-sm) + var(--spacing-space-1)) / 2)"
+  style:--room="calc((var(--spacing-icon-16) + var(--spacing-space-1)) / 2)"
   data-arriving={(lead !== null && !watched) || undefined}
   data-failed={failed || undefined}
   data-live={live || undefined}
@@ -277,10 +277,10 @@
           chevron's clock, and the turn's. --><span
       data-slot="chev"
       style:--chev-x="calc(var(--chev) * var(--spacing-space-1))"
-      class="inline-block h-icon-sm w-0 align-middle opacity-(--chev) transition-[opacity] duration-(--chev-dur) ease-(--chev-ease)"
+      class="inline-block h-icon-16 w-0 align-middle opacity-(--chev) transition-[opacity] duration-(--chev-dur) ease-(--chev-ease)"
       ><IconChevron
         aria-hidden="true"
-        class="block size-icon-sm translate-x-(--chev-x) group-aria-expanded/divider:rotate-90 motion-safe:divider-chevron-turn"
+        class="block size-icon-16 translate-x-(--chev-x) group-aria-expanded/divider:rotate-90 motion-safe:divider-chevron-turn"
       /></span
     ></span
   >
@@ -313,7 +313,7 @@
     >
       <span class="rail-line"
         ><span data-slot="rail-cell" class="rail-cell"
-          ><IconError class="size-icon-sm" /></span
+          ><IconError class="size-icon-16" /></span
         ><b>Couldn't compact the conversation</b></span
       >
       <span data-slot="reason" class="rail-hang mt-space-1 block text-pretty"

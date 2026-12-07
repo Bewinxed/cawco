@@ -356,7 +356,7 @@
         >
           <IconLock
             data-task-needs-glyph
-            class="flex-none size-icon-md text-tx-2"
+            class="flex-none size-icon-16 text-tx-2"
           />
           <span
             >Waits on {blockers.length === 1

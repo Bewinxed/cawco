@@ -689,7 +689,7 @@
       class="min-h-row-compact coarse:min-h-control-lg type-label text-tx rail-row rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell {d.color}"
-        ><LiveIcon class="size-icon-md" /></span
+        ><LiveIcon class="size-icon-16" /></span
       >
       <!-- The same anatomy the settled ToolGroup row has: the
            descriptor's verb, then the mono argument, the verb

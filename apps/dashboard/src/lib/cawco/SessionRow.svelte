@@ -239,7 +239,7 @@
   /** Where a row's fault, note and question start: where its title does. */
   const faultIndent = $derived(
     compact
-      ? "calc(var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-space-4)))"
+      ? "calc(var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-icon-16)))"
       : "calc(var(--spacing-space-3) + var(--spacing-space-4) + var(--spacing-space-2))"
   );
   const faultEnd = $derived(
@@ -573,7 +573,7 @@
     style:--end-gap={compact
       ? "var(--spacing-space-2)"
       : "var(--spacing-space-1)"}
-    style:--action-end={"calc(var(--row-end) - (var(--action-size) - var(--spacing-icon-md)) / 2)"}
+    style:--action-end={"calc(var(--row-end) - (var(--action-size) - var(--spacing-icon-16)) / 2)"}
     style:--swipe-x="calc(var(--swipe, 0px) * -1)"
     {@attach onarchive
       ? swipeToArchive(onarchive, (now) => {
@@ -591,7 +591,7 @@
         aria-hidden="true"
         class="mark-line absolute inset-y-0 end-0 hidden group-data-swiping/session-row:flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none"
         style:--reveal-w="var(--swipe, 0px)"
-        ><IconArchive class="flex-none size-icon-md" /><span>Archive</span
+        ><IconArchive class="flex-none size-icon-16" /><span>Archive</span
         ></span
       >
     {/if}
@@ -603,8 +603,8 @@
         class="flex flex-auto items-center gap-space-2 min-w-0 min-h-space-8 coarse:min-h-control-lg py-space-1 pl-space-3 pr-space-3 text-inherit no-underline rounded-inherit group-data-compact/session-row:gap-space-2 group-data-compact/session-row:min-h-row-compact coarse:group-data-compact/session-row:min-h-control-lg group-data-compact/session-row:py-0 group-data-compact/session-row:pl-space-2 group-data-compact/session-row:pr-space-2 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide"
         data-rail-row
         style:--mark-hit-max={compact
-          ? "calc((var(--spacing-row-compact) - var(--mark-size, var(--spacing-space-4))) / 2 + var(--spacing-space-1))"
-          : "calc((var(--spacing-control-lg) - calc(var(--spacing) * 4.5)) / 2 + var(--spacing-space-1))"}
+          ? "calc((var(--spacing-row-compact) - var(--mark-size, var(--spacing-icon-16))) / 2 + var(--spacing-space-1))"
+          : "calc((var(--spacing-control-lg) - var(--spacing-icon-16)) / 2 + var(--spacing-space-1))"}
         style:--mark-hit-gap={compact
           ? "var(--spacing-space-2)"
           : "var(--spacing-space-2)"}
@@ -631,8 +631,8 @@
         data-share="session:{sessionId}"
         {href}
         style:--mark-hit-max={compact
-          ? "calc((var(--spacing-row-compact) - var(--mark-size, var(--spacing-space-4))) / 2 + var(--spacing-space-1))"
-          : "calc((var(--spacing-control-lg) - calc(var(--spacing) * 4.5)) / 2 + var(--spacing-space-1))"}
+          ? "calc((var(--spacing-row-compact) - var(--mark-size, var(--spacing-icon-16))) / 2 + var(--spacing-space-1))"
+          : "calc((var(--spacing-control-lg) - var(--spacing-icon-16)) / 2 + var(--spacing-space-1))"}
         style:--mark-hit-gap={compact
           ? "var(--spacing-space-2)"
           : "var(--spacing-space-2)"}
@@ -676,7 +676,7 @@
             style:--archive-end={"calc(var(--action-end) + var(--action-size) + var(--spacing-space-1))"}
             type="button"
           >
-            <IconArchive aria-hidden="true" class="size-icon-md" />
+            <IconArchive aria-hidden="true" class="size-icon-16" />
           </button>
         {/snippet}
       </Tip>
@@ -690,7 +690,7 @@
           <!-- A fine pointer finds it on hover or focus; a touch screen
                always shows it, in the row's flow at its end, with the
                house's 44px of touch area (`touch-hit`), its glyph the
-               house's touch size (`icon-lg`, the bar's symbols): at 16px its
+               house's touch size (`icon-20`, the bar's symbols): at 16px its
                duotone read faint at arm's length. A phone has no peek: the
                button is never drawn there (peek.svelte.ts), and the narrow
                query holds before the page is live. -->
@@ -704,7 +704,7 @@
           >
             <IconMaximize
               aria-hidden="true"
-              class="size-icon-md coarse:size-icon-lg"
+              class="size-icon-16 coarse:size-icon-20"
             />
           </button>
         {/snippet}

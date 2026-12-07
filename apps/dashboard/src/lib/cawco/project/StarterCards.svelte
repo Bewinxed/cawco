@@ -82,7 +82,7 @@
               ><Glyph
                 data-starter-glyph
                 aria-hidden="true"
-                class="size-icon-md flex-none text-tx"
+                class="size-icon-16 flex-none text-tx"
               /></span
             >
           {/if}

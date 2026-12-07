@@ -115,7 +115,7 @@
     <span
       aria-hidden="true"
       class={[
-        "mark-icon grid size-icon-md place-items-center border border-transparent edge-field transition-[background-color] duration-(--duration-fast) ease-out",
+        "mark-icon grid size-icon-16 place-items-center border border-transparent edge-field transition-[background-color] duration-(--duration-fast) ease-out",
         group.multiple ? "rounded-xs" : "rounded-pill",
         chosen ? ["bg-accent", group.multiple && "text-on-accent"] : "bg-bg",
       ]}
@@ -125,7 +125,7 @@
         <!-- The kit's one tick (checkbox `tickVariants`): it draws itself in
              as its option is chosen and runs back out, on the checkbox's
              clock, where it popped in and out whole. -->
-        <IconTick class={[tickVariants(), "size-icon-sm"]} data-on={chosen} />
+        <IconTick class={[tickVariants(), "size-icon-16"]} data-on={chosen} />
       {:else}
         <!-- A radio's dot, drawn in its ring: it scales in on a spring as its
              option is chosen and out as another is, so the pick never

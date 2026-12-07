@@ -62,7 +62,7 @@
       <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
         {#each MACHINES as machine (machine.name)}
           <li class="flex items-center gap-space-2 type-meta text-tx">
-            <machine.icon class="size-icon-md text-tx-2" />{machine.name}
+            <machine.icon class="size-icon-16 text-tx-2" />{machine.name}
           </li>
         {/each}
       </ul>

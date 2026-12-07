@@ -22,6 +22,7 @@
 </script>
 
 <svg
+  data-house-icon=""
   aria-hidden="true"
   height="1.2em"
   viewBox="0 0 24 24"

@@ -890,7 +890,7 @@
     >
       <IconCheck
         aria-hidden="true"
-        class="size-icon-md flex-none text-success"
+        class="size-icon-16 flex-none text-success"
       />
       <span>{DONE[slot]()}</span>
     </p>

@@ -21,7 +21,7 @@
 <DropdownMenuPrimitive.CheckboxItem
   class={cn(
     menuItemVariants(),
-    "relative cursor-default select-none type-label outline-hidden data-[disabled]:pointer-events-none data-inset:ps-[calc(var(--mark-px)+1cap+var(--mark-gap))] data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "relative cursor-default select-none type-label outline-hidden data-[disabled]:pointer-events-none data-inset:ps-[calc(var(--mark-px)+1cap+var(--mark-gap))] data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-icon-16 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     className
   )}
   data-menu-item

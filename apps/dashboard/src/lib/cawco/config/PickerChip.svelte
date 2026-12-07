@@ -137,7 +137,7 @@
             >{option.label}</span
           >
           {#if isChosen(option.value)}
-            <IconCheck class="size-icon-md flex-none" />
+            <IconCheck class="size-icon-16 flex-none" />
           {/if}
         </button>
       {/each}

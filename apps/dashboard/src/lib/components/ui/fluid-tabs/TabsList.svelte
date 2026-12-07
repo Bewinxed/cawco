@@ -23,7 +23,7 @@
    *   (`kit-edge-fade`), and a chosen tab is brought clear of each fade.
    */
   const tabsListVariants = tv({
-    base: "relative inline-flex flex-none select-none items-center gap-(--gap) p-(--pad) [--gap:var(--spacing-space-1)] [--icon:var(--spacing-icon-md)] [--px:calc(var(--spacing)_*_3)] [--text:var(--text-base)] coarse:[--item:var(--spacing-space-8)]",
+    base: "relative inline-flex flex-none select-none items-center gap-(--gap) p-(--pad) [--gap:var(--spacing-space-1)] [--px:calc(var(--spacing)_*_3)] [--text:var(--text-base)] coarse:[--item:var(--spacing-space-8)]",
     variants: {
       size: {
         default: "",

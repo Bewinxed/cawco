@@ -42,7 +42,7 @@
   in:rise={"--duration-slow"}
   out:rise={"--duration-base"}
 >
-  <IconArrowDown class="size-icon-md" /><span
+  <IconArrowDown class="size-icon-16" /><span
     >{back ? findInWords.back : "Jump to latest"}</span
   >
 </button>

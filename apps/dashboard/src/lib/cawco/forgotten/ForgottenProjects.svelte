@@ -371,7 +371,7 @@
           style:--narrow-cols={COLUMNS_NARROW}
         >
           <span class="grid place-items-center text-tx-2" data-box>
-            <IconArchive aria-hidden="true" class="size-icon-md" />
+            <IconArchive aria-hidden="true" class="size-icon-16" />
           </span>
           <span class="block min-w-0 type-label text-tx"
             >{projectEndWords.noneTitle}</span
@@ -424,7 +424,7 @@
                   >
                     <IconWarningTriangle
                       aria-hidden="true"
-                      class="size-icon-md"
+                      class="size-icon-16"
                     />
                   </span>
                   <div data-box data-slot="name" class="min-w-0">
@@ -538,7 +538,7 @@
                     class="grid place-items-center self-center text-tx-2 @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-space-2"
                     data-box
                   >
-                    <IconFolder aria-hidden="true" class="size-icon-md" />
+                    <IconFolder aria-hidden="true" class="size-icon-16" />
                   </span>
                   <div data-box data-slot="name" class="min-w-0">
                     {#if named}

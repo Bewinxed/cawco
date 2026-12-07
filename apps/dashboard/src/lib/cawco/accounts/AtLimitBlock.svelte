@@ -244,7 +244,7 @@
           target="_blank"
         >
           <span>{words.terms}</span>
-          <IconArrowUpRight class="size-icon-sm flex-none" />
+          <IconArrowUpRight class="size-icon-16 flex-none" />
         </a>
       {/if}
     </div>

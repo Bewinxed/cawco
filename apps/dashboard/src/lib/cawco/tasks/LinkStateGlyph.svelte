@@ -34,7 +34,7 @@
 
 <svg
   aria-hidden="true"
-  class="size-icon-lg flex-none {TONE[glyph]}"
+  class="size-icon-20 flex-none {TONE[glyph]}"
   data-glyph={glyph}
   {@attach loopInStep}
   fill="none"

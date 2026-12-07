@@ -79,7 +79,7 @@
     {#if notice.instanceId}
       <SessionMark {...sessionMarkOf(notice.instanceId)} />
     {:else}
-      <Kind aria-hidden="true" class="size-icon-md text-tx-2" />
+      <Kind aria-hidden="true" class="size-icon-16 text-tx-2" />
     {/if}
   {/snippet}
   {#if notice.href}

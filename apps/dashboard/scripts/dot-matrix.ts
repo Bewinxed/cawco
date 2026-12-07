@@ -245,9 +245,13 @@ const ones = (n: number) => new Array<number>(n).fill(1);
 
 // ───────────────────────────── the agent marks
 
-/** The mark's padding and corner in its tile, per size. */
+/**
+ * The mark's padding and corner in its tile, per size. The dot tile is the
+ * icon scale's 16 step (theme.css `--spacing-icon-16`), the lead column it
+ * stands in beside a list row's words: its 14px mark a pixel in.
+ */
 const TILE = {
-  dot: { pad: 2, radius: 3 },
+  dot: { pad: 1, radius: 3 },
   row: { pad: 3, radius: 3 },
   list: { pad: 4, radius: 5 },
 } as const;

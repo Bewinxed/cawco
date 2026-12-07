@@ -132,11 +132,11 @@
             type="button"
           >
             {#if open[machine.machineId]}
-              <IconChevronDown class="size-icon-md flex-none text-tx-2" />
+              <IconChevronDown class="size-icon-16 flex-none text-tx-2" />
             {:else}
-              <IconChevronRight class="size-icon-md flex-none text-tx-2" />
+              <IconChevronRight class="size-icon-16 flex-none text-tx-2" />
             {/if}
-            <OsMark class="size-icon-md flex-none text-tx-2" os={machine.os} />
+            <OsMark class="size-icon-16 flex-none text-tx-2" os={machine.os} />
             <span data-slot="host" class="type-label text-tx"
               >{machineLabel(machine.hostname)}</span
             >

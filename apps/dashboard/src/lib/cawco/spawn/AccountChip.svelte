@@ -121,7 +121,7 @@
       data-menu-item
       onclick={() => pick(null)}
       role="option"
-      style:--cols="var(--spacing-icon-md) minmax(0, 1fr) var(--spacing-icon-md)"
+      style:--cols="var(--spacing-icon-16) minmax(0, 1fr) var(--spacing-icon-16)"
       type="button"
     >
       <span aria-hidden="true"></span>
@@ -132,7 +132,7 @@
         {/if}
       </span>
       <Check
-        class="size-icon-md text-accent opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-aria-selected:opacity-100 motion-reduce:transition-off"
+        class="size-icon-16 text-accent opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-aria-selected:opacity-100 motion-reduce:transition-off"
       />
     </button>
     {#each tool.options as option (option.id)}
@@ -148,7 +148,7 @@
         disabled={option.disabled}
         onclick={() => pick(option.id)}
         role="option"
-        style:--cols={"var(--spacing-icon-md) minmax(0, 1fr) var(--spacing-icon-md)"}
+        style:--cols={"var(--spacing-icon-16) minmax(0, 1fr) var(--spacing-icon-16)"}
         type="button"
       >
         <span
@@ -177,7 +177,7 @@
           {/if}
         </span>
         <Check
-          class="size-icon-md text-accent opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-aria-selected:opacity-100 motion-reduce:transition-off"
+          class="size-icon-16 text-accent opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-aria-selected:opacity-100 motion-reduce:transition-off"
         />
       </button>
     {/each}

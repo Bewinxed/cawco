@@ -156,7 +156,7 @@
       onclick={add}
       type="button"
     >
-      <IconPlus aria-hidden="true" class="size-icon-md" />
+      <IconPlus aria-hidden="true" class="size-icon-16" />
       <span class="type-label">{setupPageWords.addStage}</span>
     </button>
   {/if}

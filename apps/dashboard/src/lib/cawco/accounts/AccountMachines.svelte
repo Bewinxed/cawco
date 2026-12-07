@@ -372,7 +372,7 @@
               {#if word === "mismatch"}
                 <IconWarningTriangle
                   aria-hidden="true"
-                  class="size-icon-sm flex-none"
+                  class="size-icon-16 flex-none"
                 />
               {/if}
               <span

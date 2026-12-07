@@ -60,7 +60,7 @@
         <span class="mark-cell">
           <span
             class={[
-              "grid size-icon-md place-items-center rounded-pill type-meta leading-none num text-tx-2",
+              "grid size-icon-16 place-items-center rounded-pill type-meta leading-none num text-tx-2",
               edgeVariants({ rise: "flat" }),
             ]}
             aria-hidden="true">{index + 1}</span

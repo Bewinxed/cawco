@@ -22,7 +22,7 @@
   want={capLine(reachedCap())}
 >
   {#snippet lead()}
-    <IconDollar aria-hidden="true" class="size-icon-md" />
+    <IconDollar aria-hidden="true" class="size-icon-16" />
   {/snippet}
   {#snippet below()}
     <NeedsMeta facts={["Budget"]} />

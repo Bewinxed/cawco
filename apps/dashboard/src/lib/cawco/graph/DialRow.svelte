@@ -225,7 +225,7 @@
         ]}
         data-slot="dial-was"
       >
-        <IconReset class="size-icon-sm flex-none" data-box />
+        <IconReset class="size-icon-16 flex-none" data-box />
         {#if dial.kind === "color"}
           <span
             data-box
