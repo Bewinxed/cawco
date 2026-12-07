@@ -7,27 +7,20 @@
 <script lang="ts">
   /**
    * The app's sidebar on the parts page, as the real shell stands it
-   * (sidebar-live.svelte): the desk's rail in the Shell itself, and the
-   * phone's sheet; or, `away`, the Shell with the rail put away behind its
-   * toggle. The Shell is one to a page (its hang layer, its bar's tab
-   * columns and the workspace it lays out are the page's), so each story
-   * draws one, in the scheme the graph's View sets.
+   * (sidebar-live.svelte), one place to a story: the desk's rail in the
+   * Shell itself, the phone's sheet, or the Shell with the rail put away
+   * behind its toggle. The Shell is one to a page (its hang layer, its
+   * bar's tab columns and the workspace it lays out are the page's), so
+   * each story draws one, in the scheme the graph's View sets.
    */
   import SidebarLive from "#lib/cawco/sidebar-live.svelte";
 
   let {
-    away = false,
+    at = "desk",
   }: {
-    /** The rail put away behind its toggle. */
-    away?: boolean;
+    /** Where the sidebar stands: the desk's rail, the phone's sheet, or put away behind its toggle. */
+    at?: "desk" | "sheet" | "away";
   } = $props();
 </script>
 
-<div class="flex flex-wrap items-start gap-space-4">
-  {#if away}
-    <SidebarLive at="away" />
-  {:else}
-    <SidebarLive at="desk" />
-    <SidebarLive at="sheet" />
-  {/if}
-</div>
+<SidebarLive {at} />
