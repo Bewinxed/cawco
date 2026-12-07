@@ -1281,6 +1281,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
             );
             return;
           case "held":
+          case "kept":
           case "lost":
             log(row, row.id, `triage did not start: ${routed.why}`);
             tellPerson(row, watch, episode, kind, routed.why);
@@ -1667,6 +1668,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
             );
             return;
           case "held":
+          case "kept":
           case "lost":
             log(row, row.id, `cause's run did not start: ${routed.why}`);
             if (why === "steward" && kind) {

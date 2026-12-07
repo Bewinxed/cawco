@@ -72,6 +72,7 @@ const askerColumnsOf = (asker: ContinuationAsker) => {
     case "session":
     case "task":
     case "folder":
+    case "event":
       return {
         askedByKind: asker.kind,
         askedById: asker.id,
@@ -110,6 +111,7 @@ const askerOf = (
     case "session":
     case "task":
     case "folder":
+    case "event":
       return row.askedById === null
         ? null
         : { kind: row.askedByKind, id: row.askedById };

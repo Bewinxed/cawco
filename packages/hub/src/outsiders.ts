@@ -47,6 +47,7 @@ const THEIR_WORDS: ReadonlySet<string> = new Set([
   "discussion.created",
   "comment.created",
   "discussion_comment.created",
+  "review.submitted",
 ]);
 
 /** The kinds of stage a task goes on from with no person: the dispatcher starts a `todo` one, an `active` one's `runs:` starts on entering, a routine moves a `waiting` one on. */

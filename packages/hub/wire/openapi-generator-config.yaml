@@ -209,6 +209,8 @@ typeOverrides:
     SendMode: OpenEnums.SendMode
     SendState: OpenEnums.SendState
     SessionOrigin: OpenEnums.SessionOrigin
+    SessionPullChecks: OpenEnums.SessionPullChecks
+    SessionPullState: OpenEnums.SessionPullState
     SessionPulseActivity: OpenEnums.SessionPulseActivity
     SetChangeTableChange: OpenEnums.SetChangeTableChange
     SetItemRowKind: OpenEnums.SetItemRowKind

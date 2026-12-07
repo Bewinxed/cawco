@@ -192,6 +192,7 @@ import type {
   PermissionResult,
   SentMessage,
 } from "@cawco/core/session-messages";
+import { createsPull } from "@cawco/core/session-pulls";
 import { keyTail, shortId } from "@cawco/core/short-id";
 import {
   isEmbedShape,
@@ -744,6 +745,7 @@ import { createSessionLifecycle } from "./session-lifecycle";
 import { sessionLimitRoutes } from "./session-limits";
 import { sessionReads } from "./session-list";
 import { createSessionNotes } from "./session-notes";
+import { createSessionPulls } from "./session-pulls";
 import { SessionRuntime } from "./session-runtime";
 import { sessionWord } from "./session-word";
 import type { SettingPick } from "./setting-pick-shapes";
@@ -1770,6 +1772,7 @@ export const createServer = (
     settlePending: () => settlePending,
     touched: () => touched,
     usageCounter: () => usageCounter,
+    sessionPulls: () => sessionPulls,
     summarisers: () => summarisers,
     embedKeyOf: () => embedKeyOf,
     originKeyOf: () => originKeyOf,
@@ -3450,6 +3453,7 @@ export const createServer = (
   const meaningJudge = new MeaningJudge(db);
   /** Counts skill, tool and MCP server uses for suggestion ranking. */
   const usageCounter = new UsageCounter(db);
+  const sessionPulls = createSessionPulls({ db });
   /**
    * The fleet's real spend ({@link UsageSpend}): opencode's recorded cost
    * since local midnight, since this Monday and in all, its days reckoned in
@@ -5046,7 +5050,10 @@ export const createServer = (
         if (routed.to === "lost") {
           return problem(409, { code: "page-unheard", detail: routed.why });
         }
-        heard = routed.to === "held" ? null : routed.instanceId;
+        heard =
+          routed.to === "held" || routed.to === "kept"
+            ? null
+            : routed.instanceId;
       }
       // A setup page sent is the approval of the AGENTS.md and delegate
       // types the session that reads its send writes from it (caw.ts
@@ -9578,9 +9585,64 @@ export const createServer = (
   const triggerSettings = Context.get(services, TriggerSettings);
   // The trigger router (triggers.ts): every trigger on a project's thing
   // goes to the session on it, else a fresh one; never to Caw's conversation.
+  /** Where a continuation's job stands once nothing more happens to it. */
+  const CONTINUATION_SETTLED: ReadonlySet<string> = new Set([
+    "started",
+    "failed",
+    "cancelled",
+  ]);
   const triggers = createTriggers({
     caps,
     db,
+    continuationNow,
+    pullOwners: (projectId, url) => db.sessionPulls.owners(projectId, url),
+    // An owner over its token cap goes on from a summary as the same
+    // session, the trigger riding its opening (the owner's pick "When the
+    // owner of a thing has gone quiet"). One already going on from a
+    // summary takes nothing more: its continuation reads the thing as it
+    // stands then.
+    continueWith: async (owner, said) => {
+      const open = db
+        .continuationSlips()
+        .some(
+          (job) =>
+            job.sourceInstanceId === owner.id &&
+            !CONTINUATION_SETTLED.has(job.stage)
+        );
+      if (open) {
+        return;
+      }
+      try {
+        const prepared = await prepareContinuation(owner.id, said.note);
+        if (prepared instanceof ElysiaStatus) {
+          return prepared.response.detail;
+        }
+        const request = {
+          note: said.note,
+          attachments: [
+            {
+              kind: "text" as const,
+              name: triggerWords.continuedTrigger,
+              content: said.text,
+            },
+          ],
+          target: {
+            harness: owner.harness,
+            machineId: owner.machineId,
+            cwd: owner.cwd,
+            ...(owner.projectId ? { projectId: owner.projectId } : {}),
+          },
+        };
+        const asker = { kind: "event" as const, id: said.name };
+        const refusal = await continuationRefusal(prepared, request, asker);
+        if (refusal) {
+          return refusal;
+        }
+        startContinuation(prepared, request, asker);
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    },
     idle: (instanceId) => {
       const [row] = db.getInstancesByIds([instanceId]);
       const state = row ? followupState(row) : undefined;
@@ -10891,7 +10953,12 @@ export const createServer = (
     lifetime,
     // A session's write through a connection's tool, recorded as its own
     // (writes.ts): for its project and its attempt's task.
-    wrote: (actor, answer) => {
+    wrote: (actor, answer, tool) => {
+      // A request a tool that creates one answered is the session's own:
+      // its updates come to it (session-pulls.ts).
+      if (createsPull(tool)) {
+        sessionPulls.ownNamed(actor, answer, "connection");
+      }
       const projectId = actor.projectId ?? null;
       const item = actor.workItemId ? db.workItem(actor.workItemId) : undefined;
       const recorded = writeDoor.recordAnswer({

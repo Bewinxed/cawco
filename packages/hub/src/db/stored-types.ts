@@ -585,7 +585,13 @@ export type ContinuationAsker =
    * it goes on there, from a summary, as the same session. `id`: the
    * folder move's.
    */
-  | { id: string; kind: "folder" };
+  | { id: string; kind: "folder" }
+  /**
+   * A trigger on a thing its owner hears, the owner over its token cap
+   * (triggers.ts `continued`): it goes on from a summary, as the same
+   * session, the trigger riding its opening. `id`: the thing's.
+   */
+  | { id: string; kind: "event" };
 
 /**
  * A move that goes on from a summary, as its continuation keeps it

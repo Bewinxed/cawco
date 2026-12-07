@@ -81,7 +81,6 @@ const linesOf = (trigger: TriggerLines): string =>
  */
 const DID = {
   "routine-run": "run",
-  "routine-report": "report",
   "delegate-report": "report",
   "attempt-judgement": "review",
   "task-move": "moved",
@@ -234,6 +233,14 @@ export const triggerWords = {
   /** Why a trigger was held: no machine the project's sessions start on is online. */
   heldNoMachine:
     "No machine of the project's is online to start a session on, so nothing started: it waits on the project until one comes online.",
+  /** Why an inbound event started nothing: no session owns its item, and no task's attempt that links it runs. */
+  noOwner:
+    "No session is responsible for its item, so nothing started; it is recorded on the item.",
+  /** What a continuation started for a trigger is told to do next, after its summary: `what`, the trigger's line. */
+  continuedFor: (what: string) =>
+    `${plainOf(what)} Read it in the attached trigger, as the skill it names says.`,
+  /** The name of the text a continuation started for a trigger carries it in. */
+  continuedTrigger: "trigger.md",
   /** Why a session over its token cap was passed over for a trigger. */
   overCap: (tokens: number, cap: number, window: number) =>
     `over its token cap (${tokens} tokens of context, past ${cap} of its ${window}-token window)`,

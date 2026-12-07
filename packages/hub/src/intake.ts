@@ -25,9 +25,10 @@
  *      (dispatch.ts);
  *   4. outsiders: an event from someone the service does not vouch for is
  *      held, or goes on, by the project's rule (outsiders.ts);
- *   5. routing last (event-routes.ts): a route's routine, else a trigger
- *      on the task that links the item (the one step 2 filed included),
- *      else on the item.
+ *   5. routing last (event-routes.ts): a route's routine, else the
+ *      session responsible for the item (the one that owns it, else the
+ *      running attempt of the task that links it, the one step 2 filed
+ *      included), else nobody: it is recorded on the item.
  *   So a new issue on a synced repository is one task before any route or
  *   trigger sees its event.
  * - **CawCo's own.** Before an item's events and revisions run, every write

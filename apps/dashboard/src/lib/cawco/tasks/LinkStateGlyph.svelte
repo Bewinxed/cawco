@@ -17,9 +17,11 @@
    * with an exclamation for a read that failed, and a dotted ring that
    * breathes for one not read yet. None is traced from a source's own icon.
    * Its name is the state's word, said by the row beside it, so it is
-   * hidden from a screen reader.
+   * hidden from a screen reader. `size`: a row's (`lg`), or a chip's mark
+   * cell's (`md`, the delegate tray's).
    */
-  let { glyph }: { glyph: LinkGlyph } = $props();
+  let { glyph, size = "lg" }: { glyph: LinkGlyph; size?: "md" | "lg" } =
+    $props();
 
   const TONE: Record<LinkGlyph, string> = {
     open: "text-cyan",
@@ -34,7 +36,9 @@
 
 <svg
   aria-hidden="true"
-  class="size-icon-lg flex-none {TONE[glyph]}"
+  class="flex-none {size === 'md' ? 'size-icon-md' : 'size-icon-lg'} {TONE[
+    glyph
+  ]}"
   data-glyph={glyph}
   {@attach loopInStep}
   fill="none"

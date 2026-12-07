@@ -182,6 +182,7 @@ export const laidRow = (
     | "concluded"
     | "moveRefused"
     | "owedMove"
+    | "pulls"
     | "queuedSends"
     | "runningDelegates"
     | "stalled"
