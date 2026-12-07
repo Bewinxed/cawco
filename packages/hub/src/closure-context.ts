@@ -211,6 +211,7 @@ import type { createProjectStarters } from "./project-starters";
 import type { createProjectStops } from "./project-stops";
 import type { ProjectTrash } from "./project-trash";
 import type { createProviderRetries } from "./provider-retries";
+import type { PullOwnersBackfill } from "./pull-owners-backfill";
 import type { createPush } from "./push";
 import type { ReachCalls } from "./reach-calls";
 import type { RegistryShape } from "./registry";
@@ -1050,6 +1051,8 @@ export interface ClosureContext {
   publishSend: (row: SentMessageRow) => void;
   publishStalls: () => void;
   publishUsage: (machineId?: string) => void;
+  /** The requests sessions opened from their shell before ownership was recorded, read once from each machine's transcripts (pull-owners-backfill.ts). */
+  pullOwnersBackfill: PullOwnersBackfill;
   pulses: Map<string, SessionPulse>;
   push: ReturnType<typeof createPush>;
   pushAgents: (machineId: string) => Promise<void>;
