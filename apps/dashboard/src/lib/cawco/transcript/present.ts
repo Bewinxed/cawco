@@ -28,6 +28,29 @@ export function routedToParent(request: { routedTo?: string }): boolean {
 }
 
 /**
+ * Where a question conversation `viewId`'s own reply drew as a Pick stands
+ * (core asks.ts `block`): the reply and the block's name; null for any
+ * other ask, another conversation's Pick included, a delegate's among them,
+ * which that conversation draws. Inside the conversation that drew it a
+ * question is asked in one place, its block: its composer draws no second
+ * copy of it, and a row of what waits on the person brings the block into
+ * view. Everywhere else (Home's Needs you, the push, another conversation)
+ * it is the one ask card.
+ */
+export function askedInBlock(
+  request: { input: Record<string, unknown>; instanceId: string },
+  viewId: string
+): { at: string; name: string } | null {
+  const { block } = request.input;
+  return request.instanceId === viewId &&
+    isObject(block) &&
+    typeof block.at === "string" &&
+    typeof block.name === "string"
+    ? { at: block.at, name: block.name }
+    : null;
+}
+
+/**
  * The asks a session's own composer parks: every pending ask but the ones
  * routed to its parent, and a connect ask, which is a card in the
  * transcript at its call (ConnectCard). The composer's stack draws exactly
