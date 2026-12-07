@@ -74,36 +74,38 @@
 </script>
 
 {#snippet picker(large: boolean)}
-<OptionGroup
-  aria-labelledby={headline}
-  class="w-full"
-  layout="tiles"
-  rows="shown"
-  style="--tiles-cols: {large ? wideTracks : tracks}; --tiles-cols-phone: {tracks}"
-  bind:value={() => (picked ? [picked] : []), (next) => choose(next[0])}
->
-  {#each pick.directions as direction, at (direction.key)}
-    <OptionShown
-      id="{uid}-{large ? "large" : "card"}-{at}"
-      open={large
-        ? undefined
-        : {
-            label: `Open all ${pick.directions.length} large`,
-            open: () => {
-              opened = true;
-            },
-          }}
-      value={direction.key}
-    >
-      {#snippet picture()}{@render draw(pick, direction)}{/snippet}
-      <OptionWords
-        id="{uid}-{large ? "large" : "card"}-{at}-words"
-        label={direction.name}
-        line={direction.line}
-      />
-    </OptionShown>
-  {/each}
-</OptionGroup>
+  <OptionGroup
+    aria-labelledby={headline}
+    class="w-full"
+    layout="tiles"
+    rows="shown"
+    style="--tiles-cols: {large
+      ? wideTracks
+      : tracks}; --tiles-cols-phone: {tracks}"
+    bind:value={() => (picked ? [picked] : []), (next) => choose(next[0])}
+  >
+    {#each pick.directions as direction, at (direction.key)}
+      <OptionShown
+        id="{uid}-{large ? 'large' : 'card'}-{at}"
+        open={large
+          ? undefined
+          : {
+              label: `Open all ${pick.directions.length} large`,
+              open: () => {
+                opened = true;
+              },
+            }}
+        value={direction.key}
+      >
+        {#snippet picture()}{@render draw(pick, direction)}{/snippet}
+        <OptionWords
+          id="{uid}-{large ? 'large' : 'card'}-{at}-words"
+          label={direction.name}
+          line={direction.line}
+        />
+      </OptionShown>
+    {/each}
+  </OptionGroup>
 {/snippet}
 
 {@render picker(false)}

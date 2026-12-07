@@ -7,12 +7,10 @@
    * discover there are categories of things i need to look at, the layout
    * has failed"). What needs him leads and is the loud one: every thing
    * waiting as its card, each its own anatomy and the room it needs
-   * (NeedGrid). What is moving and what came back stand at the grid's top
-   * end, a row a piece of work, a quiet cell of the same grid, so the cards
-   * take the room under it; the heads of what needs him and of what is
-   * moving share the grid's first row, each over its own columns. A category
-   * shows what the first screen holds and keeps the rest one press away on
-   * its head's line (Show more), never below the fold.
+   * (NeedGrid). What is moving and what came back stand in the grid's
+   * quiet column beside them, a row a piece of work; the heads of what
+   * needs him and of what is moving share the grid's first row, each over
+   * its own column.
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
@@ -70,78 +68,66 @@
      its rows, the rows no longer saying it. -->
 {#snippet rows(works: ShapeWork[], key: string)}
   <div class="flex min-w-0 flex-col gap-space-4">
-  {#each groupsOf(works) as group (group.project.id)}
-    <section
-      aria-labelledby="{key}-{group.project.id}"
-      class="flex min-w-0 flex-col gap-space-3"
-    >
-      <CategoryHead
-        count={group.works.length}
-        href={projectHref(group.project)}
-        id="{key}-{group.project.id}"
-        label={group.project.name}
+    {#each groupsOf(works) as group (group.project.id)}
+      <section
+        aria-labelledby="{key}-{group.project.id}"
+        class="flex min-w-0 flex-col gap-space-3"
       >
-        {#snippet mark()}
-          <IconFolder
-            aria-hidden="true"
-            class="size-icon-md"
-            style="color: {markColour(group.project.hue)}"
-          />
-        {/snippet}
-      </CategoryHead>
-      <!-- The project's rows on a raised panel, as its needs stand on cards
+        <CategoryHead
+          count={group.works.length}
+          href={projectHref(group.project)}
+          id="{key}-{group.project.id}"
+          label={group.project.name}
+        >
+          {#snippet mark()}
+            <IconFolder
+              aria-hidden="true"
+              class="size-icon-md text-(--c)"
+              style="--c: {markColour(group.project.hue)}"
+            />
+          {/snippet}
+        </CategoryHead>
+        <!-- The project's rows on a raised panel, as its needs stand on cards
            (his pin 24: "the content should be on a card too"). -->
-      <Elevated look="panel">
-      <RowList>
-        {#each group.works as one (one.id)}
-          <HomeRow
-            age={one.age}
-            brief
-            doing={one.said}
-            held={one.state === "held"}
-            href="/session/{one.id}"
-            state={one.state}
-            title={one.asked}
-            facts={one.outcome}
-          />
-        {/each}
-      </RowList>
-      </Elevated>
-    </section>
-  {/each}
+        <Elevated look="panel">
+          <RowList>
+            {#each group.works as one (one.id)}
+              <HomeRow
+                age={one.age}
+                brief
+                doing={one.said}
+                held={one.state === "held"}
+                href="/session/{one.id}"
+                state={one.state}
+                title={one.asked}
+                facts={one.outcome}
+              />
+            {/each}
+          </RowList>
+        </Elevated>
+      </section>
+    {/each}
   </div>
 {/snippet}
 
-<!-- The page is the screen's height while a category is shut, so what needs
-     him fills the room left and the rest stand past its foot; opened, it
-     runs on and the shell's page scrolls. It takes no foot pad: each
-     card's own (NeedCard) stands its last card clear of the screen's foot. -->
+<!-- The page runs on with everything laid out, and the shell's page scrolls. -->
 <section
   aria-label="Home"
-  class={[
-    "flex min-w-0 flex-auto flex-col gap-space-3 bg-(--ground) px-space-6 pt-space-6",
-    "min-h-full",
-  ]}
+  class="flex min-h-full min-w-0 flex-auto flex-col gap-space-3 bg-(--ground) p-space-6"
   data-shape="board"
 >
-  <NeedGrid
-    {drawing}
-    needs={fleet.needs}
-    {onanswer}
-    open
-  >
+  <NeedGrid {drawing} needs={fleet.needs} {onanswer}>
     {#snippet head()}
       <CategoryHead
         count={fleet.needs.length}
         id="board-needs"
         label={fleet.needs.length > 0 ? "Needs you" : "Nothing needs you"}
         loud
-      >
-      </CategoryHead>
+      ></CategoryHead>
     {/snippet}
     {#snippet asideHead()}
-      <CategoryHead count={moving.length} id="board-moving" label="Moving">
-      </CategoryHead>
+      <CategoryHead count={moving.length} id="board-moving" label="Moving"
+      ></CategoryHead>
     {/snippet}
     {#snippet aside()}
       <div class="flex min-w-0 flex-col gap-space-6">
@@ -149,8 +135,8 @@
           {@render rows(moving, "moving")}
         </section>
         <section aria-labelledby="board-back" class="flex flex-col gap-space-3">
-          <CategoryHead count={back.length} id="board-back" label="Came back">
-          </CategoryHead>
+          <CategoryHead count={back.length} id="board-back" label="Came back"
+          ></CategoryHead>
           {@render rows(back, "back")}
         </section>
       </div>

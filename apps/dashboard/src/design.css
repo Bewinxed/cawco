@@ -231,13 +231,6 @@
   inherits: true;
   initial-value: 0px;
 }
-/* The least width of a column of Home's packed needs (home/shapes
-   fit-cells.ts), read as a length. */
-@property --pack-cell {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 @property --container-xs {
   syntax: "<length>";
   inherits: true;
@@ -1442,6 +1435,34 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
+}
+/* Cards of mixed heights in lanes (ui/bento): CSS Grid Lanes, each card
+   under the one before it in the shortest lane, as many lanes as the box
+   takes at an ask card's width; `display: grid` stands where the browser
+   has no grid lanes until the polyfill (ui/bento lanes.ts, which reads
+   `--grid-lanes-polyfill` and the template as computed) lays it out. A
+   card marked `data-wide` spans two lanes while the box holds two
+   (`data-pairs`, lanes.ts). */
+@utility bento {
+  --grid-lanes-polyfill: 1;
+  --grid-template-columns: repeat(
+    auto-fill,
+    minmax(var(--spacing-ask-card), 1fr)
+  );
+  display: grid;
+  display: grid-lanes;
+  grid-template-columns: var(--grid-template-columns);
+  align-items: start;
+  gap: var(--spacing-space-3);
+  &[data-pairs] > [data-wide] {
+    grid-column: span 2;
+  }
+}
+/* Words or lanes that take the rest of the row beside a column an ask
+   card wide (Home's needs beside Moving and Came back, home/shapes
+   NeedGrid). */
+@utility grid-cols-fluid-card {
+  grid-template-columns: minmax(0, 1fr) var(--spacing-ask-card);
 }
 /* Rows of three pickers (model, mode, account) on fixed shares of the row,
    never their contents' widths, so a pick or a reset coming in changes its

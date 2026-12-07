@@ -54,7 +54,12 @@
   const headlineId = `${uid}-headline`;
 </script>
 
-<Elevated class="desk:p-space-2" aria-labelledby={headlineId} as="article" look="panel">
+<Elevated
+  class="desk:p-space-2"
+  aria-labelledby={headlineId}
+  as="article"
+  look="panel"
+>
   <div
     class={["flex min-w-0 flex-col gap-space-4", held && "opacity-55"]}
     data-held={held || undefined}
