@@ -119,6 +119,10 @@ export const numberOf = (item: ItemRef): number | null =>
   DIGITS.test(item.key) ? Number(item.key) : null;
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//iu;
+/** A remote helper's transport before its address, `cawco::https://…` (git-scm.com/docs/gitremote-helpers, "<transport>::<address>"). */
+const HELPER = /^[a-z][a-z0-9+.-]*::/iu;
+const WEB = /^https?:\/\//iu;
+const PORT = /:\d+$/u;
 /** git's scp-like form, `[user@]host:path`, no slash before the colon (git-scm.com/docs/git-clone, "GIT URLS"). */
 const SCP_LIKE = /^(?:[^@/\s]+@)?([^/:\s]+):(.+)$/u;
 const EDGE_SLASHES = /^\/+|\/+$/gu;
@@ -133,7 +137,7 @@ const DOT_GIT = /\.git$/iu;
 export const repoAt = (
   raw: string
 ): { host: string; path: string } | undefined => {
-  const text = raw.trim();
+  const text = raw.trim().replace(HELPER, "");
   let host = "";
   let path = "";
   if (SCHEME.test(text)) {
@@ -157,4 +161,36 @@ export const repoAt = (
   return host && path.includes("/")
     ? { host: host.toLowerCase(), path }
     : undefined;
+};
+
+/** The provider a host is, by its own hosts and the ones connections name ({@link nameHosts}); undefined for a host none names. */
+export const providerOfHost = (host: string): ProviderId | undefined =>
+  (OWN_HOSTS.get(host.toLowerCase()) ?? namedHosts.get(host.toLowerCase()))?.id;
+
+/**
+ * Where a repository's pages are, from its git URL ({@link repoAt}): an
+ * http or https remote's own origin, its port and all; any other (ssh,
+ * scp-like, git) the host's https origin, its port dropped, since an ssh
+ * port is never the web's. Undefined for what names no repository.
+ */
+export const repoPages = (
+  raw: string
+): { host: string; origin: string; path: string } | undefined => {
+  const text = raw.trim().replace(HELPER, "");
+  const at = repoAt(text);
+  if (!at) {
+    return;
+  }
+  if (WEB.test(text)) {
+    const parsed = parsedUrl(text);
+    return parsed
+      ? {
+          host: at.host,
+          origin: `${parsed.protocol}//${at.host}`,
+          path: at.path,
+        }
+      : undefined;
+  }
+  const host = at.host.replace(PORT, "");
+  return { host, origin: `https://${host}`, path: at.path };
 };

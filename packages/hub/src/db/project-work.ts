@@ -268,6 +268,7 @@ export type WorkItemChange = Partial<
       | "blockedSince"
       | "blockedUnread"
       | "lastTurnAt"
+      | "made"
       | "submission"
       | "waitUntil"
       | "waitReason"

@@ -64,7 +64,12 @@ export type ReferenceMark =
   | { of: "file" }
   /** A routine's, as its finder row wears it; and an event's (a webhook, an inbound event). */
   | { of: "routine" }
-  | { of: "event" };
+  | { of: "event" }
+  /** What finished work made outside CawCo (linked.ts): each kind's own. */
+  | { of: "change-request" }
+  | { of: "issue" }
+  | { of: "message" }
+  | { of: "release" };
 
 /** A reference's face: what its chip shows, as the dashboard reads it now. */
 export interface ReferenceFace {
@@ -117,6 +122,10 @@ function markOf(value: unknown): ReferenceMark | null | undefined {
     case "file":
     case "routine":
     case "event":
+    case "change-request":
+    case "issue":
+    case "message":
+    case "release":
       return { of: value.of };
     default:
       return undefined;

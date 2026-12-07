@@ -35034,6 +35034,100 @@
         }
       }
     },
+    "/api/work-items/{id}/diff": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiWorkItemsByIdDiff",
+        "responses": {
+          "200": {
+            "description": "getApiWorkItemsByIdDiff 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawnDiff"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiWorkItemsByIdDiff 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsByIdDiff404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiWorkItemsByIdDiff 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsByIdDiff422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/work-items/{id}/made": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiWorkItemsByIdMade",
+        "responses": {
+          "200": {
+            "description": "getApiWorkItemsByIdMade 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiWorkItemsByIdMade 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsByIdMade404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiWorkItemsByIdMade 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsByIdMade422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{id}/archive": {
       "post": {
         "parameters": [
@@ -43635,6 +43729,38 @@
           "y"
         ]
       },
+      "DrawnDiff": {
+        "description": "A landing's diff as a report draws it (`GET /api/work-items/:id/diff`).",
+        "type": "object",
+        "properties": {
+          "cut": {
+            "description": "Whether the patch was longer than {@link DRAWN_PATCH_MAX}.",
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LandedFile"
+            }
+          },
+          "patch": {
+            "type": "string"
+          },
+          "range": {
+            "type": "string"
+          },
+          "unread": {
+            "description": "Why it could not be read; null when it was.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cut",
+          "files",
+          "patch",
+          "range"
+        ]
+      },
       "EndedBy": {
         "description": "Who ended a session's process ({@link AccountMove} `ended`): a person (the\ndashboard's Stop), a session (its parent's `stop_delegate`, or its project's conversation's), the\nhub's own work (`why`: a work item over, a project\nforgotten), or a signal no part of CawCo sent (`outside`), after which the\nturn it cut is handed back when there was one (`resumes`).",
         "anyOf": [
@@ -51010,6 +51136,24 @@
           "position"
         ]
       },
+      "LandedFile": {
+        "description": "One file a landing changed: its lines added and removed, null each for a binary file.",
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "number"
+          },
+          "path": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
       "LandsMode": {
         "description": "Where a work item's work goes once it finishes (hub/src/landing.ts):\n`main` onto the repository's default branch, `branch` to a branch of its\nown on origin, `pr` to that branch with a pull request, `none` nowhere (the\nwork is not commits; its outputs are the deliverable).",
         "type": "string",
@@ -51070,6 +51214,125 @@
           "record",
           "refs",
           "related"
+        ]
+      },
+      "LinkedKind": {
+        "type": "string",
+        "enum": [
+          "change-request",
+          "commit",
+          "issue",
+          "message",
+          "release"
+        ]
+      },
+      "LinkedView": {
+        "description": "One linked result as the hub reads it now (hub linked.ts).",
+        "type": "object",
+        "properties": {
+          "acts": {
+            "description": "Its acts, the press's first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedViewActs"
+            }
+          },
+          "base": {
+            "description": "A commit's base branch: what \"on main\" names.",
+            "type": "string"
+          },
+          "forge": {
+            "$ref": "#/components/schemas/LinkedViewForge",
+            "description": "The forge it is on, when CawCo knows which."
+          },
+          "href": {
+            "description": "Its `cawco:` reference (references.ts).",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LinkedKind"
+          },
+          "problem": {
+            "description": "Why its state could not be read now, in words; null when it was.",
+            "type": "string"
+          },
+          "pullUrl": {
+            "description": "The pull or merge request a commit came in by.",
+            "type": "string"
+          },
+          "reviewUrl": {
+            "description": "Where changes are asked for on a pull request: its review of the files.",
+            "type": "string"
+          },
+          "sha": {
+            "description": "A commit's full id.",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LinkedViewState",
+            "description": "Its state; null while it is not known."
+          },
+          "stateName": {
+            "description": "Its tool's own word for its state, where it has one (\"In review\"); null otherwise.",
+            "type": "string"
+          },
+          "tag": {
+            "description": "The release a shipped commit is in.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Where it lives; null when nowhere CawCo can open.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acts",
+          "href",
+          "kind",
+          "title"
+        ]
+      },
+      "LinkedViewActs": {
+        "type": "string",
+        "enum": [
+          "changes",
+          "checkout",
+          "copy",
+          "merge",
+          "open",
+          "pull",
+          "revert",
+          "rollback",
+          "undo"
+        ]
+      },
+      "LinkedViewForge": {
+        "type": "string",
+        "enum": [
+          "gitea",
+          "github",
+          "gitlab"
+        ]
+      },
+      "LinkedViewState": {
+        "type": "string",
+        "enum": [
+          "base",
+          "building",
+          "closed",
+          "draft",
+          "failed",
+          "live",
+          "local",
+          "merged",
+          "open",
+          "pushed",
+          "reviewed",
+          "sent",
+          "shipped"
         ]
       },
       "ListedBrowser": {
@@ -51745,6 +52008,34 @@
         "required": [
           "machineId",
           "status"
+        ]
+      },
+      "MadeView": {
+        "description": "What a work item made, as the dashboard reads it (`GET /api/work-items/:id/made`).",
+        "type": "object",
+        "properties": {
+          "artifacts": {
+            "description": "The artifacts it made, by id, drawn in place.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diff": {
+            "description": "Whether it landed a commit, whose diff is drawn in place.",
+            "type": "boolean"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedView"
+            }
+          }
+        },
+        "required": [
+          "artifacts",
+          "diff",
+          "links"
         ]
       },
       "MarketplaceLink": {
@@ -52821,6 +53112,44 @@
           "hue",
           "id",
           "name"
+        ]
+      },
+      "NamedKind": {
+        "type": "string",
+        "enum": [
+          "change-request",
+          "issue",
+          "message",
+          "release"
+        ]
+      },
+      "NamedLink": {
+        "description": "What a report says of one thing it made outside CawCo.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NamedKind"
+          },
+          "state": {
+            "description": "A message's or a release's state as the work left it; a pull request's and an issue's are read from where they live.",
+            "type": "string"
+          },
+          "title": {
+            "description": "What it is called; a pull request's and an issue's are read from where they live.",
+            "type": "string"
+          },
+          "undo": {
+            "description": "A message whose service lets it be taken back.",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "Where it lives.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "url"
         ]
       },
       "NeedsRow": {
@@ -69801,6 +70130,13 @@
         "description": "What a delegate hands in with `finish_item`.",
         "type": "object",
         "properties": {
+          "artifacts": {
+            "description": "The artifacts it made, as it named them (handles, ids or links): drawn in place in its report.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "blocked": {
             "type": "object",
             "properties": {
@@ -69837,6 +70173,13 @@
           "headline": {
             "description": "The outcome in one or two sentences, shown whole wherever a report is glanced at.",
             "type": "string"
+          },
+          "links": {
+            "description": "What it made outside CawCo, each where it lives (core linked.ts): drawn as its chip in its report.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamedLink"
+            }
           },
           "summary": {
             "description": "The full report: what was done, and the real output of every command that proves it.",
@@ -119677,6 +120020,48 @@
           "lastTurnAt": {
             "type": "string"
           },
+          "made": {
+            "type": "object",
+            "properties": {
+              "artifacts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "links": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "$ref": "#/components/schemas/NamedKind"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "undo": {
+                      "type": "boolean"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "url"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "artifacts",
+              "links"
+            ]
+          },
           "model": {
             "type": "string"
           },
@@ -120038,6 +120423,150 @@
           "type"
         ]
       },
+      "getApiWorkItemsByIdDiff404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-landed-diff"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiWorkItemsByIdDiff422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiWorkItemsByIdMade404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-work-item"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiWorkItemsByIdMade422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
       "getApiWorkspacesByIdHeld404": {
         "anyOf": [
           {
@@ -120306,6 +120835,48 @@
                   },
                   "lastTurnAt": {
                     "type": "string"
+                  },
+                  "made": {
+                    "type": "object",
+                    "properties": {
+                      "artifacts": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "links": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "$ref": "#/components/schemas/NamedKind"
+                            },
+                            "state": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "undo": {
+                              "type": "boolean"
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "url"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "artifacts",
+                      "links"
+                    ]
                   },
                   "model": {
                     "type": "string"

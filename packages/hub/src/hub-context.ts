@@ -26,8 +26,11 @@ import type { createCompaction } from "./compaction";
 import type { createContextReads } from "./context-reads";
 import type { createContinuations } from "./continuations";
 import type { createCutTurns } from "./cut-turns";
+import type { WorkItemRow } from "./db/project-work";
+import type { LandedDiff } from "./landed";
 import type { createLaunches } from "./launches";
 import type { createLimitMoves } from "./limit-moves";
+import type { Linked } from "./linked";
 import type { createLoginMoves } from "./login-moves";
 import type { createMachineCommands } from "./machine-commands";
 import type { createProjectConnect } from "./project-connect";
@@ -46,9 +49,22 @@ interface ProjectLocateMember {
   projectLocate: ReturnType<typeof createProjectLocate>;
 }
 
+/** What a work item made, as the dashboard reads it (linked.ts, landed.ts). */
+interface MadeMember {
+  /** Each work item's made things, its linked results' states read now. */
+  linked: Linked;
+  /** The diff a landing put on origin, its patch's first `limit` bytes; why it could not be read. */
+  readLandedDiff: (
+    item: WorkItemRow,
+    sha: string,
+    limit: number
+  ) => Promise<LandedDiff | { unread: string }>;
+}
+
 export interface HubContext
   extends
     ClosureContext,
+    MadeMember,
     Pick<
       ReturnType<typeof createAccountCarry>,
       "claudeSessionsOn" | "readLaunchDirs"

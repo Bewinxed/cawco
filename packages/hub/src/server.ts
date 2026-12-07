@@ -526,6 +526,7 @@ import {
   type TakenUpBy,
 } from "./limit-decision";
 import { createLimitMoves } from "./limit-moves";
+import { createLinked } from "./linked";
 import { createLinks } from "./links";
 import { createLoginMoves } from "./login-moves";
 import {
@@ -1323,6 +1324,8 @@ export const createServer = (
     });
   // What the route families read of this closure (hub-context.ts).
   const ctx: HubContext = hubContextOf({
+    linked: () => linkedResults,
+    readLandedDiff: () => readLandedDiff,
     reconnectingFor: () => (machineId: string) =>
       reconnectingFor(ctx, machineId),
     advanceContinuation: () => advanceContinuation,
@@ -8641,7 +8644,43 @@ export const createServer = (
     }
     return { asks: own?.asks ?? [], cards: [...(own?.cards ?? []), ...made] };
   };
+  /**
+   * The diff a landing put on origin, read in the checkout its workspace was
+   * cut from on its machine (landed.ts `landedDiff`): what a landed
+   * attempt's judge reads, and what a report draws in place.
+   */
+  const readLandedDiff = (item: WorkItemRow, sha: string, limit: number) => {
+    const [workspace] = db.workspacesNamed(item.workspaceId);
+    return workspace
+      ? landedDiff(
+          {
+            online: (machineId) => Boolean(registry.agent(machineId)),
+            run: runOnMachine,
+          },
+          {
+            machineId: workspace.machineId,
+            root: workspace.repoRoot,
+            base: workspace.base,
+            onto: item.landedOnto,
+            sha,
+            ...(item.landedOnto ? {} : { branch: landingBranch(item) }),
+          },
+          limit
+        )
+      : Promise.resolve({ unread: judgedWords.noWorkspace });
+  };
+  /** What each work item made, read now, its linked results' states with it (linked.ts). */
+  const linkedResults = createLinked({
+    mirrored: (url) => db.taskLinks.mirrored(url),
+    online: (machineId) => Boolean(registry.agent(machineId)),
+    run: runOnMachine,
+    workItem: (id) => db.workItem(id),
+    workspace: (id) =>
+      db.workspacesNamed(id).find((workspace) => workspace.id === id),
+  });
   const workItems = createWorkItems({
+    // A finish_item's artifacts, named as its session names them.
+    artifactNamed: (instanceId, asked) => artifacts.named(instanceId, asked),
     workPlace: workPlaceOf,
     // A hub-started session's conclusion, its transcript's last line.
     concluded: noteConcluded,
@@ -8726,6 +8765,12 @@ export const createServer = (
     },
     // What a landing reads of the hub (landing-run.ts `LandingsHub`).
     forLandings: {
+      // What an item made, named in its report by each thing's link.
+      madeLines: (item) =>
+        linkedResults.reportLines(
+          item,
+          (id) => db.artifacts.get(id)?.title || id
+        ),
       // A landing's pull request goes through the write door (writes.ts).
       writes: writeDoor,
       // What a pull request an attempt opens links back to and is titled by.
@@ -9982,26 +10027,7 @@ export const createServer = (
     db,
     // A landed attempt's diff, read in the checkout its workspace was cut
     // from on its machine, for the judge of its task's acceptance criteria.
-    landedDiff: (item, sha, limit) => {
-      const [workspace] = db.workspacesNamed(item.workspaceId);
-      return workspace
-        ? landedDiff(
-            {
-              online: (machineId) => Boolean(registry.agent(machineId)),
-              run: runOnMachine,
-            },
-            {
-              machineId: workspace.machineId,
-              root: workspace.repoRoot,
-              base: workspace.base,
-              onto: item.landedOnto,
-              sha,
-              ...(item.landedOnto ? {} : { branch: landingBranch(item) }),
-            },
-            limit
-          )
-        : Promise.resolve({ unread: judgedWords.noWorkspace });
-    },
+    landedDiff: readLandedDiff,
     lifetime,
     tasks,
     // A routine's run, under the routine's own parent (routines.ts).

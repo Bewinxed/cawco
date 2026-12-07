@@ -27,7 +27,10 @@
  * machine and a workspace each by its own id. A commit and a file by the
  * place they are in and their own name (`<place>/<sha>`, `<place>/<path>`:
  * the place any handle a tool resolves to one, hub places.ts, as a work
- * item's id; the path the rest, slashes and all).
+ * item's id; the path the rest, slashes and all). What finished work made
+ * outside CawCo (core linked.ts) by the work item that made it and the
+ * address where it lives (`<item>/<url>`): a pull or merge request, an
+ * issue or ticket, a sent message or post, a release or deploy.
  */
 const REFERENCE_KINDS = [
   "session",
@@ -45,6 +48,10 @@ const REFERENCE_KINDS = [
   "workspace",
   "commit",
   "file",
+  "change-request",
+  "issue",
+  "message",
+  "release",
 ] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 
@@ -154,6 +161,18 @@ export const commitLink = (
   subject: string
 ): string => referenceLink("commit", `${place}/${sha}`, subject);
 
+/**
+ * What work item `item` made outside CawCo (core linked.ts `NamedKind`),
+ * living at `url`, labelled by its title: its chip shows its live state,
+ * opens it where it lives, and holds its kind's acts.
+ */
+export const linkedLink = (
+  kind: "change-request" | "issue" | "message" | "release",
+  item: string,
+  url: string,
+  title: string
+): string => referenceLink(kind, `${item}/${url}`, title);
+
 /** File `path` in place `place`, labelled by its path: its chip opens the session that changed it. */
 export const fileLink = (place: string, path: string, label: string): string =>
   referenceLink("file", `${place}/${path}`, label);
@@ -223,6 +242,14 @@ export function fileReference(
   return parts ? { place: parts[0] ?? "", path: parts[1] ?? "" } : null;
 }
 
+/** A linked reference's id, `<item>/<url>`, read (the address is the rest); null when it is not one. */
+export function linkedReference(
+  id: string
+): { item: string; url: string } | null {
+  const parts = referenceParts(id, 2);
+  return parts ? { item: parts[0] ?? "", url: parts[1] ?? "" } : null;
+}
+
 /** A task reference's id, `<project>/<task>`, read; null when it is not one. */
 export function taskReference(
   id: string
@@ -281,6 +308,10 @@ export function referenceHandle(kind: string, id: string): string {
     case "step":
     case "commit":
     case "file":
+    case "change-request":
+    case "issue":
+    case "message":
+    case "release":
       return referenceParts(id, 2)?.[0] ?? id;
     case "task":
     case "todo":

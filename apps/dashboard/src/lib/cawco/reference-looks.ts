@@ -7,8 +7,10 @@
  *
  * Until that design is chosen, every kind below is today's shared inline
  * chip (ui/chip `inline`): its label, and its state after the label in the
- * muted ink; a task, a commit and a file wear their finder row's mark
- * before it, as their chip in the composer does. The owner asked for a design that tells
+ * muted ink; a task and a file wear their finder row's mark before it, as
+ * their chip in the composer does. What finished work made (core
+ * linked.ts) wears its kind's own mark: a commit, a pull or merge request,
+ * an issue or ticket, a sent message, a release or deploy. The owner asked for a design that tells
  * the kinds apart; it replaces these entries.
  */
 import type {
@@ -21,9 +23,13 @@ import {
   IconCalendar,
   IconDecisions,
   IconFileCode,
+  IconLandCommit,
+  IconLandPullRequest,
   IconRefresh,
+  IconRocket,
+  IconSend,
   IconTaskList,
-  IconTerminal,
+  IconTicket,
 } from "#lib/icons.js";
 import { ARTIFACT_GLYPH } from "./artifact-glyph";
 import type { ThingKind } from "./reference-things.svelte";
@@ -56,6 +62,10 @@ export const REFERENCE_LOOKS: Record<ThingKind, ReferenceLook> = {
   workspace: SHARED,
   commit: marked({ of: "commit" }),
   file: marked({ of: "file" }),
+  "change-request": marked({ of: "change-request" }),
+  issue: marked({ of: "issue" }),
+  message: marked({ of: "message" }),
+  release: marked({ of: "release" }),
 };
 
 /** A mark as ReferenceFace draws it: its glyph, tinted by `tone`, or a session's harness's live mark. */
@@ -101,13 +111,21 @@ export function markLook(mark: ReferenceMark): MarkLook {
     case "task":
       return { glyph: IconTaskList };
     case "commit":
-      return { glyph: IconTerminal };
+      return { glyph: IconLandCommit };
     case "file":
       return { glyph: IconFileCode };
     case "routine":
       return { glyph: IconCalendar };
     case "event":
       return { glyph: IconBolt };
+    case "change-request":
+      return { glyph: IconLandPullRequest };
+    case "issue":
+      return { glyph: IconTicket };
+    case "message":
+      return { glyph: IconSend };
+    case "release":
+      return { glyph: IconRocket };
     default:
       return mark satisfies never;
   }

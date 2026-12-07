@@ -5001,6 +5001,12 @@
   "design_checks.submission": {
     "type": "object",
     "properties": {
+      "artifacts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "blocked": {
         "type": "object",
         "properties": {
@@ -5036,6 +5042,39 @@
       },
       "headline": {
         "type": "string"
+      },
+      "links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "change-request",
+                "issue",
+                "message",
+                "release"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "undo": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ]
+        }
       },
       "summary": {
         "type": "string"
@@ -14737,6 +14776,54 @@
       "none"
     ]
   },
+  "work_items.made": {
+    "type": "object",
+    "properties": {
+      "artifacts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "change-request",
+                "issue",
+                "message",
+                "release"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "undo": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ]
+        }
+      }
+    },
+    "required": [
+      "artifacts",
+      "links"
+    ]
+  },
   "work_items.origin": {
     "anyOf": [
       {
@@ -14833,6 +14920,12 @@
   "work_items.submission": {
     "type": "object",
     "properties": {
+      "artifacts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "blocked": {
         "type": "object",
         "properties": {
@@ -14868,6 +14961,39 @@
       },
       "headline": {
         "type": "string"
+      },
+      "links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "change-request",
+                "issue",
+                "message",
+                "release"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "undo": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ]
+        }
       },
       "summary": {
         "type": "string"

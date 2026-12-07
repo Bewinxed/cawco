@@ -2,9 +2,11 @@
  * Work items: starting, waiting on, finishing and reading them.
  */
 
+import { NAMED_KINDS } from "@cawco/core/linked";
 import { Elysia, ElysiaStatus, problem, t, ValidationError } from "elysia";
 import { hidden } from "../hidden";
 import type { HubContext } from "../hub-context";
+import type { LandedFile } from "../landed";
 
 import { BUDGET, LANDS } from "../tasks";
 import { firstValidationIssue } from "../validation-issue";
@@ -14,6 +16,23 @@ import { SESSION_TITLE_DESCRIPTION } from "../work-items";
 import { workItemOut } from "../work-out";
 import { harnessSchema } from "./harness-schema";
 import { sessionCallerRefusal } from "./session-caller";
+
+/**
+ * The most of a landing's patch a report draws in place: the diff box shows
+ * one file at a time, and a patch past this opens on its forge instead.
+ */
+const DRAWN_PATCH_MAX = 1024 * 1024;
+
+/** A landing's diff as a report draws it (`GET /api/work-items/:id/diff`). */
+export interface DrawnDiff {
+  /** Whether the patch was longer than {@link DRAWN_PATCH_MAX}. */
+  cut: boolean;
+  files: LandedFile[];
+  patch: string;
+  range: string;
+  /** Why it could not be read; null when it was. */
+  unread: string | null;
+}
 
 export const workItemRoutes = (
   ctx: Pick<
@@ -25,7 +44,9 @@ export const workItemRoutes = (
     | "discardAsked"
     | "discarded"
     | "identities"
+    | "linked"
     | "placeWhere"
+    | "readLandedDiff"
     | "sessionName"
     | "places"
     | "treeStops"
@@ -172,6 +193,18 @@ export const workItemRoutes = (
             blocked: t.Optional(
               t.Object({ command: t.String(), error: t.String() })
             ),
+            artifacts: t.Optional(t.Array(t.String({ minLength: 1 }))),
+            links: t.Optional(
+              t.Array(
+                t.Object({
+                  kind: t.UnionEnum(NAMED_KINDS),
+                  url: t.String({ minLength: 1 }),
+                  title: t.Optional(t.String()),
+                  state: t.Optional(t.String()),
+                  undo: t.Optional(t.Boolean()),
+                })
+              )
+            ),
           }),
         },
         async ({ body, request, server }) => {
@@ -263,6 +296,54 @@ export const workItemRoutes = (
               code: "no-work-item",
               detail: `no work item ${params.id}`,
             });
+      })
+      // What the item made, read now: the artifacts its report named, whether
+      // its landing has a diff to draw, and each linked result with its live
+      // state (linked.ts): what a report's result chips draw.
+      .get("/api/work-items/:id/made", async ({ params }) => {
+        const made = await ctx.linked.made(params.id);
+        return (
+          made ??
+          problem(404, {
+            code: "no-work-item",
+            detail: `no work item ${params.id}`,
+          })
+        );
+      })
+      // The diff the item's landing put on origin, drawn in place in its
+      // report (landed.ts `landedDiff`): every file it changed, and the
+      // patch's first bytes, `cut` when there was more; why it could not be
+      // read (`unread`), the rest empty, when it was not.
+      .get("/api/work-items/:id/diff", async ({ params }) => {
+        const item = workItems.item(params.id);
+        if (!item?.landedSha) {
+          return problem(404, {
+            code: "no-landed-diff",
+            detail: `work item ${params.id} landed no commit`,
+          });
+        }
+        const read = await ctx.readLandedDiff(
+          item,
+          item.landedSha,
+          DRAWN_PATCH_MAX
+        );
+        const answer: DrawnDiff =
+          "unread" in read
+            ? {
+                unread: read.unread,
+                range: "",
+                files: [],
+                patch: "",
+                cut: false,
+              }
+            : {
+                unread: null,
+                range: read.range,
+                files: read.files,
+                patch: read.patch.slice(0, DRAWN_PATCH_MAX),
+                cut: read.patch.length > DRAWN_PATCH_MAX,
+              };
+        return answer;
       })
       // What the item's workspace holds on no remote now (workspaces.ts
       // `unlandedOf`), or why it could not be read: what `stop_delegate`

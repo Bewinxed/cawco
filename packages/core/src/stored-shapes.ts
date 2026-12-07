@@ -48,6 +48,7 @@ import { IMAGE_FORMATS, IMAGE_PROVIDERS } from "./image-generation";
 import { LANDS_MODES } from "./injected";
 import { COMMAND_STEPS, INSTALL_CHECKS, SSH_STEPS } from "./install";
 import { EDGE_KINDS } from "./layout-guides";
+import { NAMED_KINDS } from "./linked";
 import type { MachinePath as MachinePathType } from "./machine-path";
 import { isMachinePath } from "./machine-path";
 import { MOVE_JOB_STEPS } from "./move";
@@ -4331,6 +4332,39 @@ export const MachineProviderListsSchema = MachineProviderListsShape;
 export type MachineProviderListsOutput = z.output<
   typeof MachineProviderListsShape
 >;
+
+const NamedKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(NAMED_KINDS), "NamedKind", "packages/core/src/linked.ts")
+);
+export type NamedKindOutput = z.output<typeof NamedKindShape>;
+
+export const NamedLinkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      kind: NamedKindShape.unwrap(),
+      state: z.string().optional(),
+      title: z.string().optional(),
+      undo: z.boolean().optional(),
+      url: z.string(),
+    }),
+    "NamedLink",
+    "packages/core/src/linked.ts"
+  )
+);
+export type NamedLinkOutput = z.output<typeof NamedLinkShape>;
+
+const MadeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      artifacts: z.array(z.string()),
+      links: z.array(NamedLinkShape.unwrap()),
+    }),
+    "Made",
+    "packages/core/src/linked.ts"
+  )
+);
+export const MadeSchema = MadeShape;
+export type MadeOutput = z.output<typeof MadeShape>;
 
 export const MoveLfsResultShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

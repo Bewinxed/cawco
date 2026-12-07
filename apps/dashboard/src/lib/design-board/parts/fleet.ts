@@ -100,7 +100,7 @@ const BUILD = "m-build-box";
 const CWD = "/srv/cockpit";
 
 /** The work item the migration check's file was changed in: what its chip opens. */
-const CHANGED_IN = "wi-nightly-copy";
+export const CHANGED_IN = "wi-nightly-copy";
 
 let at = 0;
 /** A block of the asking session's transcript, `minutes` ago. */
@@ -674,6 +674,11 @@ const ANSWERS: Record<string, () => unknown> = {
     machineId: BUILD,
   }),
 };
+
+/** More of the stand-in hub's answers, by path: a part's own (result-fixtures.ts). Once a page each. */
+export function answerHub(more: Record<string, () => unknown>): void {
+  Object.assign(ANSWERS, more);
+}
 
 let stood = false;
 

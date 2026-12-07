@@ -13,23 +13,28 @@
  * and its chip is its label alone (the registry's rule).
  */
 
+import type { LinkedView, MadeView } from "@cawco/core/linked";
 import { machineLabel } from "@cawco/core/machine-names";
 import { isOneOf } from "@cawco/core/one-of";
 import type { SessionPlan } from "@cawco/core/plan";
 import {
   commitReference,
   fileReference,
+  linkedReference,
   type ReferenceKind,
+  referenceHref,
   referenceParts,
 } from "@cawco/core/references";
 import { planWords } from "@cawco/core/words/plan";
 import { SvelteMap } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, type Refused } from "#lib/platform/hub-read.js";
+import { linkedFace } from "./linked-face";
 import { conversationHref } from "./links";
 import { planProgress } from "./plan";
 import { readTask, stageLabel, type TaskView } from "./project-tasks";
 import { boardStore } from "./stores/board.svelte";
+import { minute } from "./stores/clock.svelte";
 import { plansStore } from "./stores/plans.svelte";
 import { projectsStore } from "./stores/projects.svelte";
 import { tickersStore } from "./stores/tickers.svelte";
@@ -47,6 +52,10 @@ const THING_KINDS = [
   "workspace",
   "commit",
   "file",
+  "change-request",
+  "issue",
+  "message",
+  "release",
 ] as const satisfies readonly ReferenceKind[];
 export type ThingKind = (typeof THING_KINDS)[number];
 
@@ -62,6 +71,8 @@ export const isThingKind = (kind: ReferenceKind): kind is ThingKind =>
  */
 type ThingPlace =
   | { href: string; task?: Beside }
+  /** Where a linked result lives, outside the app: it opens in a tab of its own. */
+  | { away: string }
   | { plan: string; step?: string }
   | { machines: string }
   | { artifact: string };
@@ -70,6 +81,12 @@ type ThingPlace =
 export interface Thing {
   /** What it is called. */
   label: string;
+  /**
+   * What finished work made outside CawCo, as the hub reads it now (core
+   * linked.ts), with the session that made it: its chip holds its kind's
+   * acts, and an act that starts work goes to that session.
+   */
+  linked?: { view: LinkedView; maker: string };
   /** Its peek's lines under the label: its facts, in words. */
   peek: string[];
   place: ThingPlace;
@@ -128,6 +145,76 @@ const taskOf = (project: string, task: string): TaskView | null | undefined => {
 const readItem = (id: string) =>
   hubData(hub.api["work-items"]({ id }).get(), statusOf);
 type WorkItem = Awaited<ReturnType<typeof readItem>>;
+
+/** What a work item made, as the hub reads it now (`GET /api/work-items/:id/made`). */
+const readMade = (id: string): Promise<MadeView> =>
+  hubData(hub.api["work-items"]({ id }).made.get(), statusOf);
+
+/** Each item's made things as last read, and the minute they were read in. */
+const madeRead = new SvelteMap<string, { at: number; view: MadeView | null }>();
+const madeAsking = new Set<string>();
+
+/**
+ * What work item `id` made, read again each minute while a chip reads it
+ * (the hub keeps a commit's state that long): its linked results' states
+ * stay live with no reload. Undefined until first read; null when the hub
+ * holds no such item.
+ */
+export function madeOf(id: string): MadeView | null | undefined {
+  const { now } = minute;
+  const held = madeRead.get(id);
+  if ((!held || held.at < now) && !madeAsking.has(id)) {
+    madeAsking.add(id);
+    readMade(id)
+      .then((view) => madeRead.set(id, { at: now, view }))
+      .catch((error: unknown) => {
+        const status =
+          typeof error === "object" && error !== null && "status" in error
+            ? error.status
+            : undefined;
+        if (typeof status === "number" && status >= 400 && status < 500) {
+          madeRead.set(id, { at: now, view: null });
+        }
+      })
+      .finally(() => madeAsking.delete(id));
+  }
+  return held?.view;
+}
+
+/**
+ * A linked result as its chip reads it: its title, its state, its peek,
+ * and where a press opens it (where it lives; a commit with no page there,
+ * the session that made it). Undefined while asked.
+ */
+const linkedThing = (
+  kind: "commit" | "change-request" | "issue" | "message" | "release",
+  item: string,
+  href: string,
+  sha?: string
+): Thing | null | undefined => {
+  const made = madeOf(item);
+  const work = askOnce(answeredItems, `item:${item}`, () => readItem(item));
+  if (made === undefined || work === undefined) {
+    return;
+  }
+  // A commit named by a short hash is the landed one it begins.
+  const view = made?.links.find(
+    (one) =>
+      one.href === href ||
+      (sha !== undefined && one.kind === "commit" && !!one.sha?.startsWith(sha))
+  );
+  if (!(view && work)) {
+    return kind === "commit" && work ? inItem(work) : null;
+  }
+  const face = linkedFace(view);
+  return {
+    label: view.title,
+    state: face.state,
+    peek: face.peek,
+    place: view.url ? { away: view.url } : inItem(work).place,
+    linked: { view, maker: work.instanceId },
+  };
+};
 
 /** Where a workspace's chip opens, as the hub answers it for any tree a workspace id names (places.ts `opensOf`). */
 const readOpens = (id: string) =>
@@ -231,6 +318,15 @@ const statusOf = ({ response }: Refused) =>
 
 const projectHref = (project: string) =>
   `/project/${encodeURIComponent(project)}`;
+
+/** A linked result named by its item and address (`<item>/<url>`). */
+const linked = (
+  kind: "change-request" | "issue" | "message" | "release",
+  id: string
+): Thing | null | undefined => {
+  const at = linkedReference(id);
+  return at ? linkedThing(kind, at.item, referenceHref(kind, id)) : null;
+};
 
 /** Each kind's reading: the thing its id names, undefined while asked, null when there is none. */
 const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
@@ -344,8 +440,14 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
   workspace: workspaceThing,
   commit: (id) => {
     const at = commitReference(id);
-    return at ? inPlace(at.place) : null;
+    return at
+      ? linkedThing("commit", at.place, referenceHref("commit", id), at.sha)
+      : null;
   },
+  "change-request": (id) => linked("change-request", id),
+  issue: (id) => linked("issue", id),
+  message: (id) => linked("message", id),
+  release: (id) => linked("release", id),
   file: (id) => {
     const at = fileReference(id);
     return at ? inPlace(at.place) : null;

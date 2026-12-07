@@ -1,10 +1,13 @@
 <script lang="ts" module>
   import { noteReferenceArtifacts } from "#lib/cawco/reference-stand-in.js";
   import { CHIP_IDS, SESSIONS, seedParts } from "./fleet";
+  import { answerResults, RESULT_ITEMS } from "./result-fixtures";
 
-  // The parts' fleet, its hub's answers for the things the chips name, and
-  // the artifacts a fixture's words name, once a page.
+  // The parts' fleet, its hub's answers for the things the chips name (and
+  // what finished work made), and the artifacts a fixture's words name,
+  // once a page.
   seedParts();
+  answerResults();
   noteReferenceArtifacts();
 </script>
 
@@ -86,7 +89,19 @@
     },
     {
       kind: "Commit",
-      words: `It landed as ${ref("commit", CHIP_IDS.commit, "Copy the hub's database first")}.`,
+      words: `It landed as ${ref("commit", CHIP_IDS.commit, "Copy the hub's database first")}, and ${ref("commit", `${RESULT_ITEMS.pull}/9b1d7e4`, "Keep the ledger cursor")} is pushed.`,
+    },
+    {
+      kind: "Pull request",
+      words: `Review ${ref("change-request", `${RESULT_ITEMS.pull}/https://github.com/robinvale/cockpit/pull/482`, "Keep the ledger cursor across a hub restart")} before it merges.`,
+    },
+    {
+      kind: "Post",
+      words: `The announcement went out as ${ref("message", `${RESULT_ITEMS.post}/https://x.com/cawco/status/1997301146829310311`, "the release post")}.`,
+    },
+    {
+      kind: "Release",
+      words: `${ref("release", `${RESULT_ITEMS.deploy}/https://vercel.com/robinvale/cockpit-dashboard/8KJ2mQ`, "The production deploy")} failed at its build.`,
     },
   ];
 </script>

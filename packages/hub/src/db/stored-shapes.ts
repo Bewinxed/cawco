@@ -34,6 +34,7 @@ import {
   MoveLfsResultShape,
   MoveSnapshotResultShape,
   MoveStepShape,
+  NamedLinkShape,
   PermissionModeShape,
   PresenceClientShape,
   ProviderIdShape,
@@ -1271,11 +1272,13 @@ export type WatchSyncOutput = z.output<typeof WatchSyncShape>;
 const WorkItemSubmissionShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      artifacts: z.array(z.string()).optional(),
       blocked: z.object({ command: z.string(), error: z.string() }).optional(),
       findings: z
         .array(z.object({ title: z.string(), detail: z.string() }))
         .optional(),
       headline: z.string(),
+      links: z.array(NamedLinkShape.unwrap()).optional(),
       summary: z.string(),
     }),
     "WorkItemSubmission",
