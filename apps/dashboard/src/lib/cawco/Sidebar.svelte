@@ -975,7 +975,7 @@
             onclick={() => onsearch()}
             type="button"
           >
-            <IconSearch class="flex-none size-icon-md" />
+            <IconSearch class="flex-none size-icon-16" />
             <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
               >Search sessions, projects, machines</span
             >
@@ -1007,7 +1007,7 @@
                         onclick={() => onfiles()}
                         type="button"
                       >
-                        <IconFiles class="size-icon-md" data-box /><span
+                        <IconFiles class="size-icon-16" data-box /><span
                           >Files</span
                         >
                       </button>
@@ -1032,7 +1032,7 @@
                       {...props}
                       class="{props.class} mark-line"
                     >
-                      <IconBox class="size-icon-md" data-box />
+                      <IconBox class="size-icon-16" data-box />
                       <span>Fleet</span>
                     </a>
                   {/snippet}
@@ -1213,7 +1213,7 @@
                 size="icon-sm"
                 variant="ghost"
               >
-                <IconSettings class="size-icon-md" />
+                <IconSettings />
               </Button>
             {/snippet}
           </Tip>

@@ -29,7 +29,7 @@
   data-wrap={wrap || undefined}
 >
   <div class="mark-line flex items-center gap-space-2">
-    <Icon class="size-icon-md flex-none" data-box style={`color:${hue}`} />
+    <Icon class="size-icon-16 flex-none" data-box style={`color:${hue}`} />
     {#if level}
       <svelte:element this={`h${level}`} class="m-0 type-label"
         >{label}</svelte:element

@@ -185,9 +185,9 @@
 
 {#snippet largeFilesGlyph(kind: "own" | "declared")}
   {#if kind === "own"}
-    <IconFolderGit aria-hidden="true" class="size-icon-md text-tx-2" />
+    <IconFolderGit aria-hidden="true" class="size-icon-16 text-tx-2" />
   {:else}
-    <IconLargeFilesServer aria-hidden="true" class="size-icon-md text-tx-2" />
+    <IconLargeFilesServer aria-hidden="true" class="size-icon-16 text-tx-2" />
   {/if}
 {/snippet}
 
@@ -264,7 +264,7 @@
                     >
                       <IconKey
                         aria-hidden="true"
-                        class="size-icon-sm flex-none text-tx-2"
+                        class="size-icon-16 flex-none text-tx-2"
                       />
                       <span>{conn.name}</span>
                     </span>
@@ -286,7 +286,7 @@
               >
                 <IconPlus
                   aria-hidden="true"
-                  class="size-icon-sm flex-none text-tx-2"
+                  class="size-icon-16 flex-none text-tx-2"
                   data-box
                 />
                 <span>{words.places.addKey}</span>

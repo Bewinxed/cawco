@@ -137,7 +137,7 @@
       <!-- Title with key icon. -->
       <div class="mark-line flex items-center gap-space-2">
         <span class="mark-cell">
-          <IconKey class="size-icon-md text-accent" />
+          <IconKey class="size-icon-16 text-accent" />
         </span>
         <span class="mark-text">
           <h3 class="m-0 type-title text-tx">

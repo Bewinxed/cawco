@@ -280,7 +280,7 @@
               data-slot="tag"
               class="mark-line inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px text-sm font-normal whitespace-nowrap text-tx-2"
             >
-              <OsMark class="size-icon-md shrink-0" os={machine.os} />
+              <OsMark class="size-icon-16 shrink-0" os={machine.os} />
               <Facts
                 tone="inherit"
                 facts={[
@@ -311,7 +311,7 @@
             type="button"
           >
             <IconChevronRight
-              class="size-icon-md shrink-0 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-aria-expanded/disclose:rotate-90"
+              class="size-icon-16 shrink-0 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-aria-expanded/disclose:rotate-90"
             />
             <span>{expanded ? "Hide" : "Details"}</span>
           </button>
@@ -408,7 +408,7 @@
               type="button"
             >
               <IconChevronRight
-                class="size-icon-md shrink-0 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-aria-expanded/disclose:rotate-90"
+                class="size-icon-16 shrink-0 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-aria-expanded/disclose:rotate-90"
               />
               <span>What it said</span>
             </button>

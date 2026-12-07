@@ -352,11 +352,11 @@
           aria-hidden="true"
         >
           <CawFace size={20} status="idle" />
-          <IconTransfer class="size-icon-md flex-none text-tx-2" />
+          <IconTransfer class="size-icon-16 flex-none text-tx-2" />
           {#if service}
             <ProviderLogo provider={service} size="nav" class="flex-none" />
           {:else}
-            <IconKey class="size-icon-lg flex-none text-tx-2" />
+            <IconKey class="size-icon-20 flex-none text-tx-2" />
           {/if}
         </div>
         <h3

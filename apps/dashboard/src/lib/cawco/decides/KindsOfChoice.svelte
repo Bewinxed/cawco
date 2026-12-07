@@ -264,7 +264,7 @@
         <p
           class="mark-line m-0 flex items-center gap-x-space-1 type-meta text-tx-2"
         >
-          <IconPen aria-hidden="true" class="size-icon-sm flex-none" />
+          <IconPen aria-hidden="true" class="size-icon-16 flex-none" />
           <span>{decidesWords.addedKey}</span>
         </p>
       </div>

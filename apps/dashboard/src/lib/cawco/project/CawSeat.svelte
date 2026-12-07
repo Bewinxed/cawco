@@ -72,7 +72,7 @@
   {@attach land(() => `caw:${projectId}`, { uniform: true })}
 >
   {#if lead.inPanel}
-    <IconFolder aria-hidden="true" class="size-icon-lg text-tx-2" />
+    <IconFolder aria-hidden="true" class="size-icon-20 text-tx-2" />
   {:else if lead.shown}
     <Caw next={HEAD_NEXT} {size} status={lead.status} {still} />
   {/if}

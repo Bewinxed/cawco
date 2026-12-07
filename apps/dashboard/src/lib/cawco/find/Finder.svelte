@@ -771,7 +771,7 @@
           type="button"
         >
           <Server
-            class="size-icon-md text-tx-2"
+            class="size-icon-16 text-tx-2"
             aria-hidden="true"
             data-box
           /><span>{label}</span>
@@ -799,14 +799,14 @@
       type="button"
     >
       <span class="grid flex-none place-items-center text-tx-2" data-box
-        ><FindGlyph class="size-icon-md" glyph={kindGlyph(first)} /></span
+        ><FindGlyph class="size-icon-16" glyph={kindGlyph(first)} /></span
       >
       <span class="flex-1 min-w-0 overflow-clip whitespace-nowrap text-ellipsis"
         ><span data-slot="num" class="num">{count}</span>
         {kindNoun(first, count)} match “{finder.asked}”</span
       >
       <ChevronRight
-        class="flex-none size-icon-md text-tx-2 motion-safe:transition-[rotate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out data-open:rotate-90"
+        class="flex-none size-icon-16 text-tx-2 motion-safe:transition-[rotate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out data-open:rotate-90"
         aria-hidden="true"
         data-box
         data-open={open || undefined}
@@ -827,7 +827,7 @@
       type="button"
     >
       <NeedsYou
-        class="flex-none size-icon-md text-orange"
+        class="flex-none size-icon-16 text-orange"
         aria-hidden="true"
         data-box
       />
@@ -837,7 +837,7 @@
         ></span
       >
       <ChevronRight
-        class="flex-none size-icon-md text-tx-2"
+        class="flex-none size-icon-16 text-tx-2"
         aria-hidden="true"
         data-box
       />

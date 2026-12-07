@@ -153,7 +153,7 @@
       class="mark-line type-meta inline-flex items-center gap-space-1 text-danger"
       ><IconWarningTriangle
         aria-hidden="true"
-        class="size-icon-sm flex-none"
+        class="size-icon-16 flex-none"
       /><span>{result.why}</span></span
     >
   {/if}

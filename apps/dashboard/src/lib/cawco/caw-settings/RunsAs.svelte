@@ -475,7 +475,7 @@
     <span
       data-box
       class={[
-        "inline-grid flex-none text-(--hue) [&>svg]:size-icon-md",
+        "inline-grid flex-none text-(--hue) [&>svg]:size-icon-16",
         faded("mode"),
       ]}
       style:--hue={look.hue}><Icon /></span

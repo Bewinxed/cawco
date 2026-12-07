@@ -17,7 +17,7 @@
   style:--expiry-cols="auto minmax(0, 1fr) auto"
 >
   <span>Today</span>
-  <span class="relative flex h-icon-md items-center" aria-hidden="true">
+  <span class="relative flex h-icon-16 items-center" aria-hidden="true">
     <span class="size-space-2 flex-none rounded-pill bg-cyan"></span>
     <span
       class="h-px flex-1 bg-tx-2 data-off:bg-green"

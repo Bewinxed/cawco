@@ -218,7 +218,7 @@
       class="mark-line m-0 flex items-center gap-space-2 pe-(--x-room) type-label wrap-anywhere text-tx"
     >
       {#if notice.failed}
-        <IconError aria-hidden="true" class="size-icon-md shrink-0 text-red" />
+        <IconError aria-hidden="true" class="size-icon-16 shrink-0 text-red" />
       {/if}
       <span>{notice.title}</span>
     </h2>
@@ -321,7 +321,7 @@
             expanded="unfilled"
             size="sm"
             toggle="last"
-            style="--end: calc(var(--spacing-space-3) - 1px - var(--spacing-icon-md) * 4.25 / 24); --toggle-start: calc(var(--spacing-space-3) + var(--spacing-space-2) - var(--end));"
+            style="--end: calc(var(--spacing-space-3) - 1px - var(--spacing-icon-16) * 4.25 / 24); --toggle-start: calc(var(--spacing-space-3) + var(--spacing-space-2) - var(--end));"
             variant="ghost"
           >
             <span>{open ? "Hide changes" : "Show changes"}</span>

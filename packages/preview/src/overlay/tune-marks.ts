@@ -309,7 +309,7 @@ const STYLE = `
   .tag .name { min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--tune-ink); font-weight:500; }
   .tag .said { flex:none; color:var(--tune-muted); font-variant-numeric:tabular-nums; }
   .tag .said[data-active] { color:var(--tune-ink); font-weight:500; }
-  .tag .spin { flex:none; width:var(--spacing-icon-sm); height:var(--spacing-icon-sm); color:var(--tune-muted); animation:tune-spin var(--duration-loop) linear infinite; }
+  .tag .spin { flex:none; width:var(--spacing-icon-16); height:var(--spacing-icon-16); color:var(--tune-muted); animation:tune-spin var(--duration-loop) linear infinite; }
   @keyframes tune-spin { to { rotate:1turn; } }
 
   .pill {

@@ -39,7 +39,7 @@
 </script>
 
 <!-- `--x-ink`: how far inside its 24px box the ✕'s ink stops, the box's
-     padding round the 12px glyph plus the glyph's own side bearing (Close:
+     padding round the 16px glyph plus the glyph's own side bearing (Close:
      its stroke ends at 18.75 of 24). The ✕ hangs past the trailing edge by
      that much, so its ink ends on the panel's one trailing edge, where a
      wait's figures and Approve's fill end; its box keeps its size, and its
@@ -56,7 +56,7 @@
   style:--pad-block={nested
     ? "var(--spacing-space-1)"
     : "var(--spacing-space-3)"}
-  style:--x-ink={"calc((var(--spacing-space-6) - var(--spacing-icon-sm)) / 2 + var(--spacing-icon-sm) * 5.25 / 24)"}
+  style:--x-ink={"calc((var(--spacing-space-6) - var(--spacing-icon-16)) / 2 + var(--spacing-icon-16) * 5.25 / 24)"}
 >
   <span data-slot="lead" class="grid size-row-compact place-items-center"
     >{@render lead()}</span
@@ -88,7 +88,7 @@
       tone="quiet"
       variant="ghost"
     >
-      <IconClose aria-hidden="true" class="size-icon-sm" />
+      <IconClose aria-hidden="true" />
     </Button>
   </span>
 </article>

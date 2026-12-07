@@ -393,7 +393,7 @@
                 {#if live.length > 0}
                   <IconNeedsYou
                     aria-hidden="true"
-                    class="size-icon-md text-orange"
+                    class="size-icon-16 text-orange"
                   />
                 {/if}
               {/snippet}
@@ -405,7 +405,7 @@
         <BarGlass form="group">
           <BarItem count={100} icon={IconFiles} label="Files, 100" />
           <BarItem label="Jump to session">
-            <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
+            <IconSearch aria-hidden="true" class="text-tx-2" />
           </BarItem>
           <BarItem count={4} icon={IconServer} label="4 machines" />
         </BarGlass>

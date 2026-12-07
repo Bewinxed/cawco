@@ -114,18 +114,18 @@
     role="option"
     tabindex="-1"
     type="button"
-    style="--row-cols: var(--spacing-icon-md) minmax(0, 1fr) auto; --row-rows: minmax(var(--spacing-icon-lg), auto) auto"
+    style="--row-cols: var(--spacing-icon-16) minmax(0, 1fr) auto; --row-rows: minmax(var(--spacing-icon-20), auto) auto"
   >
     <span
       data-slot="glyph"
-      class="col-start-1 row-start-1 grid h-icon-lg w-icon-md place-items-center text-tx-2 loops group-data-phone/row:self-box-start data-breathes:breathe tone-attn:text-orange tone-fail:text-red tone-live:text-cyan"
+      class="col-start-1 row-start-1 grid h-icon-20 w-icon-16 place-items-center text-tx-2 loops group-data-phone/row:self-box-start data-breathes:breathe tone-attn:text-orange tone-fail:text-red tone-live:text-cyan"
       data-breathes={row.breathes ? "" : undefined}
       {@attach loopInStep}
       data-tone={row.state.tone}
       aria-hidden="true"
       data-box
     >
-      <FindGlyph class="size-icon-md" glyph={row.glyph} />
+      <FindGlyph class="size-icon-16" glyph={row.glyph} />
     </span>
     <!-- Its words trimmed to their x-height on the mark line, so the box clips
          (Gecko does not trim a scroll container). On a phone it wraps under
@@ -135,20 +135,20 @@
     <span
       data-slot="title"
       data-box={phone || undefined}
-      class="col-start-2 row-start-1 min-w-0 overflow-clip leading-icon-lg text-ellipsis whitespace-nowrap text-tx type-label group-data-phone/row:line-clamp-3 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-lg group-data-phone/row:font-medium group-data-phone/row:whitespace-normal group-data-phone/row:type-body group-data-phone/row:line-clamp-std-3"
+      class="col-start-2 row-start-1 min-w-0 overflow-clip leading-icon-20 text-ellipsis whitespace-nowrap text-tx type-label group-data-phone/row:line-clamp-3 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-20 group-data-phone/row:font-medium group-data-phone/row:whitespace-normal group-data-phone/row:type-body group-data-phone/row:line-clamp-std-3"
       {@attach said(titleRuns, shown)}
     ></span>
     {#if ago}
       <span
         data-slot="num"
-        class="col-start-3 row-start-1 leading-icon-lg text-tx-2 type-meta num group-data-phone/row:self-box-start"
+        class="col-start-3 row-start-1 leading-icon-20 text-tx-2 type-meta num group-data-phone/row:self-box-start"
         aria-hidden="true">{ago}</span
       >
     {/if}
     {#if row.state.word || row.meta.length > 0}
       <span
         data-slot="meta"
-        class="col-start-2 col-end-4 row-start-2 line-clamp-2 leading-icon-md text-tx-2 type-meta group-data-phone/row:leading-icon-md group-data-phone/row:font-normal group-data-phone/row:type-label"
+        class="col-start-2 col-end-4 row-start-2 line-clamp-2 leading-icon-16 text-tx-2 type-meta group-data-phone/row:leading-icon-16 group-data-phone/row:font-normal group-data-phone/row:type-label"
         aria-hidden="true"
         data-box
       >
@@ -167,7 +167,7 @@
            column. -->
       <span
         data-slot="reason"
-        class="col-start-2 col-end-4 row-start-3 min-w-0 overflow-clip leading-space-4 text-ellipsis whitespace-nowrap text-tx-2 type-meta group-data-phone/row:line-clamp-2 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-md group-data-phone/row:font-normal group-data-phone/row:whitespace-normal group-data-phone/row:type-label group-data-phone/row:line-clamp-std-2"
+        class="col-start-2 col-end-4 row-start-3 min-w-0 overflow-clip leading-space-4 text-ellipsis whitespace-nowrap text-tx-2 type-meta group-data-phone/row:line-clamp-2 group-data-phone/row:overflow-clip group-data-phone/row:leading-icon-16 group-data-phone/row:font-normal group-data-phone/row:whitespace-normal group-data-phone/row:type-label group-data-phone/row:line-clamp-std-2"
         aria-hidden="true"
         data-box
         {@attach said(row.reason.parts, shown, {
@@ -192,7 +192,7 @@
         variant="ghost"
       >
         <ChevronDown
-          class="size-icon-md group-aria-expanded/button:rotate-180 motion-safe:transition-[rotate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out"
+          class="size-icon-16 group-aria-expanded/button:rotate-180 motion-safe:transition-[rotate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out"
         />
       </Button>
     </span>

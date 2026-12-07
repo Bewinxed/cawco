@@ -58,7 +58,7 @@
             class="hidden items-center gap-space-1 text-tx-2 @xs/rows:inline-flex"
             ><IconRefresh
               aria-hidden="true"
-              class="size-icon-sm"
+              class="size-icon-16"
             />{reset}</span
           >
         {/if}

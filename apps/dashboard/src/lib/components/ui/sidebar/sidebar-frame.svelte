@@ -34,7 +34,7 @@
         {#each places as place (place.words)}
           <Sidebar.MenuItem>
             <Sidebar.MenuButton isActive={current === place.words} row="nav">
-              <place.icon class="size-icon-md" data-box />
+              <place.icon class="size-icon-16" data-box />
               <span>{place.words}</span>
             </Sidebar.MenuButton>
             {#if place.count}

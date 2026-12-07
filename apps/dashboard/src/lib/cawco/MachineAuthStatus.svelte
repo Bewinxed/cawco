@@ -89,9 +89,9 @@
             data-tone={ok ? "ok" : "caution"}
           >
             {#if ok}
-              <IconSuccess class="size-control-md" />
+              <IconSuccess class="size-icon-24" />
             {:else}
-              <IconWarningTriangle class="size-control-md" />
+              <IconWarningTriangle class="size-icon-24" />
             {/if}
           </span>
           <p

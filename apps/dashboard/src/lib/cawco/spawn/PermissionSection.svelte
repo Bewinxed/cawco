@@ -120,7 +120,7 @@
       type="button"
     >
       <span data-slot="tile" class={iconTileVariants()} style:color={row.hue}
-        ><Icon class="size-icon-md" /></span
+        ><Icon class="size-icon-16" /></span
       >
       <span data-slot="text" class="min-w-0 flex-1">
         <span data-slot="name" class="type-label block">{row.name}</span>
@@ -128,9 +128,9 @@
       </span>
       <!-- Every row keeps the check's slot, so the rows share one width
            whichever mode is chosen. -->
-      <span aria-hidden="true" class="grid size-icon-md flex-none">
+      <span aria-hidden="true" class="grid size-icon-16 flex-none">
         {#if on}
-          <Check class="ns-check size-icon-md text-accent" />
+          <Check class="ns-check size-icon-16 text-accent" />
         {/if}
       </span>
       {#if row.reason}

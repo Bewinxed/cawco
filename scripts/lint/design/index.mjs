@@ -6,6 +6,7 @@ import path from "node:path";
 import { defineRule } from "golar/unstable";
 import { clipWithMove } from "./clip-move.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
+import { iconSizes } from "./icon-size.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
 import { monoInCodeRole } from "./mono-face.mjs";
 import { rawMotion } from "./raw-motion.mjs";
@@ -307,6 +308,7 @@ const PLACEMENT_CLASSES = PLACEMENT.filter(
 
 const FIND = {
   "house/group-not-needs-ancestor": groupNotNeedsAncestor,
+  "house/icon-size": iconSizes,
   "house/no-raw-duration-read": rawDurationReads,
   "house/no-dimension-binding": dimensionBindings,
   "house/no-scroll-into-view": scrollIntoViews,

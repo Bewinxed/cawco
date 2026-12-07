@@ -1751,7 +1751,7 @@
           {#if directionKey(one) === pickedKey}
             <IconTick
               aria-label={words.pickedMark}
-              class="size-icon-sm flex-none text-tx-2"
+              class="size-icon-16 flex-none text-tx-2"
               data-slot="direction-picked"
             />
           {/if}
@@ -1792,10 +1792,7 @@
             class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx type-title"
             >{name}</span
           >
-          <IconChevronDown
-            aria-hidden="true"
-            class="size-icon-sm flex-none text-tx-2"
-          />
+          <IconChevronDown aria-hidden="true" class="flex-none text-tx-2" />
         </BarItem>
       {/snippet}
     </DropdownMenu.Trigger>
@@ -1887,10 +1884,7 @@
                   >
                 {/key}
               </span>
-              <IconChevronDown
-                aria-hidden="true"
-                class="size-icon-sm flex-none text-tx-2"
-              />
+              <IconChevronDown aria-hidden="true" class="flex-none text-tx-2" />
             </BarItem>
           {/snippet}
         </DropdownMenu.Trigger>

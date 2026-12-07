@@ -190,7 +190,7 @@
     // margin each side, so a line holding chips keeps the prompt's leading.
     chip.className = `m-px inline-flex h-[calc(var(--prompt-lh)-2px)] items-center gap-space-1 rounded-sm bg-ui ps-space-1 pe-space-2 align-top font-sans type-label leading-none font-medium whitespace-nowrap text-tx select-all ${edgeVariants({ rise: "flat" })}`;
     const mark = document.createElement("span");
-    mark.className = "inline-flex [&>svg]:size-icon-sm";
+    mark.className = "inline-flex [&>svg]:size-icon-16";
     mark.style.color = item.hue ?? "";
     chip.append(mark);
     chips.set(chip, mount(item.icon, { target: mark, props: item.props }));

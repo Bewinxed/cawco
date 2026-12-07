@@ -50,7 +50,7 @@
       class="grid min-w-0 gap-space-3 pt-space-2 text-start"
       transition:unfold
     >
-      <FactList cell="w-icon-md" facts={factsFor(flow)} />
+      <FactList cell="w-icon-16" facts={factsFor(flow)} />
       {#if failed}
         <div class="grid min-w-0 gap-space-1">
           <span class="type-label text-tx-2">What came back</span>

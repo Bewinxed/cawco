@@ -146,7 +146,7 @@
         src={thumbnailUrl(artifact.id, artifact.thumbnail, theme.resolved)}
       />
     {:else}
-      <Glyph aria-hidden="true" class="size-icon-lg text-tx-2" />
+      <Glyph aria-hidden="true" class="size-icon-20 text-tx-2" />
     {/if}
   </span>
   {#if waiting}
@@ -160,7 +160,7 @@
     >
   {/if}
   <span class="mark-line flex min-w-0 items-center gap-space-1 px-space-1">
-    <Glyph aria-hidden="true" class="size-icon-md flex-none text-tx-2" />
+    <Glyph aria-hidden="true" class="size-icon-16 flex-none text-tx-2" />
     <span
       data-slot="name"
       class="type-label min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap"
@@ -187,9 +187,9 @@
   <span
     class="relative grid size-row-compact flex-none place-items-center text-tx-2"
     data-box
-    style:--dot-at={"calc((var(--spacing-row-compact) - var(--spacing-icon-md)) / 2 - calc(var(--spacing) * 1.5))"}
+    style:--dot-at={"calc((var(--spacing-row-compact) - var(--spacing-icon-16)) / 2 - calc(var(--spacing) * 1.5))"}
   >
-    <Glyph aria-hidden="true" class="size-icon-md" />
+    <Glyph aria-hidden="true" class="size-icon-16" />
     {#if artifact.pending}{@render needsDot()}{/if}
   </span>
   <span class="flex min-w-0 flex-auto flex-col">

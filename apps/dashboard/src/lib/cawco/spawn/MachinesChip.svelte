@@ -108,7 +108,7 @@
         presence={presenceOf(row)}
       />
       <Check
-        class="size-icon-md flex-none text-tx in-aria-pressed:text-accent transition-[opacity] duration-(--duration-base) ease-out"
+        class="size-icon-16 flex-none text-tx in-aria-pressed:text-accent transition-[opacity] duration-(--duration-base) ease-out"
         style={`opacity:${on ? 1 : 0}`}
       />
     </button>
@@ -140,7 +140,7 @@
     type="button"
   >
     <span data-slot="tile" class={iconTileVariants({ empty: true })}
-      ><Add class="size-icon-md" /></span
+      ><Add class="size-icon-16" /></span
     >
     <span class="type-label">{spawnWords.machines.connect}</span>
   </button>

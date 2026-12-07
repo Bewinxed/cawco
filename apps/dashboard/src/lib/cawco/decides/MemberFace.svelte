@@ -47,10 +47,10 @@
   <span class={size > 28 ? "type-title" : "type-label"}>{initials}</span>
 {/snippet}
 {#snippet agent()}
-  <IconToolGeneric class="size-3/5" />
+  <IconToolGeneric class={size > 28 ? "size-icon-24" : "size-icon-16"} />
 {/snippet}
 {#snippet person()}
-  <IconUser class="size-3/5" />
+  <IconUser class={size > 28 ? "size-icon-24" : "size-icon-16"} />
 {/snippet}
 
 {#snippet portrait()}

@@ -734,7 +734,7 @@
 
 <!-- The reader's message's actions on its speaker line, before the clock:
      Copy message, Edit message, Fork from here, each the kit's ghost
-     `icon-sm` with its 16px glyph and its tooltip. Shown under the pointer and
+     `icon-sm` with its 20px glyph and its tooltip. Shown under the pointer and
      for keyboard focus, held while one of them runs; they take their room
      at rest, so showing them changes paint only, and they stand on the
      line, never over the words, the note or the clock. -->

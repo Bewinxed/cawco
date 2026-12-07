@@ -146,7 +146,7 @@
       title="Expand diff (full view)"
       variant="ghost"
     >
-      <IconMaximize class="size-icon-md" />
+      <IconMaximize />
     </Button>
   </div>
 
@@ -160,7 +160,7 @@
         in:crossIn
         out:crossOut
       >
-        <IconAlert class="size-icon-lg shrink-0" />
+        <IconAlert class="size-icon-20 shrink-0" />
         <span>The diff did not draw: {failure}</span>
         <Button data-box onclick={retry} size="sm" variant="primary"
           >{commonWords.tryAgain}</Button

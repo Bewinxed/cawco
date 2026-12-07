@@ -185,7 +185,7 @@
       data-with-body={kind !== "file" || undefined}
       class="flex items-center gap-space-2 min-h-control-sm ps-space-3 pe-space-1 text-tx-2 data-with-body:border-b data-with-body:border-b-ui-2 mark-line"
     >
-      <IconDocument class="flex-none size-icon-md" />
+      <IconDocument class="flex-none size-icon-16" />
       <bdi
         data-slot="path"
         class="flex-auto min-w-0 overflow-clip type-meta text-ellipsis whitespace-nowrap"

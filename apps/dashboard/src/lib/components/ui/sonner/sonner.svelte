@@ -201,7 +201,7 @@
          the status's glyph (toast-lead.svelte). One given an icon leads with
          the same tile holding it (platform/toasts.ts). -->
     {#snippet loadingIcon()}
-      <Spinner class="size-icon-md" />
+      <Spinner class="size-icon-16" />
     {/snippet}
     {#snippet successIcon()}
       <ToastLead kind="success" />

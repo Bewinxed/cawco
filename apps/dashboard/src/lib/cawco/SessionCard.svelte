@@ -148,7 +148,7 @@
     {#if tone === "stopping"}
       <!-- Asked to end: the mark rests, and the spinner says it is on its way. -->
       <span
-        class="grid size-icon-md flex-none place-items-center text-tx-2"
+        class="grid size-icon-16 flex-none place-items-center text-tx-2"
         data-box><Spinner aria-hidden="true" role="presentation" /></span
       >
     {/if}

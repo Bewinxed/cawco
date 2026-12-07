@@ -171,7 +171,7 @@
           <span class="flex min-w-0 items-center gap-space-1">
             <IconTypeSize
               class={[
-                "size-icon-sm flex-none transition duration-(--duration-slow) ease-out",
+                "size-icon-16 flex-none transition duration-(--duration-slow) ease-out",
                 hovered || view.changed
                   ? "text-accent"
                   : "text-tx-3 group-hover/well:text-tx-2",
@@ -208,7 +208,7 @@
             >
             <IconChevronDown
               class={[
-                "size-icon-sm flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
+                "size-icon-16 flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
                 open && "rotate-180 text-tx",
               ]}
             />
@@ -321,12 +321,12 @@
             <span class="flex flex-none items-center gap-space-2">
               <span class="type-meta text-tx-3 num">{figureOf(one.value)}</span>
               <span
-                class="flex size-icon-sm flex-none items-center justify-center"
+                class="flex size-icon-16 flex-none items-center justify-center"
               >
                 {#if selected}
                   <IconTick
                     class={[
-                      "size-icon-sm",
+                      "size-icon-16",
                       view.changed ? "text-accent" : "text-tx",
                     ]}
                   />

@@ -90,3 +90,10 @@ scripts/lint/fixtures/separators/words/planted.ts:8:49 house/no-separator-glyph
 scripts/lint/fixtures/separators/words/planted.ts:9:9 house/no-separator-glyph
 scripts/lint/fixtures/separators/words/planted.ts:10:9 house/no-separator-glyph
 scripts/lint/fixtures/separators/words/planted.ts:14:41 house/no-separator-glyph
+scripts/lint/fixtures/design/planted-icon-size.svelte:12:20 house/icon-size
+scripts/lint/fixtures/design/planted-icon-size.svelte:14:16 house/icon-size
+scripts/lint/fixtures/design/planted-icon-size.svelte:18:14 house/icon-size
+scripts/lint/fixtures/design/planted-icon-size.svelte:20:23 house/icon-size
+scripts/lint/fixtures/design/planted-icon-size.svelte:22:23 house/icon-size
+scripts/lint/fixtures/design/planted-icon-size.svelte:22:23 design/no-arbitrary-values
+scripts/lint/fixtures/design/planted-icon-size.svelte:24:23 design/no-arbitrary-values

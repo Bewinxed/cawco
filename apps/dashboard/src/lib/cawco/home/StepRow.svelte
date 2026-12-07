@@ -40,15 +40,15 @@
   class="group/step mark-line grid grid-cols-(--step-cols) items-box-start gap-x-space-2 gap-y-space-1 type-label"
   data-done={done || undefined}
   data-step={step}
-  style:--step-cols="var(--spacing-icon-md) minmax(0, 1fr)"
+  style:--step-cols="var(--spacing-icon-16) minmax(0, 1fr)"
 >
   <span class="mark-cell">
     <span
       data-slot="step-mark"
-      class="grid size-icon-md place-items-center text-tx-2"
+      class="grid size-icon-16 place-items-center text-tx-2"
     >
       {#if done}
-        <IconSuccess aria-hidden="true" class="size-icon-md text-green" />
+        <IconSuccess aria-hidden="true" class="size-icon-16 text-green" />
       {:else if live}
         <LiveDot />
       {:else}

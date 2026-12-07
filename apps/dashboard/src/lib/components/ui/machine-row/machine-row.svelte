@@ -50,7 +50,7 @@
   data-ink={ink || undefined}
   style:color={ink ? undefined : hue}
   >{#if mark}{@render mark()}{:else if Icon}<Icon
-      class="size-icon-md flex-none"
+      class="size-icon-16 flex-none"
     />{/if}</span
 >
 <span

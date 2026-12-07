@@ -244,7 +244,7 @@
             in:faceIn
             out:faceOut
             ><span data-slot="rail-cell" class="rail-cell"
-              ><IconCpu class="size-icon-md" /></span
+              ><IconCpu class="size-icon-16" /></span
             ><span>Reasoning</span></span
           >
         {/if}

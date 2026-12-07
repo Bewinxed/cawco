@@ -44,7 +44,7 @@
 
   const mergedProps = $derived({
     class: cn(
-      "focus-fill flex h-space-8 shrink-0 items-center rounded-sm px-3 text-tx-2 type-label [&>svg]:size-icon-md [&>svg]:shrink-0",
+      "focus-fill flex h-space-8 shrink-0 items-center rounded-sm px-3 text-tx-2 type-label [&>svg]:size-icon-16 [&>svg]:shrink-0",
       sidebarGroupLabelVariants({ pad, end, seam }),
       className
     ),

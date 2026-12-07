@@ -43,7 +43,7 @@
       data-slot="name"
       class="mark-line type-body flex items-center gap-space-2 truncate text-tx"
     >
-      <OsMark class="size-icon-md shrink-0" os={item.os} />
+      <OsMark class="size-icon-16 shrink-0" os={item.os} />
       <span>{item.label}</span>
     </span>
   {:else}

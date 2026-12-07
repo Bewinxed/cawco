@@ -92,8 +92,8 @@
    * lays out every frame) and still under reduced motion.
    *
    * `dot` is a speaker's line's (a turn's Who) and a list row's lead, beside
-   * a name in the body size: 2px squares on a 3px step, a 14px mark in an
-   * 18px tile. `row` is a transcript row's: 3px squares on a 4px step, a
+   * a name in the body size: 2px squares on a 3px step, a 14px mark in a
+   * 16px tile, the icon scale's step. `row` is a transcript row's: 3px squares on a 4px step, a
    * 19px mark in a 25px tile. `list` is the agent list's: 4px squares on a
    * 6px step, a 28px mark in a 36px tile. `bare` (`dot` and `row`) draws the
    * grid with no tile, its box the grid's 14px or 19px. It is a mark on the
