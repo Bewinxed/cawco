@@ -45,17 +45,12 @@ import { placeLinkItems } from "./link-items";
 import { logMachineColumnsUnread } from "./machine-columns-unread";
 import { logMayStartNarrowed } from "./may-start-narrowed";
 import { mergeProjectPages } from "./merge-project-pages";
-import {
-  ARTIFACT_HISTORIES_SHED,
-  FILE_HASHES,
-  PULL_OWNERS_LEDGER,
-} from "./migration-names";
+import { ARTIFACT_HISTORIES_SHED, FILE_HASHES } from "./migration-names";
 import { logMovesUnread } from "./move-states-unread";
 import { logOutputsUnread } from "./outputs-unread";
 import { logOwedSendsUnread } from "./owed-sends-unread";
 import { logPassScopesUnread } from "./pass-scopes-unread";
 import { logPlatformsRoutesUnread } from "./platforms-routes-unread";
-import { ownLedgerPullsOnce } from "./pull-owners-ledger";
 import { logQueuedUnread } from "./queued-unread";
 import { rehashStoredFilesOnce } from "./rehash-stored-files";
 import { logRelayPortsUnread } from "./relay-ports-unread";
@@ -501,14 +496,6 @@ export const MIGRATION_STEPS: readonly Step[] = [
     at: "opened",
     run: (db) => {
       shedArtifactHistoriesOnce(db, ARTIFACT_HISTORIES_SHED);
-    },
-  },
-  {
-    name: PULL_OWNERS_LEDGER,
-    after: "latest",
-    at: "opened",
-    run: (db) => {
-      ownLedgerPullsOnce(db, PULL_OWNERS_LEDGER);
     },
   },
 ];

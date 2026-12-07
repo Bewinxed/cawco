@@ -1,7 +1,11 @@
 /**
- * The pull and merge requests sessions opened from their shell before the
- * hub recorded who opens one (0518 `session_pulls`), found in each
- * machine's transcripts once and recorded on the session that opened each.
+ * The pull and merge requests sessions opened before the hub recorded who
+ * opens one (0518 `session_pulls`), found in each machine's transcripts
+ * once and recorded on the session that opened each, by the call that
+ * opened it: a forge CLI's create in its shell, `forge_post`, or a
+ * connection's create tool. CawCo's write ledger is not read for them: until
+ * writes.ts `recordAnswer` asked the tool's name, it marked every request a
+ * connection's write named as opened, a comment's and a review's too.
  *
  * - **Where to look.** The machine's transcript index (the one `find`
  *   reads, views/find-engine.ts `logQuery`) keeps no call's input, so it
@@ -10,9 +14,9 @@
  * - **What it reads.** The stored transcript back from each candidate
  *   (history.ts `storedWindow`), a window at a time, until the window holds
  *   the call of every result the candidate carries; then the same reader
- *   the live stream uses reads it (session-pulls.ts `pullReader`): a
- *   `gh pr create`, `glab mr create` or `tea pulls create` call, then its
- *   result that did not fail, naming the requests.
+ *   the live stream uses reads it (session-pulls.ts `pullReader`), every
+ *   way: an opening call, then its result that did not fail, naming the
+ *   requests.
  * - **Once a machine.** A machine's pass runs as it registers, and is
  *   recorded (`data_migrations`, `pull_owners_transcripts:<machine id>`)
  *   once its index answered whole and every window it asked for was
@@ -27,6 +31,7 @@ import {
   type NeutralMessage,
   type SessionMessage,
 } from "@cawco/core/session-messages";
+import { PULL_VIA, type PullVia } from "@cawco/core/session-pulls";
 import { shortId } from "@cawco/core/short-id";
 import type {
   TranscriptWhere,
@@ -39,6 +44,9 @@ import { PULL_OWNERS_TRANSCRIPTS } from "./db/migration-names";
 import type { Find } from "./find";
 import type { HubLifetimeShape } from "./lifetime";
 import { pullReader, type SessionPulls } from "./session-pulls";
+
+/** Every way a call opens a request. */
+const EVERY_WAY: ReadonlySet<PullVia> = new Set(PULL_VIA);
 
 /**
  * The words a result naming a request holds, one find each (a find's words
@@ -277,11 +285,11 @@ export const createPullOwnersBackfill = (ctx: PullOwnersBackfillDeps) => {
         row.harness,
         signal
       );
-      const reader = pullReader();
+      const reader = pullReader(EVERY_WAY);
       let made = 0;
       for (const entry of entries ?? []) {
-        for (const url of reader.read(entry)) {
-          made += ctx.sessionPulls.own(row.id, url, "shell") ? 1 : 0;
+        for (const { url, via } of reader.read(entry)) {
+          made += ctx.sessionPulls.own(row.id, url, via) ? 1 : 0;
         }
       }
       return made;
@@ -299,13 +307,13 @@ export const createPullOwnersBackfill = (ctx: PullOwnersBackfillDeps) => {
       }
       ctx.db.markDataMigrated(name);
       console.info(
-        `[session-pulls] ${ctx.machineName(machineId)}'s transcripts read for requests opened from a shell: ${candidates.length} result(s) read, ${made} request(s) recorded on the sessions that opened them`
+        `[session-pulls] ${ctx.machineName(machineId)}'s transcripts read for the requests its sessions opened: ${candidates.length} result(s) read, ${made} request(s) recorded on the sessions that opened them`
       );
     }).pipe(
       Effect.catchTag("PassedOver", (over) =>
         Effect.sync(() =>
           console.info(
-            `[session-pulls] ${ctx.machineName(machineId)}'s transcripts not read for requests opened from a shell: ${over.why}; asked again when it next registers`
+            `[session-pulls] ${ctx.machineName(machineId)}'s transcripts not read for the requests its sessions opened: ${over.why}; asked again when it next registers`
           )
         )
       ),

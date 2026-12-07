@@ -1051,7 +1051,7 @@ export interface ClosureContext {
   publishSend: (row: SentMessageRow) => void;
   publishStalls: () => void;
   publishUsage: (machineId?: string) => void;
-  /** The requests sessions opened from their shell before ownership was recorded, read once from each machine's transcripts (pull-owners-backfill.ts). */
+  /** The requests sessions opened before ownership was recorded, read once from each machine's transcripts (pull-owners-backfill.ts). */
   pullOwnersBackfill: PullOwnersBackfill;
   pulses: Map<string, SessionPulse>;
   push: ReturnType<typeof createPush>;

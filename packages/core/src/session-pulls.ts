@@ -14,13 +14,7 @@ import type { ChecksState } from "@cawco/providers/provider";
 import { itemOfUrl } from "@cawco/providers/registry";
 
 /** How a session opened a request it owns. */
-export const PULL_VIA = [
-  "forge_post",
-  "connection",
-  "shell",
-  /** CawCo's write ledger, read once for those opened before ownership was recorded: a forge_post's or a connection's, which it does not tell apart. */
-  "ledger",
-] as const;
+export const PULL_VIA = ["forge_post", "connection", "shell"] as const;
 export type PullVia = (typeof PULL_VIA)[number];
 
 /** A request's checks on its head commit, as the last read found them. */
@@ -71,6 +65,18 @@ const CREATES = /create_?(?:pull_?request|merge_?request|pr|mr)\b/iu;
 
 /** Whether a connection tool's own name says it creates a pull or merge request. */
 export const createsPull = (tool: string): boolean => CREATES.test(tool);
+
+/** A connection's tool whose name says it creates an issue (GitHub's and GitLab's `create_issue`, Linear's `create_issue`). */
+const CREATES_ISSUE = /create_?issue\b/iu;
+
+/**
+ * Whether a connection tool's own name says it creates an item of `kind`:
+ * what its answer names of that kind it opened. Any other write tool's
+ * answer names an item it only touched (a comment on it, a review, a
+ * label), whose opening was not its own.
+ */
+export const createsItem = (tool: string, kind: "issue" | "pr"): boolean =>
+  kind === "pr" ? createsPull(tool) : CREATES_ISSUE.test(tool);
 
 const URLS = /https?:\/\/[^\s"'<>)\]}]+/gu;
 
