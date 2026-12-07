@@ -47,7 +47,7 @@
            round the glyph's cap-wide footprint make it the height's square,
            the glyph centred inside its edge, and a count it still says kept
            that inset from the glyph and the edge. */
-        sm: "h-control-sm mark-h-control-sm glass-item:h-row-compact glass-item:mark-h-row-compact glass-item:[--mark-size:--spacing(4.5)] in-form-compact:min-w-control-sm type-label",
+        sm: "h-control-sm mark-h-control-sm glass-item:h-glass-item glass-item:mark-h-glass-item glass-item:[--mark-size:--spacing(4.5)] in-form-compact:min-w-control-sm type-label",
         lg: "h-control-lg mark-h-control-lg",
         /* A control standing in a composer shell (the composer's surface brief, Composer:
            "34px Attach … and Send/Stop … each at the concentric 4px
@@ -56,7 +56,7 @@
         icon: "size-control-md",
         "icon-xs": "size-control-xs [--mark-size:var(--spacing-icon-md)]",
         "icon-sm":
-          "size-control-sm glass-item:size-row-compact glass-item:[--mark-size:--spacing(4.5)]",
+          "size-control-sm glass-item:size-glass-item glass-item:[--mark-size:--spacing(4.5)]",
         /* A phone's icon control at the touch row's height (Find's Clear,
            Back and Peek). */
         "icon-lg": "size-control-lg",

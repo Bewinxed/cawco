@@ -433,7 +433,7 @@
     // they stand to be read.
     const glyph =
       Number.parseFloat(
-        getComputedStyle(head).getPropertyValue("--spacing-row-compact")
+        getComputedStyle(head).getPropertyValue("--spacing-glass-item")
       ) || 0;
     const moreGlyph = widths.get("more") ?? glyph;
     // More stands whatever the room while it holds what always goes in it.
