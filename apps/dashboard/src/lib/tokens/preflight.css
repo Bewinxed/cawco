@@ -89,6 +89,7 @@
 :where(:where(.icon-swap:not(.lead-words)))::before,
 :where(:where(.lead-mark:not(.lead-words)))::before,
 :where(:where(.mark-icon:not(.lead-words)))::before,
+:where(.\[\&_\.dm-strip\]\:before\:hidden .dm-strip)::before,
 :where(
   .\[\&\>li\:not\(\:first-child\)\]\:before\:absolute > li:not(:first-child)
 )::before,

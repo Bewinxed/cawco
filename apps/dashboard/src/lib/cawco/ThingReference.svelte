@@ -16,15 +16,15 @@
    * at the step, the machines (reference-open.svelte.ts `openThing`).
    */
   import { Portal } from "bits-ui";
-  import { IconFolder } from "#lib/icons.js";
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
+  import { IconFolder } from "#lib/icons.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { chipPeek } from "./chip-peek.svelte";
   import { MARK_INK, markHue } from "./mark";
-  import { folderOf } from "./projects";
   import type { ElementProps } from "./markdown-fleet";
+  import { folderOf } from "./projects";
   import ReferenceFace from "./ReferenceFace.svelte";
-  import { markLook, REFERENCE_LOOKS } from "./reference-looks";
+  import { type MarkLook, markLook, REFERENCE_LOOKS } from "./reference-looks";
   import { openThing } from "./reference-open.svelte";
   import { isThingKind, thingNamed } from "./reference-things.svelte";
   import { projectsStore } from "./stores/projects.svelte";
@@ -43,13 +43,17 @@
   const projectRow = $derived(
     kind === "project" ? projectsStore.project(id) : null
   );
-  const mark = $derived(
-    projectRow
-      ? { glyph: IconFolder, tone: MARK_INK[markHue(folderOf(projectRow))] }
-      : look?.mark
-        ? markLook(look.mark)
-        : null
-  );
+  /** The mark its kind wears: a project's folder in its hue, else its kind's look. */
+  const markOf = (): MarkLook | null => {
+    if (projectRow) {
+      return {
+        glyph: IconFolder,
+        tone: MARK_INK[markHue(folderOf(projectRow))],
+      };
+    }
+    return look?.mark ? markLook(look.mark) : null;
+  };
+  const mark = $derived(markOf());
   const words = $derived(thing?.label || label);
   const name = $derived(thing?.state ? `${words}, ${thing.state}` : words);
 

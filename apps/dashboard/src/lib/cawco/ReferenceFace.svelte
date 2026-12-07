@@ -17,11 +17,11 @@
   import type { Component, Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
+  import { Chip } from "#lib/components/ui/chip/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Progress } from "#lib/components/ui/progress/index.js";
-  import type { ThingStatus } from "./reference-things.svelte";
-  import { Chip } from "#lib/components/ui/chip/index.js";
   import { cn } from "#lib/utils.js";
+  import type { ThingStatus } from "./reference-things.svelte";
 
   let {
     ref = $bindable(),
@@ -77,8 +77,8 @@
   {:else if progress}
     <Progress
       aria-label={state ?? undefined}
-      class="w-space-6"
       max={progress.total}
+      steps={progress.total}
       value={progress.done}
     />
   {:else}
