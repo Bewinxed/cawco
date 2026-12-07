@@ -77,3 +77,108 @@ export const keyPart = (value: unknown): string | undefined =>
   typeof value === "string" || typeof value === "number"
     ? String(value)
     : undefined;
+
+const INTEGER = /^-?\d+$/u;
+const DECIMAL = /^-?\d+\.\d+$/u;
+/** An ISO 8601 date or time (`2026-11-05`, `2026-11-05T12:00:00Z`), which `Date.parse` reads the same everywhere. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/u;
+
+/** A record's version as something to order by: a number, or an ISO time in ms; undefined when it is neither. */
+const rankOf = (
+  version: string
+):
+  | { kind: "number"; value: bigint | number }
+  | { kind: "time"; value: number }
+  | undefined => {
+  if (INTEGER.test(version)) {
+    return { kind: "number", value: BigInt(version) };
+  }
+  if (DECIMAL.test(version)) {
+    return { kind: "number", value: Number(version) };
+  }
+  const ms = ISO_DATE.test(version) ? Date.parse(version) : Number.NaN;
+  return Number.isNaN(ms) ? undefined : { kind: "time", value: ms };
+};
+
+/**
+ * How two versions of a connector poll's records order: negative when `a`
+ * is older, 0 when they are the same, positive when `a` is newer. Numbers
+ * order as numbers and ISO times as times; undefined when either is
+ * missing, the two are of different kinds, or one is neither (an opaque
+ * revision string), which has no order, only sameness.
+ */
+export const versionOrder = (
+  a: string | null | undefined,
+  b: string | null | undefined
+): number | undefined => {
+  if (a === null || a === undefined || b === null || b === undefined) {
+    return;
+  }
+  if (a === b) {
+    return 0;
+  }
+  const x = rankOf(a);
+  const y = rankOf(b);
+  if (!(x && y) || x.kind !== y.kind) {
+    return;
+  }
+  // A bigint and a number compare by value with `<` and `>`.
+  if (x.value > y.value) {
+    return 1;
+  }
+  return x.value < y.value ? -1 : 0;
+};
+
+/** `value` with the field at the dot path `path` left out, copied where it differs; the value itself for an empty path or one it lacks. */
+export const withoutPath = (value: unknown, path: string): unknown => {
+  const [head, ...rest] = path.split(".").filter(Boolean);
+  if (head === undefined || !isObject(value) || !Object.hasOwn(value, head)) {
+    return value;
+  }
+  if (rest.length === 0) {
+    return Object.fromEntries(
+      Object.entries(value).filter(([key]) => key !== head)
+    );
+  }
+  return { ...value, [head]: withoutPath(value[head], rest.join(".")) };
+};
+
+/** JSON with every object's keys in order, so two equal values always write the same text. */
+export const canonicalJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, held: unknown) =>
+    isObject(held)
+      ? Object.fromEntries(
+          Object.entries(held).sort(([a], [b]) => a.localeCompare(b, "en"))
+        )
+      : held
+  );
+
+/**
+ * The newest of a poll's versions by {@link versionOrder}, among those of
+ * the kind most of them are (numbers or ISO times); undefined when none
+ * orders.
+ */
+export const newestVersion = (
+  versions: Iterable<string>
+): string | undefined => {
+  const byKind = new Map<string, string>();
+  const counts = new Map<string, number>();
+  for (const version of versions) {
+    const rank = rankOf(version);
+    if (!rank) {
+      continue;
+    }
+    counts.set(rank.kind, (counts.get(rank.kind) ?? 0) + 1);
+    const newest = byKind.get(rank.kind);
+    if (newest === undefined || (versionOrder(version, newest) ?? 0) > 0) {
+      byKind.set(rank.kind, version);
+    }
+  }
+  let kind: string | undefined;
+  for (const [each, count] of counts) {
+    if (kind === undefined || count > (counts.get(kind) ?? 0)) {
+      kind = each;
+    }
+  }
+  return kind === undefined ? undefined : byKind.get(kind);
+};

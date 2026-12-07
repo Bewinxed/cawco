@@ -7067,6 +7067,12 @@ export const externalItems = sqliteTable(
      * A revision older than the one held writes none of what it says.
      */
     version: text("version"),
+    /**
+     * A record's: the hash of what a route reads of it, its version field
+     * left out (providers connection/ingest.ts), as of `version`; null for
+     * any other item, and for a record taken before digests were kept.
+     */
+    digest: text("digest"),
     /** Its ETag from its last read: the next is asked with it, and a 304 costs no rate limit. */
     etag: text("etag"),
     /** When the hub last read it, or a poll last saw it; null before it first did. */

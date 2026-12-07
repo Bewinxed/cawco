@@ -23,7 +23,12 @@
  *   (trigger-settings.ts), briefed with the trigger. Triggers on one thing
  *   at once share its start. It writes its result on the thing, asks the
  *   person for what it needs, and ends once idle {@link idleMs} with nothing
- *   pending: no ask of its waiting on the person, no delegate of its live.
+ *   pending: no ask of its waiting on the person, no delegate of its live,
+ *   nothing sent to it that it has not read. One whose message the hub
+ *   still holds for a wait that ends by itself (its account's limit, an
+ *   update, a pause) stays; one whose message no process took (its start
+ *   failed, or the process it has never took it) fails, so a session that
+ *   never ran is never filed as done ({@link sweep}).
  * - **Fleet watch's trigger starts an overseer run**: its fresh session runs
  *   in the `overseer` role (roles.ts), fenced to its board-only tools (caw.ts
  *   `fencedSpawn`), and is never held: one that cannot start is lost, and
@@ -58,6 +63,7 @@ import { ElysiaStatus } from "elysia";
 import { isProjectConversation, type PersonsSend } from "./caw";
 import type { DbShape } from "./db";
 import type { ProjectRow } from "./db/projects";
+import type { SendHold } from "./db/stored-types";
 import type { HeldTriggerRow } from "./db/triggers";
 import { ROUTINE_ORIGIN } from "./hub-words";
 import type { HubLifetimeShape } from "./lifetime";
@@ -75,6 +81,29 @@ import type { TriggerSettingsShape } from "./trigger-settings";
 import type { Parent } from "./work-item-state";
 import { isLive } from "./work-item-state";
 import type { WorkItems } from "./work-items";
+
+/**
+ * The holds that keep a message at the hub for a wait the hub ends by
+ * itself (delegation-actions.ts `HOLD_WORDS`): a fresh session whose
+ * unread message waits on one of them is waiting, not idle. Any other
+ * (`behind` as the oldest, `starting` past minutes, `resting`, `held`, or
+ * handed to a machine whose process never read it) means no process will
+ * take it.
+ */
+const WAITS_ITSELF: ReadonlySet<SendHold> = new Set<SendHold>([
+  "agent",
+  "blocked",
+  "build",
+  "compacting",
+  "filing",
+  "finishing",
+  "hub",
+  "limit",
+  "paused",
+  "recut",
+  "signin",
+  "update",
+]);
 
 /** What an artifact's fresh session is keyed by ({@link createTriggers}'s `keyThingOf`): `work:<the root session of its writer's chain>`. */
 const WORK_OF = "work:";
@@ -167,7 +196,18 @@ export interface TriggersDeps {
   /** The sessions whose panel shows the artifact `artifactId` to the person now (preview.ts `previewTargets`). */
   readonly showing: (artifactId: string) => string[];
   readonly tasks: Pick<Tasks, "get">;
-  readonly workItems: Pick<WorkItems, "endForHub" | "startForHub">;
+  /**
+   * The oldest message the session has not read, a keep-alive ping aside,
+   * with the hold that keeps it at the hub (null: the hub has handed it to
+   * its machine); undefined when it has read everything sent to it.
+   */
+  readonly unread: (
+    instanceId: string
+  ) => { hold: SendHold | null } | undefined;
+  readonly workItems: Pick<
+    WorkItems,
+    "endForHub" | "failForHub" | "startForHub"
+  >;
 }
 
 /** Where a fresh session starts: a folder on a machine that is online. */
@@ -887,7 +927,50 @@ export const createTriggers = (deps: TriggersDeps) => {
     return !state.busy && now - since >= idleMs;
   };
 
-  /** The idle sweep: each fresh session idle {@link idleMs} with nothing pending ends. */
+  /**
+   * A fresh session past its idle spell with a message it never read: kept
+   * while the hub holds that message for a wait that ends by itself, failed
+   * otherwise. True when it had such a message.
+   */
+  const unreadSettled = (
+    item: { id: string; parentInstanceId: string },
+    session: InstanceRow
+  ): boolean => {
+    const unread = deps.unread(session.id);
+    if (!unread) {
+      return false;
+    }
+    if (unread.hold && WAITS_ITSELF.has(unread.hold)) {
+      if (!heldSaid.has(item.id)) {
+        heldSaid.add(item.id);
+        console.log(
+          `[triggers] ${item.id} stays past its idle spell: a message to it waits at the hub (${unread.hold})`
+        );
+      }
+      return true;
+    }
+    heldSaid.delete(item.id);
+    console.warn(
+      `[triggers] ${item.id} (${item.parentInstanceId}) fails: a message to it went unread for ${idleMinutes} minutes (${unread.hold ?? "handed to its machine"})`
+    );
+    deps.workItems.failForHub(
+      item.id,
+      triggerWords.endedUnread(
+        idleMinutes,
+        deps.idle(session.id).lastTurnAt === null
+      )
+    );
+    return true;
+  };
+
+  /**
+   * The idle sweep: each fresh session idle {@link idleMs} with nothing
+   * pending ends. One with a message it never read is not idle: it stays
+   * while the hub holds that message for a wait that ends by itself, and
+   * fails otherwise, since no process will read it (on 2026-12-02 eleven
+   * sessions whose start was refused were filed as done after five quiet
+   * minutes, their briefs never read).
+   */
   const sweep = (): void => {
     const now = Date.now();
     for (const item of db.liveWorkItems()) {
@@ -896,6 +979,9 @@ export const createTriggers = (deps: TriggersDeps) => {
           ? row(item.instanceId)
           : undefined;
       if (!(session && idleLong(item, session, now))) {
+        continue;
+      }
+      if (unreadSettled(item, session)) {
         continue;
       }
       const pending = pendingOf(session);
