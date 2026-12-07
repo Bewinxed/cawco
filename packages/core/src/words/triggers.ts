@@ -220,8 +220,8 @@ export const triggerWords = {
   /** Why the hub failed a fresh session: a message to it went unread past its idle spell, so no process will read it. `never`: it never ran a turn. */
   endedUnread: (idleMinutes: number, never: boolean) =>
     never
-      ? `Never ran: its brief was still unread after ${idleMinutes} minutes.`
-      : `Stopped: a message to it was still unread after ${idleMinutes} minutes.`,
+      ? `Never started after ${idleMinutes} minutes.`
+      : `Stopped responding after ${idleMinutes} minutes.`,
   /** Why the person's writing on a task with no session on it starts nothing: the project's switch for it is off. */
   notHeard:
     "The project doesn't have a session read what the person writes on tasks, and no session is on this one.",
