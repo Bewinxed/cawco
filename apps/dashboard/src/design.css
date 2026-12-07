@@ -2921,7 +2921,9 @@
   :where(&:not(.mark-icon)) {
     --mark-py: 0px;
     --mark-size: var(--spacing-icon-md);
-    --mark-px: calc(var(--mark-py) + (1lh - 1cap) / 2);
+    /* `--box-px`, where a box sets it (a capsule given `--capsule-px`,
+       ui/button), stands in for the even room. */
+    --mark-px: var(--box-px, calc(var(--mark-py) + (1lh - 1cap) / 2));
     --mark-gap: calc(var(--mark-px) + var(--box-edge, 0px));
     --mark-pill: calc(var(--mark-py) + 1lh / 2);
     --mark-round: min(var(--mark-r, 0px), var(--mark-pill));

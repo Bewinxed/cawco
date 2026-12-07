@@ -108,9 +108,13 @@
         /* The one prominent action standing beside a bar's glass (HIG,
            Toolbars: the `.prominent` style, trailing): a capsule at the
            glass's height, so it is concentric with the corner it stands in,
-           as the glass beside it is. */
+           as the glass beside it is. Where a page sets them (the parts
+           page's dials, glass-controls-part.svelte), `--capsule-px` is its
+           side padding and `--capsule-min-w` the least width of a capsule
+           of words; unset, its padding is the mark box's even room and it
+           is as wide as its words. */
         capsule:
-          "rounded-pill [--mark-r:var(--mark-pill)] [--rim-radius:var(--radius-pill)]",
+          "rounded-pill [--mark-r:var(--mark-pill)] [--rim-radius:var(--radius-pill)] not-data-box:[--box-px:var(--capsule-px)] not-data-box:min-w-(--capsule-min-w)",
         /* An item standing on the top bar's floor beside the session tabs
            (TopBarItem): a tab's own shape, its top corners round and its
            foot square on the bar's line, so its fill never runs past the
