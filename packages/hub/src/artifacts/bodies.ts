@@ -289,20 +289,47 @@ export const statementsBody = t.Object({
   statements: t.String({ minLength: 1, maxLength: PROGRAM_MAX }),
 });
 
-/** A question to the person, in the shape `ask` takes (ask-fields.ts `QUESTION_FIELDS`). */
+/**
+ * A question to the person, in the shape `ask` takes (ask-fields.ts
+ * `QUESTION_SHAPE`, which reads it and refuses what it lacks in words the
+ * agent fixes): open here, so a caller of an earlier shape is answered in
+ * those words rather than turned away by the route.
+ */
 const QUESTION_BODY = t.Object({
   questions: t.Array(
     t.Object({
-      header: t.String(),
-      multiSelect: t.Boolean(),
-      options: t.Array(
-        t.Object({ label: t.String(), description: t.String() })
-      ),
       question: t.String(),
+      kind: t.Optional(t.String()),
+      header: t.Optional(t.String()),
+      multiSelect: t.Optional(t.Boolean()),
+      options: t.Array(
+        t.Object({
+          label: t.String(),
+          next: t.Optional(t.String()),
+          description: t.Optional(t.String()),
+          irreversible: t.Optional(t.Boolean()),
+          shows: t.Optional(t.Record(t.String(), t.String())),
+        })
+      ),
+      shows: t.Optional(t.Record(t.String(), t.String())),
+      recommend: t.Optional(
+        t.Object({
+          option: t.String(),
+          why: t.String(),
+          doubt: t.Optional(t.String()),
+        })
+      ),
     }),
     { minItems: 1 }
   ),
-  blocks: t.Boolean(),
+  waits: t.Optional(
+    t.Object({
+      stopped: t.Optional(t.String()),
+      goesOn: t.Optional(t.String()),
+    })
+  ),
+  since: t.Optional(t.String()),
+  blocks: t.Optional(t.Boolean()),
   waiting: t.Optional(t.String({ minLength: 1 })),
   meanwhile: t.Optional(t.String({ minLength: 1 })),
   task: t.Optional(t.String({ pattern: "^tsk-\\d+$" })),

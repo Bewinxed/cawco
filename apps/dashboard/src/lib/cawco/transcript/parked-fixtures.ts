@@ -6,6 +6,7 @@
  * decision card of its page; and the `artifact_create` calls that put them,
  * as the transcript holds them. The states ParkedPrompt.stories.ts draws.
  */
+import { decisionOption } from "@cawco/core/decisions";
 import type { ParkedCard, ParkedPick } from "@cawco/core/parked";
 import type { Message } from "../types";
 
@@ -105,19 +106,17 @@ export const DECISION_CARD: ParkedCard = {
         id: "tray",
         keycap: 1,
         label: "On the tray row",
-        line: "A one-line bar where the delegate chips stand, as a minimized question does.",
-        cost: "The delegate chips step aside while it stands.",
+        next: "A one-line bar where the delegate chips stand, as a minimized question does. The delegate chips step aside while it stands.",
         recommended: true,
       },
       {
         id: "chip",
         keycap: 2,
         label: "In the Needs you chip",
-        line: "Only the count goes up; the list opens it.",
-        cost: "One more press to see what it asks.",
+        next: "Only the count goes up; the list opens it. One more press to see what it asks.",
         recommended: false,
       },
-    ],
+    ].map(decisionOption),
   },
 };
 

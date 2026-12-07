@@ -21,8 +21,8 @@ Arguments marked with ? are optional. Sub-components can be inline or referenced
 
 Decisions(title: string, children: (Section | Decision | Dials | Setup | any)[]) — The page: its title, Caw, the count picked, Send picks. The root. A setup page holds one Setup, and its Send sets the project up.
 Section(title: string, children: (Decision | Dials | any)[]) — A heading over some decisions on the page.
-Decision(id: string, question: string, options: Option[], why?: string, media?: (any | Dials)[], after?: string[], multiple?: boolean, note?: string, kind?: string) — One question the person picks on: a card with its options and a note. A press on an option picks it, a press on it again clears it, and the card stays open.
-Option(id: string, label: string, line?: string, recommended?: boolean, media?: any[], cost?: string, current?: boolean, builds?: string) — One answer to a decision, in a few words.
+Decision(id: string, question: string, options: Option[], why?: string, media?: (any | Dials)[], after?: string[], multiple?: boolean, note?: string, kind?: string, since?: string, doubt?: string, stopped?: string, goesOn?: string) — One question the person picks on, as one card: what waits on it and what changed since he left, the question, what it shows, your recommendation, its options and a note. A press on an option picks it, a press on it again clears it, and the card stays open.
+Option(id: string, label: string, next?: string, recommended?: boolean, media?: any[], cost?: string, current?: boolean, builds?: string, irreversible?: boolean) — One answer to a decision: an action, and what happens next if it is picked.
 Image(file: string, alt: string, caption?: string) — A picture: a file beside the program in your work folder, or an absolute path on your machine (a generate_image result). It draws at the size of the screen it was taken on: its pixels over the scale its PNG records in its pHYs (144 dpi for a capture at a device scale of 2; a file that records none draws 1 px to 1 CSS px). It fits the width of its slot, never past that size; pressed, it opens over the whole page at that size, even where that is wider than its card or the page, from its top-left corner, dragged to see the rest. When every option carries pictures, the options stand side by side at one scale, and the pictures in a Row stand at one height.
 Diagram(mermaid: string, caption?: string) — A Mermaid diagram, drawn on the house look: any type Mermaid has (flowchart, sequenceDiagram, gantt, stateDiagram-v2, erDiagram, classDiagram, mindmap, timeline…). For a choice whose options differ in a sequence of states their words leave hard to follow, each edge labelled by what the person does; never a screen, whose design is on the design graph.
 Canvas(artifact: string, caption?: string) — A drawing: a canvas artifact you made with artifact_create (kind canvas), shown at its own size.
@@ -52,15 +52,15 @@ Always write the root = Decisions(...) statement first so the UI shell appears i
 ## Examples
 
 root = Decisions("Price the hosted plan", [shape, trial])
-shape = Decision("shape", "What does a customer pay for?", [seat, machine], "A machine is what the fleet costs to run.", [], [], false, null, "scope")
-seat = Option("seat", "Per seat", "Each person on the team pays.", false, [], "A solo builder with five machines pays once.", true, "Nothing: today's billing.")
-machine = Option("machine", "Per machine", "Each machine that joins the fleet pays.", true, [], "A team on one machine pays once.", false, "A machine count in billing and a new price page.")
+shape = Decision("shape", "Customers asked what a team of three pays: what should a customer pay for?", [seat, machine], "A machine is what the fleet costs to run.", [], [], false, null, "scope", "You asked to launch hosting this month. Three teams asked for a price since.", "I have no numbers on how many machines a team runs.", "The price page is stopped.", "Hosting keeps running free.")
+seat = Option("seat", "Charge per seat", "Each person on the team pays; a solo builder with five machines pays once.", false, [], null, true)
+machine = Option("machine", "Charge per machine", "Each machine that joins the fleet pays; a team on one machine pays once.", true)
 trial = Decision("trial", "How long is the trial?", [week, month], "A month covers a whole project.", [], ["shape"], false, null, "scope")
-week = Option("week", "A week", "People decide fast.", false, [], "Too short to finish a real project.")
-month = Option("month", "A month", "Thirty days, then pay.", true, [], "Revenue starts a month later.")
+week = Option("week", "A week", "People decide fast, too soon to finish a real project.")
+month = Option("month", "A month", "Thirty days, then pay; revenue starts a month later.", true)
 
 trial = Decision("trial", "How long is the free trial?", [week, month, quarter], "A month covers a whole project.", [], ["shape"], false, null, "scope")
-quarter = Option("quarter", "A quarter", "Time for a team to settle in.", false, [], "A season of hosting unpaid.")
+quarter = Option("quarter", "A quarter", "Time for a team to settle in; a season of hosting unpaid.")
 
 ## Final Verification
 Before finishing, walk your output and verify:
@@ -70,7 +70,7 @@ Before finishing, walk your output and verify:
 ## Rules
 
 - Use a revision's statements for what changes only: a statement under an existing name replaces it, one under a new name is added, and the rest of the page stays as it was (the second example is a revision: a reworded decision and a new option). Use the existing names exactly. To remove a card, restate its parent without it; what only it referred to goes with it.
-- Every Decision asks one question in plain words and has 2 to 5 Options, each with its line (what it gets), its cost and its builds (what picking it means building or changing, never how long it takes); exactly one is recommended, and the Decision's why says why: the card shows it after that option's label (Recommended: Per machine. A machine is what the fleet costs to run.), so the why never names the option again. Order decisions so each comes after those it depends on. Decision and option ids are lowercase and never change: the person's pick is kept by them across revisions, and a new id starts unpicked.
+- Every Decision asks one question in plain words and has 2 to 5 Options, each an action with `next`, what happens next if it is picked, its downside in that sentence where the options differ, and `irreversible` when it can't be undone; exactly one is recommended, and the Decision's why says why and its doubt what would change it: the card shows them after that option's label (Recommended: Per machine. A machine is what the fleet costs to run.), so the why never names the option again. A Decision's since says what he asked for and what changed since; its stopped and goesOn what waits on the pick. Leave an Option's cost and builds null: the hub refuses a new program that sets them. Order decisions so each comes after those it depends on. Decision and option ids are lowercase and never change: the person's pick is kept by them across revisions, and a new id starts unpicked.
 - Every Decision names its kind, the 9th argument (pass [], [], false, null before it when the others are left out). A "look" Decision, about how a picture that is no UI looks (a generated image, a logo), gives every Option a picture in its media (Image or Canvas); a picture in the Decision's media too is media its Options share, drawn once below them. The hub refuses a look Decision that leaves some Options bare.
 - Media sits in a card: an option's diagram or picture in its Option's media, what the whole question shows in its Decision's media. No legends, no size or id captions. A design of the product's UI is never media: the hub refuses a Preview and names the design graph, where its directions open as one states file each.
 - after names what a decision depends on; one naming another page's decision ("page#id") links the two pages, and the Decisions tab says it on each ("After: …", "Unlocks: …"). A Section groups decisions under a heading. Leave them out when the decisions stand alone.

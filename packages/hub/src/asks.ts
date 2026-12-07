@@ -54,6 +54,7 @@
  * person, however recently the mode was set.
  */
 
+import { harnessQuestion, waitsOf } from "@cawco/core/ask-card";
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import {
   type AskedPermit,
@@ -71,7 +72,6 @@ import {
   newAskId,
   type SourceFacts,
   sameCall,
-  UserQuestionShape,
 } from "@cawco/core/asks";
 import { detach } from "@cawco/core/detach";
 import type { ArrivingAsk } from "@cawco/core/frames";
@@ -89,7 +89,7 @@ import {
 } from "@cawco/core/words/ask-lines";
 import { noticeWords } from "@cawco/core/words/notices";
 import { z } from "zod";
-import { QUESTION_FIELDS, questionRefusal } from "./ask-fields";
+import { QUESTION_FIELDS, questionInput, questionRefusal } from "./ask-fields";
 import type { DbShape } from "./db";
 import { tool as mcpTool, sentence } from "./mcp-tool";
 import { uuidOf } from "./named-uuid";
@@ -106,8 +106,10 @@ export const ASK_TOOLS: ReadonlySet<string> = new Set(["ask"]);
 
 /** The words the model reads for `ask`. */
 const ASK_DESCRIPTION =
-  "Questions put to the person, whose answer arrives later as a message while you carry on. " +
-  "Use it when your work turns on a go-ahead or a fact only the person knows. A choice whose options are seen (a picture, a diagram, a design) is a Pick in a block of your reply, drawn where the options are, and a design to judge opens on the design graph, as the `show` skill says.";
+  "A question put to the person as one card, whose answer arrives later as a message while you carry on. " +
+  "Use it when your work turns on a choice, a go-ahead or a fact only the person knows. " +
+  "The card already shows where it comes from and how long it has waited; you write what waits on it, what changed since he left, and the question with the thing he judges, your recommendation and options he can act on. " +
+  "A look question shows every option as a picture. A design to judge whole opens on the design graph, as the `show` skill says.";
 
 /** An approve ask's own: the CawCo call it runs on yes. */
 type Approve = Extract<AskRecord["asked"], { kind: "approve" }>;
@@ -126,8 +128,9 @@ const questionResult = (
   asked: AskedQuestion,
   result: PermissionResult
 ): AskResult => {
+  const questions = asked.questions.map(harnessQuestion);
   const settled = settledQuestionResult(
-    { input: { questions: asked.questions }, questions: asked.questions },
+    { input: { questions }, questions },
     result
   );
   if (settled.behavior === "deny") {
@@ -196,6 +199,8 @@ export interface AsksDeps {
   ) => void;
   /** Whether a session may never act again: stopped, its workspace archived, stranded, or gone. */
   readonly ended: (instanceId: string) => boolean;
+  /** Holds the pictures and clips a question shows (ask-shown.ts), read now from where they stand. */
+  readonly hold: (ask: AskRecord) => void;
   /** The session that asked, as the hub holds it now. */
   readonly instance: (instanceId: string) => InstanceRow | undefined;
   /** Says `text` to a session as the hub's quiet note: its next turn reads it, and it starts none. */
@@ -284,8 +289,19 @@ const callOf = (envelope: ArrivingAsk): AskedPermit => {
   return { kind: "permit", tool: toolName, input };
 };
 
-/** A harness's question's questions, in the house shape every card reads. */
-const HARNESS_QUESTIONS = z.array(UserQuestionShape).min(1);
+/** A harness's question's questions, in its own shape (core `UserQuestion`), read as the card's: each option's line its `next`. */
+const HARNESS_QUESTIONS = z
+  .array(
+    z.object({
+      header: z.string(),
+      multiSelect: z.boolean(),
+      options: z.array(
+        z.object({ label: z.string(), description: z.string() })
+      ),
+      question: z.string(),
+    })
+  )
+  .min(1);
 
 /**
  * What a parked prompt is kept as ({@link keep}): a harness's question as
@@ -302,7 +318,21 @@ const keptAsk = (
   }
   const questions = HARNESS_QUESTIONS.safeParse(input.questions);
   return questions.success
-    ? { kind: "question", questions: questions.data, blocks: true }
+    ? {
+        kind: "question",
+        questions: questions.data.map((one) => ({
+          question: one.question,
+          header: one.header,
+          multiSelect: one.multiSelect,
+          options: one.options.map((option) => ({
+            label: option.label,
+            ...(option.description.trim()
+              ? { next: option.description.trim() }
+              : {}),
+          })),
+        })),
+        blocks: true,
+      }
     : undefined;
 };
 
@@ -316,7 +346,7 @@ const plainWords = (text: string): string =>
 /**
  * Whether `asked` repeats `open`, an open question of the same asker: it
  * stands in the same block's Pick, on the same pin, asks a question in the
- * same words, or blocks the same work (the same `waiting`). The newer
+ * same words, or blocks the same work (the same `stopped`). The newer
  * replaces it. A block's question repeats only its own Pick's: two Picks
  * of one reply stand side by side.
  */
@@ -334,13 +364,9 @@ const repeats = (open: AskRecord, asked: AskedQuestion): boolean => {
   if (was.pin && asked.pin) {
     return was.pin.id === asked.pin.id;
   }
-  if (
-    was.blocks &&
-    asked.blocks &&
-    was.waiting &&
-    asked.waiting &&
-    plainWords(was.waiting) === plainWords(asked.waiting)
-  ) {
+  const held = waitsOf(was).stopped;
+  const holds = waitsOf(asked).stopped;
+  if (held && holds && plainWords(held) === plainWords(holds)) {
     return true;
   }
   const words = new Set(was.questions.map((one) => plainWords(one.question)));
@@ -530,6 +556,7 @@ export const createAsks = (deps: AsksDeps) => {
       .openOf(actor.id)
       .filter((one) => one.id === replaces || repeats(one, stamped));
     deps.asks.add(ask);
+    deps.hold(ask);
     for (const old of replaced) {
       withdraw(old, `replaced by its asker's newer question ${ask.id}`, {
         by: "asker",
@@ -994,20 +1021,14 @@ export const createAsks = (deps: AsksDeps) => {
               .optional()
               .describe("An open question of yours (ask_…) this one replaces."),
           },
-          ({ questions, blocks, waiting, meanwhile, task, replaces }) => {
+          ({ replaces, ...given }) => {
             if (!actor) {
               throw new Error("Discovery cannot execute tools");
             }
             return Promise.resolve(
               question(
                 actor,
-                {
-                  kind: "question",
-                  questions,
-                  blocks,
-                  ...(blocks ? { waiting } : { meanwhile }),
-                  ...(task ? { task } : {}),
-                },
+                { kind: "question", ...questionInput(given) },
                 toolUseId,
                 replaces
               ).words

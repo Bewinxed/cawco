@@ -15,6 +15,7 @@
 import { quote } from "@cawco/providers/quote";
 import { z } from "zod";
 import type { ProjectAtLimit } from "./accounts";
+import { askCardOf } from "./ask-card";
 import { BROWSER_ASK_TOOL, CONNECT_ASK_TOOL } from "./ask-tools";
 import {
   COMMAND_CHECK_CREATE_TOOL,
@@ -2010,21 +2011,13 @@ const whoOf = (
   ...(context.project ? { project: context.project } : {}),
 });
 
-/** A CawCo `ask`'s line under its questions: whether work waits on it (asks.ts `askStanceLine`); nothing for a harness's question. */
+/** A question's line of what waits on its answer (ask-card.ts `CardWaits`); nothing for a question that says none, as a harness's own. */
 const stanceOf = (
   input: Record<string, unknown>
 ): Pick<PermissionPresentation, "detail"> => {
-  const { blocks, waiting, meanwhile } = input;
-  if (typeof blocks !== "boolean") {
-    return {};
-  }
-  return {
-    detail: askStanceLine({
-      blocks,
-      ...(typeof waiting === "string" ? { waiting } : {}),
-      ...(typeof meanwhile === "string" ? { meanwhile } : {}),
-    }),
-  };
+  const card = askCardOf(input);
+  const detail = card ? askStanceLine(card.waits) : undefined;
+  return detail ? { detail } : {};
 };
 
 /**

@@ -30,8 +30,8 @@ const OPTIONS = ["Per seat", "Per machine"];
 /** One card, as the decision-page skill's library (LIBRARY.md) writes one. */
 const PROGRAM = `root = Decisions("Price the hosted plan", [shape])
 shape = Decision("shape", "${QUESTION}", [seat, machine], "A machine is what the fleet costs to run.", [], [], false, null, "scope")
-seat = Option("seat", "${OPTIONS[0]}", "Each person on the team pays.", false, [], "A solo builder with five machines pays once.")
-machine = Option("machine", "${OPTIONS[1]}", "Each machine that joins the fleet pays.", true, [], "A team on one machine pays once.")
+seat = Option("seat", "${OPTIONS[0]}", "Each person on the team pays; a solo builder with five machines pays once.", false)
+machine = Option("machine", "${OPTIONS[1]}", "Each machine that joins the fleet pays; a team on one machine pays once.", true)
 `;
 /** How long the page may take to draw its card once loaded, the host built before it asks. */
 const DRAWN_WITHIN_MS = 10_000;

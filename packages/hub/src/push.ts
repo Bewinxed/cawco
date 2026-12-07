@@ -70,8 +70,10 @@
  *
  * `CAWCO_CAWRIER_ORIGIN` points every push at a stand-in for a local run.
  */
+
 import type { ActionState } from "@cawco/core/actions";
 import type { ArtifactNeed } from "@cawco/core/artifact-needs";
+import { askCardOf } from "@cawco/core/ask-card";
 import { BROWSER_ASK_TOOL } from "@cawco/core/ask-tools";
 import { fetchHeard } from "@cawco/core/bounded";
 import { SHELL_TOOLS } from "@cawco/core/delegate-types";
@@ -752,12 +754,30 @@ const askCategory = (
 };
 
 /**
+ * What an ask's push says under its title: a question in its card's order
+ * (core ask-card.ts), what waits on it, what changed since he left, then
+ * the question, the title already saying where it comes from; any other
+ * ask its summary.
+ */
+const askBody = (
+  payload: Partial<PermissionRequestFrame>,
+  { summary, detail }: { detail?: string; summary: string },
+  category: string
+): string => {
+  if (category !== PUSH_CATEGORIES.question) {
+    return summary;
+  }
+  const since = askCardOf(payload.input ?? {})?.since;
+  return [detail, since, summary].filter(Boolean).join("\n");
+};
+
+/**
  * The options a question push answers with, or undefined when it is opened
  * to be answered: a session's AskUserQuestion (core `questionsOf`, the
  * reading the app's card and the dashboard share) of one single-choice
  * question with one to {@link MAX_INLINE_OPTIONS} options. Several questions,
- * a multi-select (one tap can't say several picks), or more options stay
- * Open only.
+ * a multi-select (one tap can't say several picks), more options, a look
+ * question and one with an option that can't be undone stay Open only.
  */
 const inlineOptions = (
   payload: Partial<PermissionRequestFrame>,
@@ -767,8 +787,15 @@ const inlineOptions = (
     return undefined;
   }
   const questions = questionsOf(payload.toolName ?? "", payload.input ?? {});
+  // A look question opens where its pictures are, and one with an option
+  // that can't be undone where that option says so (core ask-card.ts).
+  const card = askCardOf(payload.input ?? {});
+  const opens = card?.questions.some(
+    (one) =>
+      one.kind === "look" || one.options.some((option) => option.irreversible)
+  );
   const options =
-    questions?.length === 1 && !questions[0].multiSelect
+    !opens && questions?.length === 1 && !questions[0].multiSelect
       ? questions[0].options
       : [];
   if (options.length === 0 || options.length > MAX_INLINE_OPTIONS) {
@@ -1722,14 +1749,9 @@ export const createPush = ({
       const project = projectName(projectId);
       // The ask's presentation, stamped as it parked (ask-presentation.ts):
       // the session as the board names it, and the needs-you card's line.
-      const { asker, summary, detail } = presentation;
+      const { asker } = presentation;
       const category = askCategory(payload);
-      // A CawCo ask's question carries whether work waits on it (core
-      // asks.ts `askStanceLine`), the line under it on its card.
-      const body =
-        category === PUSH_CATEGORIES.question && detail
-          ? `${summary}\n${detail}`
-          : summary;
+      const body = askBody(payload, presentation, category);
       const options = inlineOptions(payload, instanceId);
       const browser = payload.toolName === BROWSER_ASK_TOOL;
       arrive({

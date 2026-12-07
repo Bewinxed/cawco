@@ -111,6 +111,8 @@ export const LFS_ROOT = resolve(dirname(DB_PATH), "lfs");
 
 /** Each page artifact's built files, `artifacts/<id>/index.html`, served by the preview listener. */
 export const ARTIFACTS_ROOT = resolve(dirname(DB_PATH), "artifacts");
+/** The pictures and clips questions show, held by ask (ask-shown.ts). */
+export const ASK_SHOWN_ROOT = resolve(dirname(DB_PATH), "ask-shown");
 
 /** A whole number from `name`, at least `least`; unset, `fallback`; anything else stops the hub at start, in so many words. */
 const wholeFrom = (

@@ -8,6 +8,7 @@
  * conversations on it.
  */
 
+import { decisionOption } from "@cawco/core/decisions";
 import type { ParkedCard, ParkedItem } from "@cawco/core/parked";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import { contactWords } from "@cawco/core/words/contact";
@@ -170,19 +171,17 @@ const BILLING_CARDS: ParkedCard[] = [
         id: "machine",
         keycap: 1,
         label: "The machine's own sign-in",
-        line: "Each machine pays for the sessions it runs.",
-        cost: "A machine with no sign-in can't run one.",
+        next: "Each machine pays for the sessions it runs. A machine with no sign-in can't run one.",
         recommended: true,
       },
       {
         id: "project",
         keycap: 2,
         label: "One account per project",
-        line: "A project's sessions draw from one account wherever they run.",
-        cost: "You pick an account for each project once.",
+        next: "A project's sessions draw from one account wherever they run. You pick an account for each project once.",
         recommended: false,
       },
-    ],
+    ].map(decisionOption),
   }),
   card("out-of-quota", {
     question: "When the quota runs out mid-turn, what happens?",
@@ -194,19 +193,17 @@ const BILLING_CARDS: ParkedCard[] = [
         id: "pause",
         keycap: 1,
         label: "Pause and ask you",
-        line: "The turn stops where it is and waits here.",
-        cost: "Work stands still until you answer.",
+        next: "The turn stops where it is and waits here. Work stands still until you answer.",
         recommended: true,
       },
       {
         id: "next",
         keycap: 2,
         label: "Move to the next account",
-        line: "The turn goes on with your next signed-in account.",
-        cost: "Spend lands on an account you didn't pick for it.",
+        next: "The turn goes on with your next signed-in account. Spend lands on an account you didn't pick for it.",
         recommended: false,
       },
-    ],
+    ].map(decisionOption),
   }),
 ];
 

@@ -10,7 +10,11 @@
    * marked to take its frame's height.
    */
   import type { Kind } from "@cawco/core/decides";
-  import type { DecisionPageSummary, RecordCard } from "@cawco/core/decisions";
+  import {
+    type DecisionPageSummary,
+    decisionOption,
+    type RecordCard,
+  } from "@cawco/core/decisions";
   import { HOUR_MS } from "@cawco/core/time";
   import { untrack } from "svelte";
   import { WhoDecides } from "#lib/cawco/decides/decides.svelte.js";
@@ -136,19 +140,17 @@
         id: "site",
         keycap: 1,
         label: "On the docs site, one page per version",
-        line: "Each version's notes get their own address.",
-        cost: "One more page to publish per release.",
+        next: "Each version's notes get their own address. One more page to publish per release.",
         recommended: true,
       },
       {
         id: "repo",
         keycap: 2,
         label: "In CHANGELOG.md in the repository",
-        line: "The notes stay beside the code.",
-        cost: "People outside the repository rarely find them.",
+        next: "The notes stay beside the code. People outside the repository rarely find them.",
         recommended: false,
       },
-    ],
+    ].map(decisionOption),
     why: "People who install the app never open the repository, so the notes go where they already read the docs.",
     note: "",
     dials: [],

@@ -1,3 +1,4 @@
+import { optionNext, waitsOf } from "@cawco/core/ask-card";
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import type { AskAnswer, AskRecord } from "@cawco/core/asks";
 import type { ArrivingAsk, ParkedAsk } from "@cawco/core/frames";
@@ -116,7 +117,28 @@ export const askEnvelope = (
   };
   const { asked } = ask;
   if (asked.kind === "question") {
-    const { kind: _kind, ...input } = asked;
+    const {
+      kind: _kind,
+      waiting: _waiting,
+      meanwhile: _meanwhile,
+      ...rest
+    } = asked;
+    // The card's whole shape, what waits read the new way (core ask-card.ts
+    // `waitsOf`), and each question as the shipped app's card reads it
+    // (wire `UserQuestion`: a header and each option's line), beside the
+    // card's own fields.
+    const input = {
+      ...rest,
+      waits: waitsOf(asked),
+      questions: asked.questions.map((one) => ({
+        ...one,
+        header: one.header ?? "",
+        options: one.options.map((option) => ({
+          ...option,
+          description: optionNext(option) ?? "",
+        })),
+      })),
+    };
     return parkedToolAsk(asker, ask.id, ASK_USER_QUESTION, input, {
       ...where,
       requestKind: "question",

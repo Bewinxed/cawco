@@ -26,12 +26,14 @@
 import type { AskedQuestion, AskRecord } from "@cawco/core/asks";
 import { ASK_ORIGIN } from "@cawco/core/harness/kinds";
 import {
+  answerLabel,
   type BlockPick,
   type BlockPickOption,
   type BlockPickRecord,
   type BlockPicksRead,
   inlineBlocksIn,
   pickQuestion,
+  shownOfBlock,
 } from "@cawco/core/inline-blocks";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { NeutralAssistantMessage } from "@cawco/core/session-messages";
@@ -55,19 +57,24 @@ const isElement = (value: unknown): value is ElementNode =>
 
 /** An Option's answer, as its question reads it. */
 const optionOf = (node: ElementNode): BlockPickOption => {
-  const line = textOf(node.props.line);
+  const next = textOf(node.props.next);
+  const shows = shownOfBlock(node.props.shows);
   return {
     label: typeof node.props.label === "string" ? node.props.label : "",
-    ...(line ? { line } : {}),
+    ...(next ? { next } : {}),
     ...(node.props.recommended === true ? { recommended: true } : {}),
+    ...(node.props.irreversible === true ? { irreversible: true } : {}),
+    ...(shows ? { shows } : {}),
   };
 };
 
 /** A Pick element as its question reads it. */
 const pickOf = (node: ElementNode): BlockPick => {
   const { props } = node;
-  const waiting = textOf(props.waiting);
-  const meanwhile = textOf(props.meanwhile);
+  const said = (key: string) => {
+    const text = textOf(props[key]);
+    return text ? { [key]: text } : {};
+  };
   const options = Array.isArray(props.options)
     ? props.options.filter(isElement).filter((one) => one.typeName === "Option")
     : [];
@@ -76,8 +83,12 @@ const pickOf = (node: ElementNode): BlockPick => {
     question: typeof props.question === "string" ? props.question : "",
     options: options.map(optionOf),
     multiple: props.multiple === true,
-    ...(waiting ? { waiting } : {}),
-    ...(meanwhile ? { meanwhile } : {}),
+    ...said("stopped"),
+    ...said("goesOn"),
+    ...said("kind"),
+    ...said("since"),
+    ...said("why"),
+    ...said("doubt"),
   };
 };
 
@@ -97,12 +108,9 @@ const blockPicksIn = (text: string): { name: string; picks: BlockPick[] }[] => {
   return [...byName].map(([name, picks]) => ({ name, picks }));
 };
 
-/** A question as two of a Pick's compare: its words, whether several may be picked, its options' labels and lines, and whether work waits on it. */
-const questionKey = ({
-  questions,
-  waiting,
-  meanwhile,
-}: AskedQuestion): string => JSON.stringify({ questions, waiting, meanwhile });
+/** A question as two of a Pick's compare: its card's words and pictures, and what waits on it. */
+const questionKey = ({ questions, waits, since }: AskedQuestion): string =>
+  JSON.stringify({ questions, waits, since });
 
 /** A block question's record as a reader of its block reads it (core `BlockPickRecord`). */
 const recordOf = (ask: AskRecord): BlockPickRecord[] => {
@@ -117,7 +125,9 @@ const recordOf = (ask: AskRecord): BlockPickRecord[] => {
   }
   const said =
     result?.behavior === "allow"
-      ? Object.values(result.answers ?? {}).flat()
+      ? Object.values(result.answers ?? {})
+          .flat()
+          .map(answerLabel)
       : [];
   return [
     {

@@ -453,14 +453,36 @@
               "$ref": "#/$defs/Option"
             }
           },
-          "waiting": {
+          "stopped": {
             "type": "string"
           },
-          "meanwhile": {
+          "goesOn": {
             "type": "string"
           },
           "multiple": {
             "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "look",
+              "behaviour",
+              "scope",
+              "approach",
+              "rules",
+              "tools",
+              "fact",
+              "go-ahead"
+            ]
+          },
+          "since": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "doubt": {
+            "type": "string"
           }
         },
         "required": [
@@ -469,7 +491,7 @@
           "options"
         ],
         "additionalProperties": false,
-        "description": "A question the person answers in the block, by pressing one of its options where they are drawn. It is asked as your question: on every screen and push, and answered once, wherever it is answered first."
+        "description": "A question the person answers in the block, by pressing one of its options where they are drawn. It is asked as your question: one card on every screen and push, under where it comes from and how long it has waited, which CawCo adds; answered once, wherever it is answered first."
       },
       "Option": {
         "type": "object",
@@ -524,10 +546,13 @@
               }
             ]
           },
-          "line": {
+          "next": {
             "type": "string"
           },
           "recommended": {
+            "type": "boolean"
+          },
+          "irreversible": {
             "type": "boolean"
           }
         },
@@ -535,7 +560,7 @@
           "label"
         ],
         "additionalProperties": false,
-        "description": "One answer of a Pick, drawn as a tile: what shows it inside, over its label and line. Pressed, it is the person's answer, and reaches you as its label."
+        "description": "One answer of a Pick, drawn as a tile: what shows it inside, over its label and what happens next. Pressed, it is the person's answer, and reaches you as its label."
       }
     }
   }

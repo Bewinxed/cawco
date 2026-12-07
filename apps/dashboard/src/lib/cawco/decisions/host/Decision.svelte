@@ -4,14 +4,14 @@
   shadow, no border; 18px in, 14px under a finger). The card carries its id
   twice: `data-cawco-choice`, which the overlay's bridge picks on (a click
   on an option's `data-option` stores it, pick.ts), and `id="decision-<id>"`,
-  which a pin's selector holds on to across revisions. Its head is its
-  question; right under it its options, then who decided it and its note,
-  so every choice and the note stand in the first screen however tall the
-  card's media (the owner: "if i have to scroll down to realize something is
-  there, it's a design failure"). Then the writer's advice, its why after
-  the option it recommends by name ("Recommended: Per machine. A machine
-  is…"; the owner: "i don't know what the advisor's opinion are on these
-  picks"), and last the media the options share. An option's own media
+  which a pin's selector holds on to across revisions. It reads as one ask
+  card (core ask-card.ts, tsk-676: "every ask card follows the new order"):
+  what waits on the pick and what changed since he left, the writer's own
+  sentences; its question as its head; the media every option is judged
+  against; the writer's advice, its why after the option it recommends by
+  name ("Recommended: Per machine. A machine is…"; the owner: "i don't know
+  what the advisor's opinion are on these picks") and what it is unsure
+  of; then its options, who decided it and its note. An option's own media
   stays inside its option.
 
   A press picks, and the card stays open (the owner: "The done and continue
@@ -45,6 +45,7 @@
 -->
 <script lang="ts">
   import { DECISION_WELLS } from "@cawco/core/decisions-library";
+  import { askStanceLine } from "@cawco/core/words/ask-lines";
   import { askWords } from "@cawco/core/words/asks";
   import { pickedFromYourLine } from "@cawco/core/words/decides-lines";
   import { decisionsWords as words } from "@cawco/core/words/decisions";
@@ -90,9 +91,8 @@
     props?: {
       id?: unknown;
       label?: unknown;
-      line?: unknown;
+      next?: unknown;
       cost?: unknown;
-      builds?: unknown;
       recommended?: unknown;
       media?: Piece[];
     };
@@ -109,6 +109,10 @@
     media?: Piece[];
     multiple?: unknown;
     note?: unknown;
+    since?: unknown;
+    doubt?: unknown;
+    stopped?: unknown;
+    goesOn?: unknown;
   }> = $props();
 
   /** Where its picks are read and written: the page's bridge, or the composer that parks it. */
@@ -138,9 +142,7 @@
       return {
         id: optionId,
         label: String(held?.label ?? optionId),
-        line: !!held?.line,
-        cost: !!held?.cost,
-        builds: !!held?.builds,
+        next: !!(held?.next || held?.cost),
         recommended: held?.recommended === true,
         pieces: Array.isArray(held?.media) ? held.media.length : 0,
         picture: holdsImage(held?.media),
@@ -157,6 +159,17 @@
     }
     return why && recommended ? words.advice(recommended.label, why) : why;
   });
+  /** What the writer is unsure of that would change its advice. */
+  const doubt = $derived(props.doubt ? words.doubt(String(props.doubt)) : "");
+  /** What waits on the pick (core ask-card.ts `CardWaits`): what is stopped, then what goes on, the writer's own sentences. */
+  const waits = $derived(
+    askStanceLine({
+      ...(typeof props.stopped === "string" ? { stopped: props.stopped } : {}),
+      ...(typeof props.goesOn === "string" ? { goesOn: props.goesOn } : {}),
+    }) ?? ""
+  );
+  /** What he asked for and what changed since, the writer's own sentences. */
+  const since = $derived(typeof props.since === "string" ? props.since : "");
   /** Each option's id in order: an option's keycap is its place. */
   const order = $derived(options.map((option) => option.id));
   setContext("decision-options", () => order);
@@ -165,10 +178,10 @@
   /** Its media name themselves by its question where nothing nearer names them (page.svelte.ts `pieceName`). */
   setContext<PieceNames>(PIECE_NAME, () => plainOf(question));
   /**
-   * The rows every option of the card stands on (its name, its line, its
-   * cost, its builds, then one per piece of media): one track each that any
-   * option fills, shared across the columns, so every name, line, cost and
-   * builds starts on one line, and so does each option's piece at the same
+   * The rows every option of the card stands on (its name, what happens
+   * next, then one per piece of media): one track each that any option
+   * fills, shared across the columns, so every name and what happens next
+   * starts on one line, and so does each option's piece at the same
    * place: two designs' Previews of the same states, one piece per state,
    * stand state beside state, each row as tall as its tallest piece (the
    * owner, on two canvases of twelve states stacked whole, one under the
@@ -184,13 +197,11 @@
       at += 1;
       return at;
     };
-    const line = next(options.some((option) => option.line));
-    const cost = next(options.some((option) => option.cost));
-    const builds = next(options.some((option) => option.builds));
+    const said = next(options.some((option) => option.next));
     const pieces = Math.max(0, ...options.map((option) => option.pieces));
     const media = next(pieces > 0);
     at += Math.max(0, pieces - 1);
-    return { line, cost, builds, media, span: at };
+    return { next: said, media, span: at };
   });
   setContext("decision-rows", () => rows);
 
@@ -560,6 +571,27 @@
   data-slot="decision"
   id={`decision-${id}`}
 >
+  {#if waits || since}
+    <!-- What waits on the pick, then what changed since he left: the writer's own sentences, read before the question (core ask-card.ts's order). -->
+    <div class="flex min-w-0 flex-col gap-space-1" data-slot="decision-context">
+      {#if waits}
+        <p
+          class="max-w-measure text-pretty wrap-anywhere text-tx-2 type-body"
+          data-slot="waits"
+        >
+          <Words text={waits} />
+        </p>
+      {/if}
+      {#if since}
+        <p
+          class="max-w-measure text-pretty wrap-anywhere text-tx type-body"
+          data-slot="since"
+        >
+          <Words text={since} />
+        </p>
+      {/if}
+    </div>
+  {/if}
   <header class="flex min-w-0" data-slot="decision-head">
     <h2
       class="max-w-measure min-w-0 flex-1 type-title text-balance wrap-anywhere text-tx group-data-bare/card:font-medium group-data-bare/card:type-body"
@@ -572,6 +604,35 @@
     class="@container flex min-w-0 flex-col gap-space-4"
     data-slot="decision-body"
   >
+    {#if Array.isArray(props.media) && props.media.length > 0}
+      <!-- What every option is judged against, under the question and before the advice and the options. Two pictures side by side where the card's body holds both at their real width (each well its pictures' pitch, `grid-cols-fit-story`), or, where neither says its width (a page that takes the room it is given), in equal columns once the body holds two at a readable width; one, three and more, or words (a Row, a Text, a Badge) beside a picture, one under another, where a story's well reaches the screen's edges on a phone (`data-bleeds`, Well.svelte). -->
+      <div
+        class={[
+          "grid min-w-0 gap-space-3 has-data-fills:grid-cols-1",
+          mediaColumns,
+        ]}
+        data-bleeds={pictures ? undefined : ""}
+        data-slot="decision-media"
+        style:--story-w={pictures && mediaWidth > 0
+          ? `${mediaWidth}px`
+          : undefined}
+      >
+        {@render renderNode(props.media)}
+      </div>
+    {/if}
+    {#if advice || doubt}
+      <!-- The writer's advice, after what the card shows and before the options it picks among: its why after the option it recommends by name, then what it is unsure of that would change it. -->
+      <p
+        class="max-w-measure text-pretty wrap-anywhere text-tx-2 type-body"
+        data-slot="why"
+      >
+        {#if advice}<Words
+            text={advice}
+          />{/if}{#if advice && doubt}{" "}{/if}{#if doubt}<span
+            data-slot="doubt"><Words text={doubt} /></span
+          >{/if}
+      </p>
+    {/if}
     <!-- The kit's option tiles (`tiles`), each as tall as it holds (`own`): the group one column holding the options' own grid, which lays them out by their media. -->
     <OptionGroup
       aria-label={plainOf(question)}
@@ -682,30 +743,6 @@
             />
           </div>
         </div>
-      </div>
-    {/if}
-    {#if advice}
-      <p
-        class="max-w-measure text-pretty wrap-anywhere text-tx-2 type-body"
-        data-slot="why"
-      >
-        <Words text={advice} />
-      </p>
-    {/if}
-    {#if Array.isArray(props.media) && props.media.length > 0}
-      <!-- Two pictures side by side where the card's body holds both at their real width (each well its pictures' pitch, `grid-cols-fit-story`), or, where neither says its width (a page that takes the room it is given), in equal columns once the body holds two at a readable width; one, three and more, or words (a Row, a Text, a Badge) beside a picture, one under another, where a story's well reaches the screen's edges on a phone (`data-bleeds`, Well.svelte). -->
-      <div
-        class={[
-          "grid min-w-0 gap-space-3 has-data-fills:grid-cols-1",
-          mediaColumns,
-        ]}
-        data-bleeds={pictures ? undefined : ""}
-        data-slot="decision-media"
-        style:--story-w={pictures && mediaWidth > 0
-          ? `${mediaWidth}px`
-          : undefined}
-      >
-        {@render renderNode(props.media)}
       </div>
     {/if}
   </div>

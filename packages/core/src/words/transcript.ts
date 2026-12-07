@@ -161,9 +161,15 @@ export const transcriptWords = {
     "an Option has no label: the answer reaches you by the label.",
   /** A block's Pick recommending more than one option, as its agent reads it. */
   blockPickRecommended: "it recommends more than one Option; give one.",
-  /** A block's Pick with neither or both of `waiting` and `meanwhile`, as its agent reads it. */
+  /** A block's Pick that says nothing of what waits on it, as its agent reads it. */
   blockPickWaiting:
-    "it needs exactly one of `waiting` (what your work holds until the answer) or `meanwhile` (what you go ahead with).",
+    "it says what waits on the answer: `stopped` (what your work holds until it), `goesOn` (what you carry on with), or both.",
+  /** A block's Pick with no kind, or one it doesn't know, as its agent reads it. */
+  blockPickKind: (kinds: string): string =>
+    `it names its kind, the 7th argument, one of ${kinds}: "look" when the choice is how something looks, moves or sounds.`,
+  /** A block's Pick that recommends an option with no reason, as its agent reads it. */
+  blockPickWhy:
+    "it recommends an Option without `why`: give the one reason, and in `doubt` what would change it.",
   /** What a session is told of a Pick in its reply that the hub could not ask (hub block-picks.ts), the reason after. */
   blockPickRefused: (block: string, pick: string, why: string): string =>
     `The Pick “${pick}” in your block “${block}” was not asked: ${why} Write the block again under the same name with the Pick fixed.`,

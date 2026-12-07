@@ -33,30 +33,70 @@
  */
 import type { ElementNode } from "@openuidev/lang-core";
 import { z } from "zod";
+import type { CardWaits } from "./ask-card";
 import type { ChoiceEntry, PickFrom, SettledBy } from "./choices";
 import type { DecisionComponentName } from "./decisions-library";
 import { decidedByLine, recordedFromLead } from "./words/decides-lines";
 
-/** One option of a card, as the page labelled it. */
+/** One option of a card, as the page labelled it (core ask-card.ts's option, by a page's words). */
 export interface DecisionOption {
-  /** What it means building or changing (the Option's `builds`); absent when it says none. */
+  /** What that older reader may draw as its builds: never sent. */
   builds?: string;
-  /** What picking it costs the person (the Option's `cost`); empty when it has none. */
+  /** What that older reader draws as its cost: always empty, sent for it alone. */
   cost: string;
   id: string;
+  /** Picking it can't be undone, or reaches beyond his machines. */
+  irreversible?: boolean;
   /** Its digit in the card: the kit numbers options 1, 2, 3… in page order. */
   keycap: number;
   label: string;
-  /** The line under its label; empty when it has none. */
+  /**
+   * What a reader built before 2026-12-07 (a dashboard tab, the shipped
+   * app) draws under the label: `next`, sent for it alone
+   * ({@link decisionOption}); nothing here reads it.
+   */
   line: string;
+  /**
+   * What happens next if it is picked; empty when it says none. A page
+   * written before 2026-12-07 says it in its `line` and its `cost`, read
+   * here as one ({@link nextOfOption}); its `builds` is not read.
+   */
+  next: string;
   /** The writer marked it Recommended. */
   recommended: boolean;
 }
+
+/** An option as every reader takes it: its own parts, and an older reader's `line` and `cost` ({@link DecisionOption}). */
+export const decisionOption = (
+  option: Omit<DecisionOption, "builds" | "cost" | "line">
+): DecisionOption => ({ ...option, line: option.next, cost: "" });
+
+/** A sentence's own ending. */
+const ENDS = /[.!?…]$/u;
+
+/**
+ * What happens next if an option is picked: its own `next`, or what a page
+ * or record written before 2026-12-07 said in its `line` (what it gets) and
+ * its `cost` (what it costs), each a sentence of its own.
+ */
+export const nextOfOption = (said: {
+  cost?: string;
+  line?: string;
+  next?: string;
+}): string =>
+  said.next?.trim() ||
+  [said.line, said.cost]
+    .map((one) => one?.trim() ?? "")
+    .filter(Boolean)
+    .map((one) => (ENDS.test(one) ? one : `${one}.`))
+    .join(" ");
 
 /** One card of a page, as the page drew it. */
 export interface DecisionCard {
   /** The decisions it depends on: an id on its page, or `page#id` on another. */
   after: string[];
+  /** What the writer is unsure of that would change its recommendation; absent when it says none. */
+  doubt?: string;
   id: string;
   /** What sort of choice it is, a kind's id (core decides.ts); null: the person's. */
   kind: string | null;
@@ -68,6 +108,10 @@ export interface DecisionCard {
   question: string;
   /** The Section it stands in, by its id; null outside one. */
   section: string | null;
+  /** What he asked for and what changed since, the writer's own sentences; absent when it says none. */
+  since?: string;
+  /** What waits on the pick (core ask-card.ts `CardWaits`); absent when it says nothing. */
+  waits?: CardWaits;
   /** Its why line; empty when it has none. */
   why: string;
 }
@@ -205,15 +249,23 @@ const RECORD = z.looseObject({
       mockup: z.string().nullable(),
       note: z.string(),
       options: z.array(
-        z.looseObject({
-          builds: z.string().optional(),
-          cost: z.string(),
-          id: z.string(),
-          keycap: z.number(),
-          label: z.string(),
-          line: z.string(),
-          recommended: z.boolean(),
-        }) satisfies z.ZodType<DecisionOption>
+        z
+          .looseObject({
+            cost: z.string().optional(),
+            id: z.string(),
+            irreversible: z.boolean().optional(),
+            keycap: z.number(),
+            label: z.string(),
+            line: z.string().optional(),
+            next: z.string().optional(),
+            recommended: z.boolean(),
+          })
+          .transform(({ cost, line, next, ...option }) =>
+            decisionOption({
+              ...option,
+              next: nextOfOption({ cost, line, next }),
+            })
+          )
       ),
       question: z.string(),
       settled: SETTLED.optional(),
@@ -439,21 +491,32 @@ const cardOf = (
   id: text(props.id),
   question: text(props.question),
   why: text(props.why),
+  ...(text(props.doubt) ? { doubt: text(props.doubt) } : {}),
+  ...(text(props.since) ? { since: text(props.since) } : {}),
+  ...(text(props.stopped) || text(props.goesOn)
+    ? {
+        waits: {
+          ...(text(props.stopped) ? { stopped: text(props.stopped) } : {}),
+          ...(text(props.goesOn) ? { goesOn: text(props.goesOn) } : {}),
+        },
+      }
+    : {}),
   multiple: props.multiple === true,
   kind: typeof props.kind === "string" && props.kind ? props.kind : null,
   mockup: null,
-  options: elementsOf(props.options).map((option, index) => {
-    const builds = text(option.props.builds);
-    return {
+  options: elementsOf(props.options).map((option, index) =>
+    decisionOption({
       id: text(option.props.id),
       keycap: index + 1,
       label: text(option.props.label) || text(option.props.id),
-      line: text(option.props.line),
-      cost: text(option.props.cost),
-      ...(builds ? { builds } : {}),
+      next: nextOfOption({
+        next: text(option.props.next),
+        cost: text(option.props.cost),
+      }),
+      ...(option.props.irreversible === true ? { irreversible: true } : {}),
       recommended: option.props.recommended === true,
-    };
-  }),
+    })
+  ),
   after: strings(props.after),
   section,
 });
@@ -579,20 +642,18 @@ const ENDED = /[.!?…]$/u;
 const sentence = (said: string): string =>
   ENDED.test(said) ? said : `${said}.`;
 
-/** A chosen option in `log.md`: its label and line, then what it costs and what it builds, each when it says. */
+/** A chosen option in `log.md`: its label, what happens next, and whether it can't be undone. */
 const chosenLines = (card: RecordCard, id: string): string[] => {
   const option = card.options.find((each) => each.id === id);
   return [
-    `**${labelOf(card, id)}**${option?.line ? ` — ${option.line}` : ""}`,
-    ...(option?.cost ? [`- Costs: ${option.cost}`] : []),
-    ...(option?.builds ? [`- Builds: ${option.builds}`] : []),
+    `**${labelOf(card, id)}**${option?.next ? ` — ${option.next}` : ""}`,
+    ...(option?.irreversible ? ["- Can't be undone."] : []),
   ];
 };
 
 /**
  * The record in words (`log.md`), for sessions to read why: each card's
- * question, what was chosen with its line, what it costs and what it
- * builds, the note, the tasks it made, and
+ * question, what was chosen with what happens next, the note, the tasks it made, and
  * the options turned down, the writer's recommendation marked.
  */
 export const logOf = (
@@ -654,7 +715,7 @@ export const logOf = (
           `Turned down: ${others
             .map(
               (option) =>
-                `${option.label}${option.recommended ? " (recommended)" : ""}${option.line ? ` — ${option.line.replace(LAST_PERIOD, "")}` : ""}`
+                `${option.label}${option.recommended ? " (recommended)" : ""}${option.next ? ` — ${option.next.replace(LAST_PERIOD, "")}` : ""}`
             )
             .join("; ")}`
         )

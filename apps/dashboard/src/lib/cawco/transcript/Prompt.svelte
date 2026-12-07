@@ -36,6 +36,7 @@
 </script>
 
 <script lang="ts">
+  import { askCardOf, type CardQuestion } from "@cawco/core/ask-card";
   import { questionsOf } from "@cawco/core/question";
   import type {
     PermissionResult,
@@ -64,31 +65,40 @@
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
+    OptionShown,
+    tileTracks,
   } from "#lib/components/ui/option-group/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconChevronDown,
     IconClose,
+    IconFolder,
     IconInteract,
     IconShield,
     IconTick,
   } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
+  import { projectMarkOfRow } from "../home/home-state.svelte";
   import { hubSeam } from "../hub-live";
+  import { markColour, markHue } from "../mark";
   import OriginText from "../OriginText.svelte";
   import { suggestedRule } from "../permission-summary";
   import { sessionAgentMark } from "../session-status";
+  import { span } from "../span";
   import { permissionAnswer } from "../stores/asks.svelte";
   import { boardStore, isStale } from "../stores/board.svelte";
   import { takeOverBrowser } from "../stores/browsers.svelte";
+  import { minute } from "../stores/clock.svelte";
   import { commandRecord } from "../stores/ledger.svelte";
   import type { PendingPermission } from "../stores/sessions.svelte";
+  import AskShown from "./AskShown.svelte";
   import AskSubject from "./AskSubject.svelte";
   import SetChangeTable from "./SetChangeTable.svelte";
 
@@ -203,11 +213,40 @@
           ]
         : null)
   );
+  /**
+   * The question's card (core ask-card.ts), each question beside its own in
+   * `questions`: what it shows, the recommendation, and each option's next
+   * step and whether it can't be undone; what changed since he left.
+   */
+  const askCard = $derived(questions ? askCardOf(input) : null);
+  /** Question `index` as the card reads it. */
+  const cardOf = (index: number): CardQuestion | undefined =>
+    askCard?.questions[index];
   const presentation = $derived(request.presentation);
   /** The asking session's mark: its agent, playing what it is doing. */
   const askingMark = $derived(sessionAgentMark(request.instanceId));
-  /** Who asks and where: "Caw · cockpit". */
+  /** Who asks and where, as a screen reader names the card: "Caw in cockpit". */
   const who = $derived(askerLine(presentation));
+  /**
+   * Where the ask comes from, by the names he saw last (core ask-card.ts's
+   * first part): its project's mark and name, as the sidebar draws them,
+   * else as the hub named it.
+   */
+  const project = $derived.by(() => {
+    const marked = row ? projectMarkOfRow(row) : null;
+    if (marked) {
+      return marked;
+    }
+    return presentation.project
+      ? { name: presentation.project, hue: markHue(presentation.project) }
+      : null;
+  });
+  /** How long it has waited, on the hub's one clock. */
+  const waited = $derived(
+    request.raisedAt === undefined
+      ? null
+      : askWords.waited(span(Math.max(0, minute.now - request.raisedAt)))
+  );
 
   /**
    * The command under the reason: one line until opened, so the sentence
@@ -287,6 +326,8 @@
    * can be, so the arrows and its digit reach it too.
    */
   const OTHER = "\u0000other";
+  /** "Wrong direction": the reader's own words, saying the whole approach is wrong rather than this step. */
+  const DIRECTION = "\u0000direction";
 
   /**
    * A question whose options say more than their labels, or that has more
@@ -297,6 +338,24 @@
   // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
   const listed = (q: UserQuestion): boolean =>
     q.options.length > 3 || q.options.some((o) => !!o.description?.trim());
+  /** Whether question `index`'s options each show themselves: they stand as tiles under their pictures. */
+  const pictured = (index: number): boolean => {
+    const own = cardOf(index)?.options ?? [];
+    return own.length > 0 && own.some((option) => option.shows !== undefined);
+  };
+  /** How question `index`'s options stand: tiles under their pictures, rows with their lines, or a row of chips. */
+  const layoutOf = (
+    index: number,
+    q: UserQuestion
+  ): "tiles" | "list" | "chips" => {
+    if (pictured(index)) {
+      return "tiles";
+    }
+    return listed(q) ? "list" : "chips";
+  };
+  /** Whether `label` is question `index`'s recommended option: by its card, or Claude Code's mark on the label. */
+  const recommendedAt = (index: number, label: string): boolean =>
+    cardOf(index)?.recommend?.option === label || RECOMMENDED.test(label);
 
   /**
    * Focus to a question's tab stop: the option it last left from, or its
@@ -374,7 +433,9 @@
     const chosen = asList(answers[q.question]).filter((l) =>
       q.options.some((o) => o.label === l)
     );
-    return otherPicked(q) || otherAt === index ? [...chosen, OTHER] : chosen;
+    return otherPicked(q) || otherAt === index
+      ? [...chosen, aimed[q.question] ? DIRECTION : OTHER]
+      : chosen;
   }
 
   /**
@@ -408,16 +469,29 @@
       return;
     }
     current = index;
-    const own = otherPicked(q) ? [others[q.question].trim()] : [];
+    const own = otherPicked(q) ? [ownAnswer(q.question)] : [];
     answers = {
       ...answers,
-      [q.question]: [...labels.filter((l) => l !== OTHER), ...own],
+      [q.question]: [
+        ...labels.filter((l) => l !== OTHER && l !== DIRECTION),
+        ...own,
+      ],
     };
   }
 
-  /** "Other" opens its field instead of being picked: its answer is what is written there. */
-  function pressOther(event: MouseEvent, index: number): void {
+  /**
+   * "Other" and "Wrong direction" open the field instead of being picked:
+   * the answer is what is written there, for this step alone, or saying the
+   * whole approach is wrong.
+   */
+  function pressOther(event: MouseEvent, index: number, whole = false): void {
     event.preventDefault();
+    const q = asked?.[index];
+    if (q && answerable && !!aimed[q.question] !== whole) {
+      const was = ownAnswer(q.question);
+      aimed = { ...aimed, [q.question]: whole };
+      writeOther(q, others[q.question] ?? "", was);
+    }
     openOther(index);
   }
 
@@ -433,21 +507,37 @@
    */
   let otherAt = $state<number | null>(null);
   let others = $state<Record<string, string>>({});
+  /** The questions whose own words say the whole direction is wrong ("Wrong direction"), by question text. */
+  let aimed = $state<Record<string, boolean>>({});
   let otherField = $state<HTMLInputElement | null>(null);
+
+  /** A question's own words as its answer: as written, or saying the whole direction is wrong; "" with none. */
+  const ownAnswerOf = (question: string, text: string): string => {
+    const own = text.trim();
+    if (!own) {
+      return "";
+    }
+    return aimed[question] ? askWords.wrongDirectionAnswer(own) : own;
+  };
+  const ownAnswer = (question: string): string =>
+    ownAnswerOf(question, others[question] ?? "");
 
   /** Whether a question's answer is the reader's own words. */
   const otherPicked = (q: UserQuestion): boolean => {
-    const own = others[q.question]?.trim();
+    const own = ownAnswer(q.question);
     return !!own && isSelected(q.question, own);
   };
 
-  /** The field's words become a question's answer, in place of what they were before. */
-  function writeOther(q: UserQuestion | undefined, text: string): void {
+  /** The field's words become a question's answer, in place of `was`, what they answered before. */
+  function writeOther(
+    q: UserQuestion | undefined,
+    text: string,
+    was = q ? ownAnswer(q.question) : ""
+  ): void {
     if (!q) {
       return;
     }
-    const was = others[q.question]?.trim() ?? "";
-    const own = text.trim();
+    const own = ownAnswerOf(q.question, text);
     others = { ...others, [q.question]: text };
     if (!q.multiSelect) {
       answers = { ...answers, [q.question]: own };
@@ -752,40 +842,67 @@
   {/if}
 {/snippet}
 
-<!-- The title: what asks, and who, with where it stands among the asks
-     waiting when there are several ("2 of 3"): they come one at a time.
-     The title, the body and the foot come up with the shape one after the
-     other, out of a `--spacing-space-1` blur as they fade and rise, and sink back
-     together as it folds, each a stagger after the one before (`--part`);
-     the delay outranks the shorthand, which resets it. Tested in iOS 27.2
-     Safari on 2026-10-23 with a ~1,000-character Bash command's card
-     (probe-kit ios-safari-motion, long-ask): the page answered a script
-     within 18ms throughout, and each part's filter read 4px, then part way
-     (2.01px, 0.39px), then none. -->
-{#snippet title(text: string)}
+<!-- The head: where the ask comes from, by the names he saw last, and how
+     long it has waited (core ask-card.ts's first part, CawCo's own words),
+     with where it stands among the asks waiting when there are several
+     ("2 of 3"): they come one at a time. No word says what kind of ask it
+     is: the card's body says what it asks. Its facts stand side by side
+     (the kit's Facts), the project's folder in its hue and its name, the
+     asking session's mark and name, the wait, a fact that doesn't fit
+     starting the next line whole. The title, the body and the foot come up
+     with the shape one after the other, out of a `--spacing-space-1` blur
+     as they fade and rise, and sink back together as it folds, each a
+     stagger after the one before (`--part`); the delay outranks the
+     shorthand, which resets it. Tested in iOS 27.2 Safari on 2026-10-23
+     with a ~1,000-character Bash command's card (probe-kit
+     ios-safari-motion, long-ask): the page answered a script within 18ms
+     throughout, and each part's filter read 4px, then part way (2.01px,
+     0.39px), then none. -->
+{#snippet title()}
   <h2
     class={[
       partInset,
       seated && "mb-space-2",
       "mark-line flex items-center gap-space-2 type-label text-tx opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
     ]}
+    data-slot="where"
     style:--part="0"
     style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
   >
-    <!-- The asking session's own mark, as every session is drawn: the
-         title's words say what kind of ask it is. -->
-    <AgentMark
-      agent={askingMark.agent ?? ""}
-      class="flex-none"
-      data-slot="glyph"
-      size="dot"
-      state={askingMark.state}
-    />
-    <span
-      data-slot="title"
-      class="min-w-0 shrink-100 overflow-clip text-ellipsis whitespace-nowrap"
-      >{text}</span
-    >
+    <Facts class="min-w-0 shrink-100" tone="inherit">
+      {#if project}
+        <!-- Each fact stands on the words' baseline, its mark centred on
+             them out of it, so the facts' line holds one baseline. -->
+        <span
+          class="inline-flex min-w-0 items-baseline gap-space-1"
+          data-slot="project"
+          style:--project-hue={markColour(project.hue)}
+        >
+          <IconFolder
+            aria-hidden="true"
+            class="size-icon-md flex-none self-center text-(--project-hue)"
+          />
+          <span class="min-w-0">{project.name}</span>
+        </span>
+      {/if}
+      <span
+        class="inline-flex min-w-0 items-baseline gap-space-2"
+        data-slot="asker"
+      >
+        <!-- The asking session's own mark, as every session is drawn. -->
+        <AgentMark
+          agent={askingMark.agent ?? ""}
+          class="flex-none self-center"
+          data-slot="glyph"
+          size="dot"
+          state={askingMark.state}
+        />
+        <span class="min-w-0" data-slot="title">{presentation.asker}</span>
+      </span>
+      {#if waited}
+        <span class="type-meta text-tx-2" data-slot="waited">{waited}</span>
+      {/if}
+    </Facts>
     {#if place && place.of > 1}
       <Badge
         data-num
@@ -835,7 +952,7 @@
   bind:this={card}
 >
   {#if browserAsk}
-    {@render title(cardLabel)}
+    {@render title()}
     <!-- What the agent needs the person for, as a question's text, and the
          page's origin in code type: the person checks where they will be
          typing before they take over. -->
@@ -935,7 +1052,7 @@
     </div>
   {:else if questions}
     {#if !seated}
-      {@render title(`Question from ${asker}`)}
+      {@render title()}
     {/if}
     <!-- Every box sizes to the card: the body, and what stands in it, may
          shrink below its words' longest run, which then wraps
@@ -972,53 +1089,119 @@
           style:translate="0 {rail.top}px"
         ></span>
       {/if}
+      <!-- What waits on the answer, then what changed since he left (core
+           ask-card.ts's second and third parts): what is stopped and what
+           goes on in the hub's words (core permission-presentation.ts
+           `stanceOf`, the push's too), then the asker's own sentences,
+           once for the whole ask, before its questions. -->
+      {#if presentation.detail || askCard?.since}
+        <div
+          class="mb-space-3 flex min-w-0 flex-col gap-space-1 group-data-railed/body:ps-space-2"
+          data-slot="context"
+        >
+          {#if presentation.detail}
+            <p
+              data-slot="waits"
+              class="type-body text-tx-2 max-w-measure whitespace-pre-line wrap-anywhere text-pretty"
+            >
+              {presentation.detail}
+            </p>
+          {/if}
+          {#if askCard?.since}
+            <p
+              data-slot="since"
+              class="type-body text-tx max-w-measure wrap-anywhere text-pretty"
+            >
+              {askCard.since}
+            </p>
+          {/if}
+        </div>
+      {/if}
       {#each questions as q, qi (q.question)}
         {@const own = q.options.length}
-        {@const list = listed(q)}
-        <!-- Every lede of a several-question ask stands off the rail's edge
-             by the same step, railed or not, so nothing moves as the rail
-             does. -->
+        {@const asCard = cardOf(qi)}
+        {@const tiles = pictured(qi)}
+        {@const layout = layoutOf(qi, q)}
+        {@const recommend = asCard?.recommend}
+        <!-- The question itself, the card's headline (its fourth part):
+             no word before it says what kind of ask it is. Every lede of a
+             several-question ask stands off the rail's edge by the same
+             step, railed or not, so nothing moves as the rail does. -->
         <p
           data-slot="lede"
           class={[
-            "type-body text-tx max-w-measure wrap-anywhere text-pretty group-data-railed/body:ps-space-2",
-            qi > 0 && "mt-space-2",
+            "type-body font-medium text-tx max-w-measure wrap-anywhere text-pretty group-data-railed/body:ps-space-2",
+            qi > 0 && "mt-space-4",
           ]}
           id="{claimId}-q{qi}"
           bind:this={ledes[qi]}
         >
           {q.question}
         </p>
-        <!-- An option's words and keycap: in a list, the label and the
-             description under it on the row's text keyline, and the keycap
-             at the row's end on the label's first line (the option row's
+        <!-- The thing he judges, once for the question: a picture, a
+             command or a diff verbatim, a diagram. -->
+        {#if asCard?.shows}
+          <div class="mt-space-2 min-w-0" data-slot="shows">
+            <AskShown
+              instanceId={request.instanceId}
+              place={{ ask: request.requestId, question: qi }}
+              shown={asCard.shows}
+            />
+          </div>
+        {/if}
+        <!-- The asker's recommendation: the option, its one reason, and
+             what it is unsure of that would change it. -->
+        {#if recommend}
+          <p
+            data-slot="recommend"
+            class="mt-space-2 type-body text-tx-2 max-w-measure wrap-anywhere text-pretty group-data-railed/body:ps-space-2"
+          >
+            {decisionsWords.advice(
+              recommend.option.replace(RECOMMENDED, ""),
+              recommend.why
+            )}{#if recommend.doubt}{" "}<span data-slot="doubt"
+                >{decisionsWords.doubt(recommend.doubt)}</span
+              >{/if}
+          </p>
+        {/if}
+        <!-- An option's words and keycap: in a list or a tile, its name
+             with its marks (Recommended, Can't be undone) and what happens
+             next under it on the row's text keyline, and the keycap at the
+             row's end on the name's first line (the option row's
              `option-end`); in a chip row the same order, the keycap ending
-             the chip as the second of its marks (`mark-icon`), so it stands
-             on the label's first line as the chip's leading pick mark does,
-             the chip's even room from the words on both sides of each. An
-             option's label shrinks with its chip and wraps inside it. Under
-             a finger there is no key to press, so no keycap: the words take
-             the row. -->
-        {#snippet face(digit: number, label: string, description?: string)}
-          <!-- An option the agent marks "(Recommended)" (Claude Code's
-               convention, in the label it answers with) shows the kit's
-               Recommended badge after its name instead; its answer is the
-               label as it came. -->
-          {@const recommended = RECOMMENDED.test(label)}
+             the chip as the second of its marks (`mark-icon`), so it
+             stands on the label's first line as the chip's leading pick
+             mark does, the chip's even room from the words on both sides of
+             each. An option's label shrinks with its chip and wraps inside
+             it. Under a finger there is no key to press, so no keycap: the
+             words take the row. -->
+        {#snippet face(
+          digit: number,
+          label: string,
+          next?: string,
+          irreversible = false
+        )}
+          <!-- The option the asker recommends (by its card, or Claude
+               Code's "(Recommended)" at its label's end) shows the kit's
+               Recommended badge after its name; its answer is the label as
+               it came. -->
+          {@const recommended = recommendedAt(qi, label)}
           {@const name = label.replace(RECOMMENDED, "")}
-          {#if list}
+          {#if layout !== "chips"}
             <span class="block min-w-0"
               ><span
                 data-slot="opt-label"
-                class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 wrap-anywhere text-pretty"
+                class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 wrap-anywhere text-pretty"
                 ><span class="min-w-0">{name}</span>{#if recommended}<Badge
                     variant="brand"
                     ><span>{decisionsWords.recommended}</span></Badge
+                  >{/if}{#if irreversible}<Badge variant="fail"
+                    ><span>{decisionsWords.irreversible}</span></Badge
                   >{/if}</span
-              >{#if description}<span
-                  data-slot="opt-desc"
+              >{#if next}<span
+                  data-slot="opt-next"
                   class="block type-meta text-tx-2 wrap-anywhere text-pretty"
-                  >{description}</span
+                  >{next}</span
                 >{/if}</span
             ><span class="mark-cell coarse:hidden" data-slot="option-end"
               ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd></span
@@ -1029,6 +1212,8 @@
               class="min-w-0 wrap-anywhere text-pretty">{name}</span
             >{#if recommended}<Badge variant="brand"
                 ><span>{decisionsWords.recommended}</span></Badge
+              >{/if}{#if irreversible}<Badge variant="fail"
+                ><span>{decisionsWords.irreversible}</span></Badge
               >{/if}<span class="mark-icon coarse:hidden" data-box
               ><Kbd data-box look="keycap">{digit}</Kbd></span
             >
@@ -1056,18 +1241,22 @@
         {:else}
           <!-- One tab stop per question; focus in it makes it the one the
              digits answer, and the rail moves to it. The options are the
-             kit's option group (ui/option-group: a row of option chips, or
-             in the list form one full-width row per option: its mark in the
+             kit's option group (ui/option-group: a row of option chips; in
+             the list form one full-width row per option: its mark in the
              lead column, the words in the rest, which may shrink to nothing
              and wrap, and the keycap's cell at the row's end on the label's
-             first line). The chips stand
-             flush in a scroller that clips (the body), so each option's
-             ring sits on its own border box (The One Ring Rule), as the
-             kit's option draws it. The card only sets where it sits. -->
+             first line; options that show themselves, a look question's,
+             the kit's tiles, each what it shows in its own well over its
+             name and what happens next, as a reply's Pick draws them). The
+             chips stand flush in a scroller that clips (the body), so each
+             option's ring sits on its own border box (The One Ring Rule),
+             as the kit's option draws it. The card only sets where it
+             sits. Other answers this step in his own words; Wrong
+             direction says the whole approach is wrong. -->
           <OptionGroup
             aria-labelledby="{claimId}-q{qi}"
-            class="mt-space-2"
-            layout={list ? "list" : "chips"}
+            class="mt-space-3"
+            {layout}
             multiple={q.multiSelect}
             onenter={enter}
             onfocusin={() => {
@@ -1075,23 +1264,64 @@
               choosing = true;
             }}
             onfocusout={leaveQuestion}
+            rows={tiles ? "shown" : undefined}
+            style={tiles
+              ? `--tiles-cols: ${tileTracks(Math.min(own, 2), "calc(var(--spacing) * 60)")}; --tiles-cols-phone: minmax(0, 1fr)`
+              : undefined}
             bind:value={
               () => pressedOf(q, qi),
               (labels) =>
                 q.multiSelect
                   ? setMulti(qi, labels)
-                  : setSingle(qi, labels.find((l) => l !== OTHER) ?? "")
+                  : setSingle(
+                      qi,
+                      labels.find((l) => l !== OTHER && l !== DIRECTION) ?? ""
+                    )
             }
           >
             {#each q.options as opt, i (opt.label)}
-              <OptionGroupItem
-                digit={i < 9 ? i + 1 : undefined}
-                value={opt.label}
-              >
-                {@render face(i + 1, opt.label, opt.description?.trim())}
-              </OptionGroupItem>
+              {@const option = asCard?.options[i]}
+              {#if tiles && option?.shows}
+                {@const optionShows = option.shows}
+                <OptionShown
+                  digit={i < 9 ? i + 1 : undefined}
+                  value={opt.label}
+                >
+                  {#snippet picture()}
+                    <AskShown
+                      compact
+                      instanceId={request.instanceId}
+                      place={{
+                        ask: request.requestId,
+                        question: qi,
+                        option: i,
+                      }}
+                      shown={optionShows}
+                    />
+                  {/snippet}
+                  {@render face(
+                    i + 1,
+                    opt.label,
+                    opt.description?.trim(),
+                    option.irreversible
+                  )}
+                </OptionShown>
+              {:else}
+                <OptionGroupItem
+                  digit={i < 9 ? i + 1 : undefined}
+                  value={opt.label}
+                >
+                  {@render face(
+                    i + 1,
+                    opt.label,
+                    opt.description?.trim(),
+                    option?.irreversible
+                  )}
+                </OptionGroupItem>
+              {/if}
             {/each}
-            <!-- The reader's own answer, written in the field it opens. -->
+            <!-- The reader's own answer, written in the field it opens:
+                 for this step, or saying the whole direction is wrong. -->
             {#if own < 9}
               <OptionGroupItem
                 digit={own + 1}
@@ -1099,6 +1329,15 @@
                 value={OTHER}
               >
                 {@render face(own + 1, "Other")}
+              </OptionGroupItem>
+            {/if}
+            {#if askCard && own < 8}
+              <OptionGroupItem
+                digit={own + 2}
+                onclick={(event) => pressOther(event, qi, true)}
+                value={DIRECTION}
+              >
+                {@render face(own + 2, askWords.wrongDirection)}
               </OptionGroupItem>
             {/if}
           </OptionGroup>
@@ -1113,26 +1352,15 @@
               disabled={!answerable}
               oninput={(event) => writeOther(q, event.currentTarget.value)}
               onkeydown={otherKey}
-              placeholder={askWords.yourAnswer}
+              placeholder={aimed[q.question]
+                ? askWords.wrongDirection
+                : askWords.yourAnswer}
               value={others[q.question] ?? ""}
               bind:ref={otherField}
             />
           {/if}
         {/if}
       {/each}
-      <!-- Whether work waits on the answer: what is paused until it, or
-           what the agent went ahead with meanwhile (core
-           permission-presentation.ts `stanceOf`, the words the push
-           carries), once for the whole ask, in the permission card's
-           detail style. -->
-      {#if presentation.detail}
-        <p
-          data-slot="detail"
-          class="mt-space-2 type-body text-tx-2 whitespace-pre-line wrap-anywhere text-pretty group-data-railed/body:ps-space-2"
-        >
-          {presentation.detail}
-        </p>
-      {/if}
     </div>
     <!-- The answer row, only when it holds something: a card the press
          answers ends on its options, the card's padding under them. Under a
@@ -1167,7 +1395,7 @@
       </div>
     {/if}
   {:else}
-    {@render title(who)}
+    {@render title()}
     <!-- What will happen and why, then the command or the change itself: a
          grant is made on what runs, never on a sentence about it alone. The
          words are the hub's (core permission-presentation.ts), the same on

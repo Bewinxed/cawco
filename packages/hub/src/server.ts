@@ -337,6 +337,7 @@ import {
 import { takesNoInput } from "./artifacts/taker";
 import { AskCard, createAskPresenter } from "./ask-presentation";
 import { createAskRouting } from "./ask-routing";
+import { createAskShown } from "./ask-shown";
 import { type ApprovedRunProblem, createAsks } from "./asks";
 import { createAtLimit } from "./at-limit";
 import { mergeBeats } from "./beat-merge";
@@ -368,6 +369,7 @@ import { createClock } from "./clock";
 import { createCompaction } from "./compaction";
 import {
   ARTIFACTS_ROOT,
+  ASK_SHOWN_ROOT,
   BIND_HOST,
   DASHBOARD_PORT,
   DB_PATH,
@@ -1680,6 +1682,7 @@ export const createServer = (
     anchors: () => anchors,
     decisions: () => decisions,
     hubAsks: () => hubAsks,
+    askShown: () => askShown,
     lead: () => leadPort.now(),
     triggers: () => triggersPort.now(),
     leftoverWords: () => leftoverWords,
@@ -2721,8 +2724,16 @@ export const createServer = (
         : machinesUpdatedWords(built);
     },
   };
+  /** The pictures and clips questions show, held as each is asked. */
+  const askShown = createAskShown({
+    root: ASK_SHOWN_ROOT,
+    ask: (id) => db.asks.get(id),
+    instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
+    readMachineMedia,
+  });
   const hubAsks = createAsks({
     answerRead: (uuid) => db.sendRecord(uuid)?.state === "read",
+    hold: (ask) => detach(askShown.hold(ask), `ask ${ask.id}'s pictures`),
     asks: db.asks,
     ended: endedForGood,
     instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
