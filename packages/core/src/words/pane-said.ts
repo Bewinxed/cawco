@@ -1,9 +1,8 @@
 /**
  * What a conversation says of its connection while a wave dims it (the
- * dashboard's pane-said.svelte.ts): a few words, short enough for one quiet
- * line or a field's hint, the glyph beside them saying the rest. Proposed
- * for the owner's pick on the transcript-states design graph; the copy pass
- * decides them before they land.
+ * dashboard's pane-said.svelte.ts): a few words, short enough for the chip
+ * over the composer or a field's hint, the glyph beside them saying the
+ * rest. The copy pass decides them before they land on main.
  */
 export const paneSaidWords = {
   /** The hub stopped answering and the page tries again. */
@@ -19,5 +18,5 @@ export const paneSaidWords = {
   /** The conversation's machine is offline. */
   machineOffline: (machine: string) => `${machine} offline`,
   /** The field's hint while what is sent waits for the connection. */
-  waits: (said: string) => `${said} Your message waits`,
+  waits: "Your message waits",
 };
