@@ -30,5 +30,5 @@ export const sessionPullWords = {
   short: (pull: Pick<SessionPull, "ref" | "repo">): string =>
     `${pull.repo.split("/").at(-1) ?? pull.repo}${pull.ref}`,
   /** The link out from its panel. */
-  open: (short: string) => `Open ${short} on its forge`,
+  open: (short: string) => `Open ${short}`,
 } as const;
