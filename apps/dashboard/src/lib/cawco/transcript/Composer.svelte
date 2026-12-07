@@ -45,7 +45,7 @@
     IconStop,
   } from "#lib/icons.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
-  import { frameSize } from "#lib/platform/frame-observer.js";
+  import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
   import {
     dur,
@@ -634,8 +634,9 @@
    * recalling the pill draws no surface of its own (`data-grown`,
    * `data-recalling`) and the grown shape that does is an outline drawn
    * behind it (grown.ts), which a slice cannot wear: the pill stays the
-   * look, its slice clear, and the queued edit's shape takes each change on
-   * the cut's own frames (`followPill`).
+   * look, its slice clear, and each grown shape standing on its top (the
+   * queued edit's, an ask's, a menu's) takes each change on the cut's own
+   * frames (`followPill`).
    */
   function grows(): GrowTarget | null {
     const node = field;
@@ -656,9 +657,41 @@
             element,
             clip: element === recalling.fieldWrap,
           })),
-      follow: (change) => queued.followPill(change),
+      follow: (change) => {
+        queued.followPill(change);
+        grown.followPill(change);
+        grownMenu.followPill(change);
+      },
     };
   }
+
+  // The pill laid out at a height no cut drew (the window narrowing, less
+  // motion, a chip row coming): what stands on its top stands there again,
+  // in the next frame.
+  $effect(() => {
+    const node = pill;
+    if (!node) {
+      return;
+    }
+    let base: number | null = null;
+    const sizes = frameObserver(
+      () => {
+        if (base === null) {
+          return;
+        }
+        queued.pillLaid(base);
+        grown.pillLaid(base);
+        grownMenu.pillLaid(base);
+      },
+      {
+        read: ([entry]) => {
+          base = entry?.borderBoxSize[0]?.blockSize ?? base;
+        },
+      }
+    );
+    sizes.observe(node);
+    return () => sizes.disconnect();
+  });
 
   /* ---- the canvas: the draft's drawing, standing over the field -------- */
 
@@ -1580,7 +1613,7 @@
                out once and drawn by grow-cut on the pill's head (`grows`),
                on the field's clock (`fieldClock`). No scrollbar is drawn, so
                the text wraps at the field's full width in every state. While another draft's words
-               fly in over it, or an ask's card stands over it, it draws none
+               fly in over it, it draws none
                of its own text or caret; while the wheel is up, no caret. -->
           <MentionField
             aria-activedescendant={recalling.recall

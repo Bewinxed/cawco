@@ -37,6 +37,7 @@ import type { PermissionResult } from "@cawco/core/session-messages";
 import { type Snippet, tick, untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { minimizedAsks } from "../minimized-asks.svelte";
 import type { PendingPermission } from "../stores/sessions.svelte";
 import type { ComposerDraft } from "./composer-draft.svelte";
@@ -136,9 +137,10 @@ export class GrownAsk {
   /** Whether what stands in the shape is up. */
   askShown = $state(false);
   /**
-   * The grown shape's measures: the pill's height when it grew (the shape's
-   * foot, held for the whole ask), how far over it the card reaches, and the
-   * room the card has.
+   * The grown shape's measures: the pill's height (the shape's foot, which
+   * the card stands on, following the pill as the draft under the card
+   * gains and gives up lines), how far over it the card reaches, and the
+   * room the card has over the pill.
    */
   askBox = $state<{
     base: number;
@@ -244,7 +246,7 @@ export class GrownAsk {
       sizes.observe(node);
       const remeasure = () => {
         if (this.askBox) {
-          this.askBox.max = this.#askRoom();
+          this.askBox.max = this.#askRoom(this.askBox.base);
         }
       };
       window.addEventListener("resize", remeasure);
@@ -282,8 +284,52 @@ export class GrownAsk {
     }
   }
 
-  /** The room over the pill the ask can stand in, under the pane's top. */
-  #askRoom(): number {
+  /**
+   * The pill grew or shrank under the card on its cut's run (a line the
+   * draft gained or gave up as it is typed): the shape and the card it
+   * clips take the change on the same frames (GrownShape `glideBase`), the
+   * card laid out at the taller of the two heights while it glides, then
+   * at the pill's, and its room gives up what the pill took.
+   */
+  followPill(change: GrowChange): void {
+    const shape = this.#askShape;
+    const box = this.askBox;
+    if (!(shape && box && this.askRaised)) {
+      return;
+    }
+    box.base = Math.max(change.from, change.to);
+    box.max = this.#askRoom(change.to);
+    shape.glideBase(change, () => {
+      if (this.askBox && this.#askShape === shape) {
+        this.askBox.base = change.to;
+      }
+    });
+  }
+
+  /**
+   * The pill laid out at a height no cut drew (the window narrowing, less
+   * motion, a chip row coming): the card stands on its top at once.
+   */
+  pillLaid(base: number): void {
+    const shape = this.#askShape;
+    const box = this.askBox;
+    if (!(shape && box && this.askRaised)) {
+      return;
+    }
+    if (Math.abs(base - box.base) > 0.5) {
+      box.base = base;
+      shape.base = base;
+    }
+    box.max = this.#askRoom(base);
+  }
+
+  /**
+   * The room over a pill `base` tall the ask can stand in, under the pane's
+   * top: from the pill's foot (the shell's, the pill standing last in it),
+   * so it holds while the pill is drawn at another height than it is laid
+   * out at.
+   */
+  #askRoom(base: number): number {
     const dockEl = this.#parts.dock();
     const shell = this.#parts.shell();
     if (!(dockEl && shell)) {
@@ -294,8 +340,9 @@ export class GrownAsk {
     );
     const { top } = dockEl.getBoundingClientRect();
     // In the layout's px: the panel may still be rising out of its scale.
-    const over = (shell.getBoundingClientRect().top - top) / layoutScale(shell);
-    return Math.max(0, over - gap);
+    const foot =
+      (shell.getBoundingClientRect().bottom - top) / layoutScale(shell);
+    return Math.max(0, foot - base - gap);
   }
 
   /** The shape takes the card's height, from wherever it is drawn. */
@@ -321,7 +368,7 @@ export class GrownAsk {
     }
     // Every size first, before anything is written: one layout per growth.
     const { size } = measureShape(shellEl, pillEl, fieldEl);
-    const max = this.#askRoom();
+    const max = this.#askRoom(size.base);
     // What else grows out of the pill puts itself away: the ask has it.
     this.#parts.putAway();
     if (document.activeElement === fieldEl) {
@@ -405,7 +452,7 @@ export class GrownAsk {
       }
     }
     if (this.askBox) {
-      this.askBox.max = this.#askRoom();
+      this.askBox.max = this.#askRoom(this.askBox.base);
     }
     this.#fitAsk(dur("--duration-base"), true);
     this.askShown = true;

@@ -489,7 +489,7 @@ import { createInstalls } from "./installs";
 import { instanceTimes } from "./instance-out";
 import { createIntake } from "./intake";
 import { jevAccess } from "./jev";
-import { JevFailed, jevType, offLine } from "./jev-placement";
+import { type JevFailed, jevType, offLine, orOff } from "./jev-placement";
 import { createJevTasks, phoneRequestRoutes } from "./jev-tasks";
 import { joinRoutes } from "./join";
 import { streamLargeJson } from "./json-response";
@@ -10577,7 +10577,7 @@ export const createServer = (
    * names no type, harness or model and continues no session: Jev's choice from the parent's
    * project's catalog while Jev is on; off, the delegating session named
    * none, so "medium" (work-items' default, undefined here). A Jev that does
-   * not answer refuses the call in its words (the route's 502).
+   * not answer takes the off rule: the call goes on, as "medium".
    */
   const delegateTypeFor = async (request: {
     fork?: boolean;
@@ -10606,15 +10606,19 @@ export const createServer = (
     }
     const projectId = parent?.projectId ?? null;
     const access = jevAccess(db);
-    if (!access) {
+    const byOffRule = (failed?: JevFailed) => {
       offLine(
         "type",
         projectId,
-        `the delegating session named no type for “${request.title}”, so it runs "medium"`
+        `the delegating session named no type for “${request.title}”, so it runs "medium"`,
+        failed
       );
       return {};
+    };
+    if (!access) {
+      return byOffRule();
     }
-    try {
+    return await orOff(async () => {
       const type = await jevType(
         access,
         projectId,
@@ -10623,14 +10627,7 @@ export const createServer = (
       );
       console.log(`[work-items] “${request.title}” runs ${type}, Jev's choice`);
       return { type };
-    } catch (error) {
-      if (error instanceof JevFailed) {
-        throw new Error(`${error.message} Nothing was started; name a type.`, {
-          cause: error,
-        });
-      }
-      throw error;
-    }
+    }, byOffRule);
   };
   /**
    * `delegate` naming its task: an attempt at it on the dispatcher's one

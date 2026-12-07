@@ -277,6 +277,11 @@ export class GrownShape {
   /** The drop's fold, while it runs. */
   #dropFold: Animation | null = null;
   readonly #clips = new Map<HTMLElement, () => ClipBox>();
+  /**
+   * The rows it clips that stand inside the pill, carried by the pill's own
+   * cut (motion/grow-cut `carry`): a glide moves them no further.
+   */
+  readonly #carried = new Set<HTMLElement>();
   /** The cuts the rows it clips run through while a morph or a glide runs. */
   readonly #clipRuns = new Map<HTMLElement, Animation>();
   readonly #taper: boolean;
@@ -546,15 +551,17 @@ export class GrownShape {
           clipPath: `inset(${OPEN} ${OPEN} ${(shiftAt(t) + r).toFixed(2)}px ${OPEN})`,
         }))
       ),
-      ...[...this.#clips.keys()].map((row) =>
-        play(
-          row,
-          times.map((t) => ({
-            offset: t / ms,
-            transform: `translateY(${shiftAt(t).toFixed(2)}px)`,
-          }))
-        )
-      ),
+      ...[...this.#clips.keys()]
+        .filter((row) => !this.#carried.has(row))
+        .map((row) =>
+          play(
+            row,
+            times.map((t) => ({
+              offset: t / ms,
+              transform: `translateY(${shiftAt(t).toFixed(2)}px)`,
+            }))
+          )
+        ),
     ];
     // The drop under it stretches to the shape's height at each moment, its
     // foot on the pill's: a blur's stretch never shows.
@@ -721,9 +728,21 @@ export class GrownShape {
     return { ext, at, inset };
   }
 
-  /** Cut `el` to the shape, in the box `box` says it stands in. */
-  clip(el: HTMLElement, box: () => ClipBox): void {
+  /**
+   * Cut `el` to the shape, in the box `box` says it stands in. A row inside
+   * the pill (`carried`) is moved by the pill's cut, not by a glide.
+   */
+  clip(
+    el: HTMLElement,
+    box: () => ClipBox,
+    { carried = false }: { carried?: boolean } = {}
+  ): void {
     this.#clips.set(el, box);
+    if (carried) {
+      this.#carried.add(el);
+    } else {
+      this.#carried.delete(el);
+    }
     if (this.#morph) {
       this.#replay();
     } else {
@@ -1223,6 +1242,7 @@ export class GrownShape {
     }
     this.#clipRuns.clear();
     this.#clips.clear();
+    this.#carried.clear();
   }
 }
 
