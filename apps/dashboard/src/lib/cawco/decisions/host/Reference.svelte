@@ -43,7 +43,6 @@
     glyph={look?.glyph}
     state={face?.state}
     title={name}
-    tone={look?.tone}
     {words}
   />
 {:else if face}
@@ -55,7 +54,6 @@
     onclick={press}
     state={face?.state}
     title={name}
-    tone={look?.tone}
     type="button"
     {words}
   /><RowFault

@@ -58,12 +58,10 @@ export const REFERENCE_LOOKS: Record<ThingKind, ReferenceLook> = {
   file: marked({ of: "file" }),
 };
 
-/** A mark as ReferenceFace draws it: its glyph, tinted by `tone`, or a session's harness's live mark. */
-/** A mark drawn as a glyph, tinted by `tone`. */
+/** A mark drawn as a glyph. */
 export interface GlyphLook {
   agent?: undefined;
   glyph: Component<{ class?: string }>;
-  tone?: string;
 }
 
 /** A mark as ReferenceFace draws it: a glyph, or a session's harness's live mark. */
@@ -73,14 +71,13 @@ export type MarkLook =
       /** Its harness (null: the neutral mark) and what its mark plays. */
       agent: { agent: string | null; state: SessionMarkState };
       glyph?: undefined;
-      tone?: undefined;
     };
 
 /**
  * Each mark a reference's chip wears before its words (core
  * reference-faces.ts `ReferenceMark`): a session's harness's live mark, an
  * artifact's kind's glyph (an artifact's chip, a pin's), a decision page's
- * glyph (a card's), the change glyph in the change ring's ink, a task's, a
+ * glyph (a card's), the change glyph, a task's, a
  * commit's, a file's and a routine's finder row mark, and an event's. The dashboard's chips
  * and a page of another origin draw each by this one map.
  */
@@ -98,7 +95,7 @@ export function markLook(mark: ReferenceMark): MarkLook {
       // A card is a question put to the person: the question mark (the owner's pin on a decision's chip).
       return { glyph: IconAsk };
     case "change":
-      return { glyph: IconRefresh, tone: "text-label-green" };
+      return { glyph: IconRefresh };
     case "task":
       return { glyph: IconTaskList };
     case "commit":

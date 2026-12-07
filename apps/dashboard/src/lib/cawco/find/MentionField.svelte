@@ -1,4 +1,13 @@
 <script lang="ts">
+  import { parseReference } from "@cawco/core/references";
+  import { skillWords } from "@cawco/core/skill-words";
+  import { mount, unmount, untrack } from "svelte";
+  import type { ClassValue, HTMLAttributes } from "svelte/elements";
+  import {
+    chipParts,
+    chipSections,
+    chipVariants,
+  } from "#lib/components/ui/chip/index.js";
   /**
    * A message field that names things: type "@" and words (spaces and all),
    * pick from the @ menu, and the words become a chip that reads as the
@@ -39,15 +48,7 @@
    * Keys while the menu is open: ↑↓ move, ↵ or Tab inserts, Escape leaves
    * the text plain; a whole word that matches nothing closes it.
    */
-  import { parseReference } from "@cawco/core/references";
-  import { skillWords } from "@cawco/core/skill-words";
-  import { mount, unmount, untrack } from "svelte";
-  import type { ClassValue, HTMLAttributes } from "svelte/elements";
-  import {
-    chipParts,
-    chipSections,
-    chipVariants,
-  } from "#lib/components/ui/chip/index.js";
+  import { above } from "#lib/components/ui/elevated/index.js";
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
@@ -130,6 +131,8 @@
       "class" | "onsubmit" | keyof Handlers
     > = $props();
 
+  /** The level one above a chip's slot, whose ground a chip's glyph is drawn in (design.css `chip-lead`). */
+  const glyphLevel = above("float");
   const SPACE = /\s/u;
   const CHIP = "[data-mention-chip]";
   // A copy that reaches past the field (the page selected whole) gives each
@@ -384,7 +387,6 @@
       label: mentioned.label,
       handle: said,
       tip: said,
-      tone: "quiet",
       glyph: provisional(mentioned),
     });
     lookUp(mentioned).then((chip) => {
@@ -400,7 +402,6 @@
       }
       const row = rowOf(chip.result, Date.now());
       span.dataset.tip = chip.tip;
-      span.dataset.tone = row.state.tone;
       span.setAttribute("aria-label", `${chip.label}, ${chip.tip}`);
       const glyph = span.querySelector("[data-mention-glyph]");
       if (!(glyph instanceof HTMLElement)) {
@@ -409,7 +410,7 @@
       glyph.replaceChildren();
       const mounted = mount(FindGlyph, {
         target: glyph,
-        props: { glyph: row.glyph, class: "size-full" },
+        props: { glyph: row.glyph, class: "size-full", level: glyphLevel },
       });
       chips.set(span, () => unmount(mounted));
     });
@@ -683,7 +684,6 @@
     label: string;
     handle: string;
     tip: string;
-    tone: string;
     glyph: RowGlyph;
   }): HTMLElement {
     const span = document.createElement("span");
@@ -701,14 +701,13 @@
     span.dataset.copies = chip.serialised;
     span.dataset.tip = chip.tip;
     span.dataset.handle = chip.handle;
-    span.dataset.tone = chip.tone;
     span.setAttribute("role", "img");
     span.setAttribute("aria-label", `${chip.label}, ${chip.tip}`);
     const glyph = document.createElement("span");
-    // The glyph in its chip's status ink (the chip's own `data-tone`), at
-    // the chip's mark size (ui/chip `--chip-mark`), or a session's live
-    // mark in its own; its hook is its own attribute, as the chip's is.
-    glyph.className = `${chipParts.lead} ${chipSections.lead} text-tx-2 [[data-tone=live]>&]:text-live [[data-tone=attn]>&]:text-caution [[data-tone=fail]>&]:text-danger`;
+    // The glyph in the chip's raised lead (ui/chip `chip-lead`) at the
+    // chip's mark size (`--chip-mark`), or a session's live mark in its
+    // own; its hook is its own attribute, as the chip's is.
+    glyph.className = `${chipParts.lead} ${chipSections.lead}`;
     glyph.setAttribute("data-mention-glyph", "");
     glyph.dataset.slot = "lead";
     glyph.setAttribute("aria-hidden", "true");
@@ -720,7 +719,7 @@
     span.append(glyph, words);
     const mounted = mount(FindGlyph, {
       target: glyph,
-      props: { glyph: chip.glyph, class: "size-full" },
+      props: { glyph: chip.glyph, class: "size-full", level: glyphLevel },
     });
     chips.set(span, () => unmount(mounted));
     return span;
@@ -728,7 +727,7 @@
 
   function chipNode(chip: Chip): HTMLElement {
     const row = rowOf(chip.result, mention.now);
-    return chipShape({ ...chip, tone: row.state.tone, glyph: row.glyph });
+    return chipShape({ ...chip, glyph: row.glyph });
   }
 
   /**

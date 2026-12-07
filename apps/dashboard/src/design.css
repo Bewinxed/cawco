@@ -1457,6 +1457,21 @@
 }
 @utility chip-lead {
   @apply chip-section grid place-items-center rounded-s-xs border-e;
+  /* Its glyph a piece standing one level above the slot, in the opposite
+     scheme (the owner's pick of the raised lead, 2026-12-07): the ground
+     of that level (the glyph's `data-level`, `above`) as the other scheme
+     draws it, its own `color-scheme` flipped so the token's light-dark()
+     takes the other side (the kit's `dark` variant, which reads a frame's
+     `data-scheme` as well as the root's class), with the lift's contact and
+     step shadows under it. */
+  & > svg[data-level] {
+    color-scheme: dark;
+    @variant dark {
+      color-scheme: light;
+    }
+    color: var(--ground);
+    filter: drop-shadow(var(--edge-contact)) drop-shadow(var(--edge-step));
+  }
 }
 @utility chip-trail {
   @apply chip-section flex items-center justify-center gap-space-1 rounded-e-xs border-s;

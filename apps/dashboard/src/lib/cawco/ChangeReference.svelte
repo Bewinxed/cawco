@@ -31,6 +31,5 @@
   data-change-chip={id}
   glyph={look.glyph}
   refKey="ref:{id}:change"
-  tone={look.tone}
   {words}
 />
