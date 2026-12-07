@@ -9,7 +9,7 @@
    * what its host said of the reference (core reference-faces.ts), so a
    * reference looks one way wherever it is drawn.
    *
-   * The mark is `glyph` tinted by `tone`, or a session's harness's live
+   * The mark is `glyph`, or a session's harness's live
    * mark (`agent`, ui/agent-mark, bare: the chip is its tile), or `mark`
    * drawn whole in the lead's box.
    */
@@ -18,9 +18,9 @@
   import type { HTMLAttributes } from "svelte/elements";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Chip } from "#lib/components/ui/chip/index.js";
+  import { above } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Progress } from "#lib/components/ui/progress/index.js";
-  import { cn } from "#lib/utils.js";
   import type { ThingStatus } from "./reference-things.svelte";
 
   let {
@@ -30,7 +30,6 @@
     state = null,
     stateClass = "text-tx-2",
     glyph: Glyph,
-    tone = "text-tx-2",
     agent,
     mark,
     status = null,
@@ -47,9 +46,7 @@
     state?: string | null;
     /** The classes its state takes. */
     stateClass?: string;
-    glyph?: Component<{ class?: string }>;
-    /** The glyph's colour, a text utility. */
-    tone?: string;
+    glyph?: Component<{ class?: string; "data-level"?: string }>;
     /** A session's: its harness (null: the neutral mark) and what its mark plays. */
     agent?: { agent: string | null; state: SessionMarkState };
     mark?: Snippet;
@@ -58,6 +55,8 @@
     /** Its share done as the kit's progress bar in the trail, "k of n" kept for a screen reader. */
     progress?: { done: number; total: number } | null;
   } = $props();
+  /** The level one above the chip's slot, whose ground its glyph is drawn in (design.css `chip-lead`). */
+  const glyphLevel = above("float");
 </script>
 
 {#snippet leadMark()}
@@ -66,7 +65,7 @@
   {:else if agent}
     <AgentMark agent={agent.agent ?? ""} bare size="dot" state={agent.state} />
   {:else if Glyph}
-    <Glyph class={cn("block size-full", tone)} />
+    <Glyph class="block size-full" data-level={glyphLevel} />
   {/if}
 {/snippet}
 

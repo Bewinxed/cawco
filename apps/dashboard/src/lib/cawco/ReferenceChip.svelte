@@ -7,7 +7,7 @@
    * press the hub refused said beside it, kept through a reload under
    * `refKey`, with Try again.
    *
-   * Its mark is `glyph` in the row mark's box, tinted by `tone`, or `mark`
+   * Its mark is `glyph` in the row mark's box, or `mark`
    * drawn whole.
    */
   import type { Component, Snippet } from "svelte";
@@ -25,7 +25,6 @@
     refKey,
     words,
     glyph: Glyph,
-    tone = "text-tx-2",
     mark,
     onpress,
     href,
@@ -45,8 +44,6 @@
     refKey: string;
     words: string;
     glyph?: Component;
-    /** The glyph's colour, a text utility. */
-    tone?: string;
     mark?: Snippet;
     /** Runs as it is pressed, before the artifact opens. */
     onpress?: () => void;
@@ -76,7 +73,6 @@
     {href}
     {mark}
     onclick={() => onpress?.()}
-    {tone}
     {words}
   />
 {:else}
@@ -87,7 +83,6 @@
       onpress?.();
       return press();
     }}
-    {tone}
     type="button"
     {words}
     {...rest}

@@ -20,9 +20,7 @@
   import { IconFolder } from "#lib/icons.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { chipPeek } from "./chip-peek.svelte";
-  import { MARK_INK, markHue } from "./mark";
   import type { ElementProps } from "./markdown-fleet";
-  import { folderOf } from "./projects";
   import ReferenceFace from "./ReferenceFace.svelte";
   import { type MarkLook, markLook, REFERENCE_LOOKS } from "./reference-looks";
   import { openThing } from "./reference-open.svelte";
@@ -36,20 +34,16 @@
   const thing = $derived(isThingKind(kind) ? thingNamed(kind, id) : null);
   const look = $derived(isThingKind(kind) ? REFERENCE_LOOKS[kind] : null);
   /**
-   * A project's chip wears its folder in the project's hue, as its group on
-   * the sidebar and on Home does (the owner's pin on a project's chip:
-   * "project icon … should also be tinted in the project color").
+   * A project's chip wears its folder (the owner's pin on a project's
+   * chip: "project icon").
    */
   const projectRow = $derived(
     kind === "project" ? projectsStore.project(id) : null
   );
-  /** The mark its kind wears: a project's folder in its hue, else its kind's look. */
+  /** The mark its kind wears: a project's folder, else its kind's look. */
   const markOf = (): MarkLook | null => {
     if (projectRow) {
-      return {
-        glyph: IconFolder,
-        tone: MARK_INK[markHue(folderOf(projectRow))],
-      };
+      return { glyph: IconFolder };
     }
     return look?.mark ? markLook(look.mark) : null;
   };
@@ -95,7 +89,6 @@
     state={thing?.state}
     status={thing?.status}
     stateClass={look.state}
-    tone={mark?.tone}
     type="button"
     {words}
     bind:ref={chip}

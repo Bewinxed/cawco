@@ -41,6 +41,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Chip } from "#lib/components/ui/chip/index.js";
+  import { above } from "#lib/components/ui/elevated/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconArrowUpRight, IconComment } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
@@ -82,6 +83,8 @@
     /** The comment a call answered, under its line: "Your comment on <page>" and its state. */
     answer?: boolean;
   } = $props();
+  /** The level one above the chip's slot, whose ground its glyph is drawn in (design.css `chip-lead`). */
+  const glyphLevel = above("float");
   const here = sessionHere();
   const panelId = $props.id();
 
@@ -472,18 +475,10 @@
      state in its trail. -->
 {#snippet pinLead()}
   <!-- The comment glyph in the chip's raised lead, as any chip's mark
-       stands, in the comment coral while the pin is open and the muted ink
-       once it is answered, moved or gone; the pin's number is its status,
+       stands; the pin's number is its status,
        in the trail (the owner's pin on the pin chip: "put the count in
        status and the comment icon in the first slot"). -->
-  <IconComment
-    class={[
-      "block size-full",
-      pin && (markState(pin) === "resolved" || pin.movedAt)
-        ? "text-tx-2"
-        : "text-accent",
-    ]}
-  />
+  <IconComment class="block size-full" data-level={glyphLevel} />
 {/snippet}
 {#snippet pinTrail()}
   <span class="num text-tx-2" data-slot="state">{named?.number ?? ""}</span>
