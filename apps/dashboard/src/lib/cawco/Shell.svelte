@@ -1505,8 +1505,11 @@
       .filter(Boolean)
       .map(decodeURIComponent);
     switch (section) {
+      // Home names nothing: the page says what it is, and "Fleet" was a
+      // name for it he never uses (the owner, 2026-12-07: "why does it say
+      // fleet at the top?").
       case undefined:
-        return "Fleet";
+        return "";
       case "session":
         return sessionName(id);
       case "project":

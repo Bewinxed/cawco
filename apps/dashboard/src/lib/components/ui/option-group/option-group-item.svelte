@@ -77,7 +77,7 @@
         : [
             // Its name over its note, every tile's rows one height (the
             // group's rows, shared by subgrid).
-            "row-span-2 grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap control-dashed-off text-start disabled:bg-transparent disabled:text-tx-2",
+            "row-span-2 grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap control-dashed-off text-start disabled:[--control-fill:transparent] disabled:text-tx-2",
             // Bare: no fill and no edge at rest; the pick's pill and the
             // pointer's ring still mark it, on the picture's own edges
             // across (`tile-bleed`).

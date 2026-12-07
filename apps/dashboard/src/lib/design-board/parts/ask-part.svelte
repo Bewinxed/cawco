@@ -45,7 +45,19 @@
   import { SESSIONS } from "./fleet";
   import SchemePair from "./SchemePair.svelte";
 
-  let { kind }: { kind: AskPartKind } = $props();
+  let {
+    kind,
+    draftLines = 0,
+  }: {
+    kind: AskPartKind;
+    /**
+     * Lines of a draft written under the ask once it has grown: typed into
+     * the light pane's field, which keeps the keys and stands open to its
+     * whole height; the dark pane's stays folded to its first line, as a
+     * field the person is not writing in does.
+     */
+    draftLines?: number;
+  } = $props();
 
   // The hub live, the session's machine online: the ask as the person answers it.
   provideHub({
@@ -129,6 +141,47 @@
     return () => cancelAnimationFrame(frameId);
   };
 
+  /** A reply being written while the question waits, `lines` lines long. */
+  const DRAFT = [
+    "Before I pick, a few things about the scratch volume:",
+    "it is the 2 TB NVMe on build-box, mounted at /mnt/scratch,",
+    "and it is wiped only when I reformat it by hand.",
+    "The nightly backup skips it, so nothing there is safe for good.",
+    "The CI runners write their caches there too, under /mnt/scratch/ci,",
+    "so keep the new folder out of that tree.",
+    "Disk is at 61% today; the logs rotate weekly.",
+    "If it fills, the runners fail before anything else does.",
+    "Permissions: it belongs to the builders group, mode 2775.",
+    "Your agent user is in that group already.",
+    "So ~/scratch on build-box is a symlink to /mnt/scratch/agents.",
+    "Use that, and tell me the full path once it is made.",
+  ];
+
+  /**
+   * Writes `draftLines` lines into the field once the card has grown, as a
+   * person writing under the question does: the light pane's field takes
+   * the keys with them, the dark pane's only the words.
+   */
+  const typeDraft = (scheme: "light" | "dark") => (node: HTMLElement) => {
+    let frameId = 0;
+    let tries = 0;
+    const step = () => {
+      tries += 1;
+      if (!node.querySelector('[data-prompt-shown] [data-slot="option"]')) {
+        frameId = tries < 120 ? requestAnimationFrame(step) : 0;
+        return;
+      }
+      const words = DRAFT.slice(0, draftLines).join("\n");
+      if (scheme === "light") {
+        drafts[scheme].ask(words);
+      } else {
+        drafts[scheme].text = words;
+      }
+    };
+    frameId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frameId);
+  };
+
   /** What stands highest in the dock: the ask grown over the pill, or, with none up (a question folded to its bar), the tray row's bar. */
   const HIGHEST = ['[data-slot="ask"]', '[data-slot="lift"]'];
 
@@ -179,6 +232,11 @@
       }
     };
     // The ask mounts once the composer has grown into it.
+    // The pill grows under the card as a draft gains lines, lifting it.
+    const pill = stage.querySelector<HTMLElement>('[data-slot="cin"]');
+    if (pill) {
+      sizes.observe(pill);
+    }
     const mounts = new MutationObserver(watch);
     mounts.observe(stage, { childList: true, subtree: true });
     watch();
@@ -203,6 +261,7 @@
       class="level-pane relative h-120 min-w-0 overflow-clip bg-(--ground) contain-layout"
       {@attach fitCard}
       {@attach kind === "other" ? typeOther : undefined}
+      {@attach draftLines > 0 ? typeDraft(scheme) : undefined}
     >
       <div data-slot="ask-stage" class="absolute inset-x-0 bottom-0 h-240">
         <div class="pointer-events-none absolute inset-0 z-1">

@@ -1131,6 +1131,19 @@
           {/if}
         {/if}
       {/each}
+      <!-- Whether work waits on the answer: what is paused until it, or
+           what the agent went ahead with meanwhile (core
+           permission-presentation.ts `stanceOf`, the words the push
+           carries), once for the whole ask, in the permission card's
+           detail style. -->
+      {#if presentation.detail}
+        <p
+          data-slot="detail"
+          class="mt-space-2 type-body text-tx-2 whitespace-pre-line wrap-anywhere text-pretty group-data-railed/body:ps-space-2"
+        >
+          {presentation.detail}
+        </p>
+      {/if}
     </div>
     <!-- The answer row, only when it holds something: a card the press
          answers ends on its options, the card's padding under them. Under a

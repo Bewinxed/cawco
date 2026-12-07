@@ -20,7 +20,7 @@
   let { change }: { change: ShapeChange } = $props();
 
   /** How many changed lines the glimpse shows. */
-  const LINES = 4;
+  const LINES = 6;
 
   let meta = $state<FileDiffMetadata | null>(null);
   let full = $state(false);
@@ -95,16 +95,18 @@
   type="button"
 >
   <span
-    class="flex min-w-0 items-center gap-space-2 px-space-3 py-space-2 type-code text-tx-2"
+    class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-space-2 px-space-3 py-space-2 type-code text-tx-2"
   >
-    <bdi class="min-w-0 flex-auto truncate">{change.path}</bdi>
-    {#if meta}
-      <span class="num flex flex-none gap-space-1">
-        <span class="text-label-green">+{stats.added}</span>
-        <span class="text-label-red">−{stats.removed}</span>
-      </span>
-    {/if}
-    <IconMaximize class="size-icon-md flex-none" />
+    <bdi class="line-clip">{change.path}</bdi>
+    <span class="flex items-center gap-space-2">
+      {#if meta}
+        <span class="num flex gap-space-1">
+          <span class="text-label-green">+{stats.added}</span>
+          <span class="text-label-red">−{stats.removed}</span>
+        </span>
+      {/if}
+      <IconMaximize class="size-icon-md flex-none" />
+    </span>
   </span>
   <span class="flex min-w-0 flex-col pb-space-2" data-slot="lines">
     {#each lines as line, i (i)}

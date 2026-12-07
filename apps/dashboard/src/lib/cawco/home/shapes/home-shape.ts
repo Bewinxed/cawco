@@ -1,3 +1,4 @@
+import type { MarkHue } from "../../mark";
 /**
  * What Home is fed while it is being shaped (tsk-652): the fleet as Home
  * reads it, in the words a glance needs. Home takes it as props, so its
@@ -26,8 +27,10 @@ import type { PendingPermission } from "../../stores/sessions.svelte";
  */
 export type WorkState = "moving" | "held" | "done";
 
-/** A project, as Home names it: its name, opening its page. */
+/** A project, as Home names it: its name and its mark's hue, opening its page. */
 export interface ShapeProject {
+  /** Its mark's hue, as the rest of the product draws the project. */
+  hue: MarkHue;
   id: string;
   name: string;
 }
@@ -60,31 +63,76 @@ export interface ShapeChange {
 }
 
 interface NeedBase {
+  /**
+   * What is going on in the work it asks from, in the agent's own words
+   * (tsk-676 `context`): one or two plain sentences, written so he decides
+   * without opening the conversation.
+   */
+  context: string;
   key: string;
+  /**
+   * What the agent went ahead with while it waits (core asks.ts
+   * `meanwhile`), one plain sentence; none: its work stopped until he
+   * answers. Needs you lists stopped work first.
+   */
+  meanwhile?: string;
   /** Its project, the one fact of where it runs Home shows; machine and harness are on open. */
   project: ShapeProject;
+  /** Why it is asked now, in the agent's own words (tsk-676 `reason`): one plain sentence. */
+  reason: string;
   /** The session it opens; a task's review opens its task. */
   sessionId: string | null;
   /** Its machine is away: it stands, and answering waits for the machine. */
   stale: boolean;
-  /** What was asked: the work's own name (its session's or its task's). */
-  title: string;
   /** How long it has waited, said short ("3m"). */
   wait: string;
-  /** What it wants, in the words it is asked. */
+  /** What it wants of him, in its own words: the card's headline (a permission's call, a question, what a review asks him to check, a design's choice). */
   want: string;
+}
+
+/**
+ * What a look option shows (tsk-676 `shows`): a picture of the answer, as
+ * the hub keeps it, with the words a screen reader says for it.
+ */
+interface ShapeShows {
+  alt: string;
+  src: string;
+}
+
+/**
+ * One answer a question offers, as tsk-676 stores it (the decision card's
+ * option fields, core decisions.ts `DecisionOption`): its label, why it is
+ * on the list (`line`, never empty), what picking it leads to (`builds`),
+ * what it costs where it costs something, whether the agent recommends
+ * it, and for a look, its picture.
+ */
+export interface ShapeOption {
+  builds?: string;
+  cost?: string;
+  label: string;
+  line: string;
+  recommended?: boolean;
+  shows?: ShapeShows;
+}
+
+/** One question of an ask: its words, whether several answers go, and its options. */
+interface ShapeAsk {
+  multiSelect: boolean;
+  options: ShapeOption[];
+  question: string;
 }
 
 /**
  * A thing waiting on him, by what deciding it takes, each its own anatomy
  * on Home: a permission (a call to approve, its command shown); a question
- * (its options as chips); a preview (a design's directions, drawn side by
- * side); a decision (a decision page's card, its options in words); a
- * review (a finished task, its change shown).
+ * (its options in words, or as pictures where it is about a look); a
+ * preview (a design's directions, drawn side by side); a decision (a
+ * decision page's card, its options in words); a review (a finished task,
+ * its change shown).
  */
 export type ShapeNeed =
   | (NeedBase & { kind: "permission"; request: PendingPermission })
-  | (NeedBase & { kind: "question"; request: PendingPermission })
+  | (NeedBase & { kind: "question"; asks: ShapeAsk[] })
   | (NeedBase & { kind: "preview"; pick: ParkedPick })
   | (NeedBase & { kind: "decision"; card: ParkedCard })
   | (NeedBase & {
@@ -95,10 +143,12 @@ export type ShapeNeed =
       changes: ShapeChange[];
     });
 
-export type ShapeNeedKind = ShapeNeed["kind"];
-
 export interface ShapeFleet {
-  /** What needs him, longest-waiting first. */
+  /**
+   * What needs him, in the hub's one order (tsk-676, his pick): work
+   * stopped until he answers first, then work that went ahead, each
+   * longest-waiting first.
+   */
   needs: ShapeNeed[];
   /** The rest of the work, newest first: what is moving and what came back. */
   work: ShapeWork[];
@@ -107,14 +157,21 @@ export interface ShapeFleet {
 /** How a thing waiting was settled from Home: a permission's answer, a question answered, a direction or option picked, a review moved on. */
 export type ShapeVerdict = "approve" | "deny" | "answer" | "pick" | "send-back";
 
+/** Whether a question asks about a look: every option of one of its asks shows a picture. */
+const asksLook = (asks: ShapeAsk[]): boolean =>
+  asks.some((ask) => ask.options.every((option) => option.shows));
+
 /**
  * The room a thing waiting takes in Home's grid, by what it shows: two
- * columns for directions judged side by side (a preview), one for the
- * rest, a review's diff included, which scrolls across in its own box and
- * opens full size.
+ * columns for answers judged as pictures side by side (a preview's
+ * directions, a look question's pictures), one for the rest, a review's
+ * diff included, which opens full size.
  */
 export function roomOf(need: ShapeNeed): 1 | 2 {
-  return need.kind === "preview" ? 2 : 1;
+  return need.kind === "preview" ||
+    (need.kind === "question" && asksLook(need.asks))
+    ? 2
+    : 1;
 }
 
 /** Where opening it goes: its conversation, or its task's project. */
