@@ -20,9 +20,15 @@
   } = $props();
 </script>
 
-<div class="flex min-w-0 items-center gap-space-2" data-slot="acts">
-  {@render back?.()}
-  <div class="ms-auto flex flex-none items-center gap-space-2">
-    {@render on()}
-  </div>
+<!-- Words-and-trail columns (design.css `grid-cols-fluid-auto`): the act
+     that turns it back at the start, the one that lets it go on in the
+     trailing column, whether or not a back act stands. -->
+<div
+  class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-space-2"
+  data-slot="acts"
+>
+  {#if back}
+    <div class="justify-self-start">{@render back()}</div>
+  {/if}
+  <div class="col-start-2 flex items-center gap-space-2">{@render on()}</div>
 </div>

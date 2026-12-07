@@ -60,6 +60,8 @@ export interface ShapeChange {
 }
 
 interface NeedBase {
+  /** The agent asking (its harness), whose mark leads the card. */
+  agent: string;
   key: string;
   /** Its project, the one fact of where it runs Home shows; machine and harness are on open. */
   project: ShapeProject;
@@ -71,8 +73,10 @@ interface NeedBase {
   title: string;
   /** How long it has waited, said short ("3m"). */
   wait: string;
-  /** What it wants, in the words it is asked. */
+  /** What it wants of him, in its own words: the card's headline (a permission's call, a question, what a review asks him to check, a design's choice). */
   want: string;
+  /** Why it is asked, in one plain sentence under the headline. */
+  why: string;
 }
 
 /**

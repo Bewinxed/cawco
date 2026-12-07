@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * A permission on Home: what the call will do, in the session's own
-   * words, then the command itself in the kit's code well on one line, cut
+   * A permission on Home, under its card's headline (what the call will
+   * do, in the session's own words): the command itself in the kit's code well on one line, cut
    * with an ellipsis, as the composer's card stands it until opened (its
    * whole text the well's tooltip), then Deny and Approve at
    * opposite ends (NeedActs). Who asks, what happens to what, and the
@@ -24,7 +24,6 @@
   const command = $derived(need.request.presentation.command?.trim());
 </script>
 
-<p class="m-0 line-clamp-2 type-body text-tx text-pretty">{need.want}</p>
 {#if command}
   <div
     class={wellVariants({ look: "code", class: "py-space-2" })}
