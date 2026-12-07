@@ -29,7 +29,6 @@
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
-  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { IconFolder } from "#lib/icons.js";
   import { markColour } from "../../mark";
   import CategoryHead from "./CategoryHead.svelte";
@@ -117,17 +116,15 @@
     </div>
   {/if}
   {#each groups as group (group.project.id)}
-    <!-- A project's micro-bento: a panel a step over the board, its cards a
-         step over it (the owner, 2026-12-07). -->
+    <!-- A project's micro-bento: its name over its cards, which stand a step
+         over the board (the owner, 2026-12-07). -->
     <!-- The packer's cell: it measures the cell's box, padding included,
          so the room under a panel is the cell's own foot pad. -->
     <div class="min-w-0 pb-space-3" data-room={group.room}>
-      <Elevated
+      <section
         aria-labelledby="needs-{group.project.id}"
-        as="section"
-        class="flex min-w-0 flex-col gap-space-3 desk:p-space-2"
+          class="flex min-w-0 flex-col gap-space-3"
         data-slot="project-needs"
-        look="panel"
       >
         <CategoryHead
           count={group.needs.length}
@@ -160,7 +157,7 @@
             </div>
           {/each}
         </div>
-      </Elevated>
+      </section>
     </div>
   {/each}
 </div>

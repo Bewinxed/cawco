@@ -71,11 +71,9 @@
 {#snippet rows(works: ShapeWork[], key: string)}
   <div class="flex min-w-0 flex-col gap-space-4">
   {#each groupsOf(works) as group (group.project.id)}
-    <Elevated
+    <section
       aria-labelledby="{key}-{group.project.id}"
-      as="section"
-      class="flex min-w-0 flex-col gap-space-3 desk:p-space-2"
-      look="panel"
+      class="flex min-w-0 flex-col gap-space-3"
     >
       <CategoryHead
         count={group.works.length}
@@ -108,7 +106,7 @@
           />
         {/each}
       </RowList>
-      </Elevated>
+      </section>
     </Elevated>
   {/each}
   </div>
