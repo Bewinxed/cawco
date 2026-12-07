@@ -1492,7 +1492,11 @@ export const instances = sqliteTable(
     status: storedEnum(InstanceStatusSchema)("status")
       .notNull()
       .default("starting"),
-    /** Why the session died, for a dashboard that was not watching when it did. */
+    /**
+     * Why the session died, for a dashboard that was not watching when it
+     * did. Kept through its machine's word that its process runs after all
+     * (db instances.ts `promotedTo`); cleared by its next launch.
+     */
     lastError: text("last_error"),
     /** What `lastError` was, typed where it was found (core `LastErrorKind`); null when nothing typed it. */
     lastErrorKind: storedEnum(LastErrorKindSchema)("last_error_kind"),

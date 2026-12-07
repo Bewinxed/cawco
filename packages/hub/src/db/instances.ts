@@ -96,6 +96,21 @@ const MISFILED_LIVE: InstanceStatus[] = [
   "error",
 ];
 
+/**
+ * A row's promotion to a status a live process earns, on its machine's
+ * word (a beat or a register listing it, custody holding it, its own
+ * `init`). Its `lastError` stays: a launch that failed while its process
+ * lived on (the CLI refusing the mode asked and going on in its default,
+ * 2026-12-02) still says so once its machine finds that process, where a
+ * clean launch's row says nothing, its launch having cleared it
+ * (`openInstance`). Its `lastErrorKind` goes: each kind says what the
+ * session can no longer do (resume its conversation, start, come back after
+ * a restart), and what a row's sends and wakes decide by (`relaunchOf`),
+ * which a live process disproves.
+ */
+const promotedTo = (status: "running" | "starting") =>
+  ({ status, lastErrorKind: null }) as const;
+
 const END_PRIORITY: Record<SessionEndIntent, number> = {
   stop: 0,
   discard: 1,
@@ -2715,7 +2730,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         // hub correcting itself, not the session doing anything. Stamping it
         // here dated every live session on the machine to the register.
         db.update(instances)
-          .set({ status: "running", lastError: null, lastErrorKind: null })
+          .set(promotedTo("running"))
           .where(
             and(
               eq(instances.machineId, machineId),
@@ -2747,7 +2762,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         // at admission, and its CLI waited on a question nobody was shown.
         if (held.has(row.id)) {
           db.update(instances)
-            .set({ status: "starting", lastError: null, lastErrorKind: null })
+            .set(promotedTo("starting"))
             .where(eq(instances.id, row.id))
             .run();
           return { row, resumes: true };
@@ -2804,7 +2819,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
               // below omits `running`: a promotion is the hub agreeing with the
               // beat, not the session moving. It used to be stamped here, which
               // dated every session the beat corrected to the beat itself.
-              .set({ status: "running", lastError: null, lastErrorKind: null })
+              .set(promotedTo("running"))
               .where(
                 and(
                   eq(instances.machineId, machineId),
@@ -2845,7 +2860,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     markInstanceLive: (id) =>
       db
         .update(instances)
-        .set({ status: "running", lastError: null, lastErrorKind: null })
+        .set(promotedTo("running"))
         .where(
           and(eq(instances.id, id), inArray(instances.status, MISFILED_LIVE))
         )
@@ -2854,7 +2869,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     markInstanceAttaching: (id) =>
       db
         .update(instances)
-        .set({ status: "starting", lastError: null, lastErrorKind: null })
+        .set(promotedTo("starting"))
         .where(
           and(
             eq(instances.id, id),
