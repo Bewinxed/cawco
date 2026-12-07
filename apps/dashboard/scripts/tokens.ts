@@ -207,13 +207,14 @@ const inkAt = (role: string, k: number) =>
         `light-dark({color.${role}}, oklch(from {color.${role}} calc(l + ${(0.05 * k).toFixed(2)}) calc(c * ${(1 - 0.12 * k).toFixed(2)}) h))`
       );
 
-/** What a surface at `place` declares for what stands in it. */
-const levelDecls = (place: Place): string[] => {
+/** What a surface at `place`, named `name` (`--level`), declares for what stands in it. */
+const levelDecls = (place: Place, name: string): string[] => {
   // A float's edge and a lifted ink differ by level only by night, and a
   // recess is flat only where both schemes stand on a surface's own ground.
   const level = place.night;
   const float = floatOf(Math.max(place.day, place.night));
   return [
+    `--level: ${name};`,
     `--ground: ${pair(groundCss(place))};`,
     `--ground-up: ${pair(groundCss(moved(place, 1)))};`,
     `--ground-down: ${pair(groundCss(moved(place, -1)))};`,
@@ -247,15 +248,44 @@ const block = (selector: string, decls: string[]) =>
  */
 const PANE: Place = { day: 1, night: 1 };
 
+/** A level as `--level` names it, an ident a style query matches. */
+const nameOf = (level: number) => `level-${level}`;
+const paneName = (by: number) => (by === 0 ? "pane" : `pane-${by}`);
+
+/**
+ * Every level once, by name: its place, and the levels a step up and a
+ * step down from it, where the ladder has them (`stepped`).
+ */
+interface Rung {
+  down?: { name: string; place: Place };
+  name: string;
+  place: Place;
+  up?: { name: string; place: Place };
+}
+const rungs: Rung[] = [];
+
 const levels: string[] = [];
 for (let level = BOTTOM; level <= TOP; level += 1) {
   const named = `[data-level="${level}"], .level-${level}`;
+  const place = { day: level, night: level };
   levels.push(
     block(
       level === 0 ? `:root,\n${named}` : named,
-      levelDecls({ day: level, night: level })
+      levelDecls(place, nameOf(level))
     )
   );
+  rungs.push({
+    name: nameOf(level),
+    place,
+    up:
+      level < TOP
+        ? { name: nameOf(level + 1), place: moved(place, 1) }
+        : undefined,
+    down:
+      level > BOTTOM
+        ? { name: nameOf(level - 1), place: moved(place, -1) }
+        : undefined,
+  });
 }
 /**
  * The session pane (PaneLeaf): a step above the shell's ground (the page's,
@@ -265,15 +295,63 @@ for (let level = BOTTOM; level <= TOP; level += 1) {
  * split carried up a step at a time, as far as the ladder's top by night.
  */
 for (let by = 0; PANE.night + by <= TOP; by += 1) {
+  const place = moved(PANE, by);
   levels.push(
     block(
       by === 0
         ? '[data-level="pane"], .level-pane'
         : `[data-level="pane+${by}"]`,
-      levelDecls(moved(PANE, by))
+      levelDecls(place, paneName(by))
     )
   );
+  rungs.push({
+    name: paneName(by),
+    place,
+    up:
+      PANE.night + by < TOP
+        ? { name: paneName(by + 1), place: moved(place, 1) }
+        : undefined,
+    down: {
+      name: by === 0 ? nameOf(PANE.night - 1) : paneName(by - 1),
+      place: moved(place, -1),
+    },
+  });
 }
+
+/**
+ * The ladder's one rule for a piece that stands a step off what it is in
+ * without a level of its own (no `data-level`): a lifted piece (theme.css
+ * `control`, `lift`: an option row, a button, a chip, a badge) a step up,
+ * a cut one (`recess`: a well) a step down. What stands inside it takes
+ * its level from it: each child is the level a step from where the piece
+ * stands (its `--level`, read by a style query), with every value that
+ * level declares, and what is inside that child inherits them, so a badge
+ * in an option row lifts from the row, and a badge in a well from the
+ * well, with nothing written per component (the owner's pin 28 on Home:
+ * "ideally the token should automatically pick up that it's on an
+ * elevated surface"). The piece itself stands where it did: its own
+ * recipe reads the level it stands in. A child that is a level of its own
+ * (`data-level`, a surface) says its own.
+ */
+const LIFTED = ":is(.control, .lift):not([data-level]) > :not([data-level])";
+const CUT = ".recess:not([data-level]) > :not([data-level])";
+const stepped = rungs.flatMap((rung) =>
+  [
+    rung.up && { inside: LIFTED, to: rung.up },
+    rung.down && { inside: CUT, to: rung.down },
+  ]
+    .filter((one) => one !== undefined)
+    .map(({ inside, to }) =>
+      [
+        `@container style(--level: ${rung.name}) {`,
+        block(inside, levelDecls(to.place, to.name))
+          .split("\n")
+          .map((line) => `  ${line}`)
+          .join("\n"),
+        "}",
+      ].join("\n")
+    )
+);
 
 /** Each role's lifted ink and tinted ring, as `lift-ink` and `lift-tint` take it, the lift's own level's, a well's or a piece at its own level's. */
 /** What draws a lifted ink: `lift-ink`, and the two recipes that take it (`lift-tint`, `lift-solid`). */
@@ -323,6 +401,7 @@ const made = [
   "@layer theme {",
   block(":root", root),
   ...levels,
+  ...stepped,
   "}",
   "",
   "@layer utilities {",
