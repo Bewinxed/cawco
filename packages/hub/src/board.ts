@@ -226,6 +226,8 @@ const make = ({
   const toolsOwed = new Set<string>();
   /** Whether an input every tool list may read moved (db board-log.ts `tool_inputs`). */
   let toolInputsOwed = false;
+  /** Sessions whose row came to claim a process (db board-log.ts `process_up`): handed what they are owed. */
+  const processesUp = new Set<string>();
   /** What the views thread is owed hearing (views/changes.ts): told once the log is taken. */
   const viewsOwed = createViewChanges();
   /** Which rows the board lists may have moved: worked out again. */
@@ -333,8 +335,9 @@ const make = ({
   /**
    * Rows as every reader of the board is handed them: what the database
    * does not hold laid over each (presence, damage, running delegates,
-   * keep-alive's facts, its queued sends, its owed move, its stall). Whether
-   * its work item is live was read to list it, and goes no further.
+   * keep-alive's facts, its queued sends, its owed move, its stall, the
+   * requests it owns). Whether its work item is live was read to list it,
+   * and goes no further.
    *
    * Law `running-session-machine-connected` (core invariant.ts), paired with
    * the presence overlay: checked on the rows as they leave for a reader,
@@ -344,13 +347,16 @@ const make = ({
    */
   const asBoard = (rows: BoardInstanceRow[]): BoardRow[] => {
     const keeper = keepersNow().rows;
+    const pulls = db.sessionPulls.ofSessions(rows.map((row) => row.id));
     return damagedRecords
       .overlay(withSessionPresence(rows))
       .flatMap(({ workLive: _workLive, workDone, ...row }) => {
         const queued = keeper.queuedSends(row.id);
         const refused = keeper.moveRefusal(row);
         const stall = stalled.has(row.id) ? keeper.stall(row.id) : undefined;
+        const owned = pulls.get(row.id);
         const laid = laidRow(row, {
+          ...(owned ? { pulls: owned } : {}),
           runningDelegates: delegateCounts.get(row.id) ?? 0,
           ...(queued > 0 ? { queuedSends: queued } : {}),
           ...owedMoveOf(row, db.owedMoves.get(row.id)),
@@ -683,6 +689,7 @@ const make = ({
     tool_inputs: () => {
       toolInputsOwed = true;
     },
+    process_up: (id) => processesUp.add(id),
   };
 
   /** The change log, sorted into what each collection owes, and what the views hear. */
@@ -703,6 +710,22 @@ const make = ({
         keepersNow().followers.followSessions(new Set(ids))
       );
     }
+  };
+
+  /**
+   * Each session whose row the database moved into a status that claims a
+   * process, whichever path wrote it, is handed what it is owed (sends.ts
+   * `processUp`).
+   */
+  const handProcessesUp = (): void => {
+    if (processesUp.size === 0) {
+      return;
+    }
+    const up = [...processesUp];
+    processesUp.clear();
+    syncSection("publish: owed sends handed to processes up", () =>
+      keepersNow().followers.processesUp(up)
+    );
   };
 
   /** Which rows the board lists, worked out again when owed: what came is owed laying, what went is dropped. */
@@ -819,6 +842,7 @@ const make = ({
     // changed (whichever path wrote it), one in `error` or gone fails its
     // live item.
     followWritten(written);
+    handProcessesUp();
     const movedNow = Object.keys(changes).length > 0;
     if (movedNow) {
       version = at;

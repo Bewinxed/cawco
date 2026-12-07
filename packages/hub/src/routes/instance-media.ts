@@ -8,7 +8,12 @@ import { mediaCalls } from "../session-calls";
 export const instanceMediaRoutes = (
   ctx: Pick<
     HubContext,
-    "db" | "lifetime" | "machineCalls" | "sessionWorkspace" | "writes"
+    | "db"
+    | "lifetime"
+    | "machineCalls"
+    | "sessionPulls"
+    | "sessionWorkspace"
+    | "writes"
   > &
     MachineReadsContext
 ) => {

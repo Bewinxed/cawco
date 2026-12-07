@@ -383,8 +383,50 @@ export type ItemRead =
   | { kind: "unchanged" }
   | { kind: "gone" };
 
+/** A pull request's checks on its head commit: some still running, all passed, or one failed. */
+export type ChecksState = "pending" | "green" | "red";
+
+/**
+ * Where the follow of a pull request a session owns stands between reads
+ * (the hub keeps it): the ETag of its last read, the version the mirror
+ * holds (its updated-at, ms; null before it was first read, whose events
+ * are then a baseline and none is raised), and the head commit and checks
+ * the last read found.
+ */
+export interface FollowMark {
+  checks: ChecksState | null;
+  /** The ETags of the last read of its checks, as the provider keeps them; null before any. */
+  checksEtag: string | null;
+  etag: string | null;
+  head: string | null;
+  since: number | null;
+  /** What the mirror holds of it, for an event raised while the request itself is unchanged. */
+  snapshot: Pick<ItemSnapshot, "labels" | "state" | "title">;
+}
+
+/** What one follow of a pull request found: the request read as any item is, the events on it since its mark, and its head and checks now. */
+export interface Followed {
+  checks: ChecksState | null;
+  checksEtag: string | null;
+  events: SourceEvent[];
+  head: string | null;
+  read: ItemRead;
+}
+
 /** Single-item reads: a link's item, or a tracker's issue, read now. */
 export interface Items<Client> {
+  /**
+   * A pull request a session owns, followed: read as {@link read} reads
+   * it, and what happened on it since `mark` (a person's comment or review,
+   * a merge or close, its checks ending) as events. Absent: the provider's
+   * requests are read alone.
+   */
+  follow?: (
+    client: Client,
+    item: MirroredRef,
+    mark: FollowMark,
+    requestMs: number
+  ) => Effect.Effect<Followed, ProviderFailure>;
   kinds: readonly ItemKind[];
   /** One item, read conditionally with `etag` where the service has ETags, each request within `requestMs`. */
   read: (

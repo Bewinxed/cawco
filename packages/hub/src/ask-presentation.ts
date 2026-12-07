@@ -233,6 +233,10 @@ export const createAskPresenter = (
       }
       case "previews":
         return { ...db.previews.settings() };
+      case "denied_tools": {
+        const row = db.deniedTools().find((one) => one.tool === key);
+        return row && { use_instead: row.useInstead ?? null };
+      }
       default:
         return undefined;
     }

@@ -1,4 +1,4 @@
-/** The words of a denied tool: its refusal at call time, and a fleet denial's write refused. */
+/** The words of a denied tool: its refusal at call time, a fleet denial's write refused, and its write's approval card. */
 export const deniedToolWords = {
   /** What a session reads when it calls a tool denied to it and the denial names no replacement. */
   refused: (tool: string) => `cawco: ${tool} is denied to this session.`,
@@ -8,4 +8,22 @@ export const deniedToolWords = {
   blankTool: "a denied tool needs a name",
   blankInstead: (tool: string) => `the replacement for “${tool}” is blank`,
   notDenied: (tool: string) => `the fleet does not deny “${tool}”`,
+  /**
+   * An `admin_denied_tools_write` card, said against the fleet's denials as
+   * they stand: a put on a tool denied already changes only its replacement.
+   */
+  card: {
+    deny: (tool: string) => `Deny ${tool}`,
+    allow: (tool: string) => `Allow ${tool} again`,
+    useInstead: (tool: string, instead: string) =>
+      `Use ${instead} instead of ${tool}`,
+    dropInstead: (tool: string) => `Clear replacement for ${tool}`,
+    unchanged: (tool: string) => `No change to ${tool}`,
+    notDenied: (tool: string) => `${tool} isn't denied`,
+    insteadKey: "use instead",
+    affectsKey: "affects",
+    affects: "every session started after it",
+    none: "none",
+    was: (now: string, was: string) => `${now} (was: ${was})`,
+  },
 };

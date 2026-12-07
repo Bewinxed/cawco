@@ -211,6 +211,7 @@ import type { createProjectStarters } from "./project-starters";
 import type { createProjectStops } from "./project-stops";
 import type { ProjectTrash } from "./project-trash";
 import type { createProviderRetries } from "./provider-retries";
+import type { PullOwnersBackfill } from "./pull-owners-backfill";
 import type { createPush } from "./push";
 import type { ReachCalls } from "./reach-calls";
 import type { RegistryShape } from "./registry";
@@ -221,6 +222,7 @@ import type { RuleEngine } from "./rules";
 import type { SessionCallsDeps } from "./session-calls";
 import type { SessionIdentities } from "./session-identity";
 import type { createSessionLifecycle } from "./session-lifecycle";
+import type { SessionPulls } from "./session-pulls";
 import type { SettingPick } from "./setting-pick-shapes";
 import type { SshTunnels } from "./ssh-tunnels";
 import type { createStartModelMoves } from "./start-model-moves";
@@ -484,7 +486,6 @@ export interface ClosureContext {
   decisions: ReturnType<typeof createDecisions>;
   decisionsChanged: (projectId: string) => void;
   delegatedAttempt: WorkItemCallsDeps["delegatedAttempt"];
-  delegateTypeFor: WorkItemCallsDeps["delegateTypeFor"];
   delegateTypes: DelegateTypesShape;
   delegateWaits: ReturnType<typeof createDelegateWaits>;
   deletedProjects: ReturnType<typeof projectDelete>;
@@ -1050,6 +1051,8 @@ export interface ClosureContext {
   publishSend: (row: SentMessageRow) => void;
   publishStalls: () => void;
   publishUsage: (machineId?: string) => void;
+  /** The requests sessions opened before ownership was recorded, read once from each machine's transcripts (pull-owners-backfill.ts). */
+  pullOwnersBackfill: PullOwnersBackfill;
   pulses: Map<string, SessionPulse>;
   push: ReturnType<typeof createPush>;
   pushAgents: (machineId: string) => Promise<void>;
@@ -1226,6 +1229,8 @@ export interface ClosureContext {
   sessionAsleep: (instanceId: string) => void;
   sessionIdle: (row: { id: string; machineId: string }) => Promise<boolean>;
   sessionName: WorkItemCallsDeps["sessionName"];
+  /** Who owns a pull or merge request: the session that opened it (session-pulls.ts). */
+  sessionPulls: SessionPulls;
   sessionStartOf: (
     where: SessionLocation,
     signal: AbortSignal

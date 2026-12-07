@@ -99,8 +99,9 @@ const make = ({
   /**
    * A SEND NO PROCESS TOOK WAITS FOR THE SESSION'S NEXT PROCESS, NOT A TIMER.
    * When each session last had a process event: a start or attach sent to
-   * its machine, its launch up, its machine listing it attached, or its
-   * process ended (asleep, or settled by a beat). A send its machine hands
+   * its machine, its launch up, its machine listing it attached, its row
+   * coming to claim a process (sends.ts `processUp`), or its process ended
+   * (asleep, or settled by a beat). A send its machine hands
    * back (sends.ts `takeBack`) is owed; when no such event has come since it
    * was handed over, the session waits in {@link waitingForProcess} and
    * nothing owed to it goes until one does. Handed straight back out, one

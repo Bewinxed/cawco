@@ -84,6 +84,7 @@ import type { Revocations } from "./session-identity";
 import { type SessionIdentityDb, sessionIdentityDb } from "./session-identity";
 import { type SessionLinesDb, sessionLinesDb } from "./session-lines";
 import { type SessionPlansDb, sessionPlansDb } from "./session-plans";
+import { type SessionPullsDb, sessionPullsDb } from "./session-pulls";
 import { type SessionTasksDb, sessionTasksDb } from "./session-tasks";
 import { type SshMachinesDb, sshMachinesDb } from "./ssh-machines";
 import { type StagePlacesDb, stagePlacesDb } from "./stage-places";
@@ -198,6 +199,8 @@ interface HubStore {
   readonly returnRecap: ReturnRecapDb;
   /** Routines' triggers and runs (routines.ts). */
   readonly routines: TaskTriggersDb;
+  /** The pull and merge requests each session opened and owns (session-pulls.ts). */
+  readonly sessionPulls: SessionPullsDb;
   /** The background tasks each Claude session's process runs now (session-tasks.ts). */
   readonly sessionTasks: SessionTasksDb;
   /** The machines the hub added over SSH, and the connection it holds to each (ssh-tunnels.ts). */
@@ -435,6 +438,7 @@ const make = async (path: string): Promise<DbShape> => {
     previews: previewsDb(db),
     moveEndings: moveEndingsDb(db),
     folderMoves: folderMovesDb(db),
+    sessionPulls: sessionPullsDb(db),
     sessionTasks: sessionTasksDb(db),
     owedMoves: owedMovesDb(db),
     heldPicks: heldPicksDb(db),

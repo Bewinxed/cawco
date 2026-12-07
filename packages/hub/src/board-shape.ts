@@ -42,6 +42,8 @@ export interface BoardKeepers {
     viewsHear: (changes: ViewChanges) => void;
     /** A work item follows its session's life: the sessions whose rows were written (work-items.ts `followSessions`). */
     followSessions: (ids: ReadonlySet<string>) => void;
+    /** Sessions whose rows came to claim a process are handed what they are owed (sends.ts `processUp`). */
+    processesUp: (ids: readonly string[]) => void;
     /** An input every tool list may read moved (delegation-mcp.ts `toolInputsChanged`). */
     toolInputsChanged: () => void;
     /** An input of these sessions' own tool lists moved (delegation-mcp.ts `toolsMoved`). */
@@ -180,6 +182,7 @@ export const laidRow = (
     | "concluded"
     | "moveRefused"
     | "owedMove"
+    | "pulls"
     | "queuedSends"
     | "runningDelegates"
     | "stalled"

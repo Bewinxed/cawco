@@ -1334,7 +1334,11 @@ export interface InstanceRow {
   keepAlive?: KeepAlive;
   /** `mainline`, `scratch` for a spin-off, or `summariser`, never on the board. */
   kind: string;
-  /** What killed the session, on a row the agent reported as `error`: words a person reads. */
+  /**
+   * What killed the session, on a row the agent reported as `error`: words a
+   * person reads. A row its machine later finds running keeps them (a launch
+   * that failed while its process lived on); a launch clears them.
+   */
   lastError?: string | null;
   /**
    * What `lastError` was, typed where it was found; null when no producer
@@ -1399,6 +1403,12 @@ export interface InstanceRow {
    * does. The rails list a session under this project and no other.
    */
   projectId?: string | null;
+  /**
+   * The pull and merge requests it opened, which it owns, oldest first
+   * (hub session-pulls.ts): each one's state and checks as the hub last
+   * read them. Absent while it owns none.
+   */
+  pulls?: import("./session-pulls").SessionPull[];
   /**
    * The sends waiting for it (accepted, not yet read by its session; a keep-
    * alive ping aside): one starts its next turn. Laid over by the hub from

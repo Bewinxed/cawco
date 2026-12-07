@@ -70,6 +70,7 @@ import {
   TRIGGER_HOLDS,
 } from "@cawco/core/routine-kinds";
 import { SEND_STATES } from "@cawco/core/session-messages";
+import { CHECKS_STATES, PULL_VIA } from "@cawco/core/session-pulls";
 import {
   STARTER_GLYPHS,
   STARTER_PLACES,
@@ -180,6 +181,7 @@ import { hubSecrets, openOrNull } from "../secret-box";
 import { storedEnum, storedJson } from "../stored-json";
 import { machineColumn, projectColumn, sessionColumn } from "./owner-columns";
 import {
+  AcceptanceStatedSchema,
   AccountMoveBodySchema,
   AgentAuthSchema,
   AgentStatusSchema,
@@ -1492,7 +1494,11 @@ export const instances = sqliteTable(
     status: storedEnum(InstanceStatusSchema)("status")
       .notNull()
       .default("starting"),
-    /** Why the session died, for a dashboard that was not watching when it did. */
+    /**
+     * Why the session died, for a dashboard that was not watching when it
+     * did. Kept through its machine's word that its process runs after all
+     * (db instances.ts `promotedTo`); cleared by its next launch.
+     */
     lastError: text("last_error"),
     /** What `lastError` was, typed where it was found (core `LastErrorKind`); null when nothing typed it. */
     lastErrorKind: storedEnum(LastErrorKindSchema)("last_error_kind"),
@@ -2205,6 +2211,12 @@ export const workItems = sqliteTable(
     endedBlocked: integer("ended_blocked", { mode: "boolean" })
       .notNull()
       .default(false),
+    /**
+     * Its task's acceptance lines as its `finish_item` stated them, each met
+     * or not with its evidence; null when it stated none. Who decides' `done`
+     * member settles the task on them (dispatch.ts `acceptanceOf`).
+     */
+    acceptance: storedJson(AcceptanceStatedSchema)("acceptance"),
     createdAt: stampedNow("created_at"),
     endedAt: timestamp("ended_at"),
     /**
@@ -4885,11 +4897,12 @@ export const continuations = sqliteTable(
         "task",
         "move",
         "folder",
+        "event",
       ] as const satisfies readonly ContinuationAsker["kind"][])
     )("asked_by_kind")
       .notNull()
       .default("person"),
-    /** The session or task that asked, for `session` and `task`, and the folder move for `folder`; null otherwise. */
+    /** The session or task that asked, for `session` and `task`, the folder move for `folder`, the thing for `event`; null otherwise. */
     askedById: text("asked_by_id"),
     /** A move's own fields, for `move`; null otherwise. */
     askedByMove: storedJson(MoveAskerSchema)("asked_by_move"),
@@ -7136,6 +7149,43 @@ export const taskLinks = sqliteTable(
     uniqueIndex("task_links_record")
       .on(table.itemId)
       .where(sql`${table.mode} = 'record'`),
+  ]
+);
+
+/**
+ * A pull or merge request a session opened (core session-pulls.ts, hub
+ * session-pulls.ts), which that session owns: by `forge_post`, a
+ * connection's tool that creates one, or a forge's CLI in its shell. Kept
+ * under the project the session's records live in, so that project's poll
+ * of the forge follows it (links.ts `readLinks`) while it is open and its
+ * session is not archived, and each real update on it goes to this session
+ * (event-routes.ts). `head`, `checks` and `checks_etag` are where its follow
+ * stands (providers `FollowMark`); `moved_at` is when the follow last found
+ * it changed, which lays its session's row on the board again.
+ */
+export const sessionPulls = sqliteTable(
+  "session_pulls",
+  {
+    instanceId: sessionColumn("instance_id").notNull(),
+    projectId: projectKey(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => externalItems.id, { onDelete: "cascade" }),
+    /** The request's own URL, as its forge says it. */
+    url: text("url").notNull(),
+    via: storedEnum(z.enum(PULL_VIA))("via").notNull(),
+    ownedAt: stampedNow("owned_at"),
+    /** Its head commit as the last follow read it; null before one did. */
+    head: text("head"),
+    checks: storedEnum(z.enum(CHECKS_STATES))("checks"),
+    /** The ETags of its checks' last read (providers github/items.ts). */
+    checksEtag: text("checks_etag"),
+    movedAt: timestamp("moved_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.instanceId, table.itemId] }),
+    index("session_pulls_item").on(table.itemId),
+    index("session_pulls_project").on(table.projectId),
   ]
 );
 

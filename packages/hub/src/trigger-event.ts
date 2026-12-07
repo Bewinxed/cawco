@@ -19,7 +19,6 @@ export const PROJECT_ORIGIN = "project";
  */
 export const EVENT_SKILLS = {
   "routine-run": "project-routine-run",
-  "routine-report": "project-routine-report",
   "delegate-report": "project-delegate-report",
   "attempt-judgement": "project-attempt-judgement",
   "task-move": "project-task-move",
@@ -58,12 +57,6 @@ export interface TriggerEvent {
   /** What changed, verbatim: the comment, the pin's text, the event as data. */
   delta: string;
   /**
-   * The delegate whose report it is (a `delegate-report`): the session that
-   * started it owns it first, while it hears input, whatever its context's
-   * size, as any delegate's report reaches its parent.
-   */
-  from?: string;
-  /**
    * The project whose switch and spend cap a start answers to, when it is
    * not the thing's own: a fleet-watch cause kept in the Fleet project is
    * woken only while the stuck session's own project would start one.
@@ -75,6 +68,11 @@ export interface TriggerEvent {
   route?: string;
   /** The routine whose run or report it is: its mode wins, and a send names it (its origin). */
   routine?: string;
+  /**
+   * An inbound event's: the task that links its item, whose running attempt
+   * hears it when no session owns the item.
+   */
+  task?: string;
   /** The thing, and how a reader names it, its link included. */
   thing: Thing & { name: string };
   /**

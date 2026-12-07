@@ -3117,7 +3117,8 @@
       "session",
       "task",
       "move",
-      "folder"
+      "folder",
+      "event"
     ]
   },
   "continuations.asked_by_move": {
@@ -5001,6 +5002,28 @@
   "design_checks.submission": {
     "type": "object",
     "properties": {
+      "acceptance": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "evidence": {
+              "type": "string"
+            },
+            "line": {
+              "type": "string"
+            },
+            "met": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "evidence",
+            "line",
+            "met"
+          ]
+        }
+      },
       "blocked": {
         "type": "object",
         "properties": {
@@ -13992,6 +14015,22 @@
       "completed"
     ]
   },
+  "session_pulls.checks": {
+    "type": "string",
+    "enum": [
+      "pending",
+      "green",
+      "red"
+    ]
+  },
+  "session_pulls.via": {
+    "type": "string",
+    "enum": [
+      "forge_post",
+      "connection",
+      "shell"
+    ]
+  },
   "skills.refresh_outcome": {
     "type": "string",
     "enum": [
@@ -14703,6 +14742,28 @@
       "both"
     ]
   },
+  "work_items.acceptance": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "evidence": {
+          "type": "string"
+        },
+        "line": {
+          "type": "string"
+        },
+        "met": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "evidence",
+        "line",
+        "met"
+      ]
+    }
+  },
   "work_items.blocked_kind": {
     "type": "string",
     "enum": [
@@ -14833,6 +14894,28 @@
   "work_items.submission": {
     "type": "object",
     "properties": {
+      "acceptance": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "evidence": {
+              "type": "string"
+            },
+            "line": {
+              "type": "string"
+            },
+            "met": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "evidence",
+            "line",
+            "met"
+          ]
+        }
+      },
       "blocked": {
         "type": "object",
         "properties": {

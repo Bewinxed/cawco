@@ -1,10 +1,10 @@
 /**
  * The trigger router (tsk-310; PRD §5.3 D3, D4; the owner's cards "Where
  * triggers go", "What a trigger wakes" and "When the owner of a thing has
- * gone quiet"). Every trigger on a project's thing (a task's comment, move
- * or creation, a pin or a page's Send, a card to settle, a routine's run or
- * report, an inbound event, fleet watch's call for an overseer run, an attempt's
- * report or judgement) is one {@link TriggerEvent} through {@link route}.
+ * gone quiet"). Every trigger on a project's thing (a task's comment or
+ * the person's approval, a pin or a page's Send, a card to settle, a
+ * routine's run or report, an inbound event, fleet watch's call for an
+ * overseer run, an attempt's judgement) is one {@link TriggerEvent} through {@link route}.
  * Callers say what happened; this module alone decides who hears it. The
  * project's Caw conversation is never one of them: it hears only what the
  * person types to it and the reports of delegates it started (caw.ts).
@@ -13,10 +13,19 @@
  *   thing (so a burst on one thing reaches one session), else its live
  *   owner (a task's running attempt, the filer of a task the person
  *   approved, the session whose panel shows a page to the person, then its
- *   writer and up the writer's delegation chain), when that session is
- *   still open, even idle
- *   past its cache, and its context is under its token cap
- *   (core `STANDING_CONTEXT_SHARE`).
+ *   writer and up the writer's delegation chain; on an outside item, the
+ *   session that owns it, a pull request it opened, then the running
+ *   attempt of the task that links it), each followed to the session its
+ *   work goes on in (`continuedInto`), when that session is still open,
+ *   even idle past its cache: a send wakes one that sleeps. One whose
+ *   context is over its token cap (core `STANDING_CONTEXT_SHARE`) goes on
+ *   from a summary first, the trigger riding its continuation's opening
+ *   (the owner's pick "When the owner of a thing has gone quiet": compressed
+ *   first only when it is over half its context).
+ * - **An inbound event starts nothing** (the owner, 2026-12-07: "NOT
+ *   ALLOWED TO HAVE THIS HAPPEN WITH NO SESSION TO BE RESPONSIBLE FOR"): with
+ *   no session responsible for its item, it is kept on its item
+ *   (event-routes.ts) and no fresh session is started.
  * - **Else a fresh session** takes it: an ordinary hub-started session, a
  *   work item whose parent id names the thing (core `thingParentId`), host
  *   scope in the project's checkout, on its kind's settings
@@ -116,6 +125,8 @@ export type Routed =
   | { instanceId: string; to: "owner" }
   | { instanceId: string; itemId: string; started: boolean; to: "fresh" }
   | { to: "held"; why: string }
+  /** Nothing started, by rule: an inbound event no session is responsible for, kept on its item. */
+  | { to: "kept"; why: string }
   | { to: "lost"; why: string };
 
 /** The kind of setting each kind of trigger starts a fresh session on; undefined: the project's Caw settings. */
@@ -126,7 +137,6 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
     case "person-request":
       return event.thing.kind === "artifact" ? "comments" : undefined;
     case "routine-run":
-    case "routine-report":
       return "routine-results";
     case "task-move":
       return "task-moves";
@@ -146,14 +156,25 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
   }
 };
 
-/** The kinds a task's running attempt hears: everything but the reports about attempts themselves. */
-const ATTEMPT_DEAF: ReadonlySet<EventKind> = new Set([
-  "delegate-report",
-  "attempt-judgement",
-]);
+/** The kinds a task's running attempt hears: everything but the judgement of attempts themselves. */
+const ATTEMPT_DEAF: ReadonlySet<EventKind> = new Set(["attempt-judgement"]);
 
 export interface TriggersDeps {
   readonly caps: Pick<Caps, "quiets">;
+  /**
+   * The session `instanceId`'s work goes on in now: the last of its
+   * continuations (sends.ts `continuationNow`), or itself.
+   */
+  readonly continuationNow: (instanceId: string) => string;
+  /**
+   * An owner over its token cap goes on from a summary (continuations.ts),
+   * `said` riding its continuation's opening: why it could not, or nothing
+   * once its continuation is under way.
+   */
+  readonly continueWith: (
+    owner: InstanceRow,
+    said: { name: string; note: string; text: string }
+  ) => Promise<string | undefined>;
   readonly db: Pick<
     DbShape,
     | "artifacts"
@@ -183,6 +204,8 @@ export interface TriggersDeps {
   readonly place: (
     project: ProjectRow
   ) => Promise<Place | AnyProblem | undefined>;
+  /** The sessions that own the project's outside item at `url`, a pull request each opened, none archived (db session-pulls.ts). */
+  readonly pullOwners: (projectId: string, url: string) => string[];
   /** Why a session takes no input now (server.ts `inputRefusal`), or nothing. */
   readonly refusal: (row: InstanceRow) => string | undefined;
   /** Delivers the hub's word through the one send path. */
@@ -262,49 +285,36 @@ export const createTriggers = (deps: TriggersDeps) => {
   };
 
   /**
-   * Why `session` cannot hear a trigger as its thing's owner, or nothing:
-   * over (ended, failed), continued elsewhere, refusing input, the
-   * project's Caw conversation (which hears none), or over its token cap
-   * (`capped`; a delegate's report to its parent is not held to it). A
-   * session idle past its cache still hears it.
+   * Whether `session` can hear a trigger as its thing's owner: it can, or
+   * why not, `continue` when the only why is its context over its token
+   * cap, so it goes on from a summary first. Over (ended, failed), refusing
+   * input, the project's Caw conversation (which hears none) never hears
+   * it. A session idle past its cache still hears it.
    */
-  const unfit = async (
+  const fitness = async (
     session: InstanceRow,
-    project: ProjectRow,
-    capped = true
-  ): Promise<string | undefined> => {
+    project: ProjectRow
+  ): Promise<{ why?: string; continue?: true }> => {
     if (OVER_STATUSES.has(session.status)) {
-      return `it is ${session.status}`;
-    }
-    if (session.continuedInto) {
-      return "it was continued in another session";
+      return { why: `it is ${session.status}` };
     }
     if (isProjectConversation(session, () => project)) {
-      return "it is the project's Caw conversation";
+      return { why: "it is the project's Caw conversation" };
     }
-    return (
-      deps.refusal(session) ??
-      (capped ? await deps.overCap(session) : undefined)
-    );
+    const refused = deps.refusal(session);
+    if (refused) {
+      return { why: refused };
+    }
+    const over = await deps.overCap(session);
+    return over ? { why: over, continue: true } : {};
   };
 
-  /** The parent of the delegate whose report `event` is, while it hears input. */
-  const reportee = async (
-    project: ProjectRow,
-    event: TriggerEvent
-  ): Promise<InstanceRow | undefined> => {
-    const parentId = event.from ? row(event.from)?.parentInstanceId : undefined;
-    const parent = parentId ? row(parentId) : undefined;
-    if (!parent) {
-      return;
-    }
-    const why = await unfit(parent, project, false);
-    if (why !== undefined) {
-      console.log(triggerWords.passedOver(shortId(parent.id), why));
-      return;
-    }
-    return parent;
-  };
+  /** A task's running attempts. */
+  const attemptsOf = (project: ProjectRow, taskId: string): InstanceRow[] =>
+    db
+      .projectAttempts(project.id)
+      .filter((one) => one.taskId === taskId && isLive(one.state))
+      .flatMap((one) => row(one.instanceId) ?? []);
 
   /** A task's owners for `event`: its running attempt; for a move the person approved with none, its filer. */
   const taskOwners = async (
@@ -315,12 +325,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     const deaf =
       ATTEMPT_DEAF.has(event.kind) ||
       (event.kind === "task-input" && !project.attemptsHearComments);
-    const attempts = deaf
-      ? []
-      : db
-          .projectAttempts(project.id)
-          .filter((one) => one.taskId === taskId && isLive(one.state))
-          .flatMap((one) => row(one.instanceId) ?? []);
+    const attempts = deaf ? [] : attemptsOf(project, taskId);
     if (attempts.length > 0 || event.kind !== "task-move") {
       return attempts;
     }
@@ -365,8 +370,25 @@ export const createTriggers = (deps: TriggersDeps) => {
     return root ? { ...thing, id: `${WORK_OF}${root.id}` } : thing;
   };
 
-  /** The sessions that own `thing` for `event`, most specific first. */
+  /**
+   * The sessions that own `thing` for `event`, most specific first, each
+   * the session its work goes on in now ({@link TriggersDeps.continuationNow}),
+   * once.
+   */
   const ownersOf = async (
+    project: ProjectRow,
+    event: TriggerEvent
+  ): Promise<InstanceRow[]> => {
+    const now = (await namedOwners(project, event)).flatMap(
+      (one) => row(deps.continuationNow(one.id)) ?? []
+    );
+    return now.filter(
+      (one, at) => now.findIndex((each) => each.id === one.id) === at
+    );
+  };
+
+  /** The sessions `thing`'s records name its owners for `event`, most specific first. */
+  const namedOwners = async (
     project: ProjectRow,
     event: TriggerEvent
   ): Promise<InstanceRow[]> => {
@@ -393,10 +415,18 @@ export const createTriggers = (deps: TriggersDeps) => {
           (one, at) => owners.findIndex((each) => each.id === one.id) === at
         );
       }
+      case "event":
+        // An outside item: the sessions that own it (a pull request each
+        // opened), then the running attempt of the task that links it.
+        return [
+          ...deps
+            .pullOwners(project.id, thing.id)
+            .flatMap((id) => row(id) ?? []),
+          ...(event.task ? attemptsOf(project, event.task) : []),
+        ];
       case "card":
       case "cause":
       case "connection":
-      case "event":
       case "project":
       case "routine":
       case "session":
@@ -406,19 +436,41 @@ export const createTriggers = (deps: TriggersDeps) => {
     }
   };
 
-  /** The first owner of `thing` that can hear it now. */
+  /**
+   * The first owner of `thing` that can hear it now, and whether it hears
+   * it from a continuation: one over its token cap goes on from a summary
+   * first, a trigger of words alone riding its opening ({@link continued}).
+   */
   const liveOwner = async (
     project: ProjectRow,
     event: TriggerEvent
-  ): Promise<InstanceRow | undefined> => {
+  ): Promise<{ continued: boolean; owner: InstanceRow } | undefined> => {
     for (const owner of await ownersOf(project, event)) {
-      const why = await unfit(owner, project);
+      const fit = await fitness(owner, project);
+      if (fit.why === undefined) {
+        return { owner, continued: false };
+      }
+      // What rides a continuation's opening is text: a trigger said its own
+      // way, or carrying pictures or files, passes over it as before.
+      const rides = fit.continue && !(event.deliver || event.carried);
+      const why = rides ? await continued(owner, event) : fit.why;
       if (why === undefined) {
-        return owner;
+        return { owner, continued: true };
       }
       console.log(triggerWords.passedOver(shortId(owner.id), why));
     }
   };
+
+  /** `owner`, over its token cap, goes on from a summary with `event` riding its continuation's opening: why it could not, or nothing. */
+  const continued = (
+    owner: InstanceRow,
+    event: TriggerEvent
+  ): Promise<string | undefined> =>
+    deps.continueWith(owner, {
+      name: event.thing.name,
+      note: triggerWords.continuedFor(event.what),
+      text: triggerWords.again(linesOf(event)),
+    });
 
   /** The trigger as a session reads it. */
   const linesOf = (event: TriggerEvent) => ({
@@ -564,22 +616,15 @@ export const createTriggers = (deps: TriggersDeps) => {
   };
 
   /**
-   * The session already on `event`'s thing that took it: a report's
-   * parent, the thing's fresh session, its live owner; undefined when none
-   * did. A fresh session that refuses it is where it is lost.
+   * The session already on `event`'s thing that took it: the thing's fresh
+   * session, its live owner; undefined when none did. A fresh session that
+   * refuses it is where it is lost.
    */
   const heardOnThing = async (
     project: ProjectRow,
     event: TriggerEvent,
     keyed: Thing
   ): Promise<Routed | undefined> => {
-    const parent =
-      event.kind === "delegate-report"
-        ? await reportee(project, event)
-        : undefined;
-    if (parent && (await tell(parent, event)) === undefined) {
-      return { to: "owner", instanceId: parent.id };
-    }
     const on = freshOn(project.id, keyed);
     if (on) {
       const why = await tell(on.session, event);
@@ -592,18 +637,26 @@ export const createTriggers = (deps: TriggersDeps) => {
         };
       }
       // Its own session refused it: it waits on the project, never on a
-      // second session; fleet watch's is never held (the person is told).
-      return event.kind === "fleet-watch"
-        ? { to: "lost", why }
+      // second session; fleet watch's is never held (the person is told),
+      // and an inbound event stays on its item, as no session will read
+      // the held list for it.
+      if (event.kind === "fleet-watch") {
+        return { to: "lost", why };
+      }
+      return event.kind === "inbound-event"
+        ? { to: "kept", why }
         : hold(project, event, why);
     }
-    const owner = await liveOwner(project, event);
-    if (owner) {
-      const why = await tell(owner, event);
+    const live = await liveOwner(project, event);
+    if (live?.continued) {
+      return { to: "owner", instanceId: live.owner.id };
+    }
+    if (live) {
+      const why = await tell(live.owner, event);
       if (why === undefined) {
-        return { to: "owner", instanceId: owner.id };
+        return { to: "owner", instanceId: live.owner.id };
       }
-      console.log(triggerWords.passedOver(shortId(owner.id), why));
+      console.log(triggerWords.passedOver(shortId(live.owner.id), why));
     }
   };
 
@@ -619,6 +672,10 @@ export const createTriggers = (deps: TriggersDeps) => {
     }
     if (event.kind === "task-input" && !project.hearsTasks) {
       return { to: "lost", why: triggerWords.notHeard };
+    }
+    // No session is responsible for it: nothing starts.
+    if (event.kind === "inbound-event") {
+      return { to: "kept", why: triggerWords.noOwner };
     }
     // Fleet watch's trigger is never held: the person is told instead.
     const wait = (why: string): Routed =>
@@ -790,17 +847,18 @@ export const createTriggers = (deps: TriggersDeps) => {
     return place ? { place, project } : undefined;
   };
 
-  /** The held rows whose thing still stands; each other is closed, its reason logged. */
+  /** The held rows whose thing still stands, an inbound event's aside; each other is closed, its reason logged. */
   const standing = async (
     project: ProjectRow,
     held: HeldTriggerRow[]
   ): Promise<HeldTriggerRow[]> => {
     const kept: HeldTriggerRow[] = [];
     for (const one of held) {
-      const gone = await goneWhy(project, {
-        kind: one.thingKind,
-        id: one.thingId,
-      });
+      // An inbound event held before nothing started for one: it stays on its item.
+      const gone =
+        one.kind === "inbound-event"
+          ? triggerWords.noOwner
+          : await goneWhy(project, { kind: one.thingKind, id: one.thingId });
       if (gone === undefined) {
         kept.push(one);
         continue;

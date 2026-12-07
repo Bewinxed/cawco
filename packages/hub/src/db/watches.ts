@@ -598,6 +598,11 @@ export interface PolledWatchesDb {
     projectId: string,
     forge: Pick<Forge, "host" | "provider">
   ) => string | undefined;
+  /** {@link forgeFollower}: the connection project `projectId` follows `forge` by, its watches' there else one that reads its API and names it; nothing when neither. */
+  readonly followerOn: (
+    projectId: string,
+    forge: Pick<Forge, "host" | "provider">
+  ) => string | undefined;
   /** {@link followForge}: the repositories on `forge` now watched, none while the project links none there. */
   readonly followForge: (
     projectId: string,
@@ -692,6 +697,7 @@ export const polledWatchesDb = (db: BunSQLiteDatabase): PolledWatchesDb => {
     followedBy: (projectId) => followedOf(db, projectId, GITHUB)[0]?.connection,
     followedOn: (projectId, forge) =>
       followedOf(db, projectId, forge)[0]?.connection,
+    followerOn: (projectId, forge) => forgeFollower(db, projectId, forge),
     forgeWatches: (projectId, forge) =>
       withCursors(followedOf(db, projectId, forge)).sort(
         (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
