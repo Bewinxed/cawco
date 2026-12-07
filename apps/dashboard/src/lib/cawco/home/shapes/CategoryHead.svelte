@@ -19,6 +19,7 @@
     count,
     loud = false,
     href,
+    mark,
     end,
   }: {
     /** The heading's id, for its section's name. */
@@ -29,6 +30,8 @@
     loud?: boolean;
     /** Where its name opens (a project's page), when it names a place. */
     href?: string;
+    /** What leads its name: the place's own mark (a project's folder in its hue). */
+    mark?: Snippet;
     /** What stands at the head's end, on its line (the category's "Show more"). */
     end?: Snippet;
   } = $props();
@@ -46,6 +49,9 @@
     ]}
     {id}
   >
+    {#if mark}
+      <span class="lead-mark">{@render mark()}</span>
+    {/if}
     {#if loud && count > 0}
       <span class="lead-mark"><LiveDot size="md" status="needs" /></span>
     {/if}

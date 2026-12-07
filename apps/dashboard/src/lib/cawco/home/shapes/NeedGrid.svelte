@@ -29,6 +29,8 @@
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
+  import { IconFolder } from "#lib/icons.js";
+  import { markColour } from "../../mark";
   import CategoryHead from "./CategoryHead.svelte";
   import { fitCells } from "./fit-cells";
   import {
@@ -125,7 +127,15 @@
         href={projectHref(group.project)}
         id="needs-{group.project.id}"
         label={group.project.name}
-      />
+      >
+        {#snippet mark()}
+          <IconFolder
+            aria-hidden="true"
+            class="size-icon-md"
+            style="color: {markColour(group.project.hue)}"
+          />
+        {/snippet}
+      </CategoryHead>
       <!-- Two columns, the needs dealt across them in order, so a short
            card never leaves a hole under it beside a tall one. -->
       <div class="grid min-w-0 grid-cols-(--group-cols) items-start gap-x-space-3"

@@ -17,6 +17,7 @@
    */
   import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     OptionGroup,
@@ -27,7 +28,7 @@
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
-  import { IconSend } from "#lib/icons.js";
+  import { IconEye, IconSend } from "#lib/icons.js";
   import type { ShapeNeed, ShapeOption, ShapeVerdict } from "./home-shape";
 
   let {
@@ -48,6 +49,8 @@
   /** The options chosen, by ask. */
   let chosen = $state<Record<string, string[]>>({});
   let words = $state("");
+  /** The look question whose answers stand opened large, by its question. */
+  let opened = $state<string | null>(null);
   const several = $derived(need.asks.some((ask) => ask.multiSelect));
   const other = $derived(
     Object.values(chosen).some((labels) => labels.includes(OTHER))
@@ -84,44 +87,7 @@
         ask.options.length,
         "var(--spacing-tile-picture-compact)"
       )}
-      <OptionGroup
-        aria-labelledby={labelledby}
-        class="w-full"
-        layout="tiles"
-        multiple={ask.multiSelect}
-        rows="shown"
-        style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
-        bind:value={
-          () => chosen[ask.question] ?? [],
-          (labels) => choose(ask.question, ask.multiSelect, labels)
-        }
-      >
-        {#each ask.options as option, oi (option.label)}
-          {@const id = `${uid}-${qi}-${oi}`}
-          <OptionShown {id} value={option.label}>
-            {#snippet picture()}
-              {#if option.shows}
-                <img
-                  alt={option.shows.alt}
-                  class={wellVariants({
-                    flush: true,
-                    class: "aspect-16/9 w-full object-cover",
-                  })}
-                  src={option.shows.src}
-                />
-              {/if}
-            {/snippet}
-            <OptionWords
-              builds={option.builds}
-              cost={option.cost}
-              {id}
-              label={option.label}
-              line={option.line}
-              recommended={option.recommended}
-            />
-          </OptionShown>
-        {/each}
-      </OptionGroup>
+      {@render looksPicker(ask, qi, labelledby, false)}
     {:else}
       <OptionGroup
         aria-labelledby={labelledby}
@@ -182,3 +148,94 @@
     {/snippet}
   </ActRow>
 {/if}
+
+<!-- A look question's answers as pictures: in the card, each opening the
+     set large (his pin 20 on Home); opened, the same answers at full tiles in
+     a dialog whose title is the one question. -->
+{#snippet looksPicker(
+  ask: (typeof need.asks)[number],
+  qi: number,
+  labelledby: string,
+  large: boolean
+)}
+  {@const tracks = tileTracks(
+    ask.options.length,
+    large ? "var(--spacing-tile-picture)" : "var(--spacing-tile-picture-compact)"
+  )}
+  <OptionGroup
+    aria-labelledby={labelledby}
+    class="w-full"
+    layout="tiles"
+    multiple={ask.multiSelect}
+    rows="shown"
+    style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
+    bind:value={
+      () => chosen[ask.question] ?? [],
+      (labels) => {
+        choose(ask.question, ask.multiSelect, labels);
+        if (!ask.multiSelect) {
+          opened = null;
+        }
+      }
+    }
+  >
+    {#each ask.options as option, oi (option.label)}
+      {@const id = `${uid}-${large ? "large" : "card"}-${qi}-${oi}`}
+      <OptionShown
+        {id}
+        open={large
+          ? undefined
+          : {
+              label: `Open all ${ask.options.length} large`,
+              open: () => {
+                opened = ask.question;
+              },
+            }}
+        value={option.label}
+      >
+        {#snippet picture()}
+          {#if option.shows}
+            <img
+              alt={option.shows.alt}
+              class={wellVariants({
+                flush: true,
+                class: "aspect-16/9 w-full object-cover",
+              })}
+              src={option.shows.src}
+            />
+          {/if}
+        {/snippet}
+        <OptionWords
+          builds={option.builds}
+          cost={option.cost}
+          {id}
+          label={option.label}
+          line={option.line}
+          recommended={option.recommended}
+        />
+      </OptionShown>
+    {/each}
+  </OptionGroup>
+{/snippet}
+
+{#each need.asks as ask, qi (ask.question)}
+  {#if looks(ask.options)}
+    <Dialog.Root
+      bind:open={
+        () => opened === ask.question,
+        (next) => {
+          opened = next ? ask.question : null;
+        }
+      }
+    >
+      <Dialog.Content width="document">
+        <div class="flex min-w-0 flex-col gap-space-4">
+          <Dialog.Header icon={IconEye}>
+            <Dialog.Title>{ask.question}</Dialog.Title>
+          </Dialog.Header>
+          {@render looksPicker(ask, qi, `${uid}-large-title-${qi}`, true)}
+        </div>
+      </Dialog.Content>
+    </Dialog.Root>
+  {/if}
+{/each}

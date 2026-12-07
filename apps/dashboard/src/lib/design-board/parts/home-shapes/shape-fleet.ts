@@ -31,13 +31,14 @@ import heroCutLogo from "./hero-cut-logo.svg";
 
 /** The fleet's projects (sidebar-fixture's), as Home names them. */
 const PROJECTS = {
-  cockpit: { id: "p-cockpit", name: "cockpit" },
-  landing: { id: "p-landing", name: "caw-landing" },
+  cockpit: { id: "p-cockpit", name: "cockpit", hue: "orange" },
+  landing: { id: "p-landing", name: "caw-landing", hue: "green" },
   northwind: {
     id: "p-northwind",
     name: "Northwind onboarding and billing migration",
+    hue: "blue",
   },
-  evals: { id: "p-evals", name: "agent-evals" },
+  evals: { id: "p-evals", name: "agent-evals", hue: "purple" },
 } as const;
 
 /** How many things wait on the person: the dial's stops. */
