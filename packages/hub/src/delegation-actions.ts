@@ -1208,30 +1208,6 @@ function warmNow(row: KeepAliveRow, how: TurnReading): boolean {
 }
 
 /**
- * Jev's answer about a cold session stands: attach delivers (none), fresh
- * is its problem, and a Jev that did not answer is one saying so; none of
- * them is handed back to the caller to repeat.
- */
-function jevVerdict(
-  row: KeepAliveRow,
-  jev: { attach: boolean; noul: number } | { error: string }
-) {
-  const title = row.title ?? row.derivedTitle ?? sessionLabel(row).dir;
-  if ("error" in jev) {
-    return problem(502, {
-      code: "cold-jev-unanswered",
-      detail: `Refused: "${title}" (${shortId(row.id)}) is cold, and ${jev.error} Nothing was sent.`,
-    });
-  }
-  return jev.attach
-    ? undefined
-    : problem(409, {
-        code: "cold-fresh-fits",
-        detail: `Refused: "${title}" (${shortId(row.id)}) is cold, and Jev judged that this message does not need its history (${jev.noul.toFixed(2)}): a fresh delegate with a tight brief fits. Nothing was sent. Start one with delegate and no workspace.`,
-      });
-}
-
-/**
  * Whether `caller`'s call about cold `row` is the repeat of one refused
  * since that session's last turn: true once, and the refusal is spent;
  * otherwise this refusal is recorded for the repeat to find.
@@ -1304,22 +1280,21 @@ function fromRefusalText(row: KeepAliveRow, unlanded: Unlanded): string {
  * prompt cache has expired. What its workspace holds on no remote decides
  * first: uncommitted changes, which only its clone reaches, attach; commits
  * with a clean tree are refused once naming `delegate` with `from`, and the
- * same call again is delivered. A workspace holding none of that: Jev on,
- * the hub asks Jev whether that session's history matters to `message`, and
- * its answer stands (a Jev that does not answer refuses, saying so); Jev
- * off, the first call is refused with the cost, and the same call again is
- * delivered. Answers nothing when the message may go, else why it did not.
+ * same call again is delivered. A workspace holding none of that: the
+ * caller named this session, so the caller decides: the first call is
+ * refused with the cost of waking it, and the same call again is delivered.
+ * No model weighs it, so none that is down can hold a message back.
+ * Answers nothing when the message may go, else why it did not.
  */
 async function checkCold(
   lifetime: Reads,
   calls: SessionCalls,
   instanceId: string | undefined,
   workspace: string | undefined,
-  caller: string,
-  message: string
+  caller: string
 ) {
   const state = await lifetime.run(
-    followupStateRead(calls, instanceId, workspace, message)
+    followupStateRead(calls, instanceId, workspace)
   );
   if (state instanceof ElysiaStatus) {
     return state;
@@ -1335,7 +1310,6 @@ async function checkCold(
     lastTurnAt,
     activityBound,
     unlanded,
-    jev,
   } = state;
   if (warmNow(row, { midTurn, requestAt, lastTurnAt })) {
     return;
@@ -1345,9 +1319,6 @@ async function checkCold(
     if (decided !== false) {
       return decided === true ? undefined : decided;
     }
-  }
-  if (jev) {
-    return jevVerdict(row, jev);
   }
   if (repeatOfRefused(row, caller, lastTurnAt)) {
     return;
@@ -1372,7 +1343,7 @@ async function checkCold(
  * when it delivers (uncommitted changes, which only that clone reaches, or
  * the repeat of a `from` refusal); its problem when it does not (commits
  * with a clean tree, naming `from`; a read that failed); false when it
- * holds neither, and Jev or the caller decides.
+ * holds neither, and the caller decides.
  */
 function unlandedVerdict(
   row: KeepAliveRow,
@@ -1432,13 +1403,12 @@ const measuredContext = (
 const followupStateRead = (
   calls: SessionCalls,
   instanceId: string | undefined,
-  workspace: string | undefined,
-  message: string
+  workspace: string | undefined
 ) =>
   boundedRead(
     FOLLOWUP_STATE_MS,
     Effect.tryPromise({
-      try: () => calls.followupState({ instanceId, workspace, message }),
+      try: () => calls.followupState({ instanceId, workspace }),
       catch: (error) => error,
     })
   ).pipe(
@@ -1831,8 +1801,7 @@ export const handoffActions = ({
           calls,
           peer.row.id,
           undefined,
-          instanceId,
-          message
+          instanceId
         );
         if (cold) {
           return cold;
@@ -1985,8 +1954,7 @@ export const handoffActions = ({
           calls,
           undefined,
           opts.workspace,
-          instanceId,
-          prompt
+          instanceId
         );
         if (cold) {
           return cold;

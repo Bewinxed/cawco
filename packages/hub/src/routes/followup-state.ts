@@ -18,8 +18,6 @@ export const followupStateRoutes = (
       body: t.Object({
         instanceId: t.Optional(t.String()),
         workspace: t.Optional(t.String()),
-        /** The message or brief the caller would send: Attach or fresh's question, with Jev on. */
-        message: t.Optional(t.String()),
       }),
     },
     ({ body }) => followupState(body)

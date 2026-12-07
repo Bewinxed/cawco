@@ -489,7 +489,7 @@ import { createInstalls } from "./installs";
 import { instanceTimes } from "./instance-out";
 import { createIntake } from "./intake";
 import { jevAccess } from "./jev";
-import { JevFailed, jevAttach, jevType, offLine } from "./jev-placement";
+import { JevFailed, jevType, offLine } from "./jev-placement";
 import { createJevTasks, phoneRequestRoutes } from "./jev-tasks";
 import { joinRoutes } from "./join";
 import { streamLargeJson } from "./json-response";
@@ -10560,67 +10560,17 @@ export const createServer = (
   /**
    * What `handoff`'s cold check needs beyond the session's turns: nothing
    * for a warm session; for a cold one, what its workspace holds on no
-   * remote, which decides first, and Jev's answer only when it holds none.
+   * remote, which decides first. The caller decides the rest.
    */
   const coldReading = async (
     row: KeepAliveRow & { projectId: string | null; workItemId: string | null },
-    state: TurnReading,
-    message: string | undefined
-  ): Promise<{
-    jev?: { attach: boolean; noul: number } | { error: string };
-    unlanded?: Unlanded | { error: string };
-  }> => {
+    state: TurnReading
+  ): Promise<{ unlanded?: Unlanded | { error: string } }> => {
     if (!provenCold(row, state)) {
       return {};
     }
     const unlanded = await coldWork(row.id);
-    if (
-      unlanded &&
-      ("error" in unlanded || unlanded.changed > 0 || unlanded.ahead > 0)
-    ) {
-      return { unlanded };
-    }
-    const jev = await attachVerdict(row, message);
-    return {
-      ...(unlanded ? { unlanded } : {}),
-      ...(jev ? { jev } : {}),
-    };
-  };
-  /**
-   * Attach or fresh (§5.9) for a caller about to message a cold `row` whose
-   * workspace holds nothing unlanded: asked only while Jev is on (off, the
-   * caller decides in its cold check). Jev's answer, its failure in words,
-   * or undefined when there is nothing to ask.
-   */
-  const attachVerdict = async (
-    row: KeepAliveRow & { projectId: string | null; workItemId: string | null },
-    message: string | undefined
-  ): Promise<
-    { attach: boolean; noul: number } | { error: string } | undefined
-  > => {
-    const access = jevAccess(db);
-    if (!(access && message)) {
-      return;
-    }
-    const item = row.workItemId ? db.workItem(row.workItemId) : undefined;
-    const words = item ? db.workItemTexts(item.id) : undefined;
-    try {
-      const judged = await jevAttach(access, row.projectId, {
-        cache: "cold",
-        lastWork: words?.digest ?? words?.result ?? item?.error ?? "",
-        message,
-        session: sessionLabel(row).name,
-      });
-      console.log(
-        `[handoff] ${row.id}: cold; Jev says ${judged.attach ? "attach" : "fresh"} (${judged.noul.toFixed(2)})`
-      );
-      return judged;
-    } catch (error) {
-      if (error instanceof JevFailed) {
-        return { error: error.message };
-      }
-      throw error;
-    }
+    return unlanded ? { unlanded } : {};
   };
   /**
    * Delegate type (§5.9) for a `delegate` call from an orchestrator that
