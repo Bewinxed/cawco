@@ -2,8 +2,9 @@
   /**
    * A conversation with things waiting on you in it, as a row of Caw's
    * panel (home `ConversationItem`): its session's mark, its name and how
-   * long its newest ask has waited, that ask in the words it is asked, and,
-   * when more than one waits, how many. A press opens the conversation with
+   * long its newest ask has waited, that ask in the words it is asked, what
+   * waits on it (core ask-card.ts's folded row: where, what waits, the
+   * question), and, when more than one waits, how many. A press opens the conversation with
    * that ask up on its composer, which holds every ask and pick of the
    * conversation and its delegates (home/chat-asks); with no answers
    * provided (a bench), it opens the conversation.
@@ -52,9 +53,22 @@
       : newest.ask;
   });
 
-  /** How many wait, when more than one does; its project when the lane spans several; its machine when offline. */
+  /** What waits on its newest ask, in the hub's words: a question's own line, a permission's stance. */
+  const waits = $derived.by(() => {
+    const [newest] = item.items;
+    if (!newest || newest.kind === "artifact") {
+      return null;
+    }
+    const { presentation } = newest.request;
+    return (
+      (newest.isQuestion ? presentation.detail : presentation.waits) ?? null
+    );
+  });
+
+  /** What waits on it; how many wait, when more than one does; its project when the lane spans several; its machine when offline. */
   const meta = $derived(
     [
+      waits,
       item.waiting > 1 ? needsRowWords.waiting(item.waiting) : null,
       answers?.manyProjects && item.project ? item.project.name : null,
       item.stale ? "machine offline" : null,

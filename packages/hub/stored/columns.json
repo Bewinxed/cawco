@@ -11452,6 +11452,9 @@
               },
               "summary": {
                 "type": "string"
+              },
+              "waits": {
+                "type": "string"
               }
             },
             "required": [

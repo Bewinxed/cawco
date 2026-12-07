@@ -60,6 +60,7 @@
     name,
     kind,
     capped = false,
+    rest = "start",
   }: {
     /** Its address, and the read that asks why it failed. */
     source: ServedFile;
@@ -68,6 +69,12 @@
     kind: "video" | "audio";
     /** A clip no taller than a task output's (`c-task-output-video-h`), its width following. */
     capped?: boolean;
+    /**
+     * The frame a clip stands on until it plays: its first, or its last
+     * (an ask card's cut, whose choice is where it ends). Played, it runs
+     * from its start either way.
+     */
+    rest?: "start" | "end";
   } = $props();
 
   /** Its address: a source made again for the same file is the same file. */
@@ -79,12 +86,34 @@
     track(href);
     shape = null;
   });
-  /** Reads the clip's own size off its metadata. */
-  const readsShape: Attachment<HTMLVideoElement> = (clip) =>
-    on(clip, "loadedmetadata", () => {
+  /** How far before its end a clip resting on its last frame stands. */
+  const LAST_FRAME_S = 0.05;
+  /**
+   * Reads the clip's own size off its metadata, and stands it on its
+   * resting frame; a clip resting on its last frame plays from its start.
+   */
+  const readsShape: Attachment<HTMLVideoElement> = (clip) => {
+    const atRest = () =>
+      rest === "end" &&
+      Number.isFinite(clip.duration) &&
+      clip.currentTime >= clip.duration - LAST_FRAME_S * 2;
+    const read = on(clip, "loadedmetadata", () => {
       const { videoWidth: w, videoHeight: h } = clip;
       shape = w > 0 && h > 0 ? { w, h } : null;
+      if (rest === "end" && clip.paused && Number.isFinite(clip.duration)) {
+        clip.currentTime = Math.max(0, clip.duration - LAST_FRAME_S);
+      }
     });
+    const played = on(clip, "play", () => {
+      if (atRest()) {
+        clip.currentTime = 0;
+      }
+    });
+    return () => {
+      read();
+      played();
+    };
+  };
   /**
    * The frame's box: the clip's shape, as wide as the clip, its room or (capped)
    * the cap's height at that shape allow, whichever is least; 16:9 at its

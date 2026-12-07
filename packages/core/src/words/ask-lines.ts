@@ -94,3 +94,15 @@ export const askClosedWords = (ask: AskRecord): string => {
   }
   return `That ask was closed: ${ask.withdrawn?.why ?? "its session ended"}.`;
 };
+
+/**
+ * What waits on a permission, in CawCo's words: the asking session's turn,
+ * stopped on it, or that call alone while the session carries on.
+ */
+export const permissionWaitsLine = (
+  asker: string,
+  stance: "goesOn" | "stopped"
+): string =>
+  stance === "stopped"
+    ? `${asker} is stopped until you answer.`
+    : `Only this call waits on your answer; ${asker} carries on with other work.`;

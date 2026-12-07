@@ -56852,6 +56852,10 @@
           "summary": {
             "description": "What will happen and why, in one line: \"Change the fleet's CLAUDE.md\";\nfor a shell call, the session's own reason for it (\"Check whether the\ntwo commits are on origin/main\"), its command under it in `command`.",
             "type": "string"
+          },
+          "waits": {
+            "description": "What waits on a permission's answer (core ask-card.ts's second part),\nin CawCo's words: the asking session's turn, stopped on it, or this one\ncall alone while the session carries on (an approval the hub runs).\nAbsent for a question, whose own `detail` says it.",
+            "type": "string"
           }
         },
         "required": [

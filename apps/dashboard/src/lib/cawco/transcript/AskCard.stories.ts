@@ -204,7 +204,10 @@ export const Permission = {
       heard: 0,
       input: commandInput,
       instanceId: "probe-resend",
-      presentation: presentPermission("Bash", commandInput, billing),
+      presentation: presentPermission("Bash", commandInput, {
+        ...billing,
+        stance: "stopped",
+      }),
       raisedAt: NOW - 3 * 60 * MINUTE,
       requestId: "probe-resend-permission",
       toolName: "Bash",

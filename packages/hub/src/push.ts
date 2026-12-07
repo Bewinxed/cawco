@@ -756,16 +756,20 @@ const askCategory = (
 /**
  * What an ask's push says under its title: a question in its card's order
  * (core ask-card.ts), what waits on it, what changed since he left, then
- * the question, the title already saying where it comes from; any other
- * ask its summary.
+ * the question, the title already saying where it comes from; a
+ * permission what waits on it, then its summary.
  */
 const askBody = (
   payload: Partial<PermissionRequestFrame>,
-  { summary, detail }: { detail?: string; summary: string },
+  {
+    summary,
+    detail,
+    waits,
+  }: { detail?: string; summary: string; waits?: string },
   category: string
 ): string => {
   if (category !== PUSH_CATEGORIES.question) {
-    return summary;
+    return [waits, summary].filter(Boolean).join("\n");
   }
   const since = askCardOf(payload.input ?? {})?.since;
   return [detail, since, summary].filter(Boolean).join("\n");

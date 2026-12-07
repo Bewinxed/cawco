@@ -290,6 +290,10 @@
 
   /** Other's value in the group: no option's id can be it. */
   const OTHER = "\u0000other";
+  /** Wrong direction's value in the group: his own words, saying the whole approach is wrong rather than this card's choice. */
+  const DIRECTION = "\u0000direction";
+  /** What his words open with when they say the whole direction is wrong (askWords `wrongDirectionAnswer`), as the asker reads them. */
+  const DIRECTION_LEAD = askWords.wrongDirectionAnswer("");
   /** On a page, his own words as the page keeps them (core `ownWordsEntry`); null while it keeps none. */
   const keptWords = $derived(
     picked[id]?.ownWords ? (picked[id]?.note ?? null) : null
@@ -360,6 +364,25 @@
   $effect(() => {
     other?.field(otherField);
   });
+  /** His words as written, without the lead that says the whole direction is wrong. */
+  const bareWords = (said: string): string =>
+    said.startsWith(DIRECTION_LEAD) ? said.slice(DIRECTION_LEAD.length) : said;
+  /** Wrong direction pressed, or his kept words say so: they go with its lead. */
+  let aimed = $state<boolean | null>(null);
+  const aim = $derived(
+    aimed ?? (other ? other.text().startsWith(DIRECTION_LEAD) : false)
+  );
+  /** His words, kept with the lead when they say the whole direction is wrong. */
+  function writeOwn(said: string): void {
+    other?.write(aim && said.trim() ? `${DIRECTION_LEAD}${said}` : said);
+  }
+  /** Other or Wrong direction: the line opens, its words kept as this step's answer or as the whole direction wrong. */
+  function pressOwn(event: MouseEvent, whole: boolean): void {
+    const said = bareWords(other?.text() ?? "");
+    aimed = whole;
+    writeOwn(said);
+    other?.press(event);
+  }
 
   /** The options picked that the card still offers (core `pickOf`'s rule: one a revision took out is no pick). */
   const chosen = $derived(
@@ -637,11 +660,11 @@
     <OptionGroup
       aria-label={plainOf(question)}
       bind:value={
-        () => (other?.open() ? [...chosen, OTHER] : chosen),
+        () => (other?.open() ? [...chosen, aim ? DIRECTION : OTHER] : chosen),
         (next) =>
           host.pick?.(
             id,
-            next.filter((one) => one !== OTHER)
+            next.filter((one) => one !== OTHER && one !== DIRECTION)
           )
       }
       class="w-full"
@@ -666,23 +689,31 @@
       >
         {@render renderNode(props.options)}
         {#if other}
-          <!-- His own answer: the card's last option, its digit after the
-               writer's, opening the line under the options. -->
-          <div class="flex min-w-0 self-start" data-slot="option-other">
-            <OptionGroupItem
-              digit={options.length < 9 ? options.length + 1 : undefined}
-              onclick={other.press}
-              value={OTHER}
-            >
-              {#if options.length < 9}<Kbd
-                  aria-hidden="true"
-                  data-box
-                  look="keycap"
-                  reach="keyboard">{options.length + 1}</Kbd
-                >{/if}<span class="min-w-0 wrap-anywhere text-pretty"
-                >{parkedWords.other}</span
+          <!-- His own answer: the card's last options, their digits after
+               the writer's, each opening the line under the options. Other
+               answers this card's choice in his words; Wrong direction says
+               the whole approach is wrong (core ask-card.ts's last part). -->
+          <div
+            class="flex min-w-0 flex-wrap gap-space-3 self-start"
+            data-slot="option-other"
+          >
+            {#each [{ value: OTHER, label: parkedWords.other, whole: false }, { value: DIRECTION, label: askWords.wrongDirection, whole: true }] as own, at (own.value)}
+              {@const digit = options.length + at + 1}
+              <OptionGroupItem
+                digit={digit < 10 ? digit : undefined}
+                onclick={(event: MouseEvent) => pressOwn(event, own.whole)}
+                value={own.value}
               >
-            </OptionGroupItem>
+                {#if digit < 10}<Kbd
+                    aria-hidden="true"
+                    data-box
+                    look="keycap"
+                    reach="keyboard">{digit}</Kbd
+                  >{/if}<span class="min-w-0 wrap-anywhere text-pretty"
+                  >{own.label}</span
+                >
+              </OptionGroupItem>
+            {/each}
           </div>
         {/if}
       </div>
@@ -691,11 +722,11 @@
       <Input
         aria-label={askWords.yourAnswerTo(plainOf(question))}
         data-other
-        oninput={(event) => other.write(event.currentTarget.value)}
+        oninput={(event) => writeOwn(event.currentTarget.value)}
         onblur={keepWords}
         onkeydown={other.keys}
-        placeholder={askWords.yourAnswer}
-        value={other.text()}
+        placeholder={aim ? askWords.wrongDirection : askWords.yourAnswer}
+        value={bareWords(other.text())}
         bind:ref={otherField}
       />
     {/if}
