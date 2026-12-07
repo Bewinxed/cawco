@@ -24,8 +24,9 @@
  *   (`linksMoved`), so a wait on a pull request or a run settles.
  * - **Reading a link.** An item a task names (`links:`, `issue:`, a
  *   `waits_on` pull or merge request or Actions run), or a plan step waits
- *   on, is read once from its forge by the project's poll of that forge
- *   ({@link Links.readLinks}; providers github/items.ts, gitlab/items.ts,
+ *   on, is read once from its forge by the project's poll of that forge,
+ *   or by the clock's poll of its links there when the project watches no
+ *   repository on it ({@link Links.readLinks}; providers github/items.ts, gitlab/items.ts,
  *   gitea/items.ts), and what it says goes in through the door. One that
  *   cannot be read keeps the forge's words as its problem and is read again
  *   on the next poll. An open pull request is read again every poll (with
@@ -70,10 +71,12 @@ import { ElysiaStatus } from "elysia";
 import type { ItemRow } from "./db/external-items";
 import type { PullMark, SessionPullsDb } from "./db/session-pulls";
 import type { ItemState } from "./db/stored-types";
-import type {
-  ExternalCommentRow,
-  LinkedItem,
-  TaskLinksDb,
+import {
+  type ExternalCommentRow,
+  type ForgeOfProject,
+  isPlanLink,
+  type LinkedItem,
+  type TaskLinksDb,
 } from "./db/task-links";
 import type { WritesDb } from "./db/writes";
 import type { Arrived } from "./intake";
@@ -100,7 +103,7 @@ export interface LinksDeps {
   readonly db: {
     readonly sessionPulls: Pick<
       SessionPullsDb,
-      "followed" | "markOf" | "setMark"
+      "followed" | "forges" | "markOf" | "setMark"
     >;
     readonly taskLinks: TaskLinksDb;
     readonly writes: Pick<WritesDb, "comment" | "made">;
@@ -368,13 +371,16 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
    * An item CawCo made for one of this project's tasks (the write ledger
    * says so: a session's issue from its attempt, a landing's pull request)
    * that no task links yet: linked to that task, so no second task is filed
-   * for it and its events are about that task.
+   * for it and its events are about that task. A plan step's wait on it is
+   * no task's link, and leaves it to adopt.
    */
   const adopt = async (projectId: string, item: ItemRow): Promise<void> => {
     if (
       !isOneOf(PROVIDER_IDS, item.provider) ||
       item.url === null ||
-      db.taskLinks.byItem(projectId, { itemId: item.id }, "any").length > 0
+      db.taskLinks
+        .byItem(projectId, { itemId: item.id }, "any")
+        .some(({ link }) => !isPlanLink(link))
     ) {
       return;
     }
@@ -455,6 +461,26 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
       .sort((a, b) => (a.readAt?.getTime() ?? 0) - (b.readAt?.getTime() ?? 0));
     return [...unread, ...open];
   };
+
+  /**
+   * Each project and forge holding an item its tasks or plans link or its
+   * sessions own: where the poll reads links, whether or not the project
+   * watches a repository there.
+   */
+  const forges = (): ForgeOfProject[] => [
+    ...new Map(
+      [...db.taskLinks.forges(), ...db.sessionPulls.forges()].map((forge) => [
+        `${forge.provider}\0${forge.projectId}\0${forge.host}`,
+        forge,
+      ])
+    ).values(),
+  ];
+
+  /** Whether the project has an item on `forge` due a read ({@link dueItems}). */
+  const hasDue = (
+    projectId: string,
+    forge: { host: string; provider: ProviderId }
+  ): boolean => dueItems(projectId, forge).length > 0;
 
   /**
    * One owned request's follow, where its forge has one: the request read
@@ -691,6 +717,8 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
   return {
     adopt,
     fileComment,
+    forges,
+    hasDue,
     linkWait,
     linked,
     moved,

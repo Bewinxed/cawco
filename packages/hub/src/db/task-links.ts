@@ -26,6 +26,8 @@ import type {
 import { isOneOf } from "@cawco/core/one-of";
 import { waitTarget } from "@cawco/core/wait-targets";
 import {
+  FORGE_IDS,
+  type ForgeId,
   LINK_KINDS,
   type LinkKind,
   PROVIDER_IDS,
@@ -52,6 +54,13 @@ export interface LinkedItem {
   link: TaskLinkColumns;
 }
 
+/** A forge (a provider on one host) a project holds items on. */
+export interface ForgeOfProject {
+  host: string;
+  projectId: string;
+  provider: ForgeId;
+}
+
 /** A URL a task file names, and whether it is the file's `issue:`. */
 export interface FileLink {
   record: boolean;
@@ -61,6 +70,10 @@ export interface FileLink {
 /** Whose rows a plan step's waits on pull requests and runs are: its session's plan, in the task's place. */
 export const planLinkOwner = (instanceId: string): string =>
   `plan:${instanceId}`;
+
+/** Whether a link row is a plan's ({@link planLinkOwner}), not a task's. */
+export const isPlanLink = (link: Pick<TaskLinkColumns, "taskId">): boolean =>
+  link.taskId.startsWith(planLinkOwner(""));
 
 /** The pull requests and Actions runs of what a task or a plan's steps wait on, as the links their rows keep. */
 export const waitLinks = (waits: readonly string[]): FileLink[] =>
@@ -273,6 +286,8 @@ export interface TaskLinksDb {
     projectId: string,
     taskId: string
   ) => ExternalCommentRow[];
+  /** Each project and forge some task or plan links an item on: where the poll's link reads go. */
+  readonly forges: () => ForgeOfProject[];
   /** Every link of the project's tasks and plans, each task's record first: what the board's index and the poll's reads read. */
   readonly ofProject: (projectId: string) => LinkedItem[];
   /** A task's links, its record first. */
@@ -375,6 +390,22 @@ export const taskLinksDb = (db: BunSQLiteDatabase): TaskLinksDb => {
         )
         .orderBy(recordFirst, sql`${taskLinks}.rowid`)
         .all(),
+    forges: () =>
+      db
+        .selectDistinct({
+          projectId: taskLinks.projectId,
+          provider: externalItems.provider,
+          host: sql<string>`lower(${externalItems.host})`,
+        })
+        .from(taskLinks)
+        .innerJoin(externalItems, eq(externalItems.id, taskLinks.itemId))
+        .where(inArray(externalItems.provider, [...FORGE_IDS]))
+        .all()
+        .flatMap((row) =>
+          isOneOf(FORGE_IDS, row.provider)
+            ? [{ ...row, provider: row.provider }]
+            : []
+        ),
     ofProject: (projectId) =>
       linked()
         .where(eq(taskLinks.projectId, projectId))
