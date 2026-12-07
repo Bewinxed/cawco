@@ -5350,6 +5350,18 @@ export const createWorkItems = ({
     },
 
     /**
+     * The hub's own item failed by the hub: a fresh session for a trigger
+     * whose message no process read (triggers.ts). Its session ends, and it
+     * reports to no session; its owner reads `error` from how it ended.
+     */
+    failForHub(itemId: string, error: string): void {
+      endHubItem(itemId, "was failed: its message went unread", () => ({
+        state: "failed",
+        error,
+      }));
+    },
+
+    /**
      * What an item's chip says while the hub holds it for something other
      * than its landing (a design check's verifier, design-verify.ts); null
      * clears it.

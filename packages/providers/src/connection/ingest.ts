@@ -1,13 +1,17 @@
 /**
  * A connector poll's read (provider spec §2.9, `connection`): its tool
  * called through the connection, the items in its answer read by id and
- * version. Every item is a revision of its record; one the mirror does not
- * hold at that version is new or changed, and its event (kind `item`,
- * keyed `<id>:<version>`, the item whole as its data) is stored with it by
- * the door. The answer is the poll's whole listing, so a record it no
- * longer lists goes and its return is new again. A first call is a
+ * version. Every item is a revision of its record, carrying a digest of
+ * what a route reads of it (the item whole, its version field left out),
+ * and its event (kind `item`, keyed `<id>:<version>`, the item whole as
+ * its data), stored by the door only when the revision is new there (db
+ * intake.ts): an id the poll never recorded whose version is past the
+ * newest it has seen, or a recorded one at a newer version whose digest
+ * changed. The answer is one page of a listing, so a record it does not
+ * list is only off the page: its record stays. A first call is a
  * baseline: it only looks.
  */
+import { createHash } from "node:crypto";
 import { Effect } from "effect";
 import type {
   Ingest,
@@ -20,10 +24,12 @@ import { quote } from "../quote";
 import { refusedWith } from "../read-stop";
 import {
   CONNECTOR_MIN_S,
+  canonicalJson,
   connectionSource,
   connectorCallOf,
   keyPart,
   valueAt,
+  withoutPath,
 } from "./descriptor";
 
 /** A tool's answer as an MCP client hands it over: its structured content, else its content parts. */
@@ -72,6 +78,12 @@ const itemsIn = (answer: ToolAnswer, itemsPath: string): unknown[] => {
   }
   return items;
 };
+
+/** What a route reads of an item (the item whole, event-routes.ts `matches`), its version field left out, hashed: a bare version bump keeps it. */
+const digestOf = (item: unknown, versionPath: string): string =>
+  createHash("sha256")
+    .update(canonicalJson(withoutPath(item, versionPath)))
+    .digest("hex");
 
 /** A record of the poll's watch, as the mirror keys it. */
 const recordOf = (watchId: string, id: string): MirroredRef => ({
@@ -132,6 +144,7 @@ export const connectionIngest: Ingest<ToolCaller, ConnectorCursor> = {
           revisions.push({
             item: ref,
             version,
+            digest: digestOf(item, call.versionPath),
             snapshot: {
               externalId: "",
               title: "",
@@ -162,7 +175,7 @@ export const connectionIngest: Ingest<ToolCaller, ConnectorCursor> = {
           kind: "read",
           baseline: cursor === null,
           cursor: {},
-          ingested: { revisions, events, whole: { container: watch.id } },
+          ingested: { revisions, events },
         };
       })
     );

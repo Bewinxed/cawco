@@ -13,7 +13,14 @@
  * writes none of what it says of the item, only what it says of the read
  * (`readAt`, `etag`, `problem`), so an event read late never puts an older
  * state over a newer one.
+ *
+ * A connector poll's record is new by its own rule ({@link takeRecord}):
+ * its version orders as a number or an ISO time where it reads as one
+ * (providers `versionOrder`), and a newer one is a change only when its
+ * digest (what a route reads of it) moved; an id never recorded is new
+ * only past the newest version its poll has seen (`floor`).
  */
+import { versionOrder } from "@cawco/providers/connection/descriptor";
 import type { MirroredRef } from "@cawco/providers/provider";
 import { and, eq } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
@@ -40,6 +47,7 @@ const SNAPSHOT: ReadonlySet<string> = new Set<keyof ItemPatch>([
   "author",
   "labels",
   "version",
+  "digest",
 ]);
 
 const DIGITS = /^\d+$/u;
@@ -174,16 +182,21 @@ export interface RevisionTaken {
  * The door's write of one revision (hub intake.ts `take`): a revision whose
  * version the mirror holds (or one older) writes nothing of the item, only
  * what `read` says of the read that found it; a newer one writes the item
- * through {@link writeItem}.
+ * through {@link writeItem}. A connector poll's record goes by
+ * {@link takeRecord}, with `floor`.
  */
 export const takeRevision = (
   tx: Writer,
   projectId: string,
   ref: MirrorRef,
   revision: ItemPatch,
-  read: Pick<ItemPatch, "etag" | "problem" | "readAt"> = {}
+  read: Pick<ItemPatch, "etag" | "problem" | "readAt"> = {},
+  floor?: string
 ): RevisionTaken => {
   const held = itemOf(tx, projectId, ref);
+  if (ref.kind === "record" && revision.version) {
+    return takeRecord(tx, projectId, ref, held, revision, read, floor);
+  }
   const version = revision.version ?? null;
   const known =
     held !== undefined &&
@@ -200,6 +213,76 @@ export const takeRevision = (
   return {
     item: written.item,
     held: held?.state ?? null,
+    moved: written.moved,
+    wrote: true,
+  };
+};
+
+/**
+ * A connector poll's record, taken (provider spec §2.9). The poll reads one
+ * page of a listing, so what decides new is the record's own history, never
+ * whether the last page listed it:
+ *
+ * - **An id never recorded** is new only when its version is past `floor`,
+ *   the newest version the poll's container held before this read
+ *   (db/intake.ts `recordFloor`): one older is an item that was always
+ *   there and has only now reached the page. It is recorded either way.
+ * - **A recorded id** is new only at a newer version whose digest (what a
+ *   route reads of it, its version field left out) differs from the one
+ *   held. A newer version with the same digest (a bare `updated_at` bump)
+ *   moves the held version on and is no change; the same or an older
+ *   version changes nothing. Versions with no order between them (opaque
+ *   strings) count as newer when they differ.
+ *
+ * A row held with no digest (taken before digests were kept) takes the
+ * revision's digest at the same version without it being new, and is new
+ * at a newer one, since what changed cannot be told.
+ */
+const takeRecord = (
+  tx: Writer,
+  projectId: string,
+  ref: MirrorRef,
+  held: ItemRow | undefined,
+  revision: ItemPatch,
+  read: Pick<ItemPatch, "etag" | "problem" | "readAt">,
+  floor: string | undefined
+): RevisionTaken => {
+  const version = revision.version ?? null;
+  const digest = revision.digest ?? null;
+  if (!held) {
+    const written = writeItem(tx, projectId, ref, { ...revision, ...read });
+    const order = versionOrder(version, floor);
+    return {
+      item: written.item,
+      held: null,
+      moved: written.moved,
+      wrote: order === undefined || order > 0,
+    };
+  }
+  /** Nothing new: what the read says, and anything the row takes without it being a change. */
+  const kept = (patch: ItemPatch): RevisionTaken => ({
+    item:
+      Object.keys(patch).length > 0 ? writeOver(tx, held, patch).item : held,
+    held: held.state,
+    moved: false,
+    wrote: false,
+  });
+  const order = versionOrder(version, held.version);
+  const newer = order === undefined ? version !== held.version : order > 0;
+  if (!newer) {
+    return kept(
+      held.digest === null && digest !== null && order === 0
+        ? { ...read, digest }
+        : read
+    );
+  }
+  if (held.digest !== null && digest !== null && held.digest === digest) {
+    return kept({ ...read, version });
+  }
+  const written = writeOver(tx, held, { ...revision, ...read });
+  return {
+    item: written.item,
+    held: held.state,
     moved: written.moved,
     wrote: true,
   };

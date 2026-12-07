@@ -9584,6 +9584,12 @@ export const createServer = (
       };
     },
     lifetime,
+    unread: (instanceId) => {
+      const send = db
+        .sendsIn(instanceId, ["pending"])
+        .find((one) => !isKeepAlive(one.body));
+      return send && { hold: send.owedHeld ? (send.hold ?? null) : null };
+    },
     openAsk: (instanceId) => {
       if (
         db.asks.openOf(instanceId).length > 0 ||

@@ -17,8 +17,12 @@
  *   An event that is its revision's
  *   change (a connector poll's record) is stored only when its revision
  *   wrote. Each names its watch and its item's mirror row.
- * - **A whole listing** (a connector poll's answer) drops the container's
- *   records it no longer lists, so a record's return is new again.
+ * - **A connector poll's record** is new by its own rule (db
+ *   external-items.ts `takeRecord`): a recorded id at a newer version
+ *   whose digest moved, or an id never recorded past the newest version
+ *   its container held before this take ({@link recordFloor}). A record
+ *   the poll's page no longer lists stays: absence from a page is not
+ *   deletion.
  * - **A baseline** stores its events as already handled
  *   (`processed_at`), so nothing runs for them and a later read of the
  *   same window stores nothing.
@@ -29,6 +33,7 @@
  *   whose `version` is past it is one the sync has still to take
  *   ({@link IntakeDb.unsynced}).
  */
+import { newestVersion } from "@cawco/providers/connection/descriptor";
 import type {
   Ingested,
   ItemRevision,
@@ -36,17 +41,7 @@ import type {
   MirrorState,
   SourceEvent,
 } from "@cawco/providers/provider";
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  notInArray,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { z } from "zod";
 import { type ItemRow, mirrorRefOf, takeRevision } from "./external-items";
@@ -107,6 +102,35 @@ interface Revised {
   written: Set<string>;
 }
 
+/**
+ * The newest version a connector poll's container holds among its records
+ * (providers `newestVersion`), read before a take writes any: an id the
+ * poll never recorded is new only past it. Undefined while it holds none
+ * that orders.
+ */
+const recordFloor = (
+  tx: Tx,
+  projectId: string,
+  container: string
+): string | undefined => {
+  const versions = tx
+    .select({ version: externalItems.version })
+    .from(externalItems)
+    .where(
+      and(
+        eq(externalItems.projectId, projectId),
+        eq(externalItems.provider, "connection"),
+        eq(externalItems.host, ""),
+        eq(externalItems.container, container),
+        eq(externalItems.kind, "record"),
+        isNotNull(externalItems.version)
+      )
+    )
+    .all()
+    .flatMap(({ version }) => (version === null ? [] : [version]));
+  return newestVersion(versions);
+};
+
 /** Each revision through the mirror's door, its move asked of its provider. */
 const takeRevisions = (tx: Tx, input: TakeInput, now: Date): Revised => {
   const out: Revised = {
@@ -116,8 +140,18 @@ const takeRevisions = (tx: Tx, input: TakeInput, now: Date): Revised => {
     revised: [],
     written: new Set(),
   };
+  // Each record container's floor, as it stood before this take wrote.
+  const floors = new Map<string, string | undefined>();
+  for (const { item } of input.ingested.revisions) {
+    if (item.kind === "record" && !floors.has(item.container)) {
+      floors.set(
+        item.container,
+        recordFloor(tx, input.projectId, item.container)
+      );
+    }
+  }
   for (const revision of input.ingested.revisions) {
-    const { etag, item, snapshot, version } = revision;
+    const { digest, etag, item, snapshot, version } = revision;
     const taken = takeRevision(
       tx,
       input.projectId,
@@ -130,8 +164,10 @@ const takeRevisions = (tx: Tx, input: TakeInput, now: Date): Revised => {
         author: snapshot.author,
         labels: snapshot.labels,
         version,
+        ...(digest === undefined ? {} : { digest }),
       },
-      { readAt: now, problem: null, ...(etag === undefined ? {} : { etag }) }
+      { readAt: now, problem: null, ...(etag === undefined ? {} : { etag }) },
+      item.kind === "record" ? floors.get(item.container) : undefined
     );
     const key = itemKey(item);
     out.items.set(key, taken.item);
@@ -146,29 +182,6 @@ const takeRevisions = (tx: Tx, input: TakeInput, now: Date): Revised => {
     out.raised.push(...(input.moved?.(revision, taken.held) ?? []));
   }
   return out;
-};
-
-/** A whole listing's container keeps only the records it lists. */
-const dropUnlisted = (tx: Tx, input: TakeInput): void => {
-  const { revisions, whole } = input.ingested;
-  if (!whole) {
-    return;
-  }
-  const listed = revisions
-    .filter((one) => one.item.container === whole.container)
-    .map((one) => one.item.key);
-  tx.delete(externalItems)
-    .where(
-      and(
-        eq(externalItems.projectId, input.projectId),
-        eq(externalItems.provider, "connection"),
-        eq(externalItems.host, ""),
-        eq(externalItems.container, whole.container),
-        eq(externalItems.kind, "record"),
-        listed.length > 0 ? notInArray(externalItems.key, listed) : undefined
-      )
-    )
-    .run();
 };
 
 /** The mirror row of the item an event names, made when the take wrote none; undefined when it names none. */
@@ -432,7 +445,6 @@ export const intakeDb = (db: BunSQLiteDatabase): IntakeDb => ({
     db.transaction((tx) => {
       const now = new Date();
       const revised = takeRevisions(tx, input, now);
-      dropUnlisted(tx, input);
       const { stored, edited } = storeEvents(tx, input, revised, now);
       return {
         events: stored,
