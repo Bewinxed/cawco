@@ -20,9 +20,14 @@
 
 import { isRecord } from "@cawco/core/is-record";
 import type { InstanceRow } from "@cawco/core/protocol";
-import type { NeutralMessage } from "@cawco/core/session-messages";
+import type {
+  NeutralAssistantMessage,
+  NeutralMessage,
+} from "@cawco/core/session-messages";
 import {
+  backgroundRunOf,
   createsPull,
+  openedPullUrlsIn,
   type PullVia,
   pullUrlsIn,
   shellOpensPull,
@@ -37,7 +42,7 @@ export interface SessionPullsDeps {
 }
 
 /** A tool result's words, whatever shape the harness gave them. */
-const resultText = (content: unknown): string => {
+export const resultText = (content: unknown): string => {
   if (typeof content === "string") {
     return content;
   }
@@ -54,7 +59,7 @@ const resultText = (content: unknown): string => {
 };
 
 /** A tool result block's call id, words and whether it failed; undefined for any other block. */
-const toolResultOf = (
+export const toolResultOf = (
   block: unknown
 ): { content: unknown; error: boolean; id: string } | undefined => {
   if (!(block && typeof block === "object")) {
@@ -112,8 +117,11 @@ const opensVia = (name: string, input: unknown): PullVia | undefined => {
 /**
  * A reader of one session's frames, in the order it said them: a call that
  * opens a request, by one of the `ways` it reads, is kept by its id; its
- * result, when it did not fail, names the requests the session opened, each
- * with the way. Answers each frame's. The live stream reads a session's
+ * result names the requests the session opened, each with the way: a
+ * shell's even when the call failed after its create printed, any other
+ * way's only when it did not fail. A shell call the harness ran in the
+ * background answers with the run's id alone, and the later call that reads
+ * the run's output (naming that id) is read as the opening call. Answers each frame's. The live stream reads a session's
  * shell with one ({@link createSessionPulls} `observe`; a `forge_post` and a
  * connection's create are recorded where the hub makes or relays them), and
  * the backfill reads a stored transcript's every way with another
@@ -122,42 +130,75 @@ const opensVia = (name: string, input: unknown): PullVia | undefined => {
 export const pullReader = (ways: ReadonlySet<PullVia>) => {
   /** The calls that open a request, by their tool_use id, until their result comes. */
   const opening = new Map<string, PullVia>();
+  /**
+   * The opening calls the harness ran in the background, by the id it gave
+   * the run: what the run printed comes back in the result of a later call
+   * that names that id, read then as the opening call's own.
+   */
+  const background = new Map<string, PullVia>();
+  /** The way of the background run a call reads, when its input names one. */
+  const readsBackground = (input: unknown): PullVia | undefined => {
+    if (background.size === 0) {
+      return;
+    }
+    const words = String(JSON.stringify(input));
+    for (const [run, via] of background) {
+      if (words.includes(run)) {
+        return via;
+      }
+    }
+  };
+  /** An assistant frame's calls: each that opens a request, or reads a kept background run's output, kept by its id. */
+  const keepCalls = (message: NeutralAssistantMessage): void => {
+    for (const block of message.message.content) {
+      if (block.type !== "tool_use") {
+        continue;
+      }
+      const opens = opensVia(block.name, block.input);
+      const via =
+        opens && ways.has(opens) ? opens : readsBackground(block.input);
+      if (via) {
+        opening.set(block.id, via);
+      }
+    }
+  };
+  /** A result block of a kept call: the requests it names, or none (a background run it started is kept). */
+  const readResult = (block: unknown): { url: string; via: PullVia }[] => {
+    const result = toolResultOf(block);
+    const via = result ? opening.get(result.id) : undefined;
+    if (!(result && via)) {
+      return [];
+    }
+    opening.delete(result.id);
+    // A shell's failed result is read too: its create printed the request
+    // before a later command in the call failed (core `openedPullUrlsIn`).
+    // Any other way's failure opened nothing.
+    if (result.error && via !== "shell") {
+      return [];
+    }
+    const text = resultText(result.content);
+    const run = backgroundRunOf(text);
+    if (run) {
+      background.set(run, via);
+      return [];
+    }
+    return openedPullUrlsIn(text).map((url) => ({ url, via }));
+  };
   const read = (message: NeutralMessage): { url: string; via: PullVia }[] => {
     if (message.type === "assistant") {
-      for (const block of message.message.content) {
-        const via =
-          block.type === "tool_use"
-            ? opensVia(block.name, block.input)
-            : undefined;
-        if (block.type === "tool_use" && via && ways.has(via)) {
-          opening.set(block.id, via);
-        }
-      }
+      keepCalls(message);
       return [];
     }
-    if (!(
-      message.type === "user" &&
+    return message.type === "user" &&
       opening.size > 0 &&
       Array.isArray(message.message.content)
-    )) {
-      return [];
-    }
-    return message.message.content.flatMap((block: unknown) => {
-      const result = toolResultOf(block);
-      const via = result ? opening.get(result.id) : undefined;
-      if (!(result && via)) {
-        return [];
-      }
-      opening.delete(result.id);
-      return result.error
-        ? []
-        : pullUrlsIn(resultText(result.content)).map((url) => ({ url, via }));
-    });
+      ? message.message.content.flatMap(readResult)
+      : [];
   };
   return {
     read,
-    /** Whether a call it kept still waits on its result. */
-    waiting: () => opening.size > 0,
+    /** Whether a call it kept still waits on its result, or a background run it kept on its output. */
+    waiting: () => opening.size > 0 || background.size > 0,
   };
 };
 

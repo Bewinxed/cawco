@@ -89,3 +89,42 @@ export const pullUrlsIn = (text: string): string[] => [
     })
   ),
 ];
+
+/**
+ * A forge CLI's words for a request it did not open because one stands
+ * already: gh's `a pull request for branch "x" into branch "main" already
+ * exists:` with the URL on the next line, glab's and tea's alike.
+ */
+const ALREADY = /already exists/iu;
+
+/**
+ * The requests a shell call's printed words say it opened: each request a
+ * line names, but one a line, or the line before it, says already stood.
+ * Read whether or not the call failed: a create chained before a command
+ * that exits non-zero (`gh pr create … && gh pr checks`, which exits 8
+ * while checks run) printed the request it opened all the same.
+ */
+export const openedPullUrlsIn = (text: string): string[] => {
+  const lines = text.split("\n");
+  return [
+    ...new Set(
+      lines.flatMap((line, at) =>
+        ALREADY.test(line) || ALREADY.test(lines[at - 1] ?? "")
+          ? []
+          : pullUrlsIn(line)
+      )
+    ),
+  ];
+};
+
+/**
+ * The id a harness gives a shell call it runs in the background, from the
+ * call's result (Claude Code's `Command running in background with ID:
+ * b4jbzvxnb.`): what it prints is read later by another call, which names
+ * that id (`cat …/tasks/b4jbzvxnb.output`, `BashOutput`'s `bash_id`).
+ */
+const BACKGROUND = /running in background with ID: ([\w-]+)/u;
+
+/** The id of the background run a shell call's result says it started; undefined for one that ran in the foreground. */
+export const backgroundRunOf = (text: string): string | undefined =>
+  BACKGROUND.exec(text)?.[1];
