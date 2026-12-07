@@ -3374,8 +3374,9 @@ const HTML_ESCAPES: Record<string, string> = {
  * A design folder's canvas (canvas/pages.ts, bundled in by build.ts): a
  * document of its own that frames the design's pages one at a time, each
  * page the stage's own (Vite's), so an edit reaches the frame by Vite's
- * HMR. It runs to the window's edges, its ground the picked scheme's
- * canvas, the frame centred in it. Never kept: the canvas's address names
+ * HMR. It runs to the window's edges, the frame centred in it, its ground
+ * the page's own as drawn in the picked scheme (pages.ts `ground`), else
+ * the scheme's canvas. Never kept: the canvas's address names
  * its pages and spec.
  */
 function servePages(res: ServerResponse, url: URL): void {
