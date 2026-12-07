@@ -402,22 +402,21 @@ export const graphWords = {
   /** The hub's link down, on its glass over the stage: short enough for one line at 390, the whole line (`stale`) in its tooltip. */
   staleShort: "Not live: the last view the hub sent",
   mounting: (name: string) => `Loading ${name}…`,
-  /** The component failed to mount: what happened, why, what to do, what next. */
-  mountFailed: (name: string, state: string) =>
-    `${name} stopped with an error at ${state}.`,
+  /** The component threw as it rendered on the stage. */
+  mountFailed: (name: string) => `${name} failed to render`,
   tryAgain: "Try again",
-  /** A section that isn't drawn, by why (core `StageErrorKind`): the error formula's what happened and what it means; the stage's words stand under Show details. */
+  /** A section that isn't drawn, by why (core `StageErrorKind`); the stage's details stand under Show details. */
   sectionFailed: {
-    missing: (name: string) => `${name} has no states written yet.`,
-    compile: (name: string) => `${name} has an error in its code.`,
-    page: (name: string) => `${name} stopped with an error as it loaded.`,
+    missing: (name: string) => `${name} has no states yet.`,
+    compile: (name: string) => `${name} failed to build.`,
+    page: (name: string) => `${name} failed to load.`,
   },
   /**
    * Under a section or a story that failed, on a page the person sees: the
    * stage's errors, a story's throw among them, reach the agent's session
-   * (hub marks.ts `errorsOwed`), and its next save that works draws it.
+   * (hub marks.ts `errorsOwed`), and its next working save updates the stage.
    */
-  agentTold: "The agent is told. Its next save that works draws it.",
+  agentTold: "The agent was notified. This updates once fixed.",
   /** The hub's link down: the stage keeps its last drawing. */
   stale: "Not live: the hub can't be reached. This is the last view it sent.",
 

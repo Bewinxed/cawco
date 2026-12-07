@@ -536,10 +536,7 @@ function faultCard(
   glyph.setAttribute("aria-hidden", "true");
   glyph.innerHTML = ERROR_GLYPH;
   const line = document.createElement("span");
-  line.textContent = words.mountFailed(
-    target.section.name,
-    shownName(target.story, target.section.mod?.SHEET.stories ?? [])
-  );
+  line.textContent = words.mountFailed(target.section.name);
   head.append(glyph, line);
   const message = document.createElement("p");
   message.className = "cawco-stage-failed-message";

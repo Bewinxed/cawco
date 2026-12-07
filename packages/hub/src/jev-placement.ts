@@ -11,9 +11,11 @@
  * - **One line per call.** Every Jev call logs `[jev] <row> project=<id>
  *   route=<typesafe|openrouter> cost=$<usd>` (or `cost not known`); every Jev-off decision logs `[jev off]
  *   <row> project=<id>: <who decided, and what>`, so a log says who decided.
- * - **Jev on but failing says so** (§2): the call throws {@link JevFailed}
- *   with Jev's own words, and the caller does not hand the question to a
- *   session or to the off rule: the decision waits, or goes to you.
+ * - **Jev failing falls to the off rule** (§2): a Jev that is down, slow or
+ *   out of credits never blocks an action. The call throws {@link JevFailed}
+ *   with Jev's own words; the caller runs that row's off rule, the same path
+ *   Jev off takes, and {@link offLine} given the failure logs `[jev failed]
+ *   <row> project=<id>: <Jev's error>; off rule decided: <what>`.
  * - **Bounded inputs**, as meaning.ts bounds its slices: every text is cut
  *   to a stated length and every list to a stated count before it is sent.
  */
@@ -63,9 +65,9 @@ export type PlacementRow = keyof typeof ROWS;
 const PLACEMENT_TIMEOUT_MS = 20_000;
 
 /**
- * Jev was on and did not answer: the decision is not made, and the caller
- * says so. Promise callers outside this module catch it by `instanceof` and
- * read its `message`, as an `Error` of its own.
+ * Jev was on and did not answer: the caller's off rule decides instead,
+ * logged by {@link offLine} with this as its failure. Promise callers
+ * outside this module catch it by `instanceof`.
  */
 export class JevFailed extends Schema.TaggedError<JevFailed>()("JevFailed", {
   message: Schema.String,
@@ -105,11 +107,9 @@ async function askRow<
   const asking = await askJev(access, state, questions, {
     timeoutMs: PLACEMENT_TIMEOUT_MS,
   }).catch((error: unknown) => {
-    console.warn(
-      `[jev] ${named} project=${projectId ?? "none"} route=${access.route} failed: ${words(error)}`
-    );
+    // The caller's off rule logs it, with what it decided (offLine).
     throw new JevFailed({
-      message: `Jev did not answer (${named}): ${words(error)}`,
+      message: `Jev did not answer (${named} on ${access.route}): ${words(error)}`,
       cause: error,
     });
   });
@@ -119,26 +119,54 @@ async function askRow<
         `[jev] ${named} project=${projectId ?? "none"} route=${access.route} questions=${Object.keys(questions).length} cost=${jevCost(asking.value.usage)}`
       );
       return asking.value;
-    case "unanswered": {
-      // Not answered is not a decision: the caller's JevFailed arm waits or hands it to you.
-      const said = jevUnanswered(asking.after);
-      console.warn(
-        `[jev] ${named} project=${projectId ?? "none"} route=${access.route}: ${said}`
-      );
-      throw new JevFailed({ message: `${said} (${named}).` });
-    }
+    case "unanswered":
+      // Not answered is not a decision: the caller's off rule makes it.
+      throw new JevFailed({
+        message: `${jevUnanswered(asking.after)} (${named} on ${access.route})`,
+      });
     default:
       unhandled("read", asking);
   }
 }
 
-/** A Jev-off decision, logged as one line naming who decided. */
+/**
+ * A Jev-off decision, logged as one line naming who decided: `[jev off]`
+ * with Jev off, `[jev failed]` with Jev's words when Jev was on and
+ * `failed` is what it threw.
+ */
 export const offLine = (
   row: PlacementRow,
   projectId: string | null,
-  said: string
+  said: string,
+  failed?: JevFailed
 ): void => {
-  console.log(`[jev off] ${ROWS[row]} project=${projectId ?? "none"}: ${said}`);
+  const at = `${ROWS[row]} project=${projectId ?? "none"}`;
+  if (failed) {
+    console.warn(
+      `[jev failed] ${at}: ${failed.message}; off rule decided: ${said}`
+    );
+    return;
+  }
+  console.log(`[jev off] ${at}: ${said}`);
+};
+
+/**
+ * `ask`'s answer while Jev answers; when it throws {@link JevFailed}, the
+ * row's off rule, handed the failure for its {@link offLine}. Anything
+ * else it throws is thrown on.
+ */
+export const orOff = async <A, B>(
+  ask: () => Promise<A>,
+  off: (failed: JevFailed) => B | Promise<B>
+): Promise<A | B> => {
+  try {
+    return await ask();
+  } catch (error) {
+    if (error instanceof JevFailed) {
+      return await off(error);
+    }
+    throw error;
+  }
 };
 
 /** The option a choice answer names, typed to its criteria's keys. */
@@ -872,6 +900,6 @@ export async function jevStarters(
   };
 }
 
-/** Starters with Jev off: none anywhere, and the line says so. */
-export const startersOff = (projectId: string): void =>
-  offLine("starters", projectId, "none offered, Jev is off");
+/** Starters with Jev off, or failing: none anywhere, and the line says so. */
+export const startersOff = (projectId: string, failed?: JevFailed): void =>
+  offLine("starters", projectId, "none offered", failed);
