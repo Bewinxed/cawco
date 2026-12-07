@@ -230,7 +230,11 @@
         return record.pending.map((ask) => ({
           key: String(ask.id),
           status: ask.status ?? "pending",
-          short: askShortOf(ask.toolName, ask.payload.input ?? {}),
+          short: askShortOf(
+            ask.toolName,
+            ask.payload.input ?? {},
+            sessionTitle
+          ),
           detail: askDetailOf(ask.toolName, ask.payload.input ?? {}),
           reach: ask.toolName === REACH_ASK_TOOL ? ask.requestId : null,
         }));

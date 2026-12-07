@@ -20,7 +20,7 @@
    * its bar. Drawn once, in the graph's scheme.
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { provideHub } from "#lib/cawco/hub-seam.js";
   import { minimizedAsks } from "#lib/cawco/minimized-asks.svelte.js";
   import Composer from "#lib/cawco/transcript/Composer.svelte";
@@ -33,6 +33,7 @@
     TWO_DIRECTIONS,
   } from "#lib/cawco/transcript/parked-fixtures.js";
   import { standOnPane } from "#lib/components/ui/elevated/index.js";
+  import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { hubThrough } from "#lib/platform/hub.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
@@ -101,6 +102,15 @@
   }
 
   const ask = untrack(() => askOf(kind));
+
+  // A minimized question is this browser's own keeping (minimized-asks),
+  // which a page draws once its first paint lets go: the Shell lets go in
+  // the app, and no Shell stands on the parts page, so this part does.
+  onMount(() => {
+    if (kind === "minimized") {
+      firstRender.release();
+    }
+  });
   const draft = new ComposerDraft();
 
   /**

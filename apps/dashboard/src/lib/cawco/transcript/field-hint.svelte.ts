@@ -6,6 +6,7 @@
  * draws the hint the field will keep, and nothing is measured. It is the
  * field's width, not the viewport's: a narrow pane on a wide screen is narrow.
  */
+import { transcriptWords } from "@cawco/core/words/transcript";
 
 /** What the hint reads of the composer's props. */
 export interface FieldHintParts {
@@ -25,15 +26,14 @@ export class FieldHint {
     const placeholder = this.#parts.placeholder();
     return typeof placeholder === "string"
       ? placeholder
-      : (placeholder?.full ??
-          "Message the agent…  /  for commands, @ to mention");
+      : (placeholder?.full ?? transcriptWords.composerPlaceholder.full);
   });
   /** Its first part, which fits any field. */
   readonly short = $derived.by(() => {
     const placeholder = this.#parts.placeholder();
     return typeof placeholder === "string"
       ? placeholder
-      : (placeholder?.short ?? "Message the agent…");
+      : (placeholder?.short ?? transcriptWords.composerPlaceholder.short);
   });
   /** What the field is called, read out: its hint without the trailing ellipsis. */
   readonly label = $derived.by(

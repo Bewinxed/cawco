@@ -12,6 +12,13 @@ const looksLikeQuestion = (value: unknown): value is UserQuestion =>
   Array.isArray(value.options);
 
 /** Whether `value` is a reader's answers: each question's label, or its labels. */
+/** Claude Code's mark of the option it recommends, at the end of its label. */
+export const RECOMMENDED_MARK = /\s*\(recommended\)\s*$/iu;
+
+/** An option's name as the person reads it: its label without that mark. */
+export const optionName = (label: string): string =>
+  label.replace(RECOMMENDED_MARK, "");
+
 export const isUserAnswers = (value: unknown): value is UserAnswers =>
   isRecord(value) &&
   Object.values(value).every(

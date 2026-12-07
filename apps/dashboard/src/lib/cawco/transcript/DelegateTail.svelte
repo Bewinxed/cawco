@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
+  import { transcriptWords } from "@cawco/core/words/transcript";
   import { waitWords } from "@cawco/core/words/waits";
   /**
    * The last six things a delegate did, one line each, read off its own live
@@ -119,7 +120,7 @@
           kind: "tool",
           icon: IconError,
           color: FAILED_INK,
-          verb: meta.errorTitle ?? "Turn failed",
+          verb: meta.errorTitle ?? transcriptWords.turnFailed,
           arg:
             (meta.resultErrors ?? [])
               .map((error) => error.trim())

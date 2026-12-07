@@ -442,7 +442,7 @@ export const spawnWords = {
   /** The machines chip and its rows. */
   machines: {
     chip: (machines: string) => `Machines: ${machines}`,
-    select: "Select machine",
+    select: "Choose machine",
     count: (count: number) => `${count} machines`,
     offline: "Offline",
     idle: "Idle",
@@ -542,6 +542,9 @@ export const spawnWords = {
     noMatch: (harness: string, query: string) =>
       `No ${harness} models match "${query}"`,
     noneReported: (harness: string) => `No ${harness} models reported yet`,
+    /** The empty list before a machine is chosen: a model is a machine's. */
+    chooseMachine: (harness: string) =>
+      `Choose a machine to see its ${harness} models`,
   },
 
   /** The rows of starts the form left running (spawn/parked). */

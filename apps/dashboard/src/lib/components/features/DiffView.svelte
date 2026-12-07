@@ -32,6 +32,11 @@
     cap?: string;
     fileDiff?: FileDiffMetadata;
     filePath: string;
+    /**
+     * Its head names its path; false where the words over it already name
+     * the file (an ask's lede), its switch and expand standing alone.
+     */
+    named?: boolean;
     newContent: string;
     oldContent: string;
   }
@@ -42,6 +47,7 @@
     newContent,
     fileDiff,
     cap = "calc(var(--spacing) * 100)",
+    named = true,
   }: Props = $props();
   const { houseDiff, isHighlighterLoaded, parseDiffFromFile } =
     await diffLibrary();
@@ -62,12 +68,28 @@
   // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
   const CAP = 400;
 
+  /**
+   * Both sides as drawn. Where both end their last line alike with no
+   * newline (an excerpt cut before the file's end, or a file that never had
+   * one), each gains one: the library marks "No newline at end of file" on
+   * both sides otherwise, a mark about nothing this change does. Where one
+   * side gains or loses it, the mark stands.
+   */
+  const sides = $derived(
+    oldContent !== "" &&
+      newContent !== "" &&
+      !oldContent.endsWith("\n") &&
+      !newContent.endsWith("\n")
+      ? { old: `${oldContent}\n`, new: `${newContent}\n` }
+      : { old: oldContent, new: newContent }
+  );
+
   const files = $derived.by(() => {
     const lang = languageOf(filePath);
     const name = fileName(filePath);
     return {
-      oldFile: { name, contents: oldContent, lang },
-      newFile: { name, contents: newContent, lang },
+      oldFile: { name, contents: sides.old, lang },
+      newFile: { name, contents: sides.new, lang },
     };
   });
 
@@ -133,7 +155,9 @@
   <div
     class="flex flex-wrap items-center justify-end gap-x-space-2 gap-y-space-1 px-space-3 py-space-2 type-code text-tx-2"
   >
-    <span class="min-w-0 flex-1 basis-40 break-all">{filePath}</span>
+    {#if named}
+      <span class="min-w-0 flex-1 basis-40 break-all">{filePath}</span>
+    {/if}
     <DiffLayoutSwitch class="shrink-0" />
     <Button
       class="shrink-0"
@@ -196,8 +220,8 @@
   <DiffModal
     {fileDiff}
     {filePath}
-    {newContent}
-    {oldContent}
+    newContent={sides.new}
+    oldContent={sides.old}
     onClose={() => {
       showModal = false;
     }}

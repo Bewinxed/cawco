@@ -75,8 +75,8 @@
   actionWidth={fleet === "none" ? "fill" : undefined}
   {caw}
   line={fleet === "none"
-    ? "Sessions run on your own machines. Install CawCo on one and it joins this fleet."
-    : "Sessions run on a machine that is online. See which ones dropped and why."}
+    ? shellWords.noMachinesLine
+    : shellWords.noneOnlineLine}
   primary={fleet === "none" ? undefined : checkMachines}
   scene="machines"
   title={fleet === "none" ? shellWords.noMachines : shellWords.noneOnline}

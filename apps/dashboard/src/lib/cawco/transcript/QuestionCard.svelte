@@ -1,6 +1,6 @@
 <script lang="ts">
   import { QUESTION_UNSHOWN } from "@cawco/core/ask-tools";
-  import { questionsOf } from "@cawco/core/question";
+  import { optionName, questionsOf } from "@cawco/core/question";
   import type { UserAnswers, UserQuestion } from "@cawco/core/session-messages";
   import { untrack } from "svelte";
   import {
@@ -326,7 +326,9 @@
     >
       {#each settled ? [] : q.options as opt, i (i)}
         <span class={chipVariants()} data-key={shareKey(index, i)} out:leave>
-          <Kbd data-box look="keycap">{i + 1}</Kbd><span>{opt.label}</span>
+          <Kbd data-box look="keycap">{i + 1}</Kbd><span
+            >{optionName(opt.label)}</span
+          >
         </span>
       {/each}
       {#if answered}
@@ -339,7 +341,9 @@
               ms: dur("--duration-slow"),
             })}
           >
-            <Kbd data-box look="keycap">{at + 1}</Kbd><span>{opt.label}</span>
+            <Kbd data-box look="keycap">{at + 1}</Kbd><span
+              >{optionName(opt.label)}</span
+            >
           </span>
         {/each}
       {/if}

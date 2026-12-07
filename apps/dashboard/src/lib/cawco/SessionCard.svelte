@@ -31,7 +31,7 @@
   import DelegateTail, {
     type TailNote,
   } from "./transcript/DelegateTail.svelte";
-  import { askDetailOf } from "./transcript/present";
+  import { askDetailOf, askQuestionsOf } from "./transcript/present";
 
   let { id, open }: { id: string; open?: string } = $props();
 
@@ -97,7 +97,9 @@
         (each) => !each.routedTo
       );
       if (asking) {
-        const text = askDetailOf(asking.toolName, asking.input);
+        const text =
+          askQuestionsOf(asking.input) ??
+          askDetailOf(asking.toolName, asking.input);
         return { key: `ask:${text}`, kind: "ask", text };
       }
     }

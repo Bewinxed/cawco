@@ -5,6 +5,7 @@
     ITEM_CONCLUDED,
     MOVED_HERE,
   } from "@cawco/core/harness";
+  import { transcriptWords } from "@cawco/core/words/transcript";
   import type { Component } from "svelte";
   import { showArtifact } from "#lib/cawco/artifact-api.js";
   import { revealPreview } from "#lib/cawco/stores/previews.svelte.js";
@@ -63,7 +64,9 @@
     message?.metadata?.errorTitle ?? message?.metadata?.noteTitle ?? "Note"
   );
   /** A failure card's heading is never the meaningless "Note". */
-  const failTitle = $derived(message?.metadata?.errorTitle ?? "Turn failed");
+  const failTitle = $derived(
+    message?.metadata?.errorTitle ?? transcriptWords.turnFailed
+  );
   /**
    * What the folded line SAYS. A note that carries a real title (a failed
    * hook, a local command's name) shows that title — its content is the

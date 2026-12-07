@@ -79,15 +79,7 @@
     onkeep,
     onopen,
     onfreeze,
-    phoneActs = "over",
   }: {
-    /**
-     * Where its acts stand on a phone, while the owner picks on the parts
-     * page's calls (design-board/parts/PartsCalls.stories.ts): over its top
-     * trailing corner as today, in the room it keeps beside it as on a desk
-     * (`room`), or on a row of their own above it (`row`).
-     */
-    phoneActs?: "over" | "room" | "row";
     /** The block's name: a later block under it is its newer version, and its accessible name. */
     name: string;
     /** The program as the agent wrote it. */
@@ -229,7 +221,6 @@
   data-state={mode}
   data-marked={marked}
   data-acts={still ? undefined : ""}
-  data-phone-acts={phoneActs}
   style:--mark-in={marked
     ? "fade-in var(--duration-slow) var(--ease-out)"
     : undefined}
@@ -310,7 +301,7 @@
          under a hover or focus on a desk, always under a finger. -->
     {#if actShown}
       <div
-        class="absolute end-0 top-0 flex flex-col gap-space-2 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100 group-data-[phone-acts=row]/block:max-phone:static group-data-[phone-acts=row]/block:max-phone:order-first group-data-[phone-acts=row]/block:max-phone:mb-space-2 group-data-[phone-acts=row]/block:max-phone:flex-row group-data-[phone-acts=row]/block:max-phone:self-end"
+        class="absolute end-0 top-0 flex flex-col gap-space-2 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100"
       >
         <BarGlass form="group">
           {#if mode === "promoted"}

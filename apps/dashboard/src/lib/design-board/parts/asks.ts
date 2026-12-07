@@ -380,7 +380,8 @@ export function seedAsks(): void {
     toolName: REACH_ASK_TOOL,
     payload: {
       input: {
-        at: "cockpit#7c3e91d2",
+        // A session the parts' fleet holds, so its card names it by its title.
+        at: SESSIONS.failed,
         right: "see",
         reason:
           "Its report lists the hubs it already migrated, which I'd otherwise read again one by one.",

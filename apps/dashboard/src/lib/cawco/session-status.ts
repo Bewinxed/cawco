@@ -8,6 +8,7 @@
 
 import type { CawStatus } from "@cawco/core/project-conversation";
 import { commonWords } from "@cawco/core/words/common";
+import { sessionStatusWords } from "@cawco/core/words/session-status";
 import type { AgentMarkState } from "#lib/components/ui/agent-mark/index.js";
 import { STOPPED_LABEL, STOPPING_LABEL } from "./activity";
 import { liveMarkState } from "./find/find-rows";
@@ -20,12 +21,12 @@ import { projectsStore } from "./stores/projects.svelte";
 import type { MarkStatus } from "./TreeMark.svelte";
 
 const STATUS_WORD: Record<MarkStatus, string> = {
-  live: "Working",
+  live: sessionStatusWords.live,
   attn: commonWords.needsYou,
-  done: "Finished",
-  fail: "Failed",
-  idle: "Idle",
-  away: "Unreachable",
+  done: sessionStatusWords.done,
+  fail: sessionStatusWords.fail,
+  idle: sessionStatusWords.idle,
+  away: sessionStatusWords.away,
 };
 
 /**
@@ -48,7 +49,7 @@ export function statusWord(
 }
 
 /** A session stopped at its account's limit, in one status word. */
-export const STALLED_LABEL = "Stopped at its limit";
+export const STALLED_LABEL = sessionStatusWords.stalled;
 
 /**
  * A session's status, one rule for every row that draws its mark. `done`:

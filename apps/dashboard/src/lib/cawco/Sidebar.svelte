@@ -977,7 +977,7 @@
           >
             <IconSearch class="flex-none size-icon-16" />
             <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-              >Search sessions, projects, machines</span
+              >{shellWords.searchAll}</span
             >
           </button>
         </div>
@@ -1002,13 +1002,15 @@
                       <button
                         {...props}
                         class="select-none {props.class} mark-line"
-                        aria-label={count ? `Files, ${count}` : "Files"}
+                        aria-label={count
+                          ? shellWords.filesCounted(count)
+                          : shellWords.files}
                         data-sidebar-files
                         onclick={() => onfiles()}
                         type="button"
                       >
                         <IconFiles class="size-icon-16" data-box /><span
-                          >Files</span
+                          >{shellWords.files}</span
                         >
                       </button>
                     {/snippet}
@@ -1033,7 +1035,7 @@
                       class="{props.class} mark-line"
                     >
                       <IconBox class="size-icon-16" data-box />
-                      <span>Fleet</span>
+                      <span>{shellWords.fleet}</span>
                     </a>
                   {/snippet}
                 </Sidebar.MenuButton>
