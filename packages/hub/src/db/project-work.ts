@@ -259,6 +259,7 @@ export type WorkItemChange = Partial<
       | "state"
       | "headline"
       | "error"
+      | "acceptance"
       | "endedBlocked"
       | "endedAt"
       | "landingSince"

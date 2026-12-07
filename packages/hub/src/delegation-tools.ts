@@ -959,6 +959,24 @@ export function handoffTools(view: ToolView) {
             "What is done, in one or two plain sentences. No ids or file names."
           ),
         summary: z.string().describe(summaryDescription(view.lands)),
+        acceptance: z
+          .array(
+            z.object({
+              line: z
+                .string()
+                .describe("The line, word for word as your task writes it."),
+              met: z.boolean(),
+              evidence: z
+                .string()
+                .describe(
+                  "What shows it: a command's output, a file, a commit."
+                ),
+            })
+          )
+          .optional()
+          .describe(
+            "Each acceptance line of your task, met or not. Required while your task has any; who decides your project's done settles the task on it."
+          ),
         findings: z
           .array(z.object({ title: z.string(), detail: z.string() }))
           .optional()

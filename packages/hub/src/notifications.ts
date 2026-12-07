@@ -1360,6 +1360,10 @@ export const createNotifications = ({
       personListeners.push(listener);
     },
 
+    /** Whether a client has the session in front now: the person is in it. */
+    reading: (instanceId: string): boolean =>
+      inFrontSince(instanceId, Date.now()),
+
     /**
      * The gate: false when a client was active on the notification's session
      * at any moment since it landed (the owner saw it there). Push asks it

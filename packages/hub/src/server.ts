@@ -53,12 +53,15 @@ import type {
   ControlArgs,
   ControlName,
 } from "@cawco/core/control-table";
-import { BUILT_IN, decidesFileProblems, doneByYou } from "@cawco/core/decides";
 import {
-  type StartingSet,
-  startsAny,
-  typeDenials,
-} from "@cawco/core/delegate-types";
+  BUILT_IN,
+  DEFAULT_ROUTES,
+  DONE_KIND,
+  decidesFileProblems,
+  doneByYou,
+  memberOf,
+} from "@cawco/core/decides";
+import { type StartingSet, typeDenials } from "@cawco/core/delegate-types";
 import { detach } from "@cawco/core/detach";
 import { docMeta } from "@cawco/core/doc-meta";
 import type {
@@ -256,7 +259,6 @@ import { connectWords } from "@cawco/core/words/connect";
 import { turnCutWords } from "@cawco/core/words/cuts";
 import { harnessRefusedWords, harnessWords } from "@cawco/core/words/harness";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
-import { judgedWords } from "@cawco/core/words/judged";
 import { pauseClock } from "@cawco/core/words/machine-pause";
 import { noticeWords } from "@cawco/core/words/notices";
 import {
@@ -489,7 +491,6 @@ import { createInstalls } from "./installs";
 import { instanceTimes } from "./instance-out";
 import { createIntake } from "./intake";
 import { jevAccess } from "./jev";
-import { type JevFailed, jevType, offLine, orOff } from "./jev-placement";
 import { createJevTasks, phoneRequestRoutes } from "./jev-tasks";
 import { joinRoutes } from "./join";
 import { streamLargeJson } from "./json-response";
@@ -505,8 +506,6 @@ import {
 import { isBlockProgram, moveKeptBlocks, pageSourcePaths } from "./kept-blocks";
 import { createKeptBothTasks } from "./kept-both-tasks";
 import { boardTitle, sessionLabel } from "./labels";
-import { landedDiff } from "./landed";
-import { landingBranch } from "./landing-run";
 import { createLaunchAccounts } from "./launch-accounts";
 import { createLaunches } from "./launches";
 import { createLawTasks } from "./law-tasks";
@@ -783,7 +782,7 @@ import { createStreamRelay } from "./stream-relay";
 import { createTrackers, trackerRoutes } from "./sync";
 import { dashboardRelay, TailnetHttps } from "./tailnet-https";
 import { createTaskApproval } from "./task-approval";
-import { normaliseTaskRef } from "./task-file";
+import { criteriaOf, normaliseTaskRef } from "./task-file";
 import { createTaskInput } from "./task-input";
 import { approvedRoutineCall } from "./task-tools";
 import {
@@ -1440,7 +1439,6 @@ export const createServer = (
     connections: () => connections,
     contact: () => contact,
     db: () => db,
-    delegateTypeFor: () => delegateTypeFor,
     delegateTypes: () => delegateTypes,
     delegatedAttempt: () => delegatedAttempt,
     deliverSend: () => deliverSend,
@@ -2225,6 +2223,7 @@ export const createServer = (
     forgetPending,
     ownsPermission,
     processGeneration,
+    reportHeard,
     reportToParent,
     settleRefusal,
     tellLiveReportees,
@@ -8791,7 +8790,6 @@ export const createServer = (
     itemEnded: (item) =>
       soon(() => {
         dispatcher.itemEnded(item);
-        attemptEnded(item);
         push.itemEnded(item);
         routines.itemEnded(item);
         // A plan step waiting on its session settles now.
@@ -8896,6 +8894,10 @@ export const createServer = (
       read: async (projectId, taskId) => {
         const task = await tasks.get(projectId, taskId);
         return task instanceof ElysiaStatus ? task : task.todos;
+      },
+      criteria: async (projectId, taskId) => {
+        const task = await tasks.get(projectId, taskId);
+        return task instanceof ElysiaStatus ? [] : criteriaOf(task.acceptance);
       },
     },
     call: callMachine,
@@ -9510,7 +9512,6 @@ export const createServer = (
   // Each project's conversation: the session the person's words reach (caw.ts).
   const caw = createCaw({
     blocks,
-    lifetime,
     caps,
     db,
     proposeType: (actor, path, content, toolUseId) =>
@@ -9567,7 +9568,6 @@ export const createServer = (
     // Its row goes once its machine confirms the end (session-lifecycle.ts).
     discard: (instanceId) =>
       endSession(instanceId, "delete", { kind: "session", name: "Caw" }),
-    task: (projectId, id) => tasks.get(projectId, id),
     // The routines are made further down; a turn ends only once the hub is up.
     turnEnded: (instanceId, why, gone) =>
       routines.turnEnded(instanceId, why, gone),
@@ -9969,6 +9969,22 @@ export const createServer = (
           kind: "hub",
           why: "fleet watch's triage stopped it",
         }),
+      reading: (instanceId) => notifications.reading(instanceId),
+      // An overseer run whose loop closed before it decided: its item
+      // stopped, and its turn cut so it ends now.
+      stopRun: (itemId) => {
+        const item = db.workItem(itemId);
+        if (!item || item.endedAt) {
+          return;
+        }
+        workItems.stopForHub(itemId, "its loop ended before it decided");
+        interruptTurn(
+          item.instanceId,
+          true,
+          "by fleet watch: its loop ended",
+          turnCutWords.triage
+        );
+      },
       route: (projectId, event) => triggers.route(projectId, event),
     })
   );
@@ -9986,28 +10002,6 @@ export const createServer = (
         clone
       ),
     db,
-    // A landed attempt's diff, read in the checkout its workspace was cut
-    // from on its machine, for the judge of its task's acceptance criteria.
-    landedDiff: (item, sha, limit) => {
-      const [workspace] = db.workspacesNamed(item.workspaceId);
-      return workspace
-        ? landedDiff(
-            {
-              online: (machineId) => Boolean(registry.agent(machineId)),
-              run: runOnMachine,
-            },
-            {
-              machineId: workspace.machineId,
-              root: workspace.repoRoot,
-              base: workspace.base,
-              onto: item.landedOnto,
-              sha,
-              ...(item.landedOnto ? {} : { branch: landingBranch(item) }),
-            },
-            limit
-          )
-        : Promise.resolve({ unread: judgedWords.noWorkspace });
-    },
     lifetime,
     tasks,
     // A routine's run, under the routine's own parent (routines.ts).
@@ -10015,10 +10009,25 @@ export const createServer = (
     workPlace: workPlaceOf,
     pauses: (projectId) => caps.pauses(projectId),
     placement: {
-      access: () => jevAccess(db),
-      typesFor: (projectId) => projectTypes.typesFor(projectId),
-      // An attempt's acceptance to judge: a trigger on its task (triggers.ts).
-      judgeByLead: (projectId, task, item, text) =>
+      // The member Who decides names for `done` in the project's table in
+      // effect; a table that does not read is every kind the person's.
+      acceptanceBy: async (projectId) => {
+        const project = db.project(projectId);
+        if (!project) {
+          return BUILT_IN.you;
+        }
+        const fleet = db.decides.fleet();
+        const table = await decidesTable(
+          { projectId, areaId: project.areaId },
+          fleet
+        );
+        return table instanceof ElysiaStatus
+          ? BUILT_IN.you
+          : (memberOf(fleet, table.routes[DONE_KIND] ?? DEFAULT_ROUTES.done) ??
+              BUILT_IN.you);
+      },
+      // Caw judges an attempt's acceptance: a trigger on its task (triggers.ts).
+      judgeByCaw: (projectId, task, item, text) =>
         triggers.routeQuietly(projectId, {
           kind: "attempt-judgement",
           thing: {
@@ -10026,74 +10035,19 @@ export const createServer = (
             id: task.id,
             name: taskLink(projectId, task.id, task.title),
           },
-          what: `${sessionLink(item.instanceId, item.title)} passed checks on ${taskLink(projectId, task.id, task.title)} and needs acceptance judgement.`,
+          what: `${sessionLink(item.instanceId, item.title)} ended on ${taskLink(projectId, task.id, task.title)}, and Who decides gives its acceptance to Caw.`,
           delta: text,
           who: "the hub",
         }),
     },
-    start: (request) => workItems.start(request),
-    // A judgement that left acceptance lines, to whoever hears the
-    // attempt's report, after it: its starter, or, for an attempt under its
-    // task, a trigger on the task (triggers.ts).
-    tellStarter: (item, line) => {
-      if (
-        item.projectId &&
-        item.taskId &&
-        isThingParent(item.parentInstanceId)
-      ) {
-        attemptToRouter(item, "attempt-judgement", line);
-        return;
-      }
+    // Whether its starter hears an attempt's report now; one under its
+    // task has none (ask-routing.ts).
+    reportHeard: (item) => {
       const [delegate] = db.getInstancesByIds([item.instanceId]);
-      if (delegate) {
-        reportToParent(delegate, line, false, { notice: true });
-      }
+      return delegate ? reportHeard(delegate) : false;
     },
+    start: (request) => workItems.start(request),
   });
-  /**
-   * What an attempt under its task (dispatch.ts `taskParentOf`) says, its
-   * report or a judgement after it: a trigger on the task (triggers.ts),
-   * for the session on it or a fresh one; never the project's Caw.
-   */
-  const attemptToRouter = (
-    item: WorkItemRow,
-    kind: "attempt-judgement" | "delegate-report",
-    text: string
-  ): void => {
-    const { projectId, taskId } = item;
-    if (!(projectId && taskId)) {
-      return;
-    }
-    const attempt = sessionLink(item.instanceId, item.title);
-    triggers.routeQuietly(projectId, {
-      kind,
-      thing: { kind: "task", id: taskId, name: `${taskId} (${item.title})` },
-      what:
-        kind === "delegate-report"
-          ? `${attempt} (attempt at ${taskId}) ended ${item.state}.`
-          : `Acceptance check finished for ${attempt} on ${taskId}.`,
-      delta: text,
-      who: kind === "delegate-report" ? attempt : "the hub",
-    });
-  };
-  /** An attempt under its task ended: its report, a trigger on the task. */
-  const attemptEnded = (item: WorkItemRow): void => {
-    if (!(item.taskId && isThingParent(item.parentInstanceId))) {
-      return;
-    }
-    const words = db.workItemTexts(item.id);
-    const report =
-      words.summary ??
-      words.digest ??
-      words.result ??
-      item.error ??
-      "It ended without a report.";
-    attemptToRouter(
-      item,
-      "delegate-report",
-      `${item.headline ? `${item.headline}\n\n` : ""}${report}`
-    );
-  };
   tasks.listen(dispatcher.taskChanged);
   // Each stage move as it happens: what the person's return reads of the
   // tasks that moved while they were away (return-recap.ts).
@@ -10109,7 +10063,6 @@ export const createServer = (
     }
   });
   tasks.listen(push.taskChanged);
-  tasks.listen(caw.taskChanged);
   // What the person writes on a task, a trigger on it (task-input.ts,
   // triggers.ts), gathered over a quiet spell and read as one.
   tasks.listen(
@@ -10479,8 +10432,8 @@ export const createServer = (
       trigger: (projectId, event) => triggers.routeQuietly(projectId, event),
     }).taskChanged
   );
-  // Jev placement on the board (§5.9, jev-tasks.ts): Duplicates and Triage
-  // as a task is filed; phone requests. Your comment on a task is a
+  // Jev placement on the board (§5.9, jev-tasks.ts): Triage as a task is
+  // filed; phone requests. Your comment on a task is a
   // trigger on it (task-input.ts, triggers.ts).
   const jevTasks = createJevTasks({
     caw,
@@ -10596,63 +10549,6 @@ export const createServer = (
     }
     const unlanded = await coldWork(row.id);
     return unlanded ? { unlanded } : {};
-  };
-  /**
-   * Delegate type (§5.9) for a `delegate` call from an orchestrator that
-   * names no type, harness or model and continues no session: Jev's choice from the parent's
-   * project's catalog while Jev is on; off, the delegating session named
-   * none, so "medium" (work-items' default, undefined here). A Jev that does
-   * not answer takes the off rule: the call goes on, as "medium".
-   */
-  const delegateTypeFor = async (request: {
-    fork?: boolean;
-    harness?: string;
-    model?: string;
-    parentInstanceId: string;
-    prompt: string;
-    title: string;
-    type?: string;
-    workspace?: string;
-  }): Promise<{ type?: string }> => {
-    if (
-      request.type ||
-      request.harness ||
-      request.model ||
-      request.workspace ||
-      request.fork
-    ) {
-      return {};
-    }
-    const [parent] = db.getInstancesByIds([request.parentInstanceId]);
-    // A leaf picks from the few types it may start: Jev's pick from the
-    // whole catalog would only be refused.
-    if (parent && !startsAny(parent.mayStart)) {
-      return {};
-    }
-    const projectId = parent?.projectId ?? null;
-    const access = jevAccess(db);
-    const byOffRule = (failed?: JevFailed) => {
-      offLine(
-        "type",
-        projectId,
-        `the delegating session named no type for “${request.title}”, so it runs "medium"`,
-        failed
-      );
-      return {};
-    };
-    if (!access) {
-      return byOffRule();
-    }
-    return await orOff(async () => {
-      const type = await jevType(
-        access,
-        projectId,
-        { title: request.title, text: request.prompt },
-        projectTypes.typesFor(projectId)
-      );
-      console.log(`[work-items] “${request.title}” runs ${type}, Jev's choice`);
-      return { type };
-    }, byOffRule);
   };
   /**
    * `delegate` naming its task: an attempt at it on the dispatcher's one
@@ -11181,7 +11077,6 @@ export const createServer = (
     clock,
     connections,
     db,
-    jevAccess: () => jevAccess(db),
     routines,
     taskTitle: async (projectId, taskId) => {
       const task = await tasks.get(projectId, taskId);
@@ -11889,7 +11784,6 @@ export const createServer = (
     },
     designBuild: (projectId, actor, stage) =>
       designOffers.fileBuild(projectId, actor, stage),
-    duplicates: (projectId, task) => jevTasks.filed(projectId, task, "session"),
     projectRunsOn: (projectId) => db.project(projectId)?.runsOn ?? null,
     startAttempt: (projectId, ref, parent) =>
       dispatcher.startAttempt(projectId, ref, parent),

@@ -519,8 +519,6 @@ export function createDelegationMcp(options: {
   workItemLands?: (workItemId: string) => ItemEnd | undefined;
   /** "Build the design system" filed in the hub's words (design-offers.ts `fileBuild`). */
   designBuild?: TaskToolContext["designBuild"];
-  /** Duplicates for a task a session filed with `task_create` (jev-tasks.ts). */
-  duplicates?: TaskToolContext["duplicates"];
   /** A project's own `runs_on`, for `task_create`'s suggestion (runs-on.ts). */
   projectRunsOn?: TaskToolContext["projectRunsOn"];
   /**
@@ -1040,7 +1038,6 @@ export function createDelegationMcp(options: {
         actor,
         anyTask: changesAnyTask(actor),
         designBuild: options.designBuild,
-        duplicates: options.duplicates,
         projectRunsOn: options.projectRunsOn,
         startAttempt: attemptCut(options.startAttempt, started),
         artifactNamed: options.artifactNamed

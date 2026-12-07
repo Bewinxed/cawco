@@ -5,11 +5,10 @@
  *
  * - **Routes** filter first: the project's enabled routes whose every
  *   condition holds (source pattern, kinds, author, label, branch, a regex
- *   over title and body, both matched on RE2 in linear time). Jev on: Jev
- *   chooses among their routines, or none, which leaves it to the trigger;
- *   a Jev that does not answer leaves the event stored and unrouted, and
- *   says so in the log. Jev off: the oldest matching route takes it. The
- *   routine runs with the event as the run's input (routines.ts
+ *   over title and body, both matched on RE2 in linear time); the oldest
+ *   matching route takes it, no model asked (the owner retired Event
+ *   routing's Jev row, 2026-12-07: a model must not veto a route he set).
+ *   The routine runs with the event as the run's input (routines.ts
  *   `runForEvent`; behind a run still going it queues, and is handled when
  *   it starts). Routes see every event.
  * - **A trigger** (triggers.ts) takes an event no route took: on the task
@@ -17,9 +16,9 @@
  *   it), else on the item itself (thing `event`, keyed by its URL, so a run
  *   of events on one item reaches one session); never the project's Caw
  *   conversation. A merged pull request whose task the lifecycle step
- *   moved raises none. On an issue the tracker sync took in, an opening
- *   (on the task the sync filed for it) and a comment raise one; a close,
- *   a reopen or a label, which the sync took into its task, none. An event
+ *   moved raises none. On an issue the tracker sync took in, a comment
+ *   raises one; an opening (the sync filed its task), a close, a reopen
+ *   or a label, which the sync took into its task, none. An event
  *   the outsider rule held (outsiders.ts) goes to no route and raises none.
  *   An event CawCo's own write caused (writes.ts, its `origin` `ours`)
  *   goes to a route that matches it, and raises no trigger. While the project's triggers are off it is held on
@@ -68,14 +67,6 @@ import type {
 } from "./ingress-views";
 import { PAYLOAD_MAX } from "./ingress-views";
 import type { Arrived, Routing } from "./intake";
-import type { JevAccess } from "./jev";
-import {
-  type JevFailed,
-  jevRoute,
-  offLine,
-  orOff,
-  TO_CONVERSATION,
-} from "./jev-placement";
 import { defineTool } from "./mcp-tool";
 import {
   deletedWords,
@@ -92,14 +83,19 @@ import type { Routed } from "./triggers";
 
 /**
  * The events on a synced issue that raise a trigger when no route took
- * them (provider spec §2.5's table, with the owner's "Opened" cell): its
- * opening, on the task the sync filed for it, and a comment, filed there.
- * A close, a reopen or a label the sync took into its task raises none.
+ * them: a comment, filed on the task the sync holds it with. Its opening
+ * raises none: the sync filed its task, and starting work on a task is
+ * Dispatch's, a route's or the person's (owner, 2026-12-07: "we already
+ * have configuration for this in the project settings"). A close, a
+ * reopen or a label the sync took into its task raises none.
  */
-const SYNCED_TRIGGERS: ReadonlySet<string> = new Set([
-  "issue.opened",
-  "comment.created",
-]);
+const SYNCED_TRIGGERS: ReadonlySet<string> = new Set(["comment.created"]);
+
+/**
+ * An event's `routed_to` once no route took it and it went to a trigger
+ * (stored, so the views name it Caw's: views.ts).
+ */
+const TO_CONVERSATION = "conversation";
 
 /**
  * What a route's regex reads at most: what is stored of an event
@@ -239,8 +235,6 @@ export interface EventRoutesDeps {
     DbShape,
     "connections" | "ingress" | "project" | "routines"
   >;
-  /** Jev's route while Jev is on (jev.ts `jevAccess`). */
-  readonly jevAccess: () => JevAccess | undefined;
   /** Runs a routine once with an event as its input (routines.ts). */
   readonly routines: Pick<Routines, "runForEvent">;
   /** A task's title, for the trigger that names it; undefined when it is gone. */
@@ -353,7 +347,6 @@ export const createEventRoutes = ({
   clock,
   connections,
   db,
-  jevAccess,
   routines,
   taskTitle,
   trigger,
@@ -416,55 +409,6 @@ export const createEventRoutes = ({
       }
     });
 
-  /**
-   * The routine an event goes to among the matching routes' (Event routing,
-   * §5.9), or the project's conversation. Jev off, or failing: the
-   * matcher's oldest route.
-   */
-  const chosen = async (
-    row: InboundEventRow,
-    event: InboundEvent,
-    oldest: string,
-    routineIds: string[]
-  ): Promise<string> => {
-    const access = jevAccess();
-    const byOffRule = (failed?: JevFailed) => {
-      offLine(
-        "routing",
-        row.projectId,
-        `${row.source} ${row.deliveryKey}: the matcher's oldest route, routine ${oldest}${routineIds.length > 1 ? ` (of ${routineIds.length} matching)` : ""}`,
-        failed
-      );
-      return oldest;
-    };
-    if (!access) {
-      return byOffRule();
-    }
-    return await orOff(
-      () =>
-        jevRoute(
-          access,
-          row.projectId,
-          event,
-          routineIds.flatMap((id) => {
-            const routine = db.routines.get(id);
-            return routine
-              ? [
-                  {
-                    id,
-                    name: routine.name,
-                    prompt: routine.stop
-                      ? `${routine.name}; it stops when ${routine.stop}`
-                      : routine.name,
-                  },
-                ]
-              : [];
-          })
-        ),
-      byOffRule
-    );
-  };
-
   /** A routed event to its routine, delivered by the oldest matching route to it. */
   const toRoutine = (
     row: InboundEventRow,
@@ -504,14 +448,15 @@ export const createEventRoutes = ({
       return;
     }
     const routes = matching(row.projectId, event);
-    const routineIds = [...new Set(routes.map((each) => each.routineId))];
-    const [oldest] = routineIds;
-    const to =
-      oldest === undefined
-        ? TO_CONVERSATION
-        : await chosen(row, event, oldest, routineIds);
-    if (to !== TO_CONVERSATION) {
-      toRoutine(row, to, routes);
+    // The oldest matching route takes it: the routes are the person's rule.
+    const [oldest] = routes;
+    if (oldest) {
+      if (routes.length > 1) {
+        console.log(
+          `[routing] ${row.source} ${row.deliveryKey}: ${routes.length} routes match; the oldest, ${oldest.id}, takes it`
+        );
+      }
+      toRoutine(row, oldest.routineId, routes);
       return;
     }
     if (routing.ours) {

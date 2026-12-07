@@ -35353,6 +35353,28 @@
           "sessions"
         ]
       },
+      "AcceptanceStatement": {
+        "description": "One acceptance line of an attempt's task, as the attempt stated it at\n`finish_item`: met or not, and what shows it.",
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "description": "What shows it: a command's output, a file, a commit.",
+            "type": "string"
+          },
+          "line": {
+            "description": "The line, as its task's acceptance writes it (task-file.ts `criteriaOf`).",
+            "type": "string"
+          },
+          "met": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "evidence",
+          "line",
+          "met"
+        ]
+      },
       "Account": {
         "type": "object",
         "properties": {
@@ -69801,6 +69823,13 @@
         "description": "What a delegate hands in with `finish_item`.",
         "type": "object",
         "properties": {
+          "acceptance": {
+            "description": "Its task's acceptance lines, each met or not with its evidence; required while its task has any.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceStatement"
+            }
+          },
           "blocked": {
             "type": "object",
             "properties": {
@@ -119582,6 +119611,13 @@
       "getApiWorkItemsById200": {
         "type": "object",
         "properties": {
+          "acceptance": {
+            "description": "Every acceptance line of an attempt's task, as it stated them (work_items.acceptance).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceStatement"
+            }
+          },
           "background": {
             "type": "boolean"
           },
@@ -120212,6 +120248,13 @@
               "item": {
                 "type": "object",
                 "properties": {
+                  "acceptance": {
+                    "description": "Every acceptance line of an attempt's task, as it stated them (work_items.acceptance).",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/AcceptanceStatement"
+                    }
+                  },
                   "background": {
                     "type": "boolean"
                   },

@@ -145,6 +145,9 @@ export const FLEET_WATCH_LIMITS = {
  * server or permission missing, a brief that is unclear or cannot be met,
  * or the model's own slip, which leaves nothing lasting.
  */
+/** The task field a fleet-watch cause's task keeps its fingerprint in (hub fleet-watch.ts): what makes a second filing of the cause a repeat. */
+export const CAUSE_FINGERPRINT_FIELD = "fingerprint";
+
 export const CAUSE_KINDS = [
   "cawco-bug",
   "project-bug",

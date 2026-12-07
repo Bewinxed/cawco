@@ -1,10 +1,10 @@
 /**
  * The trigger router (tsk-310; PRD §5.3 D3, D4; the owner's cards "Where
  * triggers go", "What a trigger wakes" and "When the owner of a thing has
- * gone quiet"). Every trigger on a project's thing (a task's comment, move
- * or creation, a pin or a page's Send, a card to settle, a routine's run or
- * report, an inbound event, fleet watch's call for an overseer run, an attempt's
- * report or judgement) is one {@link TriggerEvent} through {@link route}.
+ * gone quiet"). Every trigger on a project's thing (a task's comment or
+ * the person's approval, a pin or a page's Send, a card to settle, a
+ * routine's run or report, an inbound event, fleet watch's call for an
+ * overseer run, an attempt's judgement) is one {@link TriggerEvent} through {@link route}.
  * Callers say what happened; this module alone decides who hears it. The
  * project's Caw conversation is never one of them: it hears only what the
  * person types to it and the reports of delegates it started (caw.ts).
@@ -146,11 +146,8 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
   }
 };
 
-/** The kinds a task's running attempt hears: everything but the reports about attempts themselves. */
-const ATTEMPT_DEAF: ReadonlySet<EventKind> = new Set([
-  "delegate-report",
-  "attempt-judgement",
-]);
+/** The kinds a task's running attempt hears: everything but the judgement of attempts themselves. */
+const ATTEMPT_DEAF: ReadonlySet<EventKind> = new Set(["attempt-judgement"]);
 
 export interface TriggersDeps {
   readonly caps: Pick<Caps, "quiets">;
@@ -264,14 +261,12 @@ export const createTriggers = (deps: TriggersDeps) => {
   /**
    * Why `session` cannot hear a trigger as its thing's owner, or nothing:
    * over (ended, failed), continued elsewhere, refusing input, the
-   * project's Caw conversation (which hears none), or over its token cap
-   * (`capped`; a delegate's report to its parent is not held to it). A
-   * session idle past its cache still hears it.
+   * project's Caw conversation (which hears none), or over its token cap.
+   * A session idle past its cache still hears it.
    */
   const unfit = async (
     session: InstanceRow,
-    project: ProjectRow,
-    capped = true
+    project: ProjectRow
   ): Promise<string | undefined> => {
     if (OVER_STATUSES.has(session.status)) {
       return `it is ${session.status}`;
@@ -282,28 +277,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (isProjectConversation(session, () => project)) {
       return "it is the project's Caw conversation";
     }
-    return (
-      deps.refusal(session) ??
-      (capped ? await deps.overCap(session) : undefined)
-    );
-  };
-
-  /** The parent of the delegate whose report `event` is, while it hears input. */
-  const reportee = async (
-    project: ProjectRow,
-    event: TriggerEvent
-  ): Promise<InstanceRow | undefined> => {
-    const parentId = event.from ? row(event.from)?.parentInstanceId : undefined;
-    const parent = parentId ? row(parentId) : undefined;
-    if (!parent) {
-      return;
-    }
-    const why = await unfit(parent, project, false);
-    if (why !== undefined) {
-      console.log(triggerWords.passedOver(shortId(parent.id), why));
-      return;
-    }
-    return parent;
+    return deps.refusal(session) ?? (await deps.overCap(session));
   };
 
   /** A task's owners for `event`: its running attempt; for a move the person approved with none, its filer. */
@@ -564,22 +538,15 @@ export const createTriggers = (deps: TriggersDeps) => {
   };
 
   /**
-   * The session already on `event`'s thing that took it: a report's
-   * parent, the thing's fresh session, its live owner; undefined when none
-   * did. A fresh session that refuses it is where it is lost.
+   * The session already on `event`'s thing that took it: the thing's fresh
+   * session, its live owner; undefined when none did. A fresh session that
+   * refuses it is where it is lost.
    */
   const heardOnThing = async (
     project: ProjectRow,
     event: TriggerEvent,
     keyed: Thing
   ): Promise<Routed | undefined> => {
-    const parent =
-      event.kind === "delegate-report"
-        ? await reportee(project, event)
-        : undefined;
-    if (parent && (await tell(parent, event)) === undefined) {
-      return { to: "owner", instanceId: parent.id };
-    }
     const on = freshOn(project.id, keyed);
     if (on) {
       const why = await tell(on.session, event);
