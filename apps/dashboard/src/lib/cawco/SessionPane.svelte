@@ -169,9 +169,10 @@
     type ComposerAsk,
     type ParkedAsk,
   } from "./transcript/grown-ask.svelte";
+  import { blockReveal } from "./transcript/inline-blocks.svelte";
   import { keepDraft } from "./transcript/keep-draft.svelte";
   import ProjectOffer from "./transcript/ProjectOffer.svelte";
-  import { parkedAsks } from "./transcript/present";
+  import { askedInBlock, parkedAsks } from "./transcript/present";
   import { speakerName } from "./transcript/speaker";
   import Transcript from "./transcript/Transcript.svelte";
   import TranscriptWaiting from "./transcript/TranscriptWaiting.svelte";
@@ -1466,6 +1467,14 @@
     showAsk: (row) => {
       if (row.kind === "connect") {
         connectReveal.add(viewId);
+        return;
+      }
+      const request = parked.find(
+        (one) => one.request.requestId === row.requestId
+      )?.request;
+      const pick = request ? ownPickOf(request) : null;
+      if (pick) {
+        revealPick(pick);
       } else {
         bringUp(row.requestId);
       }
@@ -1547,14 +1556,24 @@
     const row = boardStore.instanceIndex.byId.get(id);
     return row ? instanceTitle(row) : id;
   };
+  /** Where a Pick of this conversation's own reply stands (present.ts `askedInBlock`): asked in its block, never on the composer. */
+  const ownPickOf = (
+    request: PendingPermission
+  ): { at: string; name: string } | null => askedInBlock(request, viewId);
+  /** Brings the block a Pick of this conversation's stands in into view, as its newest version's jump does (inline-blocks.svelte.ts `blockReveal`). */
+  const revealPick = (place: { at: string; name: string }): void => {
+    blockReveal.set(viewId, { at: place.at, name: place.name, nth: 0 });
+  };
   /**
    * Every ask the composer grows into, in the order it takes them: first
-   * its parked permissions and questions, its delegates' too, each holding
+   * its parked permissions and questions, its delegates' too (a Pick its
+   * own reply drew aside: it is asked in its block, `ownPickOf`), each holding
    * an agent's turn still, oldest raised first; then the picks it and its
    * delegates put to him, which hold no turn, oldest put to him first.
    */
   const composerAsks = $derived<ComposerEntry[]>([
     ...parked
+      .filter((row) => !ownPickOf(row.request))
       .map((row, order) => ({ row, order, at: row.request.raisedAt ?? 0 }))
       .sort((a, b) => a.at - b.at || a.order - b.order)
       .map(({ row }) => ({
@@ -1723,6 +1742,12 @@
       return;
     }
     const item = waitingHere?.items.find((one) => one.key === key);
+    const pick = item?.kind === "ask" ? ownPickOf(item.request) : null;
+    if (pick) {
+      revealPick(pick);
+      wanted = null;
+      return;
+    }
     const id = item ? askIdOfItem(item) : undefined;
     if (id !== undefined) {
       bringUp(id);
