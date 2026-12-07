@@ -94,7 +94,7 @@
     <span class="font-medium text-tx">{line.element}</span>
     {#if line.moved}
       <span class="text-tx-2"
-        >{commentWords.moved(line.moved.before, line.moved.after)} ·</span
+        >{commentWords.moved(line.moved.before, line.moved.after)}.</span
       >
     {/if}
     {#if line.before === undefined}
@@ -112,9 +112,11 @@
   </span>
   {#if line.revision !== undefined}
     <span class="flex-none text-tx-2 num" data-slot="change-revision"
-      >{commentWords.revision(line.revision)}{line.times && line.times > 1
-        ? ` · ${commentWords.times(line.times)}`
-        : ""}</span
+      >{commentWords.revision(
+        line.revision
+      )}{#if line.times && line.times > 1}<span class="ms-space-3"
+          >{commentWords.times(line.times)}</span
+        >{/if}</span
     >
   {/if}
 {/snippet}

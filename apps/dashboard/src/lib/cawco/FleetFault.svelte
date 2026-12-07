@@ -4,6 +4,7 @@
   import { fleetFaultWords } from "@cawco/core/words/fleet-faults";
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronRight, IconRefresh } from "#lib/icons.js";
   /**
@@ -280,11 +281,14 @@
               class="mark-line inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px text-sm font-normal whitespace-nowrap text-tx-2"
             >
               <OsMark class="size-icon-md shrink-0" os={machine.os} />
-              <span
-                >{machineLabel(machine.hostname)}
-                {group.harness ? ` · ${group.harness}` : ""}
-                {online ? "" : " · offline"}</span
-              >
+              <Facts
+                tone="inherit"
+                facts={[
+                  machineLabel(machine.hostname),
+                  group.harness,
+                  !online && "offline",
+                ]}
+              />
             </span>
           {:else}
             <span

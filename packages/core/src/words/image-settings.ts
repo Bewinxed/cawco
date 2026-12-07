@@ -162,5 +162,5 @@ export const imageSettingsWords = {
   unsent: (why: string, current: ImageProviderId) =>
     `${why} Images still go to ${PROVIDERS[current].name}.`,
   /** The setting couldn't be read. */
-  unread: (clause: string) => `Could not read the image settings — ${clause}.`,
+  unread: (clause: string) => `Could not read the image settings: ${clause}.`,
 };

@@ -25,6 +25,6 @@
     <IconDollar aria-hidden="true" class="size-icon-md" />
   {/snippet}
   {#snippet below()}
-    <NeedsMeta text="Budget" />
+    <NeedsMeta facts={["Budget"]} />
   {/snippet}
 </NeedsRow>

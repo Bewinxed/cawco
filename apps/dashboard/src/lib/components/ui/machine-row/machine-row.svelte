@@ -13,6 +13,7 @@
    * mark, OsMark), drawn by the caller in the tile's ink.
    */
   import type { Component, Snippet } from "svelte";
+  import { type Fact, Facts } from "#lib/components/ui/facts/index.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   import type { MachinePresence } from "./presence.js";
 
@@ -32,7 +33,8 @@
     mark?: Snippet;
     hue: string;
     name: string;
-    meta: string;
+    /** The facts on its meta line, after the presence dot, each its own element (ui/facts); a missing one is left out. */
+    meta: readonly Fact[];
     presence: MachinePresence;
     /** Inverts the tile, for a chosen row. */
     ink?: boolean;
@@ -69,9 +71,12 @@
       data-box
       data-is-away={presence === "away" || undefined}
       data-is-online={presence === "online" || undefined}
-    ></span><span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-      >{meta}</span
-    ></span
+    ></span><Facts
+      class="min-w-0"
+      facts={meta}
+      line="one"
+      tone="inherit"
+    /></span
   >
 </span>
 {#if trailing}

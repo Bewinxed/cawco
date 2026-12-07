@@ -30,7 +30,7 @@ const relayWhen = (at: number, now = Date.now()): string => {
 
 /** The forwards to make on a router, as one line to copy: the plain listener and the TLS one. */
 const forwardsOf = (lan: string): string =>
-  `UDP ${STREAM_RELAY_PORT} · TCP ${STREAM_RELAY_PORT} · TCP ${STREAM_RELAY_TLS_PORT} → ${lan}`;
+  `UDP ${STREAM_RELAY_PORT}, TCP ${STREAM_RELAY_PORT} and TCP ${STREAM_RELAY_TLS_PORT} → ${lan}`;
 
 /* ------------------------------------------------------------------ */
 /* Words                                                                */
@@ -57,7 +57,7 @@ export const STREAM_RELAY_WORDS = {
 
   machine: "Pick the machine",
   machineDone: (machine: RelayMachine) =>
-    `Runs on ${machine.name} · ${machine.address}${machine.lan ? ", behind a router" : ""}`,
+    `Runs on ${machine.name} at ${machine.address}${machine.lan ? ", behind a router" : ""}`,
   none: `No machine of yours is reached from the internet yet. Add one (a small server at a host works), or forward UDP and TCP ${STREAM_RELAY_PORT} and TCP ${STREAM_RELAY_TLS_PORT} on your router to a machine here, then come back.`,
   runHere: "Run the stream relay here",
   behindRouter: "behind a router",
@@ -65,7 +65,7 @@ export const STREAM_RELAY_WORDS = {
 
   name: "Point a name at it (optional)",
   nameDone: (name: string) => `${name} points at it`,
-  nameSkipped: `No name · plain on ${STREAM_RELAY_PORT}`,
+  nameSkipped: `No name, plain on ${STREAM_RELAY_PORT}`,
   nameChecking: (name: string, seconds?: number) =>
     seconds === undefined
       ? `Checking ${name}…`
@@ -112,7 +112,7 @@ export const STREAM_RELAY_WORDS = {
   copyCommand: "Copy command",
   copied: "Copied",
   copyFailed: "Copy failed",
-  routerDone: "Ports forwarded on the router · proven from outside",
+  routerDone: "Ports forwarded on the router and proven from outside",
 
   /** The runtime step's label while it stands: its VM's forwarder must carry UDP as well as TCP. */
   runtime: "Let the container runtime forward UDP and TCP",
@@ -133,13 +133,13 @@ export const STREAM_RELAY_WORDS = {
   checkingToken: "Checking…",
   certificateRunning: (name: string) => `Asking Let's Encrypt for ${name}…`,
   certificateDone: (name: string, endsAt: number) =>
-    `Certificate for ${name} · ends ${relayDay(endsAt)}`,
+    `Certificate for ${name}, ends ${relayDay(endsAt)}`,
 
   start: "Start the stream relay",
   starting: "Starting…",
   pulling: (done: number, total: number) => `Pulling ${done} of ${total}`,
   startDone: (machine: string, named: boolean) =>
-    `Live on ${machine} · ${portsWords(named)}`,
+    `Live on ${machine}, ${portsWords(named)}`,
   startAgain: "Start the stream relay again",
   stoppedStep:
     "The stream relay is stopped, so streams through it don't connect. Start it again to carry them.",
@@ -150,7 +150,7 @@ export const STREAM_RELAY_WORDS = {
   prove: "Prove it from outside",
   proveChecking: "Checking from here…",
   proveInside: (device: string, machine: string, ports: string) =>
-    `Works from here (${device}, on ${machine}'s network · ${ports}). Open this from a phone off Wi‑Fi to prove it from outside.`,
+    `Works from here (${device}, on ${machine}'s network, ${ports}). Open this from a phone off Wi‑Fi to prove it from outside.`,
   proveFailedInside: (machine: string) =>
     `No answer from the stream relay reached this screen within 8 s. This screen is on ${machine}'s own network, and many routers don't answer their own public address from inside. Open this from a phone off Wi‑Fi; it ticks here when that proves it.`,
   proveFailedOutside: (machine: string) =>
@@ -158,7 +158,7 @@ export const STREAM_RELAY_WORDS = {
   proveRefused:
     "The stream relay answered this screen and refused its credential (401), so it holds another secret than the hub's. Start it again to give it the hub's, then check it again.",
   proveDone: (device: string, at: number, ports: string) =>
-    `Works from outside · ${device}, ${relayWhen(at)} (${ports})`,
+    `Works from outside: ${device}, ${relayWhen(at)} (${ports})`,
   doneForNow: "Done for now",
   checkAgain: "Check the stream relay again",
 
@@ -177,11 +177,11 @@ export const STREAM_RELAY_WORDS = {
   /** Needs you's meta line under the row: the machine it runs on, or how many could before a pick. */
   rowMeta: (machine: string | null, candidates: number) => {
     if (machine) {
-      return `Onboarding · ${machine}`;
+      return `Onboarding, on ${machine}`;
     }
     return candidates === 1
-      ? "Onboarding · 1 machine can run it"
-      : `Onboarding · ${candidates} machines can run it`;
+      ? "Onboarding, 1 machine can run it"
+      : `Onboarding, ${candidates} machines can run it`;
   },
 
   /** Caw's Needs you row once the relay is live and proven: its tick and where it is seen. */
@@ -192,9 +192,9 @@ export const STREAM_RELAY_WORDS = {
   certificateEnds: (endsAt: number) => `Certificate ends ${relayDay(endsAt)}`,
   provenBy: (device: string, at: number) =>
     `Proven from outside by ${device}, ${relayWhen(at)}`,
-  notProven: "Not yet proven from outside · Open this on a phone off Wi‑Fi",
+  notProven: "Not yet proven from outside. Open this on a phone off Wi‑Fi",
   addName: "Add a name",
-  noName: `No name · plain on ${STREAM_RELAY_PORT}. A name on Cloudflare lets it answer over TLS on ${STREAM_RELAY_TLS_PORT} too, for networks that pass only encrypted traffic.`,
+  noName: `No name, plain on ${STREAM_RELAY_PORT}. A name on Cloudflare lets it answer over TLS on ${STREAM_RELAY_TLS_PORT} too, for networks that pass only encrypted traffic.`,
   portsLabel: "Each port's answer",
   live: "Live",
   portDown: "Live, a port is down",

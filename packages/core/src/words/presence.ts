@@ -54,7 +54,7 @@ export const presenceWords = {
     state === "unavailable" ? "not available here" : state,
   setUp: "Set up this browser",
   /** The trigger's name, with the dot's word after it. */
-  you: (state: string) => `You · ${state}`,
+  you: (state: string) => `You, ${state}`,
   /**
    * The onboarding row's title, a noun true before and after: your presence
    * while it is asked (never on a phone), else notifications alone.
@@ -110,7 +110,7 @@ export const presenceWords = {
    */
   unavailable:
     "This browser can't read whether you're at this computer, so only presses in the CawCo tab count here. Allow lets this site show notifications.",
-  meta: "Onboarding · this browser",
+  meta: "Onboarding, for this browser",
   /** Its tick, once allowed: what turned on. */
   done: (activity: boolean, phone: boolean) => {
     if (activity) {

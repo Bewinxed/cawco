@@ -78,7 +78,7 @@
       <p data-slot="num" class="num type-meta text-orange" data-flip>
         {waiting}
         {waiting === 1 ? "session is" : "sessions are"}
-        still pending — it clears when their next turn ends without matching.
+        still pending. It clears when their next turn ends without matching.
       </p>
     {/if}
     <ul data-slot="list" class="m-0 flex list-none flex-col p-0">

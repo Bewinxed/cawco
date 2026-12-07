@@ -256,10 +256,10 @@
     g.strokeRect(32, 196, W - 64, 120);
     g.fillStyle = "#111827";
     g.font = "600 18px system-ui, sans-serif";
-    g.fillText("Growth · 24 seats · $1,152 / year", 56, 240);
+    g.fillText("Growth plan, 24 seats, $1,152 a year", 56, 240);
     g.font = "15px system-ui, sans-serif";
     g.fillStyle = "#4b5563";
-    g.fillText("Visa ending 4242 · expires 08/28", 56, 272);
+    g.fillText("Visa ending 4242, expires 08/28", 56, 272);
     g.fillStyle = "#2563eb";
     g.fillRect(W - 220, 236, 160, 40);
     g.fillStyle = "#ffffff";
@@ -308,10 +308,10 @@
     g.strokeRect(20, 180, w - 40, 132);
     g.fillStyle = "#111827";
     g.font = "600 17px system-ui, sans-serif";
-    g.fillText("Growth · 24 seats", 36, 214);
+    g.fillText("Growth plan, 24 seats", 36, 214);
     g.font = "15px system-ui, sans-serif";
     g.fillStyle = "#4b5563";
-    g.fillText("$1,152 / year · Visa 4242", 36, 240);
+    g.fillText("$1,152 a year on Visa 4242", 36, 240);
     g.fillStyle = "#2563eb";
     g.fillRect(36, 258, w - 72, 40);
     g.fillStyle = "#ffffff";

@@ -21,4 +21,4 @@
   );
 </script>
 
-<svelte:head><title>{title} · CawCo</title></svelte:head>
+<svelte:head><title>{title}</title></svelte:head>

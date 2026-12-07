@@ -135,21 +135,21 @@ const NETWORKS: Record<Network, NetworkFacts> = {
 
 /** Every view the story's control can jump to, in the order the set-up runs. */
 export const VIEWS = [
-  { id: "finding", step: "finding", label: "S0a · Finding the network" },
-  { id: "found", step: "found", label: "S0b · Found it" },
-  { id: "signin", step: "signin", label: "S1 · Waiting for your sign-in" },
-  { id: "admin", step: "admin", label: "S2 · Waiting for your admin" },
-  { id: "key", step: "key", label: "S3 · Paste a setup key" },
-  { id: "checking", step: "checking", label: "S4 · Checking the address" },
-  { id: "secure-on", step: "secure", label: "S5a · HTTPS on" },
-  { id: "secure-off", step: "secure", label: "S5b · HTTPS off" },
-  { id: "secure-none", step: "secure", label: "S5c · No HTTPS (NetBird)" },
-  { id: "keep", step: "keep", label: "S6 · Keep it signed in" },
-  { id: "keep-off", step: "keep", label: "S6 · Expiry switched off" },
-  { id: "phone", step: "phone", label: "S7 · Open it on your phone" },
-  { id: "live", step: "live", label: "S8 · Live" },
-  { id: "failed", step: "failed", label: "S9 · Failed" },
-  { id: "unsupported", step: "unsupported", label: "S10 · Unsupported" },
+  { id: "finding", step: "finding", label: "Finding the network (S0a)" },
+  { id: "found", step: "found", label: "Found it (S0b)" },
+  { id: "signin", step: "signin", label: "Waiting for your sign-in (S1)" },
+  { id: "admin", step: "admin", label: "Waiting for your admin (S2)" },
+  { id: "key", step: "key", label: "Paste a setup key (S3)" },
+  { id: "checking", step: "checking", label: "Checking the address (S4)" },
+  { id: "secure-on", step: "secure", label: "HTTPS on (S5a)" },
+  { id: "secure-off", step: "secure", label: "HTTPS off (S5b)" },
+  { id: "secure-none", step: "secure", label: "No HTTPS (NetBird) (S5c)" },
+  { id: "keep", step: "keep", label: "Keep it signed in (S6)" },
+  { id: "keep-off", step: "keep", label: "Expiry switched off (S6)" },
+  { id: "phone", step: "phone", label: "Open it on your phone (S7)" },
+  { id: "live", step: "live", label: "Live (S8)" },
+  { id: "failed", step: "failed", label: "Failed (S9)" },
+  { id: "unsupported", step: "unsupported", label: "Unsupported (S10)" },
 ] as const satisfies readonly { id: string; label: string; step: Step }[];
 
 export type ViewId = (typeof VIEWS)[number]["id"];

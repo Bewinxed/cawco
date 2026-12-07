@@ -421,7 +421,7 @@
       {form}
       label="Hook name"
       bind:name={draft.name}
-      off="Off — nothing is registered"
+      off="Off, nothing is registered"
       on="Registered on every machine it applies to"
       placeholder="Name this hook"
       problem={shown("name")}
@@ -473,7 +473,7 @@
       >
         <Field
           id="hook-matcher"
-          label="Matcher — {eventInfo?.filters}"
+          label="Matcher for {eventInfo?.filters}"
           problem={shown("matcher")}
         >
           {#snippet hint()}
@@ -503,8 +503,8 @@
 
   <EditorSection hue={HUE} icon={IconPlay} label="What it runs">
     <p data-slot="note" class="type-meta max-w-measure text-tx-2">
-      CawCo writes this to every machine it applies to and registers it — no
-      prompt, no approval, every time the event fires.
+      CawCo writes this to every machine it applies to and registers it. It runs
+      every time the event fires, with no prompt and no approval.
     </p>
     <Choice
       label="Handler"
@@ -526,7 +526,7 @@
           out:crossOut
         >
           <Field
-            hint="Written to every machine, at a path CawCo picks — the hook always points at that copy, never at one you keep locally."
+            hint="Written to every machine, at a path CawCo picks. The hook always points at that copy, never at one you keep locally."
             id="hook-script"
             label="Script"
             problem={shown("script")}
@@ -588,7 +588,7 @@
           out:crossOut
         >
           <Field
-            hint="Every machine posts the event's own JSON here — https, or localhost for something running on the same box."
+            hint="Every machine posts the event's own JSON here: https, or localhost for something running on the same box."
             id="hook-url"
             label="URL"
             problem={shown("url")}
@@ -768,7 +768,7 @@
             machine{applied.length === 1 ? "" : "s"}.
             {#if asleep.length > 0}
               {asleep.map((row) => machineLabel(row.hostname)).join(", ")}
-              offline — they sync when back.
+              offline. They sync when back.
             {/if}
           </p>
         {/if}
@@ -791,11 +791,13 @@
               foldSlot="fold"
               {index}
               {machine}
-              meta="{drifted
-                ? 'Kept its own copy'
-                : (SAID[item?.state ?? ''] ?? 'Not reported')} · {machineOs(
-                machine.os
-              ).label}{online ? '' : ' · offline, it syncs when back'}"
+              meta={[
+                drifted
+                  ? "Kept its own copy"
+                  : (SAID[item?.state ?? ""] ?? "Not reported"),
+                machineOs(machine.os).label,
+                !online && "offline, it syncs when back",
+              ]}
               noCopy="This machine has no copy of this script."
               onadopt={() => adopt(machine)}
               oncompare={() => compare(machine)}

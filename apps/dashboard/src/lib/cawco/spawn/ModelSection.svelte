@@ -651,7 +651,7 @@
           }
         : undefined}
       full={[
-        `${entry.id}${vendor(entry.id) ? ` · ${vendor(entry.id)}` : ""}`,
+        `${entry.id}${vendor(entry.id) ? ` by ${vendor(entry.id)}` : ""}`,
         reason || limit ? detail : null,
         limit?.why,
       ]

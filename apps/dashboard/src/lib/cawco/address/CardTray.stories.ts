@@ -12,7 +12,7 @@ import AddressTrayDesk from "./preview/AddressTrayDesk.svelte";
 import AddressTrayPhone from "./preview/AddressTrayPhone.svelte";
 
 export default {
-  title: "Address tray/B · One status card",
+  title: "Address tray/B: One status card",
   component: AddressTrayDesk,
   args: { direction: "card" },
 };

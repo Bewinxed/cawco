@@ -8,6 +8,7 @@
    * (/dev/bones, `files-attachment-rows`).
    */
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import { IconChevronRight, IconDocument } from "#lib/icons.js";
   import { formatAgeShort } from "#lib/utils/time.js";
@@ -119,9 +120,11 @@
   </span>
   <span class="flex min-w-0 flex-auto flex-col">
     <span class="type-label min-w-0 truncate">{file.name}</span>
-    <span class="type-meta truncate text-tx-2"
-      >{file.kind} · {file.who}{#if file.at !== null}
-        · <span class="num">{formatAgeShort(file.at)}</span>{/if}</span
-    >
+    <Facts class="min-w-0" line="one">
+      <span>{file.kind}</span>
+      <span>{file.who}</span>
+      {#if file.at !== null}<span class="num">{formatAgeShort(file.at)}</span
+        >{/if}
+    </Facts>
   </span>
 {/snippet}

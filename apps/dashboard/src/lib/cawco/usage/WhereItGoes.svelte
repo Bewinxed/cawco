@@ -162,7 +162,7 @@
       os: v.grouping === "machine" ? row.machine?.os : undefined,
       share,
       value: `${approx}${money(row.costUsd)}`,
-      tip: `${Math.round(share * 100)}% of the total · ${compactNumber(totalTokensOf(row))} tokens · ${row.messages.toLocaleString()} messages`,
+      tip: `${Math.round(share * 100)}% of the total, ${compactNumber(totalTokensOf(row))} tokens, ${row.messages.toLocaleString()} messages`,
     };
   }
 

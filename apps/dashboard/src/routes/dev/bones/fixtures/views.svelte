@@ -247,19 +247,19 @@
     <SectionRow
       hue="var(--color-purple)"
       icon={IconBolt}
-      meta="v2.1.0 · 14 KB · on every machine"
+      meta={["v2.1.0", "14 KB", "on every machine"]}
       name="release-notes"
     />
     <SectionRow
       hue="var(--color-purple)"
       icon={IconBolt}
-      meta="v0.9.3 · 6 KB · on build-box and cloud-runner"
+      meta={["v0.9.3", "6 KB", "on build-box and cloud-runner"]}
       name="effect-ts"
     />
     <SectionRow
       hue="var(--color-purple)"
       icon={IconBolt}
-      meta="3f9a1c2 · 9 KB · on every machine"
+      meta={["3f9a1c2", "9 KB", "on every machine"]}
       name="svelte-house-rules"
     />
   </RowList>
@@ -287,7 +287,7 @@
           {form}
           label="Rule name"
           name="Call out unproven claims"
-          off="Off — it watches nothing"
+          off="Off, it watches nothing"
           on="Watching every session it applies to"
           placeholder="Name this rule"
           problem={undefined}

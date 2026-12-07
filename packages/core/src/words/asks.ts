@@ -122,7 +122,7 @@ export const askWords = {
   proposalItemEndedOnAnswer: (root: string) =>
     `The work item that proposed this ended, so nothing would land a commit in ${root} any more, and CawCo closed it.`,
   /** While the session's machine is offline. */
-  connectOffline: "Machine offline — can't connect yet.",
+  connectOffline: "The machine is offline, so it can't connect yet.",
   /**
    * The line the card becomes once it settled, in the tool row's form:
    * connected, as whom and with what access; not connected; and a kept

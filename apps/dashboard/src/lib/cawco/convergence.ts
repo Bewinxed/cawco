@@ -126,10 +126,10 @@ export function syncNotice(
       return "sync refused";
     case "unacknowledged": {
       if (reading.ageMs === undefined) {
-        return "sync unanswered · never synced";
+        return "sync unanswered, never synced";
       }
       const said = span(reading.ageMs);
-      return `sync unanswered · last synced ${said === "now" ? "just now" : `${said} ago`}`;
+      return `sync unanswered, last synced ${said === "now" ? "just now" : `${said} ago`}`;
     }
     case "setting-up":
       return `setting up ${reading.done}/${reading.total}`;

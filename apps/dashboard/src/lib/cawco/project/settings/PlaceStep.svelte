@@ -189,9 +189,7 @@
             class={["type-meta", at === flow.run.at ? "text-tx" : "text-tx-2"]}
           >
             {stage}{#if at === flow.run.at && flow.run.progress}<span
-                class="text-tx-2 num"
-              >
-                · {flow.run.progress}</span
+                class="ms-space-3 text-tx-2 num">{flow.run.progress}</span
               >{/if}
           </li>
         {/each}

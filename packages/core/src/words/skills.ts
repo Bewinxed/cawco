@@ -41,14 +41,14 @@ export const skillsWords = {
   checkForUpdates: commonWords.checkForUpdates,
   checking: "Checking…",
   updateAvailable: (from: string, to: string) =>
-    `Update available · ${from} → ${to}`,
+    `Update available: ${from} → ${to}`,
   /** The update badge's action, and its tooltip naming what it fetches. */
   fetchUpdate: "Fetch update",
   fetchVersion: (to: string) => `Fetch ${to}`,
   updated: (from: string, to: string) => `Updated ${from} → ${to}`,
   /** A refresh's outcome and how long ago it landed (lib/utils/time.ts `formatAgeShort`). */
   outcomeAge: (outcome: string, age: string) =>
-    `${outcome} · ${age === "now" ? "just now" : `${age} ago`}`,
+    `${outcome}, ${age === "now" ? "just now" : `${age} ago`}`,
   alreadyLatest: (version: string) => `Already on latest (${version})`,
   updateFailed: (why: string) => `Couldn't update: ${why}`,
   checkFailed: (why: string) => `Couldn't check for updates: ${why}`,
@@ -72,7 +72,7 @@ export const skillsWords = {
   sourcePlaceholder: "bunx skills add pbakaus/impeccable",
   name: "Name",
   namePlaceholder: "impeccable",
-  landsIn: "The directory it lands in —",
+  landsIn: "The directory it lands in:",
   inProjectFolders: (project: string) => ` in each of ${project}'s folders`,
   scope: "Scope",
   everyMachine: "Every machine in the fleet",
@@ -93,7 +93,7 @@ export const skillsWords = {
   marketNamePlaceholder: "skills",
   readingManifest: "Reading its marketplace.json…",
   installsAs: (name: string) =>
-    `What its plugins are installed as — \`plugin@${name}\`.`,
+    `What its plugins are installed as: \`plugin@${name}\`.`,
   callsItself: (name: string) =>
     `This marketplace calls itself \`${name}\`, and links as \`${name}\`: its plugins install as \`plugin@${name}\`.`,
   alreadyLinked: (name: string) => `"${name}" is already linked.`,
@@ -107,9 +107,9 @@ export const skillsWords = {
   /** On each machine. */
   onEachMachine: "On each machine",
   inventoryNote:
-    "What each machine really has, whoever put it there — read live, never stored. Anything the fleet does not manage can be adopted into it.",
+    "What each machine really has, whoever put it there, read live and never stored. Anything the fleet does not manage can be adopted into it.",
   noMachines: commonWords.noMachines,
-  noMachinesAfter: " — each one reports what it has once it registers.",
+  noMachinesAfter: ". Each one reports what it has once it registers.",
   showWhatItHas: "Show what it has",
   offline: "Offline",
   asking: "Asking this machine…",
@@ -123,9 +123,9 @@ export const skillsWords = {
 
   /** A marketplace the hub could not read or link, with its reason. */
   couldNotRead: (what: string, why: string) =>
-    `Could not read ${what} — ${why}.`,
+    `Could not read ${what}: ${why}.`,
   couldNotLink: (what: string, why: string) =>
-    `Could not link ${what} — ${why}.`,
+    `Could not link ${what}: ${why}.`,
   saidNothing: "it said nothing",
 
   /** Why a name cannot be used. */

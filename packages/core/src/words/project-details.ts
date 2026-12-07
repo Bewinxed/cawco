@@ -17,7 +17,7 @@ export const folderWords = {
   offline: "offline",
   /** A computer as last read, while what is shown was read earlier. */
   asOf: (online: boolean, at: string) =>
-    `${online ? "online" : "offline"} · as of ${at}`,
+    `${online ? "online" : "offline"} as of ${at}`,
   missing: "This folder is missing, so agents can't start in it.",
   /** Locate folder named a folder while its computer was offline. */
   locateWaits: (path: string, machine: string) =>

@@ -25,11 +25,11 @@ const FILING_TITLE: Record<
   (at: string, harness: string, point: string) => string
 > = {
   filing: (at, harness, point) =>
-    `Filing its open items at ${at} · ${harness} compacts it at ${point}`,
+    `Filing its open items at ${at}, then ${harness} compacts it at ${point}`,
   filed: (at, harness, point) =>
-    `Open items filed at ${at} · ${harness} compacts it at ${point}`,
+    `Open items filed at ${at}, and ${harness} compacts it at ${point}`,
   stopped: (at, harness, point) =>
-    `Filing stopped at ${at} · ${harness} compacts it at ${point}`,
+    `Filing stopped at ${at}, and ${harness} compacts it at ${point}`,
 };
 
 /** `n` of a kind of record, as the filed line counts it: "1 task", "2 tasks". */
@@ -64,7 +64,7 @@ const filingDetail = (
 ): string => {
   switch (line.stage) {
     case "filing":
-      return "What is sent to it waits until this turn ends · stop the turn to send it now";
+      return "What is sent to it waits until this turn ends. Stop the turn to send it now";
     case "filed":
       return line.wrote ? wroteWords(line.wrote) : "";
     case "stopped":
@@ -117,16 +117,16 @@ export const contextWords = {
     const filed = COMPACTED_FILED[line.filed ?? "none"];
     if (line.failed) {
       return {
-        title: `${harness}’s compaction failed${before} · ${filed}`,
+        title: `${harness}’s compaction failed${before}, ${filed}`,
         detail:
           line.filed === null
             ? "It goes on with its whole conversation"
-            : "It goes on with its whole conversation · it is not asked to file again before its next compaction",
+            : "It goes on with its whole conversation. It is not asked to file again before its next compaction",
       };
     }
     const asked = line.trigger === "manual" ? " as asked" : "";
     return {
-      title: `Compacted by ${harness}${asked}${before} · ${filed}`,
+      title: `Compacted by ${harness}${asked}${before}, ${filed}`,
       detail: "What its records hold is listed back to it.",
     };
   },

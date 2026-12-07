@@ -414,7 +414,7 @@
       route.regex,
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
 
   /** The lead glyph: whether it runs, and how; never how its last run went. */
   type Lead = "on" | "event" | "paused" | "expiring";
@@ -466,7 +466,7 @@
     return {
       words: schedule.words,
       off,
-      title: [schedule.local, next, ...events].filter(Boolean).join(" · "),
+      title: [schedule.local, next, ...events].filter(Boolean).join(", "),
     };
   }
 
@@ -942,24 +942,32 @@
                 <span data-slot="sub-words">{line.words}</span>
               {/if}
               {#if line.off}
-                <span class="text-caution"
-                  >{drawn ? line.off : `· ${line.off}`}</span
+                <span class={["text-caution", !drawn && "ms-space-3"]}
+                  >{line.off}</span
                 >
               {/if}
               <!-- On a narrow ledger, Last and Next in the same order. -->
-              <span data-slot="folded" class="hidden @max-phone/table:inline">
-                {lineHasLead ? "· " : ""}{words.lastShort}
+              <span
+                data-slot="folded"
+                class={[
+                  "hidden @max-phone/table:inline",
+                  lineHasLead && "ms-space-3",
+                ]}
+              >
+                {words.lastShort}
                 <RunStatus
                   said={last.said}
                   status={last.status}
                   text={last.text}
                   title={last.title}
                 />
-                · {words.nextShort}
-                <span
-                  data-slot="num"
-                  class="num"
-                  title={next.title ?? undefined}>{next.text}</span
+                <span class="ms-space-3"
+                  >{words.nextShort}
+                  <span
+                    data-slot="num"
+                    class="num"
+                    title={next.title ?? undefined}>{next.text}</span
+                  ></span
                 >
               </span>
             </span>
@@ -1418,8 +1426,8 @@
                 <span data-slot="sub" class="block truncate type-meta text-tx-2"
                   >{#if poll.tool}<span
                       data-slot="code"
-                      class="type-code liga-none">{poll.tool}</span
-                    >{" · "}{/if}{everyOf(poll)}</span
+                      class="me-space-3 type-code liga-none">{poll.tool}</span
+                    >{/if}{everyOf(poll)}</span
                 >
               </Table.Cell>
               <Table.Cell data-col-last data-cell="last" {rule} variant="list">

@@ -3,6 +3,7 @@
 import { QUESTION_UNSHOWN } from "../ask-tools";
 import type { AskAnswer, AskedQuestion, AskRecord } from "../asks";
 import { clockWords, dayWords } from "./account-lines";
+import { sentences } from "./helpers";
 
 /** What an ask the hub could not show says to the session that asked it, with why. */
 export const unshownAskMessage = (question: boolean, why: string): string =>
@@ -54,8 +55,11 @@ export const askStanceLine = (asked: {
   waiting?: string;
 }): string =>
   asked.blocks
-    ? `Blocks work · ${asked.waiting ?? ""} is paused until you answer`
-    : `Work goes on · ${asked.meanwhile ?? ""}`;
+    ? sentences(
+        "Blocks work",
+        `${asked.waiting ?? ""} is paused until you answer`
+      )
+    : sentences("Work goes on", asked.meanwhile);
 
 /** Who gave an answer, as a refusal names them. */
 const answererWords = (by: AskAnswer): string => {

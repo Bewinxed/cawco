@@ -197,7 +197,7 @@
         >
           {id
             ? "Nothing in its transcript yet."
-            : "Still starting — no transcript to show."}
+            : "Still starting, so there is no transcript to show."}
         </p>
       {/if}
       {#each drawn as r (r.key)}

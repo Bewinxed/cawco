@@ -15,7 +15,7 @@ export const connectWords = {
   /** Closes the output's sheet. */
   closeOutput: "Close output",
   /** The copy button once its command is copied, while the hub listens for it (an ellipsis breathes after it). */
-  copiedListening: "Copied · Listening for it",
+  copiedListening: "Copied, listening for it",
   /** The same button's name for a screen reader. */
   copiedListeningLabel: "Copied. Listening for it",
   /** By a command, when the hub's addresses couldn't be read. */
@@ -29,7 +29,7 @@ export const connectWords = {
   updatesPlace: configurePage("updates"),
   /** Its every way in: the button, the window's first title, its Needs you row ("Add machine · over SSH"). */
   addMachine: "Add machine",
-  addMachineOver: (way: string) => `Add machine · ${way}`,
+  addMachineOver: (way: string) => `Add a machine ${way}`,
   /** The empty fleet's line, under "No machines yet": why, and what to do. */
   noMachinesLine:
     "Install the daemon on a machine to connect it over your tailnet.",

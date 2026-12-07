@@ -15,6 +15,7 @@
    * line (a phone).
    */
   import type { Kind, Member } from "@cawco/core/decides";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import MemberFace from "./MemberFace.svelte";
   import { ROSTER_WORDS, type RosterWords } from "./roster-words";
 
@@ -67,12 +68,12 @@
           <MemberFace {member} size={28} />
           <span class="flex min-w-0 flex-auto flex-col">
             <span class="font-medium wrap-anywhere text-tx type-label">
-              {member.name}
-              {#if member.id === fleetChoice}
-                <span class="font-normal text-tx-2">
-                  · {said.fleetsChoice}</span
-                >
-              {/if}
+              <Facts tone="inherit">
+                <span>{member.name}</span>
+                {#if member.id === fleetChoice}
+                  <span class="font-normal text-tx-2">{said.fleetsChoice}</span>
+                {/if}
+              </Facts>
             </span>
             <span class="text-pretty wrap-anywhere text-tx-2 type-meta"
               >{member.job}</span

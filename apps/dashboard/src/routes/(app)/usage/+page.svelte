@@ -168,7 +168,7 @@
 </script>
 
 <svelte:head>
-  <title>Usage &middot; CawCo</title>
+  <title>Usage</title>
 </svelte:head>
 
 <!-- The pages' one gutter: the ledger's asymmetric pair (DESIGN.md), as

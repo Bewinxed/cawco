@@ -16,8 +16,8 @@
   } = $props();
 
   const OUTPUT = `$ bun run check
-golar tsc -b (24 projects) · 21.1s · ok
-biome check (every file) · 8.4s · ok`;
+golar tsc -b (24 projects): 21.1s, ok
+biome check (every file): 8.4s, ok`;
 </script>
 
 {#snippet well()}
@@ -40,7 +40,7 @@ biome check (every file) · 8.4s · ok`;
   {:else if look === "lane"}
     <Well as="section" class="flex flex-col gap-space-1" look="lane">
       <p class="m-0 px-space-2 py-space-1 type-label text-tx-2">
-        In review · 2
+        In review<span class="ms-space-2 num">2</span>
       </p>
       {#each ["Fix the tray chip overflow", "Move usage onto the ladder"] as task (task)}
         <Elevated
@@ -54,7 +54,7 @@ biome check (every file) · 8.4s · ok`;
   {:else if look === "bar"}
     <Well class="flex items-center gap-space-3" look="bar">
       <span class="min-w-0 flex-1 type-label text-tx"
-        >Draft · 3 stages, 9 tasks</span
+        >Draft with 3 stages and 9 tasks</span
       >
       <span class="type-meta text-tx-2">Not saved</span>
     </Well>

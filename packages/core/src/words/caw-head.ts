@@ -14,7 +14,6 @@ export const cawHeadWords = {
   reading: "Reading the fleet",
   /** The hub is away, so nothing can be counted (why is the connection band's to say). */
   waiting: "Waiting for the hub",
-  /** After what he says, while any notice stands: " · 2 notices". */
-  notices: (count: number) =>
-    ` · ${count} ${count === 1 ? "notice" : "notices"}`,
+  /** After what he says, while any notice stands: "2 notices". */
+  notices: (count: number) => `${count} ${count === 1 ? "notice" : "notices"}`,
 };

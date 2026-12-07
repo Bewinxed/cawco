@@ -73,7 +73,7 @@ export const connectionsWords = {
   ghNone:
     "No machine's gh is signed in. Run gh auth login on one, or sign in with a code.",
   ghUnread: (clause: string) =>
-    `Could not ask the machines about gh — ${clause}.`,
+    `Could not ask the machines about gh: ${clause}.`,
   /** The list of gh accounts, as a screen reader names it. */
   ghList: "gh on your machines",
   /** Machines that didn't answer, as one list ("build-box and mini"). */
@@ -87,7 +87,7 @@ export const connectionsWords = {
   ghAccountOn: (login: string, machine: string) => `${login} on ${machine}`,
   /** Where a gh account is: its machine, and its host when that is a GitHub Enterprise. */
   ghWhere: (machine: string, host: string) =>
-    host === "github.com" ? machine : `${machine} · ${host}`,
+    host === "github.com" ? machine : `${host} on ${machine}`,
   ghConnectOne: (login: string, machine: string) =>
     `Connect ${login} on ${machine}`,
   /** The line on a gh connection's row: whose it acts as, and where it follows the sign-in. */
@@ -134,7 +134,7 @@ export const connectionsWords = {
   projectsMayUse: "Projects that may use it:",
   projectsFor: (service: string) => `Projects that may use ${service}`,
   more: (count: number) => `+${count}`,
-  unread: (clause: string) => `Could not read the connections — ${clause}.`,
+  unread: (clause: string) => `Could not read the connections: ${clause}.`,
 };
 
 /**

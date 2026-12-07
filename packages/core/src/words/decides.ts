@@ -125,15 +125,15 @@ export const decidesWords = {
   noProject: "Caw leads projects only, and this card is in none",
 
   // ── Signatures ──────────────────────────────────────────────────────────
-  /** A member's answer: "Decided by Advisor · Claude Code · Opus 5.5". */
+  /** A member's answer: "Decided by Advisor, running Opus 5.5 on Claude Code". */
   decidedBy: (name: string, runs: string | null) =>
-    runs ? `Decided by ${name} · ${runs}` : `Decided by ${name}`,
+    runs ? `Decided by ${name}, running ${runs}` : `Decided by ${name}`,
   /** "2 sources". */
   sources: (count: number) => `${count} ${count === 1 ? "source" : "sources"}`,
   /** A card that came to him, and why. */
-  cameToYou: (reason: string) => `Came to you · ${reason}.`,
-  /** Caw's runs-on line: "Claude Code · Opus 5.5 · leads Roost iOS". */
-  leads: (runs: string, project: string) => `${runs} · leads ${project}`,
+  cameToYou: (reason: string) => `Came to you: ${reason}.`,
+  /** Caw's runs-on line: "Opus 5.5 on Claude Code, leading Roost iOS". */
+  leads: (runs: string, project: string) => `${runs}, leading ${project}`,
 
   // ── A pick recorded from the person's own words (record_pick) ─────────
   /** The card's line under its options: the lead, then his words in curly quotes, line breaks read as spaces. */
@@ -265,11 +265,11 @@ export const decidesWords = {
   own: (project: string) => `${project}'s own`,
   /** Who decides could not be read. */
   unread: (reason: string) => `Who decides didn't load: ${reason}`,
-  /** An agent member's facts line: "Claude Code · Opus 5.5 · high effort". */
+  /** An agent member's facts line: "Opus 5.5 on Claude Code, high effort". */
   runsOn: (harness: string, model: string, effort: string | null) =>
     effort
-      ? `${harness} · ${model} · ${effort} effort`
-      : `${harness} · ${model}`,
+      ? `${model} on ${harness}, ${effort} effort`
+      : `${model} on ${harness}`,
 
   // ── A member's settings, and Add a member ───────────────────────────────
   /** A card's pencil, as its control is named. */
@@ -290,9 +290,9 @@ export const decidesWords = {
   headAgent: "Your agent",
   headLead: (project: string) => `Lead of ${project}`,
   headPractice:
-    "Built in · Picks what established practice does and names at least one source.",
+    "Built in. Picks what established practice does and names at least one source.",
   /** Caw's on the fleet's page: his harness and model are each project's. */
-  headCawFleet: "Built in · Leads each project he's switched on in",
+  headCawFleet: "Built in. Leads each project he's switched on in",
   /** The kinds of member Add a member offers. */
   memberTypes: {
     agent: { name: "An agent", note: "Runs on your fleet" },
@@ -357,7 +357,7 @@ export const decidesWords = {
     "Read the changelog and the last build's checks. Pick the option that ships safely, and say which check decided it.",
   /** A folded Knows row: how many skills and the instructions' first line. */
   knowsLine: (skills: number, instructions: string) =>
-    `${skills === 0 ? "No skills" : `${skills} ${skills === 1 ? "skill" : "skills"}`} · ${instructions || "No standing instructions"}`,
+    `${skills === 0 ? "No skills" : `${skills} ${skills === 1 ? "skill" : "skills"}`}. ${instructions || "No standing instructions"}`,
   /** Caw's Knows. */
   cawInstructions: (project: string) =>
     `His instructions are ${project}'s AGENTS.md`,

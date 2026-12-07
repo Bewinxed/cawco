@@ -140,7 +140,7 @@
               />
               <span>{piece.lines.length} changes</span>
               <span class="ms-auto type-meta whitespace-nowrap text-tx-2"
-                >{ago(piece.lines[0].at)} – {ago(
+                >{ago(piece.lines[0].at)} to {ago(
                   piece.lines.at(-1)?.at ?? piece.lines[0].at
                 )}</span
               >

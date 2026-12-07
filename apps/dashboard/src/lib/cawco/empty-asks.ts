@@ -78,7 +78,7 @@ export const FLEET_ASKS = {
 export const EMPTY_LINES = {
   /** Configure › Hooks and Rules, their starters listed under the empty state. */
   starters: (kind: "hooks" | "rules", canStart: boolean): string =>
-    `${canStart ? "Ask for one, or start" : "Start"} from a starter below — they are ordinary ${kind} once added, and you can change every part of them.`,
+    `${canStart ? "Ask for one, or start" : "Start"} from a starter below. They are ordinary ${kind} once added, and you can change every part of them.`,
   /** Configure › Memory files, a filter nothing matches. */
   memoryNoMatch: "Matches file paths. Try a folder or file name.",
   /** Configure › Command-line tools, a hub whose build carries no catalog. */

@@ -87,17 +87,17 @@
 <!-- What waits on the person, said in short and for a reader, and the
      promoted commit: the card's meta line after its age, the row's under its
      name. Its words apart by the gap, never by spaces a flex row would drop. -->
-{#snippet metaParts(lead: boolean)}
+{#snippet metaParts()}
   {@const waiting = artifact.pending}
-  {#if waiting?.pending[0]}{#if lead}<span aria-hidden="true">·</span>{/if}<span
+  {#if waiting?.pending[0]}<span
       class="min-w-0 truncate"
       aria-hidden="true"
       data-slot="needs-reason">{reasonShort(waiting.pending[0])}</span
     ><span class="sr-only"
       >{artifactWords.waitingOnYou}: {reasonLine(waiting.pending)}</span
-    >{/if}{#if artifact.promoted}{#if lead || waiting?.pending[0]}<span
-        aria-hidden="true">·</span
-      >{/if}<span class="min-w-0 truncate" title={artifactWords.promotedTitle}
+    >{/if}{#if artifact.promoted}<span
+      class="min-w-0 truncate"
+      title={artifactWords.promotedTitle}
       >{artifactWords.promoted(shortSha(artifact.promoted.commit))}</span
     >{/if}
 {/snippet}
@@ -168,9 +168,9 @@
     >
   </span>
   <span
-    class="type-meta flex min-w-0 gap-space-1 px-space-1 whitespace-nowrap text-tx-2"
+    class="type-meta flex min-w-0 gap-space-3 px-space-1 whitespace-nowrap text-tx-2"
   >
-    <span class="num flex-none">{age}</span>{@render metaParts(true)}
+    <span class="num flex-none">{age}</span>{@render metaParts()}
   </span>
   {#if card.within}
     <span
@@ -198,8 +198,8 @@
     >
     {#if said}
       <span
-        class="type-meta flex min-w-0 gap-space-1 whitespace-nowrap text-tx-2"
-        >{@render metaParts(false)}</span
+        class="type-meta flex min-w-0 gap-space-3 whitespace-nowrap text-tx-2"
+        >{@render metaParts()}</span
       >
     {/if}
     {#if card.within}

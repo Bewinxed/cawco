@@ -149,7 +149,7 @@
             <span
               data-slot="what"
               class="block truncate type-label text-tx"
-              title="{action.service} · {action.tool}">{action.reason}</span
+              title="{action.tool} on {action.service}">{action.reason}</span
             >
             {#if from}
               <span data-slot="from" class="block truncate type-meta text-tx-2"

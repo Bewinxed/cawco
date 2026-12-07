@@ -172,7 +172,7 @@ export function stateWords(tray: AddressTray, form: Form): StateWords {
         lines: [
           `${tray.name} signed in to ${control} and needs an admin's approval. Send them this: it registers ${tray.name} to ${HEADSCALE_USER}, the Headscale user this computer is signed in as.`,
         ],
-        meta: { text: "Waiting · CawCo checks every few seconds", live: true },
+        meta: { text: "Waiting, CawCo checks every few seconds", live: true },
       };
     case "key":
       return {

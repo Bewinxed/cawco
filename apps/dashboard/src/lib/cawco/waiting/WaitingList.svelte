@@ -20,6 +20,7 @@
    * question and its facts.
    */
   import type { Component } from "svelte";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import {
     IconDecisions,
@@ -90,9 +91,7 @@
               >{row.words}</span
             >
             {#if said.length > 0}
-              <span class="type-meta text-pretty wrap-anywhere text-tx-2"
-                >{said.join(" · ")}</span
-              >
+              <Facts facts={said} />
             {/if}
           </span>
         </button>

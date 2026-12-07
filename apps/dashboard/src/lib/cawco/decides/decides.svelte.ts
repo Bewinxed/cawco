@@ -280,7 +280,7 @@ export class WhoDecides {
         return {
           attention: false,
           text: decidesWords.leads(
-            `${this.#harness(project.cawHarness).name} · ${this.#model(project.cawHarness, project.cawModel)}`,
+            `${this.#model(project.cawHarness, project.cawModel)} on ${this.#harness(project.cawHarness).name}`,
             project.name
           ),
         };

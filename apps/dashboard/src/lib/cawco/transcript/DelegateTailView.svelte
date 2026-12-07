@@ -28,6 +28,7 @@
 </script>
 
 <script lang="ts">
+  import { type Fact, Facts } from "#lib/components/ui/facts/index.js";
   /**
    * A delegate's tail as it stands: its rows, one line each, oldest first,
    * or, with none, what the hub's names say of it (DelegateTail reads both
@@ -45,7 +46,7 @@
     /** The rows on screen, by key; a row whose data is gone draws empty. */
     rows: { key: string; row: TailRow | undefined }[];
     /** Its facts as the hub has them, drawn where it has no rows. */
-    facts?: string;
+    facts?: readonly Fact[];
     /** The column of rows, which the tail lifts as a row arrives. */
     column?: HTMLElement;
   } = $props();
@@ -123,12 +124,12 @@
       </div>
     {/each}
   </div>
-{:else if facts}
+{:else if facts && facts.length > 0}
   <!-- Its facts as the hub has them: state, project, role, machine, age. -->
   <p
     data-slot="facts"
     class="m-0 flex-none h-(--row) flex items-center min-w-0 type-meta text-tx-2"
   >
-    <span class="min-w-0 truncate">{facts}</span>
+    <Facts class="min-w-0" {facts} line="one" tone="inherit" />
   </p>
 {/if}

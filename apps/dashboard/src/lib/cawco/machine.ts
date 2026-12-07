@@ -57,7 +57,7 @@ export function signInWarning(
   }
   switch (machine.auth) {
     case "unreadable-credentials":
-      return `${machineLabel(machine.hostname)} has Claude Code credentials it cannot read: they are in the login keychain, and its agent is running outside the desktop session. On that machine, run \`cawco service install\` — a LaunchAgent can read the keychain — or use ${machineWords.unlockKeychain} in its menu.`;
+      return `${machineLabel(machine.hostname)} has Claude Code credentials it cannot read: they are in the login keychain, and its agent is running outside the desktop session. On that machine, run \`cawco service install\` (a LaunchAgent can read the keychain), or use ${machineWords.unlockKeychain} in its menu.`;
     case "unauthenticated":
       return `No Claude account is signed in on ${machineLabel(machine.hostname)}, so sessions there will answer "Not logged in". Add one in ${configurePage("accounts")} and sign it in there.`;
     case "authenticated":

@@ -45,7 +45,7 @@ class Slot<T> {
       this.error = null;
     } catch (caught) {
       const said = failureWords(caught);
-      this.error = `Could not read ${this.#what} — ${said}.`;
+      this.error = `Could not read ${this.#what}: ${said}.`;
     } finally {
       this.loading = false;
     }

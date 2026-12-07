@@ -695,9 +695,11 @@
               {drifted}
               {index}
               {machine}
-              meta="{SAID[item?.state ?? ''] ?? words.notReported} · {machineOs(
-                machine.os
-              ).label}{online ? '' : words.offlineWhenBack}"
+              meta={[
+                SAID[item?.state ?? ""] ?? words.notReported,
+                machineOs(machine.os).label,
+                !online && words.offlineWhenBack,
+              ]}
               noCopy={words.noCopy}
               onadopt={() => adopt(machine)}
               oncompare={() => compare(machine)}

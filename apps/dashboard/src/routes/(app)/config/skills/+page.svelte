@@ -165,11 +165,19 @@
       versionLabel(row.version, row.hash) || null,
       row.bytes === undefined ? null : formatBytes(row.bytes),
     ].filter((part): part is string => part !== null);
+  /** Its size and version, or `none` where it has neither. */
+  const sizedOr = (
+    row: { bytes?: number; hash?: string; version?: string },
+    none: string
+  ): string[] => {
+    const facts = sized(row);
+    return facts.length > 0 ? facts : [none];
+  };
 
   /**
    * What a row's last fetch came to and how long ago, said under it until
-   * the next update check reads its source again: "Updated 4.6.0 → 4.7.0 ·
-   * 2h ago", "Already on latest (4.7.0) · just now", or why it failed where
+   * the next update check reads its source again: "Updated 4.6.0 → 4.7.0,
+   * 2h ago", "Already on latest (4.7.0), just now", or why it failed where
    * no hub fault under the row says so already. Else why the last check
    * could not read its source.
    */
@@ -678,10 +686,7 @@
             flash={store.flash === row.name}
             hue={HUE}
             icon={IconBolt}
-            meta={[
-              row.source,
-              ...(row.fetching ? [FETCHING] : sized(row)),
-            ].join(" · ")}
+            meta={[row.source, ...(row.fetching ? [FETCHING] : sized(row))]}
             name={row.name}
             note={oneShot(row.source)
               ? undefined
@@ -952,9 +957,7 @@
             enabled={row.enabled}
             hue={HUE}
             icon={IconLayers}
-            meta={row.fetching
-              ? FETCHING
-              : sized(row).join(" · ") || words.noBytes}
+            meta={row.fetching ? FETCHING : sizedOr(row, words.noBytes)}
             mono
             name={row.id}
             note={oneShot(pluginSource(row.id))

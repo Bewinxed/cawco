@@ -246,9 +246,7 @@
         <MachineRow
           hue={machineHue(0, false)}
           icon={machineIcon(machine.platform ?? "")}
-          meta={["Waits to be admitted", machine.address]
-            .filter(Boolean)
-            .join(" · ")}
+          meta={["Waits to be admitted", machine.address]}
           {name}
           presence="away"
         />
@@ -373,9 +371,7 @@
                   pausedWords(machine),
                   fault,
                   update && !update.fail ? update.text : undefined,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                ]}
                 name={machineLabel(machine.hostname)}
                 presence={presenceOf(up, fault)}
               />

@@ -560,7 +560,7 @@ export function antigravityRings(
     planRing(
       {
         id: `${account.id}:${scope}`,
-        name: accounts.length > 1 ? `${account.name} · ${scope}` : scope,
+        name: accounts.length > 1 ? `${account.name}, ${scope}` : scope,
         hue: hues[i] ?? account.hue,
       },
       {
@@ -874,15 +874,15 @@ export function dialTip(
   let pace = "";
   if (time.kind === "stop") {
     if (time.figure === "5h+") {
-      pace = " · lasts past the next 5 hours";
+      pace = ", lasts past the next 5 hours";
     } else {
-      pace = ` · runs out in ${time.figure}${isIdle(r, c) ? " if it takes over now" : ""}`;
+      pace = `, runs out in ${time.figure}${isIdle(r, c) ? " if it takes over now" : ""}`;
     }
   }
   /** The line the pace goes on: the limit it stops on, else the one that binds. */
   const stopsOnWeek = (stopFor(r, c, now)?.limit ?? r.bindName) !== "5-hour";
   const spent =
-    r.backAt === null ? "used up" : `used up · back in ${until(r.backAt, now)}`;
+    r.backAt === null ? "used up" : `used up, back in ${until(r.backAt, now)}`;
   const line = (
     label: string,
     limited: boolean,
@@ -1183,7 +1183,7 @@ export function tileFigure(
     return {
       back: true,
       figure: until(r.backAt, now),
-      label: `until it’s back · ${r.bindName} at its limit`,
+      label: `until it’s back, ${r.bindName} at its limit`,
     };
   }
   const carrying = r.id === c.carry?.id;
@@ -1201,7 +1201,7 @@ export function tileFigure(
   return {
     back: false,
     figure,
-    label: r.state === "stale" ? `last known · ${label}` : label,
+    label: r.state === "stale" ? `${label} (last known)` : label,
   };
 }
 
@@ -1212,7 +1212,7 @@ export function openCodeFigure(o: RingAccount, now: number): TileFigure {
     return {
       back: true,
       figure: time.figure ?? "",
-      label: `until it’s back · ${o.bindName} at its limit`,
+      label: `until it’s back, ${o.bindName} at its limit`,
     };
   }
   const stop = stopFor(o, null, now);

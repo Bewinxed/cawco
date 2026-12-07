@@ -59,13 +59,13 @@ export const PR_DELEGATES: SetupDelegate[] = [
     id: "researcher",
     name: "Researcher",
     brief: "Finds roles, visa rules and travel options, with sources.",
-    runs: "Claude Code · Sonnet",
+    runs: "Sonnet on Claude Code",
   },
   {
     id: "writer",
     name: "Writer",
     brief: "Drafts applications, posts and replies in your voice.",
-    runs: "Claude Code · Opus",
+    runs: "Opus on Claude Code",
   },
 ];
 

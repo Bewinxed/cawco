@@ -135,7 +135,7 @@
         role="combobox"
         {size}
         title={unreported
-          ? "Read from this session's next turn — it has not said which model answers"
+          ? "Read from this session's next turn, since it has not said which model answers"
           : value || "The model the harness picks for itself"}
         variant="neutral"
         {width}

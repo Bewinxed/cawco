@@ -842,7 +842,7 @@
 >
   {#if sent && session}
     <!-- Who has the comment, as its status, never as a reply: "Sent to" the
-         session's chip, and while the session is on it "· working on it"
+         session's chip, and while the session is on it "working on it"
          with the live dot (core `words/comments.ts`). -->
     <p
       data-slot="sent-to"
@@ -860,11 +860,9 @@
       {/if}
       {#if live}
         <span
-          class="inline-flex items-center gap-space-1 mark-line"
+          class="ms-space-2 inline-flex items-center gap-space-1 mark-line"
           data-slot="working"
-          ><span aria-hidden="true">·</span><span
-            class="grid place-items-center"
-            data-box><LiveDot /></span
+          ><span class="grid place-items-center" data-box><LiveDot /></span
           ><span>{said.workingOnIt}</span></span
         >
       {/if}

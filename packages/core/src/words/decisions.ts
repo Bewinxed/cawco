@@ -20,14 +20,14 @@ export const decisionsWords = {
   /** A decided page's figure: `12 decided`, or `8 of 12 decided` when some were left open. */
   decided: (decided: number, cards: number) =>
     decided === cards ? `${decided} decided` : `${decided} of ${cards} decided`,
-  /** What a decided page made, after its figure: `12 decided · 14 tasks`. */
+  /** What a decided page made, after its figure: `12 decided, 14 tasks`. */
   decidedTasks: (figure: string, tasks: number) =>
-    `${figure} · ${tasks} ${tasks === 1 ? "task" : "tasks"}`,
-  /** `· 3 notes` after a page's figure while it is picked on. */
-  notes: (notes: number) => `· ${notes} ${notes === 1 ? "note" : "notes"}`,
-  /** A decided page's head meta: its figure and when it was decided, `12 decided · 3d ago`. */
+    `${figure}, ${tasks} ${tasks === 1 ? "task" : "tasks"}`,
+  /** `3 notes` after a page's figure while it is picked on. */
+  notes: (notes: number) => `${notes} ${notes === 1 ? "note" : "notes"}`,
+  /** A decided page's head meta: its figure and when it was decided, `12 decided, 3d ago`. */
   decidedAt: (figure: string, age: string) =>
-    `${figure} · ${age === "now" ? "now" : `${age} ago`}`,
+    `${figure}, ${age === "now" ? "now" : `${age} ago`}`,
   /** A page's state pill: sent to its session or Caw, then decided. */
   sent: "Sent",
   decidedPill: "Decided",
@@ -38,7 +38,7 @@ export const decisionsWords = {
   /** The head says the session's name with it. */
   workingWhole: (title: string) => `${title} working`,
   /** The pill's whole state, for a pointer that rests on it. */
-  pillTitle: (word: string, who: string) => `${word} · ${who}`,
+  pillTitle: (word: string, who: string) => `${word}, ${who}`,
   /** The page's one coral act while it is picked on, and while it runs. */
   done: "I'm done picking",
   sending: "Sending…",

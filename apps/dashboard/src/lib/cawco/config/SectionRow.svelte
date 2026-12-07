@@ -18,6 +18,7 @@
    * and so does a line arriving or leaving under it.
    */
   import type { Component, Snippet } from "svelte";
+  import { type Fact, Facts } from "#lib/components/ui/facts/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
@@ -48,7 +49,8 @@
     flash = false,
   }: {
     name: string;
-    meta?: string;
+    /** Its meta line: one string, or facts each its own element (ui/facts), a missing one left out. */
+    meta?: string | readonly Fact[];
     /** The editor. Without one the row is not a link. */
     href?: string;
     /** What a press on the whole row does, for a row with no editor (the list's add row). */
@@ -81,6 +83,8 @@
     share?: string;
     flash?: boolean;
   } = $props();
+  /** Its meta as facts, a single string one fact. */
+  const metaFacts = $derived(typeof meta === "string" ? [meta] : (meta ?? []));
 
   /** A note's live mark: under way, done, or failed. */
   const NOTE_GLYPH = { busy: "working", done: "done", fail: "failed" } as const;
@@ -157,7 +161,12 @@
           data-whole={whole || undefined}
           data-code={code || undefined}
           class="mt-space-1 line-clip text-tx-2 transition-opacity duration-(--duration-slow) ease-out type-meta group-data-off/row:opacity-55 data-code:type-code data-whole:overflow-visible data-whole:wrap-anywhere data-whole:whitespace-normal"
-          title={whole ? undefined : meta}>{meta}</span
+          title={whole ? undefined : metaFacts.filter(Boolean).join(", ")}
+          ><Facts
+            facts={metaFacts}
+            line={whole ? "wrap" : "one"}
+            tone="inherit"
+          /></span
         >
       {/if}
     </span>

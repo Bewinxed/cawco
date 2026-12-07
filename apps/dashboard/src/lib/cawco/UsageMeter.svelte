@@ -168,7 +168,7 @@
             plans: antigravity.map((ring) => ({
               ring,
               name: ring.name,
-              said: `Antigravity · ${ring.name}`,
+              said: `${ring.name} on Antigravity`,
               mark: LogoAntigravity,
             })),
           },
@@ -338,7 +338,7 @@
       c && ring.id === c.carry?.id ? "new sessions start here" : null,
     ]
       .filter((part) => part !== null)
-      .join(" · ");
+      .join(", ");
   };
 
   /** One mark's room in the strip: 16px and the 4px between marks. */
@@ -543,9 +543,7 @@
     }
     const said: string[] = [];
     if (claude && stop) {
-      said.push(
-        `Claude · ${stop.said} · ${plain(caption(claude, now, nameOf))}`
-      );
+      said.push(`Claude, ${stop.said}, ${plain(caption(claude, now, nameOf))}`);
     }
     for (const plan of plans) {
       said.push(cellLabel(plan.ring, null, plan.said));

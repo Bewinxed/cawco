@@ -65,10 +65,10 @@
   const name = $derived(
     install.target || install.hostname
       ? installName(install)
-      : "New machine · by a command"
+      : "New machine by a command"
   );
 
-  /** An SSH install's own steps, from its key on: they read under "Installing · ". */
+  /** An SSH install's own steps, from its key on: they read under "Installing: ". */
   const INSTALLING_STEPS: ReadonlySet<InstallStep> = new Set([
     "key",
     "fetch",
@@ -79,7 +79,7 @@
   /**
    * The step it is on, or how it ended: words that morph as they change (The
    * Steady Swap Rule). Over SSH, from its key on, the steps are the install's
-   * own, so they read under "Installing · ".
+   * own, so they read under "Installing: ".
    */
   const words = $derived.by(() => {
     if (install.state !== "running") {
@@ -89,7 +89,7 @@
       return "Starting";
     }
     return install.route === "ssh" && INSTALLING_STEPS.has(current.step)
-      ? `Installing · ${current.words}`
+      ? `Installing: ${current.words}`
       : current.words;
   });
   /** How long it has been on that step, against its limit where it has one: a clock, never morphed. */
@@ -98,11 +98,11 @@
       return "";
     }
     if (current.limit !== null && past) {
-      return ` · ${clockOf(elapsed)} of ${clockOf(current.limit)} · Past its limit`;
+      return `${clockOf(elapsed)} of ${clockOf(current.limit)}, past its limit`;
     }
-    return ` · ${clockOf(elapsed)}`;
+    return clockOf(elapsed);
   });
-  const line = $derived(`${words}${time}`);
+  const line = $derived(time ? `${words}, ${time}` : words);
 
   const lead = $derived.by(() => {
     switch (install.state) {
@@ -177,7 +177,8 @@
       <span class="flex min-w-0 whitespace-nowrap" data-box
         ><span class="min-w-0 overflow-clip text-ellipsis"
           ><MorphText text={words} /></span
-        ><span class="num flex-none">{time}</span></span
+        >{#if time}<span class="ms-space-3 num flex-none">{time}</span
+          >{/if}</span
       >
     </span>
   </span>

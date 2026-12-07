@@ -1260,7 +1260,7 @@
             class="group-data-composer-shown/edit:filter-none inline-flex items-center gap-space-1 whitespace-nowrap opacity-0 blur-(length:--spacing-space-1) transition-fade-blur group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 group-data-composer-shown/edit:delay-(--duration-fast) motion-safe:translate-y-space-2 motion-safe:transition-fade-slide-blur max-phone:hidden coarse:hidden"
           >
             <Kbd>Enter</Kbd>
-            replaces it · <Kbd>Esc</Kbd> keeps it
+            replaces it, <Kbd>Esc</Kbd> keeps it
           </span>
           <Button
             class="touch-hit"
