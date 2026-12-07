@@ -50272,7 +50272,7 @@
             "type": "string"
           },
           "lastError": {
-            "description": "What killed the session, on a row the agent reported as `error`: words a person reads.",
+            "description": "What killed the session, on a row the agent reported as `error`: words a\nperson reads. A row its machine later finds running keeps them (a launch\nthat failed while its process lived on); a launch clears them.",
             "type": "string"
           },
           "lastErrorKind": {

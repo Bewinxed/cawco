@@ -226,6 +226,8 @@ const make = ({
   const toolsOwed = new Set<string>();
   /** Whether an input every tool list may read moved (db board-log.ts `tool_inputs`). */
   let toolInputsOwed = false;
+  /** Sessions whose row came to claim a process (db board-log.ts `process_up`): handed what they are owed. */
+  const processesUp = new Set<string>();
   /** What the views thread is owed hearing (views/changes.ts): told once the log is taken. */
   const viewsOwed = createViewChanges();
   /** Which rows the board lists may have moved: worked out again. */
@@ -683,6 +685,7 @@ const make = ({
     tool_inputs: () => {
       toolInputsOwed = true;
     },
+    process_up: (id) => processesUp.add(id),
   };
 
   /** The change log, sorted into what each collection owes, and what the views hear. */
@@ -703,6 +706,22 @@ const make = ({
         keepersNow().followers.followSessions(new Set(ids))
       );
     }
+  };
+
+  /**
+   * Each session whose row the database moved into a status that claims a
+   * process, whichever path wrote it, is handed what it is owed (sends.ts
+   * `processUp`).
+   */
+  const handProcessesUp = (): void => {
+    if (processesUp.size === 0) {
+      return;
+    }
+    const up = [...processesUp];
+    processesUp.clear();
+    syncSection("publish: owed sends handed to processes up", () =>
+      keepersNow().followers.processesUp(up)
+    );
   };
 
   /** Which rows the board lists, worked out again when owed: what came is owed laying, what went is dropped. */
@@ -819,6 +838,7 @@ const make = ({
     // changed (whichever path wrote it), one in `error` or gone fails its
     // live item.
     followWritten(written);
+    handProcessesUp();
     const movedNow = Object.keys(changes).length > 0;
     if (movedNow) {
       version = at;

@@ -1,11 +1,13 @@
 import type { Database, Statement } from "bun:sqlite";
+import type { InstanceStatus } from "@cawco/core/protocol";
 
 /**
  * What a write moved on the board, by the collection that lays it
  * (board-store.ts): a session's row (its id), the running delegates above a
  * work item (its parent's id), a session's stop at its limit (its id), a
  * machine's facts, its status or its inventory (the machine's id), a former
- * id, a continuation job.
+ * id, a continuation job; and, for no collection, a session that gained a
+ * process (`process_up`, its id), which the publish hands its owed sends.
  */
 export type BoardChangeKind =
   | "session"
@@ -17,7 +19,8 @@ export type BoardChangeKind =
   | "former"
   | "continuation"
   | ViewChangeKind
-  | ToolChangeKind;
+  | ToolChangeKind
+  | "process_up";
 
 /**
  * What a write moved in a session's MCP tool list (delegation-mcp.ts
@@ -74,6 +77,12 @@ export interface BoardChangeLog {
  */
 interface Logged {
   columns?: readonly string[];
+  /**
+   * Logged only as a write brings its one watched column into one of these
+   * values from none of them: a row inserted holding one, or updated into
+   * one from outside them. A delete, or a move among them, logs nothing.
+   */
+  enters?: readonly string[];
   except?: readonly string[];
   key: string;
   kind: BoardChangeKind;
@@ -353,6 +362,20 @@ const LOGGED: readonly Logged[] = [
     key: "type_name",
     kind: "tool_inputs",
   },
+  // THE PROCESS RULE's door (sends.ts `processUp`): a session's row moving
+  // into a status that claims a process, from one that claims none, by
+  // whichever path wrote it (a launch issued, a heartbeat's or register's
+  // promotion, an attach, its own `init`). A start kept at the hub for its
+  // machine moves no status as it goes: what it held is released where it
+  // is sent (start-holds.ts `sendNextStart`).
+  {
+    name: "process_up",
+    table: "instances",
+    key: "id",
+    kind: "process_up",
+    columns: ["status"],
+    enters: ["running", "starting"] satisfies InstanceStatus[],
+  },
   {
     name: "continuations",
     table: "continuations",
@@ -401,10 +424,25 @@ const triggersOf = (client: Database, logged: Logged): string[] => {
   const table = `main.${quote(logged.table)}`;
   const insert = (row: "old" | "new") =>
     `INSERT INTO board_changes (kind, id) SELECT '${logged.kind}', ${row}.${key} WHERE ${row}.${key} IS NOT NULL`;
+  const name = (what: string) => `board_${logged.name}_${what}`;
+  if (logged.enters) {
+    const [column, ...more] = columns.map(quote);
+    if (!column || more.length > 0) {
+      throw new Error(
+        `The board's change log watches ${logged.name} enter values of one column, and it names ${columns.length}.`
+      );
+    }
+    const values = logged.enters
+      .map((value) => `'${value.replaceAll("'", "''")}'`)
+      .join(", ");
+    return [
+      `CREATE TEMP TRIGGER IF NOT EXISTS ${name("inserted")} AFTER INSERT ON ${table} WHEN new.${column} IN (${values}) BEGIN ${insert("new")}; END`,
+      `CREATE TEMP TRIGGER IF NOT EXISTS ${name("updated")} AFTER UPDATE OF ${column} ON ${table} WHEN new.${column} IN (${values}) AND old.${column} NOT IN (${values}) BEGIN ${insert("new")}; END`,
+    ];
+  }
   const moved = columns
     .map((column) => `old.${quote(column)} IS NOT new.${quote(column)}`)
     .join(" OR ");
-  const name = (what: string) => `board_${logged.name}_${what}`;
   return [
     ...(logged.rows === false
       ? []

@@ -1849,6 +1849,7 @@ export const createServer = (
     observeTurn,
     personsMessage,
     presenced,
+    processUp,
     publishSend,
     reclaimUnread,
     releaseLimitHeld,
@@ -7758,6 +7759,11 @@ export const createServer = (
     followers: {
       viewsHear: (changes) => viewsThread.hear(changes),
       followSessions: (ids) => workItems.followSessions(ids),
+      processesUp: (ids) => {
+        for (const id of ids) {
+          processUp(id);
+        }
+      },
       toolInputsChanged: () => toolInputsChangedPort.now()(),
       toolsMoved: (ids) => toolsMovedPort.now()(ids),
       ruleFactsMoved: () => ruleEngine.forgetFacts(),

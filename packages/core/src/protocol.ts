@@ -1334,7 +1334,11 @@ export interface InstanceRow {
   keepAlive?: KeepAlive;
   /** `mainline`, `scratch` for a spin-off, or `summariser`, never on the board. */
   kind: string;
-  /** What killed the session, on a row the agent reported as `error`: words a person reads. */
+  /**
+   * What killed the session, on a row the agent reported as `error`: words a
+   * person reads. A row its machine later finds running keeps them (a launch
+   * that failed while its process lived on); a launch clears them.
+   */
   lastError?: string | null;
   /**
    * What `lastError` was, typed where it was found; null when no producer
