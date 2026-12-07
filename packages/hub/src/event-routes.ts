@@ -69,7 +69,13 @@ import type {
 import { PAYLOAD_MAX } from "./ingress-views";
 import type { Arrived, Routing } from "./intake";
 import type { JevAccess } from "./jev";
-import { JevFailed, jevRoute, offLine, TO_CONVERSATION } from "./jev-placement";
+import {
+  type JevFailed,
+  jevRoute,
+  offLine,
+  orOff,
+  TO_CONVERSATION,
+} from "./jev-placement";
 import { defineTool } from "./mcp-tool";
 import {
   deletedWords,
@@ -412,52 +418,51 @@ export const createEventRoutes = ({
 
   /**
    * The routine an event goes to among the matching routes' (Event routing,
-   * §5.9), or the project's conversation; undefined when Jev did not answer: the event stays
-   * stored and unrouted.
+   * §5.9), or the project's conversation. Jev off, or failing: the
+   * matcher's oldest route.
    */
   const chosen = async (
     row: InboundEventRow,
     event: InboundEvent,
+    oldest: string,
     routineIds: string[]
-  ): Promise<string | undefined> => {
+  ): Promise<string> => {
     const access = jevAccess();
-    if (!access) {
+    const byOffRule = (failed?: JevFailed) => {
       offLine(
         "routing",
         row.projectId,
-        `${row.source} ${row.deliveryKey}: the matcher's oldest route, routine ${routineIds[0]}${routineIds.length > 1 ? ` (of ${routineIds.length} matching)` : ""}`
+        `${row.source} ${row.deliveryKey}: the matcher's oldest route, routine ${oldest}${routineIds.length > 1 ? ` (of ${routineIds.length} matching)` : ""}`,
+        failed
       );
-      return routineIds[0];
+      return oldest;
+    };
+    if (!access) {
+      return byOffRule();
     }
-    try {
-      return await jevRoute(
-        access,
-        row.projectId,
-        event,
-        routineIds.flatMap((id) => {
-          const routine = db.routines.get(id);
-          return routine
-            ? [
-                {
-                  id,
-                  name: routine.name,
-                  prompt: routine.stop
-                    ? `${routine.name}; it stops when ${routine.stop}`
-                    : routine.name,
-                },
-              ]
-            : [];
-        })
-      );
-    } catch (error) {
-      if (error instanceof JevFailed) {
-        console.warn(
-          `[ingress] ${row.source} ${row.deliveryKey} stays unrouted: ${error.message}`
-        );
-        return;
-      }
-      throw error;
-    }
+    return await orOff(
+      () =>
+        jevRoute(
+          access,
+          row.projectId,
+          event,
+          routineIds.flatMap((id) => {
+            const routine = db.routines.get(id);
+            return routine
+              ? [
+                  {
+                    id,
+                    name: routine.name,
+                    prompt: routine.stop
+                      ? `${routine.name}; it stops when ${routine.stop}`
+                      : routine.name,
+                  },
+                ]
+              : [];
+          })
+        ),
+      byOffRule
+    );
   };
 
   /** A routed event to its routine, delivered by the oldest matching route to it. */
@@ -500,13 +505,11 @@ export const createEventRoutes = ({
     }
     const routes = matching(row.projectId, event);
     const routineIds = [...new Set(routes.map((each) => each.routineId))];
+    const [oldest] = routineIds;
     const to =
-      routineIds.length > 0
-        ? await chosen(row, event, routineIds)
-        : TO_CONVERSATION;
-    if (to === undefined) {
-      return;
-    }
+      oldest === undefined
+        ? TO_CONVERSATION
+        : await chosen(row, event, oldest, routineIds);
     if (to !== TO_CONVERSATION) {
       toRoutine(row, to, routes);
       return;
