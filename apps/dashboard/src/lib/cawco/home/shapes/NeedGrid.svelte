@@ -119,45 +119,48 @@
   {#each groups as group (group.project.id)}
     <!-- A project's micro-bento: a panel a step over the board, its cards a
          step over it (the owner, 2026-12-07). -->
-    <Elevated
-      aria-labelledby="needs-{group.project.id}"
-      as="section"
-      class="mb-space-3 flex min-w-0 flex-col gap-space-3 desk:p-space-2"
-      data-room={group.room}
-      data-slot="project-needs"
-      look="panel"
-    >
-      <CategoryHead
-        count={group.needs.length}
-        href={projectHref(group.project)}
-        id="needs-{group.project.id}"
-        label={group.project.name}
+    <!-- The packer's cell: it measures the cell's box, padding included,
+         so the room under a panel is the cell's own foot pad. -->
+    <div class="min-w-0 pb-space-3" data-room={group.room}>
+      <Elevated
+        aria-labelledby="needs-{group.project.id}"
+        as="section"
+        class="flex min-w-0 flex-col gap-space-3 desk:p-space-2"
+        data-slot="project-needs"
+        look="panel"
       >
-        {#snippet mark()}
-          <IconFolder
-            aria-hidden="true"
-            class="size-icon-md"
-            style="color: {markColour(group.project.hue)}"
-          />
-        {/snippet}
-      </CategoryHead>
-      <!-- Two columns, the needs dealt across them in order, so a short
-           card never leaves a hole under it beside a tall one. -->
-      <div class="grid min-w-0 grid-cols-(--group-cols) items-start gap-x-space-3"
-        style:--group-cols={group.needs.length > 1 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)"}
-      >
-        {#each group.needs.length > 1 ? [0, 1] : [0] as column (column)}
-          <div class="flex min-w-0 flex-col gap-space-3">
-            {#each group.needs.filter((_, at) => at % (group.needs.length > 1 ? 2 : 1) === column) as need (need.key)}
-              <NeedCard
-                {drawing}
-                {need}
-                onsettled={(verdict) => onanswer(need.key, verdict)}
-              />
-            {/each}
-          </div>
-        {/each}
-      </div>
-    </Elevated>
+        <CategoryHead
+          count={group.needs.length}
+          href={projectHref(group.project)}
+          id="needs-{group.project.id}"
+          label={group.project.name}
+        >
+          {#snippet mark()}
+            <IconFolder
+              aria-hidden="true"
+              class="size-icon-md"
+              style="color: {markColour(group.project.hue)}"
+            />
+          {/snippet}
+        </CategoryHead>
+        <!-- Two columns, the needs dealt across them in order, so a short
+             card never leaves a hole under it beside a tall one. -->
+        <div class="grid min-w-0 grid-cols-(--group-cols) items-start gap-x-space-3"
+          style:--group-cols={group.needs.length > 1 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)"}
+        >
+          {#each group.needs.length > 1 ? [0, 1] : [0] as column (column)}
+            <div class="flex min-w-0 flex-col gap-space-3">
+              {#each group.needs.filter((_, at) => at % (group.needs.length > 1 ? 2 : 1) === column) as need (need.key)}
+                <NeedCard
+                  {drawing}
+                  {need}
+                  onsettled={(verdict) => onanswer(need.key, verdict)}
+                />
+              {/each}
+            </div>
+          {/each}
+        </div>
+      </Elevated>
+    </div>
   {/each}
 </div>
