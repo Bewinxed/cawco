@@ -68,6 +68,7 @@ import {
   type Probe,
   type Reader,
   type Section,
+  untilSettled,
   type WidthSlot,
 } from "./page";
 import { allClass, type PseudoState } from "./pseudo";
@@ -558,8 +559,7 @@ export function readerOf(page: Page): Reader {
   /**
    * A section's stories read in the rig, one at a time, each its own
    * tasks: mounted as the drawing would be (the view's scheme, its own
-   * width or the one picked), read at rest once its first frames are
-   * drawn, then probed in each interaction its CSS reaches ({@link probe}),
+   * width or the one picked), read at rest once it has settled, then probed in each interaction its CSS reaches ({@link probe}),
    * each state's frame read as its values are; then taken down, its box
    * under the one before, as a column. One mount serves its frames and its
    * probe. Where the design's directions are arg values over this states
@@ -604,10 +604,12 @@ export function readerOf(page: Page): Reader {
     let { y } = into;
     await nextTask();
     sweepOn(section, "draw");
-    // As it mounts and draws its first frames, the component's own scrolls of the page are stopped (held-scroll.ts).
+    // As it mounts and comes to rest, the component's own scrolls of the page are stopped (held-scroll.ts).
     const one = await stillPage(async () => {
       const mounted = mountInRig(section, story, way.args);
       await frameTick();
+      // Read once it has settled (page.ts `untilSettled`), as the stage's drawing is: a story that grows or animates in after it mounts is read where its motion ends, never half drawn. Its forced states are read off this one mount, after it.
+      await untilSettled(mounted.body, 0);
       return mounted;
     });
     try {

@@ -339,6 +339,107 @@ export const frameTick = () =>
     requestAnimationFrame(() => requestAnimationFrame(go));
   });
 
+/* --- Settling: the one rule every read of a drawing waits on ------------- */
+
+/** The longest a drawing is waited on to settle, ms: one whose motion never ends (a script writing it every frame, a chain of arrivals) is read as it stands then. */
+const SETTLE_MOST_MS = 3000;
+
+/** An animation the state runs as its own: a loop, or one on a scroller's timeline. It never ends, so nothing waits on it and nothing lands it. */
+export const statesOwn = (animation: Animation) =>
+  !(animation.timeline instanceof DocumentTimeline) ||
+  animation.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY;
+
+/** An animation at its end at once; one that can't be (paused at no rate) is left as it stands. */
+export function land(animation: Animation): void {
+  try {
+    animation.finish();
+  } catch {
+    // InvalidStateError: a rate of 0 or an endless effect has no end to land on.
+  }
+}
+
+/** A finite animation that runs: one a story's arrival set off (a Svelte `in:`, a fold), never a loop or a scroller's. */
+export const arriving = (run: Animation): boolean =>
+  run.playState === "running" &&
+  !statesOwn(run) &&
+  Number.isFinite(Number(run.effect?.getComputedTiming().endTime));
+
+/** Every animation in `root`, its open shadow roots' too. */
+function animationsIn(root: Element): Animation[] {
+  const all: Animation[] = [...root.getAnimations({ subtree: true })];
+  const trees: (Element | ShadowRoot)[] = [root];
+  for (let tree = trees.pop(); tree; tree = trees.pop()) {
+    for (const one of tree.querySelectorAll("*")) {
+      if (one.shadowRoot) {
+        all.push(...one.shadowRoot.getAnimations());
+        trees.push(one.shadowRoot);
+      }
+    }
+  }
+  return all;
+}
+
+/** Whether the drawing in `root` is settled: the page's fonts loaded, and no finite animation running in it (its open shadow roots too). */
+export const settledIn = (root: Element): boolean =>
+  document.fonts.status === "loaded" && !animationsIn(root).some(arriving);
+
+/**
+ * The drawing in `root` come to rest before it is read: each finite
+ * animation it starts landed at once (a read says where its motion ends,
+ * never a frame on its way), frame after frame, until it is
+ * {@link settledIn} and nothing in it changed (a node, an attribute below
+ * `root`, its text, a new animation) for `quietMs`; with 0, for one frame.
+ * At most {@link SETTLE_MOST_MS}, or until `stop` says no one waits on it:
+ * past that it is read as it stands. The stage's drawing (stage.ts) and the
+ * rig's reads (rig.ts) both come to rest by it.
+ */
+export async function untilSettled(
+  root: HTMLElement,
+  quietMs: number,
+  stop: () => boolean = () => false
+): Promise<void> {
+  const end = performance.now() + SETTLE_MOST_MS;
+  let changed = false;
+  const changes = new MutationObserver((records) => {
+    // The root's own attributes are its dressing (its width, its scheme), never the drawing's.
+    if (
+      records.some((one) => !(one.type === "attributes" && one.target === root))
+    ) {
+      changed = true;
+    }
+  });
+  changes.observe(root, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+  const known = new Set<Animation>();
+  let still = performance.now();
+  try {
+    while (performance.now() < end && !stop()) {
+      await frameTick();
+      // Asked once a turn: the engine's list costs as many animations as the page holds (rig.ts `probe`).
+      const all = animationsIn(root);
+      for (const animation of all) {
+        if (!(known.has(animation) || statesOwn(animation))) {
+          known.add(animation);
+          land(animation);
+          changed = true;
+        }
+      }
+      if (changed || document.fonts.status !== "loaded" || all.some(arriving)) {
+        changed = false;
+        still = performance.now();
+      } else if (performance.now() - still >= quietMs) {
+        break;
+      }
+    }
+  } finally {
+    changes.disconnect();
+  }
+}
+
 /** The canvas's state, for the stage's daemon render and the probe kit. */
 export interface CanvasState extends Partial<StageMeasuring> {
   /** The states files the stage's own page is drawing now (rig.ts); none on any other page. */
