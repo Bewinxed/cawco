@@ -94,7 +94,8 @@
               href="/session/{one.id}"
               state={one.state}
               title={one.asked}
-              where={[one.detail, ...one.outcome].join(" · ")}
+              facts={one.outcome}
+              project={one.project}
             />
           {/each}
         </RowList>

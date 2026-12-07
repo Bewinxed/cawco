@@ -21,9 +21,20 @@ import type { PendingPermission } from "../../stores/sessions.svelte";
 /**
  * Where a piece of work stands once nothing waits on him: moving (an agent
  * at it now), held (its machine went away), done (it came back with an
- * outcome). Work that failed waits on him, so it is a need (`failed`).
+ * outcome). Work that failed is its project's Caw's to handle: moving while
+ * Caw is at it, and a need only as the question Caw puts to him.
  */
 export type WorkState = "moving" | "held" | "done";
+
+/** A project, as Home names it: its name, opening its page. */
+export interface ShapeProject {
+  id: string;
+  name: string;
+}
+
+/** A project's page, where its name opens. */
+export const projectHref = (project: ShapeProject): string =>
+  `/project/${project.id}`;
 
 /** A piece of work, the unit Home shows: what was asked, and what came of it. */
 export interface ShapeWork {
@@ -31,11 +42,11 @@ export interface ShapeWork {
   age: string;
   /** What was asked: the work's own name. */
   asked: string;
-  /** Its project, the one fact of where it ran Home shows; machine and harness are on open. */
-  detail: string;
   id: string;
   /** What came of it, as facts the outcome carries ("2 files changed"); none while moving. */
   outcome: string[];
+  /** Its project, the one fact of where it ran Home shows; machine and harness are on open. */
+  project: ShapeProject;
   /** What it is doing now, or what came of it, in one plain sentence. */
   said: string;
   state: WorkState;
@@ -49,9 +60,9 @@ export interface ShapeChange {
 }
 
 interface NeedBase {
-  /** Its project, the one fact of where it runs Home shows; machine and harness are on open. */
-  detail: string;
   key: string;
+  /** Its project, the one fact of where it runs Home shows; machine and harness are on open. */
+  project: ShapeProject;
   /** The session it opens; a task's review opens its task. */
   sessionId: string | null;
   /** Its machine is away: it stands, and answering waits for the machine. */
@@ -69,8 +80,7 @@ interface NeedBase {
  * on Home: a permission (a call to approve, its command shown); a question
  * (its options as chips); a preview (a design's directions, drawn side by
  * side); a decision (a decision page's card, its options in words); a
- * review (a finished task, its change shown); work that failed (why, its
- * last line shown).
+ * review (a finished task, its change shown).
  */
 export type ShapeNeed =
   | (NeedBase & { kind: "permission"; request: PendingPermission })
@@ -83,11 +93,6 @@ export type ShapeNeed =
       review: { approveTo: string; backTo: string };
       /** What it changed: the files the diff shows, the first drawn. */
       changes: ShapeChange[];
-    })
-  | (NeedBase & {
-      kind: "failed";
-      /** The last line it wrote before it stopped; empty where it wrote none. */
-      log: string;
     });
 
 export type ShapeNeedKind = ShapeNeed["kind"];
@@ -99,9 +104,8 @@ export interface ShapeFleet {
   work: ShapeWork[];
 }
 
-/** How a thing waiting was settled from Home: a permission's answer, a question answered, a direction or option picked, a review moved on, work run again. */
-export type ShapeVerdict =
-  "approve" | "deny" | "answer" | "pick" | "send-back" | "retry";
+/** How a thing waiting was settled from Home: a permission's answer, a question answered, a direction or option picked, a review moved on. */
+export type ShapeVerdict = "approve" | "deny" | "answer" | "pick" | "send-back";
 
 /**
  * The room a thing waiting takes in Home's grid, by what it shows: two
@@ -115,4 +119,4 @@ export function roomOf(need: ShapeNeed): 1 | 2 {
 
 /** Where opening it goes: its conversation, or its task's project. */
 export const hrefOf = (need: ShapeNeed): string =>
-  need.sessionId ? `/session/${need.sessionId}` : "/project/p-cockpit";
+  need.sessionId ? `/session/${need.sessionId}` : projectHref(need.project);

@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
-  import type { WorkState } from "./home-shape";
+  import type { ShapeProject, WorkState } from "./home-shape";
 
   /** A row's state: a piece of work's, or waiting on him. */
   type RowState = WorkState | "needs";
@@ -42,12 +42,14 @@
   import type { Snippet } from "svelte";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Row } from "#lib/components/ui/row/index.js";
+  import ProjectLink from "./ProjectLink.svelte";
 
   let {
     state,
     title,
     doing = "",
-    where = "",
+    project,
+    facts = [],
     age = "",
     href,
     held = false,
@@ -58,8 +60,10 @@
     title: string;
     /** What it is doing or wants, in one plain sentence; none where what stands under it says it. */
     doing?: string;
-    /** Its project and machine, quiet. */
-    where?: string;
+    /** Its project, quiet, opening its page. */
+    project?: ShapeProject;
+    /** What came of it, after its project, quiet ("2 files changed"). */
+    facts?: string[];
     age?: string;
     href: string;
     /** Its machine is away: it stands dimmed. */
@@ -70,6 +74,10 @@
   } = $props();
 
   const mark = $derived(MARK[state]);
+  /** Where it runs and what came of it, in words. */
+  const where = $derived(
+    [...(project ? [project.name] : []), ...facts].join(" · ")
+  );
   /** What came back or waits on him: its sentence at full ink. */
   const unread = $derived(state !== "moving" && state !== "held");
 </script>
@@ -109,7 +117,10 @@
   {#if where && !brief}
     <span
       class="pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-meta text-tx-2 in-data-held:opacity-55"
-      data-slot="where">{where}</span
+      data-slot="where"
+      >{#if project}<ProjectLink
+          {project}
+        />{/if}{#each facts as fact, at (at)}{#if project || at > 0}{" · "}{/if}{fact}{/each}</span
     >
   {/if}
   {#snippet trail()}

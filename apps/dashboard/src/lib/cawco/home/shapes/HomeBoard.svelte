@@ -9,7 +9,8 @@
    * waiting as its card, each its own anatomy and the room it needs
    * (NeedGrid). What is moving and what came back stand at the grid's top
    * end, a row a piece of work, a quiet cell of the same grid, so the cards
-   * take the room under it. A category
+   * take the room under it; the heads of what needs him and of what is
+   * moving share the grid's first row, each over its own columns. A category
    * shows what the first screen holds and keeps the rest one press away on
    * its head's line (Show more), never below the fold.
    */
@@ -76,7 +77,8 @@
         href="/session/{one.id}"
         state={one.state}
         title={one.asked}
-        where={[one.detail, ...one.outcome].join(" · ")}
+        facts={one.outcome}
+        project={one.project}
       />
     {/each}
   </RowList>
@@ -94,18 +96,6 @@
   ]}
   data-shape="board"
 >
-  <CategoryHead
-    count={fleet.needs.length}
-    id="board-needs"
-    label={fleet.needs.length > 0 ? "Needs you" : "Nothing needs you"}
-    loud
-  >
-    {#snippet end()}
-      {#if !needsOpen}
-        {@render more("needs", needsPast)}
-      {/if}
-    {/snippet}
-  </CategoryHead>
   <NeedGrid
     {drawing}
     needs={fleet.needs}
@@ -115,17 +105,30 @@
     }}
     open={needsOpen}
   >
+    {#snippet head()}
+      <CategoryHead
+        count={fleet.needs.length}
+        id="board-needs"
+        label={fleet.needs.length > 0 ? "Needs you" : "Nothing needs you"}
+        loud
+      >
+        {#snippet end()}
+          {#if !needsOpen}
+            {@render more("needs", needsPast)}
+          {/if}
+        {/snippet}
+      </CategoryHead>
+    {/snippet}
+    {#snippet asideHead()}
+      <CategoryHead count={moving.length} id="board-moving" label="Moving">
+        {#snippet end()}
+          {@render more("moving", moving.length - movingShown.length)}
+        {/snippet}
+      </CategoryHead>
+    {/snippet}
     {#snippet aside()}
       <div class="flex min-w-0 flex-col gap-space-6">
-        <section
-          aria-labelledby="board-moving"
-          class="flex flex-col gap-space-3"
-        >
-          <CategoryHead count={moving.length} id="board-moving" label="Moving">
-            {#snippet end()}
-              {@render more("moving", moving.length - movingShown.length)}
-            {/snippet}
-          </CategoryHead>
+        <section aria-labelledby="board-moving">
           {@render rows(movingShown)}
         </section>
         <section aria-labelledby="board-back" class="flex flex-col gap-space-3">
