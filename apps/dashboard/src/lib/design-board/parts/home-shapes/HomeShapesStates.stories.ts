@@ -20,6 +20,14 @@ export const OnlyAsks = {
   },
 };
 
+/** Only work that went ahead waits on me: a design's three directions, and a question of several answers. */
+export const OnlyWentAhead = {
+  async beforeEach() {
+    const { homeScenario } = await import("./home-scenario.svelte");
+    homeScenario.waiting = "ahead";
+  },
+};
+
 /** Only the migration check's ask waits on me. */
 export const OneWaiting = {
   async beforeEach() {

@@ -14,7 +14,7 @@ export default {
   component: HomeShapeLive,
 };
 
-/** Six things wait on me, each its own kind; three are moving, one held, and two came back. */
+/** Seven things wait on me, the stopped ones first; three are moving, one held, and two came back. */
 export const Home = {
   async beforeEach() {
     const { homeScenario } = await import("./home-scenario.svelte");

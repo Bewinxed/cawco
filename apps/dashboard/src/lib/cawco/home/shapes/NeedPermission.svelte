@@ -1,10 +1,10 @@
 <script lang="ts">
   /**
    * A permission on Home, under its card's headline (what the call will
-   * do, in the session's own words): the command itself in the kit's code well on one line, cut
-   * with an ellipsis, as the composer's card stands it until opened (its
-   * whole text the well's tooltip), then Deny and Approve at
-   * opposite ends (NeedActs). Who asks, what happens to what, and the
+   * do, in the session's own words): the command itself, whole, in the
+   * kit's code well across the card, its lines wrapping where they run
+   * past it, so what he approves is what he reads; then Deny and Approve
+   * at opposite ends (NeedActs). Who asks, what happens to what, and the
    * command, all open (DESIGN.md, Permissions).
    */
   import { Button } from "#lib/components/ui/button/index.js";
@@ -25,20 +25,17 @@
 </script>
 
 {#if command}
-  <div
-    class={wellVariants({ look: "code", class: "py-space-2" })}
-    data-slot="command"
-    title={command}
-  >
-    <code class="block truncate type-code text-tx-2"
-      >{command.split("\n")[0]}</code
-    >
-  </div>
+  <pre
+    class={wellVariants({
+      look: "code",
+      class: "whitespace-pre-wrap wrap-anywhere",
+    })}
+    data-slot="command"><code>{command}</code></pre>
 {/if}
 <NeedActs>
   {#snippet back()}
     <Button
-      aria-label="Deny {need.title}"
+      aria-label="Deny: {need.want}"
       icon={IconClose}
       label="Deny"
       onclick={() => onsettled("deny")}
@@ -48,7 +45,7 @@
   {/snippet}
   {#snippet on()}
     <Button
-      aria-label="Approve {need.title}"
+      aria-label="Approve: {need.want}"
       icon={IconTick}
       label="Approve"
       onclick={() => onsettled("approve")}

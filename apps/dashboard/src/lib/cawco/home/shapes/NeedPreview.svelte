@@ -2,30 +2,31 @@
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   /**
    * A design's directions to pick between, on Home, what the pick asks the
-   * card's headline: every direction drawn side by side, each its live drawing in its
-   * well (the graph's stage page, DirectionStage, in the product) over its
-   * bare name, as the composer's parked pick shows them (OptionShown, the
-   * kit's option that shows its answer). A press, Space or the arrows pick
-   * one, and the pick is the graph's own (`picked`). One Expand, at the
-   * acts' end under them, opens the whole set large together in a dialog over
-   * Home (DirectionPick, side by side as its room allows, each at the
+   * card's headline: every direction drawn side by side, each its live
+   * drawing in its well (the graph's stage page, DirectionStage, in the
+   * product) over its name and the agent's line on it (OptionWords), as the
+   * composer's parked pick shows them (OptionShown, the kit's option that
+   * shows its answer). A press, Space or the arrows pick one, and the pick
+   * is the graph's own (`picked`). The open act on any drawing's corner
+   * (OptionShown `open`) opens the whole set large together in a dialog
+   * over Home (DirectionPick, side by side as its room allows, each at the
    * reading width of a picture), picked there the same way (the owner's
    * pin 3 on Home: "why do i have to expand each one individually instead
-   * of expanding the view that shows me the 3 decisions?"); the design's
-   * graph keeps its full size in the panel.
+   * of expanding the view that shows me the 3 decisions?"; his pin 16: "so
+   * a full row just for an expand button?"); the design's graph keeps its
+   * full size in the panel.
    */
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import {
     OptionGroup,
     OptionShown,
+    OptionWords,
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
-  import { IconEye, IconMaximize } from "#lib/icons.js";
+  import { IconEye } from "#lib/icons.js";
   import DirectionPick from "../../graph/DirectionPick.svelte";
   import type { ShapeNeed, ShapeVerdict } from "./home-shape";
-  import NeedActs from "./NeedActs.svelte";
 
   let {
     need,
@@ -74,34 +75,31 @@
   bind:value={() => (picked ? [picked] : []), (next) => choose(next[0])}
 >
   {#each pick.directions as direction, at (direction.key)}
-    <OptionShown id="{uid}-{at}" value={direction.key}>
+    <OptionShown
+      id="{uid}-{at}"
+      open={{
+        label: `Open all ${pick.directions.length} large`,
+        open: () => {
+          large = true;
+        },
+      }}
+      value={direction.key}
+    >
       {#snippet picture()}{@render draw(pick, direction)}{/snippet}
-      <span class="min-w-0 text-pretty wrap-anywhere type-label"
-        >{direction.name}</span
-      >
+      <OptionWords
+        id="{uid}-{at}-words"
+        label={direction.name}
+        line={direction.line}
+      />
     </OptionShown>
   {/each}
 </OptionGroup>
-<NeedActs>
-  {#snippet on()}
-    <Button
-      aria-haspopup="dialog"
-      icon={IconMaximize}
-      label="Expand"
-      onclick={() => {
-        large = true;
-      }}
-      size="sm"
-      variant="neutral"
-    />
-  {/snippet}
-</NeedActs>
 
 <Dialog.Root bind:open={large}>
   <Dialog.Content width="document">
     <div class="flex min-w-0 flex-col gap-space-4">
       <Dialog.Header icon={IconEye}>
-        <Dialog.Title>{need.title}</Dialog.Title>
+        <Dialog.Title>{need.want}</Dialog.Title>
       </Dialog.Header>
       <DirectionPick
         artifact={pick.artifact}

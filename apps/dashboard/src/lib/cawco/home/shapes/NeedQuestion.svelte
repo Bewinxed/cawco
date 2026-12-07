@@ -1,23 +1,33 @@
 <script lang="ts">
   /**
-   * A question on Home, its first ask's question the card's headline: its
-   * options as the kit's option
-   * chips on equal columns (OptionGroup `grid`), each named by its label, its
-   * description its tooltip, and Other the last chip, which opens a field
-   * for his own words under them. A question of one answer is answered by
-   * its chip's press; one of several, by Send once a chip is chosen, at the
-   * acts' end (NeedActs). The chips' columns and the field start on the
-   * question's edge.
+   * A question on Home, its first ask's question the card's headline: each
+   * answer with what he needs to pick it (his pin 4 on Home: "what each
+   * option that was put there and why it was put there"), in the decision
+   * card's option words (OptionWords: its name, the agent's Recommended,
+   * why it is on the list, what it costs, what it leads to).
+   * - An ask about a look shows each answer as its picture (tsk-676
+   *   `shows`; his pin: "this question is purely a visual decision, so why
+   *   isn't it presented visually?"), the pictures side by side across the
+   *   card, each over its words (OptionShown).
+   * - Any other ask lists its answers as the kit's option rows (OptionGroup
+   *   `list`), Other the last row, which opens a field for his own words
+   *   under them.
+   * A question of one answer is answered by its option's press; one of
+   * several, by Send once one is chosen, at the acts' end (NeedActs).
    */
-  import { questionsOf } from "@cawco/core/question";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
+    OptionShown,
+    OptionWords,
+    optionDescribedBy,
+    tileTracks,
   } from "#lib/components/ui/option-group/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconSend } from "#lib/icons.js";
-  import type { ShapeNeed, ShapeVerdict } from "./home-shape";
+  import type { ShapeNeed, ShapeOption, ShapeVerdict } from "./home-shape";
   import NeedActs from "./NeedActs.svelte";
 
   let {
@@ -31,25 +41,14 @@
     onsettled: (verdict: ShapeVerdict) => void;
   } = $props();
 
-  /** Other's value among the chips: his own words. */
+  /** Other's value among the options: his own words. */
   const OTHER = "\u0000other";
 
   const uid = $props.id();
-  /** Its asks, as the composer's card reads them. */
-  const asked = $derived(
-    questionsOf(need.request.toolName, need.request.input) ?? []
-  );
-  /** The chips chosen, by ask. */
+  /** The options chosen, by ask. */
   let chosen = $state<Record<string, string[]>>({});
   let words = $state("");
-  const several = $derived(asked.some((ask) => ask.multiSelect));
-  /**
-   * The chips' least column: the longest label's words in `ch` (a figure's
-   * width, a little over a letter's) and a chip's mark and padding, so no
-   * label breaks inside its chip and the columns are as many as hold it.
-   */
-  const cellOf = (labels: string[]): string =>
-    `calc(${Math.max(...labels.map((label) => label.length))}ch + var(--spacing) * 12)`;
+  const several = $derived(need.asks.some((ask) => ask.multiSelect));
   const other = $derived(
     Object.values(chosen).some((labels) => labels.includes(OTHER))
   );
@@ -59,48 +58,102 @@
       : Object.values(chosen).some((labels) => labels.length > 0)
   );
 
-  /** A chip chosen: one answer settles the question at once, unless it is Other. */
+  /** An option chosen: one answer settles the question at once, unless it is Other. */
   function choose(question: string, multiSelect: boolean, labels: string[]) {
     chosen = { ...chosen, [question]: labels };
     if (!multiSelect && labels.length > 0 && !labels.includes(OTHER)) {
       onsettled("answer");
     }
   }
+
+  /** Every option of the ask shows its picture. */
+  const looks = (options: ShapeOption[]): boolean =>
+    options.every((option) => option.shows);
 </script>
 
-{#each asked as ask, qi (ask.question)}
-  <div class="flex min-w-0 flex-col gap-space-2">
+{#each need.asks as ask, qi (ask.question)}
+  {@const labelledby = qi > 0 ? `${uid}-q${qi}` : headline}
+  <div class="flex min-w-0 flex-col gap-space-3">
     {#if qi > 0}
-      <p class="m-0 type-body text-tx text-pretty" id="{uid}-q{qi}">
+      <p class="m-0 type-label text-tx text-pretty" id="{uid}-q{qi}">
         {ask.question}
       </p>
     {/if}
-    <OptionGroup
-      aria-labelledby={qi > 0 ? `${uid}-q${qi}` : headline}
-      layout="grid"
-      multiple={ask.multiSelect}
-      style="--option-cell: {cellOf([
-        ...ask.options.map((option) => option.label),
-        'Other',
-      ])}"
-      bind:value={
-        () => chosen[ask.question] ?? [],
-        (labels) => choose(ask.question, ask.multiSelect, labels)
-      }
-    >
-      {#each ask.options as option (option.label)}
-        <OptionGroupItem
-          title={option.description || undefined}
-          value={option.label}
-        >
-          <span class="min-w-0 text-pretty wrap-break-word">{option.label}</span
+    {#if looks(ask.options)}
+      {@const tracks = tileTracks(
+        ask.options.length,
+        "var(--spacing-tile-picture-compact)"
+      )}
+      <OptionGroup
+        aria-labelledby={labelledby}
+        class="w-full"
+        layout="tiles"
+        multiple={ask.multiSelect}
+        rows="shown"
+        style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
+        bind:value={
+          () => chosen[ask.question] ?? [],
+          (labels) => choose(ask.question, ask.multiSelect, labels)
+        }
+      >
+        {#each ask.options as option, oi (option.label)}
+          {@const id = `${uid}-${qi}-${oi}`}
+          <OptionShown {id} value={option.label}>
+            {#snippet picture()}
+              {#if option.shows}
+                <img
+                  alt={option.shows.alt}
+                  class={wellVariants({
+                    flush: true,
+                    class: "aspect-16/9 w-full object-cover",
+                  })}
+                  src={option.shows.src}
+                />
+              {/if}
+            {/snippet}
+            <OptionWords
+              builds={option.builds}
+              cost={option.cost}
+              {id}
+              label={option.label}
+              line={option.line}
+              recommended={option.recommended}
+            />
+          </OptionShown>
+        {/each}
+      </OptionGroup>
+    {:else}
+      <OptionGroup
+        aria-labelledby={labelledby}
+        layout="list"
+        multiple={ask.multiSelect}
+        bind:value={
+          () => chosen[ask.question] ?? [],
+          (labels) => choose(ask.question, ask.multiSelect, labels)
+        }
+      >
+        {#each ask.options as option, oi (option.label)}
+          {@const id = `${uid}-${qi}-${oi}`}
+          <OptionGroupItem
+            aria-describedby={optionDescribedBy(id, option)}
+            aria-labelledby="{id}-label"
+            value={option.label}
           >
+            <OptionWords
+              builds={option.builds}
+              cost={option.cost}
+              {id}
+              label={option.label}
+              line={option.line}
+              recommended={option.recommended}
+            />
+          </OptionGroupItem>
+        {/each}
+        <OptionGroupItem value={OTHER}>
+          <span class="type-label">Other</span>
         </OptionGroupItem>
-      {/each}
-      <OptionGroupItem value={OTHER}>
-        <span>Other</span>
-      </OptionGroupItem>
-    </OptionGroup>
+      </OptionGroup>
+    {/if}
   </div>
 {/each}
 {#if other}

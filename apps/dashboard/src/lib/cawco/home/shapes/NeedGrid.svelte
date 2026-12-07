@@ -57,7 +57,7 @@
     open ? "h-(--pack-height)" : "flex-auto [&>[data-past]]:invisible",
   ]}
   data-slot="bento"
-  style:--pack-cell="var(--spacing-board-column)"
+  style:--pack-cell="var(--spacing-need-card)"
   style:--pack-heads="minmax(0, 1fr) var(--pack-cell)"
   {@attach fitCells(
     (count) => onpast?.(count),

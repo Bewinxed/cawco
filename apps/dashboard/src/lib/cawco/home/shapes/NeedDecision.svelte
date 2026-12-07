@@ -1,15 +1,17 @@
 <script lang="ts">
   /**
    * A decision page's card on Home, its question the card's headline: its
-   * options in
-   * words as the kit's option list (OptionGroup `list`, one full-width row
-   * an option, its name over its one line), the recommended one saying so,
-   * picked right there. Its options start on the question's edge. A card
-   * that places a mockup shows it on its page, where its pick is the same.
+   * options as the kit's option rows (OptionGroup `list`, one full-width
+   * row an option), each in the words the page gives it (OptionWords: its
+   * name, the writer's Recommended, its line, its cost, what it builds),
+   * picked right there. A card that places a mockup shows it on its page,
+   * where its pick is the same.
    */
   import {
     OptionGroup,
     OptionGroupItem,
+    OptionWords,
+    optionDescribedBy,
   } from "#lib/components/ui/option-group/index.js";
   import type { ShapeNeed, ShapeVerdict } from "./home-shape";
 
@@ -24,6 +26,7 @@
     onsettled: (verdict: ShapeVerdict) => void;
   } = $props();
 
+  const uid = $props.id();
   const card = $derived(need.card.card);
   let chosen = $state<string[]>([]);
 </script>
@@ -43,22 +46,20 @@
   }
 >
   {#each card.options as option (option.id)}
-    <OptionGroupItem value={option.id}>
-      <span class="flex min-w-0 flex-col gap-space-1">
-        <span class="flex min-w-0 flex-wrap items-baseline gap-x-space-2">
-          <span class="text-pretty wrap-anywhere type-label"
-            >{option.label}</span
-          >
-          {#if option.recommended}
-            <span class="type-meta text-tx-2">Recommended</span>
-          {/if}
-        </span>
-        {#if option.line}
-          <span class="text-pretty wrap-anywhere type-meta text-tx-2"
-            >{option.line}</span
-          >
-        {/if}
-      </span>
+    {@const id = `${uid}-${option.id}`}
+    <OptionGroupItem
+      aria-describedby={optionDescribedBy(id, option)}
+      aria-labelledby="{id}-label"
+      value={option.id}
+    >
+      <OptionWords
+        builds={option.builds}
+        cost={option.cost}
+        {id}
+        label={option.label}
+        line={option.line}
+        recommended={option.recommended}
+      />
     </OptionGroupItem>
   {/each}
 </OptionGroup>
