@@ -31,6 +31,18 @@ export type MarkHue = (typeof MARK_HUES)[number];
 /** The colour a mark of `hue` paints in. */
 export const markColour = (hue: MarkHue): string => `var(--color-label-${hue})`;
 
+/** The ink class a mark of `hue` is drawn in (theme.css `--color-label-*`), written whole so Tailwind finds each. */
+export const MARK_INK: Record<MarkHue, string> = {
+  orange: "text-label-orange",
+  yellow: "text-label-yellow",
+  green: "text-label-green",
+  cyan: "text-label-cyan",
+  blue: "text-label-blue",
+  purple: "text-label-purple",
+  magenta: "text-label-magenta",
+  red: "text-label-red",
+};
+
 /** A surface faintly tinted with `hue` (theme.css `--color-label-*-tint`). */
 export const markTint = (hue: MarkHue): string =>
   `var(--color-label-${hue}-tint)`;

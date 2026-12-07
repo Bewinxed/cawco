@@ -24,6 +24,7 @@ import {
 } from "@cawco/core/references";
 import { planWords } from "@cawco/core/words/plan";
 import { SvelteMap } from "svelte/reactivity";
+import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, type Refused } from "#lib/platform/hub-read.js";
 import { conversationHref } from "./links";
@@ -73,9 +74,40 @@ export interface Thing {
   /** Its peek's lines under the label: its facts, in words. */
   peek: string[];
   place: ThingPlace;
-  /** Its state in a word or two: a task's stage, ticked or not, k of n, a step's status. */
+  /** Its state in a word or two: a task's stage, ticked or not, k of n, a step's status; its chip says it for a screen reader. */
   state: string | null;
+  /**
+   * Its state as the kit's status glyph (ui/live-dot), the chip's trail in
+   * place of the word (the owner's pins on "Doing" and "Offline": "status
+   * icons, we already have these instead of wordmarks"); none: the word.
+   */
+  status?: ThingStatus | null;
+  /** Its share done as the kit's progress bar (a plan's steps), the chip's trail in place of "k of n". */
+  progress?: { done: number; total: number } | null;
 }
+
+/** A state as the kit's status glyph, its ink the status's own unless `tone` says. */
+export interface ThingStatus {
+  glyph: GlyphStatus;
+  tone?: "muted" | "live" | "accent" | "needs" | "success" | "danger";
+}
+
+/** A task stage's kind as its status glyph. */
+const STAGE_STATUS: Record<string, ThingStatus> = {
+  todo: { glyph: "queued" },
+  active: { glyph: "working" },
+  waiting: { glyph: "idle" },
+  you: { glyph: "needs" },
+  done: { glyph: "done" },
+  dropped: { glyph: "idle" },
+};
+
+/** A plan step's status as its status glyph. */
+const STEP_STATUS: Record<string, ThingStatus> = {
+  pending: { glyph: "queued" },
+  in_progress: { glyph: "working" },
+  completed: { glyph: "done" },
+};
 
 /** A routine as the hub answers it. */
 const readRoutine = (id: string) =>
@@ -251,6 +283,10 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
       ? {
           label: machineLabel(machine.hostname),
           state: machine.status === "online" ? "Online" : "Offline",
+          status:
+            machine.status === "online"
+              ? { glyph: "idle", tone: "live" }
+              : { glyph: "away" },
           peek: [machine.hostname],
           place: { machines: id },
         }
@@ -269,6 +305,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
     return {
       label: view.title,
       state: stageLabel(view.stage),
+      status: view.kind ? STAGE_STATUS[view.kind] : null,
       peek: [
         `${view.id} in ${projectsStore.project(project)?.name ?? project}`,
         view.description.split("\n").find((line) => line.trim()) ?? "",
@@ -294,6 +331,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
       ? {
           label: found.text,
           state: found.done ? TICKED : UNTICKED,
+          status: found.done ? { glyph: "done" } : { glyph: "queued" },
           peek: [`${view.id}: ${view.title}`],
           place: {
             href: `${projectHref(project)}?task=${encodeURIComponent(task)}&todo=${encodeURIComponent(todo)}`,
@@ -311,6 +349,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
     return {
       label: planName(plan),
       state: total > 0 ? `${done} of ${total}` : null,
+      progress: total > 0 ? { done, total } : null,
       peek: plan.steps
         .filter((step) => step.depth === 0)
         .slice(
@@ -336,6 +375,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
       ? {
           label: step.content,
           state: STEP_WORDS[step.status] ?? null,
+          status: STEP_STATUS[step.status] ?? null,
           peek: [planName(plan)],
           place: { plan: session, step: stepId },
         }
@@ -362,6 +402,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
       ? {
           label: routine.name,
           state: routine.enabled ? "On" : "Paused",
+          status: routine.enabled ? { glyph: "idle", tone: "live" } : { glyph: "away" },
           peek: [routine.prompt.split("\n")[0] ?? ""].filter(Boolean),
           place: {
             href: `${projectHref(routine.projectId)}?view=routines&routine=${encodeURIComponent(id)}`,

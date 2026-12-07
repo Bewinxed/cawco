@@ -16,14 +16,18 @@
    * at the step, the machines (reference-open.svelte.ts `openThing`).
    */
   import { Portal } from "bits-ui";
+  import { IconFolder } from "#lib/icons.js";
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { chipPeek } from "./chip-peek.svelte";
+  import { MARK_INK, markHue } from "./mark";
+  import { folderOf } from "./projects";
   import type { ElementProps } from "./markdown-fleet";
   import ReferenceFace from "./ReferenceFace.svelte";
   import { markLook, REFERENCE_LOOKS } from "./reference-looks";
   import { openThing } from "./reference-open.svelte";
   import { isThingKind, thingNamed } from "./reference-things.svelte";
+  import { projectsStore } from "./stores/projects.svelte";
   import { besideHere } from "./tasks/beside-here";
 
   let { id, kind, label = "" }: ElementProps = $props();
@@ -31,7 +35,21 @@
   // The registry draws this element for a thing's kind alone (references.ts `thing`).
   const thing = $derived(isThingKind(kind) ? thingNamed(kind, id) : null);
   const look = $derived(isThingKind(kind) ? REFERENCE_LOOKS[kind] : null);
-  const mark = $derived(look?.mark ? markLook(look.mark) : null);
+  /**
+   * A project's chip wears its folder in the project's hue, as its group on
+   * the sidebar and on Home does (the owner's pin on a project's chip:
+   * "project icon … should also be tinted in the project color").
+   */
+  const projectRow = $derived(
+    kind === "project" ? projectsStore.project(id) : null
+  );
+  const mark = $derived(
+    projectRow
+      ? { glyph: IconFolder, tone: MARK_INK[markHue(folderOf(projectRow))] }
+      : look?.mark
+        ? markLook(look.mark)
+        : null
+  );
   const words = $derived(thing?.label || label);
   const name = $derived(thing?.state ? `${words}, ${thing.state}` : words);
 
@@ -69,7 +87,9 @@
     }}
     onpointerenter={peek.rest}
     onpointerleave={peek.leave}
+    progress={thing?.progress}
     state={thing?.state}
+    status={thing?.status}
     stateClass={look.state}
     tone={mark?.tone}
     type="button"
