@@ -35,7 +35,10 @@
     base: "lead-mark lift-ink",
     variants: {
       size: { dot: "", row: "", list: "" },
-      bare: { true: "dm [&_.dm-strip]:before:hidden", false: "dm-tile lift lift-tint" },
+      bare: {
+        true: "dm [&_.dm-strip]:before:hidden",
+        false: "dm-tile lift lift-tint",
+      },
       ink: {
         caw: "ink-accent",
         claude: "ink-label-orange",

@@ -1436,6 +1436,32 @@
   grid-template-columns: subgrid;
   align-items: center;
 }
+/* An inline chip's raised section (ui/chip `chipSections`): its lead or its
+   trail, one step above the chip (`lift`) with no ring of its own, the chip
+   alone drawing the edge; it fills the chip's height, holds what it holds
+   centred, and parts from the name by a soft divider on its inner side. The
+   chip's hover wash (`--chip-wash`) lies over it as over the rest, so the
+   chip hovers as one piece. A section holding a mark (a glyph, a status
+   glyph) is square, the room round the mark the same on every side
+   (`--chip-room`); one holding words takes a step of room either side. */
+@utility chip-section {
+  @apply lift flex-none self-stretch border-ui;
+  --lift-ring: transparent;
+  box-sizing: content-box;
+  background-image: linear-gradient(var(--chip-wash), var(--chip-wash));
+  padding: var(--chip-room);
+  &:not(:has(> svg, > [data-slot="live-dot"], > [data-slot="agent-mark"])) {
+    padding-block: 0;
+    padding-inline: var(--spacing-space-1);
+  }
+}
+@utility chip-lead {
+  @apply chip-section grid place-items-center rounded-s-xs border-e;
+}
+@utility chip-trail {
+  @apply chip-section flex items-center justify-center gap-space-1 rounded-e-xs border-s;
+}
+
 /* Cards of mixed heights in lanes (ui/bento): CSS Grid Lanes, each card
    under the one before it in the shortest lane, as many lanes as the box
    takes at an ask card's width; `display: grid` stands where the browser

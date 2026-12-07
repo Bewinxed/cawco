@@ -43,7 +43,11 @@
   import { skillWords } from "@cawco/core/skill-words";
   import { mount, unmount, untrack } from "svelte";
   import type { ClassValue, HTMLAttributes } from "svelte/elements";
-  import { chipParts, chipVariants } from "#lib/components/ui/chip/index.js";
+  import {
+    chipParts,
+    chipSections,
+    chipVariants,
+  } from "#lib/components/ui/chip/index.js";
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
@@ -704,13 +708,14 @@
     // The glyph in its chip's status ink (the chip's own `data-tone`), at
     // the chip's mark size (ui/chip `--chip-mark`), or a session's live
     // mark in its own; its hook is its own attribute, as the chip's is.
-    glyph.className = `${chipParts.lead} text-tx-2 [[data-tone=live]>&]:text-live [[data-tone=attn]>&]:text-caution [[data-tone=fail]>&]:text-danger`;
+    glyph.className = `${chipParts.lead} ${chipSections.lead} text-tx-2 [[data-tone=live]>&]:text-live [[data-tone=attn]>&]:text-caution [[data-tone=fail]>&]:text-danger`;
     glyph.setAttribute("data-mention-glyph", "");
+    glyph.dataset.slot = "lead";
     glyph.setAttribute("aria-hidden", "true");
     glyph.setAttribute("data-box", "");
     const words = document.createElement("span");
     words.dataset.slot = "label";
-    words.className = chipParts.name;
+    words.className = `${chipParts.name} ${chipSections.name}`;
     words.textContent = chip.label;
     span.append(glyph, words);
     const mounted = mount(FindGlyph, {

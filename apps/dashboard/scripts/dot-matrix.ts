@@ -377,6 +377,11 @@ const glyphCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
 const BAR = GEOMETRY.row;
 const BAR_H = sideOf(2, BAR);
 const barCss = [
+  "/* A bar as wide as its steps (ui/progress `steps`): one column each, the",
+  "   last ending on a square, its width its content's. */",
+  ".dm-bar-steps {",
+  `  inline-size: calc(var(--dm-steps) * ${BAR.pitch}px - ${BAR.pitch - BAR.dot}px);`,
+  "}",
   "/* The bar: two rows of squares as wide as its box allows whole columns,",
   "   the last ending on a square. Its fill lights whole columns, as many as",
   "   the share done covers (`--dm-share`, 0 to 1). */",
@@ -386,7 +391,7 @@ const barCss = [
   "  top: 0;",
   `  block-size: ${BAR_H}px;`,
   `  inline-size: calc(round(down, 100% + ${BAR.pitch - BAR.dot}px, ${BAR.pitch}px) - ${BAR.pitch - BAR.dot}px);`,
-  `  --dm-lit-w: round(down, calc((100% + ${BAR.pitch - BAR.dot}px) * var(--dm-share, 0)), ${BAR.pitch}px);`,
+  `  --dm-lit-w: round(down, calc((100% + ${BAR.pitch - BAR.dot}px) * var(--dm-share, 0) + 0.5px), ${BAR.pitch}px);`,
   "}",
   ".dm-bar-track,",
   ".dm-bar-lit {",

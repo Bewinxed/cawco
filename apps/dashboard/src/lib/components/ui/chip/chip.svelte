@@ -19,8 +19,19 @@
     name: "min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap",
     /** A name's end kept whole as it truncates (a file's extension). */
     keep: "flex-none whitespace-nowrap",
-    /** One step up from the chip (the owner's pin on a chip's state, 2026-12-07: "this slot should be 1 level up"), as a keycap stands. */
-    trail: "flex flex-none items-center gap-space-1 rounded-e-xs lift px-space-1",
+    trail: "flex flex-none items-center gap-space-1",
+  } as const;
+
+  /**
+   * An inline chip's sections (design.css `chip-lead`, `chip-trail`): its
+   * lead and trail raised a step and square round a mark, its name capped
+   * and on the words' baseline. A field's atom (MentionField) takes them as
+   * this part does.
+   */
+  export const chipSections = {
+    lead: "chip-lead",
+    name: "max-w-ch-32 self-baseline",
+    trail: "chip-trail",
   } as const;
 </script>
 
@@ -96,6 +107,7 @@
     keep && name.endsWith(keep) ? name.slice(0, -keep.length) : name
   );
   const tail = $derived(keep && name.endsWith(keep) ? keep : "");
+  const inline = $derived(variant === "inline");
 
   /** Each look's layout of its parts, the part's own. */
   const LAYOUT = {
@@ -106,19 +118,29 @@
 
 {#snippet face()}
   {#if lead}
-    <span data-slot="lead" aria-hidden="true" class={chipParts.lead} data-box>
+    <span
+      data-slot="lead"
+      aria-hidden="true"
+      class={[chipParts.lead, inline && chipSections.lead]}
+      data-box
+    >
       {@render lead()}
     </span>
   {/if}
   {#if tail}
     <!-- The name's head truncates and its end stays whole beside it. -->
-    <span data-slot="label" class="flex min-w-0 flex-1"
+    <span
+      data-slot="label"
+      class={["flex min-w-0 flex-1", inline && chipSections.name]}
       >{#if head}<span class={chipParts.name}>{head}</span>{/if}<span
         class={chipParts.keep}>{tail}</span
       ></span
     >
   {:else}
-    <span data-slot="label" class={chipParts.name}>{name}</span>
+    <span
+      data-slot="label"
+      class={[chipParts.name, inline && chipSections.name]}>{name}</span
+    >
   {/if}
 {/snippet}
 
@@ -152,6 +174,10 @@
     {@render face()}
   {/if}
   {#if trail}
-    <span data-slot="trail" class={chipParts.trail}>{@render trail()}</span>
+    <span
+      data-slot="trail"
+      class={[chipParts.trail, inline && chipSections.trail]}
+      >{@render trail()}</span
+    >
   {/if}
 </svelte:element>

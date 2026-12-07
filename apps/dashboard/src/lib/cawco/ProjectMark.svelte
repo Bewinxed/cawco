@@ -47,7 +47,6 @@
     chevronOnReach?: boolean;
   } = $props();
 
-
   const switchLabel = $derived.by(() => {
     if (rowToggles) {
       return `${open ? "Hide" : "Show"} ${name}`;

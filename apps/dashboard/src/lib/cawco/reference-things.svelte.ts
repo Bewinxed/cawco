@@ -74,6 +74,8 @@ export interface Thing {
   /** Its peek's lines under the label: its facts, in words. */
   peek: string[];
   place: ThingPlace;
+  /** Its share done as the kit's progress bar (a plan's steps), the chip's trail in place of "k of n". */
+  progress?: { done: number; total: number } | null;
   /** Its state in a word or two: a task's stage, ticked or not, k of n, a step's status; its chip says it for a screen reader. */
   state: string | null;
   /**
@@ -82,8 +84,6 @@ export interface Thing {
    * icons, we already have these instead of wordmarks"); none: the word.
    */
   status?: ThingStatus | null;
-  /** Its share done as the kit's progress bar (a plan's steps), the chip's trail in place of "k of n". */
-  progress?: { done: number; total: number } | null;
 }
 
 /** A state as the kit's status glyph, its ink the status's own unless `tone` says. */
@@ -402,7 +402,9 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
       ? {
           label: routine.name,
           state: routine.enabled ? "On" : "Paused",
-          status: routine.enabled ? { glyph: "idle", tone: "live" } : { glyph: "away" },
+          status: routine.enabled
+            ? { glyph: "idle", tone: "live" }
+            : { glyph: "away" },
           peek: [routine.prompt.split("\n")[0] ?? ""].filter(Boolean),
           place: {
             href: `${projectHref(routine.projectId)}?view=routines&routine=${encodeURIComponent(id)}`,
