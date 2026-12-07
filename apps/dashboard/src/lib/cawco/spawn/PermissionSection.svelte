@@ -3,6 +3,7 @@
   import type { HarnessKind } from "@cawco/core/harness/kinds";
   import type { PermissionMode } from "@cawco/core/harness/modes";
   import { spawnWords } from "@cawco/core/words/spawn";
+  import { Asker } from "#lib/components/ui/ask-first/index.js";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
@@ -20,7 +21,7 @@
   import { IconSuccess as Check } from "#lib/icons.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import AskHere from "../AskHere.svelte";
-  import { Asker, type AskHereRequest } from "../ask-here.svelte";
+  import type { AskHereRequest } from "../ask-here.svelte";
   import { fullSendCopy } from "../permission-modes";
   import { permissionLook } from "./permission-look";
 

@@ -8,10 +8,15 @@
    *
    * As LiveSessionMenu: Fork stays pending in the menu and says a refusal
    * there, Rename edits the row's title where it stands (`onrename`), and
-   * Delete transcript asks under the row (its `asker`), which keeps the
-   * machine's refusal under its question.
+   * Delete transcript asks first in the menu itself (the kit's AskFirst),
+   * which keeps the machine's refusal under its question.
    */
   import type { Snippet } from "svelte";
+  import {
+    Asker,
+    AskFirst,
+    type AskFirstRequest,
+  } from "#lib/components/ui/ask-first/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import {
     IconArrowRight,
@@ -21,7 +26,6 @@
     IconTrash,
   } from "#lib/icons.js";
   import { goto } from "$app/navigation";
-  import type { Asker, AskHereRequest } from "./ask-here.svelte";
   import ContextMenuCopyItem from "./ContextMenuCopyItem.svelte";
   import { continueInNewSession } from "./continue.svelte";
   import { answeredOr } from "./hub/control";
@@ -33,14 +37,11 @@
   import { focusAfterMenu } from "./workspace/open-beside.svelte";
 
   let {
-    asker,
     machineId,
     info,
     onrename,
     children,
   }: {
-    /** The row's questions: its `<AskHere at={info.sessionId}>` draws them under it. */
-    asker: Asker<AskHereRequest>;
     machineId: string;
     info: NeutralSessionInfo;
     /** The row's title becomes a field where it stands. */
@@ -64,9 +65,18 @@
   );
   const title = $derived(sessionTitle(info, row));
 
+  /** The menu stands open. */
+  let open = $state(false);
+  /** What an act asks first, asked in the menu itself (AskFirst). */
+  const asker = new Asker<AskFirstRequest>();
+  $effect(() => {
+    if (!open) {
+      asker.dismiss();
+    }
+  });
+
   /**
-   * Rename opens the field once the menu has let go of focus, and a question
-   * asked under the row keeps the focus it took (LiveSessionMenu).
+   * Rename opens the field once the menu has let go of focus (LiveSessionMenu).
    */
   let renameAsked = false;
   function closeFocus(event: Event): void {
@@ -76,16 +86,11 @@
       onrename();
       return;
     }
-    if (asker.pending?.at === info.sessionId) {
-      event.preventDefault();
-      return;
-    }
     focusAfterMenu(event);
   }
 
   async function askDelete() {
     await asker.ask({
-      at: info.sessionId,
       title: "Delete this transcript?",
       body: `“${title}” is removed from ${info.cwd || "this machine"}, for good. Nothing else on the machine is touched.`,
       confirmLabel: "Delete transcript",
@@ -127,67 +132,86 @@
 </script>
 
 <!-- Built on the row's first hover or focus, as LiveSessionMenu's is. -->
-<ContextMenu.Lazy box="none">
+<ContextMenu.Lazy box="none" bind:open>
   {#snippet trigger(props)}
     <div {...props}>{@render children()}</div>
   {/snippet}
 
   <ContextMenu.Content onCloseAutoFocus={closeFocus}>
-    <OpenItems
-      context={{
-        machine: machineId,
-        cwd: info.cwd ?? "",
-        harness: info.harness,
+    <AskFirst
+      {asker}
+      ondone={() => {
+        open = false;
       }}
-      {href}
-      sessionId={info.sessionId}
-    />
-    <ContextMenu.Item
-      onSelect={() =>
-        continueInNewSession({
-          instanceId: info.sessionId,
-          machineId,
+    >
+      <OpenItems
+        context={{
+          machine: machineId,
           cwd: info.cwd ?? "",
           harness: info.harness,
-          title,
-        })}
-    >
-      <IconArrowRight />
-      <span>{transcriptWords.continueInNew}</span>
-    </ContextMenu.Item>
-    <ContextMenu.Item onSelect={() => window.open(href, "_blank", "noopener")}>
-      <IconExternal />
-      <span>Open in new tab</span>
-    </ContextMenu.Item>
-    <ContextMenu.PendingItem
-      icon={IconFork}
-      label={transcriptWords.forkFromHere}
-      pendingLabel="Forking…"
-      run={fork}
-    />
+        }}
+        {href}
+        sessionId={info.sessionId}
+      />
+      <ContextMenu.Item
+        onSelect={() =>
+          continueInNewSession({
+            instanceId: info.sessionId,
+            machineId,
+            cwd: info.cwd ?? "",
+            harness: info.harness,
+            title,
+          })}
+      >
+        <IconArrowRight />
+        <span>{transcriptWords.continueInNew}</span>
+      </ContextMenu.Item>
+      <ContextMenu.Item
+        onSelect={() => window.open(href, "_blank", "noopener")}
+      >
+        <IconExternal />
+        <span>Open in new tab</span>
+      </ContextMenu.Item>
+      <ContextMenu.PendingItem
+        icon={IconFork}
+        label={transcriptWords.forkFromHere}
+        pendingLabel="Forking…"
+        run={fork}
+      />
 
-    <ContextMenu.Separator />
+      <ContextMenu.Separator />
 
-    <ContextMenu.Item
-      onSelect={() => {
-        renameAsked = true;
-      }}
-    >
-      <IconPenLine />
-      <span>Rename</span>
-    </ContextMenu.Item>
-    <ContextMenuCopyItem disabled={!info.cwd} text={info.cwd ?? ""} what="Path">
-      Copy path
-    </ContextMenuCopyItem>
-    <ContextMenuCopyItem text={info.sessionId} what="Session id">
-      Copy session id
-    </ContextMenuCopyItem>
+      <ContextMenu.Item
+        onSelect={() => {
+          renameAsked = true;
+        }}
+      >
+        <IconPenLine />
+        <span>Rename</span>
+      </ContextMenu.Item>
+      <ContextMenuCopyItem
+        disabled={!info.cwd}
+        text={info.cwd ?? ""}
+        what="Path"
+      >
+        Copy path
+      </ContextMenuCopyItem>
+      <ContextMenuCopyItem text={info.sessionId} what="Session id">
+        Copy session id
+      </ContextMenuCopyItem>
 
-    <ContextMenu.Separator />
+      <ContextMenu.Separator />
 
-    <ContextMenu.Item onSelect={askDelete} variant="destructive">
-      <IconTrash />
-      <span>Delete transcript</span>
-    </ContextMenu.Item>
+      <ContextMenu.Item
+        onSelect={(event) => {
+          event.preventDefault();
+          askDelete();
+        }}
+        variant="destructive"
+      >
+        <IconTrash />
+        <span>Delete transcript</span>
+      </ContextMenu.Item>
+    </AskFirst>
   </ContextMenu.Content>
 </ContextMenu.Lazy>

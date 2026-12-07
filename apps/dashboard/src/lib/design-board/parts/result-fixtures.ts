@@ -14,6 +14,7 @@
  */
 import type { LinkedView, MadeView } from "@cawco/core/linked";
 import { referenceHref } from "@cawco/core/references";
+import { MINUTE_MS } from "@cawco/core/time";
 import { hubPath } from "@cawco/hub/client";
 import { hub } from "#lib/platform/hub.js";
 import { answerHub, CHANGED_IN, DELEGATES } from "./fleet";
@@ -34,7 +35,31 @@ const DESIGN_SHA = "c27e0a5d9f41b8e6a3d2c1f0e9b8a7d6c5b4a391";
 const PULL_URL = `${REPO}/pull/482`;
 
 /** The parts' fixed fields of a linked result. */
-const BLANK = {
+const BLANK: Pick<
+  LinkedView,
+  | "at"
+  | "author"
+  | "base"
+  | "checks"
+  | "files"
+  | "forge"
+  | "place"
+  | "problem"
+  | "pullUrl"
+  | "ref"
+  | "reviewUrl"
+  | "reviewers"
+  | "sha"
+  | "stateName"
+  | "tag"
+> = {
+  at: null,
+  author: null,
+  checks: null,
+  files: [],
+  place: null,
+  ref: null,
+  reviewers: [],
   base: null,
   forge: null,
   problem: null,
@@ -43,7 +68,13 @@ const BLANK = {
   sha: null,
   stateName: null,
   tag: null,
-} as const;
+};
+
+/** The nightly copy's change, file by file (its diff below). */
+const FILES = [
+  { path: "scripts/migration-check.ts", added: 13, removed: 5 },
+  { path: "packages/hub/src/db/migrate.ts", added: 4, removed: 1 },
+];
 
 const commit = (
   item: string,
@@ -53,6 +84,10 @@ const commit = (
   pullUrl: string | null = null
 ): LinkedView => ({
   ...BLANK,
+  author: "Robin Vale",
+  at: Date.now() - 42 * MINUTE_MS,
+  files: FILES,
+  place: "github",
   href: referenceHref("commit", `${item}/${sha}`),
   kind: "commit",
   title,
@@ -104,6 +139,12 @@ const MADE: Record<string, MadeView> = {
         kind: "change-request",
         title: "Keep the ledger cursor across a hub restart",
         state: "open",
+        ref: "#482",
+        author: "robinvale",
+        at: Date.now() - 12 * MINUTE_MS,
+        checks: "running",
+        reviewers: ["mara-okafor", "jun-tanaka"],
+        place: "github",
         url: PULL_URL,
         forge: "github",
         reviewUrl: `${PULL_URL}/files`,
@@ -124,6 +165,8 @@ const MADE: Record<string, MadeView> = {
         kind: "message",
         title: "Nightly now checks every migration on a copy of the hub first",
         state: "sent",
+        at: Date.now() - 3 * MINUTE_MS,
+        place: "x",
         url: "https://x.com/cawco/status/1997301146829310311",
         acts: ["open", "undo"],
       },
@@ -142,6 +185,7 @@ const MADE: Record<string, MadeView> = {
         kind: "release",
         title: "cockpit-dashboard production deploy",
         state: "failed",
+        place: "vercel",
         url: "https://vercel.com/robinvale/cockpit-dashboard/8KJ2mQ",
         problem: null,
         acts: ["open", "rollback"],
@@ -207,10 +251,7 @@ index 1f2e3d4..5a6b7c8 100644
 const DIFF = {
   unread: null,
   range: `0e41c2a..${MAIN_SHA}`,
-  files: [
-    { path: "scripts/migration-check.ts", added: 13, removed: 5 },
-    { path: "packages/hub/src/db/migrate.ts", added: 4, removed: 1 },
-  ],
+  files: FILES,
   patch: PATCH,
   cut: false,
 };
@@ -255,3 +296,10 @@ export const HEADLINES: Record<keyof typeof RESULT_ITEMS, string> = {
   deploy: "The dashboard's production deploy failed at its build step.",
   design: "The tray's done chip holds its headline on one line at every width.",
 };
+
+/** A result's linked thing by its kind, for a card drawn alone (result-card-part.svelte). */
+export const linkedOf = (
+  card: keyof typeof RESULT_ITEMS,
+  kind: LinkedView["kind"]
+): LinkedView | undefined =>
+  MADE[RESULT_ITEMS[card]]?.links.find((one) => one.kind === kind);

@@ -383,6 +383,15 @@ export type ItemRead =
   | { kind: "unchanged" }
   | { kind: "gone" };
 
+/** A pull or merge request's checks on its head, all told: one failing fails them, one running holds them running. */
+export type ChecksState = "passing" | "failing" | "running";
+
+/** What a pull or merge request's card says beyond its state (a result chip's, core linked.ts): who reviews it, and how its checks stand; null where the forge said none. */
+export interface PullDetails {
+  checks: ChecksState | null;
+  reviewers: string[];
+}
+
 /** Single-item reads: a link's item, or a tracker's issue, read now. */
 export interface Items<Client> {
   kinds: readonly ItemKind[];

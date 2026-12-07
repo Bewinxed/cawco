@@ -51221,9 +51221,42 @@
               "$ref": "#/components/schemas/LinkedViewActs"
             }
           },
+          "at": {
+            "description": "When it was made or last changed, ms epoch: a commit's time, an item's last change on its forge; null when not known.",
+            "type": "number"
+          },
+          "author": {
+            "description": "Who made it: a commit's author, an item's opener, by name or login; null when not known.",
+            "type": "string"
+          },
           "base": {
             "description": "A commit's base branch: what \"on main\" names.",
             "type": "string"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/LinkedViewChecks",
+            "description": "A pull or merge request's checks on its head; null when not known."
+          },
+          "files": {
+            "description": "A commit's change, file by file: its lines added and removed, null each for a binary file.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "added": {
+                  "type": "number"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "removed": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "path"
+              ]
+            }
           },
           "forge": {
             "$ref": "#/components/schemas/LinkedViewForge",
@@ -51236,6 +51269,10 @@
           "kind": {
             "$ref": "#/components/schemas/LinkedKind"
           },
+          "place": {
+            "$ref": "#/components/schemas/LinkedViewPlace",
+            "description": "Where it lives, whose mark its chip wears ({@link placeOf}); null: its kind's own."
+          },
           "problem": {
             "description": "Why its state could not be read now, in words; null when it was.",
             "type": "string"
@@ -51244,9 +51281,20 @@
             "description": "The pull or merge request a commit came in by.",
             "type": "string"
           },
+          "ref": {
+            "description": "How its forge numbers it: `#12`, `!7`; null for what has no number.",
+            "type": "string"
+          },
           "reviewUrl": {
             "description": "Where changes are asked for on a pull request: its review of the files.",
             "type": "string"
+          },
+          "reviewers": {
+            "description": "A pull or merge request's reviewers, by login.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "sha": {
             "description": "A commit's full id.",
@@ -51274,8 +51322,10 @@
         },
         "required": [
           "acts",
+          "files",
           "href",
           "kind",
+          "reviewers",
           "title"
         ]
       },
@@ -51293,12 +51343,35 @@
           "undo"
         ]
       },
+      "LinkedViewChecks": {
+        "type": "string",
+        "enum": [
+          "failing",
+          "passing",
+          "running"
+        ]
+      },
       "LinkedViewForge": {
         "type": "string",
         "enum": [
           "gitea",
           "github",
           "gitlab"
+        ]
+      },
+      "LinkedViewPlace": {
+        "type": "string",
+        "enum": [
+          "bluesky",
+          "gitea",
+          "github",
+          "gitlab",
+          "gmail",
+          "linear",
+          "netlify",
+          "slack",
+          "vercel",
+          "x"
         ]
       },
       "LinkedViewState": {

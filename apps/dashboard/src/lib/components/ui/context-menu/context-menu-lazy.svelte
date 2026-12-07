@@ -37,6 +37,7 @@
   let {
     class: className,
     box,
+    open = $bindable(false),
     trigger,
     children,
   }: {
@@ -44,6 +45,8 @@
     class?: string;
     /** The trigger draws no box of its own: its row lays out as it would bare. */
     box?: "none";
+    /** Whether the menu stands open: a menu whose act asks first (AskFirst) closes itself once the work went. */
+    open?: boolean;
     /** The element the menu opens from, spreading these props. */
     trigger: Snippet<[TriggerProps]>;
     /** The menu: its Content, built with the rest. */
@@ -89,7 +92,7 @@
 
 {@render trigger(live ? stops(live()) : rest)}
 {#if asked}
-  <ContextMenu>
+  <ContextMenu bind:open>
     <ContextMenuTrigger class={own}>
       {#snippet child({ props })}
         <LazyProps

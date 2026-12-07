@@ -11,6 +11,7 @@ import type {
   ForgeId,
   MirrorState,
   ProviderId,
+  PullDetails,
   WriteMade,
   WriteOp,
 } from "@cawco/providers/provider";
@@ -86,6 +87,14 @@ export interface ForgeReadAsk {
 
 /** An item as its forge said it now. */
 export interface ForgeItemSaid {
+  /** Who opened it, by login; null when the forge named no one. */
+  readonly author: string | null;
+  /** When the forge last changed it, ms epoch; null when it said not. */
+  readonly changedAt: number | null;
+  /** A pull or merge request's reviewers and checks; null for an issue, or a forge that said none. */
+  readonly pull: PullDetails | null;
+  /** How the forge numbers it: `#12`, `!7`. */
+  readonly ref: string;
   /** Its state as the mirror words them (`open`, `draft`, `merged`, `closed`, `canceled`); null when the forge gave none. */
   readonly state: MirrorState | null;
   /** The forge's own word for its state. */

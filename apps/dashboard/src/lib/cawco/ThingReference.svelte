@@ -18,15 +18,14 @@
    * What finished work made outside CawCo (a commit, a pull or merge
    * request, an issue, a sent message, a release; core linked.ts) is the
    * same chip, connected to where it lives: its state is the hub's live
-   * read, a press opens it there, and a chevron at its end opens its kind's
-   * acts (LinkedActs), what became of one said beside it.
+   * read, a press opens it there, its place's mark leads it, a chevron at
+   * its end opens its kind's acts, and its peek is its card (LinkedChip).
    */
   import { Portal } from "bits-ui";
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
-  import { cn } from "#lib/utils.js";
   import { chipPeek } from "./chip-peek.svelte";
-  import LinkedActs from "./LinkedActs.svelte";
+  import LinkedChip from "./LinkedChip.svelte";
   import type { ElementProps } from "./markdown-fleet";
   import ReferenceFace, { referenceChipClass } from "./ReferenceFace.svelte";
   import { markLook, REFERENCE_LOOKS } from "./reference-looks";
@@ -47,10 +46,6 @@
   const beside = besideHere();
 
   let chip = $state<HTMLButtonElement>();
-  /** Its acts' menu stands open: the peek gives way to it. */
-  let acting = $state(false);
-  /** What became of its last act, said beside it; null: nothing to say. */
-  let said = $state<{ words: string; failed: boolean } | null>(null);
   const linked = $derived(thing?.linked);
   // Inside the viewport: a chip near its end side peeks back from it.
   const peek = chipPeek(
@@ -67,54 +62,22 @@
   );
 </script>
 
-{#if look && linked}<span
-    class={cn(
-      referenceChipClass(true),
-      "pe-(--chip-room) can-hover:has-[[data-slot=open]:hover]:bg-ui"
-    )}
-    data-linked-state={linked.view.state}
-    data-reference-chip={kind}
-    data-reference-id={id}
-    ><button
-      aria-label={name}
-      class="inline-flex min-w-0 items-center gap-space-1 rounded-inherit [&>[data-slot=label]]:max-w-ch-32 [&>[data-slot=label]]:min-w-0 [&>[data-slot=label]]:overflow-clip [&>[data-slot=label]]:text-ellipsis pressable"
-      data-slot="open"
-      onblur={peek.leave}
-      onclick={() => {
-        peek.leave();
-        if (thing) {
-          openThing(thing, beside?.());
-        }
-      }}
-      onpointerenter={peek.rest}
-      onpointerleave={peek.leave}
-      type="button"
-      bind:this={chip}
-    >
-      <ReferenceFace
-        agent={mark?.agent}
-        glyph={mark?.glyph}
-        state={thing?.state}
-        stateClass={linked.view.state === "failed" ? "text-danger" : look.state}
-        tone={mark?.tone}
-        {words}
-      />
-    </button><LinkedActs
-      maker={linked.maker}
-      onsaid={(next) => {
-        said = next;
-      }}
-      view={linked.view}
-      bind:open={acting}
-    /></span
-  >{#if said}<span
-      class={cn(
-        "ms-space-1 type-meta",
-        said.failed ? "text-danger" : "text-tx-2"
-      )}
-      data-slot="linked-said"
-      role="status">{said.words}</span
-    >{/if}{:else if look}<button
+{#if look && linked}<LinkedChip
+    glyph={mark?.agent ? null : (mark ?? null)}
+    {id}
+    {kind}
+    maker={linked.maker}
+    {name}
+    onopen={() => {
+      if (thing) {
+        openThing(thing, beside?.());
+      }
+    }}
+    stateClass={linked.view.state === "failed" ? "text-danger" : look.state}
+    stateWords={thing?.state ?? null}
+    view={linked.view}
+    {words}
+  />{:else if look}<button
     aria-label={name}
     class={referenceChipClass(!!look.mark)}
     data-reference-chip={kind}
@@ -140,7 +103,7 @@
       {words}
     />
   </button>{/if}<Portal>
-  {#if peek.at && thing && !acting}
+  {#if peek.at && thing && !linked}
     <!-- The viewport is its room: a transcript's rows clip what stands inside them. -->
     <div
       class="pointer-events-none fixed inset-0 z-(--layer-float)"

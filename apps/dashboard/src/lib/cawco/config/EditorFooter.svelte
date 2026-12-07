@@ -1,5 +1,6 @@
 <script lang="ts" module>
-  import { Asker, type AskHereRequest } from "#lib/cawco/ask-here.svelte.js";
+  import type { AskHereRequest } from "#lib/cawco/ask-here.svelte.js";
+  import { Asker } from "#lib/components/ui/ask-first/index.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
 
   /**

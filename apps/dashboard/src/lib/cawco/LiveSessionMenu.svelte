@@ -12,8 +12,9 @@
    * Stay In Context Rule): Fork and Keep stay pending in the menu and say a
    * refusal there; Stop and Archive say what is on its way and what did not
    * go on the row itself (session-acts); Rename edits the row's title where
-   * it stands (`onrename`); a delete asks under the row, through the row's
-   * own `asker` (AskHere, The Open Page Rule), and the page stays live.
+   * it stands (`onrename`); a delete, an archive of its workspace, a
+   * removal and a discard ask first in the menu itself (the kit's AskFirst:
+   * the menu becomes the question), and the page stays live.
    *
    * The row is the trigger itself: `children` is handed the trigger's props
    * and spreads them on its own root element, so a table row stays a `<tr>`.
@@ -23,6 +24,11 @@
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { holdsNothing } from "@cawco/core/workspace/controls";
   import type { Snippet } from "svelte";
+  import {
+    Asker,
+    AskFirst,
+    type AskFirstRequest,
+  } from "#lib/components/ui/ask-first/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import {
     IconArchive,
@@ -36,7 +42,6 @@
   } from "#lib/icons.js";
   import { goto } from "$app/navigation";
   import AccountSubmenu from "./accounts/AccountSubmenu.svelte";
-  import type { Asker, AskHereRequest } from "./ask-here.svelte";
   import ContextMenuCopyItem from "./ContextMenuCopyItem.svelte";
   import { continueInNewSession } from "./continue.svelte";
   import {
@@ -69,8 +74,6 @@
   import { focusAfterMenu } from "./workspace/open-beside.svelte";
 
   interface Props {
-    /** The row's questions: its `<AskHere at={instance.id}>` draws them under it. */
-    asker: Asker<AskHereRequest>;
     /** The row, spreading the trigger's props on its root element. */
     children: Snippet<[Record<string, unknown>]>;
     instance: InstanceRow;
@@ -80,7 +83,17 @@
     onrename: () => void;
   }
 
-  let { asker, instance, onarchive, onrename, children }: Props = $props();
+  let { instance, onarchive, onrename, children }: Props = $props();
+
+  /** The menu stands open. */
+  let open = $state(false);
+  /** What an act asks first, asked in the menu itself (AskFirst). */
+  const asker = new Asker<AskFirstRequest>();
+  $effect(() => {
+    if (!open) {
+      asker.dismiss();
+    }
+  });
 
   const href = $derived(
     conversationHref(instance.id, boardStore.instanceIndex)
@@ -115,10 +128,6 @@
       renameAsked = false;
       event.preventDefault();
       onrename();
-      return;
-    }
-    if (asker.pending?.at === instance.id) {
-      event.preventDefault();
       return;
     }
     focusAfterMenu(event);
@@ -183,7 +192,6 @@
       return;
     }
     await asker.ask({
-      at: instance.id,
       title: "Delete this transcript?",
       body: `“${sessionName(instance.id, {}, instance.cwd).label}” is removed from ${instance.cwd || "this machine"}, for good. Nothing else on the machine is touched.`,
       confirmLabel: "Delete transcript",
@@ -247,7 +255,6 @@
     const anyway = waiting.length > 0;
     if (held && !holdsNothing(held)) {
       await asker.ask({
-        at: instance.id,
         title: sidebarWords.archiveHeldTitle,
         body: [
           sidebarWords.archiveHeldWhat(
@@ -268,7 +275,6 @@
       return;
     }
     await asker.ask({
-      at: instance.id,
       title: sidebarWords.archiveWorkspaceTitle,
       body: [
         // A damaged one says why it cannot run first; every one, what goes.
@@ -287,7 +293,6 @@
 
   async function askRemove() {
     await asker.ask({
-      at: instance.id,
       title: "Remove this session?",
       body: "It never started, so there is no transcript to lose.",
       confirmLabel: "Remove session",
@@ -342,7 +347,6 @@
         unhandled("read", read);
     }
     await asker.ask({
-      at: instance.id,
       title: "Discard this spin-off?",
       body,
       confirmLabel: "Discard spin-off",
@@ -360,123 +364,154 @@
 
 <!-- Built on the row's first hover or focus (ContextMenu.Lazy): a list
      draws a row per session, and the menu was half of each. -->
-<ContextMenu.Lazy>
+<ContextMenu.Lazy bind:open>
   {#snippet trigger(props)}
     {@render children(props)}
   {/snippet}
 
   <ContextMenu.Content onCloseAutoFocus={closeFocus}>
-    <OpenItems {href} sessionId={instance.id} />
-    <ContextMenu.PendingItem
-      disabled={!(forkable && machine)}
-      icon={IconFork}
-      label="Fork"
-      pendingLabel="Forking…"
-      run={fork}
-    />
-    <ContextMenu.Item
-      onSelect={() =>
-        continueInNewSession({
-          instanceId: instance.id,
-          machineId: instance.machineId,
-          cwd: instance.cwd,
-          harness: instance.harness,
-          model: instance.model ?? undefined,
-          title: sessionName(instance.id, {}, instance.cwd).label,
-        })}
-    >
-      <IconArrowRight />
-      <span>Continue in new session…</span>
-    </ContextMenu.Item>
-    <AccountSubmenu {instance} />
-    {#if running}
-      <ContextMenu.Item
-        onSelect={() => stopOnRow(instance.id, instance.machineId)}
-      >
-        <IconStop />
-        <span>{midTurn ? "Stop mid-turn" : "Stop"}</span>
-      </ContextMenu.Item>
-    {/if}
-    {#if onarchive}
-      <ContextMenu.Item onSelect={onarchive}>
-        <IconArchive />
-        <span>Archive</span>
-      </ContextMenu.Item>
-    {:else if archivedRow(instance)}
-      <ContextMenu.Item onSelect={() => unarchive([instance])}>
-        <IconUnarchive />
-        <span>Unarchive</span>
-      </ContextMenu.Item>
-    {:else if endedUnseen(instance) && home.archivable(instance)}
-      <!-- Ended and listed in Finished, wherever this row is drawn. -->
-      <ContextMenu.Item onSelect={() => archive(home.treeOf(instance.id))}>
-        <IconArchive />
-        <span>Archive</span>
-      </ContextMenu.Item>
-    {/if}
-    <ContextMenu.Item
-      onSelect={() => {
-        renameAsked = true;
+    <AskFirst
+      {asker}
+      ondone={() => {
+        open = false;
       }}
     >
-      <IconPenLine />
-      <span>Rename</span>
-    </ContextMenu.Item>
-
-    {#if asleepWithTranscript}
-      <ContextMenu.Separator />
-      <ContextMenu.Item onSelect={askDeleteTranscript} variant="destructive">
-        <IconTrash />
-        <span>Delete transcript</span>
-      </ContextMenu.Item>
-    {/if}
-
-    {#if ownWorkspace}
-      <ContextMenu.Separator />
-      <ContextMenu.Item onSelect={askArchiveWorkspace} variant="destructive">
-        <IconArchive />
-        <span>{sidebarWords.archiveWorkspace}</span>
-      </ContextMenu.Item>
-    {/if}
-
-    {#if neverStarted}
-      <ContextMenu.Separator />
-      <ContextMenu.Item onSelect={askRemove} variant="destructive">
-        <IconTrash />
-        <span>Remove session</span>
-      </ContextMenu.Item>
-    {/if}
-
-    {#if scratch}
-      <ContextMenu.Separator />
+      <OpenItems {href} sessionId={instance.id} />
       <ContextMenu.PendingItem
-        icon={IconCheck}
-        label="Keep"
-        pendingLabel="Keeping…"
-        run={async () =>
-          answeredOr(
-            instance.machineId,
-            await keepSession(instance.id),
-            "it is kept, and its transcript may still be hidden from the catalog"
-          )}
+        disabled={!(forkable && machine)}
+        icon={IconFork}
+        label="Fork"
+        pendingLabel="Forking…"
+        run={fork}
       />
-      <ContextMenu.Item onSelect={askDiscard} variant="destructive">
-        <IconTrash />
-        <span>Discard</span>
+      <ContextMenu.Item
+        onSelect={() =>
+          continueInNewSession({
+            instanceId: instance.id,
+            machineId: instance.machineId,
+            cwd: instance.cwd,
+            harness: instance.harness,
+            model: instance.model ?? undefined,
+            title: sessionName(instance.id, {}, instance.cwd).label,
+          })}
+      >
+        <IconArrowRight />
+        <span>Continue in new session…</span>
       </ContextMenu.Item>
-    {/if}
+      <AccountSubmenu {instance} />
+      {#if running}
+        <ContextMenu.Item
+          onSelect={() => stopOnRow(instance.id, instance.machineId)}
+        >
+          <IconStop />
+          <span>{midTurn ? "Stop mid-turn" : "Stop"}</span>
+        </ContextMenu.Item>
+      {/if}
+      {#if onarchive}
+        <ContextMenu.Item onSelect={onarchive}>
+          <IconArchive />
+          <span>Archive</span>
+        </ContextMenu.Item>
+      {:else if archivedRow(instance)}
+        <ContextMenu.Item onSelect={() => unarchive([instance])}>
+          <IconUnarchive />
+          <span>Unarchive</span>
+        </ContextMenu.Item>
+      {:else if endedUnseen(instance) && home.archivable(instance)}
+        <!-- Ended and listed in Finished, wherever this row is drawn. -->
+        <ContextMenu.Item onSelect={() => archive(home.treeOf(instance.id))}>
+          <IconArchive />
+          <span>Archive</span>
+        </ContextMenu.Item>
+      {/if}
+      <ContextMenu.Item
+        onSelect={() => {
+          renameAsked = true;
+        }}
+      >
+        <IconPenLine />
+        <span>Rename</span>
+      </ContextMenu.Item>
 
-    <ContextMenu.Separator />
+      {#if asleepWithTranscript}
+        <ContextMenu.Separator />
+        <ContextMenu.Item
+          onSelect={(event) => {
+            event.preventDefault();
+            askDeleteTranscript();
+          }}
+          variant="destructive"
+        >
+          <IconTrash />
+          <span>Delete transcript</span>
+        </ContextMenu.Item>
+      {/if}
 
-    <ContextMenuCopyItem
-      disabled={!instance.cwd}
-      text={instance.cwd}
-      what="Path"
-    >
-      Copy path
-    </ContextMenuCopyItem>
-    <ContextMenuCopyItem text={instance.id} what="Session id">
-      Copy id
-    </ContextMenuCopyItem>
+      {#if ownWorkspace}
+        <ContextMenu.Separator />
+        <ContextMenu.Item
+          onSelect={(event) => {
+            event.preventDefault();
+            askArchiveWorkspace();
+          }}
+          variant="destructive"
+        >
+          <IconArchive />
+          <span>{sidebarWords.archiveWorkspace}</span>
+        </ContextMenu.Item>
+      {/if}
+
+      {#if neverStarted}
+        <ContextMenu.Separator />
+        <ContextMenu.Item
+          onSelect={(event) => {
+            event.preventDefault();
+            askRemove();
+          }}
+          variant="destructive"
+        >
+          <IconTrash />
+          <span>Remove session</span>
+        </ContextMenu.Item>
+      {/if}
+
+      {#if scratch}
+        <ContextMenu.Separator />
+        <ContextMenu.PendingItem
+          icon={IconCheck}
+          label="Keep"
+          pendingLabel="Keeping…"
+          run={async () =>
+            answeredOr(
+              instance.machineId,
+              await keepSession(instance.id),
+              "it is kept, and its transcript may still be hidden from the catalog"
+            )}
+        />
+        <ContextMenu.Item
+          onSelect={(event) => {
+            event.preventDefault();
+            askDiscard();
+          }}
+          variant="destructive"
+        >
+          <IconTrash />
+          <span>Discard</span>
+        </ContextMenu.Item>
+      {/if}
+
+      <ContextMenu.Separator />
+
+      <ContextMenuCopyItem
+        disabled={!instance.cwd}
+        text={instance.cwd}
+        what="Path"
+      >
+        Copy path
+      </ContextMenuCopyItem>
+      <ContextMenuCopyItem text={instance.id} what="Session id">
+        Copy id
+      </ContextMenuCopyItem>
+    </AskFirst>
   </ContextMenu.Content>
 </ContextMenu.Lazy>

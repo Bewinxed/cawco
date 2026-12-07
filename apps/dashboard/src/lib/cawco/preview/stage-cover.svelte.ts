@@ -8,8 +8,9 @@ import {
   stageErrorReason,
 } from "@cawco/core/stage";
 import { sheetWords } from "@cawco/core/words/sheet";
+import { Asker } from "#lib/components/ui/ask-first/index.js";
 import { removeArtifact } from "../artifact-api";
-import { Asker, type AskHereRequest } from "../ask-here.svelte";
+import type { AskHereRequest } from "../ask-here.svelte";
 import type { CoverWaiting } from "./CoverState.svelte";
 import type { PaneDoc } from "./pane-doc.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";

@@ -8,6 +8,7 @@
  * the hub's answers stood in (result-fixtures.ts). The design graph's View
  * draws each at a desk's width and a phone's.
  */
+import ResultCardPart from "./result-card-part.svelte";
 import ResultChipPart from "./result-chip-part.svelte";
 
 export default {
@@ -37,4 +38,22 @@ export const ChipMenu = { args: { card: "main", menu: true } };
 /** Revert picked in the commit chip's menu: it asks first, saying the session that made it reverts and lands the revert. */
 export const RevertAsked = {
   args: { card: "main", menu: true, ask: "Revert" },
+};
+
+/** The commit chip's card, as resting a mouse on it peeks it: its author and when, on main, its change file by file, and its acts. */
+export const CommitCard = {
+  component: ResultCardPart,
+  args: { card: "main", kind: "commit" },
+};
+
+/** A pull request's card: its number, its checks running, its reviewers, and its acts. */
+export const PullRequestCard = {
+  component: ResultCardPart,
+  args: { card: "pull", kind: "change-request" },
+};
+
+/** A sent post's card: where it went and when, and its acts. */
+export const PostCard = {
+  component: ResultCardPart,
+  args: { card: "post", kind: "message" },
 };

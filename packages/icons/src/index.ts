@@ -88,6 +88,8 @@ export { default as IconBook } from "~icons/solar/book-bold-duotone";
 /** Keep: the values or the timing he set kept as a version of their own (the design graph's versions). */
 export { default as IconKeep } from "~icons/solar/bookmark-bold-duotone";
 export { default as IconBox } from "~icons/solar/box-bold-duotone";
+/** A linked result's Merge: two lines of work joining into one (LinkedActs). */
+export { default as IconMerge } from "~icons/solar/branching-paths-up-bold-duotone";
 /**
  * The map of a component's states: one state branching into the ones its
  * moves lead to (the owner's pin 49 on the Working area).
@@ -460,6 +462,8 @@ export { default as IconWideLinear } from "~icons/solar/tv-linear";
 export { default as IconReset } from "~icons/solar/undo-left-bold-duotone";
 /** Undo and redo in a bar's glass (a canvas's tools), Solar's linear cut. */
 export { default as IconUndoLinear } from "~icons/solar/undo-left-linear";
+/** A linked result's Revert and Undo: what was done taken back (LinkedActs). */
+export { default as IconUndo } from "~icons/solar/undo-left-round-bold-duotone";
 export { default as IconRedoLinear } from "~icons/solar/undo-right-linear";
 export { default as IconUser } from "~icons/solar/user-bold-duotone";
 /** Delegated work: the subagents a session still has out. Accounts: Configure's sign-ins. */
