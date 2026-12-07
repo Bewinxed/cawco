@@ -156,6 +156,7 @@ import {
 } from "./measure";
 import { nameOf, thingOf } from "./names";
 import {
+  arriving,
   type BodyWidth,
   type Column,
   canvasOf,
@@ -163,6 +164,7 @@ import {
   FORCED,
   fixingLine,
   frameTick,
+  land,
   type Mode,
   type Mounted,
   moduleOf,
@@ -170,6 +172,9 @@ import {
   type PlayFn,
   type Section,
   type SectionFailure,
+  settledIn,
+  statesOwn,
+  untilSettled,
 } from "./page";
 import { allClass } from "./pseudo";
 import { type RealUser, realUserEvent } from "./real-input";
@@ -322,27 +327,6 @@ const pictureKey = (
   interaction: Interaction,
   direction: string | undefined
 ) => `${file}|${story}|${interaction}|${encodeURIComponent(direction ?? "")}`;
-
-/**
- * Motion that is the state's own and never a move's: a loop, or one that
- * runs on a scroller and not on the clock (the house edge fade, a
- * scroll-driven animation). Landed, an edge fade jumped to its scroll's end.
- */
-const statesOwn = (animation: Animation) =>
-  !(animation.timeline instanceof DocumentTimeline) ||
-  animation.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY;
-
-/** An animation at its end at once; one that can't be (paused at no rate) is left as it stands. */
-function land(animation: Animation): void {
-  try {
-    animation.finish();
-  } catch {
-    // InvalidStateError: a rate of 0 or an endless effect has no end to land on.
-  }
-}
-
-const nextFrame = () =>
-  new Promise<void>((done) => requestAnimationFrame(() => done()));
 
 const MOTION_KEYS = new Set([
   "offset",
@@ -1031,33 +1015,21 @@ export function bootStage(page: Page): Mode {
   /* --- Coming to rest --------------------------------------------------- */
 
   /**
-   * A drawing as it mounts comes to rest: every animation it starts of its
-   * own (a read-back the hub answered unfolding) is landed at once, until
-   * none has started for {@link REST_MS}, at most {@link MOTION_MS}. The
-   * stage shows a state at rest, so a press changes what it shows and
-   * nothing slides in. A loop is the state's own and runs.
+   * A drawing as it mounts comes to rest by the canvas's one rule
+   * (page.ts `untilSettled`): every animation it starts of its own (a
+   * read-back the hub answered unfolding) is landed at once, until it is
+   * settled and nothing in it has changed for {@link REST_MS}. The stage
+   * shows a state at rest, so a press changes what it shows and nothing
+   * slides in. A loop is the state's own and runs.
    */
   async function restOf(holder: HTMLElement): Promise<void> {
-    const end = performance.now() + MOTION_MS;
-    const known = new Set<Animation>();
-    let still = performance.now();
     // A measured mount needs only to start at rest: no read-back unfolds for a person there.
-    const rest = page.measuring ? QUIET_MS : REST_MS;
-    while (
-      performance.now() < end &&
-      performance.now() - still < rest &&
+    await untilSettled(
+      holder,
+      page.measuring ? QUIET_MS : REST_MS,
       // A newer reach replaces this drawing: its rest is no one's to wait for.
-      !(holder === drawing && latest !== serving)
-    ) {
-      await nextFrame();
-      for (const animation of holder.getAnimations({ subtree: true })) {
-        if (!(known.has(animation) || statesOwn(animation))) {
-          known.add(animation);
-          land(animation);
-          still = performance.now();
-        }
-      }
-    }
+      () => holder === drawing && latest !== serving
+    );
   }
 
   /** Waits until no animation it saw has run for {@link QUIET_MS}, at most {@link MOTION_MS}. */
@@ -2685,26 +2657,9 @@ export function bootStage(page: Page): Mode {
     return lacks(key);
   }
 
-  /** Whether the drawing posed at `key` is settled: fonts loaded, and no finite animation running in it (its open shadow roots too). */
+  /** Whether the drawing posed at `key` is settled (page.ts `settledIn`): fonts loaded, and no finite animation running in it (its open shadow roots too). */
   function settled(key: string): boolean {
-    if (posed?.key !== key || document.fonts.status !== "loaded") {
-      return false;
-    }
-    const running: Animation[] = [...drawing.getAnimations({ subtree: true })];
-    const trees: (Element | ShadowRoot)[] = [drawing];
-    for (let tree = trees.pop(); tree; tree = trees.pop()) {
-      for (const one of tree.querySelectorAll("*")) {
-        if (one.shadowRoot) {
-          running.push(...one.shadowRoot.getAnimations());
-          trees.push(one.shadowRoot);
-        }
-      }
-    }
-    return !running.some(
-      (run) =>
-        run.playState === "running" &&
-        Number.isFinite(Number(run.effect?.getComputedTiming().endTime ?? 0))
-    );
+    return posed?.key === key && settledIn(drawing);
   }
 
   /** The drawing as it stands on the page, for its picture: its rect, its own CSS size, the device's scale, whether it stands whole in the window. */
@@ -3187,12 +3142,6 @@ interface ColumnPart {
 const CARD_INSET = { x: 24, y: 16 };
 /** A map card's least zoom. */
 const CARD_ZOOM_MIN = 0.1;
-
-/** A finite animation that runs: one a story's arrival set off (a Svelte `in:`, a fold), never a loop or a scroller's. */
-const arriving = (run: Animation): boolean =>
-  run.playState === "running" &&
-  !statesOwn(run) &&
-  Number.isFinite(Number(run.effect?.getComputedTiming().endTime));
 
 /**
  * A decision page's Preview (`by=embed`) and a map's card (`by=map`): each
