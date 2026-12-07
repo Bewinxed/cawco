@@ -24,11 +24,17 @@ export default {
   parameters: { viewport: 1440 },
 };
 
-/** The sidebar on a desk, in the Shell's rail on the page's ground, and as the phone's sheet. */
+/** The sidebar on a desk, in the Shell's rail on the page's ground. */
 export const Sidebar = {};
 
+/** The sidebar on a phone, as the sheet it opens in. */
+export const SidebarOnPhone = {
+  args: { at: "sheet" },
+  parameters: { viewport: 390 },
+};
+
 /** The sidebar put away behind its toggle: the bar's corner, hosting the tabs. */
-export const SidebarAway = { args: { away: true } };
+export const SidebarAway = { args: { at: "away" } };
 
 /** The bar across the top of the screen, a conversation open under it. */
 export const TopBar = { component: TopBarPart };
