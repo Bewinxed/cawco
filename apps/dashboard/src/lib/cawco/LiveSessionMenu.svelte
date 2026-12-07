@@ -315,7 +315,7 @@
     switch (read?.kind) {
       case undefined:
         body =
-          "The session stops, and whatever the spawn created for it — its worktree, its transcript — goes with it, for good.";
+          "The session stops, and whatever the spawn created for it, such as its worktree and its transcript, goes with it for good.";
         break;
       case "unanswered":
         body = [
@@ -335,7 +335,7 @@
                 `Its worktree ${held.path} holds work that is nowhere else: ${held.holds}.`,
                 `The session stops and the worktree and transcript go. That work is saved first, as a carry on ${where} (in ~/.cawco/carries).`,
               ]
-            : "The session stops, and whatever the spawn created for it — its worktree, its transcript — goes with it, for good.";
+            : "The session stops, and whatever the spawn created for it, such as its worktree and its transcript, goes with it for good.";
         break;
       }
       default:

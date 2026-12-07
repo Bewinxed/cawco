@@ -137,8 +137,8 @@
   >
     {#if machines.length === 0}
       <p class="type-meta py-space-3 px-space-2 text-tx-2">
-        <AddMachineLink>{commonWords.noMachines}</AddMachineLink>
-        — this lands on the first one that registers.
+        <AddMachineLink>{commonWords.noMachines}</AddMachineLink>. This lands on
+        the first one that registers.
       </p>
     {/if}
     {#each machines as machine, index (machine.machineId)}
@@ -151,9 +151,11 @@
           <MachineRow
             hue={machineHue(index, online)}
             icon={machineIcon(machine.os)}
-            meta="{SAID[item?.state ?? ''] ?? 'Not reported'} · {machineOs(
-              machine.os
-            ).label}{online ? '' : ' · offline'}"
+            meta={[
+              SAID[item?.state ?? ""] ?? "Not reported",
+              machineOs(machine.os).label,
+              !online && "offline",
+            ]}
             name={machineLabel(machine.hostname)}
             presence={online ? "online" : "off"}
           >
@@ -190,8 +192,9 @@
                 class="flex items-start gap-space-2 px-space-2 pt-0 pb-space-2 type-meta wrap-anywhere text-tx-2"
               >
                 <span
-                  >{harness}: {SAID[runtime.state]}
-                  {runtime.detail ? ` · ${runtime.detail}` : ""}</span
+                  >{harness}: {SAID[runtime.state]}{runtime.detail
+                    ? `. ${runtime.detail}`
+                    : ""}</span
                 >
               </p>
             {/if}

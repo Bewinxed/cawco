@@ -47,36 +47,34 @@ await deploy(machine, { retries: 3, dry: false });
     </figcaption>
     <div class="overflow-clip rounded-lg ring ring-ui bg-bg">
       <div class="flex flex-col gap-space-1 p-space-4">
-        <p class="text-tx type-label">tx · Deploy the hub to build-box</p>
-        <p class="text-tx-2 type-body">tx-2 · Started 2 min ago by Caw</p>
-        <p class="text-tx-3 type-meta">tx-3 · Placeholder, disabled, faint</p>
+        <p class="text-tx type-label">tx: Deploy the hub to build-box</p>
+        <p class="text-tx-2 type-body">tx-2: Started 2 min ago by Caw</p>
+        <p class="text-tx-3 type-meta">tx-3: Placeholder, disabled, faint</p>
       </div>
       <div
         class="flex flex-col gap-space-2 border-ui border-t bg-bg-2 p-space-4"
       >
-        <p class="text-tx-2 type-meta">
-          bg-2 · a well, a sidebar, a code block
-        </p>
+        <p class="text-tx-2 type-meta">bg-2: a well, a sidebar, a code block</p>
         <div class="flex flex-wrap gap-space-2">
           <span
             class="rounded-sm ring ring-ui bg-bg px-space-2 text-tx type-meta"
           >
-            ui · edge
+            ui: edge
           </span>
           <span
             class="rounded-sm ring ring-ui-2 bg-ui px-space-2 text-tx type-meta"
           >
-            ui-2 · hover
+            ui-2: hover
           </span>
           <span
             class="rounded-sm ring ring-ui-3 bg-ui-2 px-space-2 text-tx type-meta"
           >
-            ui-3 · pressed
+            ui-3: pressed
           </span>
         </div>
       </div>
     </div>
-    <p class="text-tx-2 type-meta">bg · the page and every surface on it</p>
+    <p class="text-tx-2 type-meta">bg: the page and every surface on it</p>
   </figure>
 
   <figure class="flex min-w-0 flex-col gap-space-2">
@@ -92,7 +90,7 @@ await deploy(machine, { retries: 3, dry: false });
     <ul class="flex flex-col gap-space-1">
       {#each STATUSES as status (status.role)}
         <li class={["type-meta", status.class]}>
-          {status.role} · {status.use}
+          {status.role}: {status.use}
         </li>
       {/each}
     </ul>
@@ -107,7 +105,7 @@ await deploy(machine, { retries: 3, dry: false });
     <OutputBlock language="ts" text={CODE} />
     <div class="flex items-center gap-space-3">
       <Button variant="primary">Deploy</Button>
-      <span class="text-tx-2 type-meta">accent · the one act on a view</span>
+      <span class="text-tx-2 type-meta">accent: the one act on a view</span>
     </div>
   </figure>
 </div>

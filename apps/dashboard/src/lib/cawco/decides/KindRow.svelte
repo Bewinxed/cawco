@@ -22,6 +22,7 @@
   import AskHere from "#lib/cawco/AskHere.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
@@ -238,12 +239,12 @@
           <OptionGroupItem value={other.id}>
             <span class="mark-line flex min-w-0 items-center gap-x-space-2">
               <Mark aria-hidden="true" class="size-icon-sm flex-none" />
-              <span class="min-w-0 wrap-anywhere">
-                {other.name}
+              <Facts class="min-w-0" tone="inherit">
+                <span>{other.name}</span>
                 {#if decider}
-                  <span class="text-tx-2"> · {decider.name}</span>
+                  <span class="text-tx-2">{decider.name}</span>
                 {/if}
-              </span>
+              </Facts>
             </span>
           </OptionGroupItem>
         {/each}

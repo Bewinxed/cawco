@@ -48,9 +48,9 @@
   const KIND_HOW: Record<HookMatcherKind, string> = {
     all: "An empty matcher or a bare * runs on every value this event carries.",
     exact:
-      "Only letters, digits, dashes, underscores and separators appear, so this is read literally — it matches one of the values on either side of a | or ,.",
+      "Only letters, digits, dashes, underscores and separators appear, so this is read literally: it matches one of the values on either side of a | or ,.",
     regex:
-      "A character outside the plain set turns the whole matcher into an unanchored regular expression — it can match part of a value, and a dot matches any character, not just a literal dot.",
+      "A character outside the plain set turns the whole matcher into an unanchored regular expression. It can match part of a value, and a dot matches any character, not just a literal dot.",
   };
 
   const hit = $derived(
@@ -88,7 +88,7 @@
   {/if}
 
   <label class="flex flex-col gap-space-2 type-label text-tx-2">
-    Try it — {info?.filters ?? "the value this event carries"}
+    Try it on {info?.filters ?? "the value this event carries"}
     <Input
       autocomplete="off"
       placeholder={info?.suggests?.[0] ?? "a sample value"}
@@ -110,8 +110,8 @@
       {#key hit}
         <span class={hit ? "text-green" : "text-tx-2"} in:crossIn out:crossOut
           >{hit
-            ? "Matches — this hook would fire."
-            : "No match — this hook would stay quiet for this value."}</span
+            ? "Matches, so this hook would fire."
+            : "No match, so this hook would stay quiet for this value."}</span
         >
       {/key}
     </p>

@@ -55,3 +55,20 @@ export const writeTail = (tail: Tail, chunk: string, max: number): void => {
 /** A tail as a person reads it: opening in "… (N chars cut)" where the start of it was left out. */
 export const saidTail = (tail: Tail): string =>
   tail.cut > 0 ? `… (${tail.cut} chars cut) ${tail.text}` : tail.text;
+
+/** `text` with its first letter a capital, as a sentence starts. */
+const capitalised = (text: string): string =>
+  text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * Clauses said as sentences, in order: each starts on a capital and they
+ * are joined by full stops; an empty one drops out. The last keeps no stop
+ * of its own, so the line it stands in ends it as its other lines end.
+ */
+export const sentences = (
+  ...clauses: readonly (string | false | null | undefined)[]
+): string =>
+  clauses
+    .filter((clause): clause is string => Boolean(clause))
+    .map(capitalised)
+    .join(". ");

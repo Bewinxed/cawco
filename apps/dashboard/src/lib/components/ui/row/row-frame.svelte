@@ -8,6 +8,7 @@
    * secondary, keeps to one line (`line-clip`), as the product's rows do.
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
   import { IconFolder, IconKey, IconServer } from "#lib/icons.js";
@@ -32,7 +33,7 @@
       <span class="block type-label text-pretty wrap-break-word text-tx"
         >Local workstation</span
       >
-      <span class="line-clip type-meta text-tx-2">macOS · Connected</span>
+      <Facts class="min-w-0" facts={["macOS", "Connected"]} line="one" />
       {#snippet trail()}
         <Badge variant="live"><span>Live</span></Badge>
       {/snippet}

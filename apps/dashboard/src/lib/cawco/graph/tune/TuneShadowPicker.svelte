@@ -26,6 +26,9 @@
     view: TuneFieldView;
   } = $props();
 
+  /** A shadow written as CSS, as the field takes one: its placeholder. */
+  const SHADOW_EXAMPLE = "0 4px 12px rgb(0 0 0 / 0.14)";
+
   interface ShadowOption {
     css: string;
     name: string;
@@ -286,7 +289,7 @@
               event.stopPropagation();
             }
           }}
-          placeholder="0 4px 12px rgb(0 0 0 / 0.14)"
+          placeholder={SHADOW_EXAMPLE}
           spellcheck="false"
           type="text"
         />

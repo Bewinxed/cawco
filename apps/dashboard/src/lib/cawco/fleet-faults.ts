@@ -79,7 +79,7 @@ export const CAUSE: Record<FaultCause, CauseCopy> = {
   "cli-too-old": {
     title: "The claude CLI on this machine is too old",
     why: "The command CawCo ran uses an option this machine’s claude does not have, so the install never started.",
-    fix: "Check which claude this machine resolves first — a newer one installed elsewhere is no help while a stale binary comes earlier on PATH. Update or unshadow it, then sync this machine again.",
+    fix: "Check which claude this machine resolves first. A newer one installed elsewhere is no help while a stale binary comes earlier on PATH. Update or unshadow it, then sync this machine again.",
     action: "resync",
     toolchain: true,
   },
@@ -96,7 +96,7 @@ export const CAUSE: Record<FaultCause, CauseCopy> = {
   // reported it.
   "ssh-refused": {
     title: "Git fell back to ssh and had nothing to authenticate with",
-    why: "The repository is public, but the plugin manifest names an ssh remote, and this machine’s git had no key or token it would accept — an expired gh login does exactly this.",
+    why: "The repository is public, but the plugin manifest names an ssh remote, and this machine’s git had no key or token it would accept. An expired gh login does exactly this.",
     fix: "The fleet does not need this machine to reach github at all: refresh the row at the hub and the bytes are carried to every machine instead. Fixing the machine’s gh login also works.",
     action: "refresh",
   },
@@ -111,7 +111,7 @@ export const CAUSE: Record<FaultCause, CauseCopy> = {
   // finding that what the sidecar claims is no longer there.
   absent: {
     title: "What CawCo wrote is no longer there",
-    why: "The last sync recorded writing this, and a later read could not find it — something on the machine removed or replaced it.",
+    why: "The last sync recorded writing this, and a later read could not find it, so something on the machine removed or replaced it.",
     fix: "Sync this machine and it is written again.",
     action: "resync",
   },
@@ -123,7 +123,7 @@ export const CAUSE: Record<FaultCause, CauseCopy> = {
   },
   unwritable: {
     title: "A config file on this machine could not be written",
-    why: "The file was read, and the write back failed — permissions, a full disk, or a read-only home.",
+    why: "The file was read, and the write back failed: permissions, a full disk, or a read-only home.",
     fix: "Fix the write on that machine, then sync it again.",
     action: "resync",
   },
@@ -140,14 +140,14 @@ export const CAUSE: Record<FaultCause, CauseCopy> = {
   // agent/fleet.ts syncHooks: 'bound to a project this machine has no checkout for'.
   "no-checkout": {
     title: "Bound to a project this machine does not have",
-    why: "This row is scoped to a checkout, and there is no such checkout on this machine — so there was nowhere to write it.",
+    why: "This row is scoped to a checkout, and there is no such checkout on this machine, so there was nowhere to write it.",
     fix: "Either clone the project on this machine, or scope the row to the whole fleet instead of to that project.",
     action: "none",
   },
   // agent/fleet.ts syncSkillFiles: 'the hub sent no files for this hash'.
   "missing-bytes": {
     title: "The hub sent no files for this version",
-    why: "The machine was told which version to hold and was not given the bytes for it — the two sides disagree about what this machine already has.",
+    why: "The machine was told which version to hold and was not given the bytes for it. The two sides disagree about what this machine already has.",
     fix: "Refresh the row at the hub so it is resolved and sent again.",
     action: "refresh",
   },
@@ -160,7 +160,7 @@ export const CAUSE: Record<FaultCause, CauseCopy> = {
   // Hub-side: hub/plugins.ts and hub/skills.ts refusals.
   unfetchable: {
     title: "The hub could not fetch this",
-    why: "This never reached any machine. The hub resolves content once for the whole fleet, and this source would not resolve — a name no linked marketplace lists, a repository that is gone or private, or a form the hub does not know how to fetch.",
+    why: "This never reached any machine. The hub resolves content once for the whole fleet, and this source would not resolve: a name no linked marketplace lists, a repository that is gone or private, or a form the hub does not know how to fetch.",
     fix: "Correct the source, link the marketplace it names, then retry the fetch here at the hub.",
     action: "refresh",
   },

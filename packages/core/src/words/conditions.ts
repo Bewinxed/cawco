@@ -143,24 +143,24 @@ export const conditionWords = {
   // --- what the hub writes in the project's conversation, and pushes.
 
   /** One quiet line in the conversation when a check says met: no one is woken. */
-  metNote: (statement: string) => `Condition met · ${statement}`,
+  metNote: (statement: string) => `Condition met: ${statement}`,
   /** Under it: the evidence. */
   metNoteBody: (evidence: string) => evidence,
   /** The person marked it met (no evidence). */
   markedMetNote: (statement: string) =>
-    `You marked a condition met · ${statement}`,
+    `You marked a condition met: ${statement}`,
   /** Its deadline passed unmet: said once, in the conversation and as a push. */
   timedOutNote: (statement: string, date: string) =>
-    `Condition not met by ${date} · ${statement} · needs you`,
+    `Condition not met by ${date}: ${statement}. It needs you`,
   /** Three failing checks in a row: said once. */
   failingNote: (statement: string) =>
-    `Condition check failed 3 times · ${statement} · needs you`,
+    `Condition check failed 3 times: ${statement}. It needs you`,
   /** Under either: what it stops, and what the person can do, true whatever waits on it (tasks, plan steps, both, nothing). */
   stoppedNoteBody: (last: string | null) =>
     `Checking stopped, so no task or plan step waiting on it goes ahead. Open its routine, under Routines, to check the condition again or mark it met, or open a task waiting on it to start that task anyway.${last ? `\n\nLast check: ${last}` : ""}`,
   /** A session made a condition: its notice's line, beside the session's why. */
   madeLine: (statement: string, until: string | null) =>
-    `Condition · ${statement} · ${until ? `stops checking ${until}` : "checks until met"}`,
+    `Condition: ${statement}. ${until ? `Stops checking ${until}` : "Checks until met"}`,
   /** Why its routine is off, as the routines page says it. */
   offMet: "Its condition was met, so it stopped checking.",
   offTimedOut: (date: string) =>

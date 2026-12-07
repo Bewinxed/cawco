@@ -32,6 +32,7 @@
     above,
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { IconClock, IconLaptop, IconLock, IconSearch } from "#lib/icons.js";
   import { hub } from "#lib/platform/hub.js";
@@ -66,7 +67,7 @@
       ({ devices, current } = await hubData(hub.api.devices.get()));
       loaded = true;
     } catch (error) {
-      readError = `Could not read the paired devices — ${failureClause(error)}.`;
+      readError = `Could not read the paired devices: ${failureClause(error)}.`;
     }
   }
 
@@ -306,17 +307,15 @@
               <span data-slot="name" class="type-body text-tx"
                 >{request.name}</span
               >
-              <span
-                data-num
-                data-slot="meta"
-                class="num type-meta wrap-anywhere text-tx-2"
-              >
-                Code <span data-slot="code" class="type-code text-tx"
-                  >{request.userCode}</span
-                >{request.address ? ` · ${request.address}` : ""} · asked {formatDistanceToNow(
-                  new Date(request.at)
-                )}
-              </span>
+              <Facts data-num data-slot="meta" figures="tabular">
+                <span
+                  >Code <span data-slot="code" class="type-code text-tx"
+                    >{request.userCode}</span
+                  ></span
+                >
+                {#if request.address}<span>{request.address}</span>{/if}
+                <span>asked {formatDistanceToNow(new Date(request.at))}</span>
+              </Facts>
               <span data-slot="meta" class="type-meta wrap-anywhere text-tx-2">
                 Approve only if this is the code on the device in front of you.
               </span>
@@ -355,16 +354,17 @@
               <span data-slot="name" class="type-body text-tx"
                 >{machine.hostname ?? machine.machineId}</span
               >
-              <span
+              <Facts
                 data-num
                 data-slot="meta"
-                class="num type-meta wrap-anywhere text-tx-2"
-              >
-                Machine{machine.platform
-                  ? ` · ${machine.platform}`
-                  : ""}{machine.address ? ` · ${machine.address}` : ""} · waiting
-                {formatDistanceToNow(new Date(machine.since))}
-              </span>
+                figures="tabular"
+                facts={[
+                  "Machine",
+                  machine.platform,
+                  machine.address,
+                  `waiting ${formatDistanceToNow(new Date(machine.since))}`,
+                ]}
+              />
             </div>
             <Button
               aria-label="Deny {machine.hostname ?? machine.machineId}"
@@ -411,21 +411,25 @@
           >
             <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
               <span data-slot="name" class="type-body text-tx"
-                >{device.name}{device.id === current
-                  ? " · this browser"
-                  : ""}</span
+                ><Facts tone="inherit">
+                  <span>{device.name}</span>
+                  {#if device.id === current}<span class="text-tx-2"
+                      >this browser</span
+                    >{/if}
+                </Facts></span
               >
-              <span
+              <Facts
                 data-num
                 data-slot="meta"
-                class="num type-meta wrap-anywhere text-tx-2"
-              >
-                {KINDS[device.kind]} · paired {formatDistanceToNow(
-                  new Date(device.createdAt)
-                )}{device.lastUsedAt
-                  ? ` · last used ${formatDistanceToNow(new Date(device.lastUsedAt))}`
-                  : ""}{device.lastAddress ? ` · ${device.lastAddress}` : ""}
-              </span>
+                figures="tabular"
+                facts={[
+                  KINDS[device.kind],
+                  `paired ${formatDistanceToNow(new Date(device.createdAt))}`,
+                  device.lastUsedAt &&
+                    `last used ${formatDistanceToNow(new Date(device.lastUsedAt))}`,
+                  device.lastAddress,
+                ]}
+              />
             </div>
             <Button
               aria-label="Remove {device.name}"

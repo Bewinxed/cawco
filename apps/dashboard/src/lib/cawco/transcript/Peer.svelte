@@ -33,7 +33,7 @@
     if (message.type === "user.rule") {
       return {
         kind: "rule",
-        lead: "Rule ·",
+        lead: "From rule",
         name: meta.ruleName ?? "",
         failed: false,
       };

@@ -37,7 +37,7 @@
   const panel = new ChipPanel(panelId);
   const said = $derived(`/${skill.name}`);
   const facts = $derived(
-    [skill.description, sourceWords(skill)].filter(Boolean).join(" · ")
+    [skill.description, sourceWords(skill)].filter(Boolean).join(". ")
   );
   copyChips();
 </script>

@@ -82,7 +82,7 @@
     try {
       openrouter = await hubData(hub.api.openrouter.get());
     } catch (error) {
-      openrouterError = `Could not read the OpenRouter connection — ${failureClause(error)}.`;
+      openrouterError = `Could not read the OpenRouter connection: ${failureClause(error)}.`;
     }
     await readJev();
   }
@@ -105,7 +105,7 @@
       const answer = await hubData(hub.api.jev.get());
       takeJev(answer);
     } catch (error) {
-      jevError = `Could not read Jev's settings — ${failureClause(error)}.`;
+      jevError = `Could not read Jev's settings: ${failureClause(error)}.`;
     }
   }
 
@@ -249,7 +249,7 @@
     try {
       watch = await hubData(hub.api["fleet-watch"].get());
     } catch (error) {
-      watchError = `Could not read fleet watch — ${failureClause(error)}.`;
+      watchError = `Could not read fleet watch: ${failureClause(error)}.`;
     }
   }
 
@@ -577,7 +577,7 @@
       disabled={!jev?.route || savingSuggest}
       hint={jev?.route
         ? "Jev reads the message as you write it and offers chips you can add to it. The session's tools are not changed."
-        : "Needs Jev — save a TypeSafe key above, or connect OpenRouter."}
+        : "Needs Jev. Save a TypeSafe key above, or connect OpenRouter."}
       id="suggest-while-typing"
       label="Suggest skills and MCP servers while typing"
       onchange={setSuggest}
@@ -606,7 +606,7 @@
       disabled={!watch || savingWatch}
       hint={watch?.on
         ? "Every session is watched. Nothing spends until a signal opens."
-        : "Off — no session is watched."}
+        : "Off, no session is watched."}
       id="fleet-watch"
       label="Enabled"
       onchange={setWatch}

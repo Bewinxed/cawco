@@ -245,7 +245,7 @@
         older</span
       >
       {#if failed > 0}
-        <span class="ms-space-1 text-red">{failedWords(failed)}</span>
+        <span class="ms-space-3 text-red">{failedWords(failed)}</span>
       {/if}
     </button>
   {/snippet}

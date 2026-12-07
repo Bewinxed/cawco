@@ -61,6 +61,7 @@
     stepsHere,
   } from "#lib/cawco/relay/relay.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { type Fact, Facts } from "#lib/components/ui/facts/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
@@ -89,7 +90,6 @@
   import SessionMark from "../SessionMark.svelte";
   import { sessionMarkOf } from "../session-status";
   import { span } from "../span";
-
   import { decideAction } from "../stores/needs.svelte";
   import {
     answerDesignOffer,
@@ -273,7 +273,7 @@
     }
     return {
       when: whenOf(action.state, action.runAt, action.startedAt, clock.now),
-      through: `${action.connection} · ${action.service} as ${action.account}`,
+      through: `${action.service} as ${action.account} on ${action.connection}`,
       tool: action.tool,
       args,
     };
@@ -328,38 +328,38 @@
       deciding = false;
     }
   }
-  /** A watch notice's and a budget's last line: the kind, then where it is. */
-  const meta = $derived.by(() => {
+  /** A watch notice's and a budget's last line: the kind, then where it is, each a fact of its own. */
+  const meta = $derived.by((): readonly Fact[] => {
     switch (item.kind) {
       case "watch":
-        return `Fleet watch · ${item.place}`;
+        return ["Fleet watch", item.place];
       case "tailnet":
-        return tailnetWords.meta(item.tailnet.host);
+        return [tailnetWords.meta(item.tailnet.host)];
       case "desk":
-        return presenceWords.meta;
+        return [presenceWords.meta];
       case "relay":
-        return "";
+        return [];
       case "pairing":
-        return item.place ? `Pairing · ${item.place}` : "Pairing";
+        return ["Pairing", item.place];
       case "admission":
-        return ["Machine", item.machine.platform, item.place]
-          .filter(Boolean)
-          .join(" · ");
+        return ["Machine", item.machine.platform, item.place];
       case "mcp":
       case "machine":
       case "offer":
       case "tool":
-        return item.place;
+        return [item.place];
       case "install":
-        return item.install.route === "ssh"
-          ? connectWords.addMachineOver("over SSH")
-          : connectWords.addMachineOver("by a command");
+        return [
+          item.install.route === "ssh"
+            ? connectWords.addMachineOver("over SSH")
+            : connectWords.addMachineOver("by a command"),
+        ];
       case "action":
       case "cap":
       case "task":
         break;
     }
-    return "Budget";
+    return ["Budget"];
   });
 
   /** Your answer to a pairing or a waiting machine, on its way, and the hub's refusal of it. */
@@ -482,12 +482,8 @@
   }
 </script>
 
-{#snippet dot()}
-  <span data-slot="dot" aria-hidden="true" class="flex-none text-tx-2">·</span>
-{/snippet}
-
 <!-- A meta line's project: its folder in the project's hue, its name a
-     name (label role, strong ink), then the dot. -->
+     name (label role, strong ink). -->
 {#snippet projectMark(project: ProjectMarking)}
   <span
     data-slot="project"
@@ -504,7 +500,6 @@
       >{project.name}</span
     >
   </span>
-  {@render dot()}
 {/snippet}
 
 {#if item.kind === "tool"}
@@ -645,25 +640,20 @@
         <span
           data-where
           data-slot="meta"
-          class="mark-line pointer-events-none relative col-start-2 col-end-4 row-5 flex min-w-0 items-center gap-space-1 overflow-hidden type-meta text-ellipsis whitespace-nowrap text-tx-2"
+          class="mark-line pointer-events-none relative col-start-2 col-end-4 row-5 flex min-w-0 items-center gap-space-3 overflow-hidden type-meta text-ellipsis whitespace-nowrap text-tx-2"
         >
           {#if item.project}
             {@render projectMark(item.project)}
           {/if}
           <span class="flex-none">Approved action</span>
           {#if item.action.taskId}
-            {@render dot()}
             <span class="flex-none num">{item.action.taskId}</span>
           {/if}
         </span>
       {:else if item.kind === "tailnet"}
         <!-- Where it comes from, under what it wants, as every row's meta
            stands; its steps follow. -->
-        <span
-          data-slot="meta"
-          class="pointer-events-none relative col-start-2 col-end-4 row-3 overflow-hidden type-meta text-ellipsis whitespace-nowrap text-tx-2"
-          >{meta}</span
-        >
+        <NeedsMeta facts={meta} />
         {#if todos.length > 0}
           <!-- Every step on the path, in order: a step that stands says what to
              do, where or why, and its control; a step taken is its tick and
@@ -735,11 +725,12 @@
           data-slot="peers"
           class="relative col-start-2 col-end-4 row-3 flex flex-wrap items-center justify-end gap-x-space-2 gap-y-space-2 coarse:gap-x-space-4"
         >
-          <span
+          <Facts
+            class="me-auto min-w-0 flex-none"
             data-slot="meta"
-            class="pointer-events-none me-auto min-w-0 flex-none overflow-hidden type-meta text-ellipsis whitespace-nowrap text-tx-2"
-            >{meta}</span
-          >
+            facts={meta}
+            line="one"
+          />
           {#if person.refusal}
             <!-- Wrapped, never cut to one line: the setting's name and where
                to turn it on are the whole point of it. -->
@@ -777,7 +768,7 @@
           </span>
         </div>
       {:else}
-        <NeedsMeta text={meta} />
+        <NeedsMeta facts={meta} />
       {/if}
       {#if item.kind === "tailnet" && item.done}
         <!-- Ticked: the https dashboard to open. -->

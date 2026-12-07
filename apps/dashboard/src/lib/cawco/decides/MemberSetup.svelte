@@ -191,7 +191,7 @@
     switch (row) {
       case "does":
         return adding
-          ? [draft.name, draft.job].filter(Boolean).join(" · ")
+          ? [draft.name, draft.job].filter(Boolean).join(", ")
           : draft.job;
       case "lead":
       case "record":

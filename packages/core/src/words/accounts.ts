@@ -76,10 +76,10 @@ export const accountsWords = {
    * ACP methods.
    */
   agyMethods: {
-    "oauth-personal": "Antigravity · Google account",
-    "oauth-business": "Antigravity · Gemini Enterprise",
-    "gemini-api-key": "Antigravity · Gemini API key",
-    "agent-platform": "Antigravity · Agent Platform",
+    "oauth-personal": "Antigravity with a Google account",
+    "oauth-business": "Antigravity with Gemini Enterprise",
+    "gemini-api-key": "Antigravity with a Gemini API key",
+    "agent-platform": "Antigravity on Agent Platform",
   },
   /** What is wrong with an account, in its row's second line. */
   problem: {
@@ -308,7 +308,7 @@ export const accountsWords = {
   setup: {
     title: "Add account",
     /** An account whose setup was left before it was done, on its row in the list. */
-    unfinished: (step: string) => `Setup not finished · ${step}`,
+    unfinished: (step: string) => `Setup not finished, left at ${step}`,
     steps: {
       provider: "Provider",
       signIn: "Sign in",
@@ -367,7 +367,7 @@ export const accountsWords = {
     nicknameSaid: "Nickname, optional",
     setUp: (first: string, second: string) =>
       `${first} and ${second} are set up`,
-    withMoves: (line: string) => `${line} · Moves at the limit`,
+    withMoves: (line: string) => `${line}. Moves at the limit`,
   },
 
   // ── A provider's routing (RoutingEditor, StrategyPicker, OrderList) ───
@@ -379,8 +379,6 @@ export const accountsWords = {
     whichSessions: "Which sessions",
     yours: "Your sessions",
     delegates: "Delegates",
-    /** The strategy a tab has, after its name: "Your sessions · Spread". */
-    trail: (strategy: string) => `· ${strategy}`,
     pinnedAccount: "Pinned account",
     /** A card as a screen reader hears it: "Spread: The account that lasts longest with the session on it". */
     card: (label: string, line: string) => `${label}: ${line}`,
@@ -400,9 +398,9 @@ export const accountsWords = {
     /** "Pinned to you@gmail.com". */
     pinnedTo: (strategy: string, account: string) =>
       `${strategy} to ${account}`,
-    /** "You: Pinned to you@gmail.com · Delegates: Soonest reset". */
+    /** "You: Pinned to you@gmail.com. Delegates: Soonest reset". */
     line: (yours: string, delegates: string) =>
-      `You: ${yours} · Delegates: ${delegates}`,
+      `You: ${yours}. Delegates: ${delegates}`,
   },
 
   /** The strategies, in the picker's order. */
@@ -543,7 +541,7 @@ export const accountsWords = {
      * saved again.
      */
     policyUnread: (stalled: string) =>
-      `${stalled} · Saved at-limit policy unreadable: no automatic moves, compaction or filing until saved in Configure › Accounts`,
+      `${stalled}. The saved at-limit policy can't be read, so nothing moves, compacts or files by itself until it is saved again in Configure › Accounts`,
   },
 
   // ── A session held past the cutoff, in Needs you (hub at-limit.ts `goneStale`) ─
@@ -588,8 +586,8 @@ export const accountsWords = {
     },
     /** A model's own window in a sentence or as a noun: "Fable weekly", "Fable week". */
     scoped: (scope: string, name: string) => `${scope} ${name}`,
-    /** A model's own window as a bar's label: "Week · Fable". */
-    scopedLabel: (label: string, scope: string) => `${label} · ${scope}`,
+    /** A model's own window as a bar's label: "Week for Fable". */
+    scopedLabel: (label: string, scope: string) => `${label} for ${scope}`,
     /** A window of no known length where placement lists an account's windows: "another window 20%". */
     another: "another window",
   },

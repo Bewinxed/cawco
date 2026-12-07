@@ -37,7 +37,7 @@ export const shellWords = {
    * how it catches up.
    */
   /** The lead: the page stopped reading the hub. */
-  staleLead: "CawCo updated — this page has stopped updating.",
+  staleLead: "CawCo updated, so this page has stopped updating.",
   /** The update toast offers the new build: its Update now catches the page up. */
   staleOffered: "Update now to catch up.",
   /** The dashboard's server doesn't run the new build yet: a reload would load this one. */

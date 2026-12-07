@@ -99,7 +99,7 @@
     ),
     pin(
       3,
-      "Caw · cockpit",
+      "Caw in cockpit",
       "Who's asking should be the first thing I read, not the last.",
       31,
       [

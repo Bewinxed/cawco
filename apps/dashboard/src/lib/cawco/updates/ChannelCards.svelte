@@ -141,7 +141,7 @@
         >
         <span class="relative z-2 mt-space-2 text-tx">
           {#if channels === null}
-            —
+            Not known
           {:else if found}
             <code data-slot="num" class="type-code num"
               >{displayVersion(found.version)}</code

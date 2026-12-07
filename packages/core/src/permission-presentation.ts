@@ -1247,7 +1247,7 @@ function delegateTypesWrite(
   if (!before) {
     const route = [text(input.harness), text(input.model), text(input.effort)]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
     const added = only(
       `Add delegate type ${name}${route ? ` (${route})` : ""}`,
       besides(fieldsOf(input, ["action", "name", "harness", "model", "effort"]))
@@ -1785,7 +1785,7 @@ function projectSettings(
   }
   return {
     summary:
-      changes.map(projectSettingWords).join(" · ") ||
+      changes.map(projectSettingWords).join("; ") ||
       "Change this project's settings",
     ...(detail ? { detail } : {}),
     changes: [],
@@ -2043,7 +2043,7 @@ export function presentPermission(
   if (questions) {
     return {
       ...who,
-      summary: questions.map((question) => question.question).join(" · "),
+      summary: questions.map((question) => question.question).join(" "),
       ...stanceOf(input),
       changes: [],
       fields: [],

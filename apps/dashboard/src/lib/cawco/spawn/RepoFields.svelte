@@ -61,8 +61,9 @@
     data-slot="description"
     data-box
     class="col-start-2 row-start-2 min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx-2 type-meta"
-    >{#if worn}<span data-slot="mark" class="font-medium text-tx">{worn}</span
-      >{#if repo.description}{" · "}{/if}{/if}{#if repo.description}<Marked
+    >{#if worn}<span data-slot="mark" class="me-space-3 font-medium text-tx"
+        >{worn}</span
+      >{/if}{#if repo.description}<Marked
         {query}
         text={repo.description}
       />{/if}</span

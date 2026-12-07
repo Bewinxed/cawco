@@ -45,9 +45,9 @@ export const noticeWords = {
   /** A routine's run, woken by its schedule or event. */
   routine: "Woke for a routine",
   /** What a notice of something that runs on says after its line while it does ({@link noticeLine}). */
-  running: "· still running",
+  running: "still running",
   /** And once it has ended. */
-  ended: "· ended",
+  ended: "ended since",
   /** A project made from a session's offer, told to its conversation to be set up (hub caw.ts `setup`). */
   setupFromOffer: "Asked Caw to set up the project you made",
   /** Why an ended session (stopping, stopped, discarded) takes nothing the person does on its artifacts, in a sentence's middle. */
@@ -132,7 +132,8 @@ const lineOf = (origin: { line?: string; name?: string }): string => {
 /**
  * The line a notice's row says: what it is about, and, for something that
  * runs on (a leak's processes), whether it still does: "1 process left
- * running · still running", then "· ended" once the hub has heard so.
+ * running, still running", then "1 process left running, ended since" once
+ * the hub has heard so.
  */
 export const noticeLine = (origin: {
   line?: string;
@@ -143,5 +144,5 @@ export const noticeLine = (origin: {
   if (!origin.live) {
     return line;
   }
-  return `${line} ${origin.live === "ended" ? noticeWords.ended : noticeWords.running}`;
+  return `${line}, ${origin.live === "ended" ? noticeWords.ended : noticeWords.running}`;
 };

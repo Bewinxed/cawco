@@ -23,7 +23,7 @@ export const fleetRoutes: Record<string, string> = { ...DEFAULT_ROUTES };
 export const facts: Record<string, Facts> = {
   caw: {
     attention: false,
-    text: decidesWords.leads("Claude Code · Opus 5.5", project),
+    text: decidesWords.leads("Opus 5.5 on Claude Code", project),
   },
   advisor: {
     attention: false,

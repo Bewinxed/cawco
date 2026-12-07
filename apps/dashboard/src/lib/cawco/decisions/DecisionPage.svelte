@@ -305,8 +305,8 @@
             title={pill.title}
             variant={pill.tone}
             ><span>{pill.word}</span>{#if pill.who}<span
-                class="ms-space-1 min-w-0 truncate"
-                data-slot="who">· {pill.who}</span
+                class="ms-space-2 min-w-0 truncate font-normal"
+                data-slot="who">{pill.who}</span
               >{/if}</Badge
           >
         {/if}

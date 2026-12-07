@@ -16,7 +16,7 @@
 </script>
 
 <svelte:head>
-  <title>New project &middot; CawCo</title>
+  <title>New project</title>
 </svelte:head>
 
 <NewProject

@@ -70,7 +70,7 @@
         >
           <p class="type-label">{layer.name}</p>
           <p class="text-tx-2 tabular-nums type-meta">
-            {layer.token} · z {zOf(layer.token)}
+            {layer.token}, z {zOf(layer.token)}
           </p>
         </div>
       {/each}

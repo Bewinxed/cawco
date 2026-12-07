@@ -123,9 +123,9 @@
     const number = named?.number ?? 0;
     let said = `Pin ${number} on ${words}`;
     if (pin?.resolvedAt) {
-      said = `Pin ${number} · resolved`;
+      said = `Pin ${number}, resolved`;
     } else if (pin?.movedAt) {
-      said = `Pin ${number} · its element is gone`;
+      said = `Pin ${number}, its element is gone`;
     }
     return unread ? `${said}, ${commentWords.newAnswer}` : said;
   });

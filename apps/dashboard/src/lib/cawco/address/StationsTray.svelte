@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { andList } from "@cawco/providers/names";
   import { LEDGE_LINE } from "#lib/cawco/home/Caw.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -447,7 +448,7 @@
                 <IconNotYet class="size-icon-md text-tx-2" />
               </span>
               <span class="col-start-2 col-end-4 min-w-0"
-                >Then {ahead.map((one) => NAMES[one]).join(" · ")}</span
+                >Then {andList(ahead.map((one) => NAMES[one]))}</span
               >
             </li>
           {/if}

@@ -226,7 +226,7 @@
       parsed.hash ? shortId(parsed.hash) : undefined,
       parsed.updatedAt ? clock(parsed.updatedAt) : undefined,
     ].filter(Boolean);
-    return parts.length ? parts.join(" · ") : undefined;
+    return parts.length ? parts.join(", ") : undefined;
   });
 
   /** Where this skeleton stands on its screen. */

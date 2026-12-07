@@ -156,7 +156,7 @@ class Updates {
       this.damaged = false;
       this.problem = null;
     } catch (error) {
-      this.problem = `Could not read the update settings — ${failureClause(error)}.`;
+      this.problem = `Could not read the update settings: ${failureClause(error)}.`;
     }
   }
 

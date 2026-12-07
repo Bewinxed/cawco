@@ -38,7 +38,7 @@ export const accountReadWords = {
     parts: readonly string[],
     sessions: number
   ) =>
-    `- ${name}${organization ? ` (${organization})` : ""}: ${[...parts, sessionsWords(sessions)].join(" · ")}`,
+    `- ${name}${organization ? ` (${organization})` : ""}: ${[...parts, sessionsWords(sessions)].join(", ")}`,
   /** One window's use against its floor and its reset; `window` empty for one of no known length. */
   window: (
     window: string,
@@ -190,7 +190,7 @@ export const accountMoveWords = {
     window: string | null,
     room: readonly string[]
   ) =>
-    `${title} stays on ${from}: ${reason}${window ? ` (its ${window} window)` : ""}. ${room.length > 0 ? `Accounts with room: ${room.join(" · ")}.` : "No account has room for it now."}`,
+    `${title} stays on ${from}: ${reason}${window ? ` (its ${window} window)` : ""}. ${room.length > 0 ? `Accounts with room: ${room.join(", ")}.` : "No account has room for it now."}`,
   /** The router reads no account for the session. */
   unread: (title: string) =>
     `${title} runs on no account the router reads, so account_move can't price a move of it.`,

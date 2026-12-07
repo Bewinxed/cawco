@@ -59,9 +59,9 @@ export const taskLinkWords = {
    * the pull request as the hub names it (`PR #418 Fix tray chip overflow`).
    */
   closedUnmergedNote: (pr: string): string =>
-    `${pr} · closed unmerged · needs you`,
+    `${pr} closed unmerged. It needs you`,
   /** An Actions run a task waits on failed: said once, likewise. */
-  runFailedNote: (run: string): string => `${run} · run failed · needs you`,
+  runFailedNote: (run: string): string => `${run} failed. It needs you`,
   /** Under either: what it means for the task, and what the person can do. */
   blockedNoteBody: (kind: "pr" | "run"): string =>
     kind === "pr"

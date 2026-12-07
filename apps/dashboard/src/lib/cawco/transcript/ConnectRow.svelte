@@ -82,9 +82,9 @@
     >
     {#if after}
       <span
-        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-body data-[connect=connected]:flex-none data-[connect=expired]:flex-none data-[connect=expired]:text-caution text-tx-2 flex-1"
+        class="ms-space-2 min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-body data-[connect=connected]:flex-none data-[connect=expired]:flex-none data-[connect=expired]:text-caution text-tx-2 flex-1"
         data-connect={kind}
-        title={after}>· {after}</span
+        title={after}>{after}</span
       >
     {:else}
       <span class="flex-1" data-box></span>

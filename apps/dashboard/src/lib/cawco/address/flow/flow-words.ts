@@ -261,7 +261,7 @@ function httpsWords(flow: AddressFlow): StateWords {
       lines: [
         `CawCo got ${flow.name}'s certificate and renews it itself. ${flow.name}/ sends you on here.`,
       ],
-      meta: { text: "Certificate held · renews 21 Jan 2027", live: false },
+      meta: { text: "Certificate held, renews 21 Jan 2027", live: false },
       primary: { label: "Done", act: () => flow.go("done") },
     };
   }

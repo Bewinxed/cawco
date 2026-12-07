@@ -29,6 +29,7 @@
   import { shortId } from "@cawco/core/short-id";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   /**
    * What a fleet row used to be, newest first, each one a click from being
    * the current one again. One list for every row that keeps a history and
@@ -89,12 +90,11 @@
         >
           <span class="flex flex-col gap-space-1">
             <span class="type-label text-tx">{version.name}</span>
-            <span data-slot="note" class="max-w-measure type-meta text-tx-2">
-              {new Date(version.createdAt).toLocaleString()}
-              · from {versionSource(version.source)}
-              ·
+            <Facts class="max-w-measure" data-slot="note">
+              <span>{new Date(version.createdAt).toLocaleString()}</span>
+              <span>from {versionSource(version.source)}</span>
               <code class="type-code leading-sm">{shortId(version.hash)}</code>
-            </span>
+            </Facts>
           </span>
           <Button
             disabled={restoring !== null && restoring !== version.id}

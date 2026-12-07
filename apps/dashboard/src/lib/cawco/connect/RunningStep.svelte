@@ -48,7 +48,7 @@
       }
       const past = ran > row.limit;
       return {
-        text: `${clockOf(ran)} of ${clockOf(row.limit)}${past ? " · Past its limit" : ""}`,
+        text: `${clockOf(ran)} of ${clockOf(row.limit)}${past ? ", past its limit" : ""}`,
         past,
       };
     }
@@ -76,8 +76,8 @@
 <div class="flex flex-col gap-space-3" {@attach clock.watch}>
   <p data-slot="started" class="m-0 type-meta text-tx-2">
     {install.route === "ssh"
-      ? `over SSH · started ${timeOf(install.startedAt)}`
-      : `by a command · listening since ${timeOf(install.startedAt)}`}
+      ? `Over SSH, started ${timeOf(install.startedAt)}`
+      : `By a command, listening since ${timeOf(install.startedAt)}`}
   </p>
 
   <ol data-slot="steps" class="m-0 flex list-none flex-col p-0">

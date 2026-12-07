@@ -34,7 +34,7 @@
       label: "Mono",
       // golar-ignore-next-line house/mono-in-code-role -- the specimen of the mono face itself, at the size it is judged at
       glyphs: "type-title font-(family-name:--font-mono)",
-      phrase: "⌘ K · ⇧ ⌘ N · build-box ↵",
+      phrase: "⌘ K, ⇧ ⌘ N, build-box ↵",
       words: "type-code",
     },
   ] as const;
@@ -46,7 +46,7 @@
     {@const lacks = GLYPHS.filter((glyph) => !draws(face.ranges, glyph))}
     <!-- mark-line: the arrows are the specimen's own text, set as words, not marks beside them -->
     <div class="flex min-w-0 flex-col gap-space-2">
-      <p class="text-tx-2 type-meta">{line.label} · {nameOf(face.family)}</p>
+      <p class="text-tx-2 type-meta">{line.label}: {nameOf(face.family)}</p>
       <p
         class={[
           "flex flex-wrap gap-x-space-3 gap-y-space-1 text-tx",

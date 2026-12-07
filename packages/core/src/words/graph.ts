@@ -257,8 +257,8 @@ export const graphWords = {
   /** A press on the lanes' empty part scrubs, as the ruler does; with Shift, a press on a bar does too. */
   laneScrub:
     "Press anywhere on the lanes to move the playhead; Shift and press on a bar to move it over the bar.",
-  /** The playhead's time over the move's length, tabular figures; a narrow corner breaks it after the slash, never between a figure and its unit. */
-  playhead: (at: Figure, of: Figure) => `${at}\u00a0/ ${of}\u00a0ms`,
+  /** The playhead's time over the move's length, tabular figures; a narrow corner breaks it after "of", never between a figure and its unit. */
+  playhead: (at: Figure, of: Figure) => `${at}\u00a0of ${of}\u00a0ms`,
   scrub: "Time",
   /** A clip's two handles on its bar. */
   clipStarts: (clip: string) => `Start of ${clip}`,

@@ -5,7 +5,8 @@
     /** What it is or how it stands, in words: its badge's words, beside its state's glyph for a state. */
     badge: string;
     icon: "server" | "key" | "folder";
-    meta: string;
+    /** The facts under its name, each its own element (ui/facts). */
+    meta: readonly string[];
     name: string;
     /**
      * Its state, as a badge holding the state's live glyph and its words at
@@ -45,14 +46,14 @@
   export const CAPTURE_MACHINES: PieceMachine[] = [
     {
       name: "build-box",
-      meta: "Linux · 3 sessions running",
+      meta: ["Linux", "3 sessions running"],
       badge: "Live",
       icon: "server",
       state: "live",
     },
     {
       name: "build-box",
-      meta: "Linux · 3 sessions running",
+      meta: ["Linux", "3 sessions running"],
       badge: "Live",
       icon: "server",
       state: "live",
@@ -80,7 +81,7 @@
 
   export const CAPTURE_FILE: PieceFile = {
     name: "Hub release notes",
-    kind: "PNG · 1.2 MB",
+    kind: "PNG image, 1.2 MB",
     state: "Draft",
     picture: MOCK_PICTURE,
   };
@@ -92,6 +93,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { Facts } from "#lib/components/ui/facts/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Row, RowList } from "#lib/components/ui/row/index.js";
@@ -153,7 +155,7 @@
               <IconTile icon={mark} tone="muted" />
             {/snippet}
             <span class="line-clip type-label text-tx">{machine.name}</span>
-            <span class="line-clip type-meta text-tx-2">{machine.meta}</span>
+            <Facts class="min-w-0" facts={machine.meta} line="one" />
             {#snippet trail()}
               {#if machine.state}
                 <Badge

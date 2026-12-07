@@ -206,8 +206,9 @@
         class="px-space-3 pt-space-2 pb-space-1 text-tx type-meta font-medium"
         data-flyover-head
       >
-        {name}
-        · {count === 1 ? "1 session" : `${count} sessions`}
+        {name}<span class="ms-space-3 font-normal text-tx-2"
+          >{count === 1 ? "1 session" : `${count} sessions`}</span
+        >
       </p>
       <ul data-slot="list" aria-label={label} class="flex flex-col">
         {#each sessions as session (session.id)}

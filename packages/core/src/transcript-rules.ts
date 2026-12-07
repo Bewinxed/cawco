@@ -923,7 +923,7 @@ export function mapFrame(
       switch (sdk.subtype) {
         case "init":
           mapping.blocks.push(
-            systemLine(base, "system.init", `Session started · ${sdk.model}`, {
+            systemLine(base, "system.init", `Session started on ${sdk.model}`, {
               subtype: "init",
               model: sdk.model,
               permissionMode: sdk.permissionMode,
@@ -2368,12 +2368,12 @@ function askAnsweredTitle(
   const answers =
     question && answered.outcome === "answered" ? answersOf(text) : [];
   if (answers.length > 0) {
-    return noticeWords.askAnsweredWith(answers.join(" · "));
+    return noticeWords.askAnsweredWith(answers.join("; "));
   }
   const dismissed =
     question && answered.outcome === "dismissed" ? dismissedOf(text) : [];
   return dismissed.length > 0
-    ? noticeWords.askDismissedWith(dismissed.join(" · "))
+    ? noticeWords.askDismissedWith(dismissed.join(" "))
     : noticeWords.askAnswered[answered.outcome];
 }
 

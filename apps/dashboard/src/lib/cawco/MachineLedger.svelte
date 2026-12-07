@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { Facts } from "#lib/components/ui/facts/index.js";
   /** What a ledger row reads of its machine. */
   export interface LedgerMachine {
     hostname: string;
@@ -93,9 +94,11 @@
                   ></span>
                 </span>
               </span>
-              <span class="truncate type-meta text-tx-2"
-                >{os.label}{on ? "" : " · offline"}</span
-              >
+              <Facts
+                class="min-w-0"
+                facts={[os.label, !on && "offline"]}
+                line="one"
+              />
             </span>
           </span>
         </Table.Cell>

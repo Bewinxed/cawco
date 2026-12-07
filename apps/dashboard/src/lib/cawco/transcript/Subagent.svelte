@@ -162,11 +162,13 @@
         variant={PHASE_BADGE[phase]}
         {@attach clock.watch}
       >
-        {phase}
+        <span>{phase}</span>
         {#if view.steps}
-          · {view.steps} step{view.steps === 1 ? "" : "s"}
+          <span class="ms-space-2"
+            >{view.steps} step{view.steps === 1 ? "" : "s"}</span
+          >
         {/if}
-        <span role="timer">· {elapsed}</span>
+        <span class="ms-space-2" role="timer">{elapsed}</span>
       </Badge>
     </Collapsible.Trigger>
 

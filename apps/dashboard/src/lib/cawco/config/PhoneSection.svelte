@@ -45,7 +45,7 @@
       ({ devices } = answer);
       loaded = true;
     } catch (error) {
-      readError = `Could not read the push settings — ${failureClause(error)}.`;
+      readError = `Could not read the push settings: ${failureClause(error)}.`;
     }
   }
 

@@ -239,12 +239,12 @@
     const label =
       said === null || said.raw
         ? preview.words
-        : [said.words, said.local].filter(Boolean).join(" · ");
+        : [said.words, said.local].filter(Boolean).join(", ");
     const nextRun =
       next === undefined ? words.noRunThisWeek : words.nextRunAt(whenOf(next));
     return {
       label,
-      line: `${label} · ${nextRun}`,
+      line: `${label}. ${nextRun}`,
       runs: preview.nextRuns,
       cut: preview.nextRunsCut,
       /** The hub is still reading what the fields hold now. */

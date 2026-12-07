@@ -136,11 +136,11 @@ export const triggerWords = {
   /**
    * A fresh session's title, where its trigger names none of its own: its
    * thing's name, a link's label in its place, and what happened to it
-   * ("Fix the tray · new comment").
+   * ("Fix the tray: new comment").
    */
   title: (thing: string, kind: keyof typeof DID) => {
     const plain = plainOf(thing);
-    return `${plain.charAt(0).toUpperCase()}${plain.slice(1)} · ${DID[kind]}`;
+    return `${plain.charAt(0).toUpperCase()}${plain.slice(1)}: ${DID[kind]}`;
   },
   /**
    * An inbound event's session's title: what arrived and on what ("GitHub

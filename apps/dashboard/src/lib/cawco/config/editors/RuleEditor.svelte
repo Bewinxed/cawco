@@ -250,7 +250,7 @@
       {form}
       label={rulesWords.ruleName}
       bind:name={draft.name}
-      off="Off — it watches nothing"
+      off="Off, it watches nothing"
       on="Watching every session it applies to"
       placeholder="Name this rule"
       problem={shown("name")}
@@ -277,7 +277,7 @@
         value={draft.matchKind}
       />
       {#snippet needsJev()}
-        Meaning rules need Jev —
+        Meaning rules need Jev:
         <a class="underline underline-offset-2" href="/config/models"
           >set a TypeSafe key or connect OpenRouter in {sectionOf("models")
             .label}</a

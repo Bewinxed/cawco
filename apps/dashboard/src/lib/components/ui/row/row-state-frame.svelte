@@ -16,28 +16,28 @@
   const FLEET: PieceMachine[] = [
     {
       name: "build-box",
-      meta: "Linux · 3 sessions running",
+      meta: ["Linux", "3 sessions running"],
       badge: "Live",
       icon: "server",
       state: "live",
     },
     {
       name: "studio-mac",
-      meta: "macOS · nothing running",
+      meta: ["macOS", "nothing running"],
       badge: "Idle",
       icon: "server",
       state: "idle",
     },
     {
       name: "cloud-runner",
-      meta: "Linux · last seen 2 hours ago",
+      meta: ["Linux", "last seen 2 hours ago"],
       badge: "Away",
       icon: "server",
       state: "away",
     },
     {
       name: "nimbus-build-02",
-      meta: "Linux · a session asks for you",
+      meta: ["Linux", "a session asks for you"],
       badge: "Needs you",
       icon: "server",
       state: "needs",
@@ -46,10 +46,10 @@
 
   /** The same four in German, where a state's word runs longest ("Needs you", "Braucht dich"). */
   const GERMAN = [
-    { meta: "Linux · 3 Sitzungen laufen", badge: "Aktiv" },
-    { meta: "macOS · nichts läuft", badge: "Bereit" },
-    { meta: "Linux · zuletzt vor 2 Stunden", badge: "Abwesend" },
-    { meta: "Linux · eine Sitzung fragt nach dir", badge: "Braucht dich" },
+    { meta: ["Linux", "3 Sitzungen laufen"], badge: "Aktiv" },
+    { meta: ["macOS", "nichts läuft"], badge: "Bereit" },
+    { meta: ["Linux", "zuletzt vor 2 Stunden"], badge: "Abwesend" },
+    { meta: ["Linux", "eine Sitzung fragt nach dir"], badge: "Braucht dich" },
   ];
   const FLEET_DE: PieceMachine[] = FLEET.map((machine, k) => ({
     ...machine,

@@ -329,7 +329,7 @@
     >
       <h1 class="type-title m-0">Cawco-Dev</h1>
       <p class="type-body m-0 text-tx-2">
-        31 tasks · 4 in review · 2 sessions working
+        31 tasks, 4 in review, 2 sessions working
       </p>
     </div>
     <Elevated

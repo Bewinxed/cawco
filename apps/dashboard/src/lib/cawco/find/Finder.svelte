@@ -832,9 +832,8 @@
         data-box
       />
       <span class="flex-1 min-w-0 overflow-clip whitespace-nowrap text-ellipsis"
-        >Waiting for you<span class="px-space-1">·</span><span
-          data-slot="num"
-          class="num">{waitingCount}</span
+        >Waiting for you<span data-slot="num" class="ms-space-3 num text-tx-2"
+          >{waitingCount}</span
         ></span
       >
       <ChevronRight
@@ -857,32 +856,31 @@
   {:else if item.t === "coverage"}
     <div
       data-slot="coverage"
-      class="flex items-center flex-none h-7 px-space-3 type-meta text-tx-2"
+      class="flex items-center gap-space-3 flex-none h-7 px-space-3 type-meta text-tx-2"
       data-flip
     >
       {#if finder.missing.length > 0}
         <span data-slot="num" class="num"
           >{answered} of {machines(machineCount)}</span
-        ><span class="px-space-1">·</span>{missingNames} didn't<span
-          class="px-space-1">·</span
         >
+        <span>{missingNames} didn't</span>
       {/if}
       {#if finder.indexing.length > 0}
-        {indexingNames}
-        {finder.indexing.length === 1 ? "is" : "are"} still indexing<span
-          class="px-space-1">·</span
+        <span
+          >{indexingNames}
+          {finder.indexing.length === 1 ? "is" : "are"} still indexing</span
         >
       {/if}
       {#each finder.unread as machine (machine.machineId)}
-        {searchWords.unreadTranscripts(
-          machine.unreadTranscripts,
-          machine.name
-        )}<span class="px-space-1">·</span>
+        <span
+          >{searchWords.unreadTranscripts(
+            machine.unreadTranscripts,
+            machine.name
+          )}</span
+        >
       {/each}
       {#if finder.droppedWord !== null}
-        {searchWords.droppedWord(finder.droppedWord)}<span class="px-space-1"
-          >·</span
-        >
+        <span>{searchWords.droppedWord(finder.droppedWord)}</span>
       {/if}
       <Button
         pad="none"
@@ -979,8 +977,10 @@
     <!-- The back control and the sort are boxes of their own; the title
          stands between them on .mark-text, its x-height on their middle. -->
     <span class="mark-text flex-1 type-label text-tx"
-      >Waiting for you{#if waitingCount > 0}<span class="px-space-1">·</span
-        ><span data-slot="num" class="num">{waitingCount}</span>{/if}</span
+      >Waiting for you{#if waitingCount > 0}<span
+          data-slot="num"
+          class="ms-space-3 num text-tx-2">{waitingCount}</span
+        >{/if}</span
     >
     <Choice
       label="Sort"

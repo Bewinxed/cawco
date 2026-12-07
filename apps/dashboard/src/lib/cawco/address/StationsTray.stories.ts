@@ -12,7 +12,7 @@ import AddressTrayDesk from "./preview/AddressTrayDesk.svelte";
 import AddressTrayPhone from "./preview/AddressTrayPhone.svelte";
 
 export default {
-  title: "Address tray/C · Stations that tick",
+  title: "Address tray/C: Stations that tick",
   component: AddressTrayDesk,
   args: { direction: "stations" },
 };

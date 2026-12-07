@@ -497,7 +497,7 @@
       >
       <p class="min-w-0 type-meta text-tx-2 wrap-anywhere">
         <code class="type-code leading-sm text-tx">{choice.address}</code
-        >{#if choice.lan}{`, ${words.behindRouter}`}{/if}{#if !choice.online}{` · ${words.offline}`}{/if}
+        >{#if choice.lan}{`, ${words.behindRouter}`}{/if}{#if !choice.online}{`, ${words.offline}`}{/if}
       </p>
     </div>
     <Button
@@ -978,7 +978,8 @@
         <p class="min-w-0 type-meta text-tx-2 wrap-anywhere" data-relay-line>
           <code class="type-code leading-sm text-tx"
             >{summary.machine.address}</code
-          >{#if summary.name}{" · "}<code class="type-code leading-sm text-tx"
+          >{#if summary.name}<code
+              class="ms-space-3 type-code leading-sm text-tx"
               >{summary.name}</code
             >{/if}
         </p>
@@ -1078,7 +1079,7 @@
         >
           {#if summary.endsAt}{words.certificateEnds(
               summary.endsAt
-            )}{" · "}{/if}{summary.proven
+            )}{". "}{/if}{summary.proven
             ? words.provenBy(summary.proven.device, summary.proven.at)
             : words.notProven}
         </p>

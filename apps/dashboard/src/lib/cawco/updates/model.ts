@@ -141,7 +141,7 @@ export function releaseNotes(notes: string | undefined): ReleaseNotes | null {
             (section) =>
               `${section.items.length} ${section.heading?.toLowerCase()}`
           )
-          .join(" · ")
+          .join(", ")
       : plural(count, "change"),
   };
 }
@@ -210,7 +210,7 @@ function retiringWords(keeper: RetiringKeeper): string {
  * Nothing waits on it: new sessions start on the current build.
  */
 const handingOver = (u: BinaryUpdateState): string =>
-  (u.retiringKeepers ?? []).map(retiringWords).join(" · ");
+  (u.retiringKeepers ?? []).map(retiringWords).join(", ");
 
 /**
  * What a ready build waits for, in words: the work in flight its restart
@@ -273,7 +273,7 @@ const offlineCell = (
     text: said.text,
     meta: [spawnWords.machines.offline, seenWords(last.seenAt)]
       .filter((part) => part !== undefined)
-      .join(" · "),
+      .join(", "),
   };
 };
 
@@ -364,7 +364,7 @@ function phaseCell(u: BinaryUpdateState, policy: BinaryUpdatePolicy): Cell {
             ? "installs when its work in flight ends"
             : "installs within a minute"
         ),
-        meta: waiting.length > 0 ? waiting.join(" · ") : undefined,
+        meta: waiting.length > 0 ? waiting.join(", ") : undefined,
         buttons: policy.autoUpdate ? [] : ["cancel"],
       };
     }
@@ -709,13 +709,13 @@ function installLine(machine: ReportingMachine, name: string): NoticeLine {
     return { state: "done", text: `✓ ${name}` };
   }
   if (state.phase === "installing") {
-    return { state: "busy", text: `${name} · restarting` };
+    return { state: "busy", text: `${name} is restarting` };
   }
   if (state.phase === "downloading") {
     const progress = downloadProgress(state);
     return {
       state: "busy",
-      text: `${name} · downloading${progress ? `, ${progress}` : ""}`,
+      text: `${name} is downloading${progress ? `, ${progress}` : ""}`,
     };
   }
   if (state.phase === "waiting-for-hub") {
@@ -725,10 +725,10 @@ function installLine(machine: ReportingMachine, name: string): NoticeLine {
   if (waiting.length > 0) {
     return {
       state: "wait",
-      text: `· ${name} · waiting for ${waiting.join(", ")}`,
+      text: `${name} waits for ${waiting.join(", ")}`,
     };
   }
-  return { state: "wait", text: `· ${name} · waiting` };
+  return { state: "wait", text: `${name} is waiting` };
 }
 
 /** 2. An install this tab asked for, or the hub restarting under it. */

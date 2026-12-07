@@ -149,7 +149,7 @@ export const routinesWords = {
   delivered: "Delivered",
   paused: "Paused",
   /** A run's word and its exact time, for a hover. */
-  wordAt: (word: string, at: string) => `${word} · ${at}`,
+  wordAt: (word: string, at: string) => `${word} at ${at}`,
 
   // A routine's ⋯.
   runNow: "Run now",
@@ -378,11 +378,11 @@ export const routineToolWords = {
     stage
       ? `Its task is in ${stage}, so it has ended. Move the task out of ${stage} to turn it back on.`
       : "Its task is no longer on the board, so it has ended.",
-  /** A run's line on its routine's thread, by its slot as it reads ("Run · 09:00"). */
-  runNote: (slot: string): string => `Run · ${slot}`,
+  /** A run's line on its routine's thread, by its slot as it reads ("Run at 09:00"). */
+  runNote: (slot: string): string => `Run at ${slot}`,
   /** A run that failed twice: its line on the thread. */
   runFailedTwiceNote: (slot: string): string =>
-    `Run · ${slot} · failed twice · needs you`,
+    `Run at ${slot} failed twice. It needs you`,
   /** A session made the routine: the line on its thread; `who` is "Caw", "A delegate" or "A session". */
   madeNote: (who: string): string => `${who} set up this routine`,
   /** A session's routine that turns itself off unless kept: the day it does, on its thread and in its push. */
@@ -390,15 +390,15 @@ export const routineToolWords = {
     `Turns off on ${date} unless you keep it: Keep is in its menu in Routines.`,
   /** A run said stop: its line on the routine's thread. */
   stoppedNote: (slot: string): string =>
-    `Run · ${slot} · stop condition met · routine ended`,
+    `Run at ${slot} met its stop condition, so the routine ended`,
   /** A run asked the owner: its line on the routine's thread, over the question. */
-  askedNote: (slot: string): string => `Run · ${slot} · asks you · needs you`,
+  askedNote: (slot: string): string => `Run at ${slot} asks you something`,
   /** A session moved a routine to done and is none of its runs. */
   doneNotRun: (taskId: string): string =>
     `${taskId} is a routine: only one of its runs (with task_result routine stop) or the owner moves it to done. To end it, move it to a dropped stage; to pause it, task_update with enabled false.`,
   /** A session's routine's notice: its stop condition, and its deadline. */
   madeStop: (stop: string, until: string | null): string =>
-    `Stops when · ${stop}${until ? ` · needs you if not by ${until}` : ""}`,
+    `Stops when ${stop}${until ? `. Needs you if not by ${until}` : ""}`,
   /** `task_start` on a routine: its run by hand, as it was filed. */
   ranNow: (taskId: string, state: string, reason: string | null): string =>
     state === "skipped" || state === "queued"

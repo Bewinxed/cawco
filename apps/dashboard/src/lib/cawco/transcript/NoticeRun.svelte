@@ -68,8 +68,8 @@
         >{line}</span
       >
       {#if more > 0}
-        <span data-slot="more" class="flex-none text-tx-2 num"
-          >· {noticeWords.more(more)}</span
+        <span data-slot="more" class="ms-space-1 flex-none text-tx-2 num"
+          >{noticeWords.more(more)}</span
         >
       {/if}
       <span data-slot="chev" class="inline-flex flex-none" data-box

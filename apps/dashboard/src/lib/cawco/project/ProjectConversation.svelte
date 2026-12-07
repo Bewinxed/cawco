@@ -170,7 +170,7 @@
     }
     const tool = shown ? asksStore.currentToolOf(shown) : null;
     return tool
-      ? [tool.name, tool.glance].filter(Boolean).join(" · ")
+      ? [tool.name, tool.glance].filter(Boolean).join(": ")
       : conversationWords.status.working;
   });
   function newConversation() {
@@ -778,7 +778,7 @@
         {kept}
         onclose={cardClose}
         sessionId={shown}
-        title="Caw · {projectName}"
+        title="Caw in {projectName}"
       />
     </Popover.Content>
   </Popover.Root>
