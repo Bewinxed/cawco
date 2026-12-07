@@ -18,4 +18,12 @@ export default {
 export const Conversation = {};
 
 /** caw-landing's page open in its tab. */
-export const ProjectPage = { args: { open: "project" } };
+export const ProjectPage = {
+  args: { open: "project" },
+  // The pane loads the project page on first need (PaneLeaf's `await
+  // projectPage()`), holding the screen until it is in: loaded here first,
+  // the screen stands drawn when its frame is read.
+  async beforeEach() {
+    await import("#lib/cawco/project/ProjectPage.svelte");
+  },
+};

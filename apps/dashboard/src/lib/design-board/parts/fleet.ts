@@ -32,6 +32,7 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import type { InstanceRow, WorkItemSummary } from "@cawco/core/protocol";
 import type { UserQuestion } from "@cawco/core/session-messages";
+import type { StagesView, TaskList, TaskSummary } from "@cawco/core/task-views";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { hubPath } from "@cawco/hub/client";
 import { harnessOf, idOf, seedSidebar } from "#lib/cawco/sidebar-fixture.js";
@@ -880,8 +881,150 @@ const FORECAST = (): ProviderForecast => {
   };
 };
 
+/** The project the screen's project tab opens (sidebar-fixture.ts). */
+const LANDING = "p-landing";
+
+/** caw-landing's stages, as its stages.md names them. */
+const LANDING_STAGES: StagesView = {
+  stages: [
+    { name: "Ready", kind: "todo", hooks: {} },
+    { name: "Doing", kind: "active", hooks: {} },
+    { name: "Review", kind: "you", hooks: {} },
+    { name: "Shipped", kind: "done", hooks: {} },
+  ],
+  moves: [{ from: "*", to: "*", who: ["you"] }],
+  views: [],
+  starters: [],
+  routineStarters: [],
+  decisionStarters: [],
+  problems: [],
+  template: null,
+  source: "file",
+};
+
+/** caw-landing's tasks: [number, title, stage, labels, to-dos done of total, hours since it moved]. */
+const LANDING_TASKS: [
+  number: number,
+  title: string,
+  stage: string,
+  labels: string[],
+  todos: [done: number, total: number],
+  hoursAgo: number,
+][] = [
+  [
+    31,
+    "Cut the hero video to six seconds and caption it in four languages",
+    "Doing",
+    ["hero", "video"],
+    [2, 5],
+    1,
+  ],
+  [28, "Pricing page copy pass", "Review", ["copy"], [4, 4], 29],
+  [
+    34,
+    "Swap the customer logos row for the three case studies with numbers",
+    "Ready",
+    ["social-proof"],
+    [0, 3],
+    6,
+  ],
+  [
+    35,
+    "Open Graph cards for every docs page, drawn from its title",
+    "Ready",
+    ["seo"],
+    [0, 0],
+    20,
+  ],
+  [
+    33,
+    "The waitlist form says what happens next once it is sent",
+    "Doing",
+    ["forms", "copy"],
+    [1, 2],
+    3,
+  ],
+  [
+    25,
+    "Lighthouse back over 95 on a phone: the fonts preloaded, the hero poster sized",
+    "Shipped",
+    ["performance"],
+    [3, 3],
+    72,
+  ],
+  [
+    22,
+    "Dark scheme for the landing, following the system's",
+    "Shipped",
+    ["theme"],
+    [5, 5],
+    120,
+  ],
+];
+
+/**
+ * caw-landing's tasks as the hub lists them (`GET /api/projects/p-landing/tasks`):
+ * live ones, or none with `archived`.
+ */
+function landingTasks(url: URL): TaskList {
+  const now = Date.now();
+  const tasks: TaskSummary[] = url.searchParams.has("archived")
+    ? []
+    : LANDING_TASKS.map(
+        ([number, title, stage, labels, [done, total], hoursAgo]) => {
+          const kind =
+            LANDING_STAGES.stages.find((one) => one.name === stage)?.kind ??
+            null;
+          const movedAt = now - hoursAgo * HOUR_MS;
+          return {
+            archivedAt: null,
+            attempts: [],
+            builtOn: [],
+            closeReason: null,
+            completedAt: kind === "done" ? movedAt : null,
+            createdAt: movedAt - 2 * DAY_MS,
+            createdBy: null,
+            droppedAt: null,
+            duplicateOf: null,
+            fields: {},
+            foundIn: null,
+            heldBy: null,
+            id: `tsk-${number}`,
+            kind,
+            labels,
+            lastAttemptFailed: false,
+            lastAttemptStopped: false,
+            links: [],
+            liveAttempt: kind === "active",
+            needsYou: kind === "you",
+            number,
+            outputs: [],
+            partOf: null,
+            parts: [],
+            path: `tasks/tsk-${number}.md`,
+            problem: null,
+            queuedStart: false,
+            rank: null,
+            ready: kind === "todo",
+            stage,
+            startedAt: kind === "todo" ? null : movedAt - DAY_MS,
+            startProblem: null,
+            title,
+            todos: { done, total },
+            type: null,
+            unblocks: [],
+            updatedAt: movedAt,
+            updatedBy: null,
+            waits: [],
+            waitsOn: [],
+          };
+        }
+      );
+  return { problems: [], stagesProblems: [], tasks, tracker: "cawco" };
+}
+
 /** What the stand-in hub answers, by path. */
-const ANSWERS: Record<string, () => unknown> = {
+const ANSWERS: Record<string, (url: URL) => unknown> = {
   [hubPath(hub.api.accounts.forecast)]: FORECAST,
   [hubPath(hub.api.find)]: () => FIND,
   [hubPath(hub.api["work-items"]({ id: CHANGED_IN }))]: () => WORK[0],
@@ -896,6 +1039,8 @@ const ANSWERS: Record<string, () => unknown> = {
     prompt: "Copy the hub's database and run tonight's migrations against it.",
     projectId: CHIP_IDS.project,
   }),
+  [hubPath(hub.api.projects({ id: LANDING }).tasks)]: landingTasks,
+  [hubPath(hub.api.projects({ id: LANDING }).stages)]: () => LANDING_STAGES,
   [hubPath(hub.api.workspaces({ id: CHIP_IDS.workspace }).opens)]: () => ({
     kind: "machine",
     machineId: BUILD,
@@ -916,12 +1061,12 @@ function standInHub(): void {
   stood = true;
   globalThis.fetch = new Proxy(globalThis.fetch, {
     apply: (native, _this, [input, init]: Parameters<typeof fetch>) => {
-      const { pathname } = new URL(new Request(input).url);
-      const answer = ANSWERS[pathname];
+      const url = new URL(new Request(input).url);
+      const answer = ANSWERS[url.pathname];
       if (answer) {
-        return Promise.resolve(Response.json(answer()));
+        return Promise.resolve(Response.json(answer(url)));
       }
-      if (pathname.startsWith("/api/")) {
+      if (url.pathname.startsWith("/api/")) {
         return new Promise<Response>(() => undefined);
       }
       return native(input, init);

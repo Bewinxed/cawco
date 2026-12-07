@@ -22,6 +22,8 @@ import AskTranscriptPart from "./ask-transcript-part.svelte";
 export default {
   title: "Parts/Asks",
   component: AskPart,
+  // Each part is drawn as the pane holds it, at a desk's width.
+  parameters: { viewport: 1440 },
   async beforeEach() {
     const { seedAsks } = await import("./asks");
     seedAsks();

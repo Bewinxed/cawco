@@ -20,6 +20,8 @@ import TopBarPart from "./top-bar-part.svelte";
 export default {
   title: "Parts/Shell",
   component: SidebarPart,
+  // Each part is drawn as the pane holds it, at a desk's width.
+  parameters: { viewport: 1440 },
 };
 
 /** The sidebar on a desk, in the Shell's rail on the page's ground, and as the phone's sheet. */
@@ -29,16 +31,10 @@ export const Sidebar = {};
 export const SidebarAway = { args: { away: true } };
 
 /** The bar across the top of the screen, a conversation open under it. */
-export const TopBar = {
-  component: TopBarPart,
-  parameters: { viewport: 1440 },
-};
+export const TopBar = { component: TopBarPart };
 
 /** Caw on a desk: his column beside the pane, as the Shell stands it; on a phone his panel hung from the bar's glass: an update, a failed update with its error, a page to judge, and this browser's notifications. */
-export const CawPanel = {
-  component: CawPanelPart,
-  parameters: { viewport: 1440 },
-};
+export const CawPanel = { component: CawPanelPart };
 
 /** A session's card when I rest on its row: working, idle, away, needing me, and failed. */
 export const SessionCards = { component: CardsPart };
@@ -69,7 +65,4 @@ export const HomeNoMachines = {
 };
 
 /** The New Session dialog on a desk, open over the fleet. */
-export const NewSession = {
-  component: NewSessionPart,
-  parameters: { viewport: 1440 },
-};
+export const NewSession = { component: NewSessionPart };

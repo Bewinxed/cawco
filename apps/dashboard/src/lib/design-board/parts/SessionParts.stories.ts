@@ -18,6 +18,8 @@ import TrayPart from "./tray-part.svelte";
 export default {
   title: "Parts/Session",
   component: TabsPart,
+  // Each part is drawn as the pane holds it, at a desk's width.
+  parameters: { viewport: 1440 },
 };
 
 /** My open conversations as tabs: one in front, one under my pointer, one waiting on me, and a long title. */
@@ -36,7 +38,4 @@ export const ComposerRecall = { component: ComposerRecallPart };
 export const DelegateTray = { component: TrayPart };
 
 /** Every inline chip a conversation draws, one kind to a line: sessions, machines, a project, a file, a task and its to-do, a plan and its step, artifacts, a pin, a change, a decision, a routine, a workspace and a commit. */
-export const InlineChips = {
-  component: InlineChipsPart,
-  parameters: { viewport: 1440 },
-};
+export const InlineChips = { component: InlineChipsPart };
