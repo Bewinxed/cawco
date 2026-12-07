@@ -4,13 +4,13 @@
    * asks him to check) and what came of it: its change itself at a glance
    * (ChangeGlimpse: the file it changed most, its first changed lines,
    * opening the full diff), then Send back and Approve at opposite ends
-   * (NeedActs), each naming the stage it moves the task to.
+   * (ui/act-row ActRow), each naming the stage it moves the task to.
    */
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconReset, IconTick } from "#lib/icons.js";
   import ChangeGlimpse from "./ChangeGlimpse.svelte";
   import type { ShapeNeed, ShapeVerdict } from "./home-shape";
-  import NeedActs from "./NeedActs.svelte";
 
   let {
     need,
@@ -26,7 +26,7 @@
 {#if first}
   <ChangeGlimpse change={first} />
 {/if}
-<NeedActs>
+<ActRow>
   {#snippet back()}
     <Button
       aria-label="Send back to {need.review.backTo}: {need.want}"
@@ -49,4 +49,4 @@
       variant="neutral"
     />
   {/snippet}
-</NeedActs>
+</ActRow>
