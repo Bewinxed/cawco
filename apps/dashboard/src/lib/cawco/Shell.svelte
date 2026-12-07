@@ -1953,8 +1953,8 @@
           </div>
         {/if}
         <!-- No always-on hub dot: a green light that is green 99% of the time
-           says nothing. Connection health is the band below (HubBand), which
-           is shown only when the hub is NOT connected. The theme toggle
+           says nothing. Connection health is the band below (HubBand) and a
+           conversation's own wave, shown only when the hub is NOT connected. The theme toggle
            lives in the rail's footer with the account row. -->
       </div>
     </header>
@@ -2121,16 +2121,19 @@
           {/if}
         {/if}
 
-        <!-- The one place the hub connection is spoken of (HubBand): a row
-           under the bar (over it under the drawer's line) that moves the
-           page down, never over it. -->
+        <!-- The hub connection's band (HubBand): a row under the bar (over it
+           under the drawer's line) that moves the page down, never over it.
+           A conversation in front says the hub's drops itself
+           (pane-said.svelte.ts). -->
         {#if under}
           <!-- The scroll edge effect under the bar floating over the page:
              what scrolls beneath it blurs and fades into the shell's ground,
              from the first scroll (HeadFade, as BarFloat draws it). -->
           <HeadFade band="var(--spacing-top-bar)" tint="bg-(--ground)" />
         {/if}
-        <HubBand />
+        <HubBand
+          conversation={onSession && workspace.activeSessionId !== null}
+        />
 
         <!-- The old thumb bar is gone, so this region reclaims its height. On a
          session route the composer owns its own bottom inset; everywhere else

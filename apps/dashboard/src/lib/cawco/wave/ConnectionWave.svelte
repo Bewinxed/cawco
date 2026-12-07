@@ -7,88 +7,40 @@
   and where no wave can be drawn (motion reduced, no WebGL 2) crosses on
   opacity alone. Nothing here takes room or moves a row: the dim is a
   backdrop over what is there, left out of the picture the wave bends
-  (`data-dw-skip`). The composer's hint says the state.
+  (`data-dw-skip`). The composer's connection row says the state.
 -->
 <script lang="ts" module>
-  import type { SaidLook } from "../pane-said.svelte";
   import type { WaveNumbers } from "./distortion-wave.svelte";
 
-  /** A look of the wave: its numbers, and over them on a dark page. */
-  interface WaveLook {
-    night?: WaveNumbers;
-    numbers: WaveNumbers;
-  }
-
-  /** What every look shares: no dots, a small pull before it leaves. */
-  const QUIET_START: WaveNumbers = {
+  /**
+   * The wave from under the composer: no dots, a small pull before it
+   * leaves, and about half the strength of the distortion wave's own (its
+   * amplitude 34 to 17, its blur 10 to 2.5), a faint sheen and edge left.
+   */
+  export const CONNECTION_WAVE: WaveNumbers = {
     anticipation: 0.3,
     pull: 8,
     inhale: 18,
     gatherDots: 0,
     particleCount: 0,
     hairlineWhite: 0,
+    amplitude: 17,
+    swell: 7,
+    aberration: 0.15,
+    blur: 2.5,
+    blurAhead: 60,
+    blurBehind: 120,
+    strength: 0.28,
+    gatherGlow: 0.06,
+    rimStrength: 0.18,
+    rimWidth: 8,
+    hairlineOpacity: 0.25,
   };
 
-  /**
-   * The looks a direction gives the wave from under the composer, each
-   * quieter than the wave it came from (amplitude 34, aberration 0.35,
-   * swell 14, blur 10, band 0.55, rim 0.35):
-   * - `clean`, Clean bend: the bend alone, no colour, no split, no rim;
-   * - `haze`, Heat haze: a thin, low, soft swell with no colour and no
-   *   rim, so no front reads, only the turns shimmering as it passes;
-   * - `quiet`, Turned down: that wave at about half its strength.
-   */
-  export const WAVE_LOOKS: Record<SaidLook, WaveLook> = {
-    clean: {
-      numbers: {
-        ...QUIET_START,
-        amplitude: 16,
-        swell: 7,
-        aberration: 0,
-        blur: 2,
-        strength: 0,
-        gatherGlow: 0,
-        rimStrength: 0,
-        hairlineOpacity: 0,
-      },
-    },
-    haze: {
-      numbers: {
-        ...QUIET_START,
-        anticipation: 0.15,
-        pull: 3,
-        inhale: 6,
-        amplitude: 7,
-        lensWidth: 48,
-        swell: 3,
-        aberration: 0.08,
-        blur: 6,
-        blurAhead: 40,
-        blurBehind: 70,
-        strength: 0,
-        gatherGlow: 0,
-        rimStrength: 0,
-        hairlineOpacity: 0,
-      },
-    },
-    quiet: {
-      numbers: {
-        ...QUIET_START,
-        amplitude: 17,
-        swell: 7,
-        aberration: 0.15,
-        blur: 2.5,
-        blurAhead: 60,
-        blurBehind: 120,
-        strength: 0.28,
-        gatherGlow: 0.06,
-        rimStrength: 0.18,
-        rimWidth: 8,
-        hairlineOpacity: 0.25,
-      },
-      // What the wave brightens stands out far more on a dark ground.
-      night: { strength: 0.12, gatherGlow: 0.03 },
-    },
+  /** Over the wave's numbers on a dark page, where what it brightens stands out far more. */
+  export const CONNECTION_WAVE_NIGHT: WaveNumbers = {
+    strength: 0.12,
+    gatherGlow: 0.03,
   };
 
   /**

@@ -83,7 +83,7 @@
   import { hubSeam } from "../hub-live";
   import OriginText from "../OriginText.svelte";
   import PaneSaidOver from "../PaneSaidOver.svelte";
-  import { paneSaid, saidWave } from "../pane-said.svelte";
+  import { paneSaid } from "../pane-said.svelte";
   import { suggestedRule } from "../permission-summary";
   import { sessionAgentMark } from "../session-status";
   import { permissionAnswer } from "../stores/asks.svelte";
@@ -576,10 +576,12 @@
     taking || (pressed !== null && record !== null && record.stage !== "failed")
   );
   const answerable = $derived(!out && reachable);
-  /** The wait line under the answer stands (`wait`): a refusal, or an answer that cannot reach the machine yet. */
-  const waiting = $derived(
-    (takeRefused ?? refused) !== null || !(out || reachable)
-  );
+  /**
+   * The wait line under the answer stands (`wait`): a refusal. An answer
+   * that cannot reach the machine yet waits with its buttons, the
+   * connection said in the title (pane-said.svelte.ts).
+   */
+  const waiting = $derived((takeRefused ?? refused) !== null);
 
   function answer(kind: "allow" | "deny" | "always"): void {
     if (!answerable) {
@@ -735,10 +737,8 @@
   }
 </script>
 
-<!-- Under the buttons, one line when there is something the buttons cannot
-     say: the session's machine or the socket cannot carry an answer yet, or
-     the hub refused the one sent and said why. A live region, so the
-     refusal is heard. -->
+<!-- Under the buttons, one line when the hub refused the answer sent and
+     said why. A live region, so the refusal is heard. -->
 {#snippet wait()}
   {#if takeRefused ?? refused}
     <p
@@ -748,17 +748,6 @@
       role="status"
     >
       {takeRefused ?? refused}
-    </p>
-  {:else if saidWave.current !== null}
-    <!-- Said once, where the conversation says it (pane-said.svelte.ts):
-         the buttons wait, and the card keeps its height. -->
-  {:else if !out && offline}
-    <p data-slot="wait" class="basis-full type-meta text-tx-2" role="status">
-      Machine offline — can't answer yet.
-    </p>
-  {:else if !(out || reachable)}
-    <p data-slot="wait" class="basis-full type-meta text-tx-2" role="status">
-      Reconnecting — can't answer yet.
     </p>
   {/if}
 {/snippet}
@@ -799,19 +788,15 @@
         >{text}</span
       >
     {/snippet}
-    {#if saidWave.current !== null}
-      <!-- The wave from below the composer: what the conversation says of
-           its connection stands in the ask's title, where the reader acts. -->
-      <span class="min-w-0 shrink-100">
-        <PaneSaidOver said={paneSaid(sessionsStore.session(pane) ?? undefined)}>
-          <span class="flex min-w-0 items-center gap-space-2">
-            {@render head()}
-          </span>
-        </PaneSaidOver>
-      </span>
-    {:else}
-      {@render head()}
-    {/if}
+    <!-- What the conversation says of its connection stands in the ask's
+         title, where the reader acts (pane-said.svelte.ts). -->
+    <span class="min-w-0 shrink-100">
+      <PaneSaidOver said={paneSaid(sessionsStore.session(pane) ?? undefined)}>
+        <span class="flex min-w-0 items-center gap-space-2">
+          {@render head()}
+        </span>
+      </PaneSaidOver>
+    </span>
     {#if place && place.of > 1}
       <Badge
         data-num

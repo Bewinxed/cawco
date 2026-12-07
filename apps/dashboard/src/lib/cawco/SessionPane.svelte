@@ -79,7 +79,7 @@
   import { minimizedAsks } from "./minimized-asks.svelte";
   import MoveWait from "./move/MoveWait.svelte";
   import { moveOf } from "./move.svelte";
-  import { paneSaid, saidWave } from "./pane-said.svelte";
+  import { paneSaid } from "./pane-said.svelte";
   import { ParkedQueue, provideParked } from "./parked/parked-queue.svelte";
   import { onPhone } from "./person.svelte";
   import { planProgress, planShows } from "./plan";
@@ -185,8 +185,9 @@
   import WaitingCard from "./waiting/WaitingCard.svelte";
   import WaitingChip from "./waiting/WaitingChip.svelte";
   import ConnectionWave, {
+    CONNECTION_WAVE,
+    CONNECTION_WAVE_NIGHT,
     CONNECTION_WAVE_TINT,
-    WAVE_LOOKS,
   } from "./wave/ConnectionWave.svelte";
   import { DistortionWave } from "./wave/distortion-wave.svelte";
   import {
@@ -1940,26 +1941,20 @@
       (!!firstAsk && minimizedAsks.has(askIdOf(firstAsk)))
   );
   /**
-   * A wave design direction's connection (pane-said.svelte.ts): while the
-   * conversation cannot reach its agent, a distortion wave rises from under
-   * the composer and holds, and comes back once it can, in the look the
-   * direction on show gives it.
+   * The conversation's connection (pane-said.svelte.ts): while it cannot
+   * reach its agent, a distortion wave rises from under the composer and
+   * holds, and comes back once it can.
    */
-  const said = $derived(
-    saidWave.current ? paneSaid(session ?? undefined) : null
-  );
-  const wave = new DistortionWave(() => {
-    const look = WAVE_LOOKS[saidWave.current ?? "quiet"];
-    return {
-      out: said?.lost ?? false,
-      from: "bottom",
-      outMs: dur("--duration-loop") * 2,
-      backMs: dur("--duration-loop"),
-      numbers: look.numbers,
-      night: look.night,
-      tint: CONNECTION_WAVE_TINT,
-    };
-  });
+  const said = $derived(paneSaid(session ?? undefined));
+  const wave = new DistortionWave(() => ({
+    out: said?.lost ?? false,
+    from: "bottom",
+    outMs: dur("--duration-loop") * 2,
+    backMs: dur("--duration-loop"),
+    numbers: CONNECTION_WAVE,
+    night: CONNECTION_WAVE_NIGHT,
+    tint: CONNECTION_WAVE_TINT,
+  }));
   /**
    * The room this pane's transcript keeps clear at its foot for the
    * composer standing over it: the composer's rows as last drawn over this
@@ -2346,7 +2341,7 @@
         "relative isolate flex min-h-0 flex-auto flex-col overflow-hidden",
         !docked && "timeline-scope-transcript-head",
       ]}
-      {@attach saidWave.current && wave.attach}
+      {@attach wave.attach}
     >
       <!-- A named state, not an empty pane: what happened, in one line,
                and the one thing that can be done about it. -->
@@ -2411,9 +2406,7 @@
       {#if writable}
         <FootFade />
       {/if}
-      {#if saidWave.current}
-        <ConnectionWave {wave} />
-      {/if}
+      <ConnectionWave {wave} />
     </div>
 
     <!-- The group draws the composer (PaneLeaf), on the server too. -->
