@@ -1409,15 +1409,59 @@ export function dialsWritten(
   return values;
 }
 
-/** The dials' values as they set the page: each dial's arg; a dial with no value sets nothing. */
+/** What a dial takes beyond its kind ({@link dialTakes}): its bounds and its options. */
+interface DialBounds {
+  max?: number | undefined;
+  min?: number | undefined;
+  options?: readonly string[] | undefined;
+}
+
+/**
+ * Whether `dial`, as it stands now, takes `value`: a number a finite figure
+ * within its bounds, an action its count or its state, a toggle a boolean, a select one
+ * of its options, a colour or text words. A value kept from a dial of the
+ * same name that has since changed (a px slider turned into a select of
+ * tokens) is one it does not take.
+ */
+function dialTakes(dial: DialTarget & DialBounds, value: unknown): boolean {
+  switch (dial.kind) {
+    case "action":
+      return typeof value === "number" || typeof value === "boolean";
+    case "number":
+      return (
+        typeof value === "number" &&
+        Number.isFinite(value) &&
+        (dial.min === undefined || value >= dial.min) &&
+        (dial.max === undefined || value <= dial.max)
+      );
+    case "toggle":
+      return typeof value === "boolean";
+    case "select":
+      return (
+        typeof value === "string" &&
+        (dial.options === undefined || dial.options.includes(value))
+      );
+    case "color":
+    case "text":
+      return typeof value === "string";
+    default:
+      return true;
+  }
+}
+
+/**
+ * The dials' values as they set the page: each dial's arg. A dial with no
+ * value, or with one it no longer takes ({@link dialTakes}), sets nothing,
+ * so its story draws its arg as written.
+ */
 export function dialSetOf(
-  dials: readonly DialTarget[],
+  dials: readonly (DialTarget & DialBounds)[],
   values: Record<string, unknown>
 ): Record<string, unknown> {
   const args: Record<string, unknown> = {};
   for (const dial of dials) {
     const value = values[dial.name];
-    if (value !== undefined) {
+    if (value !== undefined && dialTakes(dial, value)) {
       args[dial.target.arg] = value;
     }
   }
