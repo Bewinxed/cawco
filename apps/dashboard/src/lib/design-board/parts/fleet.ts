@@ -448,9 +448,13 @@ function frontConversation(): Message[] {
       },
       40,
       [
+        // golar-ignore-next-line house/no-separator-glyph -- a tool's output as it printed, shown verbatim in the transcript
         "── biome check (1729 files) · 7.5s · ok",
+        // golar-ignore-next-line house/no-separator-glyph -- a tool's output as it printed, shown verbatim in the transcript
         "── golar lint (2419 files) · 23.1s · ok",
+        // golar-ignore-next-line house/no-separator-glyph -- a tool's output as it printed, shown verbatim in the transcript
         "── golar tsc -b (13 projects) · 8.0s · ok",
+        // golar-ignore-next-line house/no-separator-glyph -- a tool's output as it printed, shown verbatim in the transcript
         "── knip · 4.9s · ok",
         "check: 34 checks passed in 27.3s",
       ].join("\n"),
@@ -470,10 +474,10 @@ function frontConversation(): Message[] {
         "",
         "| Row | Mark x before | Mark x after | Title x after | Age x |",
         "| --- | ---: | ---: | ---: | ---: |",
-        "| cockpit (project) | 16 | 16 | 40 | — |",
+        "| cockpit (project) | 16 | 16 | 40 | |",
         "| Why does the hub's migration check refuse a nightly branch | 36 | 40 | 64 | 244 |",
         "| Move the sidebar onto the kit's row grid and glyphs | 36 | 40 | 64 | 244 |",
-        "| Northwind onboarding and billing migration (project) | 16 | 16 | 40 | — |",
+        "| Northwind onboarding and billing migration (project) | 16 | 16 | 40 | |",
         "| Checkout returns 404 after payment | 36 | 40 | 64 | 244 |",
         "",
         "The phone's sheet is with a delegate now, measuring every row at 390px. One thing I couldn't settle on my own: the machines list under Projects draws a status dot, not a mark, so it doesn't sit in the lead column the same way. I've asked how you want it.",
