@@ -211,6 +211,11 @@
   inherits: true;
   initial-value: 0px;
 }
+@property --spacing-glass-item {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 @property --spacing-control-sm {
   syntax: "<length>";
   inherits: true;

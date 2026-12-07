@@ -229,8 +229,14 @@
      - `bar-float`: a floating bar's height, its inset over the glass, which
        the content under it clears at rest.
      - `bar-band`: a head whose glass stands the bar's inset from its top
-       and its foot (a side panel's, SideSurface; a dials face's). */
+       and its foot (a side panel's, SideSurface; a dials face's).
+     - `glass-item`: an item standing in a glass (BarItem, a button in
+       one), the glass's height less its pad above and below, so the glass
+       holds its items however tall it stands. */
   --spacing-glass-pad: var(--spacing-space-1);
+  --spacing-glass-item: calc(
+    var(--spacing-control-md) - 2 * var(--spacing-glass-pad)
+  );
   --spacing-bar-inset: var(--spacing-space-2);
   --spacing-bar-item-edge: calc(
     var(--spacing-bar-inset) + var(--spacing-glass-pad)
@@ -1934,12 +1940,6 @@
        - `lead-glyph-pad`: a row's start padding that stands its icon-md
          glyph, centred in the lead column (`row-compact`), space-3 from the
          row's edge.
-       - `glass-round`: a glass capsule's end (BarGlass, a player's row) as
-         a length, never the pill's 999px, which a box with a small corner
-         beside it scales to nothing (design.css `concentric-row`).
-       - `top-bar-tabs`: on a phone, the line the top bar's tabs centre on,
-         the glass's own centre line had it stood at the bar's foot, where
-         Caw's tab and the sidebar toggle's glyph centre too.
        - `board-column-phone`: a board's column on a phone, the screen less
          a peek of the next column.
        - `float-foot` and `composer-top`: on the boxes standing on the
@@ -1949,10 +1949,6 @@
     --lead-glyph-pad: calc(
       var(--spacing-space-3) -
         (var(--spacing-row-compact) - var(--spacing-icon-md)) / 2
-    );
-    --glass-round: calc(var(--spacing-control-md) / 2);
-    --top-bar-tabs: calc(
-      var(--spacing-top-bar) - var(--spacing-control-md) / 2
     );
     --board-column-phone: calc(100% - var(--spacing-space-8));
     --menu-text: calc(
@@ -2007,6 +2003,35 @@
     :root {
       --ring-w: 1.2px;
     }
+  }
+
+  /* What is worked from the control's height, worked again wherever a box
+     sets that height for what it holds (`data-tokens`: a parts page's
+     dials, glass-controls-part.svelte). A value is computed where it is
+     declared, so a sum declared on :root alone keeps :root's height under
+     a box that sets its own. The theme's own sums are named here by
+     `--theme()`, written once in @theme above; the two declared here are
+     no @theme tokens:
+     - `glass-round`: a glass capsule's end (BarGlass, a player's row) as
+       a length, never the pill's 999px, which a box with a small corner
+       beside it scales to nothing (design.css `concentric-row`).
+     - `top-bar-tabs`: on a phone, the line the top bar's tabs centre on,
+       the glass's own centre line had it stood at the bar's foot, where
+       Caw's tab and the sidebar toggle's glyph centre too. */
+  :root,
+  [data-tokens] {
+    --glass-round: calc(var(--spacing-control-md) / 2);
+    --top-bar-tabs: calc(
+      var(--spacing-top-bar) - var(--spacing-control-md) / 2
+    );
+  }
+  [data-tokens] {
+    --spacing-glass-item: --theme(--spacing-glass-item inline);
+    --spacing-bar-float: --theme(--spacing-bar-float inline);
+    --spacing-bar-band: --theme(--spacing-bar-band inline);
+    --spacing-top-bar-glass: --theme(--spacing-top-bar-glass inline);
+    --spacing-block-acts: --theme(--spacing-block-acts inline);
+    --radius-pane: --theme(--radius-pane inline);
   }
 
   :root.dark,

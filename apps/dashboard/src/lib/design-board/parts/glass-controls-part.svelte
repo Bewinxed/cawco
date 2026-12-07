@@ -9,10 +9,10 @@
    * and the delegate shelf's; the phone's bar glass; and the 32px compact
    * control and the kit's 38px tab track beside a 36px glass and the 52px
    * band a head stands it in, so the heights read against each other. Nothing here is restyled: it is
-   * the audit the redesign starts from. Its dials set the control's height
-   * (`--spacing-control-md`), a capsule's side padding (`--capsule-px`) and
-   * its least width (`--capsule-min-w`) on this page alone, so each control
-   * here that reads them follows.
+   * the audit the redesign starts from. Its dials pick the token the control's
+   * height is (`--spacing-control-md`), and those a capsule's side padding
+   * (`--capsule-px`) and least width (`--capsule-min-w`) are, on this page
+   * alone, so each control here that reads them follows.
    */
   import { commonWords } from "@cawco/core/words/common";
   import ModeSwitch from "#lib/cawco/preview/ModeSwitch.svelte";
@@ -48,13 +48,19 @@
     padding,
     minWidth,
   }: {
-    /** The control's height in px, set as `--spacing-control-md`: the capsule, the glass and every height worked from it follow. */
-    height: number;
-    /** A capsule of words' side padding in px, set as `--capsule-px` over the mark box's even room. */
-    padding: number;
-    /** A capsule of words' least width in px, set as `--capsule-min-w`. */
-    minWidth: number;
+    /** The token the control's height is (`--spacing-control-md` set to it), named first: `control-sm (32px)`. */
+    height: string;
+    /** The spacing step a capsule's side padding is (`--capsule-px`), or `derived`, the mark box's even room for its height. */
+    padding: string;
+    /** The token a capsule of words is at least as wide as (`--capsule-min-w`), or `none`. */
+    minWidth: string;
   } = $props();
+
+  /** A stop's token, its name before the px it says: `var(--spacing-control-sm)`; none for the stop that leaves the value as the kit has it. */
+  const tokenOf = (stop: string, kept: string): string | undefined => {
+    const [name] = stop.split(" ");
+    return name === kept ? undefined : `var(--spacing-${name})`;
+  };
 
   // What the part stands on is the session pane, as the transcript's is.
   standOnPane();
@@ -167,28 +173,15 @@
   <h3 class="m-0 type-label text-tx-2 max-phone:ps-space-4">{name}</h3>
 {/snippet}
 
-<!-- The dials' values, set on this page alone: the tokens themselves, so
-     every control here reads them as the product would. A token worked from
-     another is computed where it is declared (theme.css `:root`), so each
-     worked from the height is worked again here by theme.css's own sums:
-     the glass's items stand its pad inside it, and the band, rooms, corners
-     and offsets read the dialled height. -->
-<!-- prettier-ignore -->
+<!-- The dials' stops, set on this page alone as the tokens the kit reads:
+     the control's height, which every token worked from it follows here
+     (`data-tokens`, theme.css), and a capsule's padding and least width. -->
 <div
   class="contents"
-  style:--spacing-row-compact="calc(var(--spacing-control-md) - 2 * var(--spacing-glass-pad))"
-  style:--spacing-row-text="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
-  style:--spacing-bar-float="calc(var(--spacing-bar-inset) + var(--spacing-control-md))"
-  style:--spacing-bar-band="calc(var(--spacing-control-md) + 2 * var(--spacing-bar-inset))"
-  style:--spacing-top-bar-glass="calc((var(--spacing-top-bar) - var(--spacing-control-md)) / 2)"
-  style:--spacing-block-acts="calc(var(--spacing-control-md) + var(--spacing-space-2))"
-  style:--radius-pane="calc(var(--spacing-control-md) / 2 + var(--spacing-bar-inset))"
-  style:--glass-round="calc(var(--spacing-control-md) / 2)"
-  style:--top-bar-tabs="calc(var(--spacing-top-bar) - var(--spacing-control-md) / 2)"
-  style:--lead-glyph-pad="calc(var(--spacing-space-3) - (var(--spacing-row-compact) - var(--spacing-icon-md)) / 2)"
-  style:--capsule-min-w="{minWidth}px"
-  style:--capsule-px="{padding}px"
-  style:--spacing-control-md="{height}px"
+  data-tokens
+  style:--capsule-min-w={tokenOf(minWidth, "none")}
+  style:--capsule-px={tokenOf(padding, "derived")}
+  style:--spacing-control-md={tokenOf(height, "control-md")}
 >
   <SchemePair stacked>
     {#snippet children()}
