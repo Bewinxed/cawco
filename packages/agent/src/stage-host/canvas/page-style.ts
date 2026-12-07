@@ -73,8 +73,10 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
    the page itself the scroller, never scaled. Beside the drawing the gutter gives way to it (stage.ts sets --stage-gutter):
    a 1440 drawing in a 1440 window stands edge to edge, and the page never scrolls sideways for a gutter. A drawing wider
    than the page scrolls sideways. No scrollbar's gutter stands empty beside the drawing (the preview proxy's floor keeps
-   one): a strip of the panel showed through it. */
-html.cawco-stage-page { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto; background: var(--color-bg);
+   one): a strip of the panel showed through it. Its ground is the drawing's (stage.ts sets --stage-ground), so the room under
+   the head, the gutter and the edge's fade never frame a drawing in another colour; the page's own where it paints none. */
+html.cawco-stage-page { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto;
+  background: var(--stage-ground, var(--color-bg));
   scroll-padding-block-start: var(--stage-room, 0px);
   /* What the column keeps below a drawing whose screen is the window's (width.ts \`windowDown\`, the design graph's Adapt): its
      gutter alone. The window's top is the screen's too, the head floating over it as a bar over a screen, so an h-dvh app
@@ -86,7 +88,7 @@ html.cawco-stage-page { overflow: auto; overscroll-behavior: contain; scrollbar-
    blurs and fades what scrolls there into the page's ground, clear at rest (DESIGN.md, The Title Bars Follow Liquid Glass Rule). */
 html.cawco-stage-page::before { content: ""; position: fixed; inset-inline: 0; inset-block-start: 0; z-index: 2147483000;
   block-size: var(--stage-room, 0px); pointer-events: none; opacity: 0;
-  background: linear-gradient(to bottom, var(--color-bg) 40%, transparent);
+  background: linear-gradient(to bottom, var(--stage-ground, var(--color-bg)) 40%, transparent);
   backdrop-filter: blur(var(--spacing-space-2)); mask-image: linear-gradient(to bottom, black 50%, transparent);
   transition: opacity var(--duration-fast, 150ms) ease-out; }
 html.cawco-stage-page.cawco-stage-scrolled::before { opacity: 1; }

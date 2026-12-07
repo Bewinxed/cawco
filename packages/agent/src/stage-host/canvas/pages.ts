@@ -60,6 +60,7 @@ import {
   stageReachOf,
   stageRoomOf,
 } from "@cawco/core/stage-graph";
+import { groundOfPage } from "./ground";
 
 /** The one state each page is, by its export: shown by the page's own name (`display`). */
 const PAGE_STORY = "Page";
@@ -290,6 +291,18 @@ function dress(): void {
   frame.style.colorScheme = scheme;
   document.body.style.colorScheme = scheme;
   pageScheme(view.scheme);
+  ground();
+}
+
+/**
+ * The ground round the frame (the room under the panel's head, the gutter
+ * beside it) painted in the page's own, as drawn in the picked scheme
+ * (ground.ts `groundOfPage`), so no band of another colour frames it; a
+ * page that paints none stands on the scheme's canvas, the body's own.
+ */
+function ground(): void {
+  const doc = loaded ? frame.contentDocument : null;
+  document.body.style.backgroundColor = (doc && groundOfPage(doc)) ?? "";
 }
 
 /* --- A reach: the page shown ------------------------------------------------ */
@@ -310,13 +323,30 @@ function hearPage(): void {
   const doc = frame.contentDocument;
   if (doc) {
     new MutationObserver((records) => {
-      const sheets = records.some((record) =>
-        Array.from(record.addedNodes).some(
-          (node) => node.nodeName === "STYLE" || node.nodeName === "LINK"
-        )
+      const added = records.flatMap((record) => Array.from(record.addedNodes));
+      const links = added.filter(
+        (node): node is HTMLLinkElement => node.nodeName === "LINK"
       );
-      if (sheets) {
+      // A style's text swapped in (Vite's HMR of a sheet) changes the page's ground too.
+      const restyled = records.some(
+        (record) => record.target.nodeName === "STYLE"
+      );
+      if (restyled || added.some((node) => node.nodeName === "STYLE")) {
         pageScheme(view.scheme);
+        ground();
+      } else if (links.length > 0) {
+        pageScheme(view.scheme);
+      }
+      // A stylesheet's rules arrive with its load: the page's ground is read again then.
+      for (const link of links) {
+        link.addEventListener(
+          "load",
+          () => {
+            pageScheme(view.scheme);
+            ground();
+          },
+          { once: true }
+        );
       }
     }).observe(doc, { childList: true, subtree: true });
   }
@@ -342,6 +372,7 @@ frame.addEventListener("load", () => {
     frame.contentDocument?.documentElement.style.colorScheme || null;
   hearPage();
   pageScheme(view.scheme);
+  ground();
   for (const done of onLoaded.splice(0)) {
     done();
   }
