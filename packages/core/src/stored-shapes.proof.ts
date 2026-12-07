@@ -17,10 +17,12 @@ import type {
   BoardAt as BoardAtType,
   ExternalActor as ExternalActorType,
   ExternalState as ExternalStateType,
+  ForgeId as ForgeIdType,
   ItemKey as ItemKeyType,
   ItemRef as ItemRefType,
   LinkKind as LinkKindType,
   MadeComment as MadeCommentType,
+  MirrorState as MirrorStateType,
   ProviderId as ProviderIdType,
   WatchSyncMode as WatchSyncModeType,
   WriteMade as WriteMadeType,
@@ -142,10 +144,7 @@ import type {
   SessionRole as SessionRoleType,
   StartingSet as StartingSetType,
 } from "./delegate-types";
-import type {
-  AttemptResult as AttemptResultType,
-  ResultArtifact as ResultArtifactType,
-} from "./deliverables";
+import type { AttemptResult as AttemptResultType } from "./deliverables";
 import type { LinkMode as LinkModeType } from "./external-items";
 import type {
   TranscriptAnswer as TranscriptAnswerType,
@@ -214,6 +213,8 @@ import type {
 } from "./folder-move";
 import type {
   ForgeAsk as ForgeAskType,
+  ForgeItemSaid as ForgeItemSaidType,
+  ForgeReadVerdict as ForgeReadVerdictType,
   ForgeVerdict as ForgeVerdictType,
 } from "./forge-post";
 import type {
@@ -656,6 +657,9 @@ import type {
   FolderWalkOutput,
   ForcedLayoutOutput,
   ForgeAskOutput,
+  ForgeIdOutput,
+  ForgeItemSaidOutput,
+  ForgeReadVerdictOutput,
   ForgeVerdictOutput,
   FormNameOutput,
   FormOutput,
@@ -770,6 +774,7 @@ import type {
   MeasureSpeedOutput,
   MeasureTrendOutput,
   MediaPathOutput,
+  MirrorStateOutput,
   MissSideOutput,
   ModeAskOutput,
   ModelInfoOutput,
@@ -869,7 +874,6 @@ import type {
   ReportedUsageBucketOutput,
   RestartHoldOutput,
   RestartHoldReasonOutput,
-  ResultArtifactOutput,
   RetiringKeeperOutput,
   ReturnRecapOutput,
   RoutineMadeByOutput,
@@ -1114,7 +1118,6 @@ prove<
     Same<HarnessKindOutput, HarnessKindType>,
     Same<LandsModeOutput, LandsModeType>,
     Same<MayStartOutput, MayStartType>,
-    Same<ResultArtifactOutput, ResultArtifactType>,
     Same<AttemptResultOutput, AttemptResultType>,
     Same<BinaryUpdatePolicyOutput, BinaryUpdatePolicyType>,
     Same<RestartHoldReasonOutput, RestartHoldReasonType>,
@@ -1275,6 +1278,11 @@ prove<
     Same<BoardAtOutput, BoardAtType>,
     Same<WriteOpOutput, WriteOpType>,
     Same<ForgeAskOutput, ForgeAskType>,
+    Same<ForgeIdOutput, ForgeIdType>,
+    Same<ExternalStateOutput, ExternalStateType>,
+    Same<MirrorStateOutput, MirrorStateType>,
+    Same<ForgeItemSaidOutput, ForgeItemSaidType>,
+    Same<ForgeReadVerdictOutput, ForgeReadVerdictType>,
     Same<MadeCommentOutput, MadeCommentType>,
     Same<LinkKindOutput, LinkKindType>,
     Same<ItemRefOutput, ItemRefType>,
@@ -1323,7 +1331,6 @@ prove<
     Same<InstallMarkOutput, InstallMarkType>,
     Same<InstallOutput, InstallType>,
     Same<InstanceStatusOutput, InstanceStatusType>,
-    Same<ExternalStateOutput, ExternalStateType>,
     Same<HarnessToolOutput, HarnessToolType>,
     Same<WorkspaceToolOutput, WorkspaceToolType>,
     Same<MachineCapabilityOutput, MachineCapabilityType>,

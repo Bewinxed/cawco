@@ -90,6 +90,20 @@ export const itemOfUrl = (url: string): ItemRef | undefined => {
   return found?.descriptor.itemOfUrl(found.parsed);
 };
 
+/**
+ * An item's URL read as provider `provider`'s, whatever host it is on: a
+ * self-managed host no connection names, which a machine's sign-in says is
+ * that provider's (agent forges/forge.ts `forgeOn`). Undefined for a URL the
+ * provider reads as no item.
+ */
+export const itemOfUrlOn = (
+  provider: ProviderId,
+  url: string
+): ItemRef | undefined => {
+  const parsed = parsedUrl(url.trim());
+  return parsed ? BY_ID[provider].itemOfUrl(parsed) : undefined;
+};
+
 const LINK_KIND_SET: ReadonlySet<string> = new Set(LINK_KINDS);
 
 const isLink = (item: ItemRef): item is ItemRef & { kind: LinkKind } =>

@@ -733,7 +733,7 @@
               <MessageBody source={report.body} />
               {#if row?.workItemId}
                 <div class="mt-space-3 min-w-0">
-                  <ReportMade chips={false} item={row.workItemId} />
+                  <ReportMade item={row.workItemId} part="inline" />
                 </div>
               {/if}
             </Elevated>

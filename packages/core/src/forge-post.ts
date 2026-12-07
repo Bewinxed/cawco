@@ -7,7 +7,13 @@
  * makes that provider's client, runs its `writes.run`, and answers what it
  * made, which the door records.
  */
-import type { ProviderId, WriteMade, WriteOp } from "@cawco/providers/provider";
+import type {
+  ForgeId,
+  MirrorState,
+  ProviderId,
+  WriteMade,
+  WriteOp,
+} from "@cawco/providers/provider";
 import { ForgeAskSchema } from "./stored-shapes";
 
 /** The writes a machine makes with its own sign-in: every one GitLab's and Gitea's providers have, and a marked issue found. */
@@ -62,5 +68,41 @@ export type ForgeVerdict =
       readonly kind: "written";
       readonly made: WriteMade;
       readonly provider: ProviderId;
+    }
+  | { readonly kind: "refused"; readonly why: string };
+
+/**
+ * A read made on a machine with its own sign-in (agent forges/forge.ts
+ * `forgeRead`): what a result chip (core linked.ts) shows of a pull or
+ * merge request or an issue no project's link has the hub read, and which
+ * forge a repository's host is, for a commit's page. Args `[ForgeReadAsk]`.
+ */
+export const CONTROL_FORGE_READ = "forgeRead";
+
+/** An item's address (a pull or merge request, an issue), or a repository's, to read on its forge. */
+export interface ForgeReadAsk {
+  readonly url: string;
+}
+
+/** An item as its forge said it now. */
+export interface ForgeItemSaid {
+  /** Its state as the mirror words them (`open`, `draft`, `merged`, `closed`, `canceled`); null when the forge gave none. */
+  readonly state: MirrorState | null;
+  /** The forge's own word for its state. */
+  readonly stateName: string;
+  readonly title: string;
+}
+
+/**
+ * What a read came to on the machine: the forge the host is (with its
+ * login's host, port and all), and the item as it is there when one was
+ * asked; or why there is none, in words.
+ */
+export type ForgeReadVerdict =
+  | {
+      readonly forge: ForgeId;
+      readonly host: string;
+      readonly item: ForgeItemSaid | null;
+      readonly kind: "read";
     }
   | { readonly kind: "refused"; readonly why: string };

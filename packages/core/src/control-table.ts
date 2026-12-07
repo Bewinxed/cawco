@@ -87,7 +87,12 @@ import type {
   FolderMoveRenamed,
   PausedForMove,
 } from "./folder-move";
-import type { ForgeAsk, ForgeVerdict } from "./forge-post";
+import type {
+  ForgeAsk,
+  ForgeReadAsk,
+  ForgeReadVerdict,
+  ForgeVerdict,
+} from "./forge-post";
 import type { AgentBusyReport, SessionCredentialInstall } from "./harness";
 import type { AgyAccountRecord } from "./harness/agy-account";
 import type { EffortLevel, ModelInfo } from "./harness/kinds";
@@ -336,6 +341,7 @@ interface ControlTable {
   folderSessionsCarry: Entry<[ask: FolderCarryAsk], FolderCarried>;
   foldersStand: Entry<[paths: string[]], boolean[]>;
   forgePost: Entry<[ask: ForgeAsk], ForgeVerdict>;
+  forgeRead: Entry<[ask: ForgeReadAsk], ForgeReadVerdict>;
   forgetAccount: Unread<[account: string, into?: string | null]>;
   forgetCodexLogin: Unread<[account: string]>;
   forgetCredentials: Entry<[ids: string[]], { forgotten: number }>;

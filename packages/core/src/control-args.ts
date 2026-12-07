@@ -642,6 +642,7 @@ const ARGS: {
   ghRepo: tuple([text]),
   ghToken: tuple([text, text]),
   forgePost: tuple([storedAs(ForgeAskSchema, controlWords.meant.forgeWrite)]),
+  forgeRead: tuple([strictObject({ url: text })]),
 
   // Skills and harness settings read off a machine.
   inspectConfig: tuple([maybe(text)]),

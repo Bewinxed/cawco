@@ -116,11 +116,7 @@
  */
 
 import { ANY_TYPE } from "@cawco/core/delegate-types";
-import {
-  artifactName,
-  deliverableKind,
-  POST_OUTPUT_RULE,
-} from "@cawco/core/deliverables";
+import { deliverableKind, POST_OUTPUT_RULE } from "@cawco/core/deliverables";
 import type { LandsMode } from "@cawco/core/injected";
 import { outputTail } from "@cawco/core/output-tail";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -371,7 +367,7 @@ const landedAs = (
  * What an attempt that landed nothing (a post or document in the project's
  * folder, a host run, a folder's change set) is judged over: its
  * finish_item report with how it landed, then its hand-in on the task
- * (task_result: what it did, what to check, what it made), last so a report
+ * (task_result: what it did, what to check), last so a report
  * cut to its end keeps it. Its report still carries the deliverable whole.
  * Before, Jev read the finish_item report alone and found none of a design
  * build's four criteria shown (0.07 to 0.32, nightly 3944): the sourced
@@ -389,11 +385,6 @@ const attemptReport = (item: WorkItemRow, texts: WorkItemTexts): string => {
     ...(handIn.check.length > 0
       ? [
           `What to check:\n${handIn.check.map((line) => `- ${line}`).join("\n")}`,
-        ]
-      : []),
-    ...(handIn.artifacts.length > 0
-      ? [
-          `What it made:\n${handIn.artifacts.map((each) => `- ${artifactName(each)}`).join("\n")}`,
         ]
       : []),
   ]

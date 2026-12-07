@@ -76,7 +76,7 @@ import {
   CONTROL_FOLDER_SESSIONS_CARRY,
 } from "@cawco/core/folder-move";
 import { keepFoldersPrivate } from "@cawco/core/folders";
-import { CONTROL_FORGE_POST } from "@cawco/core/forge-post";
+import { CONTROL_FORGE_POST, CONTROL_FORGE_READ } from "@cawco/core/forge-post";
 import {
   type HandoverCommand,
   type HandoverEvent,
@@ -306,7 +306,7 @@ import {
   folderMoveRemove,
   folderMoveRename,
 } from "./folder-move";
-import { forgePost } from "./forges/forge";
+import { forgePost, forgeRead } from "./forges/forge";
 import { setHubCredential } from "./git/hub-credential";
 import { setHubGitOrigins } from "./git-credential";
 import { type Harness, isServerHarness } from "./harness";
@@ -3644,6 +3644,10 @@ const startDaemon = (rediscover = false) =>
     // A session's forge write, or a landing's pull or merge request
     // (forges/forge.ts): made here with this machine's own sign-in.
     supervisor.declareControl(CONTROL_FORGE_POST, forgePost);
+    // What a result chip shows of a pull request or an issue, and which
+    // forge a repository is on (forges/forge.ts): read here with this
+    // machine's own sign-in.
+    supervisor.declareControl(CONTROL_FORGE_READ, forgeRead);
     // A project's browser (browser/browsers.ts): started or woken on its
     // machine's host, stopped, removed; the whole list told on each change.
     supervisor.declareControl(BROWSER_START, (args) =>

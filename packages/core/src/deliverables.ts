@@ -133,70 +133,16 @@ export const POST_OUTPUT_RULE =
 
 // --- an attempt's result ------------------------------------------------------
 
-/** What a result can hand in: a project folder file, a post, a link, or an artifact (a page, a sheet, a preview). */
-export const RESULT_ARTIFACT_KINDS = [
-  "file",
-  "post",
-  "link",
-  "artifact",
-] as const;
-export type ResultArtifactKind = (typeof RESULT_ARTIFACT_KINDS)[number];
-
-interface ArtifactBase {
-  /** What its chip says; left out, the file's name, the link's host or the artifact's id. */
-  name?: string;
-  /** The one the reviewer sees first. */
-  primary?: boolean;
-}
-
-/** One thing an attempt handed in, as the review draws it. */
-export type ResultArtifact =
-  | (ArtifactBase & { kind: "file" | "post"; path: string })
-  | (ArtifactBase & { kind: "link"; url: string })
-  | (ArtifactBase & { kind: "artifact"; artifactId: string });
-
 /**
  * An attempt's result (`task_result`, hub task-tools.ts): what the session
- * that worked it says it did, what the reviewer should check, and what it
- * handed in, in the order it is drawn. One per attempt; a later call
- * replaces it. (A task's `TaskResult`, hub tasks.ts, is its newest
- * finished attempt's `finish_item` report.)
+ * that worked it says it did and what the reviewer should check. What it
+ * made is its `finish_item`'s (core linked.ts `Made`), drawn from its work
+ * item. One per attempt; a later call replaces it. (A task's `TaskResult`,
+ * hub tasks.ts, is its newest finished attempt's `finish_item` report.)
  */
 export interface AttemptResult {
-  artifacts: ResultArtifact[];
   /** When it was handed in, ms epoch. */
   at: number;
   check: string[];
   summary: string;
-}
-
-/**
- * A task's `outputs` as the artifacts of a result its attempt never handed
- * in: each file in order, a `*.post.json` a post.
- */
-export const outputArtifacts = (outputs: string[]): ResultArtifact[] =>
-  outputs.map((path) => ({
-    kind: deliverableKind(path) === "post" ? "post" : "file",
-    path,
-  }));
-
-/** What an artifact's chip says. */
-export function artifactName(artifact: ResultArtifact): string {
-  if (artifact.name) {
-    return artifact.name;
-  }
-  switch (artifact.kind) {
-    case "link":
-      try {
-        return new URL(artifact.url).host;
-      } catch {
-        return artifact.url;
-      }
-    case "artifact":
-      return artifact.artifactId;
-    case "file":
-    case "post":
-      break;
-  }
-  return artifact.path.split("/").at(-1) ?? artifact.path;
 }

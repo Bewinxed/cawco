@@ -2030,8 +2030,8 @@ export const workItems = sqliteTable(
      */
     waitsUnread: text("waits_unread"),
     /**
-     * What its session handed in on its task (`task_result`): its words,
-     * what to check, and its artifacts. A later call replaces it. Null:
+     * What its session handed in on its task (`task_result`): its words
+     * and what to check. A later call replaces it. Null:
      * none yet, or the item is no task's attempt.
      */
     taskResult: storedJson(AttemptResultSchema)("task_result"),

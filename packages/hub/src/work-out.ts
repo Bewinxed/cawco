@@ -25,7 +25,9 @@ const iso = (at: Date | null) => at?.toISOString() ?? null;
  * none, and `waitHistory` its waits since its last delivered message, the
  * last one's end and reason its live wait's while that lasts, null when it
  * has none that reads; each as answered while it was one JSON column, what
- * did not read beside it (`waitsUnread`, `waitHistoryUnread`).
+ * did not read beside it (`waitsUnread`, `waitHistoryUnread`). What it
+ * made is its own read (`GET /api/work-items/:id/made`, linked.ts), with
+ * each linked result's live state.
  */
 export const workItemOut = (
   {
@@ -38,6 +40,7 @@ export const workItemOut = (
     waitCount,
     waitLastUntil,
     waitLastReason,
+    made: _made,
     ...item
   }: WorkItemRow,
   outputs: string[],

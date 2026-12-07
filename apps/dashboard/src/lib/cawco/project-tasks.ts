@@ -10,7 +10,7 @@
  * the hub's too, held in the client by `plan.ts`.
  */
 
-import { type AttemptResult, outputArtifacts } from "@cawco/core/deliverables";
+import type { AttemptResult } from "@cawco/core/deliverables";
 import type { ExternalComment, ExternalRef } from "@cawco/core/external-items";
 import type { LandsMode } from "@cawco/core/injected";
 import { shortSha } from "@cawco/core/short-id";
@@ -120,7 +120,6 @@ export function reviewOf(
     result: {
       summary: report ? (report.headline ?? report.report) : "",
       check: [],
-      artifacts: outputArtifacts(task.outputs),
       at: report?.at ?? 0,
     },
     whole: report

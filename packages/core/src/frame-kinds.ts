@@ -35,6 +35,7 @@ const FRAME_KINDS: ReadonlySet<string> = new Set(
     "scratch_worktree",
     "pulse",
     "work_item",
+    "made.changed",
     "project_offer",
     "tasks.changed",
     "questions.moved",

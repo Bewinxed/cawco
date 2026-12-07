@@ -36340,19 +36340,6 @@
           "tool"
         ]
       },
-      "ArtifactBase": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "description": "What its chip says; left out, the file's name, the link's host or the artifact's id.",
-            "type": "string"
-          },
-          "primary": {
-            "description": "The one the reviewer sees first.",
-            "type": "boolean"
-          }
-        }
-      },
       "ArtifactChoices": {
         "description": "An artifact's choices as the page reads them through the bridge (`cawco.on(\"picks\")`).",
         "type": "object",
@@ -37444,15 +37431,9 @@
         ]
       },
       "AttemptResult": {
-        "description": "An attempt's result (`task_result`, hub task-tools.ts): what the session\nthat worked it says it did, what the reviewer should check, and what it\nhanded in, in the order it is drawn. One per attempt; a later call\nreplaces it. (A task's `TaskResult`, hub tasks.ts, is its newest\nfinished attempt's `finish_item` report.)",
+        "description": "An attempt's result (`task_result`, hub task-tools.ts): what the session\nthat worked it says it did and what the reviewer should check. What it\nmade is its `finish_item`'s (core linked.ts `Made`), drawn from its work\nitem. One per attempt; a later call replaces it. (A task's `TaskResult`,\nhub tasks.ts, is its newest finished attempt's `finish_item` report.)",
         "type": "object",
         "properties": {
-          "artifacts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ResultArtifact"
-            }
-          },
           "at": {
             "description": "When it was handed in, ms epoch.",
             "type": "number"
@@ -37468,7 +37449,6 @@
           }
         },
         "required": [
-          "artifacts",
           "at",
           "check",
           "summary"
@@ -47584,6 +47564,9 @@
             "$ref": "#/components/schemas/InstancesFrame"
           },
           {
+            "$ref": "#/components/schemas/MadeChangedFrame"
+          },
+          {
             "$ref": "#/components/schemas/MessageFrame"
           },
           {
@@ -47723,6 +47706,7 @@
             "hub_auth": "#/components/schemas/HubAuthFrame",
             "installs": "#/components/schemas/InstallsFrame",
             "instances": "#/components/schemas/InstancesFrame",
+            "made.changed": "#/components/schemas/MadeChangedFrame",
             "move_progress": "#/components/schemas/MoveProgressFrame",
             "moves": "#/components/schemas/MovesFrame",
             "offers.waiting": "#/components/schemas/OffersWaitingFrame",
@@ -52008,6 +51992,29 @@
         "required": [
           "machineId",
           "status"
+        ]
+      },
+      "MadeChangedFrame": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "description": "Hub-originated: what a work item made reads otherwise now (its landing,\na linked result's state on its forge; hub linked.ts), whole.",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "made.changed"
+            ]
+          },
+          "made": {
+            "$ref": "#/components/schemas/MadeView"
+          }
+        },
+        "required": [
+          "item",
+          "kind",
+          "made"
         ]
       },
       "MadeView": {
@@ -61417,87 +61424,6 @@
             "required": [
               "columns",
               "kind"
-            ]
-          }
-        ]
-      },
-      "ResultArtifact": {
-        "description": "One thing an attempt handed in, as the review draws it.",
-        "anyOf": [
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ArtifactBase"
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "artifactId": {
-                    "type": "string"
-                  },
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "artifact"
-                    ]
-                  }
-                },
-                "required": [
-                  "artifactId",
-                  "kind"
-                ]
-              }
-            ]
-          },
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ArtifactBase"
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "link"
-                    ]
-                  },
-                  "url": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "url"
-                ]
-              }
-            ]
-          },
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ArtifactBase"
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "enum": [
-                      "file",
-                      "post"
-                    ],
-                    "type": "string"
-                  },
-                  "path": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "path"
-                ]
-              }
             ]
           }
         ]
@@ -120020,48 +119946,6 @@
           "lastTurnAt": {
             "type": "string"
           },
-          "made": {
-            "type": "object",
-            "properties": {
-              "artifacts": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "links": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "$ref": "#/components/schemas/NamedKind"
-                    },
-                    "state": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "undo": {
-                      "type": "boolean"
-                    },
-                    "url": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "url"
-                  ]
-                }
-              }
-            },
-            "required": [
-              "artifacts",
-              "links"
-            ]
-          },
           "model": {
             "type": "string"
           },
@@ -120180,86 +120064,6 @@
           "taskResult": {
             "type": "object",
             "properties": {
-              "artifacts": {
-                "type": "array",
-                "items": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "artifactId": {
-                          "type": "string"
-                        },
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "artifact"
-                          ]
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "primary": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "artifactId",
-                        "kind"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "link"
-                          ]
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "primary": {
-                          "type": "boolean"
-                        },
-                        "url": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "url"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "enum": [
-                            "file",
-                            "post"
-                          ],
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "path": {
-                          "type": "string"
-                        },
-                        "primary": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "path"
-                      ]
-                    }
-                  ]
-                }
-              },
               "at": {
                 "type": "number"
               },
@@ -120274,7 +120078,6 @@
               }
             },
             "required": [
-              "artifacts",
               "at",
               "check",
               "summary"
@@ -120836,48 +120639,6 @@
                   "lastTurnAt": {
                     "type": "string"
                   },
-                  "made": {
-                    "type": "object",
-                    "properties": {
-                      "artifacts": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "links": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "$ref": "#/components/schemas/NamedKind"
-                            },
-                            "state": {
-                              "type": "string"
-                            },
-                            "title": {
-                              "type": "string"
-                            },
-                            "undo": {
-                              "type": "boolean"
-                            },
-                            "url": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "kind",
-                            "url"
-                          ]
-                        }
-                      }
-                    },
-                    "required": [
-                      "artifacts",
-                      "links"
-                    ]
-                  },
                   "model": {
                     "type": "string"
                   },
@@ -120996,86 +120757,6 @@
                   "taskResult": {
                     "type": "object",
                     "properties": {
-                      "artifacts": {
-                        "type": "array",
-                        "items": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "artifactId": {
-                                  "type": "string"
-                                },
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "artifact"
-                                  ]
-                                },
-                                "name": {
-                                  "type": "string"
-                                },
-                                "primary": {
-                                  "type": "boolean"
-                                }
-                              },
-                              "required": [
-                                "artifactId",
-                                "kind"
-                              ]
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "link"
-                                  ]
-                                },
-                                "name": {
-                                  "type": "string"
-                                },
-                                "primary": {
-                                  "type": "boolean"
-                                },
-                                "url": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "kind",
-                                "url"
-                              ]
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "enum": [
-                                    "file",
-                                    "post"
-                                  ],
-                                  "type": "string"
-                                },
-                                "name": {
-                                  "type": "string"
-                                },
-                                "path": {
-                                  "type": "string"
-                                },
-                                "primary": {
-                                  "type": "boolean"
-                                }
-                              },
-                              "required": [
-                                "kind",
-                                "path"
-                              ]
-                            }
-                          ]
-                        }
-                      },
                       "at": {
                         "type": "number"
                       },
@@ -121090,7 +120771,6 @@
                       }
                     },
                     "required": [
-                      "artifacts",
                       "at",
                       "check",
                       "summary"

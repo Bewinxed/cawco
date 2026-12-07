@@ -14,16 +14,34 @@
  *   the first of origin's tags holding it is the release it shipped in
  *   (`ls-remote`, nothing fetched). Its page is its forge's, read from
  *   origin's URL ({@link repoPages}): a forge the hub knows by its host
- *   (github.com, gitlab.com, gitea.com, or a host a connection names). A
- *   read is kept a minute; a shipped commit's for good.
+ *   (github.com, gitlab.com, gitea.com, or a host a connection names),
+ *   else the forge its machine's sign-in says the host is (agent
+ *   forges/forge.ts `forgeRead`: gh, glab or tea). A read is kept a
+ *   minute; a shipped commit's for good.
  * - **A pull or merge request, an issue** are the hub's mirror's
- *   (external_items): the state and title the project's poll or a webhook
- *   last read, when any project's link named it; else what the report
- *   said. A landing's pull request (`pr_url`) is one too.
+ *   (external_items) when a project's link named it: the state and title
+ *   its connection's poll or webhook last read. Any other is read from its
+ *   forge with the sign-in of the machine the work ran on (`forgeRead`),
+ *   the way its landing opened its pull request; the mirror's reads run
+ *   only inside a project's watch poll, and a machine's sign-in is there
+ *   for every user who works on a forge. What the report said stands in
+ *   only while neither has answered. A landing's pull request (`pr_url`)
+ *   is one too.
  * - **A message, a release or a deploy** are as the report said them.
+ *
+ * **Kept current, pushed.** Each item a page read is watched until all it
+ * made is settled (its item ended, every commit shipped, every pull request
+ * merged or closed, every issue closed): read again on a landing or any
+ * change of its item ({@link Linked.changed}), when the mirror moved
+ * ({@link Linked.mirrorMoved}), and each minute (`refresh`, its reads
+ * kept that long), and whenever what it made reads otherwise than the page
+ * was last told, the page is told again (`made.changed`, server.ts). A hub
+ * that starts again watches nothing until a page reads again, which every
+ * page does as its socket comes back.
  */
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { ExternalState } from "@cawco/core/external-items";
+import type { ForgeReadVerdict } from "@cawco/core/forge-post";
 import {
   commitPage,
   isLinkedState,
@@ -56,6 +74,15 @@ import type { WorkItemRow, WorkspaceRow } from "./db/project-work";
 import { landingBranch } from "./landing-run";
 
 export interface LinkedDeps {
+  /** What made changed for item `item`: every page is told (`made.changed`). */
+  readonly changed: (item: string, made: MadeView) => void;
+  /** A read on `machineId` with its own forge sign-in (agent `forgeRead`); undefined when the machine did not answer. */
+  readonly forgeRead: (
+    machineId: string,
+    url: string
+  ) => Promise<ForgeReadVerdict | undefined>;
+  /** Whether a work item is still live: its made things may yet change. */
+  readonly live: (item: WorkItemRow) => boolean;
   /** What the mirror holds of the item at a URL (db task-links.ts `mirrored`). */
   readonly mirrored: (url: string) => ItemRow | undefined;
   readonly online: (machineId: string) => boolean;
@@ -71,8 +98,10 @@ export interface LinkedDeps {
 
 /** A fetch of origin's base and a read of the commit; past this the machine is not going to answer. */
 const READ_MS = 30_000;
-/** How long a commit's state read stands before it is read again: what "live" means on its chip. */
+/** How long a state read stands before it is read again: what "live" means on a result chip. */
 const FRESH = Duration.minutes(1);
+/** How often what a page watches is read again (server.ts): as often as a read goes stale. */
+export const MADE_REFRESH = FRESH;
 const LINE = /^([a-z-]+)\t?(.*)$/u;
 
 /** A commit as git read it in its checkout. */
@@ -281,6 +310,63 @@ export const createLinked = (deps: LinkedDeps) => {
     })
   );
 
+  /** The machine the item's work ran on, when it is there to ask. */
+  const machineOf = (item: WorkItemRow): string | undefined => {
+    const machine = deps.workspace(item.workspaceId)?.machineId;
+    return machine && deps.online(machine) ? machine : undefined;
+  };
+
+  /** A forge read on a machine, kept {@link FRESH}; a merged or closed item's for good. */
+  const forgeReads = Effect.runSync(
+    Cache.makeWith(
+      (key: string) => {
+        const cut = key.indexOf("\n");
+        return Effect.promise(() =>
+          deps.forgeRead(key.slice(0, cut), key.slice(cut + 1))
+        );
+      },
+      {
+        capacity: Number.POSITIVE_INFINITY,
+        timeToLive: (exit) =>
+          Exit.isSuccess(exit) &&
+          exit.value?.kind === "read" &&
+          (exit.value.item?.state === "merged" ||
+            exit.value.item?.state === "closed" ||
+            exit.value.item?.state === "canceled")
+            ? Duration.infinity
+            : FRESH,
+      }
+    )
+  );
+
+  /** What `url` is on its forge, read with the sign-in of the machine `item` ran on; undefined when none could be asked or answered. */
+  const forgeRead = (
+    item: WorkItemRow,
+    url: string
+  ): Promise<ForgeReadVerdict | undefined> => {
+    const machine = machineOf(item);
+    return machine
+      ? Effect.runPromise(Cache.get(forgeReads, `${machine}\n${url}`))
+      : Promise.resolve(undefined);
+  };
+
+  /**
+   * The forge a commit's repository is on: the hub's own word for its host
+   * (a known forge's or a connection's), else its machine's sign-in's.
+   */
+  const forgeOfRepo = async (
+    item: WorkItemRow,
+    remote: string,
+    host: string
+  ): Promise<ForgeId | null> => {
+    const provider = providerOfHost(host);
+    if (isForge(provider)) {
+      return provider;
+    }
+    const read = await forgeRead(item, remote);
+    return read?.kind === "read" ? read.forge : null;
+  };
+
   /** The commit item `item` landed, as its chip reads it. */
   const commitView = async (
     item: WorkItemRow,
@@ -290,8 +376,9 @@ export const createLinked = (deps: LinkedDeps) => {
       Cache.get(commits, `${item.id}/${sha}`)
     );
     const pages = read.remote ? repoPages(read.remote) : undefined;
-    const provider = pages ? providerOfHost(pages.host) : undefined;
-    const forge = isForge(provider) ? provider : null;
+    const forge = pages
+      ? await forgeOfRepo(item, read.remote, pages.host)
+      : null;
     const url =
       forge && pages ? commitPage(forge, pages.origin, pages.path, sha) : null;
     const workspace = deps.workspace(item.workspaceId);
@@ -319,36 +406,84 @@ export const createLinked = (deps: LinkedDeps) => {
     };
   };
 
-  /** A pull or merge request or an issue, as the mirror holds it, else as the report said. */
-  const forgeItemView = (
+  /**
+   * A pull or merge request or an issue as its forge says it now: the
+   * mirror's row when a project's link has the hub read it, else a read
+   * with its machine's sign-in; what the report said while neither did.
+   */
+  const forgeItemSaid = async (
+    item: WorkItemRow,
+    link: NamedLink & { kind: "change-request" | "issue" },
+    url: string
+  ): Promise<{
+    forge: ForgeId | null;
+    problem: string | null;
+    state: ExternalState | string | null;
+    stateName: string;
+    title: string;
+  }> => {
+    const named = itemOfUrl(url);
+    const row = deps.mirrored(url);
+    if (row) {
+      return {
+        forge: isForge(named?.provider) ? named.provider : null,
+        problem: row.problem,
+        state: row.state,
+        stateName: row.stateName,
+        title: row.title,
+      };
+    }
+    const read = await forgeRead(item, url);
+    if (read?.kind === "read" && read.item) {
+      return {
+        forge: read.forge,
+        problem: null,
+        state: read.item.state,
+        stateName: read.item.stateName,
+        title: read.item.title,
+      };
+    }
+    const urlForge = isForge(named?.provider) ? named.provider : null;
+    return {
+      forge: read?.kind === "read" ? read.forge : urlForge,
+      problem: read?.kind === "refused" ? read.why : null,
+      state: isLinkedState(link.kind, link.state) ? link.state : null,
+      stateName: "",
+      title: "",
+    };
+  };
+
+  /** A pull or merge request or an issue, as its chip reads it. */
+  const forgeItemView = async (
     item: WorkItemRow,
     link: NamedLink & { kind: "change-request" | "issue" }
-  ): LinkedView => {
+  ): Promise<LinkedView> => {
     const named = itemOfUrl(link.url);
-    const row = deps.mirrored(named?.url ?? link.url);
-    const forge = isForge(named?.provider) ? named.provider : null;
-    const said = isLinkedState(link.kind, link.state) ? link.state : null;
-    const state = (row && mirrorState(link.kind, row.state)) ?? said;
+    const url = named?.url ?? link.url;
+    const said = await forgeItemSaid(item, link, url);
+    const state =
+      mirrorState(link.kind, said.state) ??
+      (isLinkedState(link.kind, said.state) ? said.state : null);
     const review =
-      link.kind === "change-request" && forge
-        ? reviewPage(forge, named?.url ?? link.url)
+      link.kind === "change-request" && said.forge
+        ? reviewPage(said.forge, url)
         : null;
-    const acts = forgeItemActs(link.kind, state, review);
     return {
       ...BLANK,
       href: referenceHref(link.kind, `${item.id}/${link.url}`),
       kind: link.kind,
       title:
-        row?.title ||
+        said.title ||
         link.title ||
         (named ? `${named.container} ${named.ref}` : bareUrl(link.url)),
       state,
-      stateName: link.kind === "issue" && row?.stateName ? row.stateName : null,
+      stateName:
+        link.kind === "issue" && said.stateName ? said.stateName : null,
       url: link.url,
-      forge,
+      forge: said.forge,
       reviewUrl: review,
-      problem: row?.problem ?? null,
-      acts,
+      problem: said.problem,
+      acts: forgeItemActs(link.kind, state, review),
     };
   };
 
@@ -374,14 +509,17 @@ export const createLinked = (deps: LinkedDeps) => {
   };
 
   /** One link a report named, as its chip reads it. */
-  const linkView = (item: WorkItemRow, link: NamedLink): LinkedView => {
+  const linkView = (
+    item: WorkItemRow,
+    link: NamedLink
+  ): Promise<LinkedView> => {
     switch (link.kind) {
       case "change-request":
       case "issue":
         return forgeItemView(item, { ...link, kind: link.kind });
       case "message":
       case "release":
-        return saidView(item, { ...link, kind: link.kind });
+        return Promise.resolve(saidView(item, { ...link, kind: link.kind }));
       default:
         return link.kind satisfies never;
     }
@@ -394,24 +532,86 @@ export const createLinked = (deps: LinkedDeps) => {
       item.prUrl && !named.some((link) => link.url === item.prUrl)
         ? [{ kind: "change-request" as const, url: item.prUrl }]
         : [];
-    return [
-      ...(item.landedSha ? [await commitView(item, item.landedSha)] : []),
+    return await Promise.all([
+      ...(item.landedSha ? [commitView(item, item.landedSha)] : []),
       ...[...landingPull, ...named].map((link) => linkView(item, link)),
-    ];
+    ]);
+  };
+
+  /** What item `item` made, read now. */
+  const viewOf = async (item: WorkItemRow): Promise<MadeView> => ({
+    artifacts: item.made?.artifacts ?? [],
+    diff: item.landedSha !== null,
+    links: await linksOf(item),
+  });
+
+  /** Whether nothing item `item` made can change now: it ended, and each of its links is settled. */
+  const settled = (item: WorkItemRow, made: MadeView): boolean =>
+    !deps.live(item) &&
+    made.links.every(
+      (view) =>
+        view.kind === "message" ||
+        view.kind === "release" ||
+        view.state === "shipped" ||
+        view.state === "merged" ||
+        view.state === "closed"
+    );
+
+  /** The items a page read and is told of, each with what it was told last. */
+  const watched = new Map<string, string>();
+
+  /** Item `id`'s made things read again: the pages told when they read otherwise than they were told; watched until settled. */
+  const reread = async (id: string): Promise<void> => {
+    const item = deps.workItem(id);
+    if (!item) {
+      watched.delete(id);
+      return;
+    }
+    const made = await viewOf(item);
+    const said = JSON.stringify(made);
+    if (watched.has(id) && watched.get(id) !== said) {
+      deps.changed(id, made);
+    }
+    if (settled(item, made)) {
+      watched.delete(id);
+    } else {
+      watched.set(id, said);
+    }
   };
 
   return {
-    /** What work item `id` made, read now; undefined for no such item. */
+    /** What work item `id` made, read now, watched from now on; undefined for no such item. */
     async made(id: string): Promise<MadeView | undefined> {
       const item = deps.workItem(id);
       if (!item) {
         return;
       }
-      return {
-        artifacts: item.made?.artifacts ?? [],
-        diff: item.landedSha !== null,
-        links: await linksOf(item),
-      };
+      const made = await viewOf(item);
+      if (!settled(item, made)) {
+        watched.set(id, JSON.stringify(made));
+      }
+      return made;
+    },
+    /** Work item `id` changed (a landing, its end): what it made read again at once, when a page watches it. */
+    changed(id: string): Promise<void> {
+      if (!watched.has(id)) {
+        return Promise.resolve();
+      }
+      const item = deps.workItem(id);
+      if (item?.landedSha) {
+        Effect.runSync(
+          Cache.invalidate(commits, `${item.id}/${item.landedSha}`)
+        );
+      }
+      return reread(id);
+    },
+    /** The mirror moved (a poll or a webhook): each watched item read again. */
+    async mirrorMoved(): Promise<void> {
+      await Promise.all([...watched.keys()].map(reread));
+    },
+    /** Each watched item read again, its reads kept a minute: what the minute's pass runs. */
+    async refresh(): Promise<void> {
+      await Promise.all([...watched.keys()].map(reread));
     },
     /**
      * What an item made, as its report names it to the session that reads

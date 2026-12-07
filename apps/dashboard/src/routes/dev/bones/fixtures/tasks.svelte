@@ -129,7 +129,6 @@
         headline: "Moved the postcode lookup first on the address step.",
         instanceId: "a3f9c2e1-5b7d-4e60-9c1a-2d8e4f6b0a17",
         result: {
-          artifacts: [],
           at: UPDATED,
           check: [
             "The address step at 390 wide: lookup, house list and Continue on one screen.",

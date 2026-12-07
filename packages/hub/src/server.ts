@@ -73,7 +73,11 @@ import type { ExternalRef } from "@cawco/core/external-items";
 import type { FleetSyncReport } from "@cawco/core/fleet";
 import { FLEET_DELTA, machinePlatform, mcpRunsOn } from "@cawco/core/fleet";
 import { maskMcpServer } from "@cawco/core/fleet-secrets";
-import { CONTROL_FORGE_POST, type ForgeAsk } from "@cawco/core/forge-post";
+import {
+  CONTROL_FORGE_POST,
+  CONTROL_FORGE_READ,
+  type ForgeAsk,
+} from "@cawco/core/forge-post";
 import type {
   ArrivingAsk,
   FramePayload,
@@ -281,7 +285,7 @@ import {
 } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { quote } from "@cawco/providers/quote";
-import { Context, Effect } from "effect";
+import { Context, Effect, Schedule } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import { websocket } from "elysia/websocket";
@@ -526,7 +530,7 @@ import {
   type TakenUpBy,
 } from "./limit-decision";
 import { createLimitMoves } from "./limit-moves";
-import { createLinked } from "./linked";
+import { createLinked, MADE_REFRESH } from "./linked";
 import { createLinks } from "./links";
 import { createLoginMoves } from "./login-moves";
 import {
@@ -836,6 +840,7 @@ import {
   sendToClient,
 } from "./wire-socket";
 import { workItemCalls } from "./work-item-calls";
+import { LIVE } from "./work-item-state";
 import {
   blockWords,
   createWorkItems,
@@ -8671,6 +8676,26 @@ export const createServer = (
   };
   /** What each work item made, read now, its linked results' states with it (linked.ts). */
   const linkedResults = createLinked({
+    // What a work item made reads otherwise: every page is told.
+    changed: (item, made) =>
+      registry.broadcast({
+        verb: "frames",
+        machineId: "hub",
+        payload: { kind: "made.changed", item, made },
+      }),
+    // A pull request's or an issue's state, or which forge a host is, read
+    // with the machine's own sign-in (agent forges/forge.ts `forgeRead`).
+    forgeRead: (machineId, url) =>
+      Effect.runPromise(
+        askMachine(machineId, CONTROL_FORGE_READ, [{ url }]).pipe(
+          Effect.map((answer) =>
+            answer.kind === "unanswered" || !answer.value.ok
+              ? undefined
+              : answer.value.result
+          )
+        )
+      ),
+    live: (item) => LIVE.has(item.state),
     mirrored: (url) => db.taskLinks.mirrored(url),
     online: (machineId) => Boolean(registry.agent(machineId)),
     run: runOnMachine,
@@ -8678,6 +8703,14 @@ export const createServer = (
     workspace: (id) =>
       db.workspacesNamed(id).find((workspace) => workspace.id === id),
   });
+  // Each minute, what a page watches is read again (its reads kept that
+  // long), and the page told when it reads otherwise (linked.ts).
+  lifetime.fork(
+    "made refresh",
+    Effect.promise(() => linkedResults.refresh()).pipe(
+      Effect.repeat(Schedule.spaced(MADE_REFRESH))
+    )
+  );
   const workItems = createWorkItems({
     // A finish_item's artifacts, named as its session names them.
     artifactNamed: (instanceId, asked) => artifacts.named(instanceId, asked),
@@ -8895,6 +8928,8 @@ export const createServer = (
     // To every dashboard, as delegate events go: the parent's tray may be open
     // on any of them.
     publish: (item) => {
+      // What it made may read otherwise now (its landing, its end).
+      detach(linkedResults.changed(item.id), "made changed");
       const [parent] = db.getInstancesByIds([item.parentInstanceId]);
       registry.broadcast({
         verb: "frames",
@@ -9236,6 +9271,8 @@ export const createServer = (
     tasks,
     // A link's state moved: a wait on its pull request may settle, and the board redraws it.
     linksMoved: (projectId) => {
+      // A result chip of it reads its state again.
+      detach(linkedResults.mirrorMoved(), "made mirror moved");
       detach(
         tasks.waitsMoved(projectId).then((refused) => {
           if (refused) {
@@ -11948,7 +11985,6 @@ export const createServer = (
     },
     projectFromSession: (actor) => projectOffers.accept(actor.id),
     writePlan: (actor, written) => changesOfPlans.written(actor, written),
-    artifactNamed: (instanceId, asked) => artifacts.named(instanceId, asked),
     delegationTree: (actor, query) => delegationTree.read(actor, query),
     cawTools: (actor, toolUseId) => caw.tools(actor, toolUseId),
     routines,

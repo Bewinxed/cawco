@@ -9,7 +9,9 @@
    * a sent message, a release, each with its live state, a press that opens
    * it where it lives, and its kind's acts. A chip adds to what is drawn in
    * place and never stands for it: a commit is its change and its chip.
-   * Nothing is drawn until the hub has said what it made.
+   * Nothing is drawn until the hub has said what it made. `part` draws
+   * one half alone where a surface lays the two out apart (a task's review:
+   * the chips in its result band, the rest on its stage).
    */
   import { parseReference } from "@cawco/core/references";
   import type { Snippet } from "svelte";
@@ -20,18 +22,22 @@
 
   let {
     item,
-    chips: chipped = true,
+    part = "all",
     stage,
   }: {
     /** The work item whose made things these are. */
     item: string;
-    /** Whether its chips are drawn here: a report whose words name them (its `Made:` list) draws them there. */
-    chips?: boolean;
+    /** `inline`: what is drawn in place alone; `chips`: the chips alone; `all`: both. */
+    part?: "all" | "inline" | "chips";
     /** How an artifact is drawn; none: its live stage (ArtifactStage), as the artifact panel draws it. */
     stage?: Snippet<[artifact: string]>;
   } = $props();
 
   const made = $derived(madeOf(item));
+  /** What is drawn in place is drawn here. */
+  const placed = $derived(part !== "chips");
+  /** The chips are drawn here. */
+  const chipped = $derived(part !== "inline");
   const chips = $derived(
     (made?.links ?? []).flatMap((view) => {
       const reference = parseReference(view.href);
@@ -49,12 +55,12 @@
   );
 </script>
 
-{#if made && (made.artifacts.length > 0 || made.diff || (chipped && chips.length > 0))}
+{#if made && ((placed && (made.artifacts.length > 0 || made.diff)) || (chipped && chips.length > 0))}
   <div class="flex min-w-0 flex-col gap-space-3" data-slot="report-made">
-    {#if made.diff}
+    {#if placed && made.diff}
       <LandedDiff {item} />
     {/if}
-    {#each made.artifacts as artifact (artifact)}
+    {#each placed ? made.artifacts : [] as artifact (artifact)}
       <div class="flex h-100 min-w-0 flex-col" data-slot="made-artifact">
         {#if stage}
           {@render stage(artifact)}

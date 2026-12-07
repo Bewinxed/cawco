@@ -48,6 +48,7 @@ import { notices } from "./notices.svelte";
 import { readDesk, showDeskAlert, takePersonFrame } from "./person.svelte";
 import { handlePlanMessage } from "./plan";
 import { presenceAgain } from "./presence";
+import { rereadMade, takeMadeChanged } from "./reference-things.svelte";
 import { checkServedBuild } from "./served-build.svelte";
 import { accountsState } from "./stores/accounts.svelte";
 import {
@@ -516,10 +517,15 @@ export function startClient(): () => void {
     onFrame("fleet_mcp", takeFleetMcp),
     onFrame("permission_settled", takePermissionSettled),
     onFrame("preview", takePreview),
-    onFrame("instances", takeBoard),
+    // A board whole: the socket came back, so what made reads again too.
+    onFrame("instances", (frame) => {
+      takeBoard(frame);
+      rereadMade();
+    }),
     onFrame("board", takeBoard),
     onFrame("usage", takeUsage),
     onFrame("work_item", takeWorkItem),
+    onFrame("made.changed", takeMadeChanged),
     onFrame("project.cap", takeProjectCap),
     onFrame("actions", takeActions),
     onFrame("hub_auth", takeAuthFrame),

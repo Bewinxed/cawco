@@ -29,12 +29,12 @@ import { planWords } from "@cawco/core/words/plan";
 import { SvelteMap } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, type Refused } from "#lib/platform/hub-read.js";
+import type { FrameOf } from "./hub/frames";
 import { linkedFace } from "./linked-face";
 import { conversationHref } from "./links";
 import { planProgress } from "./plan";
 import { readTask, stageLabel, type TaskView } from "./project-tasks";
 import { boardStore } from "./stores/board.svelte";
-import { minute } from "./stores/clock.svelte";
 import { plansStore } from "./stores/plans.svelte";
 import { projectsStore } from "./stores/projects.svelte";
 import { tickersStore } from "./stores/tickers.svelte";
@@ -150,35 +150,51 @@ type WorkItem = Awaited<ReturnType<typeof readItem>>;
 const readMade = (id: string): Promise<MadeView> =>
   hubData(hub.api["work-items"]({ id }).made.get(), statusOf);
 
-/** Each item's made things as last read, and the minute they were read in. */
-const madeRead = new SvelteMap<string, { at: number; view: MadeView | null }>();
+/** Each item's made things as the hub last said them, and the socket's coming in they were read for. */
+const madeRead = new SvelteMap<
+  string,
+  { epoch: number; view: MadeView | null }
+>();
 const madeAsking = new Set<string>();
+/** Bumped each time the socket comes back with a board whole: what made is read again. */
+let madeEpoch = $state(0);
 
 /**
- * What work item `id` made, read again each minute while a chip reads it
- * (the hub keeps a commit's state that long): its linked results' states
- * stay live with no reload. Undefined until first read; null when the hub
- * holds no such item.
+ * What work item `id` made, as the hub said it: read once, then kept
+ * current by the hub's word (`made.changed`, {@link takeMadeChanged}),
+ * and read again when the socket comes back ({@link rereadMade}), what
+ * it held standing meanwhile. Undefined until first read; null when the
+ * hub holds no such item.
  */
 export function madeOf(id: string): MadeView | null | undefined {
-  const { now } = minute;
+  const epoch = madeEpoch;
   const held = madeRead.get(id);
-  if ((!held || held.at < now) && !madeAsking.has(id)) {
+  if ((!held || held.epoch !== epoch) && !madeAsking.has(id)) {
     madeAsking.add(id);
     readMade(id)
-      .then((view) => madeRead.set(id, { at: now, view }))
+      .then((view) => madeRead.set(id, { epoch, view }))
       .catch((error: unknown) => {
         const status =
           typeof error === "object" && error !== null && "status" in error
             ? error.status
             : undefined;
         if (typeof status === "number" && status >= 400 && status < 500) {
-          madeRead.set(id, { at: now, view: null });
+          madeRead.set(id, { epoch, view: null });
         }
       })
       .finally(() => madeAsking.delete(id));
   }
   return held?.view;
+}
+
+/** The hub's word that what an item made reads otherwise now. */
+export function takeMadeChanged(frame: FrameOf<"made.changed">): void {
+  madeRead.set(frame.item, { epoch: madeEpoch, view: frame.made });
+}
+
+/** The socket came back: each item's made things read again as a chip reads them. */
+export function rereadMade(): void {
+  madeEpoch += 1;
 }
 
 /**
