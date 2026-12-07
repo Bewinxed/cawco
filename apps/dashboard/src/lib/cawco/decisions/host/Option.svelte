@@ -5,8 +5,9 @@
   (Decision.svelte `lone`), on the first column's edge. Its words are the
   kit's option tile (ui/option-group `tiles`, the tile the reply's Pick
   draws): its first row its keycap (its place in its decision, drawn only
-  where there is a keyboard to press it, as Send's keys are), its name and
-  the Recommended, Current and Can't be undone badges trailing it; then
+  where there is a keyboard to press it, as Send's keys are) and its name;
+  under it, on a row every option of the card shares, its Recommended,
+  Current and Can't be undone badges; then
   what happens next if it is picked (core ask-card.ts's option: one
   sentence, its downside in it), in its row of the card's. A page written
   before 2026-12-07 says that in its line and its cost, read as one (core
@@ -68,6 +69,7 @@
   /** The rows the card's options share: each part's track, 0 where none has it. */
   const rows = getContext<
     | (() => {
+        marks: number;
         next: number;
         media: number;
         span: number;
@@ -103,9 +105,12 @@
       .filter(Boolean)
       .join(" ") || undefined
   );
-  const at = $derived(rows?.() ?? { next: 2, media: 3, span: 3 });
-  /** The rows its tile spans: its name's and the words row the card has. */
-  const words = $derived(Math.max(1, at.next));
+  const at = $derived(rows?.() ?? { marks: 2, next: 3, media: 4, span: 4 });
+  /** The rows its tile spans: its name's, its marks' and the words row the card has. */
+  const words = $derived(Math.max(1, at.marks, at.next));
+  const marked = $derived(
+    props.recommended === true || props.current === true || irreversible
+  );
 </script>
 
 <!-- What happens next, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-tile-px`), passing every press but their references' to the tile. -->
@@ -152,39 +157,41 @@
     style="--words: {words}"
     value={id}
   >
-    <span
-      class="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-space-2 gap-y-tile-gap justify-self-stretch"
-    >
-      <span class="flex min-w-0 items-center gap-x-space-2">
-        {#if keycap > 0}<Kbd
-            aria-hidden="true"
-            data-box
-            look="keycap"
-            reach="keyboard">{keycap}</Kbd
-          >{/if}<span
-          class="min-w-0 text-pretty wrap-anywhere type-label"
-          id="{uid}-label"
-          ><Words still text={String(props.label ?? id)} /></span
-        >
-      </span>
-      {#if props.recommended === true || props.current === true || irreversible}
-        <span class="flex flex-wrap items-center gap-space-1">
-          {#if props.recommended === true}
-            <Badge id="{uid}-tag" variant="brand"
-              ><span>{decisionsWords.recommended}</span></Badge
-            >
-          {/if}
-          {#if props.current === true}
-            <Badge id="{uid}-now"><span>{decisionsWords.current}</span></Badge>
-          {/if}
-          {#if irreversible}
-            <Badge id="{uid}-once" variant="fail"
-              ><span>{decisionsWords.irreversible}</span></Badge
-            >
-          {/if}
-        </span>
-      {/if}
+    <span class="flex min-w-0 items-center gap-x-space-2">
+      {#if keycap > 0}<Kbd
+          aria-hidden="true"
+          data-box
+          look="keycap"
+          reach="keyboard">{keycap}</Kbd
+        >{/if}<span
+        class="min-w-0 text-pretty wrap-anywhere type-label"
+        id="{uid}-label"><Words still text={String(props.label ?? id)} /></span
+      >
     </span>
+    <!-- Its marks on their own row of the card's (`marks`), under its name
+         in every option alike, so names, marks and what happens next line
+         up across the options whatever a mark's length. -->
+    {#if marked}
+      <span
+        class="row-start-(--row) flex flex-wrap items-center gap-space-1"
+        data-slot="option-marks"
+        style:--row={at.marks}
+      >
+        {#if props.recommended === true}
+          <Badge id="{uid}-tag" variant="brand"
+            ><span>{decisionsWords.recommended}</span></Badge
+          >
+        {/if}
+        {#if props.current === true}
+          <Badge id="{uid}-now"><span>{decisionsWords.current}</span></Badge>
+        {/if}
+        {#if irreversible}
+          <Badge id="{uid}-once" variant="fail"
+            ><span>{decisionsWords.irreversible}</span></Badge
+          >
+        {/if}
+      </span>
+    {/if}
     {@render parts(false)}
   </OptionGroupItem>
   {@render parts(true)}

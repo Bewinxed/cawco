@@ -54,10 +54,9 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Kbd } from "#lib/components/ui/kbd/index.js";
   import {
     OptionGroup,
-    OptionGroupItem,
+    OptionReply,
   } from "#lib/components/ui/option-group/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -94,6 +93,8 @@
       next?: unknown;
       cost?: unknown;
       recommended?: unknown;
+      current?: unknown;
+      irreversible?: unknown;
       media?: Piece[];
     };
   } | null;
@@ -143,6 +144,10 @@
         id: optionId,
         label: String(held?.label ?? optionId),
         next: !!(held?.next || held?.cost),
+        marked:
+          held?.recommended === true ||
+          held?.current === true ||
+          held?.irreversible === true,
         recommended: held?.recommended === true,
         pieces: Array.isArray(held?.media) ? held.media.length : 0,
         picture: holdsImage(held?.media),
@@ -178,10 +183,11 @@
   /** Its media name themselves by its question where nothing nearer names them (page.svelte.ts `pieceName`). */
   setContext<PieceNames>(PIECE_NAME, () => plainOf(question));
   /**
-   * The rows every option of the card stands on (its name, what happens
-   * next, then one per piece of media): one track each that any option
-   * fills, shared across the columns, so every name and what happens next
-   * starts on one line, and so does each option's piece at the same
+   * The rows every option of the card stands on (its name, its marks
+   * (Recommended, Current, Can't be undone), what happens next, then one
+   * per piece of media): one track each that any option fills, shared
+   * across the columns, so every name, every option's marks and what
+   * happens next start on one line whatever a mark's length, and so does each option's piece at the same
    * place: two designs' Previews of the same states, one piece per state,
    * stand state beside state, each row as tall as its tallest piece (the
    * owner, on two canvases of twelve states stacked whole, one under the
@@ -197,11 +203,12 @@
       at += 1;
       return at;
     };
+    const marks = next(options.some((option) => option.marked));
     const said = next(options.some((option) => option.next));
     const pieces = Math.max(0, ...options.map((option) => option.pieces));
     const media = next(pieces > 0);
     at += Math.max(0, pieces - 1);
-    return { next: said, media, span: at };
+    return { marks, next: said, media, span: at };
   });
   setContext("decision-rows", () => rows);
 
@@ -689,32 +696,25 @@
       >
         {@render renderNode(props.options)}
         {#if other}
-          <!-- His own answer: the card's last options, their digits after
-               the writer's, each opening the line under the options. Other
-               answers this card's choice in his words; Wrong direction says
-               the whole approach is wrong (core ask-card.ts's last part). -->
-          <div
-            class="flex min-w-0 flex-wrap gap-space-3 self-start"
-            data-slot="option-other"
-          >
-            {#each [{ value: OTHER, label: parkedWords.other, whole: false }, { value: DIRECTION, label: askWords.wrongDirection, whole: true }] as own, at (own.value)}
-              {@const digit = options.length + at + 1}
-              <OptionGroupItem
-                digit={digit < 10 ? digit : undefined}
-                onclick={(event: MouseEvent) => pressOwn(event, own.whole)}
-                value={own.value}
-              >
-                {#if digit < 10}<Kbd
-                    aria-hidden="true"
-                    data-box
-                    look="keycap"
-                    reach="keyboard">{digit}</Kbd
-                  >{/if}<span class="min-w-0 wrap-anywhere text-pretty"
-                  >{own.label}</span
-                >
-              </OptionGroupItem>
-            {/each}
-          </div>
+          <!-- His own answer: the kit's reply row under the options, its
+               digits after the writer's, each chip opening the line under
+               them. Other answers this card's choice in his words; Wrong
+               direction says the whole approach is wrong (core
+               ask-card.ts's last part). -->
+          <OptionReply
+            replies={[
+              { value: OTHER, label: parkedWords.other, whole: false },
+              { value: DIRECTION, label: askWords.wrongDirection, whole: true },
+            ].map((own, at) => ({
+              value: own.value,
+              label: own.label,
+              digit:
+                options.length + at + 1 < 10
+                  ? options.length + at + 1
+                  : undefined,
+              onclick: (event: MouseEvent) => pressOwn(event, own.whole),
+            }))}
+          />
         {/if}
       </div>
     </OptionGroup>

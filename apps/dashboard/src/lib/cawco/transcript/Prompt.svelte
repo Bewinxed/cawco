@@ -71,6 +71,7 @@
   import {
     OptionGroup,
     OptionGroupItem,
+    OptionReply,
     OptionShown,
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
@@ -1175,6 +1176,11 @@
              each. An option's label shrinks with its chip and wraps inside
              it. Under a finger there is no key to press, so no keycap: the
              words take the row. -->
+        {@const anyMarked = q.options.some(
+          (option, at) =>
+            recommendedAt(qi, option.label) ||
+            asCard?.options[at]?.irreversible === true
+        )}
         {#snippet face(
           digit: number,
           label: string,
@@ -1188,17 +1194,23 @@
           {@const recommended = recommendedAt(qi, label)}
           {@const name = label.replace(RECOMMENDED, "")}
           {#if layout !== "chips"}
+            <!-- Its name, then its marks on a line of their own (in tiles,
+                 a line every tile keeps while any option is marked, so
+                 names, marks and what happens next line up across them),
+                 then what happens next. -->
             <span class="block min-w-0"
               ><span
                 data-slot="opt-label"
-                class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 wrap-anywhere text-pretty"
-                ><span class="min-w-0">{name}</span>{#if recommended}<Badge
-                    variant="brand"
-                    ><span>{decisionsWords.recommended}</span></Badge
-                  >{/if}{#if irreversible}<Badge variant="fail"
-                    ><span>{decisionsWords.irreversible}</span></Badge
-                  >{/if}</span
-              >{#if next}<span
+                class="block min-w-0 wrap-anywhere text-pretty">{name}</span
+              >{#if recommended || irreversible || (layout === "tiles" && anyMarked)}<span
+                  class="flex min-h-icon-lg flex-wrap items-center gap-space-1 py-space-1"
+                  data-slot="opt-marks"
+                  >{#if recommended}<Badge variant="brand"
+                      ><span>{decisionsWords.recommended}</span></Badge
+                    >{/if}{#if irreversible}<Badge variant="fail"
+                      ><span>{decisionsWords.irreversible}</span></Badge
+                    >{/if}</span
+                >{/if}{#if next}<span
                   data-slot="opt-next"
                   class="block type-meta text-tx-2 wrap-anywhere text-pretty"
                   >{next}</span
@@ -1321,24 +1333,50 @@
               {/if}
             {/each}
             <!-- The reader's own answer, written in the field it opens:
-                 for this step, or saying the whole direction is wrong. -->
-            {#if own < 9}
-              <OptionGroupItem
-                digit={own + 1}
-                onclick={(event) => pressOther(event, qi)}
-                value={OTHER}
-              >
-                {@render face(own + 1, "Other")}
-              </OptionGroupItem>
-            {/if}
-            {#if askCard && own < 8}
-              <OptionGroupItem
-                digit={own + 2}
-                onclick={(event) => pressOther(event, qi, true)}
-                value={DIRECTION}
-              >
-                {@render face(own + 2, askWords.wrongDirection)}
-              </OptionGroupItem>
+                 for this step, or saying the whole direction is wrong. Under
+                 tiles, the kit's reply row of chips; in a list or a row of
+                 chips, options like the others. -->
+            {#if layout === "tiles"}
+              <OptionReply
+                replies={[
+                  {
+                    value: OTHER,
+                    label: "Other",
+                    digit: own + 1,
+                    onclick: (event: MouseEvent) => pressOther(event, qi),
+                  },
+                  ...(askCard
+                    ? [
+                        {
+                          value: DIRECTION,
+                          label: askWords.wrongDirection,
+                          digit: own + 2,
+                          onclick: (event: MouseEvent) =>
+                            pressOther(event, qi, true),
+                        },
+                      ]
+                    : []),
+                ].filter((reply) => reply.digit < 10)}
+              />
+            {:else}
+              {#if own < 9}
+                <OptionGroupItem
+                  digit={own + 1}
+                  onclick={(event) => pressOther(event, qi)}
+                  value={OTHER}
+                >
+                  {@render face(own + 1, "Other")}
+                </OptionGroupItem>
+              {/if}
+              {#if askCard && own < 8}
+                <OptionGroupItem
+                  digit={own + 2}
+                  onclick={(event) => pressOther(event, qi, true)}
+                  value={DIRECTION}
+                >
+                  {@render face(own + 2, askWords.wrongDirection)}
+                </OptionGroupItem>
+              {/if}
             {/if}
           </OptionGroup>
           {#if otherAt === qi}
