@@ -33,7 +33,6 @@ import {
   setupLanding,
 } from "@cawco/core/artifact-needs";
 import { PICTURE_VIEW } from "@cawco/core/artifact-picture";
-import type { QuestionInput } from "@cawco/core/asks";
 import {
   BLOCK_STILL_SCHEMES,
   blockStillKey,
@@ -168,6 +167,8 @@ import { pageHash } from "@cawco/preview/proxy";
 import { Effect, Option } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { Doc } from "yjs";
+import { z } from "zod";
+import { QUESTION_SHAPE, questionInput } from "../ask-fields";
 import type { BlockShown } from "../block-stills";
 import type { ArtifactRow, GoneArtifact } from "../db/artifacts";
 import {
@@ -7220,9 +7221,20 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     commentReply: (
       instanceId: string,
       pinId: string,
-      reply: { files?: string[]; question?: QuestionInput; text: string }
+      reply: { files?: string[]; question?: unknown; text: string }
     ) => {
-      const { files, question, text } = reply;
+      const { files, text } = reply;
+      const given =
+        reply.question === undefined
+          ? undefined
+          : QUESTION_SHAPE.safeParse(reply.question);
+      if (given && !given.success) {
+        return problem(422, {
+          code: "artifact-shape",
+          detail: `The reply's question doesn't read as ask takes it, so nothing was sent: ${z.prettifyError(given.error)}`,
+        });
+      }
+      const question = given?.data;
       const found = pinIn(instanceId, pinId);
       if (found instanceof ElysiaStatus) {
         return found;
@@ -7247,7 +7259,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         question && asker
           ? deps.pinQuestion(asker, {
               kind: "question",
-              ...question,
+              ...questionInput(question),
               pin: { artifact: row.id, id: pin.id, number: pin.number },
             })
           : undefined;

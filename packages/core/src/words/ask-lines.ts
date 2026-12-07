@@ -1,9 +1,9 @@
 /** What the hub answers an agent about an ask: recorded, closed, not shown. */
 
+import type { CardWaits } from "../ask-card";
 import { QUESTION_UNSHOWN } from "../ask-tools";
 import type { AskAnswer, AskedQuestion, AskRecord } from "../asks";
 import { clockWords, dayWords } from "./account-lines";
-import { sentences } from "./helpers";
 
 /** What an ask the hub could not show says to the session that asked it, with why. */
 export const unshownAskMessage = (question: boolean, why: string): string =>
@@ -44,22 +44,24 @@ export const askQuestionWords = (
       : "";
   const head = `Asked ${to} as ${link} (request ${how.id}).${replaced}`;
   return asked.blocks
-    ? `${head} ${asked.waiting ?? ""} waits on the answer, which arrives as a message naming it. Meanwhile do only work independent of it; with none left, end your turn: the answer wakes you. If it stops applying, withdraw it with question_close.`
-    : `${head} Go ahead with ${asked.meanwhile ?? ""}; if the answer differs, it arrives as a message naming it and you change course.`;
+    ? `${head} What you named stopped waits on the answer, which arrives as a message naming it. Meanwhile do only work independent of it; with none left, end your turn: the answer wakes you. If it stops applying, withdraw it with question_close.`
+    : `${head} Go ahead with what you said goes on; if the answer differs, it arrives as a message naming it and you change course.`;
 };
 
-/** The line a question's card and push carry: whether work waits on it. */
-export const askStanceLine = (asked: {
-  blocks: boolean;
-  meanwhile?: string;
-  waiting?: string;
-}): string =>
-  asked.blocks
-    ? sentences(
-        "Blocks work",
-        `${asked.waiting ?? ""} is paused until you answer`
-      )
-    : sentences("Work goes on", asked.meanwhile);
+/** A sentence's own stop at its end. */
+const STOPPED = /[.!?…]$/u;
+
+/**
+ * The card's line of what waits on its answer (core ask-card.ts
+ * `CardWaits`): what is stopped, then what goes on, each the asker's own
+ * sentence; undefined when it said neither.
+ */
+export const askStanceLine = (waits: CardWaits): string | undefined =>
+  [waits.stopped, waits.goesOn]
+    .map((said) => said?.trim() ?? "")
+    .filter(Boolean)
+    .map((said) => (STOPPED.test(said) ? said : `${said}.`))
+    .join(" ") || undefined;
 
 /** Who gave an answer, as a refusal names them. */
 const answererWords = (by: AskAnswer): string => {

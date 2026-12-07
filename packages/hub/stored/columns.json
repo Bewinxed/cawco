@@ -2165,7 +2165,7 @@
                 "items": {
                   "type": "object",
                   "properties": {
-                    "header": {
+                    "question": {
                       "type": "string"
                     },
                     "multiSelect": {
@@ -2179,30 +2179,209 @@
                           "label": {
                             "type": "string"
                           },
+                          "next": {
+                            "type": "string"
+                          },
+                          "irreversible": {
+                            "type": "boolean"
+                          },
+                          "shows": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "image": {
+                                    "type": "string"
+                                  },
+                                  "alt": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "image",
+                                  "alt"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "video": {
+                                    "type": "string"
+                                  },
+                                  "alt": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "video",
+                                  "alt"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "artifact": {
+                                    "type": "string"
+                                  },
+                                  "frame": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "artifact"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "diagram": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "diagram"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code"
+                                ]
+                              }
+                            ]
+                          },
                           "description": {
                             "type": "string"
                           }
                         },
                         "required": [
-                          "label",
-                          "description"
+                          "label"
                         ]
                       }
                     },
-                    "question": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "shows": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "image": {
+                              "type": "string"
+                            },
+                            "alt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "image",
+                            "alt"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "video": {
+                              "type": "string"
+                            },
+                            "alt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "video",
+                            "alt"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "artifact": {
+                              "type": "string"
+                            },
+                            "frame": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "artifact"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "diagram": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "diagram"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        }
+                      ]
+                    },
+                    "recommend": {
+                      "type": "object",
+                      "properties": {
+                        "option": {
+                          "type": "string"
+                        },
+                        "why": {
+                          "type": "string"
+                        },
+                        "doubt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "option",
+                        "why"
+                      ]
+                    },
+                    "header": {
                       "type": "string"
                     }
                   },
                   "required": [
-                    "header",
+                    "question",
                     "multiSelect",
-                    "options",
-                    "question"
+                    "options"
                   ]
                 }
               },
               "blocks": {
                 "type": "boolean"
+              },
+              "waits": {
+                "type": "object",
+                "properties": {
+                  "stopped": {
+                    "type": "string"
+                  },
+                  "goesOn": {
+                    "type": "string"
+                  }
+                }
+              },
+              "since": {
+                "type": "string"
               },
               "waiting": {
                 "type": "string"

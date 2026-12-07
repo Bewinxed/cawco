@@ -4131,6 +4131,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/GetApiAsksByIdShown404Code`.
+    public enum GetApiAsksByIdShown404Code: OpenEnum {
+        case askShownAway
+        case askShownUnknown
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "ask-shown-away": self = .askShownAway
+            case "ask-shown-unknown": self = .askShownUnknown
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .askShownAway: "ask-shown-away"
+            case .askShownUnknown: "ask-shown-unknown"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.askShownAway, .askShownUnknown]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/GetApiRulesByIdActivity200Status`.
     public enum GetApiRulesByIdActivity200Status: OpenEnum {
         case armed

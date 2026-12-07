@@ -13,6 +13,15 @@ export const askWords = {
   browserAskFrom: (who: string) => `Browser ask from ${who}`,
   /** A browser ask, as Needs you names its kind. */
   browserAsk: "Browser ask",
+  /** How long an ask has waited on the person, in the card's head (dashboard `span`'s words). */
+  waited: (span: string) => `Waiting ${span}`,
+  /** A question's design, as the press that opens it in the panel. */
+  openDesign: (name: string) => `Open ${name}`,
+  /** The answer that says the whole approach is wrong, beside Other, which answers this step alone. */
+  wrongDirection: "Wrong direction",
+  /** What the asker reads when he says the whole approach is wrong, his words after. */
+  wrongDirectionAnswer: (words: string) =>
+    `The whole direction is wrong, not only this step: ${words}`,
   /** A browser ask's yes, and while it goes. */
   takeOver: "Take over",
   takingOver: "Taking over…",

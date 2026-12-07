@@ -1,19 +1,20 @@
 <!--
   One option: a cell of its card's options on the rows they share (a
-  subgrid), so every name, line, cost and media starts on one line across
-  the columns. A pictured option left alone on its card's last row spans it
+  subgrid), so every name, what happens next and media start on one line
+  across the columns. A pictured option left alone on its card's last row spans it
   (Decision.svelte `lone`), on the first column's edge. Its words are the
   kit's option tile (ui/option-group `tiles`, the tile the reply's Pick
   draws): its first row its keycap (its place in its decision, drawn only
   where there is a keyboard to press it, as Send's keys are), its name and
-  the Recommended and Current badges trailing it; then its line (what it
-  gets), its cost (what it costs) and its builds (what picking it means
-  building or changing), each in its row of the card's, each the writer's
-  own sentence with no label before it. The tile spans its words' rows (a
-  subgrid of the cell's), so a press anywhere on its words picks. The
-  overlay stores a press on its `data-option` (pick.ts) and the group draws
-  it chosen. The pick is named by its name alone, and its line, cost,
-  builds and badges are its description. Words that name a `cawco:`
+  the Recommended, Current and Can't be undone badges trailing it; then
+  what happens next if it is picked (core ask-card.ts's option: one
+  sentence, its downside in it), in its row of the card's. A page written
+  before 2026-12-07 says that in its line and its cost, read as one (core
+  decisions.ts `nextOfOption`); its builds is not drawn. The tile spans its
+  words' rows (a subgrid of the cell's), so a press anywhere on its words
+  picks. The overlay stores a press on its `data-option` (pick.ts) and the
+  group draws it chosen. The pick is named by its name alone, and what
+  happens next and its badges are its description. Words that name a `cawco:`
   reference stand over the tile in its row, their references pressed for
   themselves (a control holds no control), every other word letting the
   press through to the tile under it. Its media (its design, drawn live)
@@ -27,6 +28,7 @@
   beside state.
 -->
 <script lang="ts">
+  import { nextOfOption } from "@cawco/core/decisions";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { getContext, setContext } from "svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -48,12 +50,12 @@
   }: OpenUIRenderProps<{
     id: unknown;
     label: unknown;
-    line?: unknown;
+    next?: unknown;
     recommended?: unknown;
     media?: unknown[];
     cost?: unknown;
     current?: unknown;
-    builds?: unknown;
+    irreversible?: unknown;
   }> = $props();
 
   const order = getContext<(() => string[]) | undefined>("decision-options");
@@ -66,20 +68,24 @@
   /** The rows the card's options share: each part's track, 0 where none has it. */
   const rows = getContext<
     | (() => {
-        line: number;
-        cost: number;
-        builds: number;
+        next: number;
         media: number;
         span: number;
       })
     | undefined
   >("decision-rows");
   const id = $derived(String(props.id ?? ""));
-  /** Its line's type; its cost's and builds'. */
-  const LINE_LOOK =
+  /** What happens next if it is picked, as one sentence or two. */
+  const next = $derived(
+    nextOfOption({
+      next: typeof props.next === "string" ? props.next : "",
+      cost: typeof props.cost === "string" ? props.cost : "",
+    })
+  );
+  const irreversible = $derived(props.irreversible === true);
+  /** What happens next's type. */
+  const NEXT_LOOK =
     "type-body min-w-0 max-w-measure text-pretty text-tx wrap-anywhere";
-  const META_LOOK =
-    "type-meta min-w-0 max-w-measure text-pretty text-tx-2 wrap-anywhere";
   /** Its media name themselves by its label (page.svelte.ts `pieceName`). */
   setContext<PieceNames>(PIECE_NAME, () => plainOf(String(props.label ?? id)));
   const keycap = $derived((order?.().indexOf(id) ?? -1) + 1);
@@ -89,25 +95,22 @@
   const uid = $derived(`option-${decision?.() ?? ""}--${id}`);
   const described = $derived(
     [
-      props.line ? `${uid}-line` : "",
-      props.cost ? `${uid}-cost` : "",
-      props.builds ? `${uid}-builds` : "",
+      next ? `${uid}-next` : "",
       props.recommended === true ? `${uid}-tag` : "",
       props.current === true ? `${uid}-now` : "",
+      irreversible ? `${uid}-once` : "",
     ]
       .filter(Boolean)
       .join(" ") || undefined
   );
-  const at = $derived(
-    rows?.() ?? { line: 2, cost: 3, builds: 4, media: 5, span: 5 }
-  );
-  /** The rows its tile spans: its name's and every words row the card has. */
-  const words = $derived(Math.max(1, at.line, at.cost, at.builds));
+  const at = $derived(rows?.() ?? { next: 2, media: 3, span: 3 });
+  /** The rows its tile spans: its name's and the words row the card has. */
+  const words = $derived(Math.max(1, at.next));
 </script>
 
-<!-- Its line, cost or builds, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-tile-px`), passing every press but their references' to the tile. -->
+<!-- What happens next, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-tile-px`), passing every press but their references' to the tile. -->
 {#snippet optionPart(
-  part: "line" | "cost" | "builds",
+  part: "next",
   text: unknown,
   look: string,
   linked: boolean
@@ -130,9 +133,7 @@
 {/snippet}
 
 {#snippet parts(linked: boolean)}
-  {@render optionPart("line", props.line, LINE_LOOK, linked)}
-  {@render optionPart("cost", props.cost, META_LOOK, linked)}
-  {@render optionPart("builds", props.builds, META_LOOK, linked)}
+  {@render optionPart("next", next, NEXT_LOOK, linked)}
 {/snippet}
 
 <div
@@ -166,7 +167,7 @@
           ><Words still text={String(props.label ?? id)} /></span
         >
       </span>
-      {#if props.recommended === true || props.current === true}
+      {#if props.recommended === true || props.current === true || irreversible}
         <span class="flex flex-wrap items-center gap-space-1">
           {#if props.recommended === true}
             <Badge id="{uid}-tag" variant="brand"
@@ -175,6 +176,11 @@
           {/if}
           {#if props.current === true}
             <Badge id="{uid}-now"><span>{decisionsWords.current}</span></Badge>
+          {/if}
+          {#if irreversible}
+            <Badge id="{uid}-once" variant="fail"
+              ><span>{decisionsWords.irreversible}</span></Badge
+            >
           {/if}
         </span>
       {/if}

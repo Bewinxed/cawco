@@ -23,6 +23,7 @@ import {
 export const pendingRoutes = ({
   archiveView,
   artifactLane,
+  askShown,
   db,
   handoffs,
   needsRows,
@@ -32,6 +33,7 @@ export const pendingRoutes = ({
   HubContext,
   | "archiveView"
   | "artifactLane"
+  | "askShown"
   | "db"
   | "handoffs"
   | "needsRows"
@@ -130,6 +132,37 @@ export const pendingRoutes = ({
     // artifact-needs.ts); each change after arrives as an
     // `artifact.needs` frame.
     .get("/api/artifact-needs", (): ArtifactNeedsRead => artifactLane.now())
+    // A question's picture or clip (core ask-card.ts `Shown`), as the hub
+    // held it when the question was asked (ask-shown.ts): every card draws
+    // it while the asking machine is away. `q` is its question's place,
+    // `o` its option's when it is an option's.
+    .get(
+      "/api/asks/:id/shown",
+      {
+        query: t.Object({
+          q: t.String({ pattern: "^\\d+$" }),
+          o: t.Optional(t.String({ pattern: "^\\d+$" })),
+        }),
+      },
+      async ({ params, query, set }) => {
+        const read = await askShown.read(params.id, {
+          question: Number(query.q),
+          ...(query.o === undefined ? {} : { option: Number(query.o) }),
+        });
+        if (!("bytes" in read)) {
+          return problem(read.status, {
+            code: read.status === 404 ? "ask-shown-unknown" : "ask-shown-away",
+            detail: read.detail,
+          });
+        }
+        // A video element asks for ranges: Elysia answers a Blob's `Range`
+        // itself, as the machine media route does. What a question showed
+        // never changes once held.
+        set.headers["Content-Type"] = read.mediaType;
+        set.headers["Cache-Control"] = "private, max-age=86400";
+        return new Blob([read.bytes]);
+      }
+    )
     // The tasks waiting on the person by themselves, newest first
     // (needs-rows.ts): the dashboard reads them again as a project's
     // tasks move.

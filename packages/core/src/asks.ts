@@ -9,20 +9,21 @@
  * An `approve` ask is a CawCo call the hub runs itself on yes, once, with
  * the arguments the person was shown (hub asks.ts): an `admin_*_write`,
  * `project_settings`, opening a relay, installing a build. A `question` is
- * the session's own `ask` call: questions in the house shape
- * (`UserQuestion`), and whether its work waits on the answer. A `permit` is
+ * the session's own `ask` call: questions in the card's shape
+ * (core ask-card.ts), and whether its work waits on the answer. A `permit` is
  * a harness's own permission prompt whose process went before the person
  * answered: the hub keeps it, and on yes grants that exact call once, for
  * the session to make again in the turn the answer reaches it in; the turn
  * ending without it lapses the grant (hub asks.ts `turnEnded`).
  */
 import { z } from "zod";
+import { CARD_QUESTION, CARD_WAITS } from "./ask-card";
 import { canonicalJson } from "./canonical-json";
 import { everyOf } from "./every-of";
 import { markerTag, readMarkerTag } from "./injected";
 import { answerShare } from "./prompt-budget";
 import { sessionLink } from "./references";
-import type { UserAnswers, UserQuestion } from "./session-messages";
+import type { UserAnswers } from "./session-messages";
 
 export type AskState = "open" | "answered" | "withdrawn";
 
@@ -95,14 +96,6 @@ const callKey = ({
   return canonicalJson(runs);
 };
 
-/** The house question shape (core harness.ts `UserQuestion`), as zod: every card, push and answer reads it. */
-export const UserQuestionShape = z.object({
-  header: z.string(),
-  multiSelect: z.boolean(),
-  options: z.array(z.object({ label: z.string(), description: z.string() })),
-  question: z.string(),
-});
-
 /** A question's answers, keyed by question text (core harness.ts `UserAnswers`). */
 const UserAnswersShape = z.record(
   z.string(),
@@ -110,14 +103,21 @@ const UserAnswersShape = z.record(
 );
 
 /**
- * What a `question` ask asks: its questions, and whether the session's work
- * waits on them. Blocking, `waiting` names what is paused until the answer;
- * going on, `meanwhile` says what the session goes ahead with, its
- * assumption. Either way the asking call answers at once.
+ * What a `question` ask asks: its questions in the card's shape (core
+ * ask-card.ts), what waits on the answer, and what changed since the
+ * person left. `blocks` is whether something is stopped until the answer
+ * (ask-card.ts `stops`), kept beside it so the hub's order and its answer's
+ * words read one fact. A row stored before 2026-12-07 says what waits in
+ * `waiting` (what was paused) or `meanwhile` (what went ahead), read as
+ * `waits` by ask-card.ts `waitsOf`; nothing writes them now. Either way the
+ * asking call answers at once.
  */
 const QUESTION_ASKED = z.object({
-  questions: z.array(UserQuestionShape).min(1),
+  questions: z.array(CARD_QUESTION).min(1),
   blocks: z.boolean(),
+  waits: CARD_WAITS.optional(),
+  /** What he asked for and what changed or surprised the asker since, written as it asked. */
+  since: z.string().optional(),
   waiting: z.string().optional(),
   meanwhile: z.string().optional(),
   /**
@@ -152,7 +152,7 @@ export type AskedQuestion = z.infer<typeof QUESTION>;
 /** What a question is asked with: `ask`'s input, or `comment_reply`'s `question`. */
 export type QuestionInput = Pick<
   AskedQuestion,
-  "blocks" | "meanwhile" | "questions" | "task" | "waiting"
+  "blocks" | "questions" | "since" | "task" | "waits"
 >;
 
 const ANSWER_BY = z.object({
@@ -444,7 +444,7 @@ const answerWords = (answer: string | string[] | undefined): string => {
 
 /** A question's questions, each with its answer when it has one. */
 const questionLines = (
-  questions: readonly UserQuestion[],
+  questions: readonly { question: string }[],
   answers?: UserAnswers
 ): string =>
   questions

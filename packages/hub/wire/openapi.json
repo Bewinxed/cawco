@@ -3952,6 +3952,82 @@
         }
       }
     },
+    "/api/asks/{id}/shown": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d+$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "o",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d+$",
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiAsksByIdShown",
+        "responses": {
+          "200": {
+            "description": "getApiAsksByIdShown 200",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiAsksByIdShown 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiAsksByIdShown404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiAsksByIdShown 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiAsksByIdShown422"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "getApiAsksByIdShown 503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiAsksByIdShown503"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth": {
       "get": {
         "operationId": "getApiAuth",
@@ -14237,6 +14313,9 @@
                             "header": {
                               "type": "string"
                             },
+                            "kind": {
+                              "type": "string"
+                            },
                             "multiSelect": {
                               "type": "boolean"
                             },
@@ -14248,27 +14327,67 @@
                                   "description": {
                                     "type": "string"
                                   },
+                                  "irreversible": {
+                                    "type": "boolean"
+                                  },
                                   "label": {
                                     "type": "string"
+                                  },
+                                  "next": {
+                                    "type": "string"
+                                  },
+                                  "shows": {
+                                    "type": "object",
+                                    "patternProperties": {
+                                      "^.*$": {
+                                        "type": "string"
+                                      }
+                                    }
                                   }
                                 },
                                 "required": [
-                                  "description",
                                   "label"
                                 ]
                               }
                             },
                             "question": {
                               "type": "string"
+                            },
+                            "recommend": {
+                              "type": "object",
+                              "properties": {
+                                "doubt": {
+                                  "type": "string"
+                                },
+                                "option": {
+                                  "type": "string"
+                                },
+                                "why": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "option",
+                                "why"
+                              ]
+                            },
+                            "shows": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^.*$": {
+                                  "type": "string"
+                                }
+                              }
                             }
                           },
                           "required": [
-                            "header",
-                            "multiSelect",
                             "options",
                             "question"
                           ]
                         }
+                      },
+                      "since": {
+                        "type": "string"
                       },
                       "task": {
                         "pattern": "^tsk-\\d+$",
@@ -14277,10 +14396,20 @@
                       "waiting": {
                         "minLength": 1,
                         "type": "string"
+                      },
+                      "waits": {
+                        "type": "object",
+                        "properties": {
+                          "goesOn": {
+                            "type": "string"
+                          },
+                          "stopped": {
+                            "type": "string"
+                          }
+                        }
                       }
                     },
                     "required": [
-                      "blocks",
                       "questions"
                     ]
                   },
@@ -42320,6 +42449,10 @@
               "type": "string"
             }
           },
+          "doubt": {
+            "description": "What the writer is unsure of that would change its recommendation; absent when it says none.",
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -42347,6 +42480,22 @@
           "section": {
             "description": "The Section it stands in, by its id; null outside one.",
             "type": "string"
+          },
+          "since": {
+            "description": "What he asked for and what changed since, the writer's own sentences; absent when it says none.",
+            "type": "string"
+          },
+          "waits": {
+            "type": "object",
+            "properties": {
+              "goesOn": {
+                "type": "string"
+              },
+              "stopped": {
+                "type": "string"
+              }
+            },
+            "description": "What waits on the pick (core ask-card.ts `CardWaits`); absent when it says nothing."
           },
           "why": {
             "description": "Its why line; empty when it has none.",
@@ -42379,19 +42528,23 @@
         ]
       },
       "DecisionOption": {
-        "description": "One option of a card, as the page labelled it.",
+        "description": "One option of a card, as the page labelled it (core ask-card.ts's option, by a page's words).",
         "type": "object",
         "properties": {
           "builds": {
-            "description": "What it means building or changing (the Option's `builds`); absent when it says none.",
+            "description": "What that older reader may draw as its builds: never sent.",
             "type": "string"
           },
           "cost": {
-            "description": "What picking it costs the person (the Option's `cost`); empty when it has none.",
+            "description": "What that older reader draws as its cost: always empty, sent for it alone.",
             "type": "string"
           },
           "id": {
             "type": "string"
+          },
+          "irreversible": {
+            "description": "Picking it can't be undone, or reaches beyond his machines.",
+            "type": "boolean"
           },
           "keycap": {
             "description": "Its digit in the card: the kit numbers options 1, 2, 3… in page order.",
@@ -42401,7 +42554,11 @@
             "type": "string"
           },
           "line": {
-            "description": "The line under its label; empty when it has none.",
+            "description": "What a reader built before 2026-12-07 (a dashboard tab, the shipped\napp) draws under the label: `next`, sent for it alone\n({@link decisionOption}); nothing here reads it.",
+            "type": "string"
+          },
+          "next": {
+            "description": "What happens next if it is picked; empty when it says none. A page\nwritten before 2026-12-07 says it in its `line` and its `cost`, read\nhere as one ({@link nextOfOption}); its `builds` is not read.",
             "type": "string"
           },
           "recommended": {
@@ -42415,6 +42572,7 @@
           "keycap",
           "label",
           "line",
+          "next",
           "recommended"
         ]
       },
@@ -47824,6 +47982,13 @@
           "soonest-reset",
           "spread",
           "type"
+        ]
+      },
+      "GetApiAsksByIdShown404Code": {
+        "type": "string",
+        "enum": [
+          "ask-shown-away",
+          "ask-shown-unknown"
         ]
       },
       "GetApiRulesByIdActivity200Status": {
@@ -90327,6 +90492,174 @@
               "type"
             ]
           }
+        ]
+      },
+      "getApiAsksByIdShown404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/GetApiAsksByIdShown404Code"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              404,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiAsksByIdShown422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "getApiAsksByIdShown503": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/GetApiAsksByIdShown404Code"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              404,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "getApiAuth422": {

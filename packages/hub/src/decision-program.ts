@@ -280,7 +280,7 @@ const undrawnWords = (root: ElementNode | null): string[] => {
   return found;
 };
 
-/** A decision's own id and its options': lowercase, each its own; each option with its cost, and one recommended with its why. */
+/** A decision's own id and its options': lowercase, each its own; each option with what happens next, and one recommended with its why. */
 const cardProblems = (
   card: ProgramRead["cards"][number],
   seen: Set<string>,
@@ -314,9 +314,9 @@ const cardProblems = (
       );
     }
     options.add(option.id);
-    if (!option.cost.trim()) {
+    if (!option.next.trim()) {
       problems.push(
-        `Decision "${card.id}", option "${option.id}" has no cost: say what picking it costs them, in one line.`
+        `Decision "${card.id}", option "${option.id}" says nothing of what happens next: give its \`next\`, one sentence of what picking it leads to, its downside in it where the options differ.`
       );
     }
   }
@@ -418,6 +418,23 @@ const elementsNamed = (value: unknown, name: string): ElementNode[] => {
     ...Object.values(value.props).flatMap((one) => elementsNamed(one, name)),
   ];
 };
+
+/**
+ * Each Option that sets `cost` or `builds`, the parts an option had before
+ * 2026-12-07: an older page still reads them (core decisions.ts
+ * `nextOfOption`), and a new program says them in `next`.
+ */
+const retiredProblems = (root: ElementNode | null): string[] =>
+  elementsNamed(root, "Option").flatMap(({ props }) => {
+    const set = (["cost", "builds"] as const).filter(
+      (part) => typeof props[part] === "string" && props[part].trim()
+    );
+    return set.length === 0
+      ? []
+      : [
+          `Option "${String(props.id)}" sets ${set.map((part) => `\`${part}\``).join(" and ")}, which an option no longer has: say what happens next, its downside included, in \`next\`, and pass null in their places.`,
+        ];
+  });
 
 /**
  * Each Preview in the page, wherever it stands (an option's media, the
@@ -789,6 +806,7 @@ const checkProgram = (
   const ids = [
     ...idProblems(read, kinds),
     ...designProblems(result.root),
+    ...retiredProblems(result.root),
     ...lookProblems(result.root),
     ...dialsProblems(result.root),
     ...whole.problems,

@@ -210,45 +210,67 @@ export const decisionLibrary = <C>(
   );
   const Option = define(
     "Option",
-    "One answer to a decision, in a few words.",
+    "One answer to a decision: an action, and what happens next if it is picked.",
     z.object({
       id: z.string().describe("Lowercase, never changed."),
-      label: z.string(),
-      line: z
+      label: z.string().describe('The action, in a few words: "Hold them".'),
+      next: z
         .string()
         .optional()
-        .describe("What it gets the person, in one line."),
+        .describe(
+          'What happens next if it is picked, in one sentence, its downside in it where the options differ: "Finishes today; a customer may be charged twice."'
+        ),
       recommended: z
         .boolean()
         .optional()
-        .describe("Your one recommendation on the card."),
+        .describe("Your one recommendation on the card, its reason in `why`."),
       media: z
         .array(media)
         .optional()
         .describe(
           "What shows it under its pick, when its words alone leave it unclear: a Diagram of its states and moves, or a picture that is no UI. Each piece stands on the row the other options' pieces at the same place share, so pieces in the same order in every option compare side by side."
         ),
-      cost: z.string().optional().describe("What it costs them, in one line."),
+      // Kept in its place so a page written before 2026-12-07 still reads
+      // by position: its cost is read into what happens next (decisions.ts
+      // `nextOfOption`), and the hub refuses a new program that sets it.
+      cost: z
+        .string()
+        .optional()
+        .describe(
+          "Left from older pages, read as part of `next`: pass null, and say the downside in `next`."
+        ),
       current: z
         .boolean()
         .optional()
         .describe("What stands today: its card shows it as Current."),
+      // Kept in its place for an older page's positions; never drawn, and
+      // refused on a new program.
       builds: z
         .string()
         .optional()
         .describe(
-          'What picking it means building or changing, in one line: "A new tray component and an onboarding step", or "Nothing: today\'s behaviour".'
+          "Left from older pages and never drawn: pass null, and say the work in `next` where it should sway the pick."
+        ),
+      irreversible: z
+        .boolean()
+        .optional()
+        .describe(
+          "Picking it can't be undone, or reaches people beyond his machines: the card marks it."
         ),
     })
   );
   const Decision = define(
     "Decision",
-    "One question the person picks on: a card with its options and a note. A press on an option picks it, a press on it again clears it, and the card stays open.",
+    "One question the person picks on, as one card: what waits on it and what changed since he left, the question, what it shows, your recommendation, its options and a note. A press on an option picks it, a press on it again clears it, and the card stays open.",
     z.object({
       id: z
         .string()
         .describe("Lowercase, never changed: the pick is kept by it."),
-      question: z.string(),
+      question: z
+        .string()
+        .describe(
+          "The choice and what raised it, in one sentence: the card's headline."
+        ),
       options: z.array(Option.ref).describe("2 to 5."),
       why: z
         .string()
@@ -260,7 +282,7 @@ export const decisionLibrary = <C>(
         .array(z.union([media, Dials.ref]))
         .optional()
         .describe(
-          "Shown last, under the options, the note and the why: the options always come right after the question."
+          "What every option is judged against, drawn after the question and before the recommendation and the options."
         ),
       after: z
         .array(z.string())
@@ -285,6 +307,30 @@ export const decisionLibrary = <C>(
         .optional()
         .describe(
           "Required: what sort of choice it is, a kind's id from the Kinds your instructions list; the hub settles it by the project's Who decides. A look decision gives each option a picture that is no UI (Image or Canvas), and may give itself one as media its options share; a design of the product's UI is judged on the design graph, never here."
+        ),
+      since: z
+        .string()
+        .optional()
+        .describe(
+          'One or two sentences: what he asked for, and only what changed or surprised you since. "You asked for no double charges. Since then 41 invoices turned up stuck half-sent." The page already shows the project.'
+        ),
+      doubt: z
+        .string()
+        .optional()
+        .describe(
+          'With `why`: what you are unsure of that would change your recommendation. "I couldn\'t confirm the provider deduplicates."'
+        ),
+      stopped: z
+        .string()
+        .optional()
+        .describe(
+          'What is stopped until he picks, in a sentence: "The migration is stopped."'
+        ),
+      goesOn: z
+        .string()
+        .optional()
+        .describe(
+          'What carries on meanwhile, in a sentence: "Tests keep running."'
         ),
     })
   );
@@ -399,16 +445,16 @@ export const decisionLibrary = <C>(
 
 /** One page, as the prompt shows it: two decisions and an edge. */
 const EXAMPLE = `root = Decisions("Price the hosted plan", [shape, trial])
-shape = Decision("shape", "What does a customer pay for?", [seat, machine], "A machine is what the fleet costs to run.", [], [], false, null, "scope")
-seat = Option("seat", "Per seat", "Each person on the team pays.", false, [], "A solo builder with five machines pays once.", true, "Nothing: today's billing.")
-machine = Option("machine", "Per machine", "Each machine that joins the fleet pays.", true, [], "A team on one machine pays once.", false, "A machine count in billing and a new price page.")
+shape = Decision("shape", "Customers asked what a team of three pays: what should a customer pay for?", [seat, machine], "A machine is what the fleet costs to run.", [], [], false, null, "scope", "You asked to launch hosting this month. Three teams asked for a price since.", "I have no numbers on how many machines a team runs.", "The price page is stopped.", "Hosting keeps running free.")
+seat = Option("seat", "Charge per seat", "Each person on the team pays; a solo builder with five machines pays once.", false, [], null, true)
+machine = Option("machine", "Charge per machine", "Each machine that joins the fleet pays; a team on one machine pays once.", true)
 trial = Decision("trial", "How long is the trial?", [week, month], "A month covers a whole project.", [], ["shape"], false, null, "scope")
-week = Option("week", "A week", "People decide fast.", false, [], "Too short to finish a real project.")
-month = Option("month", "A month", "Thirty days, then pay.", true, [], "Revenue starts a month later.")`;
+week = Option("week", "A week", "People decide fast, too soon to finish a real project.")
+month = Option("month", "A month", "Thirty days, then pay; revenue starts a month later.", true)`;
 
 /** One revision, as the prompt shows it: a reworded decision and a new option, merged by name. */
 const EDIT = `trial = Decision("trial", "How long is the free trial?", [week, month, quarter], "A month covers a whole project.", [], ["shape"], false, null, "scope")
-quarter = Option("quarter", "A quarter", "Time for a team to settle in.", false, [], "A season of hosting unpaid.")`;
+quarter = Option("quarter", "A quarter", "Time for a team to settle in; a season of hosting unpaid.")`;
 
 /**
  * What the prompt is generated with: no tools, no bindings, no built-in
@@ -426,7 +472,7 @@ export const decisionPromptOptions = (): PromptOptions => ({
   examples: [EXAMPLE, EDIT],
   additionalRules: [
     "Use a revision's statements for what changes only: a statement under an existing name replaces it, one under a new name is added, and the rest of the page stays as it was (the second example is a revision: a reworded decision and a new option). Use the existing names exactly. To remove a card, restate its parent without it; what only it referred to goes with it.",
-    "Every Decision asks one question in plain words and has 2 to 5 Options, each with its line (what it gets), its cost and its builds (what picking it means building or changing, never how long it takes); exactly one is recommended, and the Decision's why says why: the card shows it after that option's label (Recommended: Per machine. A machine is what the fleet costs to run.), so the why never names the option again. Order decisions so each comes after those it depends on. Decision and option ids are lowercase and never change: the person's pick is kept by them across revisions, and a new id starts unpicked.",
+    "Every Decision asks one question in plain words and has 2 to 5 Options, each an action with `next`, what happens next if it is picked, its downside in that sentence where the options differ, and `irreversible` when it can't be undone; exactly one is recommended, and the Decision's why says why and its doubt what would change it: the card shows them after that option's label (Recommended: Per machine. A machine is what the fleet costs to run.), so the why never names the option again. A Decision's since says what he asked for and what changed since; its stopped and goesOn what waits on the pick. Leave an Option's cost and builds null: the hub refuses a new program that sets them. Order decisions so each comes after those it depends on. Decision and option ids are lowercase and never change: the person's pick is kept by them across revisions, and a new id starts unpicked.",
     'Every Decision names its kind, the 9th argument (pass [], [], false, null before it when the others are left out). A "look" Decision, about how a picture that is no UI looks (a generated image, a logo), gives every Option a picture in its media (Image or Canvas); a picture in the Decision\'s media too is media its Options share, drawn once below them. The hub refuses a look Decision that leaves some Options bare.',
     "Media sits in a card: an option's diagram or picture in its Option's media, what the whole question shows in its Decision's media. No legends, no size or id captions. A design of the product's UI is never media: the hub refuses a Preview and names the design graph, where its directions open as one states file each.",
     'after names what a decision depends on; one naming another page\'s decision ("page#id") links the two pages, and the Decisions tab says it on each ("After: …", "Unlocks: …"). A Section groups decisions under a heading. Leave them out when the decisions stand alone.',

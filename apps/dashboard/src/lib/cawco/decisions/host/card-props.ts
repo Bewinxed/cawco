@@ -10,11 +10,10 @@ import type { DecisionCard } from "@cawco/core/decisions";
 /** An option as the card's program names it. */
 export interface OptionNode {
   props: {
-    builds?: string;
-    cost?: string;
     id: string;
+    irreversible?: boolean;
     label: string;
-    line?: string;
+    next?: string;
     recommended: boolean;
   };
   typeName: "Option";
@@ -32,16 +31,19 @@ export const cardProps = (card: DecisionCard) => ({
   id: card.id,
   question: card.question,
   why: card.why || undefined,
+  doubt: card.doubt,
+  since: card.since,
+  stopped: card.waits?.stopped,
+  goesOn: card.waits?.goesOn,
   multiple: card.multiple,
   options: card.options.map((option): OptionNode => ({
     typeName: "Option",
     props: {
       id: option.id,
       label: option.label,
-      line: option.line || undefined,
-      cost: option.cost || undefined,
-      builds: option.builds,
+      next: option.next || undefined,
       recommended: option.recommended,
+      irreversible: option.irreversible,
     },
   })),
 });

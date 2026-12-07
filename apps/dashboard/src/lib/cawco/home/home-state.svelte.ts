@@ -853,7 +853,7 @@ function projectAt(
 }
 
 /** A row's project with its mark's hue ({@link rowProject}), else its top's place's. */
-function projectMarkOfRow(row: BoardRow): ProjectMarking | null {
+export function projectMarkOfRow(row: BoardRow): ProjectMarking | null {
   const project = rowProject(row);
   if (project) {
     return { name: project.name, hue: markHue(folderOf(project)) };

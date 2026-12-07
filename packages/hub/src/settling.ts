@@ -148,9 +148,8 @@ const optionLines = (card: DecisionCard): string[] =>
   card.options.map((option) =>
     [
       `- \`${option.id}\` ${option.label}${option.recommended ? " (recommended by the writer)" : ""}`,
-      option.line && `Gets: ${option.line}`,
-      option.cost && `Costs: ${option.cost}`,
-      option.builds && `Builds: ${option.builds}`,
+      option.next && `Next: ${option.next}`,
+      option.irreversible && "Can't be undone",
     ]
       .filter(Boolean)
       .join(". ")

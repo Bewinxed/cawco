@@ -12,6 +12,14 @@
  * ({@link inlineBlockSlug}), so the transcript knows the artifact again.
  */
 
+import {
+  type CardQuestion,
+  type CardWaits,
+  cardQuestionRefusal,
+  QUESTION_KINDS,
+  type Shown,
+  stops,
+} from "./ask-card";
 import type { AskAnswer, AskedQuestion, AskState } from "./asks";
 import { DECISION_ID } from "./decision-id";
 import { fencedBlocks } from "./markdown-code";
@@ -112,32 +120,92 @@ export const blockFile = (file: string): BlockFile | null => {
 
 /**
  * One answer of a block's Pick (views-library.ts `Option`), as the question
- * reads it: its label, its line, and whether its agent recommends it. What
- * shows it is the block's to draw.
+ * reads it: its label, what happens next, whether its agent recommends it,
+ * whether it can't be undone, and what shows it (core ask-card.ts `Shown`,
+ * read from its `shows` by {@link shownOfBlock}).
  */
 export interface BlockPickOption {
+  irreversible?: boolean;
   label: string;
-  line?: string;
+  next?: string;
   recommended?: boolean;
+  shows?: Shown;
 }
 
 /**
  * A block's Pick (views-library.ts `Pick`, tsk-599): a question the person
- * answers in the block, kept by the block's name and its id. `waiting`
- * makes it block its asker's work; `meanwhile` says what goes on.
+ * answers in the block, kept by the block's name and its id, with the
+ * card's parts its agent writes (core ask-card.ts).
  */
 export interface BlockPick {
+  doubt?: string;
+  goesOn?: string;
   id: string;
-  meanwhile?: string;
+  kind?: string;
   multiple: boolean;
   options: BlockPickOption[];
   question: string;
-  waiting?: string;
+  since?: string;
+  stopped?: string;
+  why?: string;
 }
 
-/** The label an option is asked and answered by: its own, marked when it is the recommended one (as decisions.ts writes a turned-down option). */
-export const pickAskLabel = (option: BlockPickOption): string =>
-  option.recommended ? `${option.label} (recommended)` : option.label;
+/** Claude Code's mark of the option it recommends, which a Pick's answer carried before 2026-12-07. */
+const RECOMMENDED_MARK = /\s*\(recommended\)\s*$/iu;
+
+/** An answer's label without the mark of a recommendation an older answer carried. */
+export const answerLabel = (said: string): string =>
+  said.replace(RECOMMENDED_MARK, "");
+
+/** A block element as the parser hands it: its component's name and its props. */
+interface BlockNode {
+  props: Record<string, unknown>;
+  typeName: string;
+}
+
+const isBlockNode = (value: unknown): value is BlockNode =>
+  typeof value === "object" &&
+  value !== null &&
+  "typeName" in value &&
+  typeof value.typeName === "string" &&
+  "props" in value &&
+  typeof value.props === "object" &&
+  value.props !== null;
+
+/** A prop's text, trimmed; undefined for anything else or an empty one. */
+const propText = (value: unknown): string | undefined =>
+  typeof value === "string" && value.trim() ? value.trim() : undefined;
+
+/**
+ * What an Option's `shows` is, as its question keeps it: an Image's or a
+ * Video's file, a Preview's artifact and frame, a Diagram's Mermaid;
+ * undefined for any other component, which only its block draws.
+ */
+export const shownOfBlock = (node: unknown): Shown | undefined => {
+  if (!isBlockNode(node)) {
+    return;
+  }
+  const { props } = node;
+  const file = propText(props.file);
+  const alt = propText(props.alt) ?? propText(props.caption) ?? "";
+  switch (node.typeName) {
+    case "Image":
+      return file ? { image: file, alt } : undefined;
+    case "Video":
+      return file ? { video: file, alt } : undefined;
+    case "Preview": {
+      const artifact = propText(props.artifact);
+      const frame = propText(props.frame);
+      return artifact ? { artifact, ...(frame ? { frame } : {}) } : undefined;
+    }
+    case "Diagram": {
+      const mermaid = propText(props.mermaid);
+      return mermaid ? { diagram: mermaid } : undefined;
+    }
+    default:
+      return;
+  }
+};
 
 /** Why a Pick can't be asked, in a sentence its agent reads; null when it can. */
 const pickRefusal = (pick: BlockPick): string | null => {
@@ -158,22 +226,30 @@ const pickRefusal = (pick: BlockPick): string | null => {
   if (twice !== undefined) {
     return transcriptWords.blockPickSameLabel(twice);
   }
-  if (pick.options.filter((one) => one.recommended).length > 1) {
+  const recommended = pick.options.filter((one) => one.recommended);
+  if (recommended.length > 1) {
     return transcriptWords.blockPickRecommended;
   }
-  const waiting = pick.waiting?.trim();
-  const meanwhile = pick.meanwhile?.trim();
-  if (!waiting === !meanwhile) {
+  if (recommended.length === 1 && !pick.why?.trim()) {
+    return transcriptWords.blockPickWhy;
+  }
+  if (!(pick.stopped?.trim() || pick.goesOn?.trim())) {
     return transcriptWords.blockPickWaiting;
+  }
+  if (!QUESTION_KINDS.some((kind) => kind === pick.kind)) {
+    return transcriptWords.blockPickKind(
+      QUESTION_KINDS.map((kind) => `"${kind}"`).join(", ")
+    );
   }
   return null;
 };
 
 /**
  * A Pick as the question its block asks (core asks.ts `QUESTION_ASKED`):
- * its question under the block's name, each option by {@link pickAskLabel}
- * with its line, kept by the block's name, the Pick's id and `at`, the
- * reply that drew it. A sentence, for its agent, when it can't be asked.
+ * one card question (core ask-card.ts) with its options' pictures, its
+ * recommendation and what waits on it, kept by the block's name, the
+ * Pick's id and `at`, the reply that drew it. A sentence, for its agent,
+ * when it can't be asked.
  */
 export const pickQuestion = (
   block: string,
@@ -184,23 +260,44 @@ export const pickQuestion = (
   if (refused) {
     return refused;
   }
-  const waiting = pick.waiting?.trim();
-  const meanwhile = pick.meanwhile?.trim();
+  const recommended = pick.options.find((one) => one.recommended);
+  const why = pick.why?.trim();
+  const doubt = pick.doubt?.trim();
+  const question: CardQuestion = {
+    question: pick.question.trim(),
+    multiSelect: pick.multiple,
+    ...(pick.kind ? { kind: pick.kind } : {}),
+    options: pick.options.map((one) => ({
+      label: one.label.trim(),
+      ...(one.next?.trim() ? { next: one.next.trim() } : {}),
+      ...(one.irreversible ? { irreversible: true } : {}),
+      ...(one.shows ? { shows: one.shows } : {}),
+    })),
+    ...(recommended && why
+      ? {
+          recommend: {
+            option: recommended.label.trim(),
+            why,
+            ...(doubt ? { doubt } : {}),
+          },
+        }
+      : {}),
+  };
+  const shown = cardQuestionRefusal(question);
+  if (shown) {
+    return shown;
+  }
+  const waits: CardWaits = {
+    ...(pick.stopped?.trim() ? { stopped: pick.stopped.trim() } : {}),
+    ...(pick.goesOn?.trim() ? { goesOn: pick.goesOn.trim() } : {}),
+  };
+  const since = pick.since?.trim();
   return {
     kind: "question",
-    questions: [
-      {
-        header: block,
-        question: pick.question.trim(),
-        multiSelect: pick.multiple,
-        options: pick.options.map((one) => ({
-          label: pickAskLabel(one),
-          description: one.line?.trim() ?? "",
-        })),
-      },
-    ],
-    blocks: waiting !== undefined,
-    ...(waiting === undefined ? { meanwhile } : { waiting }),
+    questions: [question],
+    blocks: stops(waits),
+    waits,
+    ...(since ? { since } : {}),
     block: { name: block, pick: pick.id, at },
   };
 };
@@ -209,7 +306,7 @@ export const pickQuestion = (
  * A block's Pick as the session's question stands
  * (`GET /api/instances/:id/block-picks`): its ask, by the block's name and
  * the Pick's id; whether it was answered or dismissed; the labels answered
- * (each {@link pickAskLabel}'s); and who answered, where.
+ * (an older answer's read by {@link answerLabel}); and who answered, where.
  */
 export interface BlockPickRecord {
   answers: string[];

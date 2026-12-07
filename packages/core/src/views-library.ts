@@ -26,6 +26,7 @@ import {
   tagSchemaId,
 } from "@openuidev/lang-core";
 import { z } from "zod";
+import { QUESTION_KINDS } from "./ask-card";
 import { INLINE_BLOCK_LANG } from "./inline-blocks";
 import {
   STAGE_KINDS,
@@ -669,52 +670,92 @@ const libraryOf = <C, N extends AnyComponentName>(
 
   const Option = define(
     "Option",
-    "One answer of a Pick, drawn as a tile: what shows it inside, over its label and line. Pressed, it is the person's answer, and reaches you as its label.",
+    "One answer of a Pick, drawn as a tile: what shows it inside, over its label and what happens next. Pressed, it is the person's answer, and reaches you as its label.",
     z.object({
       label: z
         .string()
-        .describe("A few words, its own in its Pick: the answer you read."),
+        .describe(
+          'The action, in a few words, its own in its Pick: "Hold them". The answer you read.'
+        ),
       shows: shown
         .nullable()
         .optional()
         .describe(
-          "That option drawn small inside its tile, every tile's at one height: any one component but a Pick. A Preview of its design (`frame` naming the story that draws this option), an Image, a Video or an Audio clip (a choice of timing or motion shown as it plays), Slides, a Diagram, a Table, a StatTile, or Text, a Badge, a Row or a Column of them. A choice about how something looks, moves or sounds gives every Option one, so the person sees each answer where they press it; left out (null) only when the choice is about none of those."
+          "That option drawn small inside its tile, every tile's at one height: any one component but a Pick. A look Pick gives every Option an Image (a still), a Video (a clip, for timing or motion) or a Preview of its design (`frame` naming the story that draws it); a flow's Option a Diagram. Text, a Table, a StatTile or a Row of them draw here only. Left out (null) when the choice is about none of those."
         ),
-      line: z
+      next: z
         .string()
         .optional()
-        .describe("What it gets the person, in one line."),
+        .describe(
+          'What happens next if he picks it, in one sentence, its downside in it where the Options differ: "Finishes today; a customer may be charged twice."'
+        ),
       recommended: z
         .boolean()
         .optional()
-        .describe("Your one recommendation of the Pick."),
+        .describe("Your one recommendation of the Pick, its reason in `why`."),
+      irreversible: z
+        .boolean()
+        .optional()
+        .describe(
+          "Picking it can't be undone, or reaches people beyond his machines: the card marks it."
+        ),
     })
   );
   const Pick = define(
     "Pick",
-    "A question the person answers in the block, by pressing one of its options where they are drawn. It is asked as your question: on every screen and push, and answered once, wherever it is answered first.",
+    "A question the person answers in the block, by pressing one of its options where they are drawn. It is asked as your question: one card on every screen and push, under where it comes from and how long it has waited, which CawCo adds; answered once, wherever it is answered first.",
     z.object({
       id: z
         .string()
         .describe(
           "Lowercase letters, digits and dashes, never changed: the answer is kept by it, so a redraw of the block never asks it again. A new id asks anew."
         ),
-      question: z.string().describe("The question, in plain words."),
+      question: z
+        .string()
+        .describe(
+          'The choice and what raised it, in one sentence: the card\'s headline. "Where should the six-second cut end?"'
+        ),
       options: z.array(Option.ref).min(2).describe("Two or more Options."),
-      waiting: z
+      stopped: z
         .string()
         .optional()
         .describe(
-          "What your work holds until the answer, when it waits on it. Give this or meanwhile, never both."
+          'What is stopped until he answers, in a sentence: "The hero export is stopped." Give this, goesOn, or both.'
         ),
-      meanwhile: z
+      goesOn: z
         .string()
         .optional()
-        .describe("What you go ahead with meanwhile, when it does not wait."),
+        .describe(
+          'What you carry on with meanwhile, in a sentence: "The captions keep rendering."'
+        ),
       multiple: z
         .boolean()
         .optional()
         .describe("Several options may be picked; false when left out."),
+      kind: z
+        .enum(QUESTION_KINDS)
+        .optional()
+        .describe(
+          'Required: what sort of choice it is. "look" when it is how something looks, moves or sounds, and every Option then shows itself; "fact" for what only he knows; "go-ahead" for a yes to go on; else behaviour, scope, approach, rules or tools.'
+        ),
+      since: z
+        .string()
+        .optional()
+        .describe(
+          'One or two sentences: what he asked for, and only what changed or surprised you since. "You asked for a six-second hero. The logo animation runs to 6.4 s." The card already shows the project, the task and how long it waited.'
+        ),
+      why: z
+        .string()
+        .optional()
+        .describe(
+          "With a recommended Option: the one reason for it, never naming the Option."
+        ),
+      doubt: z
+        .string()
+        .optional()
+        .describe(
+          'With `why`: what you are unsure of that would change it. "I haven\'t seen it on a phone."'
+        ),
     })
   );
 
@@ -816,9 +857,9 @@ chart = Diagram("xychart-beta\\ntitle \\"Spend per week\\"\\nx-axis [W1, W2, W3,
   fenced(
     "Status marks",
     `root = Column([size])
-size = Pick("size", "Which size for the status marks in Sessions' rows?", [small, large], "Committing the status marks")
-small = Option("12px", Preview("status-marks", null, null, "InRows12"), "As today: as tall as the row's capitals")
-large = Option("24px", Preview("status-marks", null, null, "InRows24"), "Reads at a glance in a dense list", true)`
+size = Pick("size", "The marks read small in a dense list: which size for the status marks in Sessions' rows?", [small, large], "Committing the status marks is stopped.", "The rows' spacing work goes on.", false, "look", "You asked for marks you can read at a glance. At 12px they blur together in a list of forty.", "It reads at a glance and still fits the row's height.", "I haven't seen it at 200% zoom.")
+small = Option("Keep 12px", Preview("status-marks", null, null, "InRows12"), "Nothing changes; the marks stay as tall as the row's capitals.")
+large = Option("Grow to 24px", Preview("status-marks", null, null, "InRows24"), "Each row grows by 4px; a screen shows two fewer sessions.", true)`
   ),
   fenced(
     "Tray chips, before and after",
@@ -855,8 +896,8 @@ Write it in your reply as a fenced code block opened with \`${BLOCK_FENCE}\`, a 
     "Revise a block by writing a later fence under the same name: it becomes the block's newer version, and the earlier one folds and points to it. A new name is a new block.",
     'Keep a block past this message as a page: artifact_create with kind "page", does "judge", the program as `program` and its name in lowercase words joined by dashes as `name`; revise it there with artifact_update\'s statements.',
     "Write every figure, row and word as a literal: the data you have now.",
-    "A block shows information, and may ask the person with a Pick: its options stand where they are drawn, each a tile holding what shows it, and their press is your question's answer, reaching you as the option's label like an `ask` answer. Give a Pick exactly one of `waiting` (your work holds until the answer) or `meanwhile` (what you go ahead with), two or more Options with labels of their own, and at most one recommended. Its id keeps the answer: redraw the block with the same id and it is not asked again; change the question or its options while it is open and it is asked anew. A choice a task must wait on by its handle goes on a decision page.",
-    "A choice about how something looks (a size, a weight, a colour, a layout) or moves (a timing, an easing, a transition) gives each Option a `shows` with that option drawn: a Preview of a design at the story that draws it, an Image, a Video or Audio clip of it playing, Slides or a Diagram. It stands small inside the option's tile, so no separate picture of all the options is needed above the Pick. Text alone is for a choice that is not about a look or a motion.",
+    "A block shows information, and may ask the person with a Pick: its options stand where they are drawn, each a tile holding what shows it, and their press is your question's answer, reaching you as the option's label like an `ask` answer. Give a Pick its `kind`, what waits on it (`stopped`, what your work holds until the answer; `goesOn`, what you carry on with; one or both), `since` (what he asked for and what changed since), and two or more Options, each an action with `next`, what happens next if picked, and `irreversible` when it can't be undone. Recommend at most one, with its `why` and your `doubt`. Where it comes from and how long it waited, CawCo shows. Its id keeps the answer: redraw the block with the same id and it is not asked again; change the question or its options while it is open and it is asked anew. A choice a task must wait on by its handle goes on a decision page.",
+    'A choice about how something looks (a size, a weight, a colour, a layout) or moves (a timing, an easing, a transition) is kind "look", and gives each Option a `shows` with that option drawn: a Preview of a design at the story that draws it, an Image, or a Video clip of it playing. The hub refuses a look Pick with an Option bare, and keeps each picture so every screen and the push show it. It stands small inside the option\'s tile, so no separate picture of all the options is needed above the Pick. Text alone is for a choice that is not about a look or a motion.',
     "A design's directions are picked by the design's own pick: Preview draws them side by side with it, so no Pick goes around them. A Pick between designs is between different artifacts, each in its Option's Preview.",
     "Every word in a block is plain text; diagram syntax lives in a Diagram's Mermaid.",
     "The block draws no title of its own: a heading is a Text in the program.",
