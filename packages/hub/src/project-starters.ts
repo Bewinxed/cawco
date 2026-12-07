@@ -65,7 +65,12 @@ import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
 import { designShaped } from "./design-offers";
 import { jevAccess } from "./jev";
-import { JevFailed, jevStarters, startersOff } from "./jev-placement";
+import {
+  type JevFailed,
+  jevStarters,
+  orOff,
+  startersOff,
+} from "./jev-placement";
 import { projectDesign } from "./landed";
 import type { HubLifetimeShape } from "./lifetime";
 import type { MachineCall } from "./machine-answers";
@@ -327,11 +332,14 @@ export const createProjectStarters = (deps: ProjectStartersDeps) => {
     }
     const trigger = [...triggers].join(", ");
     const access = jevAccess(db);
-    if (!access) {
-      startersOff(projectId);
+    const byOffRule = (failed?: JevFailed) => {
+      startersOff(projectId, failed);
       for (const place of STARTER_PLACES) {
         publish(projectId, place, []);
       }
+    };
+    if (!access) {
+      byOffRule();
       return;
     }
     const inputs = await gather(projectId);
@@ -348,15 +356,12 @@ export const createProjectStarters = (deps: ProjectStartersDeps) => {
       return;
     }
     asked.set(projectId, Date.now());
-    let written: Awaited<ReturnType<typeof jevStarters>>;
-    try {
-      written = await jevStarters(access, projectId, inputs);
-    } catch (error) {
-      if (error instanceof JevFailed) {
-        // askRow logged Jev's words; the stored sets stand.
-        return;
-      }
-      throw error;
+    const written = await orOff(
+      () => jevStarters(access, projectId, inputs),
+      byOffRule
+    );
+    if (!written) {
+      return;
     }
     // Every place's set from this one ask, in one write.
     db.starters.replace(projectId, {

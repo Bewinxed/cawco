@@ -164,7 +164,7 @@ import type { JevAccess } from "./jev";
 import {
   type DispatchJudgement,
   head,
-  JevFailed,
+  type JevFailed,
   JUDGED_DIFF_MAX,
   JUDGED_NOTES_MAX,
   JUDGED_REPORT_MAX,
@@ -172,6 +172,7 @@ import {
   jevJudged,
   jevType,
   offLine,
+  orOff,
   readyByRule,
   TRIAGE_FIELD,
   tailOf,
@@ -1237,40 +1238,47 @@ export const createDispatcher = ({
   /**
    * Delegate type (§5.9) for an attempt whose stage runs none and whose task
    * names none: Jev's choice from the project's catalog while Jev is on;
-   * with Jev off nobody named one, so "medium" (undefined here: work-items'
-   * default). Jev failing refuses the start with its words; the next look
-   * asks again.
+   * with Jev off, or failing, nobody named one, so "medium" (undefined
+   * here: work-items' default).
    */
   const chosenType = async (
     project: ProjectRow,
     task: TaskView
   ): Promise<string | undefined> => {
     const access = placement.access();
-    if (!access) {
+    const byOffRule = (failed?: JevFailed): string | undefined => {
       offLine(
         "type",
         project.id,
-        `${task.id} names no type and its stage runs none, so it runs "${DEFAULT_DELEGATE_TYPE}"`
+        `${task.id} names no type and its stage runs none, so it runs "${DEFAULT_DELEGATE_TYPE}"`,
+        failed
       );
-      return;
+      return undefined;
+    };
+    if (!access) {
+      return byOffRule();
     }
     const types = placement.typesFor(project.id);
     if (types.length === 0) {
       return;
     }
-    const type = await jevType(
-      access,
-      project.id,
-      {
-        title: task.title,
-        text: [task.description, task.acceptance].filter(Boolean).join("\n\n"),
-      },
-      types
-    );
-    console.log(
-      `[dispatch] ${project.name}: ${task.id} runs ${type}, Jev's choice of ${types.length} types`
-    );
-    return type;
+    return await orOff(async () => {
+      const type = await jevType(
+        access,
+        project.id,
+        {
+          title: task.title,
+          text: [task.description, task.acceptance]
+            .filter(Boolean)
+            .join("\n\n"),
+        },
+        types
+      );
+      console.log(
+        `[dispatch] ${project.name}: ${task.id} runs ${type}, Jev's choice of ${types.length} types`
+      );
+      return type;
+    }, byOffRule);
   };
 
   /**
@@ -1278,7 +1286,7 @@ export const createDispatcher = ({
    * dispatch and Dispatch order). A task triaged as anything but
    * `ready-for-agent` is not an agent's. Jev on: the ones Jev scores ready,
    * by its three order scores (ties keep board order); a Jev that does not
-   * answer starts nothing this look. Jev off: the ones the project's conversation scored
+   * answer takes the off rule this look. Jev off: the ones the project's conversation scored
    * `ready: yes` (with events off, the ones with a check), in board order,
    * which is the conversation's ranks, then the rest by number.
    */
@@ -1304,7 +1312,10 @@ export const createDispatcher = ({
     }
     const access = placement.access();
     return access
-      ? await readyByJev(project, access, views)
+      ? await orOff(
+          () => readyByJev(project, access, views),
+          (failed) => readyByLead(project, views, byId, failed)
+        )
       : readyByLead(project, views, byId);
   };
 
@@ -1312,7 +1323,8 @@ export const createDispatcher = ({
   const readyByLead = (
     project: ProjectRow,
     views: TaskView[],
-    byId: Map<string, TaskSummary>
+    byId: Map<string, TaskSummary>,
+    failed?: JevFailed
   ): string[] => {
     const ready = views
       .filter((task) =>
@@ -1331,13 +1343,15 @@ export const createDispatcher = ({
     offLine(
       "ready",
       project.id,
-      `${project.eventsOn ? "the conversation's scores" : "with events off, a check must exist"}: ready ${ready.join(", ") || "none"}${waiting.length > 0 ? `; not ready ${waiting.join(", ")}` : ""}`
+      `${project.eventsOn ? "the conversation's scores" : "with events off, a check must exist"}: ready ${ready.join(", ") || "none"}${waiting.length > 0 ? `; not ready ${waiting.join(", ")}` : ""}`,
+      failed
     );
     if (ready.length > 0) {
       offLine(
         "order",
         project.id,
-        `the conversation's ranks, else board order: ${ready.join(", ")}`
+        `the conversation's ranks, else board order: ${ready.join(", ")}`,
+        failed
       );
     }
     return ready;
@@ -1345,51 +1359,39 @@ export const createDispatcher = ({
 
   /**
    * Asks Jev about the frontier tasks it has no judgement of for the file as
-   * it stands, and keeps the answers; false when Jev did not answer.
+   * it stands, and keeps the answers; throws {@link JevFailed} when Jev did
+   * not answer.
    */
   const judgeFresh = async (
     project: ProjectRow,
     access: JevAccess,
     views: TaskView[]
-  ): Promise<boolean> => {
+  ): Promise<void> => {
     const fresh = views.filter(
       (task) => judgements.get(keyOf(project.id, task.id))?.hash !== task.hash
     );
     if (fresh.length === 0) {
-      return true;
+      return;
     }
-    let answered: Map<string, DispatchJudgement>;
-    try {
-      answered = await jevDispatch(
-        access,
-        project.id,
-        fresh.map((task) => ({
-          id: task.id,
-          title: task.title,
-          description: task.description,
-          acceptance: task.acceptance,
-          checks: task.checks,
-          todos: task.todos
-            .filter((todo) => !todo.done)
-            .map((todo) => todo.text),
-          waitedOn: task.waits
-            .filter((wait) => wait.settled)
-            .map(
-              (wait) =>
-                `${wait.label}: ${wait.value ?? wait.state}${wait.via ? ` (through ${wait.via})` : ""}`
-            ),
-          waiting: task.unblocks.length,
-        }))
-      );
-    } catch (error) {
-      if (error instanceof JevFailed) {
-        console.warn(
-          `[dispatch] ${project.name}: nothing starts this look: ${error.message}`
-        );
-        return false;
-      }
-      throw error;
-    }
+    const answered: Map<string, DispatchJudgement> = await jevDispatch(
+      access,
+      project.id,
+      fresh.map((task) => ({
+        id: task.id,
+        title: task.title,
+        description: task.description,
+        acceptance: task.acceptance,
+        checks: task.checks,
+        todos: task.todos.filter((todo) => !todo.done).map((todo) => todo.text),
+        waitedOn: task.waits
+          .filter((wait) => wait.settled)
+          .map(
+            (wait) =>
+              `${wait.label}: ${wait.value ?? wait.state}${wait.via ? ` (through ${wait.via})` : ""}`
+          ),
+        waiting: task.unblocks.length,
+      }))
+    );
     for (const task of fresh) {
       const judged = answered.get(task.id);
       if (judged) {
@@ -1399,7 +1401,6 @@ export const createDispatcher = ({
         });
       }
     }
-    return true;
   };
 
   /** Ready to dispatch and Dispatch order with Jev on: the ones Jev scores ready, by its order scores. */
@@ -1408,9 +1409,7 @@ export const createDispatcher = ({
     access: JevAccess,
     views: TaskView[]
   ): Promise<string[]> => {
-    if (!(await judgeFresh(project, access, views))) {
-      return [];
-    }
+    await judgeFresh(project, access, views);
     const ready = views
       .map((task, index) => ({
         task,
@@ -2654,7 +2653,7 @@ export const createDispatcher = ({
    * `todo` with the attempt stamped unmet, or `stays`. Jev off: the
    * project's conversation judges them (`conversation`: it is woken with
    * the work, the task stays); with events off, shell checks passed and the
-   * rest is yours (`you`).
+   * rest is yours (`you`). Jev failing takes the off rule.
    */
   const judgeCriteria = async (
     projectId: string,
@@ -2664,8 +2663,22 @@ export const createDispatcher = ({
   ) => {
     const access = placement.access();
     if (access) {
-      return await judgedByJev(access, projectId, task, criteria, item);
+      return await orOff(
+        () => judgedByJev(access, projectId, task, criteria, item),
+        (failed) => judgedOff(projectId, task, criteria, item, failed)
+      );
     }
+    return await judgedOff(projectId, task, criteria, item);
+  };
+
+  /** {@link judgeCriteria} with Jev off, or failing: the project's conversation, else you. */
+  const judgedOff = async (
+    projectId: string,
+    task: TaskView,
+    criteria: string[],
+    item: WorkItemRow,
+    failed?: JevFailed
+  ) => {
     if (db.project(projectId)?.eventsOn) {
       const work = await attemptWork(
         item,
@@ -2677,7 +2690,8 @@ export const createDispatcher = ({
       offLine(
         "judged",
         projectId,
-        `${task.id}'s attempt ${shortId(item.id)} passed its checks; its ${criteria.length} acceptance criteria go to the project's conversation, which did not do the work`
+        `${task.id}'s attempt ${shortId(item.id)} passed its checks; its ${criteria.length} acceptance criteria go to the project's conversation, which did not do the work`,
+        failed
       );
       placement.judgeByLead(
         projectId,
@@ -2697,7 +2711,8 @@ export const createDispatcher = ({
     offLine(
       "judged",
       projectId,
-      `${task.id}'s attempt ${shortId(item.id)} passed its shell checks; with events off its ${criteria.length} acceptance criteria go to you`
+      `${task.id}'s attempt ${shortId(item.id)} passed its shell checks; with events off its ${criteria.length} acceptance criteria go to you`,
+      failed
     );
     return "you";
   };
@@ -2708,11 +2723,12 @@ export const createDispatcher = ({
    * attempt stamped unmet so the task counts it failed (tasks.ts
    * `lastAttemptFailed`) and its starter retries it or moves on. The task
    * stays where it is (`stays`), its work landed, with a comment saying
-   * why, when a criterion is not judged: Jev did not answer, the landed
+   * why, when a criterion is not judged: the landed
    * diff could not be read, or Jev did not show a criterion met over a
    * diff cut to fit its window, where what was left out may show it. A
-   * cut never stamps an attempt unmet. Either way the session the attempt
-   * reports to hears one line naming the lines left ({@link
+   * cut never stamps an attempt unmet. Jev not answering throws
+   * {@link JevFailed}, and the caller takes the off rule. Either way the
+   * session the attempt reports to hears one line naming the lines left ({@link
    * DispatchDeps.tellStarter}): the comment alone left tsk-327 in working
    * with no attempt live until its starter happened to read the task.
    */
@@ -2752,18 +2768,13 @@ export const createDispatcher = ({
         criteria
       );
     }
-    let judged: Awaited<ReturnType<typeof jevJudged>>;
-    try {
-      judged = await jevJudged(access, projectId, task, criteria, work.text);
-    } catch (error) {
-      if (!(error instanceof JevFailed)) {
-        throw error;
-      }
-      return await stays(
-        judgedWords.notJudged(error.message, attempt, task.stage),
-        criteria
-      );
-    }
+    const judged = await jevJudged(
+      access,
+      projectId,
+      task,
+      criteria,
+      work.text
+    );
     const unmet = judged.filter((each) => !each.met);
     if (unmet.length === 0) {
       return "done";
