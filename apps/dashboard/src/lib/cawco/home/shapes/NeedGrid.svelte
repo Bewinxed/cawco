@@ -147,7 +147,7 @@
         style:--group-cols={group.needs.length > 1 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)"}
       >
         {#each group.needs.length > 1 ? [0, 1] : [0] as column (column)}
-          <div class="flex min-w-0 flex-col">
+          <div class="flex min-w-0 flex-col gap-space-3">
             {#each group.needs.filter((_, at) => at % (group.needs.length > 1 ? 2 : 1) === column) as need (need.key)}
               <NeedCard
                 {drawing}
