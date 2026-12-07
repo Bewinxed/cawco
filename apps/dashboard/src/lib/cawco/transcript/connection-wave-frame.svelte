@@ -1,6 +1,5 @@
 <script lang="ts" module>
   import { connectionState } from "#lib/cawco/hub/socket.svelte.js";
-  import type { SaidLook } from "#lib/cawco/pane-said.svelte.js";
   import { session } from "#lib/cawco/stores/sessions.svelte.js";
   import type { Message } from "#lib/cawco/types.js";
   import { SESSIONS, seedParts } from "#lib/design-board/parts/fleet.js";
@@ -85,14 +84,6 @@
     held.messages = said;
   }
 
-  /** The look each direction gives the wave from under the composer (ConnectionWave.svelte `WAVE_LOOKS`). */
-  export const LOOKS = {
-    "Clean bend": "clean",
-    "Heat haze": "haze",
-    "Turned down": "quiet",
-  } as const satisfies Record<string, SaidLook>;
-  export type Look = keyof typeof LOOKS;
-
   /** The hub answering, as every run starts and ends. */
   function hubUp(): void {
     connectionState.status = "connected";
@@ -118,13 +109,13 @@
    * (PaneLeaf), over the parts' fleet (fleet.ts). Once the pane stands
    * drawn, the hub drops and the wave goes out; the pane holds lost a beat
    * while its line is read; the hub comes back and the wave with it,
-   * leaving the pane as it was. The wave rises from under the composer;
-   * `look` is the look the direction on show gives it.
+   * leaving the pane as it was. The wave rises from under the composer,
+   * and the composer grows a row that says the state while it is lost
+   * and the beat it is back (Composer `saidRow`).
    */
   import { onMount, untrack } from "svelte";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
-  import { saidWave } from "#lib/cawco/pane-said.svelte.js";
   import { fleetPane } from "#lib/cawco/preview/fleet-pane.svelte.js";
   import { setPaneFleet } from "#lib/cawco/preview/pane-fleet.js";
   import SessionPane from "#lib/cawco/SessionPane.svelte";
@@ -141,16 +132,11 @@
   import { dur } from "#lib/platform/motion/curves.svelte.js";
 
   let {
-    look = "Turned down",
     again = 0,
   }: {
-    /** The look the direction on show gives the wave. */
-    look?: Look;
     /** Play again: each press replays the arc from the start. */
     again?: number;
   } = $props();
-
-  const said = $derived<SaidLook>(LOOKS[look]);
 
   setPaneFleet(fleetPane);
   provideMarkdownFleet(() => liveMarkdown);
@@ -161,12 +147,6 @@
   const lent = $derived(composerBindings.get(ID));
 
   let root = $state<HTMLElement>();
-
-  // The direction on show gives the wave its look, before the first frame
-  // draws it.
-  $effect.pre(() => {
-    saidWave.current = said;
-  });
 
   /** The conversation's tab row as a group holds it: this one in front, two more beside it. */
   const leaf = $state<LeafNode>({
@@ -211,11 +191,11 @@
   });
 
   /**
-   * Each turn of the direction and each Play again replays the arc: the
+   * Each Play again replays the arc: the
    * pane is drawn anew on a hub that answers (`{#key replay}`, a fresh wave
    * at rest), and the drop waits until it stands drawn again.
    */
-  const replay = $derived(`${said}|${again}`);
+  const replay = $derived(again);
   let replayedFor = untrack(() => replay);
   $effect.pre(() => {
     const now = replay;

@@ -1,9 +1,8 @@
 /**
- * How a conversation's connection wave looks, picked on one live pane
- * (Component Story Format 3): a conversation under way, no ask and no
- * delegates, so the connection is the only thing that moves. The wave
- * rises from under the composer; `look` is the direction: a clean bend, a
- * heat haze, or the wave turned down.
+ * A conversation's connection wave on one live pane (Component Story Format
+ * 3): a conversation under way, no ask and no delegates, so the connection
+ * is the only thing that moves. The wave rises from under the composer, and
+ * the composer grows a row that says the state while it is lost.
  */
 import ConnectionWaveFrame from "./connection-wave-frame.svelte";
 
@@ -11,7 +10,6 @@ export default {
   title: "Transcript/Connection wave",
   component: ConnectionWaveFrame,
   args: {
-    look: "Turned down",
     again: 0,
   },
 };

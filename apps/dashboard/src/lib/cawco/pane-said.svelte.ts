@@ -11,15 +11,17 @@
  *
  * While the conversation cannot reach its agent (`lost`), a distortion wave
  * rises from under the composer and leaves the latest turns grey and dimmed
- * (ConnectionWave.svelte), and the composer's hint says the state; the hub
- * back plays the wave out again. The owner picked the wave from below the
- * composer (2026-12-06); `saidWave` is the look the design direction on show
- * gives it.
+ * (ConnectionWave.svelte), the composer grows a row of its own that says
+ * the state beside the dot grid's connecting glyph, and the composer's hint
+ * says what is sent waits; the hub back plays the wave out again.
  *
- * A design run on the connection-wave graph: `saidWave` is set by the
- * directions' states file alone. Once the owner picks a look, it becomes how
- * the app says it, this switch goes, and the band under the bar and the
- * ask's wait line give way to it.
+ * Every screen says a dropped hub once. Where a conversation's tab is in
+ * front, the hub's drop, its retries, its update and its return are the
+ * wave's and the composer's row's, and the connection band under the bar
+ * (HubBand.svelte) stays silent for them; on every other screen (Home, a
+ * task, a decision page, settings) the band says them. The band alone says
+ * a hub this page has never reached and a page on an older wire, on every
+ * screen.
  */
 import { paneSaidWords } from "@cawco/core/words/pane-said";
 import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
@@ -28,13 +30,6 @@ import { connectionStore } from "./hub/socket.svelte";
 import { machineName } from "./stores/board.svelte";
 import type { SessionState } from "./stores/sessions.svelte";
 import { reconnectingNow } from "./stores/transcript-reads.svelte";
-
-/** The look a direction gives the wave from under the composer (ConnectionWave.svelte `WAVE_LOOKS`). Null: as the app says it today. */
-export type SaidLook = "clean" | "haze" | "quiet";
-
-export const saidWave = $state<{ current: SaidLook | null }>({
-  current: null,
-});
 
 /** What a conversation says of its connection, and its glyph. */
 export interface PaneSaid {

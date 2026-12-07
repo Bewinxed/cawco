@@ -36,6 +36,8 @@
   import { above } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
@@ -60,7 +62,7 @@
   import FindLine from "../find/FindLine.svelte";
   import MentionField from "../find/MentionField.svelte";
   import { carriesFiles } from "../internal-drag";
-  import { paneSaid, saidWave } from "../pane-said.svelte";
+  import { type PaneSaid, paneSaid } from "../pane-said.svelte";
   import { measureRoom } from "../presence";
   import type { SendExtras } from "../send-store";
   import { skillsOf } from "../skill-chips";
@@ -328,24 +330,18 @@
   const phone = new MediaQuery(NARROW_QUERY);
 
   /**
-   * The wave from below the composer (pane-said.svelte.ts): what the
-   * conversation says of its connection stands in the field's hint, the room
-   * the hint already has, and says that what is sent waits.
+   * What the conversation says of its connection (pane-said.svelte.ts):
+   * the pill's connection row says the state (`saidRow`), and while what is
+   * sent waits for it, the field's hint says so, in the room the hint
+   * already has.
    */
   const said = $derived(
-    saidWave.current
-      ? paneSaid(fleet?.sessionsStore.session(showing) ?? undefined)
-      : null
+    paneSaid(fleet?.sessionsStore.session(showing) ?? undefined)
   );
   /** The field's hint: the full words where its own width holds them, else their first part. */
   const fieldHint = new FieldHint({
     label: () => label,
-    placeholder: () => {
-      if (!said) {
-        return placeholder;
-      }
-      return said.lost ? paneSaidWords.waits(said.words) : said.words;
-    },
+    placeholder: () => (said?.lost ? paneSaidWords.waits : placeholder),
   });
   /** The suggestion row, for Tab and Shift+Tab. */
   let chips = $state<ReturnType<ComposerFleet["SuggestionChips"]>>();
@@ -768,6 +764,19 @@
   const askedBar = $derived(
     !!(fleet && grown.minimized && ask && grown.askParks)
   );
+  /**
+   * A conversation's connection, the pill's own first row while it is lost
+   * and for the beat it is back. A composer with no conversation's tray row
+   * (a task's, a project's) leaves it to the connection band (HubBand).
+   */
+  const saidRow = $derived(fleet && trayRows.length > 0 ? said : null);
+  /** The row's last state, held while it folds away. */
+  let saidHeld = $state<PaneSaid | null>(null);
+  $effect.pre(() => {
+    if (saidRow) {
+      saidHeld = saidRow;
+    }
+  });
 
   /**
    * Files and a long paste join the draft as attachments; other text lands
@@ -1344,6 +1353,7 @@
           !!also ||
           findDock.finding ||
           askedBar ||
+          !!saidRow ||
           undefined}
         data-places={(findDock.finding && find?.listOpen) || undefined}
         data-recalling={!!recalling.recall || undefined}
@@ -1448,6 +1458,31 @@
             )}
           >
             <FindLine {find} />
+          </div>
+        {/if}
+        {#if saidRow && saidHeld}
+          <!-- The conversation's connection, the pill's own first row over
+               the field, across its whole width, as a minimized question's
+               bar is: the dot grid's glyph for the state (hands meeting
+               while it reconnects) and its words. It unfolds as the
+               composer's other rows grow (`unfold`) and folds away once the
+               hub is back; with less motion it fades in place, and the
+               glyph holds its rest frame. A live region, so the state is
+               heard. -->
+          <div
+            data-slot="connection"
+            class="flex min-w-0 basis-full"
+            transition:unfold
+          >
+            <p
+              class="m-0 flex min-h-row-compact w-full min-w-0 items-center gap-space-2 type-label text-tx-2"
+              role="status"
+            >
+              <LiveDot size="md" status={saidHeld.status} />
+              <span class="min-w-0 flex-auto truncate"
+                ><MorphText text={saidHeld.words} /></span
+              >
+            </p>
           </div>
         {/if}
         {#if askedBar && ask && fleet}
