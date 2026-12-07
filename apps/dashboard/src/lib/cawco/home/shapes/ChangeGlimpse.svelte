@@ -20,7 +20,7 @@
   let { change }: { change: ShapeChange } = $props();
 
   /** How many changed lines the glimpse shows. */
-  const LINES = 4;
+  const LINES = 6;
 
   let meta = $state<FileDiffMetadata | null>(null);
   let full = $state(false);

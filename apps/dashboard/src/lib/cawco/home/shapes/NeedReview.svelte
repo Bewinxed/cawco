@@ -29,7 +29,7 @@
 <NeedActs>
   {#snippet back()}
     <Button
-      aria-label="Send {need.title} back to {need.review.backTo}"
+      aria-label="Send back to {need.review.backTo}: {need.want}"
       icon={IconReset}
       label="Send back"
       onclick={() => onsettled("send-back")}
@@ -40,7 +40,7 @@
   {/snippet}
   {#snippet on()}
     <Button
-      aria-label="Approve {need.title}, to {need.review.approveTo}"
+      aria-label="Approve, on to {need.review.approveTo}: {need.want}"
       icon={IconTick}
       label="Approve"
       onclick={() => onsettled("approve")}

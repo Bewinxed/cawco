@@ -336,6 +336,11 @@
      below). */
   --spacing-board-column: calc(var(--spacing) * 60);
   --spacing-board-column-max: calc(var(--spacing) * 88);
+  /* A thing waiting on him in Home's grid (home/shapes NeedGrid): its least
+     width, where its command, its options' lines and its diff read across
+     the card without breaking a word a line; two side by side and the
+     quiet column beside them at a 1311px panel. */
+  --spacing-need-card: calc(var(--spacing) * 80);
   /* The sidebar's width: the desk's rail at its default (the reader's own
      width wins, Shell `--rail-w`), room for its sections' rows hung a step
      in from their heads, and the phone's sheet, the sidebar under the
