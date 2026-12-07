@@ -1224,7 +1224,7 @@ const stopperWords = (by: EndedBy): string => {
  * How an attempt ended when it did not land, how the follow-up of one
  * that landed ended without landing (a done item's `error`, work-items.ts
  * `finish`), or that one that landed was sent back unmet (dispatch.ts
- * `judgeCriteria`) ({@link TaskAttempt.endedHow}).
+ * `acceptanceOf`) ({@link TaskAttempt.endedHow}).
  */
 const endedHowOf = (
   item: ReturnType<TaskStore["attempts"]>[number]

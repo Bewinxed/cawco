@@ -3016,6 +3016,23 @@ export const createSends = (ctx: SendsContext) => {
   };
 
   /**
+   * THE PROCESS RULE: a session whose row came to claim a process has one to
+   * take what it is owed. The database says so of every path that writes it
+   * (db board-log.ts `process_up`: a launch issued, a beat's or a register's
+   * promotion, custody's attach, its own `init`), so no path that brings a
+   * process up has to remember this: it is a process event (machine-calls.ts
+   * `processEvent`, which ends a wait for one), and what is owed goes now, in
+   * the order accepted ({@link releaseOwed}). Sessions whose start failed
+   * while their process lived on, re-attached by their machine's custody and
+   * promoted by its next beat, never read their briefs: owed sends stayed
+   * "behind" through the promotion (2026-12-02).
+   */
+  const processUp = (instanceId: string): void => {
+    ctx.machineCalls.processEvent(instanceId);
+    releaseOwed({ instanceId });
+  };
+
+  /**
    * Whether an owed send stays kept for its session's account limit, its
    * machine's pause, or the rest of its item's holds. Held for
    * its workspace's turn or cut, the wait that releases it is asked for
@@ -3404,6 +3421,7 @@ export const createSends = (ctx: SendsContext) => {
     sessionSend,
     releaseOwed,
     releaseOne,
+    processUp,
     failOwedAway,
     endOwedNotices,
   };

@@ -14,6 +14,7 @@ import InlineChipsPart from "./inline-chips-part.svelte";
 import TabsPart from "./tabs-part.svelte";
 import TranscriptPart from "./transcript-part.svelte";
 import TrayPart from "./tray-part.svelte";
+import TrayPullsPart from "./tray-pulls-part.svelte";
 
 export default {
   title: "Parts/Session",
@@ -36,6 +37,9 @@ export const ComposerRecall = { component: ComposerRecallPart };
 
 /** The delegates' chips over the composer: one working, one needing me, one done. */
 export const DelegateTray = { component: TrayPart };
+
+/** The tray with the pull requests a session opened: each named by its whole ref, one with failing checks, a draft. */
+export const DelegateTrayPulls = { component: TrayPullsPart };
 
 /** Every inline chip a conversation draws, one kind to a line: sessions, machines, a project, a file, a task and its to-do, a plan and its step, artifacts, a pin, a change, a decision, a routine, a workspace and a commit. */
 export const InlineChips = { component: InlineChipsPart };

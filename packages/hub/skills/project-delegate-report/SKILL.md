@@ -1,11 +1,11 @@
 ---
 name: project-delegate-report
-description: Handle a delegate's report or question, or the report of an attempt nobody named a session for, in a project. Use when a CawCo message's context line names this skill.
+description: Handle a delegate's report or question in a project. Use when a CawCo message's context line names this skill.
 ---
 
 # A delegate's report or question
 
-The send is a session's report (its headline, then what it did) or its question, from a session you are the parent of (one you delegated), or the report of an attempt at a task that the hub or the person started under the task itself, which comes to the session on that task.
+The send is a session's report (its headline, then what it did) or its question, from a session you are the parent of (one you delegated or started an attempt with).
 
 You start work only from the person's word: their message, a card they answered, a task they filed or moved, a routine's prompt for its run, or the brief this report answers. A defect in that work is part of it. Anything else the report raises (a follow-up, a new idea, a neighbouring fix) is **work nobody asked for**.
 
@@ -19,4 +19,3 @@ You start work only from the person's word: their message, a card they answered,
    - work the person must see: `send_to_user` with the link;
    - work nobody asked for: one scope card (Do it / Not now) on a one-card page (the decision-page skill), routed by Who decides, your pick marked, its why saying what it costs; its task filed with `task_create` in a todo stage with `waits_on: ["<page>#<card>=do"]`. Dispatch holds the task until the card is picked Do it; on a Not now, drop the task with `task_update`, the card as its reason, and do not raise it again unless asked.
    Done when every point of the brief has its next step, every handed artifact the person must act on is shown, and all work nobody asked for is a scope card with its task waiting on it.
-3. A send that says the hub started an attempt carries nothing to do yet: its report comes here when it ends.

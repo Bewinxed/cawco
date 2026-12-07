@@ -8,9 +8,9 @@
  *   project with no checkout, its folder on the hub), briefed from the task file (title, description,
  *   acceptance criteria, open to-dos, checks, and where it sits among its
  *   edges), with `work_items.task_id` naming the task. It runs the task's
- *   own `type:`, else the type the stage it enters `runs:`, else the
- *   judged one (spec §5.1: "the task names one → that type; else the
- *   dispatcher asks"; {@link typeOf}). Starting one moves the task to its
+ *   own `type:`, else the type the stage it enters `runs:`, else
+ *   "medium" ({@link typeOf}; the owner retired Jev's Delegate type row,
+ *   2026-12-07). Starting one moves the task to its
  *   active stage (the stage that runs it, else the first of kind
  *   `active`), as `hub`.
  * - **Who it reports to.** `task_start`, or `delegate` naming the task,
@@ -18,9 +18,10 @@
  *   worker, or a delegate that may start any type) makes that session the
  *   parent. An attempt nobody named a session for (the hub's own, your
  *   dashboard start) runs under its task (`taskParentOf`, core
- *   `thingParentId`): it reports to no session, and its report is a
- *   trigger on the task (triggers.ts), never a send to the project's Caw
- *   conversation. With the project's triggers off the hub starts none.
+ *   `thingParentId`): it reports to no session. Its report is kept on its
+ *   task by code ({@link keepReport}), and its task moves by how it ended
+ *   ({@link settle}); no session is started to read it. With the
+ *   project's triggers off the hub starts none.
  * - **The frontier** (tasks.ts `onFrontier`): the ready tasks (in a `todo`
  *   stage, every wait of theirs and their `part_of` chain settled, no live
  *   attempt, no coordinator holding them; task-waits.ts settles each) that
@@ -38,9 +39,11 @@
  *   (`work_items.waited_on`): a card answered differently since tells its
  *   live session once, and a done task shows it was built on it. A failed or
  *   stopped attempt is its starter's business: its report goes to the
- *   session that started it, the project's conversation for the dispatcher's own (work-items
- *   `reportees`), who retries it or moves on. It never waits for the person,
- *   and only a person's own start's failure reaches his phone (push.ts).
+ *   session that started it (work-items `reportees`), who retries it or
+ *   moves on. One no session hears is kept on its task as a comment; one of
+ *   those that ended blocked waits for you in the first `you` stage
+ *   ({@link blockedUnheard}). Only a person's own start's failure reaches
+ *   his phone besides (push.ts).
  * - **Dispatch** starts the frontier on its own, only for a project with
  *   dispatch and Caw on, up to `max_attempts` live attempts, and not while
  *   `review_limit` tasks or more wait in `you` stages.
@@ -97,30 +100,23 @@
  *   `owns`) and tried again as items end; its `budget:`, else the project's,
  *   is what the attempt may spend (work-items.ts).
  *
- * - **Judgments** (§5.9, jev-placement.ts), each by Jev while it is on and
- *   by the table's Jev-off rule otherwise. Ready to dispatch: a frontier
- *   task starts only when Jev scores it ready, else when the project's conversation marked it
- *   `ready: yes`; a task triaged as anything but `ready-for-agent` never.
- *   Dispatch order: Jev's three scores, else the conversation's ranks, else board
- *   order. Delegate type: a task whose stage runs none and that names none
- *   runs Jev's choice from the project's catalog, else "medium". Judged
- *   checks: an attempt that lands at a task with acceptance criteria moves
- *   it to done only when Jev shows every criterion met (else to the first
- *   `you` stage, with a comment naming what is not); Jev off, the project's conversation
- *   judges them (the task stays until it moves it), and with events off
- *   it goes to you.
+ * - **Ready, and in what order**, by code alone ({@link readyInOrder}): a
+ *   frontier task starts once the session that planned it marked it
+ *   `ready: yes` (with the project's triggers off, once it has a check),
+ *   in board order; a task triaged as anything but `ready-for-agent` never.
+ * - **Acceptance** is a `done` choice, settled by the member the project's
+ *   Who decides names for `done` on the attempt's own statement of each
+ *   line at finish_item ({@link acceptanceOf}); no model judges it unless
+ *   that member is one.
  *
  * It wakes on events only: a work item ending, a task changing, a setting
  * changing, a machine with a checkout coming online. A slow timer looks
  * again as a safety net and starts nothing when nothing is ready.
  */
 
+import type { Member } from "@cawco/core/decides";
 import { ANY_TYPE } from "@cawco/core/delegate-types";
-import {
-  artifactName,
-  deliverableKind,
-  POST_OUTPUT_RULE,
-} from "@cawco/core/deliverables";
+import { deliverableKind, POST_OUTPUT_RULE } from "@cawco/core/deliverables";
 import type { LandsMode } from "@cawco/core/injected";
 import { outputTail } from "@cawco/core/output-tail";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -140,17 +136,18 @@ import type {
 import {
   isHubParent,
   isRoutineParent,
+  isThingParent,
   thingParentId,
 } from "@cawco/core/triggers";
+import { unhandled } from "@cawco/core/unhandled";
 import type { StageKind, TaskMover } from "@cawco/core/views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { judgedWords } from "@cawco/core/words/judged";
 import { workWords } from "@cawco/core/words/work";
-import { firstNames } from "@cawco/providers/names";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { DbShape } from "./db";
-import type { WorkItemRow, WorkItemTexts } from "./db/project-work";
+import type { WorkItemRow } from "./db/project-work";
 import type { ProjectRow } from "./db/projects";
 import type { AttemptAsk, Origin } from "./db/stored-types";
 import { needsDesignSystem } from "./design-offers";
@@ -160,25 +157,8 @@ import type {
   DispatchConfigure,
   DispatchView,
 } from "./dispatch-shapes";
-import type { JevAccess } from "./jev";
-import {
-  type DispatchJudgement,
-  head,
-  type JevFailed,
-  JUDGED_DIFF_MAX,
-  JUDGED_NOTES_MAX,
-  JUDGED_REPORT_MAX,
-  jevDispatch,
-  jevJudged,
-  jevType,
-  offLine,
-  orOff,
-  readyByRule,
-  TRIAGE_FIELD,
-  tailOf,
-} from "./jev-placement";
-import type { LandedDiff } from "./landed";
-import { fenced } from "./landing-run";
+import { TRIAGE_FIELD } from "./jev-placement";
+import { statementOf } from "./landing-run";
 import type { HubLifetimeShape } from "./lifetime";
 import type { Memory } from "./memory";
 import type { ProblemsOf } from "./refusal";
@@ -198,12 +178,11 @@ import {
   unreadLineOf,
 } from "./tasks";
 import { isLive, type Parent, routineParent } from "./work-item-state";
-import {
-  type CloneRef,
-  DEFAULT_DELEGATE_TYPE,
-  type WorkItemRequest,
-  type WorkItemStart,
-  type WorkItems,
+import type {
+  CloneRef,
+  WorkItemRequest,
+  WorkItemStart,
+  WorkItems,
 } from "./work-items";
 import {
   budgetColumns,
@@ -257,16 +236,6 @@ export interface DispatchDeps {
   readonly designSection: (
     clone: CloneRef
   ) => Promise<string | ProblemsOf<ReturnType<typeof designSectionOf>>>;
-  /**
-   * The diff `item`'s landing put on origin, its commit `sha`, read in the
-   * checkout its workspace was cut from, its patch up to `limit` bytes and
-   * one more (landed.ts `landedDiff`); why it could not be read.
-   */
-  readonly landedDiff: (
-    item: WorkItemRow,
-    sha: string,
-    limit: number
-  ) => Promise<LandedDiff | { unread: string }>;
   /** Runs the safety net until the hub closes. */
   readonly lifetime: HubLifetimeShape;
   /**
@@ -275,35 +244,29 @@ export interface DispatchDeps {
    * for a paused project.
    */
   readonly pauses: (projectId: string) => string | undefined;
-  /** What the dispatcher's judgments (§5.9) need of the hub. */
+  /** What an attempt's acceptance needs of the hub ({@link acceptanceOf}). */
   readonly placement: {
-    /**
-     * Jev off and events on: his wake to judge a landed attempt's
-     * acceptance criteria (he did not do the work).
-     */
-    readonly judgeByLead: (
+    /** The member the project's Who decides names for `done` (core decides.ts); the person when its table does not read. */
+    readonly acceptanceBy: (projectId: string) => Promise<Member>;
+    /** Caw judges a landed attempt's acceptance: a trigger on its task (triggers.ts). */
+    readonly judgeByCaw: (
       projectId: string,
       task: { id: string; title: string },
       item: WorkItemRow,
       text: string
     ) => void;
-    /** Jev's route while Jev is on (jev.ts `jevAccess`). */
-    readonly access: () => JevAccess | undefined;
-    /** The delegate types a session of the project may name. */
-    readonly typesFor: (
-      projectId: string
-    ) => { description: string; name: string }[];
   };
+  /**
+   * Whether a session hears `item`'s report now (ask-routing.ts
+   * `reportHeard`): its starter, while it takes input. Never for an attempt
+   * under its task, which reports to no session.
+   */
+  readonly reportHeard: (item: WorkItemRow) => boolean;
   /** Files and spawns a work item (work-items.ts `start`). */
   readonly start: (request: WorkItemRequest) => ReturnType<WorkItems["start"]>;
   /** Files and spawns a work item the hub starts under a parent of its own (work-items.ts `startForHub`): a routine's run. */
   readonly startForHub: WorkItems["startForHub"];
   readonly tasks: Tasks;
-  /**
-   * One line to the session `item` reports to (work-items.ts `reportees`),
-   * as a hub notice after its report (ask-routing.ts `reportToParent`).
-   */
-  readonly tellStarter: (item: WorkItemRow, line: string) => void;
   /**
    * How a delegate type lands its work, when it says. Fleet delegate types
    * do not; a project's own (`delegates/*.md`, §5.1) will, through this.
@@ -342,6 +305,9 @@ const HOOK_ORIGIN: Record<TaskMover, Origin | undefined> = {
   session: undefined,
 };
 
+/** The field the session that plans a task marks it ready in: `ready: yes` ({@link readyInOrder}). */
+const READY_FIELD = "ready";
+
 const NO_LEAD =
   "Turn the project's triggers on so the attempt's report goes to a session of Caw's, name a session of the project that orchestrates, or start it with task_start from one.";
 
@@ -365,177 +331,6 @@ const landedAs = (
     return "";
   }
   return item.landedOnto ? `; landed ${sha}` : `; pushed ${sha}`;
-};
-
-/**
- * What an attempt that landed nothing (a post or document in the project's
- * folder, a host run, a folder's change set) is judged over: its
- * finish_item report with how it landed, then its hand-in on the task
- * (task_result: what it did, what to check, what it made), last so a report
- * cut to its end keeps it. Its report still carries the deliverable whole.
- * Before, Jev read the finish_item report alone and found none of a design
- * build's four criteria shown (0.07 to 0.32, nightly 3944): the sourced
- * tokens and DESIGN.md's answers were said only in its task_result.
- */
-const attemptReport = (item: WorkItemRow, texts: WorkItemTexts): string => {
-  const report = (texts.digest ?? texts.result ?? "").trim();
-  const handIn = item.taskResult;
-  if (!handIn) {
-    return report;
-  }
-  return [
-    report,
-    `The attempt's hand-in on the task:\n\n${handIn.summary.trim()}`,
-    ...(handIn.check.length > 0
-      ? [
-          `What to check:\n${handIn.check.map((line) => `- ${line}`).join("\n")}`,
-        ]
-      : []),
-    ...(handIn.artifacts.length > 0
-      ? [
-          `What it made:\n${handIn.artifacts.map((each) => `- ${artifactName(each)}`).join("\n")}`,
-        ]
-      : []),
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-};
-
-/** How much of an attempt's work one judge reads ({@link attemptWork}), in characters. */
-interface WorkReads {
-  /** Of its landed diff, cut file by file. */
-  diff: number;
-  /** Of its caveats. */
-  notes: number;
-  /** Of its report, when it landed nothing: its end. */
-  report: number;
-}
-
-/** What Jev reads: as much as its window holds (jev-placement.ts). */
-const JEV_READS: WorkReads = {
-  diff: JUDGED_DIFF_MAX,
-  notes: JUDGED_NOTES_MAX,
-  report: JUDGED_REPORT_MAX,
-};
-
-/**
- * What the project's conversation reads in its wake: enough to begin; it
- * reads the rest of the commits itself with git, as its skill says
- * (project-attempt-judgement).
- */
-const LEAD_READS: WorkReads = { diff: 12_000, notes: 4000, report: 4000 };
-
-/** Where a file's patch begins in a diff. */
-const FILE_PATCH = /^diff --git /gmu;
-
-/**
- * What an attempt is judged over ({@link attemptWork}): `text`, and, when
- * its diff was cut to fit, `cut` saying what was left out; `unread`, why
- * its landed diff could not be read, `text` then its checks and caveats.
- */
-interface AttemptWork {
-  cut?: string;
-  text: string;
-  unread?: string;
-}
-
-/**
- * A landed diff cut to fit `max` characters. The rule: each file's patch
- * is kept whole, in git's order, until the next one would take the diff
- * past `max`; that file and every one after it are left out, and `cut`
- * says how many of how many files that is, their lines added and removed,
- * and names the first of them. A patch the read
- * stopped inside (landed.ts `landedDiff` reads `max` bytes and one more) is
- * left out with them.
- */
-const cutDiff = (
-  diff: LandedDiff,
-  max: number
-): { cut?: string; kept: string } => {
-  const starts = [...diff.patch.matchAll(FILE_PATCH)].map(
-    (match) => match.index
-  );
-  const patches = starts.map((start, index) =>
-    diff.patch.slice(start, starts[index + 1])
-  );
-  if (Buffer.byteLength(diff.patch) > max) {
-    patches.pop();
-  }
-  let kept = "";
-  let count = 0;
-  for (const patch of patches) {
-    if (kept.length + patch.length > max) {
-      break;
-    }
-    kept += patch;
-    count += 1;
-  }
-  const left = diff.files.slice(count);
-  if (left.length === 0) {
-    return { kept };
-  }
-  const { shown, more } = firstNames(left.map((file) => file.path));
-  return {
-    kept,
-    cut: judgedWords.diffCut({
-      left: left.length,
-      files: diff.files.length,
-      added: left.reduce((sum, file) => sum + (file.added ?? 0), 0),
-      removed: left.reduce((sum, file) => sum + (file.removed ?? 0), 0),
-      paths: shown,
-      more,
-    }),
-  };
-};
-
-/**
- * A landed attempt's caveats, as the judge reads them after its diff: the
- * `check` lines of its hand-in on the task.
- */
-const landedNotes = (item: WorkItemRow, max: number): string => {
-  const caveats = item.taskResult?.check ?? [];
-  return head(
-    caveats.length > 0
-      ? `${judgedWords.caveatsHead}\n${caveats.map((line) => `- ${line}`).join("\n")}`
-      : judgedWords.noCaveats,
-    max
-  );
-};
-
-/**
- * What an attempt's acceptance criteria are judged over. The owner's rule
- * (2026-11-15): "the proof is the commit and anything in a report should
- * only note any caveats or remainders or defects". An attempt that landed
- * commits is judged over the work itself: their diff (landed.ts
- * `landedDiff`, cut by {@link cutDiff}) and its hand-in's caveats ({@link landedNotes}); its finish_item
- * report is not read. One that landed none is judged over its report and
- * hand-in ({@link attemptReport}). `reads` is how much of each the judge
- * takes.
- */
-const attemptWork = async (
-  item: WorkItemRow,
-  texts: () => WorkItemTexts,
-  reads: WorkReads,
-  readDiff: DispatchDeps["landedDiff"]
-): Promise<AttemptWork> => {
-  if (item.landedSha === null && item.landedUnread === null) {
-    return { text: tailOf(attemptReport(item, texts()), reads.report) };
-  }
-  const notes = landedNotes(item, reads.notes);
-  const diff =
-    item.landedSha === null
-      ? { unread: judgedWords.landingUnread }
-      : await readDiff(item, item.landedSha, reads.diff);
-  if ("unread" in diff) {
-    return { text: notes, unread: diff.unread };
-  }
-  const { kept, cut } = cutDiff(diff, reads.diff);
-  const shown =
-    diff.files.length === 0 ? ` ${judgedWords.diffEmpty}` : fenced(kept);
-  return {
-    text: `${judgedWords.diffHead(diff.range)}${shown}${cut ? `\n\n${cut}` : ""}\n\n${notes}`,
-    ...(cut ? { cut } : {}),
-  };
 };
 
 /** How a session is named in a sentence. */
@@ -984,23 +779,16 @@ export const createDispatcher = ({
   context,
   db,
   designSection,
-  landedDiff,
   lifetime,
   pauses,
   placement,
+  reportHeard,
   start,
   startForHub,
   tasks,
-  tellStarter,
   typeLands,
   workPlace,
 }: DispatchDeps) => {
-  /**
-   * Jev's readiness and order for each frontier task, by `project\0task`,
-   * with the hash of the file it read: a file that did not change is not
-   * asked about again.
-   */
-  const judgements = new Map<string, DispatchJudgement & { hash: string }>();
   /** Attempts being started now, by `project\0task`: their work item is not filed yet. */
   const starting = new Set<string>();
   /** Why the hub last could not start an attempt at a task, and the file it read then. */
@@ -1037,10 +825,9 @@ export const createDispatcher = ({
   /**
    * The parent of an attempt nobody named a session for: its task (core
    * `thingParentId`), which no session's row has. The attempt reports to
-   * no session; the hub hands its report to the trigger router as a
-   * trigger on the task (triggers.ts), never to the project's Caw
-   * conversation. Placed where the project's work runs. Undefined for the
-   * hub's own start (`event`) while the project's triggers are off.
+   * no session; its report is kept on the task ({@link keepReport}).
+   * Placed where the project's work runs. Undefined for the hub's own
+   * start (`event`) while the project's triggers are off.
    */
   const taskParentOf = (
     project: ProjectRow,
@@ -1236,59 +1023,12 @@ export const createDispatcher = ({
     project.lands;
 
   /**
-   * Delegate type (§5.9) for an attempt whose stage runs none and whose task
-   * names none: Jev's choice from the project's catalog while Jev is on;
-   * with Jev off, or failing, nobody named one, so "medium" (undefined
-   * here: work-items' default).
-   */
-  const chosenType = async (
-    project: ProjectRow,
-    task: TaskView
-  ): Promise<string | undefined> => {
-    const access = placement.access();
-    const byOffRule = (failed?: JevFailed): string | undefined => {
-      offLine(
-        "type",
-        project.id,
-        `${task.id} names no type and its stage runs none, so it runs "${DEFAULT_DELEGATE_TYPE}"`,
-        failed
-      );
-      return undefined;
-    };
-    if (!access) {
-      return byOffRule();
-    }
-    const types = placement.typesFor(project.id);
-    if (types.length === 0) {
-      return;
-    }
-    return await orOff(async () => {
-      const type = await jevType(
-        access,
-        project.id,
-        {
-          title: task.title,
-          text: [task.description, task.acceptance]
-            .filter(Boolean)
-            .join("\n\n"),
-        },
-        types
-      );
-      console.log(
-        `[dispatch] ${project.name}: ${task.id} runs ${type}, Jev's choice of ${types.length} types`
-      );
-      return type;
-    }, byOffRule);
-  };
-
-  /**
-   * The frontier tasks to start, in the order to start them (§5.9 Ready to
-   * dispatch and Dispatch order). A task triaged as anything but
-   * `ready-for-agent` is not an agent's. Jev on: the ones Jev scores ready,
-   * by its three order scores (ties keep board order); a Jev that does not
-   * answer takes the off rule this look. Jev off: the ones the project's conversation scored
-   * `ready: yes` (with events off, the ones with a check), in board order,
-   * which is the conversation's ranks, then the rest by number.
+   * The frontier tasks to start, in board order (the frontier's rank
+   * order), no model asked: the owner retired Jev's Ready to dispatch and
+   * Dispatch order rows (2026-12-07). A task triaged as anything but
+   * `ready-for-agent` is not an agent's. With the project's triggers on, a
+   * task starts once the session that planned it marked it `ready: yes`;
+   * with them off, once it has a check.
    */
   const readyInOrder = async (project: ProjectRow, frontier: string[]) => {
     const list = await tasks.list(project.id);
@@ -1310,121 +1050,19 @@ export const createDispatcher = ({
       }
       views.push(task);
     }
-    const access = placement.access();
-    return access
-      ? await orOff(
-          () => readyByJev(project, access, views),
-          (failed) => readyByLead(project, views, byId, failed)
-        )
-      : readyByLead(project, views, byId);
-  };
-
-  /** Ready to dispatch and Dispatch order with Jev off: the conversation's scores (else a check), in board order. */
-  const readyByLead = (
-    project: ProjectRow,
-    views: TaskView[],
-    byId: Map<string, TaskSummary>,
-    failed?: JevFailed
-  ): string[] => {
-    const ready = views
-      .filter((task) =>
-        readyByRule(
-          {
-            checks: task.checks.length,
-            fields: byId.get(task.id)?.fields ?? {},
-          },
-          project.eventsOn
-        )
-      )
-      .map((task) => task.id);
+    const isReady = (task: TaskView): boolean =>
+      project.eventsOn
+        ? byId.get(task.id)?.fields[READY_FIELD]?.trim().toLowerCase() === "yes"
+        : task.checks.length > 0;
+    const ready = views.filter(isReady).map((task) => task.id);
     const waiting = views
-      .map((task) => task.id)
-      .filter((id) => !ready.includes(id));
-    offLine(
-      "ready",
-      project.id,
-      `${project.eventsOn ? "the conversation's scores" : "with events off, a check must exist"}: ready ${ready.join(", ") || "none"}${waiting.length > 0 ? `; not ready ${waiting.join(", ")}` : ""}`,
-      failed
-    );
-    if (ready.length > 0) {
-      offLine(
-        "order",
-        project.id,
-        `the conversation's ranks, else board order: ${ready.join(", ")}`,
-        failed
+      .filter((task) => !isReady(task))
+      .map((task) => task.id);
+    if (views.length > 0) {
+      console.log(
+        `[dispatch] ${project.name}: ready, in board order: ${ready.join(", ") || "none"}${waiting.length > 0 ? `; not ready (${project.eventsOn ? "not marked ready: yes" : "no check"}): ${waiting.join(", ")}` : ""}`
       );
     }
-    return ready;
-  };
-
-  /**
-   * Asks Jev about the frontier tasks it has no judgement of for the file as
-   * it stands, and keeps the answers; throws {@link JevFailed} when Jev did
-   * not answer.
-   */
-  const judgeFresh = async (
-    project: ProjectRow,
-    access: JevAccess,
-    views: TaskView[]
-  ): Promise<void> => {
-    const fresh = views.filter(
-      (task) => judgements.get(keyOf(project.id, task.id))?.hash !== task.hash
-    );
-    if (fresh.length === 0) {
-      return;
-    }
-    const answered: Map<string, DispatchJudgement> = await jevDispatch(
-      access,
-      project.id,
-      fresh.map((task) => ({
-        id: task.id,
-        title: task.title,
-        description: task.description,
-        acceptance: task.acceptance,
-        checks: task.checks,
-        todos: task.todos.filter((todo) => !todo.done).map((todo) => todo.text),
-        waitedOn: task.waits
-          .filter((wait) => wait.settled)
-          .map(
-            (wait) =>
-              `${wait.label}: ${wait.value ?? wait.state}${wait.via ? ` (through ${wait.via})` : ""}`
-          ),
-        waiting: task.unblocks.length,
-      }))
-    );
-    for (const task of fresh) {
-      const judged = answered.get(task.id);
-      if (judged) {
-        judgements.set(keyOf(project.id, task.id), {
-          ...judged,
-          hash: task.hash,
-        });
-      }
-    }
-  };
-
-  /** Ready to dispatch and Dispatch order with Jev on: the ones Jev scores ready, by its order scores. */
-  const readyByJev = async (
-    project: ProjectRow,
-    access: JevAccess,
-    views: TaskView[]
-  ): Promise<string[]> => {
-    await judgeFresh(project, access, views);
-    const ready = views
-      .map((task, index) => ({
-        task,
-        index,
-        judged: judgements.get(keyOf(project.id, task.id)),
-      }))
-      .filter((each) => each.judged?.ready)
-      .sort(
-        (a, b) =>
-          (b.judged?.order ?? 0) - (a.judged?.order ?? 0) || a.index - b.index
-      )
-      .map((each) => each.task.id);
-    console.log(
-      `[dispatch] ${project.name}: Jev scores ready, in order: ${ready.join(", ") || "none"} of ${views.length}`
-    );
     return ready;
   };
 
@@ -1505,8 +1143,8 @@ export const createDispatcher = ({
     if (placed instanceof ElysiaStatus) {
       return placed;
     }
-    const type =
-      asked?.type ?? typeOf(task, active) ?? (await chosenType(project, task));
+    // Nobody named a type: it runs as work-items' default, "medium".
+    const type = asked?.type ?? typeOf(task, active);
     const lands = asked?.lands ?? landsOf(project, task, type);
     try {
       const started = await startBriefed(project, task, parent, {
@@ -1637,7 +1275,7 @@ export const createDispatcher = ({
 
   /**
    * A routine's run a session does, started (§5.5): placed as
-   * {@link placeRun} places it, its type the task's, else Jev's, else
+   * {@link placeRun} places it, its type the task's, else
    * medium, its brief the task file with the run's input and contract after
    * it, its limits the task's, its work item filed with the task's id under
    * the routine's own parent. None of dispatch's switch, `max_attempts` or
@@ -1667,7 +1305,7 @@ export const createDispatcher = ({
       const skipped: RunStarted = { kind: "skipped", why: place };
       return skipped;
     }
-    const type = task.type ?? (await chosenType(project, task));
+    const type = task.type ?? undefined;
     const known = await context(project.id, task);
     if (typeof known !== "string") {
       return known;
@@ -2417,6 +2055,64 @@ export const createDispatcher = ({
   };
 
   /**
+   * An attempt that ended blocked (finish_item's `blocked`: something
+   * outside its control stopped it) and whose report no session hears: its
+   * task waits for you in the first `you` stage, which is how you hear it
+   * (Needs you, the push), instead of going back to todo unread. Without a
+   * `you` stage it goes back to todo as any failure does.
+   */
+  const blockedUnheard = (
+    item: WorkItemRow,
+    stages: { stages: readonly Stage[] }
+  ): boolean =>
+    item.endedBlocked &&
+    item.state !== "done" &&
+    stages.stages.some((each) => each.kind === "you") &&
+    !reportHeard(item);
+
+  /**
+   * The report of an attempt at a task that no session hears (one under
+   * its task, which reports to no session; one whose starter has ended or
+   * takes no input), kept on the task as one hub comment: its headline,
+   * then its report as finish_item made it (what it did, how it landed,
+   * what blocked it, its findings). Nobody is started to read it (owner,
+   * 2026-12-07, of a fresh session for an orphan report: "it shouldn't
+   * exist to begin with"); the task's move ({@link settle}) is the rest.
+   */
+  const keepReport = async (item: WorkItemRow) => {
+    const { projectId, taskId, parentInstanceId } = item;
+    const attempt =
+      isThingParent(parentInstanceId) || !isHubParent(parentInstanceId);
+    if (!(projectId && taskId && attempt) || reportHeard(item)) {
+      return;
+    }
+    const texts = db.workItemTexts(item.id);
+    const report = (
+      texts.result ??
+      texts.summary ??
+      texts.digest ??
+      item.error ??
+      ""
+    ).trim();
+    const text = [item.headline?.trim() ?? "", report]
+      .filter(Boolean)
+      .join("\n\n");
+    if (!text) {
+      return;
+    }
+    const kept = await tasks.comment(
+      projectId,
+      taskId,
+      text,
+      hubActor(
+        `attempt ${shortId(item.id)} ${item.state}; no session hears its report`
+      ),
+      `attempt-report:${item.id}`
+    );
+    return kept instanceof ElysiaStatus ? kept : undefined;
+  };
+
+  /**
    * Marking tasks done on You (stages.ts `ruledStages`): its done stage is entered
    * by you alone, and a `you` stage stands before it, so a task whose
    * attempt landed waits there for you.
@@ -2504,12 +2200,15 @@ export const createDispatcher = ({
     if (judged instanceof ElysiaStatus) {
       return judged;
     }
-    // The project's conversation judges, or Jev did not answer: the task
-    // stays where it is.
-    if (judged === "conversation" || judged === "stays") {
+    // A member judges its acceptance: the task stays until it moves it.
+    if (judged === "stays") {
       return;
     }
-    const kind = judged === "done" && reviewsFirst(stages) ? "you" : judged;
+    const kind =
+      (judged === "done" && reviewsFirst(stages)) ||
+      blockedUnheard(item, stages)
+        ? "you"
+        : judged;
     const target = stages.stages.find((each) => each.kind === kind);
     // Only an approved action enters a `by: action` stage (§5.2): the task stays.
     if (target?.hooks.by === "action") {
@@ -2521,7 +2220,7 @@ export const createDispatcher = ({
     if (!target || target.name === task.stage) {
       return;
     }
-    // Closed because Jev showed its criteria met: the same write ticks them.
+    // Closed on the attempt's word that every line is met: the same write ticks them.
     const moved = await tasks.move(
       projectId,
       taskId,
@@ -2577,10 +2276,9 @@ export const createDispatcher = ({
   };
 
   /**
-   * The stage kind an ended attempt sends its task to, once a done one's
-   * acceptance criteria are judged over its work ({@link judgeCriteria});
-   * `conversation` while the project's conversation judges them, `stays`
-   * when a criterion was not judged ({@link judgedByJev}).
+   * The stage kind an ended attempt sends its task to: a done one at a task
+   * with acceptance lines as the project's Who decides settles them
+   * ({@link acceptanceOf}); `stays` while a member judges them.
    */
   const kindAfterJudged = async (
     projectId: string,
@@ -2590,13 +2288,14 @@ export const createDispatcher = ({
   ) => {
     const kind = kindAfter(item);
     return kind === "done" && criteria.length > 0
-      ? await judgeCriteria(projectId, task, criteria, item)
+      ? await acceptanceOf(projectId, task, criteria, item)
       : kind;
   };
 
   /**
-   * A close because Jev showed every acceptance criterion met: its reason
-   * says so ({@link movedBecause}) and its move ticks them (tasks.ts `move`).
+   * A close on the attempt's own word that every acceptance line is met:
+   * its reason says so ({@link movedBecause}) and its move ticks them
+   * (tasks.ts `move`).
    */
   const closedMet = (
     judged: AttemptLanding,
@@ -2617,6 +2316,24 @@ export const createDispatcher = ({
     criteria: number
   ): string => `${movedFor(item, judged, kind, criteria)}${landedAs(item)}`;
 
+  /** {@link movedFor} for a task that waits for you now: why it does. */
+  const waitsForYou = (item: WorkItemRow, judged: AttemptLanding): string => {
+    const attempt = `attempt ${shortId(item.id)}`;
+    if (item.endedBlocked && item.state !== "done") {
+      return `${attempt} ended blocked and no session hears its report, so it waits for you`;
+    }
+    if (judged === "done") {
+      return `${attempt} ${item.state}; this project reviews before done, so it waits for you`;
+    }
+    if (item.state === "done" && item.error) {
+      return `${attempt}'s work stays landed; its follow-up ended without landing, so it waits for you`;
+    }
+    if (item.prUrl && item.lands === "pr") {
+      return `${attempt} opened ${item.prUrl}`;
+    }
+    return `${attempt} ${item.state}; Who decides gives its acceptance to you, so it waits for you`;
+  };
+
   /** {@link movedBecause} but the commit. */
   const movedFor = (
     item: WorkItemRow,
@@ -2624,189 +2341,175 @@ export const createDispatcher = ({
     kind: AttemptLanding,
     criteria: number
   ): string => {
-    if (judged === "done" && kind === "you") {
-      return `attempt ${shortId(item.id)} ${item.state}; this project reviews before done, so it waits for you`;
-    }
-    if (kind === "you" && item.state === "done" && item.error) {
-      return `attempt ${shortId(item.id)}'s work stays landed; its follow-up ended without landing, so it waits for you`;
-    }
-    if (kind === "you" && item.prUrl && item.lands === "pr") {
-      return `attempt ${shortId(item.id)} opened ${item.prUrl}`;
-    }
     if (kind === "you") {
-      return `attempt ${shortId(item.id)} ${item.state}; automatic acceptance check and events are off, so acceptance criteria wait for you`;
+      return waitsForYou(item, judged);
     }
     if (kind === "todo" && item.state === "done") {
-      return `attempt ${shortId(item.id)} ${item.state}; failed automatic acceptance check`;
+      return `attempt ${shortId(item.id)} ${item.state}; it stated acceptance lines unmet`;
     }
     return closedMet(judged, kind, criteria)
-      ? `attempt ${shortId(item.id)} ${item.state}; passed ${criteria} acceptance ${criteria === 1 ? "criterion" : "criteria"}`
+      ? `attempt ${shortId(item.id)} ${item.state}; it stated its ${criteria} acceptance ${criteria === 1 ? "line" : "lines"} met`
       : `attempt ${shortId(item.id)} ${item.state}`;
   };
 
   /**
-   * Judged checks (§5.9) for an attempt that ended done at a task with
-   * acceptance criteria: never by the session that did the work. Each is
-   * judged over the work ({@link attemptWork}): what it landed (its diff,
-   * its hand-in's caveats), or its report and
-   * hand-in when it landed nothing. Jev on ({@link judgedByJev}): `done`,
-   * `todo` with the attempt stamped unmet, or `stays`. Jev off: the
-   * project's conversation judges them (`conversation`: it is woken with
-   * the work, the task stays); with events off, shell checks passed and the
-   * rest is yours (`you`). Jev failing takes the off rule.
+   * Acceptance (owner, 2026-12-07: "based on whodecides, jev can NOT
+   * possible determine that something meets an acceptance criteria"): an
+   * attempt that ended done at a task with acceptance lines is a `done`
+   * choice, settled by the member the project's Who decides names for
+   * `done` (core decides.ts), on the lines as the attempt stated them at
+   * finish_item (`work_items.acceptance`). No model is asked whether a line
+   * is met unless that member is one.
+   *
+   * - **You**, or a person or channel he added: the task waits for you in
+   *   the first `you` stage (`you`).
+   * - **The agent**: its own statement settles it. Every line met: `done`,
+   *   the lines ticked. Any unmet: `todo`, a comment naming each with its
+   *   evidence, the attempt stamped unmet so the task counts it failed
+   *   (tasks.ts `lastAttemptFailed`) and waits for task_retry. A line it
+   *   did not state: `you`.
+   * - **An agent member** (the Advisor, Common practice, one he added):
+   *   one run of its delegate type on the task judges it and moves it
+   *   (`stays` meanwhile); one that does not start sends it to you.
+   * - **Caw**: a trigger on the task (triggers.ts), the session on it else
+   *   a fresh one, judges it and moves it (`stays`).
    */
-  const judgeCriteria = async (
+  const acceptanceOf = async (
     projectId: string,
     task: TaskView,
     criteria: string[],
     item: WorkItemRow
   ) => {
-    const access = placement.access();
-    if (access) {
-      return await orOff(
-        () => judgedByJev(access, projectId, task, criteria, item),
-        (failed) => judgedOff(projectId, task, criteria, item, failed)
-      );
+    const member = await placement.acceptanceBy(projectId);
+    switch (member.type) {
+      case "asker":
+        return await byStatement(projectId, task, criteria, item);
+      case "caw":
+        placement.judgeByCaw(
+          projectId,
+          task,
+          item,
+          acceptanceAsk(projectId, task, criteria, item)
+        );
+        return "stays";
+      case "advisor":
+      case "practice":
+      case "agent":
+        return member.delegateType
+          ? await byMember(projectId, task, criteria, item, member.delegateType)
+          : "you";
+      case "you":
+      case "person":
+      case "channel":
+        return "you";
+      default:
+        return unhandled("member type", member);
     }
-    return await judgedOff(projectId, task, criteria, item);
-  };
-
-  /** {@link judgeCriteria} with Jev off, or failing: the project's conversation, else you. */
-  const judgedOff = async (
-    projectId: string,
-    task: TaskView,
-    criteria: string[],
-    item: WorkItemRow,
-    failed?: JevFailed
-  ) => {
-    if (db.project(projectId)?.eventsOn) {
-      const work = await attemptWork(
-        item,
-        () => db.workItemTexts(item.id),
-        LEAD_READS,
-        landedDiff
-      );
-      const attempt = attemptNamed(item, task);
-      offLine(
-        "judged",
-        projectId,
-        `${task.id}'s attempt ${shortId(item.id)} passed its checks; its ${criteria.length} acceptance criteria go to the project's conversation, which did not do the work`,
-        failed
-      );
-      placement.judgeByLead(
-        projectId,
-        task,
-        item,
-        judgedWords.leadJudges(
-          taskLink(projectId, task.id, task.title),
-          attempt,
-          criteria,
-          work.unread === undefined
-            ? work.text
-            : `${judgedWords.diffUnread(attempt, work.unread)}\n\n${work.text}`
-        )
-      );
-      return "conversation";
-    }
-    offLine(
-      "judged",
-      projectId,
-      `${task.id}'s attempt ${shortId(item.id)} passed its shell checks; with events off its ${criteria.length} acceptance criteria go to you`,
-      failed
-    );
-    return "you";
   };
 
   /**
-   * {@link judgeCriteria} with Jev on: `done` when Jev shows every criterion
-   * met; else `todo`, with a comment naming the ones it does not, the
-   * attempt stamped unmet so the task counts it failed (tasks.ts
-   * `lastAttemptFailed`) and its starter retries it or moves on. The task
-   * stays where it is (`stays`), its work landed, with a comment saying
-   * why, when a criterion is not judged: the landed
-   * diff could not be read, or Jev did not show a criterion met over a
-   * diff cut to fit its window, where what was left out may show it. A
-   * cut never stamps an attempt unmet. Jev not answering throws
-   * {@link JevFailed}, and the caller takes the off rule. Either way the
-   * session the attempt reports to hears one line naming the lines left ({@link
-   * DispatchDeps.tellStarter}): the comment alone left tsk-327 in working
-   * with no attempt live until its starter happened to read the task.
+   * {@link acceptanceOf} on The agent: the attempt's own statement of each
+   * line settles the task.
    */
-  const judgedByJev = async (
-    access: JevAccess,
+  const byStatement = async (
     projectId: string,
     task: TaskView,
     criteria: string[],
     item: WorkItemRow
   ) => {
-    const about = hubActor(`attempt ${shortId(item.id)} judged`);
-    const attempt = attemptNamed(item, task);
-    const link = taskLink(projectId, task.id, task.title);
-    // The comment on the task, then one line to the attempt's starter
-    // naming the lines left, so a task no attempt works is moved on.
-    const stays = async (comment: string, left: readonly string[]) => {
-      const said = await tasks.comment(projectId, task.id, comment, about);
-      if (said instanceof ElysiaStatus) {
-        return said;
-      }
-      tellStarter(item, judgedWords.toldStarter(link, left, task.stage));
-      return "stays";
-    };
-    const work = await attemptWork(
-      item,
-      () => db.workItemTexts(item.id),
-      JEV_READS,
-      landedDiff
-    );
-    if (work.unread !== undefined) {
-      return await stays(
-        judgedWords.notJudged(
-          judgedWords.diffUnread(attempt, work.unread),
-          attempt,
-          task.stage
-        ),
-        criteria
-      );
+    const stated = criteria.map((line) => ({
+      line,
+      said: statementOf(item.acceptance, line),
+    }));
+    if (stated.some((each) => !each.said)) {
+      return "you";
     }
-    const judged = await jevJudged(
-      access,
-      projectId,
-      task,
-      criteria,
-      work.text
-    );
-    const unmet = judged.filter((each) => !each.met);
+    const unmet = stated.filter((each) => !each.said?.met);
     if (unmet.length === 0) {
       return "done";
-    }
-    const lines = unmet
-      .map((each) => `- ${each.criterion} (${each.noul.toFixed(2)})`)
-      .join("\n");
-    if (work.cut) {
-      return await stays(
-        judgedWords.cutHides(attempt, work.cut, lines, task.stage),
-        unmet.map((each) => each.criterion)
-      );
     }
     const said = await tasks.comment(
       projectId,
       task.id,
-      judgedWords.notShownMet(attempt, lines),
-      about
+      judgedWords.statedUnmet(
+        attemptNamed(item, task),
+        unmet
+          .map((each) => `- ${each.line} (${each.said?.evidence ?? ""})`)
+          .join("\n")
+      ),
+      hubActor(`attempt ${shortId(item.id)} stated acceptance lines unmet`)
     );
     if (said instanceof ElysiaStatus) {
       return said;
     }
     db.markAttemptUnmet(item.id);
-    tellStarter(
-      item,
-      judgedWords.toldStarter(
-        link,
-        unmet.map((each) => each.criterion)
-      )
-    );
     return "todo";
   };
+
+  /**
+   * {@link acceptanceOf} on an agent member: one run of its delegate type,
+   * under the task, in the project's place for its work, landing nothing;
+   * it moves the task itself. One that does not start: the task waits for
+   * you.
+   */
+  const byMember = async (
+    projectId: string,
+    task: TaskView,
+    criteria: string[],
+    item: WorkItemRow,
+    type: string
+  ) => {
+    const project = db.project(projectId);
+    const parent = project ? taskParentOf(project, task.id, "you") : undefined;
+    if (!(project && parent?.machineId)) {
+      return "you";
+    }
+    const started = await startForHub(
+      {
+        title: `Acceptance: ${task.title}`,
+        prompt: acceptanceAsk(projectId, task, criteria, item),
+        cwd: parent.cwd,
+        machineId: parent.machineId,
+        type,
+        lands: "none",
+      },
+      parent
+    );
+    if (started instanceof ElysiaStatus) {
+      console.warn(
+        `[dispatch] ${task.id}'s acceptance did not go to ${type}: ${started.response.detail}; it waits for you`
+      );
+      return "you";
+    }
+    console.log(
+      `[dispatch] ${task.id}'s acceptance goes to ${type} (item ${started.item.id})`
+    );
+    return "stays";
+  };
+
+  /**
+   * What a member judging an attempt's acceptance reads: the task, the
+   * commit its work landed as, and each line as the attempt stated it. It
+   * reads the work itself (git, the task's comments and result).
+   */
+  const acceptanceAsk = (
+    projectId: string,
+    task: TaskView,
+    criteria: string[],
+    item: WorkItemRow
+  ): string =>
+    [
+      `Who decides gives this project's \`done\` to you: judge whether ${attemptNamed(item, task)} met the acceptance lines of ${taskLink(projectId, task.id, task.title)}. It ended ${item.state}${landedAs(item) || "; it landed no commit"}.`,
+      `What it stated of each line, its own claim and not a verdict:\n${criteria
+        .map((line) => {
+          const said = statementOf(item.acceptance, line);
+          return said
+            ? `- ${said.met ? "Met" : "Unmet"}: ${line} (${said.evidence})`
+            : `- Not stated: ${line}`;
+        })
+        .join("\n")}`,
+      "Read the work itself: its commits with git, and the task with task_read. Then move the task with task_update: to its done stage when every line is met, its reason naming the commit; else to a todo stage, its reason naming each line not met.",
+    ].join("\n\n");
 
   /**
    * Who an attempt you start from the dashboard reports to: the session
@@ -2839,7 +2542,8 @@ export const createDispatcher = ({
   };
 
   /**
-   * A work item ended: its task moves, and its project is looked at again.
+   * A work item ended: its report is kept on its task when no session hears
+   * it ({@link keepReport}), its task moves, and its project is looked at again.
    * One that is no attempt may still have held files a queued start waits
    * for, so its project is looked at when it has queued starts.
    */
@@ -2859,10 +2563,24 @@ export const createDispatcher = ({
       console.warn(
         `[dispatch] ${item.taskId}'s attempt ${item.id} ended ${item.state}, and the task did not move: ${why}`
       );
+    const unkept = (why: string) =>
+      console.warn(
+        `[dispatch] ${item.taskId}'s attempt ${item.id} ended ${item.state}; its report was not kept on the task: ${why}`
+      );
     lifetime.fork(
       "dispatch attempt ended",
       Effect.tryPromise(() =>
-        settle(item)
+        keepReport(item)
+          .then(
+            (refused) => {
+              if (refused) {
+                unkept(refused.response.detail);
+              }
+            },
+            (error: unknown) =>
+              unkept(error instanceof Error ? error.message : String(error))
+          )
+          .then(() => settle(item))
           .then(
             (refused) => {
               if (refused) {
@@ -2883,22 +2601,18 @@ export const createDispatcher = ({
    * left (a move into a `runs:` stage queues one again).
    */
   /**
-   * The lead's verdict that a landed attempt it was woken to judge (Jev off,
-   * events on: {@link judgeCriteria}'s `conversation`) did not meet its
-   * acceptance criteria is its move of the task back to a todo stage. That
-   * move stamps the attempt unmet, as Jev's own verdict does, so the task
-   * counts it failed and stays off the frontier until task_retry. Told by:
-   * the project's conversation moving a task with acceptance criteria into
-   * a todo stage while its newest attempt is done, landed whole (no
-   * follow-up `error`) and not stamped yet.
+   * A verdict that a landed attempt did not meet its task's acceptance
+   * lines is a move of the task back to a todo stage by whoever settles its
+   * `done` ({@link acceptanceOf}: the person, a member's run, Caw's
+   * session). That move stamps the attempt unmet, as the attempt's own
+   * statement does, so the task counts it failed and stays off the frontier
+   * until task_retry. Told by: anyone but the hub moving a task with
+   * acceptance lines into a todo stage while its newest attempt is done,
+   * landed whole (no follow-up `error`) and not stamped yet.
    */
-  const leadSentBack = async (event: Extract<TaskEvent, { kind: "moved" }>) => {
+  const sentBack = async (event: Extract<TaskEvent, { kind: "moved" }>) => {
     const { actor, projectId, id, to } = event;
-    if (
-      actor.mover !== "session" ||
-      !actor.instanceId ||
-      actor.instanceId !== db.project(projectId)?.conversationInstanceId
-    ) {
+    if (actor.mover === "hub") {
       return;
     }
     const [newest] = db
@@ -2923,7 +2637,7 @@ export const createDispatcher = ({
     }
     db.markAttemptUnmet(newest.id);
     console.log(
-      `[dispatch] ${id}: the project's conversation sent it back to ${to}; its attempt ${shortId(newest.id)} counts as unmet, and the task waits for task_retry.`
+      `[dispatch] ${id}: sent back to ${to}; its attempt ${shortId(newest.id)} counts as unmet, and the task waits for task_retry.`
     );
   };
 
@@ -2941,11 +2655,11 @@ export const createDispatcher = ({
         console.warn(`[dispatch] ${event.id} ${how} ${entered}: ${why}`);
       const moved = said("moved to");
       const hookedIn = said("entered");
-      // The lead's verdict is stamped before the project is looked at again.
+      // A verdict is stamped before the project is looked at again.
       lifetime.fork(
         "dispatch task changed",
         Effect.tryPromise(() =>
-          (event.kind === "moved" ? leadSentBack(event) : Promise.resolve())
+          (event.kind === "moved" ? sentBack(event) : Promise.resolve())
             .then(
               (refused) => {
                 if (refused) {

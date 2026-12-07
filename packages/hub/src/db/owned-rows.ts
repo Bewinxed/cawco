@@ -72,6 +72,7 @@ import {
   sessionIdentities,
   sessionLines,
   sessionPlans,
+  sessionPulls,
   skills,
   sshMachines,
   stagePlaces,
@@ -167,6 +168,9 @@ export const OWNED_ROWS = [
   { column: lineAnchors.instanceId, fold: "move" },
   { column: completedTurns.instanceId, fold: "once", drop: "delete" },
   { column: sessionPlans.instanceId, fold: "once", drop: "delete" },
+  // The requests it opened: the session going on owns them; a session that
+  // goes takes its ownership with it.
+  { column: sessionPulls.instanceId, fold: "move", drop: "delete" },
   { column: projectOffers.instanceId, fold: "once", drop: "delete" },
   {
     column: fleetWatchNotices.instanceId,

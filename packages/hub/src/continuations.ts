@@ -83,6 +83,8 @@ const askerWords = (by: ContinuationAsker): string => {
       return "a person (the dashboard or the API)";
     case "folder":
       return `its project's folder moving (folder move ${by.id})`;
+    case "event":
+      return `a trigger on ${by.id} it owns, over its token cap (triggers.ts)`;
   }
 };
 
@@ -1097,6 +1099,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
       case "task":
       case "move":
       case "folder":
+      case "event":
         cause = row.sourceInstanceId;
         break;
       default:
@@ -1324,6 +1327,9 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     }
     if (by.kind === "folder") {
       return "its project's folder moving";
+    }
+    if (by.kind === "event") {
+      return `an update on ${by.id}`;
     }
     const [asker] = ctx.db.getInstancesByIds([by.id]);
     return asker ? ctx.sessionName(asker) : `session ${shortId(by.id)}`;

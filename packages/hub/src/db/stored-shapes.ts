@@ -61,6 +61,7 @@ import {
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { z } from "zod";
 import type {
+  AcceptanceStated as AcceptanceStatedType,
   AccountMoveBody as AccountMoveBodyType,
   AgentAuth as AgentAuthType,
   AgentStatus as AgentStatusType,
@@ -118,6 +119,29 @@ import type {
   WorkOrigin as WorkOriginType,
   WorkspaceState as WorkspaceStateType,
 } from "./stored-types";
+
+const AcceptanceStatementShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ evidence: z.string(), line: z.string(), met: z.boolean() }),
+    "AcceptanceStatement",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export type AcceptanceStatementOutput = z.output<
+  typeof AcceptanceStatementShape
+>;
+
+const AcceptanceStatedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.array(AcceptanceStatementShape.unwrap()),
+    "AcceptanceStated",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export const AcceptanceStatedSchema: z.ZodLazy<
+  z.ZodType<AcceptanceStatedType>
+> = AcceptanceStatedShape;
+export type AcceptanceStatedOutput = z.output<typeof AcceptanceStatedShape>;
 
 const AccountMoveBodyShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -1271,6 +1295,7 @@ export type WatchSyncOutput = z.output<typeof WatchSyncShape>;
 const WorkItemSubmissionShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      acceptance: z.array(AcceptanceStatementShape.unwrap()).optional(),
       blocked: z.object({ command: z.string(), error: z.string() }).optional(),
       findings: z
         .array(z.object({ title: z.string(), detail: z.string() }))

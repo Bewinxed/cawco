@@ -41,6 +41,7 @@ import { DAY_MS } from "./time";
 import type { TriggerKind } from "./triggers";
 import { areaWords } from "./words/areas";
 import { askStanceLine } from "./words/ask-lines";
+import { deniedToolWords } from "./words/denied-tools";
 import { scopeWords } from "./words/memory-scope";
 import { projectAccountWords } from "./words/project-account";
 import {
@@ -346,6 +347,7 @@ const setChangeWords = (
 export type AdminGroup =
   | "connections"
   | "delegate_types"
+  | "denied_tools"
   | "hooks"
   | "mcp_servers"
   | "plugins"
@@ -1343,17 +1345,45 @@ function connectionsWrite(
   }
 }
 
-/** `admin_denied_tools_write`: a tool every session is denied, and what it is told to use instead. */
-function deniedToolsWrite(input: Record<string, unknown>): Presented {
-  const tool = text(input.tool) ?? "(unnamed)";
-  const instead = text(input.use_instead);
-  const affects = shownField("affects", "every session started after it");
-  return input.action === "remove"
-    ? only(`Allow ${tool} again`, [affects])
-    : only(`Deny ${tool}`, [
-        ...(instead ? [shownField("use instead", instead)] : []),
-        affects,
-      ]);
+/**
+ * `admin_denied_tools_write`: a tool every session is denied, and what it is
+ * told to use instead, said against the fleet's denials as they stand. A put
+ * replaces the tool's row (hub routes/denied-tools.ts), so on a tool denied
+ * already it changes only the replacement, and an omitted `use_instead`
+ * clears it.
+ */
+function deniedToolsWrite(
+  input: Record<string, unknown>,
+  context: PresentationContext
+): Presented {
+  const words = deniedToolWords.card;
+  const tool = text(input.tool)?.trim() || "(unnamed)";
+  const before = context.current("denied_tools", tool);
+  const affects = shownField(words.affectsKey, words.affects);
+  if (input.action === "remove") {
+    return before
+      ? only(words.allow(tool), [affects])
+      : only(words.notDenied(tool));
+  }
+  const instead = text(input.use_instead)?.trim() || undefined;
+  if (!before) {
+    return only(words.deny(tool), [
+      ...(instead ? [shownField(words.insteadKey, instead)] : []),
+      affects,
+    ]);
+  }
+  const was = text(before.use_instead);
+  if (instead === was) {
+    return only(words.unchanged(tool));
+  }
+  const field = shownField(
+    words.insteadKey,
+    words.was(instead ?? words.none, was ?? words.none)
+  );
+  return only(
+    instead ? words.useInstead(tool, instead) : words.dropInstead(tool),
+    [field, affects]
+  );
 }
 
 /** `admin_previews_write`: how every preview on the fleet is reached. */
@@ -1424,7 +1454,7 @@ function adminGroupWrite(
     case "previews":
       return previewsWrite(input, context);
     case "denied_tools":
-      return deniedToolsWrite(input);
+      return deniedToolsWrite(input, context);
     default:
       return undefined;
   }

@@ -56,3 +56,40 @@ export const reopenedBy =
       },
     ];
   };
+
+/**
+ * A pull request's merge or close, read off a revision that is merged or
+ * closed over a mirror that held it open: what a followed request raises on
+ * a forge whose items have no follow of their own (provider spec §2.3
+ * `Items.follow`). Keyed as the forges' lists key them, `pr:<n>:merged`
+ * and a close at the revision's version, its source named by `sourceOf`.
+ */
+export const endedBy =
+  (sourceOf: (item: MirroredRef) => string) =>
+  (revision: ItemRevision, held: MirrorState | null): SourceEvent[] => {
+    const { item, snapshot, version } = revision;
+    const ended = snapshot.state === "merged" || snapshot.state === "closed";
+    if (item.kind !== "pr" || held === null || !OPEN.has(held) || !ended) {
+      return [];
+    }
+    const number = Number(item.key);
+    const merged = snapshot.state === "merged";
+    return [
+      {
+        item,
+        source: sourceOf(item),
+        key: merged
+          ? `pr:${item.key}:merged`
+          : eventKeys.closed("pr", item.key, Number(version)),
+        kind: merged ? "pr.merged" : "pr.closed",
+        actor: snapshot.author && { ...snapshot.author, unvouched: null },
+        labels: snapshot.labels,
+        branch: snapshot.branch ?? null,
+        url: item.url,
+        title: snapshot.title,
+        body: snapshot.body ?? null,
+        at: Number(version),
+        ...(Number.isInteger(number) ? { number } : {}),
+      },
+    ];
+  };

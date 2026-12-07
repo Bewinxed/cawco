@@ -170,12 +170,14 @@ import type { CacheState } from "./keep-alive";
 import { boardTitle, leafOf, sessionLabel } from "./labels";
 import { failedWith, statusCommand } from "./landing";
 import {
+  acceptanceBlock,
   createLandingRun,
   fenced,
   findingsBlock,
   LANDING_ENDED,
   type LandingsHub,
   reportLine,
+  statementOf,
 } from "./landing-run";
 import { type HubLifetimeShape, type HubTimer, soon } from "./lifetime";
 import { awayProblem, MachineProblem, thrownAgain } from "./machine-answers";
@@ -373,7 +375,7 @@ const counted = (count: number, one: string): string =>
 const GONE: ReadonlySet<string> = new Set(["stopped", "discarded"]);
 
 /** The delegate type a session the fleet starts runs as when its caller names none. */
-export const DEFAULT_DELEGATE_TYPE = "medium";
+const DEFAULT_DELEGATE_TYPE = "medium";
 
 /**
  * What a session the fleet starts runs on — `delegate`'s and
@@ -872,10 +874,13 @@ interface WorkItemDeps extends Pick<
    */
   readonly tellYou: (row: InstanceRow, title: string, body: string) => void;
   /**
-   * A project task's to-dos (tasks.ts): `finish_item` asks once about those
-   * still open. Without it it asks nothing.
+   * A project task's to-dos and acceptance lines (tasks.ts): `finish_item`
+   * asks once about the to-dos still open, and holds back until every
+   * acceptance line is stated. Without it it asks nothing.
    */
   readonly todos?: {
+    /** Its acceptance lines (task-file.ts `criteriaOf`); none when it cannot be read. */
+    criteria: (projectId: string, taskId: string) => Promise<string[]>;
     read: (
       projectId: string,
       taskId: string
@@ -2662,10 +2667,37 @@ export const createWorkItems = ({
   };
 
   /**
+   * The words that send a `finish_item` back while it leaves an acceptance
+   * line of its task unstated: each listed as the task writes it, to state
+   * met or not with its evidence. Who decides' `done` member settles the
+   * task on what it states (dispatch.ts `acceptanceOf`); no model judges it.
+   */
+  const unstatedText = async (
+    item: WorkItemRow,
+    request: WorkItemSubmission
+  ): Promise<string | undefined> => {
+    const task = taskOf(item);
+    if (!(task && todos)) {
+      return;
+    }
+    const criteria = await todos
+      .criteria(task.projectId, task.taskId)
+      .catch(() => []);
+    const unstated = criteria.filter(
+      (line) => !statementOf(request.acceptance, line)
+    );
+    if (unstated.length === 0) {
+      return;
+    }
+    return `Not yet: state ${unstated.length === 1 ? "this acceptance line" : `these ${unstated.length} acceptance lines`} of your task in \`acceptance\`, each with \`line\` word for word, \`met\`, and its \`evidence\`:\n\n${unstated.map((line) => `- ${line}`).join("\n")}\n\nThen call finish_item again.`;
+  };
+
+  /**
    * What holds a `finish_item` back before the item ends, in words or as the
    * problem that stopped it, or nothing when it goes on: the task's unticked
-   * to-dos once, the design check's verdict pending (neither asked of a
-   * blocked finish), and what its clone holds outside its commits.
+   * to-dos once, an acceptance line unstated, the design check's verdict
+   * pending (none asked of a blocked finish), and what its clone holds
+   * outside its commits.
    */
   const finishHeld = async (item: WorkItemRow, request: WorkItemSubmission) => {
     if (!request.blocked) {
@@ -2674,6 +2706,10 @@ export const createWorkItems = ({
       const unticked = await untickedText(item);
       if (unticked) {
         return unticked;
+      }
+      const unstated = await unstatedText(item, request);
+      if (unstated) {
+        return unstated;
       }
       // Design work in a project with a design system: a verifier session
       // judges the working tree as it stands, committed or not
@@ -4685,6 +4721,8 @@ export const createWorkItems = ({
     item: WorkItemRow,
     request: WorkItemSubmission
   ) => {
+    // What it stated of its task's acceptance outlives the landing's run.
+    update(item.id, { acceptance: request.acceptance ?? null });
     const group = ownedLive(item.instanceId);
     if (group.length > 0) {
       update(item.id, {
@@ -6149,17 +6187,22 @@ export const createWorkItems = ({
       if (request.blocked) {
         await lastTurn(item);
         const error = `Blocked: ${request.blocked.command}${fenced(request.blocked.error)}`;
+        const body = `${request.summary}\n\n${error}${acceptanceBlock(request.acceptance)}${findingsBlock(request.findings)}`;
+        // Its report is kept on the item, for whoever reads it there when no
+        // session hears it (dispatch.ts `keepReport`).
         const ended = finish(item, {
           state: "failed",
           error,
           endedBlocked: true,
           headline: request.headline,
+          summary: request.summary,
+          result: body,
           ...LANDING_ENDED,
         });
         const failed = ended.state === "failed";
         report(
           row,
-          `${request.summary}\n\n${error}${findingsBlock(request.findings)}${reportLine(ended)}`,
+          `${body}${reportLine(ended)}`,
           failed,
           false,
           request.headline

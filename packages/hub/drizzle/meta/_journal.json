@@ -3564,6 +3564,34 @@
       "when": 1796635548151,
       "tag": "0516_external_items_digest",
       "breakpoints": true
+    },
+    {
+      "idx": 517,
+      "version": "6",
+      "when": 1796637211536,
+      "tag": "0517_work_items_acceptance",
+      "breakpoints": true
+    },
+    {
+      "idx": 518,
+      "version": "6",
+      "when": 1796639073282,
+      "tag": "0518_session_pulls",
+      "breakpoints": true
+    },
+    {
+      "idx": 519,
+      "version": "6",
+      "when": 1796640652792,
+      "tag": "0519_session_pulls_person_gone",
+      "breakpoints": true
+    },
+    {
+      "idx": 520,
+      "version": "6",
+      "when": 1796641630542,
+      "tag": "0520_session_pulls_ledger_gone",
+      "breakpoints": true
     }
   ]
 }

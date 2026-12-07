@@ -35,11 +35,11 @@
  *   run another machine woke.
  * - **The output contract**: exactly `NO_REPLY` is silent; `AUTOMATION_
  *   FAILED: <why>` fails it, retried once at once (attempt 2); a second
- *   failure stands in Needs you; anything else is delivered. A delegate
- *   run's delivered result is a trigger on the routine (triggers.ts); the
- *   trim's are lines on the routine's thread (its task's comments), as
- *   every failure, ask, stop and the routine's making are. None of it is a
- *   line in the project's Caw chat.
+ *   failure stands in Needs you; anything else is delivered. A delivered
+ *   result is a line on the routine's thread (its task's comments), as
+ *   every failure, ask, stop and the routine's making are: the run is the
+ *   session responsible for it, and no session starts to read what it
+ *   already delivered. None of it is a line in the project's Caw chat.
  * - **Stopping** (2026-11-22). Every run answers in its `task_result`: keep
  *   it going (the default), stop it (its stop condition holds: its task
  *   moves to the first done stage with the run's evidence), or ask you (it
@@ -425,9 +425,6 @@ const SILENT_OR_FAILED = `say exactly ${NO_REPLY} when there is nothing worth te
 /** The three answers, as a run whose result goes to the owner is told them. */
 const ANSWERS = `${SILENT_OR_FAILED} anything else is shown to the owner as the result.`;
 
-/** The three answers as a project's delegate run is told them: its result is its report to Caw. */
-const LEAD_ANSWERS = `${SILENT_OR_FAILED} anything else is your report to Caw, the project's lead, and wakes him to act on it, as any delegate's report wakes the session that started it.`;
-
 /** A failing answer and its reason: `AUTOMATION_FAILED`, then the why after a colon, dash or space. */
 const FAILED_ANSWER = new RegExp(
   `^${AUTOMATION_FAILED}(?:\\s*[:\\-—–]\\s*|\\s+|$)([\\s\\S]*)$`,
@@ -457,14 +454,6 @@ const clipReason = (words: string): string => {
 };
 
 /**
- * Whether a run's delivered result is a trigger on its routine
- * (triggers.ts): a delegate's and an orchestrator's. A conversation run's
- * result is its own session's; the trim's is said on its thread.
- */
-const reportsToLead = (routine: Pick<RoutineRow, "target">): boolean =>
-  routine.target === "delegate" || routine.target === "orchestrator";
-
-/**
  * What every run is told about stopping (§5.5): its stop condition, and
  * task_result's three answers. A routine with no stop runs until ended.
  */
@@ -481,12 +470,9 @@ const stopContract = (
     : `## Keep, stop or ask\n\nThis routine has no stop condition: it runs until the owner ends it. Answer with ${call} only to ask the owner something (ask, with summary your question); left out, it keeps going.`;
 };
 
-/** What a delegate run is told about its output, after its task file: one that reports to Caw is told so. */
-const contractOf = (
-  routine: Pick<RoutineRow, "stop" | "target">,
-  runId: string
-): string =>
-  `## Your answer\n\nThis is run ${runId} of a routine. When you are done, call finish_item. Its headline is this run's output, read by the hub: ${reportsToLead(routine) ? LEAD_ANSWERS : ANSWERS}\n\n${stopContract(routine, runId, true)}`;
+/** What a delegate run is told about its output, after its task file. */
+const contractOf = (routine: Pick<RoutineRow, "stop">, runId: string): string =>
+  `## Your answer\n\nThis is run ${runId} of a routine. When you are done, call finish_item. Its headline is this run's output, read by the hub: ${ANSWERS}\n\n${stopContract(routine, runId, true)}`;
 
 /** What the project's conversation is told about a run's output, after the routine's prompt. */
 const leadContract = (
@@ -1339,7 +1325,7 @@ export const createRoutines = ({
   /**
    * What a run came to, told; answers whether it needs you (its session
    * kept for your reply). A stop moves its task to done; an ask stands in
-   * Needs you; a delivered result reports to Caw or is noted; a first
+   * Needs you; a delivered result is noted on its thread; a first
    * failure is retried, a second stands in Needs you, three failing slots
    * turn it off.
    */
@@ -1412,69 +1398,25 @@ export const createRoutines = ({
     return true;
   };
 
-  /**
-   * A delivered result told: a project's delegate run's is a trigger on
-   * the routine (triggers.ts); held while the project's triggers are off,
-   * and then also a line on its thread saying no session heard it yet. Any
-   * other's is a line on its thread.
-   */
+  /** A delivered result told: a line on the routine's thread, its report's session linked when the output is cut. */
   const delivered = (routine: RoutineRow, run: RoutineRunRow): void => {
     const output = run.output ?? "";
     const words = output.slice(0, NOTE_MAX);
     const report = reportOf(run);
-    const noted =
+    note(
+      routine,
+      run,
+      routineToolWords.runNote,
       output.length > NOTE_MAX
         ? `${words}${routineToolWords.noteCut(report?.session)}`
-        : words;
-    if (!reportsToLead(routine)) {
-      note(routine, run, routineToolWords.runNote, noted);
-      return;
-    }
-    const unheard = (why: string) =>
-      note(
-        routine,
-        run,
-        routineToolWords.runNote,
-        `${noted}\n\nNo session heard this result: ${why}`
-      );
-    const label = slotLabel(run.slot, zoneOf(routine));
-    lifetime.fork(
-      "routine report",
-      Effect.tryPromise(() =>
-        toRouter(routine.projectId, {
-          kind: "routine-report",
-          routine: routine.id,
-          thing: {
-            kind: "routine",
-            id: routine.id,
-            name: `the routine ${linkOf(routine)}`,
-          },
-          what: `The routine ${linkOf(routine)}'s ${label} run${report ? ` in ${report.session}` : ""} delivered its result (run ${run.id}).`,
-          delta: `## Its result\n\n${words}${report?.summary ? `\n\n## Its report\n\n${report.summary.slice(0, NOTE_MAX)}` : ""}`,
-          who: report?.session ?? "the routine",
-        }).then(
-          (told) => {
-            if (told.to === "held" || told.to === "lost") {
-              unheard(told.why);
-            }
-          },
-          (error: unknown) =>
-            unheard(error instanceof Error ? error.message : String(error))
-        )
-      )
+        : words
     );
   };
 
-  /** The run's session as a link and its full report, when it ran one. */
+  /** The run's session as a link, when it ran one. */
   const reportOf = (run: RoutineRunRow) => {
     const item = run.workItemId ? db.workItem(run.workItemId) : undefined;
-    if (!item) {
-      return;
-    }
-    return {
-      session: sessionLink(item.instanceId, item.title),
-      summary: db.workItemTexts(item.id).summary,
-    };
+    return item && { session: sessionLink(item.instanceId, item.title) };
   };
 
   /** The project's first stage of `kind`, by name; undefined while its stages do not read or have none. */

@@ -14,18 +14,22 @@
  *   does not answer in time says so, and the item is read again later.
  */
 import type { Octokit } from "@octokit/rest";
-import { Effect } from "effect";
+import { Effect, Result, Schema } from "effect";
 import type {
+  ChecksState,
+  Followed,
+  FollowMark,
   ItemRead,
   ItemRevision,
   Items,
   MirroredRef,
   MirrorState,
+  SourceEvent,
 } from "../provider";
 import { type ProviderFailure, refusedWith, request } from "../read-stop";
-import { githubActorOf } from "./actor";
+import { githubActorOf, outsideActorOf, RawUserSchema } from "./actor";
 import { answerOf, refusalWords } from "./answer";
-import { issueRevisionOf, pullState } from "./ingest";
+import { githubSource, issueRevisionOf, pullState, readGitHub } from "./ingest";
 
 /** GitHub's answer to a conditional read of something unchanged. */
 const NOT_MODIFIED = 304;
@@ -257,6 +261,472 @@ const readDiscussion = Effect.fnUntraced(function* (at: ReadAt) {
 
 const GONE: ItemRead = { kind: "gone" };
 
+/** The edge of a followed request's window read again: a comment GitHub shows a moment late is not missed, and the door's keys make the overlap harmless. */
+const FOLLOW_OVERLAP_MS = 2 * 60_000;
+/** One page of a request's comments or reviews, GitHub's largest. */
+const FOLLOW_PAGE = 100;
+
+/** A review as `GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews` answers it. */
+const reviewSchema = Schema.Struct({
+  author_association: Schema.optional(Schema.String),
+  body: Schema.optional(Schema.NullOr(Schema.String)),
+  html_url: Schema.String,
+  id: Schema.Int,
+  state: Schema.String,
+  submitted_at: Schema.optional(Schema.NullOr(Schema.String)),
+  user: Schema.optional(Schema.NullOr(RawUserSchema)),
+});
+
+/** A check run and a commit's combined status, as far as their state is read. */
+const checkRunsSchema = Schema.Struct({
+  check_runs: Schema.Array(
+    Schema.Struct({
+      completed_at: Schema.optional(Schema.NullOr(Schema.String)),
+      conclusion: Schema.optional(Schema.NullOr(Schema.String)),
+      name: Schema.String,
+      status: Schema.String,
+    })
+  ),
+});
+const statusSchema = Schema.Struct({
+  state: Schema.String,
+  statuses: Schema.Array(
+    Schema.Struct({
+      context: Schema.String,
+      state: Schema.String,
+      updated_at: Schema.optional(Schema.NullOr(Schema.String)),
+    })
+  ),
+});
+
+/** What a request's checks came to: their state, when the last ended (ms), and the names of those that failed. */
+interface ChecksRead {
+  at: number;
+  failed: string[];
+  state: ChecksState | null;
+}
+
+/**
+ * A commit's checks, from its check runs (docs.github.com/en/rest/checks/runs,
+ * "List check runs for a Git reference") and its combined status (the
+ * statuses API a CI writes there instead): pending while any run is not
+ * completed or the combined state is `pending`; red when a run ended other
+ * than success, skipped or neutral, or a status failed or errored; green
+ * else; null when the commit has neither.
+ */
+const checksOf = (
+  runs: (typeof checkRunsSchema)["Type"],
+  status: (typeof statusSchema)["Type"]
+): ChecksRead => {
+  const endings = [
+    ...runs.check_runs.map((run) => run.completed_at ?? ""),
+    ...status.statuses.map((one) => one.updated_at ?? ""),
+  ]
+    .map((when) => Date.parse(when))
+    .filter((when) => Number.isFinite(when));
+  const at = endings.length > 0 ? Math.max(...endings) : 0;
+  const failed = [
+    ...runs.check_runs
+      .filter(
+        (run) =>
+          run.status === "completed" && !GREEN_RUNS.has(run.conclusion ?? "")
+      )
+      .map((run) => run.name),
+    ...status.statuses
+      .filter((one) => one.state === "failure" || one.state === "error")
+      .map((one) => one.context),
+  ];
+  if (runs.check_runs.length === 0 && status.statuses.length === 0) {
+    return { at, failed, state: null };
+  }
+  if (
+    runs.check_runs.some((run) => run.status !== "completed") ||
+    status.statuses.some((one) => one.state === "pending")
+  ) {
+    return { at, failed, state: "pending" };
+  }
+  return { at, failed, state: failed.length > 0 ? "red" : "green" };
+};
+
+/** One list or object GitHub answered, conditionally with `etag`: the answer and its ETag, or unchanged. */
+const conditional = (
+  at: ReadAt,
+  route: string,
+  params: Record<string, string | number>,
+  etag: string | null
+) =>
+  ask(at, (signal) =>
+    at.octokit
+      .request(route, {
+        ...params,
+        request: { signal },
+        ...(etag ? { headers: { "if-none-match": etag } } : {}),
+      })
+      .then(({ data, headers }): { data: unknown; etag: string | null } => ({
+        data,
+        etag: typeof headers.etag === "string" ? headers.etag : null,
+      }))
+      .catch((error: unknown): typeof UNCHANGED => {
+        if (etag && answerOf(error).status === NOT_MODIFIED) {
+          return UNCHANGED;
+        }
+        throw error;
+      })
+  );
+
+/** The two ETags of a commit's checks read, kept as one: its check runs', then its combined status's. */
+const ETAGS_JOIN = "\n";
+
+/**
+ * A commit's checks, each of its two reads conditional on the ETag kept
+ * for it: unchanged when both answer 304, which costs no rate limit; else
+ * the part that answered 304 is read again whole, so both are known.
+ */
+const readChecks = Effect.fnUntraced(function* (
+  at: ReadAt,
+  head: string,
+  etags: string | null
+) {
+  const [runsTag = null, statusTag = null] =
+    etags?.split(ETAGS_JOIN).map((one) => one || null) ?? [];
+  const base = { owner: at.owner, repo: at.repo, ref: head };
+  const runsRoute = "GET /repos/{owner}/{repo}/commits/{ref}/check-runs";
+  const statusRoute = "GET /repos/{owner}/{repo}/commits/{ref}/status";
+  const runsParams = { ...base, per_page: FOLLOW_PAGE };
+  let runs = yield* conditional(at, runsRoute, runsParams, runsTag);
+  let status = yield* conditional(at, statusRoute, base, statusTag);
+  if (runs === UNCHANGED && status === UNCHANGED) {
+    return { kind: "unchanged" as const };
+  }
+  if (runs === UNCHANGED) {
+    runs = yield* conditional(at, runsRoute, runsParams, null);
+  }
+  if (status === UNCHANGED) {
+    status = yield* conditional(at, statusRoute, base, null);
+  }
+  const runsRead = Schema.decodeUnknownResult(checkRunsSchema)(
+    runs === UNCHANGED ? null : runs.data
+  );
+  const statusRead = Schema.decodeUnknownResult(statusSchema)(
+    status === UNCHANGED ? null : status.data
+  );
+  const etag = [
+    runs === UNCHANGED ? "" : (runs.etag ?? ""),
+    status === UNCHANGED ? "" : (status.etag ?? ""),
+  ].join(ETAGS_JOIN);
+  return {
+    kind: "read" as const,
+    etag,
+    checks: checksOf(
+      Result.isSuccess(runsRead) ? runsRead.success : { check_runs: [] },
+      Result.isSuccess(statusRead)
+        ? statusRead.success
+        : { state: "", statuses: [] }
+    ),
+  };
+});
+
+/** The head commit a pull request's answer names. */
+const pullHead = Schema.Struct({
+  head: Schema.Struct({ sha: Schema.String }),
+});
+
+/**
+ * A request's comments written or edited since `since` (`GET
+ * /repos/{owner}/{repo}/issues/{issue_number}/comments`, its `since` "Only
+ * show results that were last updated after the given time"), every page,
+ * as the comments stream's events under the same keys.
+ */
+const readComments = Effect.fnUntraced(function* (
+  at: ReadAt,
+  number: number,
+  since: number
+) {
+  const events: SourceEvent[] = [];
+  for (let page = 1; ; page += 1) {
+    const { data } = yield* ask(at, (signal) =>
+      at.octokit.request(
+        "GET /repos/{owner}/{repo}/issues/{issue_number}/comments",
+        {
+          owner: at.owner,
+          repo: at.repo,
+          issue_number: number,
+          since: new Date(Math.max(0, since)).toISOString(),
+          per_page: FOLLOW_PAGE,
+          page,
+          request: { signal },
+        }
+      )
+    );
+    for (const one of data) {
+      events.push(...readGitHub("comment", one).events);
+    }
+    if (data.length < FOLLOW_PAGE) {
+      return events;
+    }
+  }
+});
+
+/**
+ * A request's reviews submitted since `since` (`GET
+ * /repos/{owner}/{repo}/pulls/{pull_number}/reviews`, oldest first, every
+ * page); one still pending is its author's draft, and no update.
+ */
+const readReviews = Effect.fnUntraced(function* (
+  at: ReadAt,
+  item: MirroredRef,
+  pull: PullFacts,
+  number: number,
+  since: number
+) {
+  const events: SourceEvent[] = [];
+  for (let page = 1; ; page += 1) {
+    const { data } = yield* ask(at, (signal) =>
+      at.octokit.request(
+        "GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews",
+        {
+          owner: at.owner,
+          repo: at.repo,
+          pull_number: number,
+          per_page: FOLLOW_PAGE,
+          page,
+          request: { signal },
+        }
+      )
+    );
+    for (const raw of data) {
+      const review = Schema.decodeUnknownResult(reviewSchema)(raw);
+      if (!Result.isSuccess(review)) {
+        continue;
+      }
+      const submitted = Date.parse(review.success.submitted_at ?? "");
+      if (review.success.state !== "PENDING" && submitted >= since) {
+        events.push(reviewEvent(item, pull, review.success));
+      }
+    }
+    if (data.length < FOLLOW_PAGE) {
+      return events;
+    }
+  }
+});
+
+/** What a request's events carry of it beside their own fields. */
+interface PullFacts {
+  branch: string;
+  draft: boolean;
+  labels: string[];
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** A review a person submitted, as an event: `review:<id>`, its state and its words. */
+const reviewEvent = (
+  item: MirroredRef,
+  pull: PullFacts,
+  review: (typeof reviewSchema)["Type"]
+): SourceEvent => ({
+  item,
+  source: githubSource(item.container),
+  key: `review:${review.id}`,
+  kind: "review.submitted",
+  actor: outsideActorOf(review.user, review.author_association),
+  labels: pull.labels,
+  branch: pull.branch,
+  url: review.html_url,
+  title: pull.title,
+  body: review.body ?? null,
+  at: Date.parse(review.submitted_at ?? ""),
+  number: pull.number,
+  draft: pull.draft,
+  data: { state: review.state },
+});
+
+/** A head commit's checks ending, as an event: `checks:<sha>:<state>`, the failed ones named. */
+const checksEvent = (
+  item: MirroredRef,
+  pull: PullFacts,
+  head: string,
+  checks: ChecksRead & { state: "green" | "red" }
+): SourceEvent => ({
+  item,
+  source: githubSource(item.container),
+  key: `checks:${head}:${checks.state}`,
+  kind: "pr.checks",
+  actor: null,
+  labels: pull.labels,
+  branch: pull.branch,
+  url: `${pull.url}/checks`,
+  title: pull.title,
+  body:
+    checks.state === "green"
+      ? "Every check passed."
+      : `Failed: ${checks.failed.join(", ")}`,
+  at: checks.at,
+  number: pull.number,
+  draft: pull.draft,
+  data: { head, checks: checks.state, failed: checks.failed },
+});
+
+/** Whether an event's author is a bot: its words are no update for the request's owner. */
+const byBot = (event: SourceEvent): boolean => event.actor?.kind === "bot";
+
+/**
+ * A pull request a session owns, followed (provider spec §2.3 `follow`):
+ * the request read with its ETag, a 304 costing no rate limit. Read whole,
+ * it brings its merge or close, and its comments and reviews since the
+ * mirror's version (comments asked `since` it, a short overlap read again);
+ * a bot's are left out, and so is its opening, which its owner made. Its
+ * head commit's checks are read on every follow while it is open, each of
+ * their two reads conditional on its ETag; checks that ended (green or red)
+ * on a head or a state the mark did not hold are an event. A first follow
+ * (the mark holds no version) is a baseline: it raises nothing.
+ */
+/** What a request's events carry of it while the mirror is all that is known of it. */
+const factsOf = (item: MirroredRef, mark: FollowMark): PullFacts => ({
+  branch: "",
+  draft: mark.snapshot.state === "draft",
+  labels: mark.snapshot.labels,
+  number: Number(item.key),
+  title: mark.snapshot.title,
+  url: item.url ?? "",
+});
+
+/** A follow that found its request gone. */
+const goneOf = (mark: FollowMark): Followed => ({
+  read: GONE,
+  events: [],
+  head: mark.head,
+  checks: mark.checks,
+  checksEtag: mark.checksEtag,
+});
+
+/**
+ * A request read whole: its revision, its head, what its events carry of
+ * it, and (but on a baseline) its merge or close, comments and reviews
+ * since the mark; undefined when the answer is no pull request.
+ */
+const readWhole = Effect.fnUntraced(function* (
+  at: ReadAt,
+  mark: FollowMark,
+  answer: { data: unknown; etag: string | null }
+) {
+  const ingested = readGitHub("pull", answer.data);
+  const [revision] = ingested.revisions;
+  if (!revision) {
+    return;
+  }
+  const named = Schema.decodeUnknownResult(pullHead)(answer.data);
+  const pull: PullFacts = {
+    branch: revision.snapshot.branch ?? "",
+    draft: revision.snapshot.state === "draft",
+    labels: revision.snapshot.labels,
+    number: Number(at.item.key),
+    title: revision.snapshot.title,
+    url: at.item.url ?? "",
+  };
+  const events: SourceEvent[] = [];
+  if (mark.since !== null) {
+    const since = mark.since - FOLLOW_OVERLAP_MS;
+    events.push(
+      ...ingested.events.filter((one) => one.kind !== "pr.opened"),
+      ...(yield* readComments(at, pull.number, since)),
+      ...(yield* readReviews(at, at.item, pull, pull.number, since))
+    );
+  }
+  return {
+    events,
+    head: Result.isSuccess(named) ? named.success.head.sha : mark.head,
+    pull,
+    read: {
+      kind: "read",
+      revision: { ...revision, etag: answer.etag },
+    } satisfies ItemRead,
+    state: revision.snapshot.state,
+  };
+});
+
+/**
+ * An open request's checks on `head`, read again: their state and ETags,
+ * and their end as an event when they ended (green or red) on a head or in
+ * a state the mark did not hold, but on a baseline.
+ */
+const followChecks = Effect.fnUntraced(function* (
+  at: ReadAt,
+  mark: FollowMark,
+  head: string,
+  pull: PullFacts
+) {
+  const moved = head !== mark.head;
+  const found = yield* readChecks(at, head, moved ? null : mark.checksEtag);
+  if (found.kind === "unchanged") {
+    return { checks: mark.checks, checksEtag: mark.checksEtag, events: [] };
+  }
+  const ended = found.checks.state;
+  const raised =
+    mark.since !== null &&
+    (ended === "green" || ended === "red") &&
+    (moved || ended !== mark.checks)
+      ? [checksEvent(at.item, pull, head, { ...found.checks, state: ended })]
+      : [];
+  return { checks: ended, checksEtag: found.etag, events: raised };
+});
+
+/**
+ * A pull request a session owns, followed (provider spec §2.3 `follow`):
+ * the request read with its ETag, a 304 costing no rate limit, unless the
+ * follow never read its head, which a 304 would leave unread. Read whole,
+ * it brings its merge or close, and its comments and reviews since the
+ * mirror's version (comments asked `since` it, a short overlap read again);
+ * a bot's are left out, and so is its opening, which its owner made. Its
+ * head commit's checks are read on every follow while it is open, each of
+ * their two reads conditional on its ETag; checks that ended (green or red)
+ * on a head or a state the mark did not hold are an event. A first follow
+ * (the mark holds no version) is a baseline: it raises nothing.
+ */
+const followPull = Effect.fnUntraced(function* (
+  octokit: Octokit,
+  item: MirroredRef,
+  mark: FollowMark,
+  requestMs: number
+) {
+  const [owner, repo] = item.container.split("/");
+  const number = Number(item.key);
+  if (!(owner && repo && item.kind === "pr" && Number.isInteger(number))) {
+    return goneOf(mark);
+  }
+  const etag = mark.head === null ? null : mark.etag;
+  const at: ReadAt = { etag, item, octokit, owner, repo, requestMs };
+  const answer = yield* conditional(
+    at,
+    "GET /repos/{owner}/{repo}/pulls/{pull_number}",
+    { owner, repo, pull_number: number },
+    etag
+  );
+  const whole =
+    answer === UNCHANGED ? null : yield* readWhole(at, mark, answer);
+  if (whole === undefined) {
+    return goneOf(mark);
+  }
+  const head = whole?.head ?? mark.head;
+  const state = whole?.state ?? mark.snapshot.state;
+  const pull = whole?.pull ?? factsOf(item, mark);
+  const checks =
+    head && (state === "open" || state === "draft")
+      ? yield* followChecks(at, mark, head, pull)
+      : { checks: mark.checks, checksEtag: mark.checksEtag, events: [] };
+  const followed: Followed = {
+    read: whole?.read ?? { kind: "unchanged" },
+    events: [...(whole?.events ?? []), ...checks.events].filter(
+      (one) => !byBot(one)
+    ),
+    head,
+    checks: checks.checks,
+    checksEtag: checks.checksEtag,
+  };
+  return followed;
+});
+
 /** Each kind's read; a record is no GitHub item. */
 const READS: Record<
   MirroredRef["kind"],
@@ -286,4 +756,5 @@ const readItem = (
 export const githubItems: Items<Octokit> = {
   kinds: ["issue", "pr", "discussion", "run"],
   read: readItem,
+  follow: followPull,
 };

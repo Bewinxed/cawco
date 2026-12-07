@@ -103,7 +103,6 @@ export type AskRoutingContext = Pick<
   | "startsTurnIn"
   | "touched"
   | "transcripts"
-  | "triggers"
   | "usageCounter"
   | "watch"
   | "workItems"
@@ -539,6 +538,37 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
   };
 
   /**
+   * Whether `parent` takes `delegate`'s word now: not over, not continued
+   * elsewhere, refused nothing by the gate on input (server.ts
+   * `inputRefusal`).
+   */
+  const hears = (parent: InstanceRow, delegate: ReportingSession): boolean =>
+    !(OVER_STATUSES.has(parent.status) || parent.continuedInto) &&
+    ctx.inputRefusal(parent.id, {
+      kind: "peer",
+      from: delegate.id,
+      name: sessionLabel(delegate).name,
+      fromSession: delegate.id,
+    }) === undefined;
+
+  /**
+   * Whether `parent` is handed `delegate`'s report as it comes
+   * ({@link reportToParent}): the project's Caw conversation, a parent
+   * outside any project, or one in a project while it takes input.
+   */
+  const takesReport = (
+    parent: InstanceRow,
+    delegate: ReportingSession
+  ): boolean => {
+    const [row] = ctx.db.getInstancesByIds([delegate.id]);
+    return (
+      !row?.projectId ||
+      isProjectConversation(parent, ctx.db.project) ||
+      hears(parent, delegate)
+    );
+  };
+
+  /**
    * A delegate's report to its parent, as a queued peer message: what its
    * turn said (or why it never started), under the marker the parent's
    * transcript renders as a report. The parent, the session that started its
@@ -548,10 +578,11 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
    *
    * A project's Caw conversation hears the reports of the delegates it
    * started as they are, whatever its size (the owner's card "Where
-   * triggers go": "It goes in as it is"). Every other report in a project
-   * is a trigger on the delegate's thing (triggers.ts), whose owner is the
-   * parent while it still hears input; a parent that has ended passes it to
-   * the session on the thing, else a fresh one, never to an old chat.
+   * triggers go": "It goes in as it is"). In a project, a parent that has
+   * ended or takes no input is handed nothing, and nobody is started to
+   * read it (owner, 2026-12-07: "it shouldn't exist to begin with"): the
+   * report stays on the delegate's work item, and an attempt's on its task
+   * (dispatch.ts `keepReport`).
    */
   const reportToParent = (
     delegate: ReportingSession,
@@ -560,37 +591,25 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     told: ReportTold = {}
   ): void => {
     for (const parent of ctx.workItems.reportees(delegate)) {
-      const [row] = ctx.db.getInstancesByIds([delegate.id]);
-      const projectId = row?.projectId;
-      if (
-        !(ctx.triggers && projectId) ||
-        isProjectConversation(parent, ctx.db.project)
-      ) {
+      if (takesReport(parent, delegate)) {
         reportTo(parent, delegate, body, failed, told);
         continue;
       }
-      const item = row.workItemId ? ctx.db.workItem(row.workItemId) : undefined;
-      const link = sessionLink(delegate.id, boardTitle(delegate));
-      ctx.triggers.routeQuietly(projectId, {
-        kind: "delegate-report",
-        from: delegate.id,
-        thing: item?.taskId
-          ? {
-              kind: "task",
-              id: item.taskId,
-              name: `${item.taskId} (${item.title})`,
-            }
-          : { kind: "session", id: delegate.id, name: link },
-        what: `${link} ${failed ? "failed" : "reported"}.`,
-        delta: body,
-        who: link,
-        deliver: (owner) => {
-          reportTo(owner, delegate, body, failed, told);
-          return Promise.resolve(true);
-        },
-      });
+      console.log(
+        `[asks] ${delegate.id}'s report is kept on its work item: its parent ${parent.id} takes no input now`
+      );
     }
   };
+
+  /**
+   * Whether a session hears `delegate`'s report now ({@link
+   * reportToParent}): what dispatch.ts reads before it keeps an attempt's
+   * report on its task.
+   */
+  const reportHeard = (delegate: ReportingSession): boolean =>
+    ctx.workItems
+      .reportees(delegate)
+      .some((parent) => takesReport(parent, delegate));
 
   /**
    * The hub's own notice about the housekeeping of a delegate's work (its
@@ -598,11 +617,8 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
    * `settleFailed`), handed as a report's notice to each session that hears
    * the delegate's reports and takes input now: not over, not continued
    * elsewhere, refused nothing by the gate on input (server.ts
-   * `inputRefusal`). Straight to it, never through the project's trigger
-   * router, whose fresh session for a parent that has ended could mend
-   * nothing a machine's cleanup failed at (2026-12-07: five fresh sessions
-   * on one finished delegate). Answers whether any session heard it; the
-   * caller tells the person when none did.
+   * `inputRefusal`). Answers whether any session heard it; the caller
+   * tells the person when none did.
    */
   const tellLiveReportees = (
     delegate: ReportingSession,
@@ -611,15 +627,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
   ): boolean => {
     let heard = false;
     for (const parent of ctx.workItems.reportees(delegate)) {
-      const hears =
-        !(OVER_STATUSES.has(parent.status) || parent.continuedInto) &&
-        ctx.inputRefusal(parent.id, {
-          kind: "peer",
-          from: delegate.id,
-          name: sessionLabel(delegate).name,
-          fromSession: delegate.id,
-        }) === undefined;
-      if (hears) {
+      if (hears(parent, delegate)) {
         reportTo(parent, delegate, body, false, { notice: true, headline });
         heard = true;
       }
@@ -688,6 +696,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     askParent,
     deliverDelegateAsk,
     tellParentOfWait,
+    reportHeard,
     reportToParent,
     tellLiveReportees,
   };

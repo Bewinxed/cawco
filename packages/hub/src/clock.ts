@@ -13,6 +13,11 @@
  *   A project follows GitHub through a connection that reads GitHub's API
  *   (core `connectionApi`) from the moment it names the project
  *   ({@link Clock.followConnection}).
+ * - **Links where no repository is watched.** A project's items on a forge
+ *   it watches no repository on (a request its session owns, a plan step's
+ *   or a task's link) are read there every 60 s all the same, through the
+ *   connection it follows that forge by, else the fleet's first by name
+ *   that reads the forge's API; no watch is made for them.
  *   A watch the project's tracker syncs is read whether or not the project
  *   links its repository, with its board stream after the rest, and what
  *   it reads reaches the tracker sync through the door (sync.ts).
@@ -42,8 +47,10 @@
 
 import { makeJoin } from "@cawco/core/effect/join";
 import { secondsOf } from "@cawco/core/time";
+import { unhandled } from "@cawco/core/unhandled";
 import { configurePage } from "@cawco/core/words/configure";
 import { externalItemWords } from "@cawco/core/words/external-items";
+import { CONNECTOR_MIN_S } from "@cawco/providers/connection/descriptor";
 import {
   type ConnectorCursor,
   connectionIngest,
@@ -77,6 +84,7 @@ import type {
   Ingest,
   ItemRevision,
   Items,
+  SourceEvent,
   WatchView,
 } from "@cawco/providers/provider";
 import { Cause, Effect, type Fiber, Result, Schedule } from "effect";
@@ -97,6 +105,7 @@ import {
   forgeOf,
   learnHost,
   nameConnectionHosts,
+  sameForge,
   unlearned,
 } from "./forge-hosts";
 import type { ForgePollView, IngressView } from "./ingress-views";
@@ -129,6 +138,9 @@ const pollState = (
     ? `Polling ${named} with ${connection}. Last poll stopped: ${reason}`
     : `Polling ${named} every 60 s with ${connection}.`;
 };
+
+/** How often a project's links on a forge it watches no repository on are read: as often as a forge's watches are. */
+const LINKS_EVERY_MS = CONNECTOR_MIN_S * 1000;
 
 /** How often the loop looks for a watch that is due. Our choice. */
 const LOOK_MS = 5000;
@@ -223,6 +235,15 @@ const isForgeWatch = (
 ): watch is PolledWatch & { provider: "gitlab" | "gitea" } =>
   watch.provider === "gitlab" || watch.provider === "gitea";
 
+/** The key a project's poll of a forge runs one at a time by: `github:<project>`, a GitLab's or Gitea's `<provider>:<project>:<host>`. */
+const pollKey = (
+  projectId: string,
+  forge: Pick<Forge, "host" | "provider">
+): string =>
+  forge.provider === "github"
+    ? `github:${projectId}`
+    : `${forge.provider}:${projectId}:${forge.host.toLowerCase()}`;
+
 /** A watch as its provider reads it: read through the connection the poll reads it with. */
 const viewOf = (watch: PolledWatch): WatchView => ({
   id: watch.id,
@@ -305,7 +326,7 @@ export interface ClockDeps {
   readonly db: Pick<DbShape, "ingress" | "project">;
   readonly intake: Pick<Intake, "settled" | "take">;
   readonly lifetime: HubLifetimeShape;
-  readonly links: Pick<Links, "readLinks">;
+  readonly links: Pick<Links, "forges" | "hasDue" | "readLinks">;
 }
 
 export const createClock = ({
@@ -320,6 +341,8 @@ export const createClock = ({
   const running = makeJoin<string, void>();
   /** The loop's fiber, while the hub runs. */
   let looping: Fiber.Fiber<void> | undefined;
+  /** When each unwatched forge's link reads last started, by its poll key; a restart reads them at once. */
+  const linksPolledAt = new Map<string, number>();
 
   const github: Reader<GitHubClient, GitHubStreamCursor> = {
     ingest: githubIngest,
@@ -469,20 +492,33 @@ export const createClock = ({
       catch: wordsOf,
     }).pipe(Effect.catch((words) => Effect.succeed({ words })));
 
-  /** The revisions a project's link reads on `forge` found, through the door, each with its repository's watch there. */
+  /** The revisions and events a project's link reads on `forge` found, through the door, each repository's with its watch there. */
   const storeReads = (
     projectId: string,
     forge: Pick<Forge, "host" | "provider">,
     followed: readonly PolledWatch[],
-    revisions: ItemRevision[]
+    revisions: ItemRevision[],
+    events: SourceEvent[]
   ): void => {
     const byRepo = new Map(
       followed.map((watch) => [watch.container.toLowerCase(), watch.id])
     );
-    const groups = new Map<string, ItemRevision[]>();
+    const groups = new Map<
+      string,
+      { events: SourceEvent[]; revisions: ItemRevision[] }
+    >();
+    const groupOf = (repo: string) => {
+      const group = groups.get(repo) ?? { events: [], revisions: [] };
+      groups.set(repo, group);
+      return group;
+    };
     for (const revision of revisions) {
-      const repo = revision.item.container.toLowerCase();
-      groups.set(repo, [...(groups.get(repo) ?? []), revision]);
+      groupOf(revision.item.container.toLowerCase()).revisions.push(revision);
+    }
+    for (const event of events) {
+      if (event.item) {
+        groupOf(event.item.container.toLowerCase()).events.push(event);
+      }
     }
     for (const [repo, group] of groups) {
       // Called back from inside the link reads (promise code): the door's
@@ -496,7 +532,7 @@ export const createClock = ({
             provider: forge.provider,
             watchId: byRepo.get(repo) ?? null,
           },
-          { revisions: group, events: [] },
+          group,
           "poll",
           false
         )
@@ -516,15 +552,55 @@ export const createClock = ({
     client: Client
   ) =>
     Effect.promise(() =>
-      links.readLinks(projectId, forge, items, client, requestMs, (revisions) =>
-        storeReads(
-          projectId,
-          forge,
-          store.forgeWatches(projectId, forge),
-          revisions
-        )
+      links.readLinks(
+        projectId,
+        forge,
+        items,
+        client,
+        requestMs,
+        (revisions, events) =>
+          storeReads(
+            projectId,
+            forge,
+            store.forgeWatches(projectId, forge),
+            revisions,
+            events
+          )
       )
     );
+
+  /**
+   * The project's linked items on `forge` due a read, read with a client
+   * of connection `name`; fails when that connection cannot sign in.
+   */
+  const readLinksWith = (
+    projectId: string,
+    forge: Pick<Forge, "host" | "provider">,
+    name: string
+  ): Effect.Effect<void, unknown> => {
+    switch (forge.provider) {
+      case "github":
+        return Effect.try(() => connections.githubClient(name)).pipe(
+          Effect.flatMap((client) =>
+            readForgeLinks(projectId, GITHUB, githubItems, client)
+          )
+        );
+      case "gitlab":
+        return Effect.try(() => connections.gitlabClient(name)).pipe(
+          Effect.flatMap((client) =>
+            readForgeLinks(projectId, forge, gitlabItems, client)
+          )
+        );
+      case "gitea":
+        return Effect.try(() => connections.giteaClient(name)).pipe(
+          Effect.flatMap((client) =>
+            readForgeLinks(projectId, forge, giteaItems, client)
+          )
+        );
+      default:
+        return unhandled("forge", forge.provider);
+    }
+  };
 
   /**
    * One poll of every GitHub repository the project links and watches,
@@ -563,14 +639,9 @@ export const createClock = ({
     if (followedBy === undefined) {
       return;
     }
-    let client: GitHubClient;
-    try {
-      client = connections.githubClient(followedBy);
-    } catch {
-      // The connection could not sign in: its watches' reads said why, and the links are read on the next poll.
-      return;
-    }
-    yield* readForgeLinks(projectId, GITHUB, githubItems, client);
+    // The connection could not sign in: its watches' reads said why, and
+    // the links are read on the next poll.
+    yield* readLinksWith(projectId, GITHUB, followedBy).pipe(Effect.ignore);
   });
 
   /**
@@ -610,21 +681,9 @@ export const createClock = ({
     if (by === undefined) {
       return;
     }
-    const linkReads =
-      forge.provider === "gitlab"
-        ? Effect.try(() => connections.gitlabClient(by)).pipe(
-            Effect.flatMap((client) =>
-              readForgeLinks(projectId, forge, gitlabItems, client)
-            )
-          )
-        : Effect.try(() => connections.giteaClient(by)).pipe(
-            Effect.flatMap((client) =>
-              readForgeLinks(projectId, forge, giteaItems, client)
-            )
-          );
     // A connection that could not sign in: its watches' reads said why,
     // and the links are read on the next poll.
-    yield* linkReads.pipe(
+    yield* readLinksWith(projectId, forge, by).pipe(
       Effect.catch((error) =>
         Effect.sync(() =>
           console.log(
@@ -632,6 +691,43 @@ export const createClock = ({
           )
         )
       )
+    );
+  });
+
+  /**
+   * The project's linked items on a forge it watches no repository on (a
+   * request its session owns, a plan step's or a task's link there), due a
+   * read: read through the connection the project follows that forge by,
+   * else the first by name of the fleet's that reads its API, the next
+   * tried when one cannot sign in. No watch is made for it.
+   */
+  const pollLinks = Effect.fnUntraced(function* (
+    projectId: string,
+    forge: Pick<Forge, "host" | "provider">
+  ): Effect.fn.Return<void> {
+    if (!(db.project(projectId) && links.hasDue(projectId, forge))) {
+      return;
+    }
+    const fleet = connections
+      .list()
+      .filter((one) => {
+        const reads = forgeOf(one);
+        return reads !== undefined && sameForge(reads, forge);
+      })
+      .map((one) => one.name);
+    const names = [
+      ...new Set([store.followerOn(projectId, forge) ?? [], fleet].flat()),
+    ];
+    const refused: string[] = [];
+    for (const name of names) {
+      const read = yield* Effect.result(readLinksWith(projectId, forge, name));
+      if (Result.isSuccess(read)) {
+        return;
+      }
+      refused.push(`${name}: ${wordsOf(read.failure)}`);
+    }
+    console.log(
+      `[clock] project ${projectId}: its links on ${forge.host} wait for a connection that reads it${refused.length > 0 ? ` (${refused.join("; ")})` : ""}`
     );
   });
 
@@ -747,7 +843,7 @@ export const createClock = ({
           watch,
         ]);
       } else if (isForgeWatch(watch)) {
-        const key = `${watch.provider}:${watch.projectId}:${watch.host.toLowerCase()}`;
+        const key = pollKey(watch.projectId, watch);
         const group = byForge.get(key) ?? {
           forge: { provider: watch.provider, host: watch.host },
           followed: [],
@@ -789,6 +885,38 @@ export const createClock = ({
       );
       if (due(followed, every)) {
         lifetime.fork("clock poll", once(key, pollForge(projectId, forge)));
+      }
+    }
+    lookLinks(now, byProject, byForge);
+  };
+
+  /**
+   * Each project's links on a forge it watches no repository on, read
+   * every {@link LINKS_EVERY_MS} under the key its watches' poll there
+   * would run by, so the two never read at once.
+   */
+  const lookLinks = (
+    now: number,
+    byProject: ReadonlyMap<string, unknown>,
+    byForge: ReadonlyMap<string, unknown>
+  ): void => {
+    const seen = new Set<string>();
+    for (const { projectId, ...forge } of links.forges()) {
+      const key = pollKey(projectId, forge);
+      seen.add(key);
+      const watched =
+        forge.provider === "github"
+          ? byProject.has(projectId)
+          : byForge.has(key);
+      if (watched || (linksPolledAt.get(key) ?? 0) + LINKS_EVERY_MS > now) {
+        continue;
+      }
+      linksPolledAt.set(key, now);
+      lifetime.fork("clock poll", once(key, pollLinks(projectId, forge)));
+    }
+    for (const key of linksPolledAt.keys()) {
+      if (!seen.has(key)) {
+        linksPolledAt.delete(key);
       }
     }
   };

@@ -1,5 +1,8 @@
 /**
  * Writes `packages/core/src/house-faces.json`: what each house face draws (core house-faces.ts),
+ * and `packages/core/src/label-advances.json`: the sans face's advances and
+ * kerning at the label weight, for a label's width read before it is drawn
+ * (core label-width.ts),
  * read with fontkit from the woff2 pieces every surface serves, which is
  * what a browser takes from them, with each file's own version string.
  * Fails when the pieces don't hold the whole file: a code point of the file
@@ -42,6 +45,7 @@ import {
   readHouseFaces,
   subsetOptions,
 } from "../packages/core/src/house-faces";
+import type { LabelAdvances } from "../packages/core/src/label-width";
 import { formatText, formattedAlike } from "./fmt";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
@@ -53,6 +57,54 @@ export const checkReads = [
 
 const OUT = new URL("../packages/core/src/house-faces.json", import.meta.url)
   .pathname;
+const ADVANCES_OUT = new URL(
+  "../packages/core/src/label-advances.json",
+  import.meta.url
+).pathname;
+
+/** The weight a label is set in (theme.css `--font-weight-medium`, `type-label`). */
+const LABEL_WEIGHT = 500;
+/** The characters a label's width is read for: printable ASCII, U+0020 on (core label-width.ts `FIRST`). */
+const LABEL_CHARS = Array.from({ length: 95 }, (_, at) =>
+  String.fromCodePoint(32 + at)
+);
+
+/**
+ * The sans face's advances at the label weight (core label-width.ts): each
+ * printable ASCII character's, and each pair's kerning, as HarfBuzz-alike
+ * layout (fontkit's) sets two characters side by side; in the face's units.
+ * Pairs that kern alike are kept together, as one string of pairs.
+ */
+const labelAdvancesOf = (bytes: Uint8Array): LabelAdvances => {
+  // @types/fontkit leaves out getVariation and layout's advanceWidth.
+  const font = (
+    fontOf(bytes) as unknown as {
+      getVariation: (axes: Record<string, number>) => {
+        glyphForCodePoint: (point: number) => { advanceWidth: number };
+        layout: (text: string) => { advanceWidth: number };
+        unitsPerEm: number;
+      };
+    }
+  ).getVariation({ wght: LABEL_WEIGHT });
+  const round = (units: number) => Math.round(units * 10) / 10;
+  const advanceOf = (char: string) =>
+    round(font.glyphForCodePoint(char.codePointAt(0) ?? 0).advanceWidth);
+  const advance = LABEL_CHARS.map(advanceOf);
+  const kern: Record<string, string> = {};
+  for (const first of LABEL_CHARS) {
+    for (const second of LABEL_CHARS) {
+      const by = round(
+        font.layout(first + second).advanceWidth -
+          advanceOf(first) -
+          advanceOf(second)
+      );
+      if (by !== 0) {
+        kern[by] = (kern[by] ?? "") + first + second;
+      }
+    }
+  }
+  return { em: font.unitsPerEm, weight: LABEL_WEIGHT, advance, kern };
+};
 
 const fail = (line: string): never => {
   console.error(`house faces: ${line}`);
@@ -150,6 +202,7 @@ const fallbacks: FaceFallback[] = [];
 const preload: string[] = [];
 const from: Record<string, string> = {};
 const sizes: string[] = [];
+let advances: LabelAdvances | undefined;
 for (const face of readHouseFaces()) {
   const whole = fontOf(face.bytes);
   if (axisOf(whole) !== (face.axis ?? "missing")) {
@@ -238,6 +291,9 @@ for (const face of readHouseFaces()) {
       ranges: pairsOf(drawn.keys()),
     };
   }
+  if (house && face.role === "sans") {
+    advances = labelAdvancesOf(face.bytes);
+  }
   if (!fallbacks.some((one) => one.family === `${face.family} Fallback`)) {
     fallbacks.push(await fallbackOf(face));
   }
@@ -270,27 +326,41 @@ const coverage: HouseCoverage = {
   from,
   preload,
 };
+if (!advances) {
+  throw new Error("house faces: no sans face to read a label's advances from");
+}
 // Formatted as the repository's formatter writes it; the check formats the committed file alike.
-const text = await formatText(OUT, `${JSON.stringify(coverage)}\n`);
+const written = [
+  {
+    path: OUT,
+    text: await formatText(OUT, `${JSON.stringify(coverage)}\n`),
+  },
+  {
+    path: ADVANCES_OUT,
+    text: await formatText(ADVANCES_OUT, `${JSON.stringify(advances)}\n`),
+  },
+];
 
 if (process.argv.includes("--check")) {
-  const kept = (() => {
-    try {
-      return readFileSync(OUT, "utf8");
-    } catch {
-      return "";
+  for (const { path, text } of written) {
+    const kept = (() => {
+      try {
+        return readFileSync(path, "utf8");
+      } catch {
+        return "";
+      }
+    })();
+    if (!(await formattedAlike(path, kept, text))) {
+      fail(`src/${path.split("/").at(-1)} is stale; run \`bun run faces\`.`);
     }
-  })();
-  if (!(await formattedAlike(OUT, kept, text))) {
-    fail(
-      "src/house-faces.json is stale; run `bun run faces` in packages/core."
-    );
   }
   console.log(
-    `house faces: src/house-faces.json is current; ${sizes.join("; ")}.`
+    `house faces: src/house-faces.json and src/label-advances.json are current; ${sizes.join("; ")}.`
   );
 } else {
-  writeFileSync(OUT, text);
+  for (const { path, text } of written) {
+    writeFileSync(path, text);
+  }
   console.log(
     `house faces: ${sizes.join("; ")}, from ${Object.entries(from)
       .map(([file, version]) => `${file} ${version}`)

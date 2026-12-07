@@ -35353,6 +35353,28 @@
           "sessions"
         ]
       },
+      "AcceptanceStatement": {
+        "description": "One acceptance line of an attempt's task, as the attempt stated it at\n`finish_item`: met or not, and what shows it.",
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "description": "What shows it: a command's output, a file, a commit.",
+            "type": "string"
+          },
+          "line": {
+            "description": "The line, as its task's acceptance writes it (task-file.ts `criteriaOf`).",
+            "type": "string"
+          },
+          "met": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "evidence",
+          "line",
+          "met"
+        ]
+      },
       "Account": {
         "type": "object",
         "properties": {
@@ -50272,7 +50294,7 @@
             "type": "string"
           },
           "lastError": {
-            "description": "What killed the session, on a row the agent reported as `error`: words a person reads.",
+            "description": "What killed the session, on a row the agent reported as `error`: words a\nperson reads. A row its machine later finds running keeps them (a launch\nthat failed while its process lived on); a launch clears them.",
             "type": "string"
           },
           "lastErrorKind": {
@@ -50352,6 +50374,13 @@
           "projectId": {
             "description": "Its one project, written by the hub as it started: the project it was\nstarted in, its parent's for a delegate, Caw's work or a check, else\nthe project whose place holds its folder most closely. Null when none\ndoes. The rails list a session under this project and no other.",
             "type": "string"
+          },
+          "pulls": {
+            "description": "The pull and merge requests it opened, which it owns, oldest first\n(hub session-pulls.ts): each one's state and checks as the hub last\nread them. Absent while it owns none.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionPull"
+            }
           },
           "queuedSends": {
             "description": "The sends waiting for it (accepted, not yet read by its session; a keep-\nalive ping aside): one starts its next turn. Laid over by the hub from\nits send records, never stored; absent at none. The sidebar counts a\nsession with one as still working.",
@@ -62590,6 +62619,67 @@
           "steps"
         ]
       },
+      "SessionPull": {
+        "description": "One request a session owns, as its row on the board carries it.",
+        "type": "object",
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/SessionPullChecks",
+            "description": "Its checks on its head commit; null before they were read, or when it has none."
+          },
+          "ownedAt": {
+            "description": "When the session opened it, ms.",
+            "type": "number"
+          },
+          "problem": {
+            "description": "Why the hub could not read it, in the forge's words; null when it could.",
+            "type": "string"
+          },
+          "ref": {
+            "description": "`#12` on GitHub and Gitea, `!7` on GitLab.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "`owner/repo` as its forge names it.",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SessionPullState",
+            "description": "Null until the hub has read it."
+          },
+          "title": {
+            "description": "Empty until the hub has read it.",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ownedAt",
+          "ref",
+          "repo",
+          "title",
+          "url"
+        ]
+      },
+      "SessionPullChecks": {
+        "type": "string",
+        "enum": [
+          "green",
+          "pending",
+          "red"
+        ]
+      },
+      "SessionPullState": {
+        "type": "string",
+        "enum": [
+          "closed",
+          "draft",
+          "merged",
+          "open"
+        ]
+      },
       "SessionPulse": {
         "description": "A coarse, now-state the rail draws without frames: what a session is doing\nright now, folded on the daemon from the frames it is already pumping. It is\nthe *fallback* the dashboard reads for sessions it has not subscribed to —\nopen sessions still render the richer frame-fed state. `activity` is the same\nthree words the fleet view uses; `busy`/`runningSubagents` keep the finer\nsignals separate so a reader can still tell \"blocked\" from \"working\".",
         "type": "object",
@@ -69801,6 +69891,13 @@
         "description": "What a delegate hands in with `finish_item`.",
         "type": "object",
         "properties": {
+          "acceptance": {
+            "description": "Its task's acceptance lines, each met or not with its evidence; required while its task has any.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceStatement"
+            }
+          },
           "blocked": {
             "type": "object",
             "properties": {
@@ -94625,6 +94722,13 @@
             },
             "projectId": {
               "type": "string"
+            },
+            "pulls": {
+              "description": "The pull and merge requests it opened, which it owns, oldest first\n(hub session-pulls.ts): each one's state and checks as the hub last\nread them. Absent while it owns none.",
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/SessionPull"
+              }
             },
             "queuedSends": {
               "description": "The sends waiting for it (accepted, not yet read by its session; a keep-\nalive ping aside): one starts its next turn. Laid over by the hub from\nits send records, never stored; absent at none. The sidebar counts a\nsession with one as still working.",
@@ -119582,6 +119686,13 @@
       "getApiWorkItemsById200": {
         "type": "object",
         "properties": {
+          "acceptance": {
+            "description": "Every acceptance line of an attempt's task, as it stated them (work_items.acceptance).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceStatement"
+            }
+          },
           "background": {
             "type": "boolean"
           },
@@ -120212,6 +120323,13 @@
               "item": {
                 "type": "object",
                 "properties": {
+                  "acceptance": {
+                    "description": "Every acceptance line of an attempt's task, as it stated them (work_items.acceptance).",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/AcceptanceStatement"
+                    }
+                  },
                   "background": {
                     "type": "boolean"
                   },
