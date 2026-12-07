@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * A question on Home: what it asks, then its options as the kit's option
+   * A question on Home, its first ask's question the card's headline: its
+   * options as the kit's option
    * chips on equal columns (OptionGroup `grid`), each named by its label, its
    * description its tooltip, and Other the last chip, which opens a field
    * for his own words under them. A question of one answer is answered by
@@ -21,9 +22,12 @@
 
   let {
     need,
+    headline,
     onsettled,
   }: {
     need: Extract<ShapeNeed, { kind: "question" }>;
+    /** The card's headline, the first ask's question, naming its options. */
+    headline: string;
     onsettled: (verdict: ShapeVerdict) => void;
   } = $props();
 
@@ -66,11 +70,13 @@
 
 {#each asked as ask, qi (ask.question)}
   <div class="flex min-w-0 flex-col gap-space-2">
-    <p class="m-0 type-body text-tx text-pretty" id="{uid}-q{qi}">
-      {ask.question}
-    </p>
+    {#if qi > 0}
+      <p class="m-0 type-body text-tx text-pretty" id="{uid}-q{qi}">
+        {ask.question}
+      </p>
+    {/if}
     <OptionGroup
-      aria-labelledby="{uid}-q{qi}"
+      aria-labelledby={qi > 0 ? `${uid}-q${qi}` : headline}
       layout="grid"
       multiple={ask.multiSelect}
       style="--option-cell: {cellOf([

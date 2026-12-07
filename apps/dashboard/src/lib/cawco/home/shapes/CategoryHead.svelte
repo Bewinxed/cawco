@@ -34,7 +34,7 @@
   {label}{#if count > 0}&ensp;<span class="num">{count}</span>{/if}
 {/snippet}
 
-<div class="flex min-w-0 lead-axis gap-space-2">
+<div class="grid min-w-0 grid-cols-fluid-auto lead-axis gap-x-space-2">
   <h2
     class={[
       "m-0 flex min-w-0 lead-axis gap-space-2",
@@ -48,6 +48,6 @@
     <span class="min-w-0">{@render words()}</span>
   </h2>
   {#if end}
-    <div class="ms-auto flex flex-none lead-mark">{@render end()}</div>
+    <div class="lead-mark">{@render end()}</div>
   {/if}
 </div>

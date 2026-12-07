@@ -1,33 +1,38 @@
 <script lang="ts">
   /**
    * One thing waiting on him, as a cell of Home's grid (tsk-652): a raised
-   * panel (Elevated) whose head says what kind of thing it is (its tile,
-   * its word, its project, how long it has waited) over what was asked,
-   * the work's own name, which opens the work. Under the head, the kind's
-   * own anatomy, decided right there:
-   * - a permission: what it will do, its command in the code well, Deny
-   *   and Approve at opposite ends (NeedPermission);
-   * - a question: what it asks, its options as option chips (NeedQuestion);
-   * - a preview: what it asks, each direction drawn side by side, each
-   *   opening large (NeedPreview);
-   * - a decision: its question, its options in words (NeedDecision);
-   * - a review: what came of it, its change as a diff, Send back and
-   *   Approve (NeedReview).
+   * panel (Elevated) that says what the agent wants of him straight up (the
+   * owner's ask of 2026-12-07: "the agent should just put what it wants
+   * straight up"), with no word for its kind. Top to bottom:
+   * - its head: the asking session's own mark (AgentMark, opening its
+   *   conversation), what it wants in its own words, and how long it has
+   *   waited, on the headline's first line;
+   * - its context: the work it belongs to (its name, opening the
+   *   conversation) in its project (opening the project), and why it asks;
+   * - the thing itself, decided right there, its kind told by what it shows
+   *   and its acts:
+   *   - a permission: its command in the code well, Deny and Approve
+   *     (NeedPermission);
+   *   - a question: its options on equal columns (NeedQuestion);
+   *   - a design's directions drawn side by side, opened together large
+   *     (NeedPreview);
+   *   - a decision: its options in words (NeedDecision);
+   *   - a review: its change as a diff, Send back and Approve (NeedReview).
    * Work that failed is no card: its project's Caw takes the report and
    * handles it, the work showing as moving, and only a question Caw puts
    * to him reaches him, as a question (PRD, Needs you: "Something reaches
    * the person only when it holds a question for him").
    *
-   * Every line of the card starts on one edge, the panel's padding: the
-   * tile, what was asked, and the body and its acts under it (his pin on
-   * the earlier cards: the title stood past the glyph while the body fell
-   * back under it). The head's words and its age share one baseline. A
-   * card that shows a picture takes two of the grid's columns (`roomOf`).
+   * It stands on the kit's lead grid: the mark in the lead column, centred
+   * on the headline's first line, and every line under the head on the
+   * headline's keyline (the owner's pin 10 on Home: the mark stood beside
+   * the headline on no shared line). A card that shows a picture takes two of the grid's columns
+   * (`roomOf`).
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
-  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import {
     hrefOf,
     roomOf,
@@ -39,7 +44,6 @@
   import NeedPreview from "./NeedPreview.svelte";
   import NeedQuestion from "./NeedQuestion.svelte";
   import NeedReview from "./NeedReview.svelte";
-  import { NEED_KIND } from "./need-kind";
   import ProjectLink from "./ProjectLink.svelte";
 
   let {
@@ -55,13 +59,7 @@
   } = $props();
 
   const uid = $props.id();
-  const kind = $derived(NEED_KIND[need.kind]);
-  /** How much a review changed, after its project. */
-  const changed = $derived(
-    need.kind === "review"
-      ? `${need.changes.length} ${need.changes.length === 1 ? "file" : "files"}`
-      : null
-  );
+  const headline = $derived(`${uid}-want`);
 </script>
 
 <!-- The grid places the cell (fit-cells); the panel inside it is the kit's,
@@ -72,48 +70,52 @@
   data-kind={need.kind}
   data-room={roomOf(need)}
 >
-  <Elevated aria-labelledby="{uid}-title" as="article" look="panel">
-    <div class="flex min-w-0 flex-col gap-space-3 in-data-held:opacity-55">
-      <header class="flex min-w-0 flex-col gap-space-2">
-        <!-- Its kind: the tile on the card's edge, its word and project on
-             the tile's axis, its age ending the line on the same baseline. -->
-        <!-- The row's ink is the kind's hue, a label's, keyed on the cell's
-             kind: the tile's glyph takes it; its words keep their own. -->
-        <div
-          class="flex min-w-0 lead-axis gap-space-2 in-data-[kind=decision]:text-label-magenta in-data-[kind=permission]:text-label-orange in-data-[kind=preview]:text-label-purple in-data-[kind=question]:text-label-blue in-data-[kind=review]:text-label-cyan"
-          data-slot="kind"
-        >
-          <IconTile icon={kind.icon} tone={kind.tone} />
-          <span
-            class="min-w-0 flex-auto truncate type-meta text-tx-2"
-            data-slot="kind-words"
-            ><span class="text-tx">{kind.word}</span>{" · "}<ProjectLink
-              project={need.project}
-            />{#if changed}{" · "}<span>{changed}</span>{/if}</span
-          >
-          <span class="flex-none type-meta num text-tx-2" data-slot="age"
-            >{need.wait}</span
-          >
+  <Elevated aria-labelledby={headline} as="article" look="panel">
+    <!-- The card is a lead grid (design.css `lead-grid`): the asker's mark
+         in the lead column, centred on the headline's first line (its
+         `lead-mark` on the grid's first-baseline axis), the headline on the
+         text keyline, the age trailing on the same axis; everything under
+         the head stands on the headline's keyline, as a dialog under its
+         tiled header does. -->
+    <div class="lead-grid gap-y-space-2 in-data-held:opacity-55">
+      <a
+        aria-label="Open {need.title}"
+        class="lead-mark rounded-sm focus-inset"
+        href={hrefOf(need)}
+      >
+        <AgentMark agent={need.agent} size="dot" state="needs" />
+      </a>
+      <h3 class="m-0 lead-words type-label text-tx text-pretty" id={headline}>
+        {need.want}
+      </h3>
+      <span class="type-meta num text-tx-2" data-slot="age">{need.wait}</span>
+      <div class="col-span-2 col-start-2 flex min-w-0 flex-col gap-space-3">
+        <div class="flex min-w-0 flex-col gap-space-1" data-slot="context">
+          <p class="m-0 line-clip type-meta text-tx-2">
+            <a
+              class="rounded-xs text-tx focus-inset hover:underline"
+              href={hrefOf(need)}>{need.title}</a
+            >
+            in
+            <ProjectLink project={need.project} />
+          </p>
+          <p class="m-0 line-clamp-2 type-body text-tx-2 text-pretty">
+            {need.why}
+          </p>
         </div>
-        <h3 class="m-0 min-w-0 type-label text-tx" id="{uid}-title">
-          <a
-            class="line-clamp-2 rounded-xs text-pretty focus-inset hover:underline"
-            href={hrefOf(need)}>{need.title}</a
-          >
-        </h3>
-      </header>
-      <div class="flex min-w-0 flex-col gap-space-2" data-slot="body">
-        {#if need.kind === "permission"}
-          <NeedPermission {need} {onsettled} />
-        {:else if need.kind === "question"}
-          <NeedQuestion {need} {onsettled} />
-        {:else if need.kind === "preview"}
-          <NeedPreview {drawing} {need} {onsettled} />
-        {:else if need.kind === "decision"}
-          <NeedDecision {need} {onsettled} />
-        {:else}
-          <NeedReview {need} {onsettled} />
-        {/if}
+        <div class="flex min-w-0 flex-col gap-space-2" data-slot="body">
+          {#if need.kind === "permission"}
+            <NeedPermission {need} {onsettled} />
+          {:else if need.kind === "question"}
+            <NeedQuestion {headline} {need} {onsettled} />
+          {:else if need.kind === "preview"}
+            <NeedPreview {drawing} {headline} {need} {onsettled} />
+          {:else if need.kind === "decision"}
+            <NeedDecision {headline} {need} {onsettled} />
+          {:else}
+            <NeedReview {need} {onsettled} />
+          {/if}
+        </div>
       </div>
     </div>
   </Elevated>

@@ -76,7 +76,7 @@
   const mark = $derived(MARK[state]);
   /** Where it runs and what came of it, in words. */
   const where = $derived(
-    [...(project ? [project.name] : []), ...facts].join(" · ")
+    [...(project ? [project.name] : []), ...facts].join(", ")
   );
   /** What came back or waits on him: its sentence at full ink. */
   const unread = $derived(state !== "moving" && state !== "held");
@@ -115,13 +115,18 @@
     >
   {/if}
   {#if where && !brief}
+    <!-- Its project and what came of it, each its own item a gap apart. -->
     <span
-      class="pointer-events-none relative block overflow-x-clip text-ellipsis whitespace-nowrap type-meta text-tx-2 in-data-held:opacity-55"
+      class="pointer-events-none relative flex min-w-0 gap-space-2 overflow-x-clip whitespace-nowrap type-meta text-tx-2 in-data-held:opacity-55"
       data-slot="where"
-      >{#if project}<ProjectLink
-          {project}
-        />{/if}{#each facts as fact, at (at)}{#if project || at > 0}{" · "}{/if}{fact}{/each}</span
     >
+      {#if project}
+        <span class="min-w-0 truncate"><ProjectLink {project} /></span>
+      {/if}
+      {#each facts as fact (fact)}
+        <span class="flex-none">{fact}</span>
+      {/each}
+    </span>
   {/if}
   {#snippet trail()}
     {#if age}

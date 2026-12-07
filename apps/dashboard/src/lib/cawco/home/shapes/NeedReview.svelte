@@ -1,11 +1,10 @@
 <script lang="ts">
   /**
-   * A finished task in review on Home: what came of it in one or two
-   * sentences, then its change itself at a glance (ChangeGlimpse: the file
-   * it changed most, its first changed lines, opening the full diff), how
-   * many files it touched standing in the card's head; then Send back and
-   * Approve at
-   * opposite ends (NeedActs), each naming the stage it moves the task to.
+   * A finished task in review on Home, under its card's headline (what it
+   * asks him to check) and what came of it: its change itself at a glance
+   * (ChangeGlimpse: the file it changed most, its first changed lines,
+   * opening the full diff), then Send back and Approve at opposite ends
+   * (NeedActs), each naming the stage it moves the task to.
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconReset, IconTick } from "#lib/icons.js";
@@ -24,7 +23,6 @@
   const first = $derived(need.changes[0]);
 </script>
 
-<p class="m-0 line-clamp-2 type-body text-tx text-pretty">{need.want}</p>
 {#if first}
   <ChangeGlimpse change={first} />
 {/if}
