@@ -145,7 +145,11 @@ drop a delivery.
 (`links.ts` `readLinks`) hand it what a provider read. In one transaction it
 stores each revision on the item's one mirror row (`external_items`) where
 its version is newer, and each event once per project on (source, key), so a
-poll and a webhook of one change land once. Then, in the project's turn, per
+poll and a webhook of one change land once. A connector poll's record is new
+by its own rule (`db/external-items.ts` `takeRecord`): an id never recorded
+only past the newest version its poll has seen, a recorded one only at a
+newer version whose digest (what a route reads of it, its version field left
+out) changed. A record the poll's page no longer lists stays recorded. Then, in the project's turn, per
 item, oldest event first, its subscribers run in this order:
 
 1. **links** (`links.ts`): the tasks that link the item hear it moved, and a
