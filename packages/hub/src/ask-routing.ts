@@ -9,7 +9,7 @@ import {
   reportMarker,
 } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
-import type { InstanceRow } from "@cawco/core/protocol";
+import { type InstanceRow, OVER_STATUSES } from "@cawco/core/protocol";
 import { sessionLink } from "@cawco/core/references";
 
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
@@ -87,6 +87,7 @@ export type AskRoutingContext = Pick<
   | "homeLoginMoveOf"
   | "hubAsks"
   | "inCustody"
+  | "inputRefusal"
   | "keepPrompt"
   | "lead"
   | "machineName"
@@ -591,6 +592,41 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     }
   };
 
+  /**
+   * The hub's own notice about the housekeeping of a delegate's work (its
+   * workspace's retirement keeps failing, hub workspaces.ts
+   * `settleFailed`), handed as a report's notice to each session that hears
+   * the delegate's reports and takes input now: not over, not continued
+   * elsewhere, refused nothing by the gate on input (server.ts
+   * `inputRefusal`). Straight to it, never through the project's trigger
+   * router, whose fresh session for a parent that has ended could mend
+   * nothing a machine's cleanup failed at (2026-12-07: five fresh sessions
+   * on one finished delegate). Answers whether any session heard it; the
+   * caller tells the person when none did.
+   */
+  const tellLiveReportees = (
+    delegate: ReportingSession,
+    body: string,
+    headline: string
+  ): boolean => {
+    let heard = false;
+    for (const parent of ctx.workItems.reportees(delegate)) {
+      const hears =
+        !(OVER_STATUSES.has(parent.status) || parent.continuedInto) &&
+        ctx.inputRefusal(parent.id, {
+          kind: "peer",
+          from: delegate.id,
+          name: sessionLabel(delegate).name,
+          fromSession: delegate.id,
+        }) === undefined;
+      if (hears) {
+        reportTo(parent, delegate, body, false, { notice: true, headline });
+        heard = true;
+      }
+    }
+    return heard;
+  };
+
   /** One report, to one of the sessions that hears a delegate's reports. */
   const reportTo = (
     parent: InstanceRow,
@@ -653,5 +689,6 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     deliverDelegateAsk,
     tellParentOfWait,
     reportToParent,
+    tellLiveReportees,
   };
 };

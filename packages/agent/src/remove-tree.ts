@@ -10,13 +10,33 @@
  * stand-in (core workspace-policy.ts `OPENCODE_DIR`, 0555), in a clone and
  * in a workspace layer's upper, which may hold what was written there. Bun's
  * `rm` names only the top of the tree it was given for a refusal anywhere
- * below it, and removes nothing.
+ * below it, and removes nothing. On macOS it does not even name the
+ * refusal: as Node's rimraf does there, a child it may not unlink or open
+ * (EACCES, EPERM) is reported as its folder's ENOTEMPTY (Bun
+ * src/runtime/node/node_fs.rs `zig_delete_tree`, "node reports the
+ * containing directory's ENOTEMPTY on macOS"). A Mac workspace's scratch dir
+ * holds its APFS clones of the host's package stores (host-stores.ts
+ * `cloneStores`, `cp -c -R`, modes kept: Go's module cache is read-only by
+ * design), and what its installs wrote there; from 2026-12-05 Mac
+ * workspaces failed to retire with "ENOTEMPTY: directory not empty, rm
+ * '~/.cawco/tmp/<id8>'" on every try, the refusal never reaching the chmod
+ * below.
  */
 import { chmod, lstat, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-/** What `rm` answers when a folder on the way refuses its owner: read-only, or unreadable. */
-const REFUSED: ReadonlySet<string> = new Set(["EACCES", "EPERM"]);
+/**
+ * What `rm` answers when a folder on the way refuses its owner: read-only,
+ * or unreadable; on macOS, as its folder's ENOTEMPTY. Bun's `rm` tries a
+ * folder again itself while something still writes in it (node_fs.rs
+ * `need_to_retry`), so an ENOTEMPTY that reaches here is a refusal, or a
+ * race the second `rm` below settles.
+ */
+const REFUSED: ReadonlySet<string> = new Set(
+  process.platform === "darwin"
+    ? ["EACCES", "EPERM", "ENOTEMPTY"]
+    : ["EACCES", "EPERM"]
+);
 
 /** A mode's owner bits, and its permission bits (chmod(2)'s whole range). */
 const ownerBits = (mode: number): number => Math.floor(mode / 0o100) % 0o10;
