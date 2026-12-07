@@ -18,7 +18,8 @@
     name: "min-w-0 overflow-clip text-ellipsis whitespace-nowrap",
     /** A name's end kept whole as it truncates (a file's extension). */
     keep: "flex-none whitespace-nowrap",
-    trail: "flex flex-none items-center gap-space-1",
+    /** One step up from the chip (the owner's pin on a chip's state, 2026-12-07: "this slot should be 1 level up"), as a keycap stands. */
+    trail: "flex flex-none items-center gap-space-1 rounded-xs lift px-space-1",
   } as const;
 </script>
 
