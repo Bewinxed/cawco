@@ -14,7 +14,9 @@
    * surface). The question takes the focus on its Cancel as it stands.
    *
    * The site keeps the Asker, so anything in it that acts (its rows, a card
-   * of the same thing) asks through the one question.
+   * of the same thing) asks through the one question. `reach`: what the act
+   * reaches, named, under the question's words (a machine's sessions, read
+   * live while the question stands).
    */
   import type { Snippet } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -29,12 +31,15 @@
     asker,
     ondone,
     class: className,
+    reach,
     children,
   }: {
     asker: Asker<AskFirstRequest>;
     /** The work went: the site closes its surface. */
     ondone?: () => void;
     class?: string;
+    /** What the act reaches, under the question's words; none: its words alone. */
+    reach?: Snippet;
     /** The surface's own rows. */
     children: Snippet;
   } = $props();
@@ -106,6 +111,7 @@
               {line}
             </p>
           {/each}
+          {@render reach?.()}
           {#if asker.refused}
             <p class="m-0 type-meta text-pretty text-danger" role="alert">
               {asker.refused}
