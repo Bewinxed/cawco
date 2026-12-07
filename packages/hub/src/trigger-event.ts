@@ -19,7 +19,6 @@ export const PROJECT_ORIGIN = "project";
  */
 export const EVENT_SKILLS = {
   "routine-run": "project-routine-run",
-  "routine-report": "project-routine-report",
   "delegate-report": "project-delegate-report",
   "attempt-judgement": "project-attempt-judgement",
   "task-move": "project-task-move",
@@ -69,6 +68,11 @@ export interface TriggerEvent {
   route?: string;
   /** The routine whose run or report it is: its mode wins, and a send names it (its origin). */
   routine?: string;
+  /**
+   * An inbound event's: the task that links its item, whose running attempt
+   * hears it when no session owns the item.
+   */
+  task?: string;
   /** The thing, and how a reader names it, its link included. */
   thing: Thing & { name: string };
   /**

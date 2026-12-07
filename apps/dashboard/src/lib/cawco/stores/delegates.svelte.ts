@@ -1,7 +1,8 @@
 /**
- * A session's children: what its tray lists (its delegates' work items and
- * the sessions it started), and what each delegate asked its parent and was
- * answered, read as its card comes on screen and kept by the hub's pushes.
+ * A session's children: what its tray lists (its delegates' work items, the
+ * sessions it started, and the pull and merge requests it opened and owns),
+ * and what each delegate asked its parent and was answered, read as its card
+ * comes on screen and kept by the hub's pushes.
  */
 
 import { detach } from "@cawco/core/detach";
@@ -12,6 +13,8 @@ import {
   type InstanceRow,
   type WorkItemSummary,
 } from "@cawco/core/protocol";
+import type { SessionPull } from "@cawco/core/session-pulls";
+import { sessionPullWords } from "@cawco/core/words/session-pulls";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
 import { type DelegateRecord, delegateRecord } from "../delegate-record";
@@ -22,8 +25,9 @@ import { workItemsNow } from "./work-items.svelte";
 
 /**
  * One child a session's tray lists (DelegateTray): a delegate, by its work
- * item, or a session it started with `start_session`, which runs none. The
- * chip and its panel read only this.
+ * item, a session it started with `start_session`, which runs none, or a
+ * pull or merge request it opened and owns. The chip and its panel read
+ * only this.
  */
 export interface TrayChild {
   /** The work item's landing wait (WorkItemSummary `checkQueue`); null on a started session. */
@@ -32,11 +36,14 @@ export interface TrayChild {
   endedAt: number | null;
   /** Why it failed, first lines; "" when it has not, or said nothing. */
   error: string;
-  /** Its chip's key: the work item's id, or the started session's own. */
+  /** Its chip's key: the work item's id, the started session's own, or the request's ({@link pullKey}). */
   id: string;
+  /** The child's session; a request's key ({@link pullKey}), which names none. */
   instanceId: string;
   /** Its machine's pause, while it holds the work item's session; null on a started session. */
   machinePaused: string | null;
+  /** The request the session owns; null on a delegate or a started session. */
+  pull: SessionPull | null;
   /** What the work item waits for to start; null on a started session. */
   queued: WorkItemSummary["queued"];
   /** Its account's limit stopping the work item's session, in words; null on a started session. */
@@ -73,6 +80,7 @@ const epochMs = (at: string | number | Date | null | undefined): number =>
   at === null || at === undefined ? 0 : new Date(at).getTime() || 0;
 
 const itemChild = (item: WorkItemSummary): TrayChild => ({
+  pull: null,
   id: item.id,
   instanceId: item.instanceId,
   title: item.title,
@@ -134,6 +142,49 @@ const sessionChild = (row: InstanceRow): TrayChild => {
     machinePaused: null,
     stalled: null,
     work: null,
+    pull: null,
+  };
+};
+
+/** A request's chip key, and the key it stands in for a session's id by: no session's id has its form. */
+const pullKey = (url: string): string => `pull:${url}`;
+
+/**
+ * A request the session owns, as its tray says it: running while open (its
+ * checks failing are its chip's note, as a stalled delegate's limit is),
+ * starting until the hub first reads it, done once merged, cancelled once
+ * closed. It runs no turn of its own: open, it stays; ended, it holds for
+ * its moment as a delegate's chip does and leaves.
+ */
+const pullChild = (pull: SessionPull): TrayChild => {
+  const state = ((): TrayChild["state"] => {
+    switch (pull.state) {
+      case "merged":
+        return "done";
+      case "closed":
+        return "cancelled";
+      case "open":
+      case "draft":
+        return "running";
+      case null:
+        return pull.problem ? "running" : "starting";
+    }
+  })();
+  const key = pullKey(pull.url);
+  return {
+    id: key,
+    instanceId: key,
+    title: sessionPullWords.short(pull),
+    state,
+    createdAt: pull.ownedAt,
+    endedAt: null,
+    error: pull.problem ?? "",
+    queued: null,
+    checkQueue: null,
+    machinePaused: null,
+    stalled: null,
+    work: null,
+    pull,
   };
 };
 
@@ -315,7 +366,8 @@ export const delegatesStore = {
     ),
   /**
    * What a session's tray lists, oldest first: the work items it delegated,
-   * and the sessions it started that run none ({@link startedBy}). Only what
+   * the sessions it started that run none ({@link startedBy}), and the
+   * requests it owns (its row's `pulls`). Only what
    * it made: a project's conversation does not list its project's other
    * work (hub work-items.ts `trayOf`).
    */
@@ -325,9 +377,16 @@ export const delegatesStore = {
         .filter((item) => item.parentInstanceId === instanceId)
         .map(itemChild),
       ...(startedBy.get(instanceId) ?? []).map(sessionChild),
+      ...(rowById(instanceId)?.pulls ?? []).map(pullChild),
     ].sort((a, b) => a.createdAt - b.createdAt),
-  /** A delegate's or a started session's tray entry, by its instance id. */
+  /** A delegate's, a started session's or an owned request's tray entry, by its instance id (a request's, its key: `pullKey`). */
   trayChildFor: (instanceId: string): TrayChild | undefined => {
+    if (instanceId.startsWith(pullKey(""))) {
+      const pull = boardStore.instances
+        .flatMap((one) => one.pulls ?? [])
+        .find((each) => pullKey(each.url) === instanceId);
+      return pull && pullChild(pull);
+    }
     const item = Object.values(workItemsNow()).find(
       (each) => each.instanceId === instanceId
     );

@@ -335,8 +335,9 @@ const make = ({
   /**
    * Rows as every reader of the board is handed them: what the database
    * does not hold laid over each (presence, damage, running delegates,
-   * keep-alive's facts, its queued sends, its owed move, its stall). Whether
-   * its work item is live was read to list it, and goes no further.
+   * keep-alive's facts, its queued sends, its owed move, its stall, the
+   * requests it owns). Whether its work item is live was read to list it,
+   * and goes no further.
    *
    * Law `running-session-machine-connected` (core invariant.ts), paired with
    * the presence overlay: checked on the rows as they leave for a reader,
@@ -346,13 +347,16 @@ const make = ({
    */
   const asBoard = (rows: BoardInstanceRow[]): BoardRow[] => {
     const keeper = keepersNow().rows;
+    const pulls = db.sessionPulls.ofSessions(rows.map((row) => row.id));
     return damagedRecords
       .overlay(withSessionPresence(rows))
       .flatMap(({ workLive: _workLive, workDone, ...row }) => {
         const queued = keeper.queuedSends(row.id);
         const refused = keeper.moveRefusal(row);
         const stall = stalled.has(row.id) ? keeper.stall(row.id) : undefined;
+        const owned = pulls.get(row.id);
         const laid = laidRow(row, {
+          ...(owned ? { pulls: owned } : {}),
           runningDelegates: delegateCounts.get(row.id) ?? 0,
           ...(queued > 0 ? { queuedSends: queued } : {}),
           ...owedMoveOf(row, db.owedMoves.get(row.id)),

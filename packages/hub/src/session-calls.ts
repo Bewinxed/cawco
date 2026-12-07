@@ -50,6 +50,7 @@ import {
   type ProjectDelegateTypes,
 } from "./project-delegate-types";
 import type { continueBody } from "./routes/session-bodies";
+import type { SessionPulls } from "./session-pulls";
 import type { Tasks } from "./tasks";
 import { unreachable } from "./unreachable";
 import { titleProblem } from "./work-items";
@@ -111,6 +112,8 @@ export interface SessionCallsDeps {
   >;
   /** A session as its notes name it. */
   readonly sessionName: (row: InstanceRow) => string;
+  /** Who owns a pull or merge request: a session's `forge_post` that opens one owns it (session-pulls.ts). */
+  readonly sessionPulls: Pick<SessionPulls, "own">;
   readonly sessionWorkspace: (row: InstanceRow) => WorkspaceRef | undefined;
   readonly settledContinuation: (
     id: string
@@ -409,11 +412,17 @@ export const mediaCalls = ({
   db,
   lifetime,
   machineCalls: { callAgent },
+  sessionPulls,
   sessionWorkspace,
   writes,
 }: Pick<
   SessionCallsDeps,
-  "db" | "lifetime" | "machineCalls" | "sessionWorkspace" | "writes"
+  | "db"
+  | "lifetime"
+  | "machineCalls"
+  | "sessionPulls"
+  | "sessionWorkspace"
+  | "writes"
 >) => {
   /** The repository a session posts to: the one it names, else its project's only one; refused in words when there is none to take. */
   const repoFor = (projectId: string | null, named: string | undefined) => {
@@ -429,6 +438,16 @@ export const mediaCalls = ({
             : `cawco: nothing was posted. This session's project has several repositories, so pass one as repo: ${links.join(", ")}.`,
       })
     );
+  };
+  /** A request a session's `forge_post` opened is its own: its updates come to it. */
+  const ownOpened = (
+    row: InstanceRow,
+    op: { op: string },
+    item: { url: string } | null
+  ): void => {
+    if (op.op === "change-request.open" && item) {
+      sessionPulls.own(row.id, item.url, "forge_post");
+    }
   };
   /** The task a session's attempt is on, when it is its project's. */
   const taskOf = (row: InstanceRow): string | null => {
@@ -476,6 +495,9 @@ export const mediaCalls = ({
           })
         )
       );
+      if (Result.isSuccess(outcome)) {
+        ownOpened(row, op, outcome.success.item);
+      }
       return Result.isSuccess(outcome)
         ? madeWords(op, outcome.success)
         : problem(422, {

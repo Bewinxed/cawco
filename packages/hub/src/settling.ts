@@ -430,7 +430,7 @@ export const createSettling = (deps: SettlingDeps) => {
       delta: briefOf(fleet, BUILT_IN.caw, null, asker, [page], false),
       who: sessionLink(asker.id, asker.title ?? asker.derivedTitle ?? asker.id),
     });
-    if (told.to === "held" || told.to === "lost") {
+    if (told.to === "held" || told.to === "kept" || told.to === "lost") {
       return { state: "failed", why: told.why };
     }
     deps.db.putSettlings(

@@ -77,6 +77,7 @@ import type {
   Ingest,
   ItemRevision,
   Items,
+  SourceEvent,
   WatchView,
 } from "@cawco/providers/provider";
 import { Cause, Effect, type Fiber, Result, Schedule } from "effect";
@@ -469,20 +470,33 @@ export const createClock = ({
       catch: wordsOf,
     }).pipe(Effect.catch((words) => Effect.succeed({ words })));
 
-  /** The revisions a project's link reads on `forge` found, through the door, each with its repository's watch there. */
+  /** The revisions and events a project's link reads on `forge` found, through the door, each repository's with its watch there. */
   const storeReads = (
     projectId: string,
     forge: Pick<Forge, "host" | "provider">,
     followed: readonly PolledWatch[],
-    revisions: ItemRevision[]
+    revisions: ItemRevision[],
+    events: SourceEvent[]
   ): void => {
     const byRepo = new Map(
       followed.map((watch) => [watch.container.toLowerCase(), watch.id])
     );
-    const groups = new Map<string, ItemRevision[]>();
+    const groups = new Map<
+      string,
+      { events: SourceEvent[]; revisions: ItemRevision[] }
+    >();
+    const groupOf = (repo: string) => {
+      const group = groups.get(repo) ?? { events: [], revisions: [] };
+      groups.set(repo, group);
+      return group;
+    };
     for (const revision of revisions) {
-      const repo = revision.item.container.toLowerCase();
-      groups.set(repo, [...(groups.get(repo) ?? []), revision]);
+      groupOf(revision.item.container.toLowerCase()).revisions.push(revision);
+    }
+    for (const event of events) {
+      if (event.item) {
+        groupOf(event.item.container.toLowerCase()).events.push(event);
+      }
     }
     for (const [repo, group] of groups) {
       // Called back from inside the link reads (promise code): the door's
@@ -496,7 +510,7 @@ export const createClock = ({
             provider: forge.provider,
             watchId: byRepo.get(repo) ?? null,
           },
-          { revisions: group, events: [] },
+          group,
           "poll",
           false
         )
@@ -516,13 +530,20 @@ export const createClock = ({
     client: Client
   ) =>
     Effect.promise(() =>
-      links.readLinks(projectId, forge, items, client, requestMs, (revisions) =>
-        storeReads(
-          projectId,
-          forge,
-          store.forgeWatches(projectId, forge),
-          revisions
-        )
+      links.readLinks(
+        projectId,
+        forge,
+        items,
+        client,
+        requestMs,
+        (revisions, events) =>
+          storeReads(
+            projectId,
+            forge,
+            store.forgeWatches(projectId, forge),
+            revisions,
+            events
+          )
       )
     );
 

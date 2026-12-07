@@ -32,6 +32,14 @@
  *   its ETag where the forge has them): a draft marked ready shows within a
  *   poll (no event says so). A run is read again every poll until it is
  *   green.
+ * - **A request a session owns** (db session-pulls.ts) is read as a link's
+ *   item is, through the same poll, while it is open and its session is not
+ *   archived: followed, where its forge's items have a follow (providers
+ *   `Items.follow`), so what happened on it since (a person's comment or
+ *   review, its merge or close, its checks ending) goes through the door as
+ *   events; else read alone, its merge or close read off the revision
+ *   (providers reopen.ts `endedBy`). Its last read goes through the door
+ *   with them, so once it is merged or closed nothing reads it again.
  * - **A wait on a pull or merge request or run** reads its item's mirror
  *   row ({@link Links.linkWait}), so it survives a restart.
  */
@@ -42,18 +50,25 @@ import { TRACKERS } from "@cawco/core/trackers";
 import { unhandled } from "@cawco/core/unhandled";
 import type { WaitTarget } from "@cawco/core/wait-targets";
 import { externalItemWords } from "@cawco/core/words/external-items";
+import { giteaSource } from "@cawco/providers/gitea/client";
+import { githubSource } from "@cawco/providers/github/ingest";
+import { gitlabSource } from "@cawco/providers/gitlab/client";
 import type {
   ItemRead,
   ItemRevision,
   Items,
+  MirroredRef,
   ProviderId,
+  SourceEvent,
 } from "@cawco/providers/provider";
 import { PROVIDER_IDS } from "@cawco/providers/provider";
 import type { ProviderFailure } from "@cawco/providers/read-stop";
 import { linkOfUrl, numberOf } from "@cawco/providers/registry";
+import { endedBy } from "@cawco/providers/reopen";
 import { Effect, Result } from "effect";
 import { ElysiaStatus } from "elysia";
 import type { ItemRow } from "./db/external-items";
+import type { PullMark, SessionPullsDb } from "./db/session-pulls";
 import type { ItemState } from "./db/stored-types";
 import type {
   ExternalCommentRow,
@@ -73,6 +88,7 @@ const COMMENT_DEPTH = 2;
 // @limit measured: a page; the next poll reads on, and the log says how many were left. 20 is the links read from one forge in one poll
 const READS_PER_POLL = 20;
 const HASH = /^#/u;
+const DIGITS = /^\d+$/u;
 
 /** The events that are a comment written on their item. */
 const COMMENTS: ReadonlySet<string> = new Set([
@@ -82,6 +98,10 @@ const COMMENTS: ReadonlySet<string> = new Set([
 
 export interface LinksDeps {
   readonly db: {
+    readonly sessionPulls: Pick<
+      SessionPullsDb,
+      "followed" | "markOf" | "setMark"
+    >;
     readonly taskLinks: TaskLinksDb;
     readonly writes: Pick<WritesDb, "comment" | "made">;
   };
@@ -183,6 +203,28 @@ const readOutcome = (
       return unhandled("item read", read);
   }
 };
+
+/** The version a mirror row holds, as a follow's mark reads it: its updated-at, ms; null before it was read. */
+const versionOf = (item: ItemRow): number | null =>
+  item.version !== null && DIGITS.test(item.version)
+    ? Number(item.version)
+    : null;
+
+/** A followed request's merge or close off its revision, on a forge whose items have no follow, its source as that forge's lists name it. */
+const endedOf = endedBy((item: MirroredRef) => {
+  switch (item.provider) {
+    case "gitlab":
+      return gitlabSource(item.host, item.container);
+    case "gitea":
+      return giteaSource(item.host, item.container);
+    case "github":
+    case "linear":
+    case "connection":
+      return githubSource(item.container);
+    default:
+      return unhandled("item provider", item.provider);
+  }
+});
 
 /** Each item the links name, once. */
 const itemsOf = (rows: LinkedItem[]): ItemRow[] => [
@@ -378,7 +420,8 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
   };
 
   /**
-   * The project's items on a forge due a read: first the ones not read yet
+   * The project's items on a forge due a read (those its tasks and plans
+   * link, and the requests its sessions own and follow): first the ones not read yet
    * or whose last read stopped short, then every open pull request and
    * every Actions run not yet green, the longest since read first, read
    * again each poll (no event says a draft was marked ready or a run
@@ -396,7 +439,14 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
           item.provider === forge.provider &&
           item.host.toLowerCase() === forge.host.toLowerCase()
       );
-    const items = itemsOf(rows);
+    const linked = itemsOf(rows);
+    const known = new Set(linked.map((item) => item.id));
+    const items = [
+      ...linked,
+      ...db.sessionPulls
+        .followed(projectId, forge)
+        .filter((item) => !known.has(item.id)),
+    ];
     const unread = items.filter(
       (item) => item.readAt === null || item.problem !== null
     );
@@ -407,10 +457,100 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
   };
 
   /**
+   * One owned request's follow, where its forge has one: the request read
+   * as any item is, what happened on it since its mark as events, and its
+   * mark now, with whether what its owners' rows show of it moved.
+   */
+  const followOne = async <Client>(
+    item: ItemRow,
+    mark: PullMark,
+    follow: NonNullable<Items<Client>["follow"]>,
+    client: Client,
+    requestMs: number
+  ): Promise<{
+    events: SourceEvent[];
+    marked?: { mark: PullMark; moved: boolean };
+    outcome: Result.Result<ItemRead, ProviderFailure>;
+  }> => {
+    const followed = await Effect.runPromise(
+      Effect.result(
+        follow(
+          client,
+          item,
+          {
+            ...mark,
+            etag: item.etag,
+            since: versionOf(item),
+            snapshot: {
+              labels: item.labels,
+              state: item.state,
+              title: item.title,
+            },
+          },
+          requestMs
+        )
+      )
+    );
+    if (Result.isFailure(followed)) {
+      return { events: [], outcome: Result.fail(followed.failure) };
+    }
+    const { read, events, head, checks, checksEtag } = followed.success;
+    const shown =
+      checks !== mark.checks ||
+      (read.kind === "read" &&
+        (read.revision.snapshot.state !== item.state ||
+          read.revision.snapshot.title !== item.title));
+    return {
+      events,
+      marked: { mark: { head, checks, checksEtag }, moved: shown },
+      outcome: Result.succeed(read),
+    };
+  };
+
+  /**
+   * One item due a read: a request a session owns followed where its forge
+   * has a follow, else read; what it brought (its revision, its events, a
+   * follow's mark), or the outcome of a read that brought no revision.
+   */
+  const readOne = async <Client>(
+    item: ItemRow,
+    items: Items<Client>,
+    client: Client,
+    requestMs: number
+  ): Promise<{
+    events: SourceEvent[];
+    marked?: { mark: PullMark; moved: boolean };
+    outcome: Result.Result<ItemRead, ProviderFailure>;
+    revision?: ItemRevision;
+  }> => {
+    const mark =
+      item.kind === "pr" ? db.sessionPulls.markOf(item.id) : undefined;
+    const read =
+      mark && items.follow
+        ? await followOne(item, mark, items.follow, client, requestMs)
+        : {
+            events: [],
+            outcome: await Effect.runPromise(
+              Effect.result(items.read(client, item, item.etag, requestMs))
+            ),
+          };
+    const { outcome } = read;
+    if (!(Result.isSuccess(outcome) && outcome.success.kind === "read")) {
+      return read;
+    }
+    const { revision } = outcome.success;
+    // A request with no follow of its forge's: its merge or close is read
+    // off the revision.
+    const ended = mark && !items.follow ? endedOf(revision, item.state) : [];
+    return { ...read, events: [...read.events, ...ended], revision };
+  };
+
+  /**
    * The project's items on `forge` due a read ({@link dueItems}), each read
-   * once with the poll's client by the forge's provider (`items`): what the
-   * forge said goes in through the door (`store`), and a read that stopped
-   * short keeps the forge's words as the item's problem.
+   * once with the poll's client by the forge's provider (`items`), a
+   * request a session owns followed: what the forge said goes in through
+   * the door (`store`), revisions and events together, and a read that
+   * stopped short keeps the forge's words as the item's problem.
    */
   const readLinks = async <Client>(
     projectId: string,
@@ -418,9 +558,11 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     items: Items<Client>,
     client: Client,
     requestMs: number,
-    store: (revisions: ItemRevision[]) => void
+    store: (revisions: ItemRevision[], events: SourceEvent[]) => void
   ): Promise<void> => {
     const revisions: ItemRevision[] = [];
+    const events: SourceEvent[] = [];
+    const marks: { itemId: string; mark: PullMark; moved: boolean }[] = [];
     let changed = false;
     const due = dueItems(projectId, forge);
     if (due.length > READS_PER_POLL) {
@@ -429,18 +571,26 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
       );
     }
     for (const item of due.slice(0, READS_PER_POLL)) {
-      const outcome = await Effect.runPromise(
-        Effect.result(items.read(client, item, item.etag, requestMs))
-      );
-      if (Result.isSuccess(outcome) && outcome.success.kind === "read") {
-        revisions.push(outcome.success.revision);
+      const read = await readOne(item, items, client, requestMs);
+      events.push(...read.events);
+      if (read.marked) {
+        marks.push({ itemId: item.id, ...read.marked });
+      }
+      if (read.revision) {
+        revisions.push(read.revision);
         continue;
       }
       changed =
-        db.taskLinks.revise(item.id, readOutcome(item, outcome)) || changed;
+        db.taskLinks.revise(item.id, readOutcome(item, read.outcome)) ||
+        changed;
     }
-    if (revisions.length > 0) {
-      store(revisions);
+    if (revisions.length > 0 || events.length > 0) {
+      store(revisions, events);
+    }
+    // Kept once the door holds what was read: a request's row on the board
+    // is laid again from the mirror as it stands after.
+    for (const kept of marks) {
+      db.sessionPulls.setMark(kept.itemId, kept.mark, kept.moved);
     }
     if (changed) {
       linksMoved(projectId);

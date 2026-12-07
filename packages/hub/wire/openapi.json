@@ -50375,6 +50375,13 @@
             "description": "Its one project, written by the hub as it started: the project it was\nstarted in, its parent's for a delegate, Caw's work or a check, else\nthe project whose place holds its folder most closely. Null when none\ndoes. The rails list a session under this project and no other.",
             "type": "string"
           },
+          "pulls": {
+            "description": "The pull and merge requests it opened, which it owns, oldest first\n(hub session-pulls.ts): each one's state and checks as the hub last\nread them. Absent while it owns none.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionPull"
+            }
+          },
           "queuedSends": {
             "description": "The sends waiting for it (accepted, not yet read by its session; a keep-\nalive ping aside): one starts its next turn. Laid over by the hub from\nits send records, never stored; absent at none. The sidebar counts a\nsession with one as still working.",
             "type": "number"
@@ -62610,6 +62617,67 @@
         "required": [
           "source",
           "steps"
+        ]
+      },
+      "SessionPull": {
+        "description": "One request a session owns, as its row on the board carries it.",
+        "type": "object",
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/SessionPullChecks",
+            "description": "Its checks on its head commit; null before they were read, or when it has none."
+          },
+          "ownedAt": {
+            "description": "When the session opened it, ms.",
+            "type": "number"
+          },
+          "problem": {
+            "description": "Why the hub could not read it, in the forge's words; null when it could.",
+            "type": "string"
+          },
+          "ref": {
+            "description": "`#12` on GitHub and Gitea, `!7` on GitLab.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "`owner/repo` as its forge names it.",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SessionPullState",
+            "description": "Null until the hub has read it."
+          },
+          "title": {
+            "description": "Empty until the hub has read it.",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ownedAt",
+          "ref",
+          "repo",
+          "title",
+          "url"
+        ]
+      },
+      "SessionPullChecks": {
+        "type": "string",
+        "enum": [
+          "green",
+          "pending",
+          "red"
+        ]
+      },
+      "SessionPullState": {
+        "type": "string",
+        "enum": [
+          "closed",
+          "draft",
+          "merged",
+          "open"
         ]
       },
       "SessionPulse": {
@@ -94654,6 +94722,13 @@
             },
             "projectId": {
               "type": "string"
+            },
+            "pulls": {
+              "description": "The pull and merge requests it opened, which it owns, oldest first\n(hub session-pulls.ts): each one's state and checks as the hub last\nread them. Absent while it owns none.",
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/SessionPull"
+              }
             },
             "queuedSends": {
               "description": "The sends waiting for it (accepted, not yet read by its session; a keep-\nalive ping aside): one starts its next turn. Laid over by the hub from\nits send records, never stored; absent at none. The sidebar counts a\nsession with one as still working.",

@@ -49,7 +49,6 @@ export const BUNDLED_SKILLS = [
   // One per kind of trigger a project's sessions hear, named in each
   // trigger's words (trigger-event.ts `EVENT_SKILLS`).
   "project-routine-run",
-  "project-routine-report",
   "project-delegate-report",
   "project-attempt-judgement",
   "project-task-move",

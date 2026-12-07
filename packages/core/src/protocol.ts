@@ -1404,6 +1404,12 @@ export interface InstanceRow {
    */
   projectId?: string | null;
   /**
+   * The pull and merge requests it opened, which it owns, oldest first
+   * (hub session-pulls.ts): each one's state and checks as the hub last
+   * read them. Absent while it owns none.
+   */
+  pulls?: import("./session-pulls").SessionPull[];
+  /**
    * The sends waiting for it (accepted, not yet read by its session; a keep-
    * alive ping aside): one starts its next turn. Laid over by the hub from
    * its send records, never stored; absent at none. The sidebar counts a

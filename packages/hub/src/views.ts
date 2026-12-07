@@ -393,7 +393,8 @@ export const createViews = ({
       return unknown;
     }
     const names = new Map<string, string>([
-      // A route to the project's conversation (event-routes.ts `TO_CONVERSATION`) is Caw's.
+      // An event a hub before owned requests (event-routes.ts) sent to a
+      // trigger kept `conversation`: Caw's, as it was named then.
       ["conversation", "Caw"],
       ...db.routines
         .list(projectId)

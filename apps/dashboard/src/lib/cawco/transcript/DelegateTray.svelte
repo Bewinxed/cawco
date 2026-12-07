@@ -1,16 +1,21 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
   import { commonWords } from "@cawco/core/words/common";
+  import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import type { WorkItemState } from "@cawco/core/work-items";
   /**
    * The delegate tray: one compact chip per child this session has working
-   * (its delegates, and the sessions it started with `start_session`,
-   * stores/delegates.svelte.ts `trayOf`), in a row standing on the composer, so the
+   * (its delegates, the sessions it started with `start_session`, and the
+   * pull and merge requests it opened and owns, stores/delegates.svelte.ts
+   * `trayOf`), in a row standing on the composer, so the
    * reader scrolled far from a child's card still sees what it is doing. A
    * chip enters the first time its card leaves the view (tray.svelte.ts),
    * shows what the child is doing in words and one mark, opens a panel with
    * the detail on hover or press, and leaves on its own once the work is
-   * done: a delegate's work item, a started session's turn. Work that
+   * done: a delegate's work item, a started session's turn, a request's
+   * merge or close. A request stands while it is open, its state's glyph in
+   * its mark cell and its checks its note, failing ones in the failure ink
+   * as a stalled delegate's limit is. Work that
    * starts again (a started session's next turn, a delegate's item reopened
    * after it reported) brings its chip back.
    *
@@ -63,6 +68,7 @@
   import { delegatesStore, type TrayChild } from "../stores/delegates.svelte";
   import { needsStore } from "../stores/needs.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
+  import LinkStateGlyph from "../tasks/LinkStateGlyph.svelte";
   import { composerLayerOf } from "./composer-layer.svelte";
   import DelegateTail, { type TailNote } from "./DelegateTail.svelte";
   import { layoutScale } from "./grown";
@@ -506,6 +512,9 @@
       ? `${item.checkQueue.words}, ${span(item.checkQueue.since, minute)}`
       : "";
   const stateWords = (chip: Chip): string => {
+    if (chip.item.pull) {
+      return sessionPullWords.state(chip.item.pull);
+    }
     if (chip.item.queued) {
       return queuedWords(chip.item);
     }
@@ -542,7 +551,24 @@
   const questionWords = (n: number) =>
     n === 1 ? "1 question" : `${n} questions`;
   const hrefOf = (item: TrayChild) =>
+    item.pull?.url ??
     conversationHref(item.instanceId, boardStore.instanceIndex);
+  /** A request's note on its chip: its checks while open, else its state; nothing while it is open with none. */
+  const pullNote = (item: TrayChild): string => {
+    const { pull } = item;
+    if (!pull) {
+      return "";
+    }
+    if (!(pull.state === "open" || pull.state === "draft")) {
+      return sessionPullWords.state(pull);
+    }
+    return pull.checks ? sessionPullWords.checks[pull.checks] : "";
+  };
+  /** Whether a request's chip stands in the failure ink: its checks failed, or the hub could not read it. */
+  const pullFailing = (item: TrayChild): boolean =>
+    !!item.pull &&
+    (item.pull.checks === "red" ||
+      (item.pull.state === null && item.pull.problem !== null));
 
   /* ---- what the tray says out loud ------------------------------------ */
 
@@ -570,6 +596,11 @@
             ? `${item.title} has a question`
             : `${item.title} needs you`,
       };
+    }
+    if (item.pull) {
+      return was === undefined
+        ? {}
+        : { polite: `${item.title} ${sessionPullWords.state(item.pull)}` };
     }
     const phrase = was === undefined ? "started" : PHRASE[tone];
     return phrase ? { polite: `${item.title} ${phrase}` } : {};
@@ -956,8 +987,10 @@
     chips.find((chip) => chip.item.id === openKey) ?? null
   );
 
-  /** The open panel's delegate, whose live tail the panel watches (HoverPanel). */
-  const openInstance = $derived(openChip?.item.instanceId ?? null);
+  /** The open panel's delegate, whose live tail the panel watches (HoverPanel); a request has none. */
+  const openInstance = $derived(
+    openChip && !openChip.item.pull ? openChip.item.instanceId : null
+  );
 
   /** The row the tail ends on: the question waiting, or the failure. */
   const noteOf = ({ item, tone, question }: Chip): TailNote | null => {
@@ -997,7 +1030,15 @@
     data-box
     {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
   >
-    {#if tone === undefined}
+    {#if item.pull}
+      <!-- A request's mark is its state's glyph, as its task's link row
+           draws it. -->
+      <LinkStateGlyph
+        glyph={item.pull.state ??
+          (item.pull.problem === null ? "pending" : "failed")}
+        size="md"
+      />
+    {:else if tone === undefined}
       <AgentMark {agent} size="dot" state="idle" />
     {:else}
       <GlyphSwap shows={markSlotOf(tone)}>
@@ -1025,7 +1066,20 @@
   <span class="flex-none type-meta text-tx-2 num"
     >{span(item.createdAt, item.endedAt ?? minute)}</span
   >
-  {#if !item.queued}
+  {#if item.pull}
+    <Button
+      aria-label={sessionPullWords.open(item.title)}
+      data-box
+      href={item.pull.url}
+      icon={IconExternal}
+      rel="noopener noreferrer"
+      size="icon-xs"
+      target="_blank"
+      title={sessionPullWords.open(item.title)}
+      tone="muted"
+      variant="ghost"
+    />
+  {:else if !item.queued}
     <Button
       aria-label="Open {item.title} in its own view"
       data-box
@@ -1070,7 +1124,7 @@
     data-flip-enter={entry === "fade" ? undefined : "own"}
     data-fly={flies || undefined}
     data-key={item.id}
-    data-status={chip.item.stalled ? "failed" : tone}
+    data-status={chip.item.stalled || pullFailing(item) ? "failed" : tone}
     onblur={() => {
       focusedKey = null;
     }}
@@ -1098,7 +1152,15 @@
       >
       <!-- The state gives way like the title, to its floor (`measureFloor`),
            cut with an ellipsis inside the chip, before its glyph. -->
-      {#if item.queued}
+      {#if item.pull}
+        {#if pullNote(item)}
+          <span
+            data-slot="note"
+            class="min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
+            >{pullNote(item)}</span
+          >
+        {/if}
+      {:else if item.queued}
         <span
           data-slot="note"
           class="min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
@@ -1148,7 +1210,7 @@
       <span
         class="flex-initial ms-auto type-meta text-tx-2 whitespace-nowrap min-w-0 overflow-clip text-ellipsis status-needs:text-caution status-failed:text-danger"
         data-delegate-tray-tone={tone}
-        data-status={chip.item.stalled ? "failed" : tone}
+        data-status={chip.item.stalled || pullFailing(item) ? "failed" : tone}
         >{stateWords(chip)}</span
       >
       <span
@@ -1361,10 +1423,24 @@
               </span>
               {@render rowEnd(item)}
             </div>
-            <DelegateTail
-              instanceId={item.instanceId}
-              note={noteOf(openChip)}
-            />
+            {#if item.pull}
+              <!-- A request's panel: its title as its forge names it, and its
+                   state with its checks; its ref heads the panel. -->
+              <p class="m-0 type-body text-tx line-clamp-2">
+                {item.pull.title || item.pull.url}
+              </p>
+              <p
+                class="m-0 mt-space-1 type-meta text-tx-2 status-failed:text-danger"
+                data-status={pullFailing(item) ? "failed" : tone}
+              >
+                {sessionPullWords.state(item.pull)}
+              </p>
+            {:else}
+              <DelegateTail
+                instanceId={item.instanceId}
+                note={noteOf(openChip)}
+              />
+            {/if}
             {#if tone === "needs"}
               <div
                 data-slot="acts"

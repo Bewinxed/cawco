@@ -8961,6 +8961,91 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/SessionPullChecks`.
+    public enum SessionPullChecks: OpenEnum {
+        case green
+        case pending
+        case red
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "green": self = .green
+            case "pending": self = .pending
+            case "red": self = .red
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .green: "green"
+            case .pending: "pending"
+            case .red: "red"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.green, .pending, .red]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/SessionPullState`.
+    public enum SessionPullState: OpenEnum {
+        case closed
+        case draft
+        case merged
+        case open
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "closed": self = .closed
+            case "draft": self = .draft
+            case "merged": self = .merged
+            case "open": self = .open
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .closed: "closed"
+            case .draft: "draft"
+            case .merged: "merged"
+            case .open: "open"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.closed, .draft, .merged, .open]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/SessionPulseActivity`.
     public enum SessionPulseActivity: OpenEnum {
         case blocked

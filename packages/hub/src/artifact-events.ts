@@ -52,6 +52,7 @@ import type { HubTimer } from "./lifetime";
 import { awayProblem, silentProblem } from "./machine-answers";
 import { externalizeImages } from "./media";
 import { sendMode } from "./sends";
+import type { Routed } from "./triggers";
 import { unreachable } from "./unreachable";
 import { isLive } from "./work-item-state";
 import type { PersonWait } from "./work-items";
@@ -63,6 +64,12 @@ const PICTURE_NUMBER = /\(picture (\d+) of this message/gu;
 /** What a session whose process a signal killed is told of the turn that kill cut. */
 /** A sentence's closing full stop, taken off to set it inside another. */
 const CLOSING_STOP = /\.$/u;
+
+/** Who took a trigger, as the writer's line names them: the session that heard it, or why it waits. */
+const heardBy = (routed: Exclude<Routed, { to: "lost" }>): string =>
+  routed.to === "owner" || routed.to === "fresh"
+    ? routed.instanceId
+    : routed.why;
 
 export type ArtifactEventsContext = Pick<
   HubContext,
@@ -483,7 +490,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
         artifactToolWords.marksRouted(
           instance.id,
           projectId,
-          routed.to === "held" ? routed.why : routed.instanceId,
+          heardBy(routed),
           why.replace(CLOSING_STOP, "")
         )
       );

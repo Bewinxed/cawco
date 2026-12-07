@@ -150,6 +150,14 @@ const LOGGED: readonly Logged[] = [
     key: "instance_id",
     kind: "session",
   },
+  // The requests a session owns, and their follow moving what the row shows.
+  {
+    name: "session_pulls",
+    table: "session_pulls",
+    key: "instance_id",
+    kind: "session",
+    except: ["checks_etag", "head"],
+  },
   {
     name: "owed_moves",
     table: "owed_moves",

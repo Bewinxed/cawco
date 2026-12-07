@@ -3117,7 +3117,8 @@
       "session",
       "task",
       "move",
-      "folder"
+      "folder",
+      "event"
     ]
   },
   "continuations.asked_by_move": {
@@ -14012,6 +14013,23 @@
       "pending",
       "in_progress",
       "completed"
+    ]
+  },
+  "session_pulls.checks": {
+    "type": "string",
+    "enum": [
+      "pending",
+      "green",
+      "red"
+    ]
+  },
+  "session_pulls.via": {
+    "type": "string",
+    "enum": [
+      "forge_post",
+      "connection",
+      "shell",
+      "person"
     ]
   },
   "skills.refresh_outcome": {

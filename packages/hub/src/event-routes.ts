@@ -11,19 +11,21 @@
  *   The routine runs with the event as the run's input (routines.ts
  *   `runForEvent`; behind a run still going it queues, and is handled when
  *   it starts). Routes see every event.
- * - **A trigger** (triggers.ts) takes an event no route took: on the task
- *   that links its item (thing `task`, so the task's running attempt hears
- *   it), else on the item itself (thing `event`, keyed by its URL, so a run
- *   of events on one item reaches one session); never the project's Caw
- *   conversation. A merged pull request whose task the lifecycle step
- *   moved raises none. On an issue the tracker sync took in, a comment
- *   raises one; an opening (the sync filed its task), a close, a reopen
- *   or a label, which the sync took into its task, none. An event
- *   the outsider rule held (outsiders.ts) goes to no route and raises none.
- *   An event CawCo's own write caused (writes.ts, its `origin` `ours`)
- *   goes to a route that matches it, and raises no trigger. While the project's triggers are off it is held on
- *   the project, and the session that starts when they are switched on
- *   reads it with the rest.
+ * - **A trigger** (triggers.ts) takes an event no route took, on its item
+ *   (thing `event`, keyed by the item's URL): it reaches the session
+ *   responsible for the item, the one that owns it (a pull request it
+ *   opened, db session-pulls.ts), else the running attempt of the task that
+ *   links it, and starts none: an event with no such session is recorded
+ *   on its item, where a task that links the item shows it (its links'
+ *   state, its comments filed there by links.ts), and handled. Never the
+ *   project's Caw conversation. A merged pull request whose task the
+ *   lifecycle step moved raises none for that task's attempt; its owner
+ *   still hears it. On an issue the tracker sync took in, a comment raises
+ *   one; an opening (the sync filed its task), a close, a reopen or a
+ *   label, which the sync took into its task, none. An event the outsider
+ *   rule held (outsiders.ts) goes to no route and raises none. An event
+ *   CawCo's own write caused (writes.ts, its `origin` `ours`) goes to a
+ *   route that matches it, and raises no trigger.
  * - **Data, never instructions.** An event reaches a model only inside a
  *   delimited block (inbound-event.ts `eventData`) whose JSON cannot close
  *   it, after a sentence that says it is untrusted content.
@@ -37,6 +39,7 @@ import {
 import type { InstanceRow } from "@cawco/core/protocol";
 import { taskLink } from "@cawco/core/references";
 import { shortId } from "@cawco/core/short-id";
+import { unhandled } from "@cawco/core/unhandled";
 import type { WaitTarget } from "@cawco/core/wait-targets";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { externalItemWords } from "@cawco/core/words/external-items";
@@ -91,11 +94,8 @@ import type { Routed } from "./triggers";
  */
 const SYNCED_TRIGGERS: ReadonlySet<string> = new Set(["comment.created"]);
 
-/**
- * An event's `routed_to` once no route took it and it went to a trigger
- * (stored, so the views name it Caw's: views.ts).
- */
-const TO_CONVERSATION = "conversation";
+/** An event's `routed_to` once no route took it and the session responsible for its item heard it: `session:<id>`. */
+const toSession = (instanceId: string): string => `session:${instanceId}`;
 
 /**
  * What a route's regex reads at most: what is stored of an event
@@ -233,7 +233,7 @@ export interface EventRoutesDeps {
   readonly connections: Pick<Connections, "listConnectionTools">;
   readonly db: Pick<
     DbShape,
-    "connections" | "ingress" | "project" | "routines"
+    "connections" | "ingress" | "intake" | "project" | "routines"
   >;
   /** Runs a routine once with an event as its input (routines.ts). */
   readonly routines: Pick<Routines, "runForEvent">;
@@ -242,7 +242,7 @@ export interface EventRoutesDeps {
     projectId: string,
     taskId: string
   ) => Promise<string | undefined>;
-  /** A trigger on an event no route took, to the router (triggers.ts `route`). */
+  /** A trigger on an event no route took, to the router (triggers.ts `route`): it reaches the session responsible for its item, or none. */
   readonly trigger: (projectId: string, event: TriggerEvent) => Promise<Routed>;
 }
 
@@ -312,7 +312,7 @@ const conditions = {
     .array(z.string())
     .optional()
     .describe(
-      "{pr,issue}.{opened,closed,reopened}, pr.merged, issue.labeled, comment.created, discussion{,_comment}.created, item."
+      "{pr,issue}.{opened,closed,reopened}, pr.merged, pr.checks, review.submitted, issue.labeled, comment.created, discussion{,_comment}.created, item."
     ),
   author: z.string().optional().describe("The login that wrote it."),
   label: z.string().optional().describe("A label it carries."),
@@ -432,19 +432,15 @@ export const createEventRoutes = ({
 
   /**
    * The last of the door's subscribers (intake.ts): where a stored event
-   * goes, a routine a route takes it to, else a trigger. One a routine or a
-   * trigger already took (an event run again after a stop) goes nowhere
-   * again.
+   * goes, a routine a route takes it to, else the session responsible for
+   * its item, else nowhere. One a routine or a session already took (an
+   * event run again after a stop) goes nowhere again.
    */
   const route = async (
     { event, row }: Arrived,
     routing: Routing
   ): Promise<void> => {
-    if (
-      routing.held ||
-      row.handledAt !== null ||
-      (row.routedTo !== null && row.routedTo !== TO_CONVERSATION)
-    ) {
+    if (routing.held || row.handledAt !== null || row.routedTo !== null) {
       return;
     }
     const routes = matching(row.projectId, event);
@@ -467,14 +463,6 @@ export const createEventRoutes = ({
       );
       return;
     }
-    if (routing.lifecycle) {
-      // Its task moved on the merge (dispatch.ts): nothing more to hear.
-      store.setEvent(row.id, { handledAt: new Date() });
-      console.log(
-        `[routing] ${row.source} ${row.deliveryKey}: its task ${routing.taskId} moved on the merge, so no trigger`
-      );
-      return;
-    }
     if (routing.synced && !SYNCED_TRIGGERS.has(event.kind)) {
       // The tracker sync moved or changed its task already (step 2).
       store.setEvent(row.id, { handledAt: new Date() });
@@ -483,57 +471,76 @@ export const createEventRoutes = ({
       );
       return;
     }
-    store.setEvent(row.id, { routedTo: TO_CONVERSATION });
-    await toTrigger(row, event, routing.taskId);
+    await toOwner(
+      row,
+      event,
+      // Its task moved on the merge (dispatch.ts): its attempt hears nothing more.
+      routing.lifecycle ? null : routing.taskId
+    );
   };
 
   /**
-   * An event no route took, a trigger (triggers.ts): on the task that
-   * links its item, so the task's own session hears it; else on its item's
-   * URL, else the event itself, so a run of events on one item reaches one
-   * session. Handled once a session took it or the project holds it (its
-   * triggers off).
+   * An event no route took, a trigger on its item (triggers.ts), keyed by
+   * the item's URL so a run of events on one item reaches one session: the
+   * session that owns the item, else the running attempt of `taskId`, the
+   * task that links it, hears it. None starts for it: with no such session
+   * it is recorded on its item and handled. Lost (its session refused it
+   * now), it stays unhandled and runs again after the project's next read.
    */
-  const toTrigger = async (
+  const toOwner = async (
     row: InboundEventRow,
     event: InboundEvent,
     taskId: string | null
   ): Promise<void> => {
-    const { url } = event;
+    const item = row.itemId ? db.intake.item(row.itemId) : undefined;
+    const url = item?.url ?? event.url;
     const from = sourceName(row.source);
     const title = taskId ? await taskTitle(row.projectId, taskId) : undefined;
-    const thing: TriggerEvent["thing"] =
+    const task =
       taskId && title !== undefined
-        ? {
-            kind: "task",
-            id: taskId,
-            name: taskLink(row.projectId, taskId, title),
-          }
-        : {
-            kind: "event",
-            id: url ?? row.id,
-            name: url ?? `${row.source} ${row.deliveryKey}`,
-          };
-    const on = thing.kind === "task" ? ` on ${thing.name}` : "";
+        ? { id: taskId, name: taskLink(row.projectId, taskId, title) }
+        : undefined;
+    const on = task ? ` on ${task.name}` : "";
     const routed = await trigger(row.projectId, {
       kind: "inbound-event",
-      thing,
+      thing: {
+        kind: "event",
+        id: url ?? row.id,
+        name: url ?? `${row.source} ${row.deliveryKey}`,
+      },
+      ...(task ? { task: task.id } : {}),
       title: triggerWords.inboundTitle(row.source, row.kind, event.number),
-      what: `${from} sent ${row.kind}${on}${url ? ` (${url})` : ""}, and no route took it.`,
+      what: `${from} sent ${row.kind}${on}${event.url ? ` (${event.url})` : ""}.`,
       delta: eventData(row),
       who: row.source,
       at: row.receivedAt,
     });
-    console.log(
-      `[routing] ${row.source} ${row.deliveryKey}: a trigger on ${thing.kind} ${thing.id} went to ${routed.to}`
-    );
-    if (routed.to !== "lost") {
-      store.setEvent(row.id, { handledAt: new Date() });
-      return;
+    switch (routed.to) {
+      case "owner":
+      case "fresh":
+        store.setEvent(row.id, {
+          routedTo: toSession(routed.instanceId),
+          handledAt: new Date(),
+        });
+        console.log(
+          `[routing] ${row.source} ${row.deliveryKey}: heard by ${shortId(routed.instanceId)}, the session responsible for it`
+        );
+        return;
+      case "kept":
+      case "held":
+        store.setEvent(row.id, { handledAt: new Date() });
+        console.log(
+          `[routing] ${row.source} ${row.deliveryKey}: recorded on its item; no session heard it: ${routed.why}`
+        );
+        return;
+      case "lost":
+        console.warn(
+          `[routing] ${row.source} ${row.deliveryKey} reached no session, and runs again after the project's next read: ${routed.why}`
+        );
+        return;
+      default:
+        unhandled("route", routed);
     }
-    console.warn(
-      `[routing] ${row.source} ${row.deliveryKey} reached no session: ${routed.why}`
-    );
   };
 
   // --- the view ------------------------------------------------------------------------
