@@ -89,7 +89,7 @@
         </CategoryHead>
         <!-- The project's rows on a raised panel, as its needs stand on cards
            (his pin 24: "the content should be on a card too"). -->
-        <Elevated look="panel" pad="desk">
+        <Elevated look="panel" pad="rows">
           <RowList>
             {#each group.works as one (one.id)}
               <HomeRow
