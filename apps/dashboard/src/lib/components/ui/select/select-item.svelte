@@ -18,7 +18,7 @@
 <SelectPrimitive.Item
   class={cn(
     menuItemVariants(),
-    "relative w-full cursor-default select-none whitespace-nowrap type-label outline-hidden data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "relative w-full cursor-default select-none whitespace-nowrap type-label outline-hidden data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-icon-16 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     className
   )}
   data-menu-item

@@ -457,7 +457,7 @@
         >
           <Search
             data-model-section-lead
-            class="size-icon-md flex-none text-tx-2"
+            class="size-icon-16 flex-none text-tx-2"
           />
           <input
             aria-controls={`${uid}-models`}
@@ -535,7 +535,7 @@
                 picked={false}
               >
                 {#snippet lead()}
-                  <Code class="size-icon-md text-tx-2" />
+                  <Code class="size-icon-16 text-tx-2" />
                 {/snippet}
               </PickRow>
             </div>

@@ -144,7 +144,7 @@
               <Collapsible.Trigger class="group" look="fold">
                 <IconChevronRight
                   aria-hidden="true"
-                  class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
+                  class="size-icon-16 flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
                   style="--chev-turn: rotate(90deg)"
                 />
                 <span>3 checks</span>

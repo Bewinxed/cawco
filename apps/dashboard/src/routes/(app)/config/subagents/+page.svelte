@@ -270,7 +270,7 @@
             name={row.name}
           >
             {#snippet tile()}
-              <OsMark class="size-icon-md" os={machine.os} />
+              <OsMark class="size-icon-16" os={machine.os} />
             {/snippet}
             {#snippet trailing()}
               {#if same}

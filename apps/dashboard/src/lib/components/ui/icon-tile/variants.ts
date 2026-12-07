@@ -35,8 +35,8 @@ export const iconTileVariants = tv({
          from cap top to baseline beside a title, the owner's rule of
          2026-11-30; beside smaller words it keeps that size, so the tile
          never holds a speck. */
-      md: "size-lead [&_svg:not([class*='size-'])]:size-icon-md",
-      lg: "size-9 [&_svg:not([class*='size-'])]:size-icon-lg",
+      md: "size-lead [&_svg:not([class*='size-'])]:size-icon-16",
+      lg: "size-9 [&_svg:not([class*='size-'])]:size-icon-20",
     },
   },
   compoundVariants: [

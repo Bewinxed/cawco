@@ -336,7 +336,7 @@
     variant="ghost"
     width="shrink"
   >
-    <Icon class="flex-none size-icon-sm" />
+    <Icon class="flex-none size-icon-16" />
     <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
       >{nameOf(one)}</span
     >

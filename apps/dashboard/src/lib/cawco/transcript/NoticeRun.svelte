@@ -62,7 +62,7 @@
     <span
       class="inline-flex items-center gap-space-2 min-w-0 whitespace-nowrap mark-line"
       ><span data-slot="mark" class="inline-flex items-center" data-box
-        ><IconInfo aria-hidden="true" class="flex-none size-space-4" /></span
+        ><IconInfo aria-hidden="true" class="flex-none size-icon-16" /></span
       >
       <span data-slot="words" class="min-w-0 overflow-clip text-ellipsis num"
         >{line}</span
@@ -75,7 +75,7 @@
       <span data-slot="chev" class="inline-flex flex-none" data-box
         ><IconChevron
           aria-hidden="true"
-          class="size-icon-sm group-data-open/notice:rotate-90 motion-safe:transition-[rotate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out"
+          class="size-icon-16 group-data-open/notice:rotate-90 motion-safe:transition-[rotate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out"
         /></span
       ></span
     >

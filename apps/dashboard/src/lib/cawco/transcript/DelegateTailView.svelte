@@ -66,12 +66,12 @@
           {@const Icon = row.icon}
           <span
             class={[
-              "flex-none size-icon-md grid place-items-center",
+              "flex-none size-icon-16 grid place-items-center",
               row.color,
               row.live && "breathe loops",
             ]}
             {@attach loopInStep}
-            data-box><Icon class="size-icon-md block" /></span
+            data-box><Icon class="size-icon-16 block" /></span
           >
           {#if row.verb}
             <span class="flex-none font-medium">{row.verb}</span>
@@ -84,8 +84,8 @@
           >
         {:else if row?.kind === "reason"}
           <span
-            class="flex-none size-icon-md grid place-items-center text-tx-2"
-            data-box><IconCpu class="size-icon-md block" /></span
+            class="flex-none size-icon-16 grid place-items-center text-tx-2"
+            data-box><IconCpu class="size-icon-16 block" /></span
           >
           <span class="flex-none font-normal text-tx-2">Reasoning</span>
         {:else if row?.kind === "say"}
@@ -105,8 +105,8 @@
         {:else if row?.kind === "peer"}
           {@const Icon = row.icon}
           <span
-            class="flex-none size-icon-md grid place-items-center text-tx-2"
-            data-box><Icon class="size-icon-md block" /></span
+            class="flex-none size-icon-16 grid place-items-center text-tx-2"
+            data-box><Icon class="size-icon-16 block" /></span
           >
           <span class="flex-none font-normal text-tx-2">{row.lead}</span>
           <span

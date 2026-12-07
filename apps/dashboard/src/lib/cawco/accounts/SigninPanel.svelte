@@ -206,7 +206,7 @@
       in:appear
     >
       <span class="mark-cell"
-        ><IconWarningTriangle class="size-icon-md flex-none" /></span
+        ><IconWarningTriangle class="size-icon-16 flex-none" /></span
       >
       <span>{words.mismatch(machine, flow.email ?? null, expected)}</span>
     </p>

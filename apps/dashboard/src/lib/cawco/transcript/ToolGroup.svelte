@@ -467,12 +467,12 @@
           >
             {#snippet glyph(key)}
               {#if key === TOOL}
-                <Icon class="size-icon-md block" />
+                <Icon class="size-icon-16 block" />
               {:else}
                 <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: onerror is an image-load callback — a site with no icon keeps the tool's glyph -->
                 <img
                   alt=""
-                  class="size-icon-md block rounded-xs"
+                  class="size-icon-16 block rounded-xs"
                   onerror={() => brokenIcons.add(key)}
                   src={key}
                 />
@@ -648,7 +648,7 @@
                 <span class="flex flex-col min-w-0"
                   ><span
                     class="flex items-center gap-space-1 wrap-anywhere"
-                    style:--btn-icon="var(--spacing-icon-sm)"
+                    style:--btn-icon="var(--spacing-icon-16)"
                     ><PendingContent
                       failed={openFailed.has(callId(m))}
                       label={preview?.title || name}
@@ -704,7 +704,7 @@
               <span
                 data-slot="chev"
                 class="flex-none grid place-items-center text-tx-2 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-state-open/trow:rotate-90"
-                data-box><IconChevronRight class="size-icon-md block" /></span
+                data-box><IconChevronRight class="size-icon-16 block" /></span
               >
             </button>
             {#if exchange?.length}
@@ -753,7 +753,7 @@
                               class="mark-cell text-tx-2 data-you:text-accent"
                               data-box
                               data-you={said.by === "person" || undefined}
-                              ><Speaker class="size-icon-sm" /></span
+                              ><Speaker class="size-icon-16" /></span
                             >
                             <div
                               class="flex flex-col gap-space-1 flex-1 min-w-0 wrap-anywhere text-pretty"

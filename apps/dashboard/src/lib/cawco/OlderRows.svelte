@@ -232,7 +232,7 @@
                  name at rest. -->
           <span class="icon-swap" style:--icon-swap-dur="var(--duration-fast)">
             <span data-active={!pending}
-              ><IconHistory class="size-icon-md" /></span
+              ><IconHistory class="size-icon-16" /></span
             >
             <span data-active={pending}><Spinner role="presentation" /></span>
           </span>

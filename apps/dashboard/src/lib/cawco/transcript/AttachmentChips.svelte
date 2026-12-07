@@ -135,7 +135,7 @@
   const REMOVE = pressVariants({
     press: "scale",
     class:
-      "select-none grid place-items-center size-icon-lg rounded-xs text-tx-2 flex-none hover:bg-bg-2 hover:text-tx touch-hit pointer-hit",
+      "select-none grid place-items-center size-icon-20 rounded-xs text-tx-2 flex-none hover:bg-bg-2 hover:text-tx touch-hit pointer-hit",
   });
 </script>
 
@@ -159,11 +159,11 @@
         {#if folded.thumb}
           <img
             alt=""
-            class="size-icon-lg rounded-xs object-cover"
+            class="size-icon-20 rounded-xs object-cover"
             src="data:image/png;base64,{folded.thumb}"
           />
         {:else}
-          <IconArtifactCanvas class="size-icon-md text-tx-2" />
+          <IconArtifactCanvas class="size-icon-16 text-tx-2" />
         {/if}
       {/snippet}
       {#snippet canvasRemove()}
@@ -174,7 +174,7 @@
           onclick={onremovecanvas}
           type="button"
         >
-          <IconClose class="size-icon-md" />
+          <IconClose class="size-icon-16" />
         </button>
       {/snippet}
       <KitChip
@@ -200,24 +200,24 @@
         {#if chip.lead.kind === "thumb"}
           <img
             alt=""
-            class="col-start-1 row-start-1 size-icon-lg rounded-xs object-cover data-uploading:opacity-25"
+            class="col-start-1 row-start-1 size-icon-20 rounded-xs object-cover data-uploading:opacity-25"
             data-uploading={chip.lead.progress !== undefined || undefined}
             src={chip.lead.src}
           />
           {#if chip.lead.progress !== undefined}
             <UploadRing
-              class="col-start-1 row-start-1 size-icon-md text-tx"
+              class="col-start-1 row-start-1 size-icon-16 text-tx"
               progress={chip.lead.progress}
             />
           {/if}
         {:else if chip.lead.kind === "ring"}
           <UploadRing
-            class="size-icon-md text-tx-2"
+            class="size-icon-16 text-tx-2"
             progress={chip.lead.progress}
           />
         {:else}
           {@const Glyph = chip.lead.glyph}
-          <Glyph class="size-icon-md text-tx-2" />
+          <Glyph class="size-icon-16 text-tx-2" />
         {/if}
       {/snippet}
       {#snippet trail()}
@@ -240,7 +240,7 @@
           onclick={chip.onremove}
           type="button"
         >
-          <IconClose class="size-icon-md" />
+          <IconClose class="size-icon-16" />
         </button>
       {/snippet}
       <KitChip

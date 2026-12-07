@@ -68,9 +68,9 @@
   >
     {#snippet lead()}
       <!-- The group's glyph in the lead column, as a section head's is: 16px
-           (`icon-md`) in muted ink, centred in the 28px column. -->
+           (`icon-16`) in muted ink, centred in the 28px column. -->
       <span data-slot="glyph" class="grid place-items-center text-tx-2"
-        ><IconAccounts aria-hidden="true" class="size-icon-md" /></span
+        ><IconAccounts aria-hidden="true" class="size-icon-16" /></span
       >
     {/snippet}
     <!-- The heading of the group: label type in strong ink, its explainer in
@@ -107,7 +107,7 @@
         data-slot="more"
         class="flex justify-end ps-(--text-column) pe-space-3 coarse:pb-space-1"
         data-flip
-        style:--hang={"calc(-1 * (1px + 1.5 * var(--spacing) + var(--spacing-icon-sm) * 4.25 / 24))"}
+        style:--hang={"calc(-1 * (1px + 1.5 * var(--spacing) + var(--spacing-icon-16) * 4.25 / 24))"}
         style:--text-column="var(--spacing-card-text)"
       >
         <!-- Open, it says so in its words and its flipped chevron, not in the

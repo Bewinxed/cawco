@@ -435,7 +435,7 @@
                   style:animation={headAnim(entry.kind, id)}
                   style:opacity={headUnseen(entry.kind, id) ? "0" : undefined}
                 >
-                  <OsMark class="size-icon-md shrink-0" os={entry.group.os} />
+                  <OsMark class="size-icon-16 shrink-0" os={entry.group.os} />
                   <span>{entry.group.name}</span>
                 </h3>
               {/if}

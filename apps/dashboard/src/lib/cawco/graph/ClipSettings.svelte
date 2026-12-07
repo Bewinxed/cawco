@@ -298,7 +298,7 @@
   {#if path}
     <svg
       aria-hidden="true"
-      class="size-icon-md flex-none"
+      class="size-icon-16 flex-none"
       fill="none"
       stroke="currentColor"
       stroke-linecap="round"

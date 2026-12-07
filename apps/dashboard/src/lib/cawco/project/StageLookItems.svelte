@@ -49,7 +49,7 @@
       >
         <!-- In a box of its own: the item inks its first glyph muted. -->
         <span class="text-(--hue)" data-box style:--hue={hue}
-          ><Mark class="size-icon-md" /></span
+          ><Mark class="size-icon-16" /></span
         >
       </DropdownMenu.RadioItem>
     {/each}
@@ -71,7 +71,7 @@
     >
       <span
         aria-hidden="true"
-        class="size-icon-sm rounded-pill inset-ring inset-ring-tx-2"
+        class="size-icon-16 rounded-pill inset-ring inset-ring-tx-2"
         data-box
       ></span>
     </DropdownMenu.RadioItem>
@@ -84,7 +84,7 @@
       >
         <span
           aria-hidden="true"
-          class="size-icon-sm rounded-pill bg-(--swatch)"
+          class="size-icon-16 rounded-pill bg-(--swatch)"
           data-box
           style:--swatch={STAGE_HUES[color]}
         ></span>

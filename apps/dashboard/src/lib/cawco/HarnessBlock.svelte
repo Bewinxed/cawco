@@ -123,9 +123,9 @@
       class="mark-line flex min-w-0 items-center gap-space-2 type-meta text-tx"
       role="status"
     >
-      <span class="mark-cell grid w-icon-md place-items-center"
+      <span class="mark-cell grid w-icon-16 place-items-center"
         >{#if paused && !running}<IconNotYet
-            class="size-icon-md text-tx-2"
+            class="size-icon-16 text-tx-2"
           />{:else}<Spinner />{/if}</span
       ><span class="min-w-0"
         >{#if paused && !running}{toolUpdateWords.autoPaused(
@@ -149,7 +149,7 @@
       <span class="mark-cell"
         ><IconWarningTriangle
           aria-hidden="true"
-          class="size-icon-md flex-none text-orange"
+          class="size-icon-16 flex-none text-orange"
         /></span
       >
       <span class="min-w-0">{block.why}</span>

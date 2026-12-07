@@ -62,7 +62,7 @@
     {@const Glyph = GLYPH[status]}
     <Glyph
       aria-hidden="true"
-      class="size-icon-sm flex-none group-status-done/time:text-green group-status-failed/time:text-red group-status-neutral/time:text-tx-2 group-status-waiting/time:text-orange"
+      class="size-icon-16 flex-none group-status-done/time:text-green group-status-failed/time:text-red group-status-neutral/time:text-tx-2 group-status-waiting/time:text-orange"
     />
   {/if}
   {#if said}

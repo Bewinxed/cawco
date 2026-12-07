@@ -8,7 +8,9 @@
    * no page: its row is the switch that folds them. A project's group is
    * the project's row too: its body opens the project (project-press.ts),
    * as its row in Projects does, and its mark is the switch that folds the
-   * sessions under it. Folded, the mark shows how many it holds. It is the row's
+   * sessions under it. A project's group stands as its folder, in its hue,
+   * folded or open, the chevron taking its place only while the row is
+   * reached; any other group's mark, folded, shows how many it holds. It is the row's
    * own box a regroup moves (`data-regroup`), a parent the regroup makes
    * fading in where it stands and one it removes fading out where it stood
    * (motion/share `regroup`).
@@ -22,6 +24,7 @@
   import { IconCalendar, IconLayers } from "#lib/icons.js";
   import { landRegroup } from "../../platform/motion/share.svelte";
   import FolderMenu from "../FolderMenu.svelte";
+  import { markHue } from "../mark";
   import OsMark from "../OsMark.svelte";
   import ProjectMark from "../ProjectMark.svelte";
   import { inRailSheet, openProjectPress } from "../project-press";
@@ -93,8 +96,9 @@
           {@attach landRegroup(() => regroupKey)}
         >
           <ProjectMark
-            count={open ? 0 : count}
+            chevronOnReach
             holds="sessions"
+            hue={markHue(folderOf(project))}
             name={label}
             ontoggle={() => grouping.toggle(path)}
             {open}
@@ -114,12 +118,7 @@
           {@attach landRegroup(() => regroupKey)}
         >
           {#if by === "project"}
-            <ProjectMark
-              count={open ? 0 : count}
-              name={label}
-              {open}
-              rowToggles
-            />
+            <ProjectMark chevronOnReach name={label} {open} rowToggles />
           {:else}
             <!-- A bare glyph while it is open, as the rail's own glyphs
                  stand; folded, its count stands on a tile in its own hue,
@@ -127,11 +126,11 @@
             <TreeMark count={open ? 0 : count} countIsStatus {open} rowToggles>
               {#snippet face()}
                 {#if by === "machine"}
-                  <OsMark class="size-icon-sm" os={machineOs(groupKey)} />
+                  <OsMark class="size-icon-16" os={machineOs(groupKey)} />
                 {:else if by === "area"}
-                  <IconLayers aria-hidden="true" class="size-icon-sm" />
+                  <IconLayers aria-hidden="true" class="size-icon-16" />
                 {:else}
-                  <IconCalendar aria-hidden="true" class="size-icon-sm" />
+                  <IconCalendar aria-hidden="true" class="size-icon-16" />
                 {/if}
               {/snippet}
             </TreeMark>

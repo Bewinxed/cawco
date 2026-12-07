@@ -377,7 +377,7 @@ a {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  block-size: var(--spacing-icon-lg);
+  block-size: var(--spacing-icon-20);
   padding-inline: var(--spacing-space-1);
   margin-block-end: var(--spacing-space-1);
   border-radius: var(--radius-xs);

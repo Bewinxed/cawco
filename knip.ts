@@ -131,6 +131,7 @@ export default {
         "scripts/codemods/move-exports.ts",
         "scripts/codemods/closure-context.ts",
         "scripts/codemods/hub-client-import.ts",
+        "scripts/codemods/icon-scale.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts

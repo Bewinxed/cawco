@@ -118,7 +118,7 @@
       {#if stage.kind === "you"}
         <IconNeedsYou
           aria-hidden="true"
-          class="size-icon-md flex-none text-orange"
+          class="size-icon-16 flex-none text-orange"
         />
       {:else}
         {@const mark = markOf(stage)}
@@ -126,7 +126,7 @@
           aria-hidden="true"
           class="grid flex-none place-items-center text-(--stage-hue)"
           data-box
-          style:--stage-hue={mark.hue}><mark.glyph class="size-icon-md" /></span
+          style:--stage-hue={mark.hue}><mark.glyph class="size-icon-16" /></span
         >
       {/if}
       <Input
@@ -168,7 +168,7 @@
             >
               <span>{setupPageWords.kindItem}</span>
               <span class="ms-auto type-meta text-tx-2">{kindWord}</span>
-              <IconChevronRight aria-hidden="true" class="size-icon-sm" />
+              <IconChevronRight aria-hidden="true" class="size-icon-16" />
             </DropdownMenu.Item>
             {#if delegates.length > 0}
               <DropdownMenu.Item
@@ -183,7 +183,7 @@
                     ? nameOf(stage.hooks.runs)
                     : setupPageWords.noWorker}</span
                 >
-                <IconChevronRight aria-hidden="true" class="size-icon-sm" />
+                <IconChevronRight aria-hidden="true" class="size-icon-16" />
               </DropdownMenu.Item>
             {/if}
             {#if stage.kind !== "you"}
@@ -196,7 +196,7 @@
                 <span>{setupPageWords.look}</span>
                 <IconChevronRight
                   aria-hidden="true"
-                  class="ms-auto size-icon-sm"
+                  class="ms-auto size-icon-16"
                 />
               </DropdownMenu.Item>
             {/if}
@@ -221,7 +221,7 @@
                 to("root");
               }}
             >
-              <IconChevronLeft aria-hidden="true" class="size-icon-sm" />
+              <IconChevronLeft aria-hidden="true" class="size-icon-16" />
               <span>{setupPageWords.back}</span>
             </DropdownMenu.Item>
             <DropdownMenu.Separator />

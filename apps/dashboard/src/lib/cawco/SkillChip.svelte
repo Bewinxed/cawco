@@ -95,7 +95,7 @@
           <div data-slot="head" class="mark-line flex items-center gap-space-2">
             <IconToolSkill
               aria-hidden="true"
-              class="size-icon-md flex-none text-tx-2"
+              class="size-icon-16 flex-none text-tx-2"
             />
             <span
               data-slot="title"

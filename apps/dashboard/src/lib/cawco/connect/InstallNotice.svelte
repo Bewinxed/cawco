@@ -25,7 +25,7 @@
   }}
 >
   {#snippet lead()}
-    <IconSuccess aria-hidden="true" class="size-icon-md text-green" />
+    <IconSuccess aria-hidden="true" class="size-icon-16 text-green" />
   {/snippet}
   <button
     type="button"

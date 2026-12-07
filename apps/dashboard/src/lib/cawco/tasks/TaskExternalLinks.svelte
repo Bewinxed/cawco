@@ -196,7 +196,7 @@
         {#if via.author.avatarUrl}
           <img
             alt=""
-            class="size-icon-lg flex-none rounded-pill"
+            class="size-icon-20 flex-none rounded-pill"
             src={via.author.avatarUrl}
           />
         {/if}
@@ -211,7 +211,7 @@
         {/if}
         <IconArrowUpRight
           aria-hidden="true"
-          class="size-icon-md flex-none text-tx-2"
+          class="size-icon-16 flex-none text-tx-2"
         />
       </a>
     </li>
@@ -329,7 +329,7 @@
         {#if link.author?.avatarUrl && !link.problem}
           <img
             alt=""
-            class="size-icon-lg rounded-pill"
+            class="size-icon-20 rounded-pill"
             src={link.author.avatarUrl}
             title={link.author.name ?? link.author.login}
           />
@@ -341,7 +341,7 @@
       <span class="mark-cell type-title" data-slot="link-out"
         ><IconArrowUpRight
           aria-hidden="true"
-          class="size-icon-md text-tx-2"
+          class="size-icon-16 text-tx-2"
         /></span
       >
     </div>

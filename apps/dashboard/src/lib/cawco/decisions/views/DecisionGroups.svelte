@@ -252,7 +252,7 @@
       data-slot="mark"
     >
       {#if isDecided(page) && page.state === "decided"}
-        <IconSuccess aria-hidden="true" class="size-icon-md text-success" />
+        <IconSuccess aria-hidden="true" class="size-icon-16 text-success" />
       {:else}
         <span
           class="grid place-items-center group-data-[standing=picking]/row:text-tx text-tx-2"
@@ -395,11 +395,11 @@
                 <LiveDot aria-hidden="true" status="needs" />
               {/if}
             {:else if group.key === "sent"}
-              <IconSend aria-hidden="true" class="size-icon-md text-tx-2" />
+              <IconSend aria-hidden="true" class="size-icon-16 text-tx-2" />
             {:else}
               <IconSuccess
                 aria-hidden="true"
-                class="size-icon-md text-success"
+                class="size-icon-16 text-success"
               />
             {/if}
           </span>

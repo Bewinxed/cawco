@@ -10,10 +10,13 @@
    * project's page too, and its mark is the switch that folds the sessions
    * listed under it (`ontoggle`, `holds: "sessions"`). The group of
    * sessions in no project has no page: its row is the switch
-   * (`rowToggles`).
+   * (`rowToggles`). A group's mark there stands as its folder at rest, in
+   * the project's hue where it has one (`hue`), and gives way to the
+   * chevron only while its row is reached (`chevronOnReach`, TreeMark).
    */
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { IconFolder } from "#lib/icons.js";
+  import type { MarkHue } from "./mark";
   import TreeMark from "./TreeMark.svelte";
 
   let {
@@ -23,6 +26,8 @@
     rowToggles = false,
     ontoggle,
     holds = "running",
+    hue,
+    chevronOnReach = false,
   }: {
     /** The project's name. */
     name: string;
@@ -36,7 +41,23 @@
     ontoggle?: () => void;
     /** What its switch unfolds: its running sessions (Projects), or the sessions listed under it (Recent's group). */
     holds?: "running" | "sessions";
+    /** The project's hue: its folder is inked in it. */
+    hue?: MarkHue;
+    /** The folder at rest, open or folded; the chevron only while its row is reached. */
+    chevronOnReach?: boolean;
   } = $props();
+
+  /** The folder's ink in each hue (theme.css `--color-label-*`). */
+  const HUE_INK: Record<MarkHue, string> = {
+    orange: "text-label-orange",
+    yellow: "text-label-yellow",
+    green: "text-label-green",
+    cyan: "text-label-cyan",
+    blue: "text-label-blue",
+    purple: "text-label-purple",
+    magenta: "text-label-magenta",
+    red: "text-label-red",
+  };
 
   const switchLabel = $derived.by(() => {
     if (rowToggles) {
@@ -55,8 +76,19 @@
   });
 </script>
 
-<TreeMark {count} countIsStatus {ontoggle} {open} {rowToggles} {switchLabel}>
+<TreeMark
+  {chevronOnReach}
+  {count}
+  countIsStatus
+  {ontoggle}
+  {open}
+  {rowToggles}
+  {switchLabel}
+>
   {#snippet face()}
-    <IconFolder aria-hidden="true" class="size-icon-sm" />
+    <IconFolder
+      aria-hidden="true"
+      class={["size-icon-16", hue && HUE_INK[hue]]}
+    />
   {/snippet}
 </TreeMark>

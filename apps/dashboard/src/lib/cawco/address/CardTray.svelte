@@ -134,7 +134,7 @@
              card's one button, so the card keeps one button. -->
         <span class="flex justify-center" data-slot="secondary">
           <TrayPress
-            iconClass="size-icon-sm"
+            iconClass="size-icon-16"
             press={words.secondary}
             size="xs"
             variant="link"

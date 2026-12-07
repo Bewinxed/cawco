@@ -527,7 +527,7 @@
               }
             }
           />
-          <Glyph aria-hidden="true" class="size-icon-sm flex-none text-tx-2" />
+          <Glyph aria-hidden="true" class="size-icon-16 flex-none text-tx-2" />
           <span class="min-w-0 type-label text-tx wrap-anywhere"
             >{kind.name}</span
           >
@@ -535,7 +535,7 @@
             {@const Scope = who.isOwn(kind.id) ? IconFolder : IconGlobe}
             <Scope
               aria-hidden="true"
-              class="size-icon-sm flex-none text-tx-2"
+              class="size-icon-16 flex-none text-tx-2"
               data-box
             />
           {/if}
@@ -628,7 +628,7 @@
             edgeVariants({ rise: "flow" }),
           ]}
         >
-          <IconPen aria-hidden="true" class="size-icon-sm" />
+          <IconPen aria-hidden="true" class="size-icon-16" />
         </span>
       </button>
     {/if}

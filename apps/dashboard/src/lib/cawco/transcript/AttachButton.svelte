@@ -14,7 +14,7 @@
    * how a finger, a mouse and a phone get there).
    *
    * In a comment's composer and a thread's reply (`ghost`) it is the kit's
-   * `sm` ghost icon button with Solar's duotone paperclip at `--spacing-icon-md`,
+   * `sm` ghost icon button with Solar's duotone paperclip at `--spacing-icon-16`,
    * 44px under a finger (commenting build note 1).
    */
   import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
@@ -92,7 +92,7 @@
       class="flex-none"
       look="attach"
     >
-      <IconPlus class="size-icon-md" />
+      <IconPlus class="size-icon-20" />
     </DropdownMenu.Trigger>
     <!-- Find takes the focus to its field as the menu closes, rather than
          back to Attach. -->
@@ -145,6 +145,6 @@
     onclick={() => input?.click()}
     type="button"
   >
-    <IconPlus class="size-icon-md" />
+    <IconPlus class="size-icon-20" />
   </button>
 {/if}

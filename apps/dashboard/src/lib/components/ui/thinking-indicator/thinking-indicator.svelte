@@ -92,7 +92,7 @@
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="1.5"
-          style:--box={`var(--thinking-icon-size, var(${compact ? "--spacing-icon-md" : "--spacing-icon-lg"}))`}
+          style:--box={`var(--thinking-icon-size, var(${compact ? "--spacing-icon-16" : "--spacing-icon-20"}))`}
           viewBox="0 0 24 24"
           width={compact ? 18 : 20}
         >

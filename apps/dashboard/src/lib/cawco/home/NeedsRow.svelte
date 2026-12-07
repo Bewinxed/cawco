@@ -79,7 +79,7 @@
   data-peek={peek || undefined}
   data-share={share}
   data-stale={held || undefined}
-  style:--peek-glyph="var(--spacing-icon-md)"
+  style:--peek-glyph="var(--spacing-icon-16)"
   style:--peek-ink={"calc((var(--spacing-space-6) - var(--peek-glyph)) / 2 + var(--peek-glyph) * 1.25 / 24)"}
   style:--peek-room={"calc(var(--spacing-space-6) - var(--peek-ink) + var(--spacing-space-2))"}
   style:--row-cols="auto minmax(0, 1fr) auto"

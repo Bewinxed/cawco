@@ -47,8 +47,6 @@ export { default as IconAdd } from "~icons/solar/add-bold-duotone";
 export { default as IconAddLine } from "~icons/solar/add-line-duotone";
 /** Add machine, in Solar's linear cut among the popover's linear rows. */
 export { default as IconAddLinear } from "~icons/solar/add-linear";
-/** A folded section heading's fold: IconSectionFold's twin. */
-export { default as IconSectionUnfold } from "~icons/solar/add-square-bold-duotone";
 export { default as IconGapAcross } from "~icons/solar/align-horizontal-spacing-bold-duotone";
 export { default as IconAlignLeft } from "~icons/solar/align-left-bold-duotone";
 export { default as IconTextRightToLeftLinear } from "~icons/solar/align-right-linear";
@@ -301,11 +299,6 @@ export {
   default as IconMinusLinear,
   default as IconNeutral,
 } from "~icons/solar/minus-linear";
-/**
- * A section heading's fold, on the square: minus while its rows are out
- * (its twin, add, IconSectionUnfold, while they are folded).
- */
-export { default as IconSectionFold } from "~icons/solar/minus-square-bold-duotone";
 export { default as IconMonitor } from "~icons/solar/monitor-bold-duotone";
 export { default as IconMonitorLinear } from "~icons/solar/monitor-linear";
 export { default as IconMoon } from "~icons/solar/moon-bold-duotone";

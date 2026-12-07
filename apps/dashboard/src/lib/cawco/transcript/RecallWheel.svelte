@@ -992,7 +992,7 @@
       })}
       {@attach measureChip}
     >
-      <IconSearch aria-hidden="true" class="flex-none size-icon-sm text-tx-2" />
+      <IconSearch aria-hidden="true" class="flex-none size-icon-16 text-tx-2" />
       <span class="min-w-0 overflow-clip text-ellipsis">{query}</span>
       <span data-slot="num" class="num text-tx-2"
         >{rows[0]?.kind === "none" ? 0 : pickable}</span
