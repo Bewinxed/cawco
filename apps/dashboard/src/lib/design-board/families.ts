@@ -141,6 +141,8 @@ export const GROUPS: { title: string; families: Family[] }[] = [
     title: "Actions and navigation",
     families: [
       { file: "components/ui/button/button.stories.ts", forced: true },
+      { file: "components/ui/link/link.stories.ts", forced: true },
+      { file: "components/ui/act-row/act-row.stories.ts" },
       { file: "components/ui/toggle/toggle.stories.ts", forced: true },
       {
         file: "components/ui/toggle-group/toggle-group.stories.ts",
@@ -163,6 +165,7 @@ export const GROUPS: { title: string; families: Family[] }[] = [
       { file: "components/ui/switch/switch.stories.ts", forced: true },
       { file: "components/ui/select/select.stories.ts" },
       { file: "components/ui/option-group/option-group.stories.ts" },
+      { file: "components/ui/option-group/option-words.stories.ts" },
     ],
   },
   {
@@ -209,6 +212,7 @@ export const GROUPS: { title: string; families: Family[] }[] = [
     title: "Surfaces and structure",
     families: [
       { file: "components/ui/elevated/elevated.stories.ts" },
+      { file: "components/ui/ask-card/ask-card.stories.ts", wide: true },
       { file: "components/ui/well/well.stories.ts" },
       { file: "components/ui/screen-frame/screen-frame.stories.ts" },
       { file: "components/ui/popover/popover.stories.ts" },

@@ -13,8 +13,9 @@
    *   `list`), Other the last row, which opens a field for his own words
    *   under them.
    * A question of one answer is answered by its option's press; one of
-   * several, by Send once one is chosen, at the acts' end (NeedActs).
+   * several, by Send once one is chosen, at the acts' end (ui/act-row ActRow).
    */
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
@@ -28,7 +29,6 @@
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconSend } from "#lib/icons.js";
   import type { ShapeNeed, ShapeOption, ShapeVerdict } from "./home-shape";
-  import NeedActs from "./NeedActs.svelte";
 
   let {
     need,
@@ -169,7 +169,7 @@
   />
 {/if}
 {#if several || other}
-  <NeedActs>
+  <ActRow>
     {#snippet on()}
       <Button
         disabled={!ready}
@@ -180,5 +180,5 @@
         variant="neutral"
       />
     {/snippet}
-  </NeedActs>
+  </ActRow>
 {/if}
