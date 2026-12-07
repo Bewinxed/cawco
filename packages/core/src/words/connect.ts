@@ -35,7 +35,9 @@ export const connectWords = {
     "Install the daemon on a machine to connect it over your tailnet.",
   /** The window's two ways in, each a tab. */
   overSsh: "Over SSH",
+  overSshMeta: "The hub signs in and installs",
   byCommand: "By a command",
+  byCommandMeta: "Run one line in a terminal on it",
   /** Over SSH: where the hub reaches it, and what waits. */
   reachItAt: "Reach it at",
   waitsForKey: "Waits for the hub's SSH key",

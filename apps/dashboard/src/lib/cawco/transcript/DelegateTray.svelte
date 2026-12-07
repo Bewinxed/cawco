@@ -66,6 +66,7 @@
   import HoverPanel from "../HoverPanel.svelte";
   import { conversationHref } from "../links";
   import { pressOutside } from "../press-outside";
+  import { sessionTitle } from "../session-names.svelte";
   import { boardStore } from "../stores/board.svelte";
   import { delegatesStore, type TrayChild } from "../stores/delegates.svelte";
   import { needsStore } from "../stores/needs.svelte";
@@ -121,8 +122,8 @@
   const GAP = 8;
   const MORE = 52;
   /**
-   * A request's chip is as wide as its ref, which is never cut: the ref's
-   * width in the label face at `type-label`'s 14px (core `labelWidth`, the
+   * A request's chip is as wide as its ref as drawn, which is never cut;
+   * the fold counts it, before it is drawn, as the ref's width in the label face at `type-label`'s 14px (core `labelWidth`, the
    * widest a browser draws it), a hair over (`REF_SLACK`, so a rounding
    * never cuts it), beside the chip's mark and its room (`REF_CHROME`). The
    * mark box (design.css `mark-box`, `mark-icon`) stands its mark
@@ -135,7 +136,7 @@
   const LABEL = 14;
   const REF_SLACK = 0.5;
   const REF_CHROME = (3 * 28 - 0.71 * LABEL) / 2;
-  /** A request's ref's room in its chip, in px; undefined for a delegate's chip. */
+  /** A request's ref's room in its chip as the fold counts it, in px; undefined for a delegate's chip. */
   const refRoom = (item: TrayChild): number | undefined =>
     item.pull ? labelWidth(item.title, LABEL) + REF_SLACK : undefined;
   /** A chip's width on the row, in px, as the fold counts it. */
@@ -238,7 +239,7 @@
     } else if (card) {
       question = card.ask || card.title;
     } else if (routed[0]) {
-      question = askShortOf(routed[0].toolName, routed[0].input);
+      question = askShortOf(routed[0].toolName, routed[0].input, sessionTitle);
     }
     return {
       item,
@@ -1210,14 +1211,15 @@
       class="mark-line min-w-0 flex items-baseline gap-space-2 motion-safe:group-data-fly/chip:animate-fade-in motion-safe:group-data-fly/chip:anim-dur-fast motion-safe:group-data-fly/chip:anim-delay-fast"
       data-box
     >
-      <!-- A request's ref is its whole name, never cut: its room is its
-           width in the label face (`refRoom`), and the chip stands to it. -->
+      <!-- A request's ref is its whole name, never cut: it stands at the
+           width the browser draws it (no shrink), and the chip stands to
+           it. Its width read ahead (`refRoom`) is the fold's alone: drawn
+           at that width, a ref the browser set wider was cut (the parts
+           page at 1440 drew `virtua#1067` past its 71.5px). -->
       <span
         data-slot="title"
-        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap group-data-pull/chip:w-(--ref-room)"
-        style:--ref-room={refRoom(item) === undefined
-          ? undefined
-          : `${refRoom(item)}px`}>{item.title}</span
+        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap group-data-pull/chip:flex-none group-data-pull/chip:overflow-visible"
+        >{item.title}</span
       >
       <!-- The state gives way like the title, to its floor (`measureFloor`),
            cut with an ellipsis inside the chip, before its glyph. -->

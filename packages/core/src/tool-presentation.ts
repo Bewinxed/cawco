@@ -280,6 +280,16 @@ const MCP_KIND: ToolKind = {
       renderer: "prose",
       sentence: { label: "Read how a project is set up", objectMono: false },
     },
+    // A delegate's call names the work it hands on, by the title it gave.
+    {
+      when: { names: ["delegate"] },
+      sentence: {
+        label: "tool-name",
+        object: { from: ["title"], as: "one-line" },
+        objectMono: false,
+        secondLine: true,
+      },
+    },
     // Opened, its fields: the person's words it started with, and the links.
     {
       when: { names: ["project_create"] },

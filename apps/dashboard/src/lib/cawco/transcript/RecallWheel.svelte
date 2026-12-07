@@ -42,6 +42,7 @@
    * With reduced motion it steps without rolling and stands up without
    * growing, with the same outcomes.
    */
+  import { transcriptWords } from "@cawco/core/words/transcript";
   import { onMount, tick, untrack } from "svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { DRAWER_QUERY, PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
@@ -880,7 +881,7 @@
     if (entry.state === "pending") {
       state = queuedWord;
     } else if (entry.state === "failed" || entry.state === "unreached") {
-      state = "Not sent";
+      state = transcriptWords.recallNotSent;
     }
     const age = entry.at === null ? "" : formatAgeShort(entry.at);
     return [state, age].filter(Boolean).join(", ");
@@ -896,7 +897,7 @@
      edges are the roll's. -->
 <div
   data-slot="ghosts"
-  aria-label="What you sent here"
+  aria-label={transcriptWords.recallList}
   class="absolute z-3 start-0 overflow-hidden perspective-origin-bottom touch-none select-none cursor-ns-resize"
   {id}
   onpointercancel={onup}
@@ -944,13 +945,13 @@
       <span class="min-w-0 truncate group-data-none/ghost:text-tx-2">
         {#if entry.kind === "none"}
           {query.trim()
-            ? "Nothing you sent here matches"
-            : "Nothing sent here yet"}
+            ? transcriptWords.recallNoMatch
+            : transcriptWords.recallNone}
         {:else if entry.kind === "draft"}
           {#if draft}
             {oneLine(draft)}
           {:else}
-            <span class="text-tx-2">Your draft, type to search</span>
+            <span class="text-tx-2">{transcriptWords.recallDraft}</span>
           {/if}
         {:else if entry.parts}
           {#each entry.parts as part, p (p)}

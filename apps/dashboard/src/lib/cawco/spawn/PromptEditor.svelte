@@ -395,11 +395,14 @@
     bind:this={element}
   ></div>
   {#if promptEmpty}
+    <!-- The placeholder, then its keys where the line holds them whole: one
+         line tall, the keys wrap under it and out of sight when they would
+         be cut, never ending mid-hint. -->
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-space-4 top-space-3 truncate font-sans text-(length:--prompt-fs) leading-(--prompt-lh) font-normal text-tx-2"
-      >{spawnWords.form.promptPlaceholder}
-      <span class="text-tx-2 max-phone:hidden"
+      class="pointer-events-none absolute inset-x-space-4 top-space-3 flex h-(--prompt-lh) flex-wrap gap-x-space-1 overflow-hidden font-sans text-(length:--prompt-fs) leading-(--prompt-lh) font-normal text-tx-2"
+      ><span class="min-w-0 truncate">{spawnWords.form.promptPlaceholder}</span>
+      <span class="whitespace-nowrap max-phone:hidden"
         >{spawnWords.form.promptKeys}</span
       ></span
     >

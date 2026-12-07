@@ -31,12 +31,14 @@
     }
     return fresh;
   }
-  /** Claude Code's mark of the option it recommends, at the end of its label. */
-  const RECOMMENDED = /\s*\(recommended\)\s*$/iu;
 </script>
 
 <script lang="ts">
-  import { questionsOf } from "@cawco/core/question";
+  import {
+    optionName,
+    questionsOf,
+    RECOMMENDED_MARK,
+  } from "@cawco/core/question";
   import type {
     PermissionResult,
     UserAnswers,
@@ -81,6 +83,7 @@
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { hubSeam } from "../hub-live";
+  import Markdown from "../Markdown.svelte";
   import OriginText from "../OriginText.svelte";
   import PaneSaidOver from "../PaneSaidOver.svelte";
   import { paneSaid } from "../pane-said.svelte";
@@ -212,6 +215,15 @@
         : null)
   );
   const presentation = $derived(request.presentation);
+  /** The field a plan's approval carries its plan in (ExitPlanMode's input). */
+  const PLAN_FIELD = "plan";
+  /**
+   * Its changes are to one file, which the lede names: their diffs' heads
+   * name none. Changes to several files each name their own.
+   */
+  const oneFile = $derived(
+    new Set(presentation.changes.map((change) => change.path)).size === 1
+  );
   /** The asking session's mark: its agent, playing what it is doing. */
   const askingMark = $derived(sessionAgentMark(request.instanceId));
   /** Who asks and where: "Caw · cockpit". */
@@ -893,7 +905,7 @@
       <!-- What the answer reaches, before the person commits to it: the
            permission card's own line for that. -->
       <p data-slot="detail" class="mt-space-2 type-body text-tx-2">
-        No agent can see or use this browser until you hand it back.
+        {askWords.browserHeld}
       </p>
     </div>
     <div
@@ -1015,8 +1027,8 @@
                convention, in the label it answers with) shows the kit's
                Recommended badge after its name instead; its answer is the
                label as it came. -->
-          {@const recommended = RECOMMENDED.test(label)}
-          {@const name = label.replace(RECOMMENDED, "")}
+          {@const recommended = RECOMMENDED_MARK.test(label)}
+          {@const name = optionName(label)}
           {#if list}
             <span class="block min-w-0"
               ><span
@@ -1271,6 +1283,7 @@
             <DiffView
               cap="calc(0.4 * 100dvh)"
               filePath={change.path}
+              named={!oneFile}
               newContent={change.after}
               oldContent={change.before}
             />
@@ -1282,7 +1295,10 @@
       {#if presentation.setTables && presentation.setTables.length > 0}
         <div class="mt-space-3 flex flex-col gap-space-3">
           {#each presentation.setTables as table (table.change)}
-            <SetChangeTable {table} />
+            <SetChangeTable
+              alone={presentation.setTables.length === 1}
+              {table}
+            />
           {/each}
         </div>
       {/if}
@@ -1295,23 +1311,36 @@
           })}
         >
           {#each presentation.fields as field, i (`${i}:${field.key}`)}
+            {@const plan = field.key === PLAN_FIELD}
             <div
               data-slot="prompt-field"
               class="flex flex-col gap-space-1 min-w-0"
             >
-              <dt class="type-label text-tx-2">
+              <!-- A plan's key is the lede's "the plan": said to a screen
+                   reader alone. -->
+              <dt class={["type-label text-tx-2", plan && "sr-only"]}>
                 {field.key}
               </dt>
-              <!-- A sentence reads in the body's face; only code is mono. -->
-              <dd
-                class={[
-                  "kit-edge-fade-block max-h-50 overflow-auto text-tx whitespace-pre-wrap break-words",
-                  field.kind === "words" ? "type-body" : "type-code",
-                ]}
-                data-kind={field.kind}
-              >
-                {field.value}
-              </dd>
+              <!-- A sentence reads in the body's face; only code is mono. A
+                   plan is the agent's markdown, drawn as its replies are. -->
+              {#if plan}
+                <dd
+                  class="kit-edge-fade-block max-h-50 overflow-auto text-tx"
+                  data-kind="markdown"
+                >
+                  <Markdown source={field.value} />
+                </dd>
+              {:else}
+                <dd
+                  class={[
+                    "kit-edge-fade-block max-h-50 overflow-auto text-tx whitespace-pre-wrap break-words",
+                    field.kind === "words" ? "type-body" : "type-code",
+                  ]}
+                  data-kind={field.kind}
+                >
+                  {field.value}
+                </dd>
+              {/if}
             </div>
           {/each}
         </dl>

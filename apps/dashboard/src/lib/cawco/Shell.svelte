@@ -1916,7 +1916,7 @@
             {#if filesSession}
               <TopBarItem
                 count={filesCount(filesSession) ?? 0}
-                label="Files"
+                label={shellWords.files}
                 onclick={() => barGlass.toggle("files")}
               />
             {/if}

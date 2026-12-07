@@ -54,6 +54,7 @@
 <script lang="ts">
   import { unsentChoices } from "@cawco/core/choices";
   import { answerMade, readProgram } from "@cawco/core/decisions";
+  import { decisionsWords } from "@cawco/core/words/decisions";
   import { setupPageWords } from "@cawco/core/words/onboarding";
   import { setContext } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -185,14 +186,12 @@
   /** Send's label: what goes, or that it went (morphing through the same MorphText as its count). */
   const sendLabel = $derived.by(() => {
     if (spent) {
-      return "Sent";
+      return decisionsWords.sent;
     }
     if (setupPage) {
       return setupPageWords.send(setupName.now || String(props.title ?? ""));
     }
-    return count === 0
-      ? "Send answers"
-      : `Send ${count} ${count === 1 ? "answer" : "answers"}`;
+    return decisionsWords.sendAnswers(count);
   });
   /** What the page's live region says now. */
   let said = $state("");

@@ -472,7 +472,7 @@
   }
 
   /** What the note is for, in the program's words, else a note. */
-  const noteFor = $derived(props.note ? String(props.note) : "a note");
+  const noteFor = $derived(props.note ? String(props.note) : words.aNote);
   /** "Add a note" was pressed, and the field has not been left empty since. */
   let noteAsked = $state(false);
   /** The note stands open: asked for, or holding words. */
@@ -659,14 +659,14 @@
             disabled={!bridge()}
             onclick={askNote}
             size="sm"
-            variant="ghost">Add {noteFor}</Button
+            variant="ghost">{words.addNote(noteFor)}</Button
           >
         </div>
         <div bind:this={noteField}>
           <div class="flex flex-col gap-space-2">
             <!-- Its field has its id, as every field of a page does, and `data-cawco-unkept`: the overlay keeps a page's named fields as answers of their own (preview overlay/fields.ts `keyOf`), and the note is this card's, written through `cawco.note` alone. Named by this line. -->
             <span class="type-label text-tx-2" id={`decision-${id}-note-label`}
-              >Note</span
+              >{words.noteField}</span
             >
             <Textarea
               bind:ref={field}
@@ -677,7 +677,9 @@
               disabled={!bridge()}
               onblur={leftNote}
               oninput={typed}
-              placeholder={props.note ? String(props.note) : "Anything to add"}
+              placeholder={props.note
+                ? String(props.note)
+                : words.notePlaceholder}
               rows={1}
             />
           </div>

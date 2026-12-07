@@ -80,8 +80,8 @@ export const presenceWords = {
    * The consent step's notice: what the person gets, then what Allow turns
    * on and what it reads (this computer's CawCo agent by the machine's
    * name, or this browser's Idle Detection), then notifications while they
-   * are still to ask. A phone is asked for notifications alone. Nothing is
-   * on before Allow.
+   * are still to ask. A phone is asked for notifications alone, and its
+   * Allow sentence stands only while they are. Nothing is on before Allow.
    */
   lead: (
     ask: { agent: string | null; idle: boolean; notify: boolean },
@@ -94,9 +94,10 @@ export const presenceWords = {
     if (ask.idle) {
       return `${presenceWords.gets} Allow lets this browser read ${presenceWords.reads("computer")}${notify}.`;
     }
+    const allow = ask.notify ? ` Allow lets ${presenceWords.notifies}.` : "";
     return phone
-      ? `What needs you reaches you while CawCo isn't in front. Allow lets ${presenceWords.notifies}.`
-      : `What needs you shows here while you're in another tab or app, instead of on your phone. Allow lets ${presenceWords.notifies}.`;
+      ? `What needs you reaches you while CawCo isn't in front.${allow}`
+      : `What needs you shows here while you're in another tab or app, instead of on your phone.${allow}`;
   },
   /** What counts as being here when nothing here can read it: the presence menu's line under "not available here". */
   countsHere: (phone: boolean) =>
@@ -110,7 +111,7 @@ export const presenceWords = {
    */
   unavailable:
     "This browser can't read whether you're at this computer, so only presses in the CawCo tab count here. Allow lets this site show notifications.",
-  meta: "Onboarding, for this browser",
+  meta: "For this browser",
   /** Its tick, once allowed: what turned on. */
   done: (activity: boolean, phone: boolean) => {
     if (activity) {

@@ -7,6 +7,8 @@
 import { commonWords } from "./common";
 
 export const askWords = {
+  /** A browser ask's consequence, before the person hands it over. */
+  browserHeld: "No agent can see or use this browser until you hand it back.",
   /** The card's title, as a screen reader names it. */
   permissionFrom: (who: string) => `Permission request from ${who}`,
   questionFrom: (who: string) => `Question from ${who}`,

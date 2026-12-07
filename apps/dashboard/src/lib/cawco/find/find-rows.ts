@@ -278,8 +278,8 @@ const excerptText = (
   shown: ReadonlySet<string> = NONE_SHOWN
 ): string => spokenOf(excerpt.parts, shown);
 
-/** Who started it, in the row's words. */
-function roleOf(c: FindConversation): string {
+/** Who started it, in the row's words; none for the person's own session, the usual case. */
+function roleOf(c: FindConversation): string | null {
   switch (c.role) {
     case "delegate":
       return c.parent ? `delegate of ${c.parent.title}` : "delegate";
@@ -288,9 +288,8 @@ function roleOf(c: FindConversation): string {
     case "spin-off":
       return c.parent ? `spin-off of ${c.parent.title}` : "spin-off";
     case "session":
-      break;
+      return null;
   }
-  return "yours";
 }
 
 /** A result's key, which its secrets' keys begin with. */
@@ -593,7 +592,14 @@ export const rowOf = (
   reason: Reason = "name",
   shown: ReadonlySet<string> = NONE_SHOWN
 ): Row =>
-  finish(result, result.lastActivity, drawnOf(result, reason), now, shown);
+  finish(
+    result,
+    // An online machine is there now, as its Online says: no age beside it.
+    result.kind === "machine" && result.online ? null : result.lastActivity,
+    drawnOf(result, reason),
+    now,
+    shown
+  );
 
 /** A report's why as its row's word; an artifact's is already its words (Needs you's line). */
 const WHY_WORD: Record<string, string> = {

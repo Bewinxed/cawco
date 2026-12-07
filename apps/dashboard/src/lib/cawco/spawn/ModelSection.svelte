@@ -550,6 +550,8 @@
                 {unread}
               {:else if q}
                 {spawnWords.model.noMatch(harnessName(listHarness), query)}
+              {:else if machineIds.length === 0}
+                {spawnWords.model.chooseMachine(harnessName(listHarness))}
               {:else}
                 {spawnWords.model.noneReported(harnessName(listHarness))}
               {/if}

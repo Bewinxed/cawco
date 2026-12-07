@@ -173,38 +173,69 @@ function askBodyParts(
   }
 }
 
+/** A question ask's questions, each with its options' labels; empty for any other ask. */
+function questionsOf(
+  input: Record<string, unknown>
+): { text: string; options: string[] }[] {
+  const { questions } = input;
+  if (!Array.isArray(questions)) {
+    return [];
+  }
+  return questions.map((entry: unknown) => {
+    const question: Record<string, unknown> = isObject(entry) ? entry : {};
+    return {
+      text: typeof question.question === "string" ? question.question : "",
+      options: Array.isArray(question.options)
+        ? question.options
+            .map((option: unknown) => (isObject(option) ? option.label : null))
+            .filter((label): label is string => typeof label === "string")
+        : [],
+    };
+  });
+}
+
+/** A question's text, numbered only where the ask holds more than one. */
+const numbered = (text: string, index: number, count: number): string =>
+  count > 1 ? `Q${index + 1}: ${text}` : text;
+
 /**
  * A question ask's input as the hub words it (`renderDelegateAsk`): one block
  * per question, its options listed under it. Empty for anything else, which is
  * how the callers below tell a question ask from a tool ask.
  */
 function questionBlocks(input: Record<string, unknown>): string[] {
-  const { questions } = input;
-  if (!Array.isArray(questions)) {
-    return [];
-  }
-  return questions.map((entry: unknown, index) => {
-    const question: Record<string, unknown> = isObject(entry) ? entry : {};
-    const text = typeof question.question === "string" ? question.question : "";
-    const options = Array.isArray(question.options)
-      ? question.options
-          .map((option: unknown) => (isObject(option) ? option.label : null))
-          .filter((label): label is string => typeof label === "string")
-          .map((label) => `- ${label}`)
-          .join("\n")
-      : "";
-    return `Q${index + 1}: ${text}${options ? `\n${options}` : ""}`;
+  const questions = questionsOf(input);
+  return questions.map(({ text, options }, index) => {
+    const lines = options.map((label) => `- ${label}`).join("\n");
+    return `${numbered(text, index, questions.length)}${lines ? `\n${lines}` : ""}`;
   });
 }
 
 /**
+ * What a question ask asks, its questions alone, one to a line: the note a
+ * session's card ends on, where the options are the ask card's to show.
+ * Null for any other ask.
+ */
+export function askQuestionsOf(input: Record<string, unknown>): string | null {
+  const questions = questionsOf(input);
+  return questions.length > 0
+    ? questions
+        .map(({ text }, index) => numbered(text, index, questions.length))
+        .join("\n")
+    : null;
+}
+
+/**
  * An ask's one-line form: the tool plus its most telling argument, never raw
- * JSON — the first question where the ask is a question. The tool name is what
+ * JSON — the first question where the ask is a question, and a reach ask's
+ * session by its title. The tool name is what
  * the hub recorded, and an ask that never named one still reads as an ask.
  */
 export function askShortOf(
   toolName: string | null,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  /** What a reach ask's handle names, by its title (session-names `sessionTitle`); null where it names none it knows. */
+  titleOf: (handle: string) => string | null = () => null
 ): string {
   const questions = questionBlocks(input);
   if (questions.length > 0) {
@@ -212,7 +243,7 @@ export function askShortOf(
   }
   const reach = reachAsked(toolName, input);
   if (reach) {
-    return delegateReachWords.asks(reach.right, reach.at);
+    return delegateReachWords.asks(reach.right, titleOf(reach.at) ?? reach.at);
   }
   const tool = toolName ?? "ask";
   const filepath = input.filepath ?? input.filePath ?? input.path;

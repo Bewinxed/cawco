@@ -1258,8 +1258,32 @@ public enum Words {
         /// The transcript's landmark, as a screen reader names it.
         public static let transcript = "Session transcript"
 
+        /// The recall wheel over what was sent: its name, a send that didn't go, its empty rows, and the draft's row.
+        public static let recallList = "What you sent here"
+
+        public static let recallNotSent = "Not sent"
+
+        public static let recallNoMatch = "Nothing you sent here matches"
+
+        public static let recallNone = "Nothing sent here yet"
+
+        public static let recallDraft = "Your draft, type to search"
+
+        /// A failed turn's title where the harness gave none of its own.
+        public static let turnFailed = "Turn failed"
+
         /// The composer's send.
         public static let sendMessage = "Send message"
+
+        /// The composer's hint where its host names none: in full where the field holds it on one line, else its first part (transcript/field-hint).
+        public enum ComposerPlaceholder {
+            public static let full = "Message the agent… Type / for commands, @ to mention"
+
+            public static let short = "Message the agent…"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["full": full, "short": short]
+        }
 
         /// A message's actions, on its speaker line.
         public static let copyMessage = "Copy message"
@@ -1507,6 +1531,9 @@ public enum Words {
 
     public enum Asks {
         // packages/core/src/words/asks.ts `askWords`
+        /// A browser ask's consequence, before the person hands it over.
+        public static let browserHeld = "No agent can see or use this browser until you hand it back."
+
         /// The card's title, as a screen reader names it.
         public static func permissionFrom(who: String) -> String {
             "Permission request from \(who)"
@@ -3070,7 +3097,23 @@ public enum Words {
 
         public static let noteLabel = "Add a note for the session"
 
+        /// A card's own note: its act (`what` the card names it, else a note), its field's name, its placeholder.
+        public static func addNote(what: String) -> String {
+            "Add \(what)"
+        }
+
+        public static let aNote = "a note"
+
+        public static let noteField = "Note"
+
+        public static let notePlaceholder = "Anything to add"
+
         public static let send = "Send"
+
+        /// A page's Send, by how many answers go.
+        public static func sendAnswers(count: Int) -> String {
+            count == 0 ? "Send answers" : "Send \(count) \(count == 1 ? "answer" : "answers")"
+        }
 
         /// The page's read was refused.
         public static func unread(problem: String) -> String {

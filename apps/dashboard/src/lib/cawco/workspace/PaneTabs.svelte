@@ -23,6 +23,7 @@
   import type { Activity } from "@cawco/core/activity";
   import { bringIntoStrip } from "@cawco/core/bring-into-view";
   import { commonWords } from "@cawco/core/words/common";
+  import { spawnWords } from "@cawco/core/words/spawn";
   import { transcriptWords } from "@cawco/core/words/transcript";
   /**
    * One group's tabs: a segmented control (the Fluid Functionalism tabs,
@@ -1197,7 +1198,7 @@
                 continueInNewSession(continueSourceOf(tab.id, tab.label))}
             >
               <IconArrowRight />
-              <span>Continue in new session…</span>
+              <span>{transcriptWords.continueInNew}</span>
             </ContextMenu.Item>
           {/if}
           {@const row = boardStore.rowOf(tab.id)}
@@ -1419,7 +1420,7 @@
           <Button
             {...props}
             aria-haspopup="dialog"
-            aria-label={commonWords.newSession}
+            aria-label={spawnWords.startSession}
             data-tnew
             onclick={(event) => startHere(event.currentTarget)}
             size="icon-xs"
@@ -1432,7 +1433,7 @@
       </Tooltip.Trigger>
       <!-- 8px clear of the viewport's edges, as every tooltip (Tip). -->
       <Tooltip.Content collisionPadding={8} side="bottom">
-        {commonWords.newSession}
+        {spawnWords.startSession}
       </Tooltip.Content>
     </Tooltip.Root>
   </div>
