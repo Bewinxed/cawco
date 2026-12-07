@@ -38,16 +38,35 @@ export async function announce(published: ReleaseManifest): Promise<void> {
     return;
   }
   const { hubUrl } = installation;
-  const check = async (): Promise<{ channel: string; version: string }> => {
-    const asked = await readWithin(ANNOUNCE_MS, (signal) =>
+  const ask = () =>
+    readWithin(ANNOUNCE_MS, (signal) =>
       hubClient(hubUrl, (url, init) =>
         machineFetch(url, { ...init, signal })
       ).api["binary-updates"].check.post()
     );
+  /**
+   * The hub's answer, or null while it can't answer: a hub on this host
+   * takes the release and restarts into it, so a check that goes unanswered
+   * or finds no hub listening is asked again, as an older version is.
+   */
+  const check = async (): Promise<{
+    channel: string;
+    version: string;
+  } | null> => {
+    let asked: Awaited<ReturnType<typeof ask>>;
+    try {
+      asked = await ask();
+    } catch (error) {
+      console.log(
+        `The hub at ${hubUrl} could not be reached (${error instanceof Error ? error.message : String(error)})`
+      );
+      return null;
+    }
     if (asked.kind === "unanswered") {
-      throw new Error(
+      console.log(
         `The hub at ${hubUrl} did not answer the release check within ${ANNOUNCE_MS / 1000} s`
       );
+      return null;
     }
     return unwrap(
       asked.value,
@@ -60,14 +79,16 @@ export async function announce(published: ReleaseManifest): Promise<void> {
   const started = Date.now();
   let wait = ANNOUNCE_WAIT_MS;
   for (;;) {
-    const { channel: follows, version: found } = await check();
-    if (follows !== published.channel) {
+    const answer = await check();
+    const found = answer?.version ?? "no answer";
+    if (answer && answer.channel !== published.channel) {
+      const follows = answer.channel;
       console.log(
         `The hub at ${hubUrl} follows ${follows}, not ${published.channel}: it found ${found}`
       );
       return;
     }
-    if (found === published.version) {
+    if (answer && found === published.version) {
       console.log(`The hub at ${hubUrl} found ${found}`);
       return;
     }
