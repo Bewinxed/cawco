@@ -9,7 +9,7 @@
   /**
    * A conversation on the parts page: the real conversation pane
    * (SessionPane: the transcript) and the group's composer docked over its
-   * foot, laid out as a group lays them out (PaneLeaf), light beside dark.
+   * foot, laid out as a group lays them out (PaneLeaf).
    * The conversation is the fleet's asking session (fleet.ts): my messages,
    * the agent's prose and code with a file, a session and a machine in its
    * words, its calls, a thought, a delegate's card, a failed turn, and its
@@ -29,7 +29,7 @@
   import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { SESSIONS } from "./fleet";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   // As the app's layout provides them to every pane under it.
   setPaneFleet(fleetPane);
@@ -44,42 +44,40 @@
   standOnPane();
 </script>
 
-<SchemePair>
-  {#snippet children()}
+<PartFrame>
+  <div
+    class="@container/leaf level-pane relative flex h-200 max-h-dvh min-w-0 flex-col overflow-hidden bg-(--ground) contain-layout"
+    data-hang-layer={layer.id}
+    data-slot="leaf"
+  >
     <div
-      class="@container/leaf level-pane relative flex h-200 max-h-dvh min-w-0 flex-col overflow-hidden bg-(--ground) contain-layout"
-      data-hang-layer={layer.id}
-      data-slot="leaf"
+      class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+      data-slot="stack"
     >
-      <div
-        class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
-        data-slot="stack"
-      >
-        <div class="absolute inset-0 flex" data-slot="pane">
-          <SessionPane
-            active
-            browsing={null}
-            browsingCwd=""
-            browsingHarness="claude"
-            focused
-            viewId={ID}
-            visible
-          />
-        </div>
+      <div class="absolute inset-0 flex" data-slot="pane">
+        <SessionPane
+          active
+          browsing={null}
+          browsingCwd=""
+          browsingHarness="claude"
+          focused
+          viewId={ID}
+          visible
+        />
       </div>
-      {#if lent}
-        <!-- The composer's box, as PaneLeaf docks it over the transcript. -->
-        <div class="pointer-events-none absolute inset-0 z-1" data-slot="dock">
-          <Composer
-            fleet={composerFleet}
-            {...composerOf(lent)}
-            showing={ID}
-            trayRows={[
-              { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
-            ]}
-          />
-        </div>
-      {/if}
     </div>
-  {/snippet}
-</SchemePair>
+    {#if lent}
+      <!-- The composer's box, as PaneLeaf docks it over the transcript. -->
+      <div class="pointer-events-none absolute inset-0 z-1" data-slot="dock">
+        <Composer
+          fleet={composerFleet}
+          {...composerOf(lent)}
+          showing={ID}
+          trayRows={[
+            { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
+          ]}
+        />
+      </div>
+    {/if}
+  </div>
+</PartFrame>

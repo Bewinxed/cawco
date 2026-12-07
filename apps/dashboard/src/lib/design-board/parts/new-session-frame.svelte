@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * One scheme's frame for the New Session dialog: the real popover
+   * The frame for the New Session dialog: the real popover
    * (NewSessionPopover) held open from a stand-in for the sidebar's start
    * button, its layer kept in the frame (bits-ui `BitsConfig`
    * `defaultPortalTo`) so it draws in the frame's scheme. The frame is the

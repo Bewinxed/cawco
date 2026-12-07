@@ -7,15 +7,13 @@
 
 <script lang="ts">
   /**
-   * The New Session dialog on a desk, light beside dark: the real popover
+   * The New Session dialog: the real popover (on a phone its bottom sheet)
    * over the parts' fleet, its machines, projects and harnesses.
    */
   import NewSessionFrame from "./new-session-frame.svelte";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 </script>
 
-<SchemePair>
-  {#snippet children()}
-    <NewSessionFrame />
-  {/snippet}
-</SchemePair>
+<PartFrame>
+  <NewSessionFrame />
+</PartFrame>

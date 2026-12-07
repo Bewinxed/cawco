@@ -17,7 +17,7 @@
   import SessionCard from "#lib/cawco/SessionCard.svelte";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { SESSIONS } from "./fleet";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   const CARDS = [
     { id: SESSIONS.working, label: "Working" },
@@ -28,22 +28,18 @@
   ];
 </script>
 
-<SchemePair>
-  {#snippet children()}
-    <div
-      class="flex flex-wrap items-start gap-space-4 max-phone:ps-space-4 max-phone:pe-space-4"
-    >
-      {#each CARDS as card (card.id)}
-        <figure
-          class="flex max-w-full min-w-0 flex-col items-start gap-space-2"
-        >
-          <Elevated class="w-max max-w-full" flush look="float">
-            <!-- The panel's cell, its pad round the card (HoverPanel). -->
-            <div class="p-space-3"><SessionCard id={card.id} /></div>
-          </Elevated>
-          <figcaption class="text-tx-2 type-meta">{card.label}</figcaption>
-        </figure>
-      {/each}
-    </div>
-  {/snippet}
-</SchemePair>
+<PartFrame>
+  <div
+    class="flex flex-wrap items-start gap-space-4 max-phone:ps-space-4 max-phone:pe-space-4"
+  >
+    {#each CARDS as card (card.id)}
+      <figure class="flex max-w-full min-w-0 flex-col items-start gap-space-2">
+        <Elevated class="w-max max-w-full" flush look="float">
+          <!-- The panel's cell, its pad round the card (HoverPanel). -->
+          <div class="p-space-3"><SessionCard id={card.id} /></div>
+        </Elevated>
+        <figcaption class="text-tx-2 type-meta">{card.label}</figcaption>
+      </figure>
+    {/each}
+  </div>
+</PartFrame>

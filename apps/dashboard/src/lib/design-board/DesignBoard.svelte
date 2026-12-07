@@ -2,10 +2,8 @@
   /**
    * CawCo's design system board: presents the system's structure rather than a
    * raw variable dump — Layer 1 primitive scales, Layer 2 semantic roles, then
-   * the core kit components in their states, light and dark side by side.
-   *
-   * Each scheme is a pane with `data-scheme` and `color-scheme` so one frame
-   * holds both schemes regardless of the page's own theme. Interactive
+   * the core kit components in their states, each drawn once, in the scheme
+   * and at the width the graph's selectors set. Interactive
    * controls also show their first state forced into hover, focus, and pressed
    * via the stage's `cawco-<state>` classes.
    */
@@ -29,11 +27,6 @@
 
   /** The layout guides drawn over the kit's lead-grid pieces (guides.css). */
   let guides = $state(false);
-
-  const SCHEMES = [
-    { scheme: "light", label: "Light" },
-    { scheme: "dark", label: "Dark" },
-  ] as const;
 
   const FORCED = [
     { state: "hover", label: "hover" },
@@ -124,13 +117,10 @@
   ];
 </script>
 
-<!-- A section's schemes are containers only where what they hold asks its
+<!-- A section's pane is a container only where what it holds asks its
      width (a foundation's views, `@phone:`): a container's subtree is styled
      again at every width it is laid out at, and all 39 sections were
-     containers. Each scheme is the container, never the section: the two
-     stand side by side from 640px by their own grid, each at least half the
-     phone tier (`grid-cols-fit-80`), so a view read the section's width
-     there and laid out twice the room its scheme has. -->
+     containers. -->
 {#snippet shell(title: string, pane: Snippet, note?: string, major = false)}
   <section
     class={[
@@ -160,24 +150,19 @@
         elevatedVariants({
           look: "panel",
           flush: true,
-          class: "grid grid-cols-fit-80 intrinsic-auto-88",
+          class: "intrinsic-auto-88",
         }),
         skipping && "content-visibility-auto",
       ]}
     >
-      {#each SCHEMES as scheme (scheme.scheme)}
-        <div
-          data-scheme={scheme.scheme}
-          class={[
-            "flex min-w-0 flex-col gap-space-3 bg-bg p-space-4 text-tx",
-            major && "@container",
-            scheme.scheme === "dark" ? "scheme-dark" : "scheme-light",
-          ]}
-        >
-          <p class="text-tx-2 type-meta">{scheme.label}</p>
-          {@render pane()}
-        </div>
-      {/each}
+      <div
+        class={[
+          "flex min-w-0 flex-col gap-space-3 bg-bg p-space-4 text-tx",
+          major && "@container",
+        ]}
+      >
+        {@render pane()}
+      </div>
     </div>
   </section>
 {/snippet}
@@ -302,7 +287,7 @@
           <h1 class="type-kpi">CawCo design system</h1>
           <p class="text-tx-2 type-body">
             Semantic roles, shared scales, and core kit components in their
-            states, light and dark side by side.
+            states.
           </p>
         </div>
         <label class="flex items-center gap-space-2 type-label">

@@ -1,7 +1,8 @@
 /**
  * CawCo's design system board (Component Story Format 3, live components):
  * every kit component the shipped dashboard draws, each in the states its
- * own states file holds, in the light scheme and the dark side by side.
+ * own states file holds, each drawn once, in the scheme and at the width the
+ * graph's selectors set.
  */
 import DesignBoard from "./DesignBoard.svelte";
 
@@ -10,7 +11,7 @@ export default {
   component: DesignBoard,
 };
 
-/** Every live kit component in its states, light beside dark. */
+/** Every live kit component in its states, each drawn once. */
 export const Board = {
   // The workspace started as the app starts it (start.ts), so the stores
   // that follow its tabs have them to follow when the conversation frame

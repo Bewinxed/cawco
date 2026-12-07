@@ -17,7 +17,7 @@
    * names which (asks.ts `COMPOSER_ASKS`, or a decision card or a design's
    * directions, parked-fixtures.ts). Typed words on the Other line are
    * typed as a person types them; a minimized question stands folded to
-   * its bar. Light beside dark.
+   * its bar. Drawn once, in the graph's scheme.
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
   import { untrack } from "svelte";
@@ -43,7 +43,7 @@
     type ComposerAskKind,
   } from "./asks";
   import { SESSIONS } from "./fleet";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   let {
     kind,
@@ -51,10 +51,8 @@
   }: {
     kind: AskPartKind;
     /**
-     * Lines of a draft written under the ask once it has grown: typed into
-     * the light pane's field, which keeps the keys and stands open to its
-     * whole height; the dark pane's stays folded to its first line, as a
-     * field the person is not writing in does.
+     * Lines of a draft written under the ask once it has grown, typed into
+     * its field, which keeps the keys and stands open to its whole height.
      */
     draftLines?: number;
   } = $props();
@@ -70,8 +68,8 @@
   /** A press the fixture answers with nothing: answering is the conversation's. */
   const nothing = () => null;
 
-  /** The ask `kind` names, as the conversation hands it to the composer in `scheme`'s pane. */
-  function askOf(of: AskPartKind, scheme: "light" | "dark"): ComposerAsk {
+  /** The ask `kind` names, as the conversation hands it to the composer. */
+  function askOf(of: AskPartKind): ComposerAsk {
     if (of === "decision" || of === "directions") {
       return {
         kind: "parked",
@@ -92,9 +90,9 @@
       };
     }
     const made: AskMade = COMPOSER_ASKS[of]();
-    // Its own id in each pane, the same on every load: a minimized one is
-    // kept by its id for the tab's life.
-    const request = { ...made.request, requestId: `parts-${of}-${scheme}` };
+    // Its own id, the same on every load: a minimized one is kept by its id
+    // for the tab's life.
+    const request = { ...made.request, requestId: `parts-${of}` };
     const asker = made.asker ?? AGENT;
     if (of === "minimized") {
       minimizedAsks.set(request.requestId, true);
@@ -102,11 +100,8 @@
     return { request, more: made.more, asker, onanswer: nothing };
   }
 
-  const asks = untrack(() => ({
-    light: askOf(kind, "light"),
-    dark: askOf(kind, "dark"),
-  }));
-  const drafts = { light: new ComposerDraft(), dark: new ComposerDraft() };
+  const ask = untrack(() => askOf(kind));
+  const draft = new ComposerDraft();
 
   /**
    * Opens the Other line and types an answer in it, as a person does, once
@@ -159,10 +154,10 @@
 
   /**
    * Writes `draftLines` lines into the field once the card has grown, as a
-   * person writing under the question does: the light pane's field takes
-   * the keys with them, the dark pane's only the words.
+   * person writing under the question does: the field takes the keys with
+   * them.
    */
-  const typeDraft = (scheme: "light" | "dark") => (node: HTMLElement) => {
+  const typeDraft = (node: HTMLElement) => {
     let frameId = 0;
     let tries = 0;
     const step = () => {
@@ -171,12 +166,7 @@
         frameId = tries < 120 ? requestAnimationFrame(step) : 0;
         return;
       }
-      const words = DRAFT.slice(0, draftLines).join("\n");
-      if (scheme === "light") {
-        drafts[scheme].ask(words);
-      } else {
-        drafts[scheme].text = words;
-      }
+      draft.ask(DRAFT.slice(0, draftLines).join("\n"));
     };
     frameId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frameId);
@@ -255,27 +245,25 @@
   <DirectionStandIn direction={one} />
 {/snippet}
 
-<SchemePair>
-  {#snippet children(scheme)}
-    <div
-      class="level-pane relative h-120 min-w-0 overflow-clip bg-(--ground) contain-layout"
-      {@attach fitCard}
-      {@attach kind === "other" ? typeOther : undefined}
-      {@attach draftLines > 0 ? typeDraft(scheme) : undefined}
-    >
-      <div data-slot="ask-stage" class="absolute inset-x-0 bottom-0 h-240">
-        <div class="pointer-events-none absolute inset-0 z-1">
-          <Composer
-            agentName={AGENT}
-            ask={asks[scheme]}
-            draft={drafts[scheme]}
-            fleet={composerFleet}
-            onstop={() => undefined}
-            onsubmit={() => undefined}
-            showing={`parts-ask-${frame}-${scheme}`}
-          />
-        </div>
+<PartFrame>
+  <div
+    class="level-pane relative h-120 min-w-0 overflow-clip bg-(--ground) contain-layout"
+    {@attach fitCard}
+    {@attach kind === "other" ? typeOther : undefined}
+    {@attach draftLines > 0 ? typeDraft : undefined}
+  >
+    <div data-slot="ask-stage" class="absolute inset-x-0 bottom-0 h-240">
+      <div class="pointer-events-none absolute inset-0 z-1">
+        <Composer
+          agentName={AGENT}
+          {ask}
+          {draft}
+          fleet={composerFleet}
+          onstop={() => undefined}
+          onsubmit={() => undefined}
+          showing={`parts-ask-${frame}`}
+        />
       </div>
     </div>
-  {/snippet}
-</SchemePair>
+  </div>
+</PartFrame>

@@ -11,7 +11,7 @@
 <script lang="ts">
   /**
    * The asks a conversation draws in its turns, on the parts page, each the
-   * real component at the transcript's column, light beside dark:
+   * real component at the transcript's column:
    * - `reach`: a delegate's card (Delegate) with its ask to see another
    *   session's work waiting, which the person allows or denies there as
    *   its parent would;
@@ -46,7 +46,7 @@
     CONNECTING,
     DELEGATE_CALL,
   } from "./asks";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   let { kind }: { kind: AskTranscriptKind } = $props();
 
@@ -76,56 +76,54 @@ beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but o
   standOnPane();
 </script>
 
-<SchemePair>
-  {#snippet children()}
-    {#if kind === "pick"}
-      <div class="level-pane min-w-0 bg-(--ground)">
-        <InlineBlockReply
-          asked="Run the check on a copy, not the live file."
-          before="The copy can stand in one of two places on build-box. Pick one and I'll make it and run the check there:"
-          name={PICK_BLOCK}
-          picks={{
-            [pickKey(PICK_BLOCK, "copy")]: {
-              open: true,
-              record: pickRecord(PICK_BLOCK, "copy", {}),
-            },
-          }}
-          source={PICK_SOURCE}
+<PartFrame>
+  {#if kind === "pick"}
+    <div class="level-pane min-w-0 bg-(--ground)">
+      <InlineBlockReply
+        asked="Run the check on a copy, not the live file."
+        before="The copy can stand in one of two places on build-box. Pick one and I'll make it and run the check there:"
+        name={PICK_BLOCK}
+        picks={{
+          [pickKey(PICK_BLOCK, "copy")]: {
+            open: true,
+            record: pickRecord(PICK_BLOCK, "copy", {}),
+          },
+        }}
+        source={PICK_SOURCE}
+      />
+    </div>
+  {:else}
+    <div
+      class="level-pane tx-columns flex min-w-0 flex-col gap-space-4 bg-(--ground) py-space-4 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
+    >
+      {#if kind === "reach"}
+        <Delegate message={DELEGATE_CALL} />
+      {:else if kind === "connect"}
+        <ConnectCard
+          answer={null}
+          asker={AGENT}
+          instanceId={CONNECTING}
+          message={CONNECT_CALL}
         />
-      </div>
-    {:else}
-      <div
-        class="level-pane tx-columns flex min-w-0 flex-col gap-space-4 bg-(--ground) py-space-4 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
-      >
-        {#if kind === "reach"}
-          <Delegate message={DELEGATE_CALL} />
-        {:else if kind === "connect"}
-          <ConnectCard
-            answer={null}
-            asker={AGENT}
-            instanceId={CONNECTING}
-            message={CONNECT_CALL}
-          />
-        {:else}
-          <QuestionCard asker={AGENT} message={ANSWERED_QUESTION} />
-          <ParkedRecord
-            asker={AGENT}
-            items={[DECIDED]}
-            message={createCall(DECIDED)}
-          />
-          <ConnectCard
-            answer={{
-              outcome: "connected",
-              server: "Linear",
-              as: "platform-bot@northwind.example",
-              access: "write",
-            }}
-            asker={AGENT}
-            instanceId={CONNECTING}
-            message={CONNECT_CALL}
-          />
-        {/if}
-      </div>
-    {/if}
-  {/snippet}
-</SchemePair>
+      {:else}
+        <QuestionCard asker={AGENT} message={ANSWERED_QUESTION} />
+        <ParkedRecord
+          asker={AGENT}
+          items={[DECIDED]}
+          message={createCall(DECIDED)}
+        />
+        <ConnectCard
+          answer={{
+            outcome: "connected",
+            server: "Linear",
+            as: "platform-bot@northwind.example",
+            access: "write",
+          }}
+          asker={AGENT}
+          instanceId={CONNECTING}
+          message={CONNECT_CALL}
+        />
+      {/if}
+    </div>
+  {/if}
+</PartFrame>

@@ -11,15 +11,14 @@
    * docked at the foot of a conversation's ground as a group docks it, in
    * the states a person meets it: empty, holding a draft, with a pasted
    * text and a file attached, while a message sends, and with the @ menu
-   * open over the fleet's names (fleet.ts answers the hub's find). Light
-   * beside dark.
+   * open over the fleet's names (fleet.ts answers the hub's find).
    */
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
   import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import { SESSIONS } from "./fleet";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   type State = "empty" | "draft" | "attached" | "sending" | "mention";
 
@@ -75,10 +74,7 @@
   }
 
   const frame = $props.id();
-  const drafts = {
-    light: new Map(STATES.map(({ state }) => [state, draftOf(state)])),
-    dark: new Map(STATES.map(({ state }) => [state, draftOf(state)])),
-  };
+  const drafts = new Map(STATES.map(({ state }) => [state, draftOf(state)]));
   /** A press the fixture answers with nothing: sending is the conversation's. */
   const nothing = () => undefined;
 
@@ -110,38 +106,36 @@
   standOnPane();
 </script>
 
-<SchemePair>
-  {#snippet children(scheme)}
-    <div class="flex flex-col gap-space-4">
-      {#each STATES as one (one.state)}
-        <figure class="flex min-w-0 flex-col gap-space-2">
-          <div
-            class={[
-              "level-pane relative min-w-0 overflow-clip bg-(--ground) px-space-4 contain-layout",
-              one.state === "mention" ? "h-110" : "h-44",
-            ]}
-            {@attach one.state === "mention" ? typeMention : undefined}
-          >
-            <!-- In the frame's padding, so what the composer floats (the @
+<PartFrame>
+  <div class="flex flex-col gap-space-4">
+    {#each STATES as one (one.state)}
+      <figure class="flex min-w-0 flex-col gap-space-2">
+        <div
+          class={[
+            "level-pane relative min-w-0 overflow-clip bg-(--ground) px-space-4 contain-layout",
+            one.state === "mention" ? "h-110" : "h-44",
+          ]}
+          {@attach one.state === "mention" ? typeMention : undefined}
+        >
+          <!-- In the frame's padding, so what the composer floats (the @
                  menu's shadow) draws inside the frame's clip. -->
-            <div class="pointer-events-none relative z-1 h-full">
-              <Composer
-                agentName="Claude Code"
-                draft={drafts[scheme].get(one.state) ?? new ComposerDraft()}
-                fleet={composerFleet}
-                mentionsFrom={SESSIONS.asking}
-                onstop={nothing}
-                onsubmit={nothing}
-                sending={one.state === "sending"}
-                showing={`parts-composer-${frame}-${scheme}-${one.state}`}
-              />
-            </div>
+          <div class="pointer-events-none relative z-1 h-full">
+            <Composer
+              agentName="Claude Code"
+              draft={drafts.get(one.state) ?? new ComposerDraft()}
+              fleet={composerFleet}
+              mentionsFrom={SESSIONS.asking}
+              onstop={nothing}
+              onsubmit={nothing}
+              sending={one.state === "sending"}
+              showing={`parts-composer-${frame}-${one.state}`}
+            />
           </div>
-          <figcaption class="text-tx-2 type-meta max-phone:ps-space-4">
-            {one.label}
-          </figcaption>
-        </figure>
-      {/each}
-    </div>
-  {/snippet}
-</SchemePair>
+        </div>
+        <figcaption class="text-tx-2 type-meta max-phone:ps-space-4">
+          {one.label}
+        </figcaption>
+      </figure>
+    {/each}
+  </div>
+</PartFrame>
