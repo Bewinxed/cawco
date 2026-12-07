@@ -1,3 +1,4 @@
+import type { MarkHue } from "../../mark";
 /**
  * What Home is fed while it is being shaped (tsk-652): the fleet as Home
  * reads it, in the words a glance needs. Home takes it as props, so its
@@ -26,8 +27,10 @@ import type { PendingPermission } from "../../stores/sessions.svelte";
  */
 export type WorkState = "moving" | "held" | "done";
 
-/** A project, as Home names it: its name, opening its page. */
+/** A project, as Home names it: its name and its mark's hue, opening its page. */
 export interface ShapeProject {
+  /** Its mark's hue, as the rest of the product draws the project. */
+  hue: MarkHue;
   id: string;
   name: string;
 }
