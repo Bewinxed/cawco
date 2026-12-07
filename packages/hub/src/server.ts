@@ -658,6 +658,7 @@ import {
 import { createProjectStops } from "./project-stops";
 import { projectTrash } from "./project-trash";
 import { createProviderRetries } from "./provider-retries";
+import { createPullOwnersBackfill } from "./pull-owners-backfill";
 import { createPush, pushRoutes } from "./push";
 import { createReach } from "./reach";
 import { createReachCalls } from "./reach-calls";
@@ -1773,6 +1774,7 @@ export const createServer = (
     touched: () => touched,
     usageCounter: () => usageCounter,
     sessionPulls: () => sessionPulls,
+    pullOwnersBackfill: () => pullOwnersBackfill,
     summarisers: () => summarisers,
     embedKeyOf: () => embedKeyOf,
     originKeyOf: () => originKeyOf,
@@ -9895,6 +9897,9 @@ export const createServer = (
       tasks: await tasksWaiting(),
     }),
   });
+  // The requests sessions opened from their shell before ownership was
+  // recorded, read once from each machine's transcripts as it registers.
+  const pullOwnersBackfill = createPullOwnersBackfill(ctx);
   // Read whole once on its own thread; from here on it hears what moved.
   viewsThread.start();
   lifetime.onClose(() => viewsThread.close());

@@ -48,14 +48,14 @@ import { mergeProjectPages } from "./merge-project-pages";
 import {
   ARTIFACT_HISTORIES_SHED,
   FILE_HASHES,
-  PULL_OWNERS,
+  PULL_OWNERS_LEDGER,
 } from "./migration-names";
 import { logMovesUnread } from "./move-states-unread";
 import { logOutputsUnread } from "./outputs-unread";
 import { logOwedSendsUnread } from "./owed-sends-unread";
 import { logPassScopesUnread } from "./pass-scopes-unread";
 import { logPlatformsRoutesUnread } from "./platforms-routes-unread";
-import { backfillPullOwnersOnce } from "./pull-owners-backfill";
+import { ownLedgerPullsOnce } from "./pull-owners-ledger";
 import { logQueuedUnread } from "./queued-unread";
 import { rehashStoredFilesOnce } from "./rehash-stored-files";
 import { logRelayPortsUnread } from "./relay-ports-unread";
@@ -504,11 +504,11 @@ export const MIGRATION_STEPS: readonly Step[] = [
     },
   },
   {
-    name: PULL_OWNERS,
+    name: PULL_OWNERS_LEDGER,
     after: "latest",
     at: "opened",
     run: (db) => {
-      backfillPullOwnersOnce(db, PULL_OWNERS);
+      ownLedgerPullsOnce(db, PULL_OWNERS_LEDGER);
     },
   },
 ];

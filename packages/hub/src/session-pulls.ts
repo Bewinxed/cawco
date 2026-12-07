@@ -13,8 +13,9 @@
  *   result comes, and each request the result names is the session's.
  *
  * A request nobody opened through a session is nobody's, and nothing
- * follows it. Those opened before the hub recorded this were recorded once
- * from their sessions' transcripts (db pull-owners-backfill.ts).
+ * follows it. Those opened before the hub recorded this are recorded once
+ * from the write ledger (db pull-owners-ledger.ts) and from each machine's
+ * transcripts (pull-owners-backfill.ts).
  */
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { NeutralMessage } from "@cawco/core/session-messages";
@@ -84,20 +85,65 @@ const commandOf = (input: unknown): string => {
   return "";
 };
 
+/**
+ * A reader of one session's frames, in the order it said them: a shell call
+ * that opens a request is kept by its id; its result, when it did not fail,
+ * names the requests the session opened. Answers each frame's. The live
+ * stream reads a session with one ({@link createSessionPulls} `observe`), and
+ * the backfill reads a window of a stored transcript with another
+ * (pull-owners-backfill.ts), so both read alike.
+ */
+export const pullReader = () => {
+  /** The shell calls that open a request, by their tool_use id, until their result comes. */
+  const opening = new Set<string>();
+  const read = (message: NeutralMessage): string[] => {
+    if (message.type === "assistant") {
+      for (const block of message.message.content) {
+        if (
+          block.type === "tool_use" &&
+          shellOpensPull(commandOf(block.input))
+        ) {
+          opening.add(block.id);
+        }
+      }
+      return [];
+    }
+    if (!(
+      message.type === "user" &&
+      opening.size > 0 &&
+      Array.isArray(message.message.content)
+    )) {
+      return [];
+    }
+    return message.message.content.flatMap((block: unknown) => {
+      const result = toolResultOf(block);
+      return result && opening.delete(result.id) && !result.error
+        ? pullUrlsIn(resultText(result.content))
+        : [];
+    });
+  };
+  return {
+    read,
+    /** Whether a call it kept still waits on its result. */
+    waiting: () => opening.size > 0,
+  };
+};
+
 export const createSessionPulls = ({ db }: SessionPullsDeps) => {
-  /** Each session's shell calls that open a request, by their tool_use id, until their result comes. */
-  const opening = new Map<string, Set<string>>();
+  /** Each session's reader while a call it kept waits on its result. */
+  const readers = new Map<string, ReturnType<typeof pullReader>>();
 
   /**
    * `instanceId` owns the request at `url`: recorded on it, under the
-   * project its records live in. A URL that names no pull or merge
-   * request, or no session, records nothing.
+   * project its records live in. Answers whether it is new to the session;
+   * a URL that names no pull or merge request, or no session, records
+   * nothing.
    */
-  const own = (instanceId: string, url: string, via: PullVia): void => {
+  const own = (instanceId: string, url: string, via: PullVia): boolean => {
     const ref = itemOfUrl(url);
     const [row] = db.getInstancesByIds([instanceId]);
     if (!(ref?.kind === "pr" && row)) {
-      return;
+      return false;
     }
     const made = db.sessionPulls.own({
       instanceId,
@@ -110,9 +156,10 @@ export const createSessionPulls = ({ db }: SessionPullsDeps) => {
         `[session-pulls] ${shortId(instanceId)} owns ${ref.url} (${via})`
       );
     }
+    return made;
   };
 
-  /** Each request a text names, owned by `actor` (a connection's answer, a shell call's output). */
+  /** Each request a text names, owned by `actor` (a connection's answer). */
   const ownNamed = (
     actor: Pick<InstanceRow, "id">,
     text: string,
@@ -123,53 +170,20 @@ export const createSessionPulls = ({ db }: SessionPullsDeps) => {
     }
   };
 
-  /** An assistant frame's shell calls that open a request, kept by their id. */
-  const observeCalls = (
-    instanceId: string,
-    message: NeutralMessage & { type: "assistant" }
-  ): void => {
-    for (const block of message.message.content) {
-      if (block.type === "tool_use" && shellOpensPull(commandOf(block.input))) {
-        const calls = opening.get(instanceId) ?? new Set<string>();
-        opening.set(instanceId, calls.add(block.id));
-      }
-    }
-  };
-
-  /** A user frame's results of kept calls: each that did not fail names requests the session now owns. */
-  const observeResults = (
-    instanceId: string,
-    calls: Set<string>,
-    content: readonly unknown[]
-  ): void => {
-    for (const block of content) {
-      const result = toolResultOf(block);
-      if (result && calls.delete(result.id) && !result.error) {
-        ownNamed({ id: instanceId }, resultText(result.content), "shell");
-      }
-    }
-    if (calls.size === 0) {
-      opening.delete(instanceId);
-    }
-  };
-
   /**
-   * A frame of a session's stream (agent-socket turn-flow.ts `observers`):
-   * a shell call that opens a request is kept by its id; its result, when
-   * it did not fail, names the requests the session now owns.
+   * A frame of a session's stream (agent-socket turn-flow.ts `observers`),
+   * read by the session's {@link pullReader}: each request it names the
+   * session now owns.
    */
   const observe = (instanceId: string, message: NeutralMessage): void => {
-    if (message.type === "assistant") {
-      observeCalls(instanceId, message);
-      return;
+    const reader = readers.get(instanceId) ?? pullReader();
+    for (const url of reader.read(message)) {
+      own(instanceId, url, "shell");
     }
-    const calls = opening.get(instanceId);
-    if (
-      message.type === "user" &&
-      calls &&
-      Array.isArray(message.message.content)
-    ) {
-      observeResults(instanceId, calls, message.message.content);
+    if (reader.waiting()) {
+      readers.set(instanceId, reader);
+    } else {
+      readers.delete(instanceId);
     }
   };
 

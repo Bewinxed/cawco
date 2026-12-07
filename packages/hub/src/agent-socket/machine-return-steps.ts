@@ -90,6 +90,7 @@ export type MachineReturnContext = Pick<
   | "takeUpMovesOn"
   | "toolFacts"
   | "transcripts"
+  | "pullOwnersBackfill"
   | "triggers"
   | "unknownAccountsOf"
   | "usabilityFeedback"
@@ -366,6 +367,9 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
         )
       )
     );
+    // The requests its sessions opened from their shell before ownership
+    // was recorded, read from its transcripts once (pull-owners-backfill.ts).
+    ctx.pullOwnersBackfill.machineRegistered(message.machineId);
     const { custody } = agentFrame;
     ctx.keepCustody(message.machineId, custody);
     const heldIds = new Set(
