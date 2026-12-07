@@ -1905,6 +1905,16 @@ export const workspaces = sqliteTable(
      * by it and the source stays held with its work as its own.
      */
     cutFromUnread: text("cut_from_unread"),
+    /**
+     * When the hub told of this workspace that its retirement keeps failing
+     * (workspaces.ts `settleFailed`): to the session that started its work
+     * while that session takes input, else to the person in Needs you. Kept
+     * on the row, so each stuck workspace is told once in its life, never
+     * once per hub start (2026-12-07: five fresh sessions on one finished
+     * delegate, each after a restart). Null until told, and again once a
+     * settle of it goes through.
+     */
+    settleToldAt: timestamp("settle_told_at"),
     createdAt: stampedNow("created_at"),
   },
   (table) => [index("workspaces_cut_from").on(table.cutFromWorkspace)]
@@ -4671,6 +4681,13 @@ export const fleetWatchNotices = sqliteTable("fleet_watch_notices", {
   title: text("title").notNull(),
   body: text("body").notNull(),
   at: timestamp("at").notNull(),
+  /**
+   * The workspace it tells of, for a notice of the hub's own housekeeping
+   * (workspaces.ts `settleFailed`): it stands while that workspace does,
+   * whatever becomes of its session, and goes as the workspace settles.
+   * Null for a notice about the session itself.
+   */
+  workspaceId: text("workspace_id"),
 });
 
 /**

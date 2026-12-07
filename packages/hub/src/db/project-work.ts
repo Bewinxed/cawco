@@ -527,6 +527,7 @@ export interface WorkRowsDb {
         | "heldAt"
         | "holding"
         | "movedUntold"
+        | "settleToldAt"
         | "state"
         | "tmp"
       >
