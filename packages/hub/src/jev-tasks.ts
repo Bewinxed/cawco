@@ -9,6 +9,8 @@
  *   checks makes it a duplicate.
  * - **Triage** (choice), as a task is filed while Jev is on: its `triage`
  *   field. Off: a session triages when asked (the triage skill).
+ * - **Jev failing** takes each row's off rule, as Jev off does
+ *   (jev-placement.ts `orOff`): nothing waits on Jev.
  * - **Not a routine.** A task that starts on its own (§5.5) is filed with
  *   neither: it is no one-off work, and only its trigger starts it.
  * - **Phone requests** (choice + fill): a sentence from the phone about the
@@ -30,10 +32,12 @@ import {
   duplicateBriefSize,
   head,
   JEV_BUDGET_CHARS,
+  type JevFailed,
   jevDuplicate,
   jevPhone,
   jevTriage,
   offLine,
+  orOff,
   type PhoneAction,
   sameFilesAndChecks,
   TRIAGE_FIELD,
@@ -207,12 +211,14 @@ export const createJevTasks = ({
   const duplicateBySession = (
     projectId: string,
     task: TaskView,
-    candidates: TaskView[]
+    candidates: TaskView[],
+    failed?: JevFailed
   ): DuplicateOutcome => {
     offLine(
       "duplicates",
       projectId,
-      `${task.id} was filed by a session; it compares ${candidates.length} open tasks`
+      `${task.id} was filed by a session; it compares ${candidates.length} open tasks`,
+      failed
     );
     return {
       by: "session",
@@ -246,14 +252,16 @@ export const createJevTasks = ({
       };
       return none;
     }
-    let outcome: DuplicateOutcome;
-    if (jev) {
-      outcome = await duplicateByJev(jev, projectId, task, candidates);
-    } else if (filer === "session") {
-      outcome = duplicateBySession(projectId, task, candidates);
-    } else {
-      outcome = await duplicateByRule(projectId, task, candidates);
-    }
+    const byOffRule = (failed?: JevFailed) =>
+      filer === "session"
+        ? duplicateBySession(projectId, task, candidates, failed)
+        : duplicateByRule(projectId, task, candidates, failed);
+    const outcome: DuplicateOutcome = jev
+      ? await orOff(
+          () => duplicateByJev(jev, projectId, task, candidates),
+          byOffRule
+        )
+      : await byOffRule();
     return notCompared > 0 &&
       (!("duplicateOf" in outcome) || outcome.duplicateOf === null)
       ? { ...outcome, notCompared }
@@ -264,7 +272,8 @@ export const createJevTasks = ({
   const duplicateByRule = async (
     projectId: string,
     task: TaskView,
-    candidates: TaskView[]
+    candidates: TaskView[],
+    failed?: JevFailed
   ): Promise<DuplicateOutcome> => {
     const mine = briefOf(task);
     const same = candidates.find((each) =>
@@ -274,7 +283,8 @@ export const createJevTasks = ({
       offLine(
         "duplicates",
         projectId,
-        `${task.id} was filed by no session; no open task has exactly its files and checks`
+        `${task.id} was filed by no session; no open task has exactly its files and checks`,
+        failed
       );
       return { by: "rule", duplicateOf: null };
     }
@@ -287,7 +297,8 @@ export const createJevTasks = ({
     offLine(
       "duplicates",
       projectId,
-      `${task.id} was filed by no session; ${same.id} has exactly its files and checks, so it is a duplicate${refusedWhy ? `, but it was not dropped: ${refusedWhy}` : ""}`
+      `${task.id} was filed by no session; ${same.id} has exactly its files and checks, so it is a duplicate${refusedWhy ? `, but it was not dropped: ${refusedWhy}` : ""}`,
+      failed
     );
     return refusedWhy
       ? { by: "rule", duplicateOf: null, note: refusedWhy }
@@ -307,7 +318,20 @@ export const createJevTasks = ({
     if (task.kind === "done" || task.kind === "dropped") {
       return;
     }
-    const state = await jevTriage(jev, projectId, task);
+    const state = await orOff(
+      () => jevTriage(jev, projectId, task),
+      (failed) => {
+        offLine(
+          "triage",
+          projectId,
+          `${id} stays untriaged; a session triages it when asked`,
+          failed
+        );
+      }
+    );
+    if (state === undefined) {
+      return;
+    }
     const triaged = await tasks.update(
       projectId,
       id,
@@ -589,12 +613,13 @@ export const createJevTasks = ({
     if (task instanceof ElysiaStatus) {
       return task;
     }
-    const jev = key();
-    if (!jev) {
+    /** Phone requests' off rule: the project's conversation reads the sentence. */
+    const byLead = async (failed?: JevFailed) => {
       offLine(
         "phone",
         projectId,
-        `the project's conversation reads the sentence${task ? ` about ${task.id}` : ""}`
+        `the project's conversation reads the sentence${task ? ` about ${task.id}` : ""}`,
+        failed
       );
       const told = await toLead(projectId, sentence, task?.id);
       if (told) {
@@ -606,8 +631,18 @@ export const createJevTasks = ({
         text: "Caw reads it.",
       };
       return done;
+    };
+    const jev = key();
+    if (!jev) {
+      return await byLead();
     }
-    const decided = await phoneByJev(jev, projectId, sentence, task);
+    const decided = await orOff(
+      () => phoneByJev(jev, projectId, sentence, task),
+      (failed) => ({ failed })
+    );
+    if ("failed" in decided) {
+      return await byLead(decided.failed);
+    }
     if (decided instanceof ElysiaStatus) {
       return decided;
     }

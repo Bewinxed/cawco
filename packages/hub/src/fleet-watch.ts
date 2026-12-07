@@ -133,6 +133,9 @@ import { isLive } from "./work-item-state";
 const STALL_SWEEP_MS = 60_000;
 /** Jev answers inside a minute or the question is over. */
 const JEV_TIMEOUT_MS = 60_000;
+/** Fleet watch's off rule (§5.9), taken when Jev fails as when it is off. */
+const JEV_FAILED =
+  "off rule decided: no semantic signal, the code signals still climb the ladder";
 /**
  * What Jev and triage read, dealt out of Jev's window, the smaller of the
  * two, in the proportion the cuts had to one another: the slice (as
@@ -1136,8 +1139,8 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           case "answered":
             break;
           case "unanswered":
-            // Not answered is not a yes: nothing opens.
-            log(row, row.id, jevUnanswered(asking.after));
+            // Not answered is not a yes: the off rule, nothing opens.
+            log(row, row.id, `${jevUnanswered(asking.after)}; ${JEV_FAILED}`);
             return;
           default:
             unhandled("read", asking);
@@ -1160,7 +1163,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         log(
           row,
           row.id,
-          `Jev failed: ${error instanceof Error ? error.message : String(error)}`
+          `Jev failed: ${error instanceof Error ? error.message : String(error)}; ${JEV_FAILED}`
         );
       });
   };
