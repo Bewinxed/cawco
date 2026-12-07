@@ -5,7 +5,12 @@
 
   /**
    * How the options stand: `chips`, a row of option chips wrapping whole
-   * chips (ui/chip `chipsVariants`); `list`, one full-width row per option,
+   * chips (ui/chip `chipsVariants`); `grid`, the same chips on equal
+   * columns, as many as hold a chip's least width (`--option-cell`), each
+   * chip filling its column and its words wrapping inside it, so every
+   * chip's leading edge stands on a column line and the rows never run
+   * ragged (the owner's pin 2 on Home's question card: "where is there zero
+   * alignment effort here"); `list`, one full-width row per option,
    * for options that carry a description under their label; `tiles`, equal
    * tiles on a grid of `--tiles-cols` columns (`--tiles-cols-phone` under the
    * phone line), each its name over its note (OptionTiles), every row as
@@ -24,6 +29,7 @@
     variants: {
       layout: {
         chips: "",
+        grid: "grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--option-cell,--spacing(28))),1fr))]",
         list: "grid grid-cols-1",
         tiles:
           "grid grid-cols-(--tiles-cols) max-phone:grid-cols-(--tiles-cols-phone)",

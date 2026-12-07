@@ -6,7 +6,7 @@ export interface OptionGroupProps {
   /** The chosen option's mark glides from the last one (one pick, every group): the kit's `highlight` pill, the options' own fill and edge clear. */
   glide: () => boolean;
   /** How the options stand (option-group.svelte `optionGroupVariants`). */
-  layout: () => "chips" | "list" | "tiles";
+  layout: () => "chips" | "grid" | "list" | "tiles";
   multiple: () => boolean;
   /** A record of a pick already made: no press changes it. */
   readonly: () => boolean;

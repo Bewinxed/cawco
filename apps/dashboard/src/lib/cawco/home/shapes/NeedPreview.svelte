@@ -6,20 +6,23 @@
    * well (the graph's stage page, DirectionStage, in the product) over its
    * bare name, as the composer's parked pick shows them (OptionShown, the
    * kit's option that shows its answer). A press, Space or the arrows pick
-   * one, and the pick is the graph's own (`picked`). The glass Open over
-   * each drawing opens every direction large in a dialog over Home
-   * (DirectionPick, at the reading width of a picture), picked there the
-   * same way; the design's graph keeps its full size in the panel.
+   * one, and the pick is the graph's own (`picked`). One Expand, ending
+   * the ask's line, opens the whole set large together in a dialog over
+   * Home (DirectionPick, side by side as its room allows, each at the
+   * reading width of a picture), picked there the same way (the owner's
+   * pin 3 on Home: "why do i have to expand each one individually instead
+   * of expanding the view that shows me the 3 decisions?"); the design's
+   * graph keeps its full size in the panel.
    */
-  import { commonWords } from "@cawco/core/words/common";
   import type { Snippet } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import {
     OptionGroup,
     OptionShown,
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
-  import { IconEye } from "#lib/icons.js";
+  import { IconEye, IconMaximize } from "#lib/icons.js";
   import DirectionPick from "../../graph/DirectionPick.svelte";
   import type { ShapeNeed, ShapeVerdict } from "./home-shape";
 
@@ -58,7 +61,23 @@
   }
 </script>
 
-<p class="m-0 type-body text-tx text-pretty" id="{uid}-ask">{pick.ask}</p>
+<div class="flex min-w-0 lead-axis gap-space-2">
+  <p class="m-0 min-w-0 type-body text-tx text-pretty" id="{uid}-ask">
+    {pick.ask}
+  </p>
+  <div class="ms-auto flex flex-none lead-mark">
+    <Button
+      aria-haspopup="dialog"
+      icon={IconMaximize}
+      label="Expand"
+      onclick={() => {
+        large = true;
+      }}
+      size="xs"
+      variant="ghost"
+    />
+  </div>
+</div>
 <OptionGroup
   aria-labelledby="{uid}-ask"
   class="w-full"
@@ -68,16 +87,7 @@
   bind:value={() => (picked ? [picked] : []), (next) => choose(next[0])}
 >
   {#each pick.directions as direction, at (direction.key)}
-    <OptionShown
-      id="{uid}-{at}"
-      open={{
-        label: commonWords.openNamed(direction.name),
-        open: () => {
-          large = true;
-        },
-      }}
-      value={direction.key}
-    >
+    <OptionShown id="{uid}-{at}" value={direction.key}>
       {#snippet picture()}{@render draw(pick, direction)}{/snippet}
       <span class="min-w-0 text-pretty wrap-anywhere type-label"
         >{direction.name}</span
