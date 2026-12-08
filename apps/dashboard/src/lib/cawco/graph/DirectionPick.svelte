@@ -5,8 +5,8 @@
    * (transcript/ParkedPrompt.svelte) and where a reply's block shows the
    * design (views/openui/BlockPreview.svelte, tsk-599), as the kit's
    * option card (OptionCard): its question heading the card, each direction
-   * its live drawing in its well (`drawing`, the graph's own stage page,
-   * DirectionStage, in the product) over its bare name and the agent's line
+   * its live drawing (`drawing`, from the design's build through the
+   * Preview, DirectionDrawing, in the product) over its bare name and the agent's line
    * on where it shows. As many across as hold the narrowest drawing worth
    * comparing, one under another below (tiles.ts).
    *

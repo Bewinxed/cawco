@@ -21,7 +21,7 @@ import type {
   PreviewSource,
   PreviewUnavailable,
 } from "./preview/protocol";
-import type { MediaBuild } from "./stage-build";
+import { type MediaBuild, withArgs } from "./stage-build";
 import type { PartRead } from "./stage-graph";
 import type { MeasureAsk, MeasureRead } from "./stage-measure";
 import type { TuneKeep, TuneWritten } from "./stage-tune";
@@ -237,13 +237,17 @@ export type DecisionMedia = {
 
 /**
  * The key of a Preview's at-rest shape: its stories, in the order it names
- * them (empty for every story), and the width it names (`@1280`; none where
- * it names none), at which a story of no width of its own lays itself out.
+ * them (empty for every story), the width it names (`@1280`; none where it
+ * names none), at which a story of no width of its own lays itself out,
+ * and the args a direction sets over them (`#` and their JSON; none where
+ * it sets none), which may draw it at another size.
  */
 export const storiesKey = (
   stories: readonly string[],
-  width: number | null
-): string => `${stories.join("|")}${width === null ? "" : `@${width}`}`;
+  width: number | null,
+  args?: Readonly<Record<string, unknown>> | null
+): string =>
+  `${stories.join("|")}${width === null ? "" : `@${width}`}${args && Object.keys(args).length > 0 ? `#${JSON.stringify(args)}` : ""}`;
 
 /** Whether `value` is a shape an embed could say: a height past 0 and a width past 0 or none, finite, within reason. Ours: 20,000 px. */
 export const isEmbedShape = (value: unknown): value is EmbedShape => {
@@ -265,12 +269,14 @@ export const isEmbedShape = (value: unknown): value is EmbedShape => {
  * in `stories` (none: every story), and the width the Preview names, which
  * every story it draws is laid out at (the canvas's `width`, agent canvas
  * runtime.ts `viewOf`), its own `parameters.viewport` or none: one story
- * shown at a phone's and a desk's width is two Previews of it.
+ * shown at a phone's and a desk's width is two Previews of it; and the args
+ * a direction sets over them (core stage-build.ts `EMBED_ARGS_PARAM`).
  */
 export const canvasEmbedUrl = (
   embed: string,
   stories: readonly string[],
-  width: number | null
+  width: number | null,
+  args?: Readonly<Record<string, unknown>>
 ): string => {
   const url = new URL(embed);
   url.searchParams.set("by", "embed");
@@ -283,6 +289,7 @@ export const canvasEmbedUrl = (
   } else {
     url.searchParams.set("width", String(width));
   }
+  withArgs(url, args);
   return url.href;
 };
 

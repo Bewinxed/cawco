@@ -56,8 +56,8 @@
    * One direction of a design in a states fixture (InlineBlock.stories.ts),
    * where no stage serves the graph's page: its states file's story mounted
    * as the stage mounts it, the real component with the story's args, in
-   * the graph's own well (DirectionWell), as the product frames the stage's
-   * page there (graph/DirectionStage).
+   * the graph's own well (DirectionWell), where the product draws it from
+   * the design's build (graph/DirectionDrawing).
    */
   import type { ParkedDirection } from "@cawco/core/parked";
   import DirectionWell from "../graph/DirectionWell.svelte";

@@ -272,8 +272,10 @@ import {
 } from "./stage";
 import {
   STAGE_BUILD,
+  STAGE_BUILD_DROP,
   STAGE_BUILD_FILES,
   type StageBuildAnswer,
+  type StageBuildDropped,
   type StageBuildFiles,
 } from "./stage-build";
 import {
@@ -721,6 +723,9 @@ const CONTROLS = {
   [STAGE_BUILD]: reply<StageBuildAnswer>(StageBuildAnswerSchema),
   [STAGE_BUILD_FILES]: reply<StageBuildFiles>(
     z.object({ files: z.record(z.string(), z.string()) })
+  ),
+  [STAGE_BUILD_DROP]: reply<StageBuildDropped>(
+    z.object({ dropped: z.boolean() })
   ),
   [STAGE_COMPONENTS]: reply<DesignMap>(DesignMapSchema),
   [STAGE_SERVE]: reply<StageState>(StageStateSchema),

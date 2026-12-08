@@ -137,6 +137,8 @@ import {
   type CanvasBuildAsk,
   type StageBuild,
   type StageBuildAnswer,
+  type StageBuildDrop,
+  type StageBuildDropped,
   type StageBuildFiles,
   type StageBuildFilesAsk,
 } from "@cawco/core/stage-build";
@@ -216,6 +218,7 @@ import { fromPromise } from "./rejected";
 import {
   buildRecord,
   builtFiles,
+  dropBuild,
   keepBuild,
   recordStands,
 } from "./stage-build";
@@ -229,6 +232,7 @@ import {
   pinsHeld,
   sameAsCheckout,
   stageCloneOf,
+  standingCloneOf,
 } from "./stage-clone";
 import { designsGone, dropDesign, keepDesign } from "./stage-design";
 import { HOST_RUNTIME_ENV, stageHost } from "./stage-host/build";
@@ -2633,6 +2637,52 @@ export async function stageBuildFiles(
     files: await builtFiles(root, ask.artifact, ask.key, ask.names),
   };
 }
+
+/**
+ * Artifact `ask.artifact`'s build removed from this machine as the artifact
+ * is deleted (core `STAGE_BUILD_DROP`): read off the tree as it stands, a
+ * place's stage clone never cut for it nor any stage woken; nothing to
+ * remove where the tree or its toolchain root is gone.
+ */
+export async function dropStageBuild(
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  ask: StageBuildDrop
+): Promise<StageBuildDropped> {
+  const [first] = ask.files;
+  const tree = await standingTreeOf(workspace, ports);
+  if (!(first && tree)) {
+    return { dropped: false };
+  }
+  try {
+    const { root } = stageFor(tree, storyPath(tree, first), true);
+    return { dropped: await dropBuild(root, ask.artifact) };
+  } catch (error) {
+    if (error instanceof StageRefusal) {
+      return { dropped: false };
+    }
+    throw error;
+  }
+}
+
+/** The tree `workspace` serves from as it stands ({@link treeOf}), a place's stage clone never cut; nothing for one gone or a design's, which is never built. */
+const standingTreeOf = async (
+  workspace: WorkspaceRef,
+  ports: StagePorts
+): Promise<Tree | undefined> => {
+  switch (workspaceIdKind(workspace.id)) {
+    case "place": {
+      const clone = await standingCloneOf(workspace);
+      return clone && { ref: workspace, ports, ...clone };
+    }
+    case "design":
+      return;
+    case "clone":
+      return statSync(workspace.path, { throwIfNoEntry: false })?.isDirectory()
+        ? { ref: workspace, ports, folder: workspace.path, boundary: workspace }
+        : undefined;
+  }
+};
 
 /**
  * The components of the toolchain root `dir` is in (`dir` from the clone's

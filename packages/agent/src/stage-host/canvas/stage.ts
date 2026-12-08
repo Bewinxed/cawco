@@ -63,6 +63,7 @@
  */
 
 import { readWithin } from "@cawco/core/bounded";
+import { isRecord } from "@cawco/core/is-record";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { PageBody } from "@cawco/core/page-wire";
 import {
@@ -79,6 +80,7 @@ import {
   type Story,
   storyRefOf,
 } from "@cawco/core/stage";
+import { EMBED_ARGS_PARAM } from "@cawco/core/stage-build";
 import {
   type ClipRead,
   type ComparedStill,
@@ -3162,6 +3164,19 @@ interface ColumnPart {
   section: Section;
 }
 
+/** The args a page's query sets (core stage-build.ts `EMBED_ARGS_PARAM`, JSON of an object); none where it sets none or they don't read. */
+function argsAsked(said: string | null): Record<string, unknown> | undefined {
+  if (!said) {
+    return;
+  }
+  try {
+    const read: unknown = JSON.parse(said);
+    return isRecord(read) ? read : undefined;
+  } catch {
+    // Args that don't read set none.
+  }
+}
+
 /** Where a map card's column stands from the card's corner. */
 const CARD_INSET = { x: 24, y: 16 };
 /** A map card's least zoom. */
@@ -3180,7 +3195,10 @@ const CARD_ZOOM_MIN = 0.1;
 function bootColumn(page: Page): Mode {
   const { sections, view } = page;
   const embed = page.by === "embed";
-  const named = new Set(new URLSearchParams(location.search).getAll("story"));
+  const query = new URLSearchParams(location.search);
+  const named = new Set(query.getAll("story"));
+  /** The args a direction sets over every story it draws (core stage-build.ts `EMBED_ARGS_PARAM`), as the graph draws a direction; none where it sets none. */
+  const args = argsAsked(query.get(EMBED_ARGS_PARAM));
   document.documentElement.classList.add(
     "cawco-column-page",
     embed ? "cawco-embed" : "cawco-map"
@@ -3208,11 +3226,19 @@ function bootColumn(page: Page): Mode {
   };
   const drawn = () => parts.flatMap((one) => [...one.drawings.values()]);
 
-  /** The stories of `all` the page draws: a Preview's the ones it names, in its order; a card's every one, in its file's. */
-  const toDraw = (all: readonly Story[]): Story[] =>
+  /** Whether name `name` (`Story`, or `file:Story` naming its states file) names `story` of states file `file`. */
+  const names = (name: string, file: string, story: string): boolean => {
+    const ref = storyRefOf(name);
+    return ref.story === story && (ref.file === undefined || ref.file === file);
+  };
+
+  /** The stories of states file `file` (`all`) the page draws: a Preview's the ones it names, in its order; a card's every one, in its file's. */
+  const toDraw = (file: string, all: readonly Story[]): Story[] =>
     named.size === 0
       ? [...all]
-      : [...named].flatMap((name) => all.filter((one) => one.name === name));
+      : [...named].flatMap((name) =>
+          all.filter((one) => names(name, file, one.name))
+        );
 
   const scheme = (): Column["scheme"] =>
     view.scheme === "both" ? "light" : view.scheme;
@@ -3422,12 +3448,14 @@ function bootColumn(page: Page): Mode {
     if (sections.some((one) => !one.loaded || one.failure)) {
       return;
     }
-    const have = new Set(
-      sections.flatMap(
-        (one) => one.mod?.SHEET.stories.map((story) => story.name) ?? []
-      )
+    const missing = [...named].filter(
+      (name) =>
+        !sections.some((one) =>
+          one.mod?.SHEET.stories.some((story) =>
+            names(name, one.file, story.name)
+          )
+        )
     );
-    const missing = [...named].filter((name) => !have.has(name));
     if (missing.length === 0) {
       return;
     }
@@ -3455,10 +3483,14 @@ function bootColumn(page: Page): Mode {
   function shown(section: Section): void {
     const part = cleared(section);
     teller?.mounted();
-    for (const story of toDraw(section.mod?.SHEET.stories ?? [])) {
+    for (const story of toDraw(
+      section.file,
+      section.mod?.SHEET.stories ?? []
+    )) {
       const target = resolveState(page, {
         file: section.file,
         story: story.name,
+        ...(args ? { args } : {}),
       });
       if ("refused" in target) {
         continue;

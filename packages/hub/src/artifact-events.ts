@@ -946,6 +946,27 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     return staged;
   };
   /**
+   * {@link onStage} on a tree as it stands, never one brought back: a
+   * workspace that retired or is gone answers `gone` (its clone went with
+   * it, and what it wrote with that), for a call that removes something
+   * the stage wrote (stage-builds.ts `dropAway`).
+   */
+  const onStandingStage = async <K extends ControlName>(
+    stageAt: StageAt,
+    method: K,
+    args: (workspace: WorkspaceRef) => ControlArgs<K>
+  ) => {
+    const retired =
+      workspaceIdKindOf(stageAt) === "clone" &&
+      ctx.db
+        .workspacesNamed(stageAt)
+        .some((one) => one.id === stageAt && one.state === "archived");
+    if (retired || !stageWhere(stageAt)) {
+      return "gone" as const;
+    }
+    return await onStage(stageAt, method, args);
+  };
+  /**
    * Whether a session can no longer act, ever: no one can give it a turn
    * again, the person included. What refuses even their words for good,
    * never a refusal they could clear (a sign-in, a machine coming back, a
@@ -1071,6 +1092,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     waitPageMoved,
     recordFollows,
     onStage,
+    onStandingStage,
     placeFor,
     placeWhere,
     stranded,

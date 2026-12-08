@@ -60,7 +60,7 @@ interface AskCommon {
 export interface ParkedAsk extends AskCommon {
   /** Its artifact's choices as its doc holds them now. */
   choices: Record<string, ChoiceEntry>;
-  /** A direction of a pick, drawn live (DirectionStage). */
+  /** A direction of a pick, drawn from its design's build (DirectionDrawing). */
   drawing: Snippet<[ParkedPick, ParkedDirection]>;
   /** Picked where it lives while it stood here: what, said before it folds. */
   elsewhere: string | null;

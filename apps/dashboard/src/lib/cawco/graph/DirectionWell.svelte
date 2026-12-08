@@ -11,8 +11,10 @@
    * The well one direction of a design is drawn in, wherever a pick between
    * directions stands outside its graph (the composer's parked pick,
    * transcript/ParkedPrompt.svelte): the recessed ground the stage draws on,
-   * its live drawing over it (`children`, the graph's own stage page,
-   * DirectionStage), as tall as the drawing and no less than the well's floor.
+   * its live drawing over it (`children`: a states fixture's stand-in; the
+   * product draws a direction through the Preview, DirectionDrawing, and
+   * stands this well only while the design is on its way or can't be drawn),
+   * as tall as the drawing and no less than the well's floor.
    * The drawing is laid out at least as wide as a picture is read
    * (`zoom-to-picture`): in a well narrower than that (a compact option
    * card on a phone) it is drawn smaller, as a picture scales to its room,

@@ -13,14 +13,28 @@ import { ARTIFACTS_ROOT } from "./config";
 export const BUILDS = join(ARTIFACTS_ROOT, "stage-builds");
 export const BLOBS = join(BUILDS, "blobs");
 
-/** What the hub keeps of an artifact's build: the build, and each file name of it and of the build before it, by its content's hash. */
+/** Where a build was made: the artifact's workspace and its states files, which say whose stage built it, so its machine's copy is found again once the artifact is gone. */
+export interface BuiltAt {
+  files: string[];
+  workspace: string;
+}
+
+/** What the hub keeps of an artifact's build: the build, each file name of it and of the build before it, by its content's hash, and where it was made. */
 export interface HeldBuild {
+  /** Where it was made; none on a build kept before the hub recorded it. */
+  at?: BuiltAt;
   built: StageBuilt;
   /** Each file's content hash by its name: this build's, and the one before it's, whose open frames may still load a chunk of it. */
   names: Record<string, string>;
 }
 
+const BuiltAtSchema: z.ZodType<BuiltAt> = z.object({
+  files: z.array(z.string()),
+  workspace: z.string(),
+});
+
 const HeldBuildSchema: z.ZodType<HeldBuild> = z.object({
+  at: BuiltAtSchema.optional(),
   built: z.object({
     at: z.number(),
     document: z.string(),
@@ -34,6 +48,24 @@ const HeldBuildSchema: z.ZodType<HeldBuild> = z.object({
   }),
   names: z.record(z.string(), z.string()),
 });
+
+/** Where each deleted artifact's machine copy waits to be removed, one record ({@link BuiltAt}) per artifact, until its machine answers. */
+export const DROPPING = join(BUILDS, "dropping");
+
+/** Where artifact `id`'s machine copy waits to be removed. */
+export const droppingPath = (id: string): string =>
+  join(DROPPING, `${id}.json`);
+
+/** The record of artifact `id`'s machine copy waiting to be removed; null where none waits or it doesn't read. */
+export function droppingOf(id: string): BuiltAt | null {
+  try {
+    return BuiltAtSchema.parse(
+      JSON.parse(readFileSync(droppingPath(id), "utf8"))
+    );
+  } catch {
+    return null;
+  }
+}
 
 /** Where artifact `id`'s build is kept. */
 export const heldPath = (id: string): string => join(BUILDS, `${id}.json`);

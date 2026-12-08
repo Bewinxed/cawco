@@ -62,7 +62,8 @@
   import { cleanDetail } from "./command-detail";
   import { askFirst, firstAskLabel } from "./empty-asks";
   import { findIn } from "./find/conversation-find.svelte";
-  import DirectionStage from "./graph/DirectionStage.svelte";
+  import DirectionDrawing from "./graph/DirectionDrawing.svelte";
+  import { followDrawing, tellDrawnShape } from "./graph/design-drawing";
   import HarnessBlock from "./HarnessBlock.svelte";
   import { harnessBlockOf } from "./harness-block.svelte";
   import CawFace from "./home/CawFace.svelte";
@@ -2081,15 +2082,17 @@
 
 <!-- The composer's two slots, drawn by whichever composer is writing to this
      conversation: the one below on a desk, the deck's on a phone. -->
-<!-- A direction of a pick parked in the composer, drawn live on its graph's own stage. -->
+<!-- A direction of a pick parked in the composer, drawn from its design's build as every Preview is. -->
 {#snippet directionDrawing(pick: ParkedPick, direction: ParkedDirection)}
-  <DirectionStage
+  <DirectionDrawing
     args={direction.args}
-    artifact={pick.artifact}
+    artifact={pick.artifact.id}
     file={direction.file}
+    follow={(heard) => followDrawing(viewId, pick.artifact.id, heard)}
     name={direction.name}
     path={pick.path}
     story={direction.story}
+    tell={(told) => tellDrawnShape(viewId, pick.artifact.id, told)}
   />
 {/snippet}
 

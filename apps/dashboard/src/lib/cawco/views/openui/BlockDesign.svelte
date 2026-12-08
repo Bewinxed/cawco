@@ -1,10 +1,10 @@
 <!--
   A design in a reply's block (BlockPreview's, tsk-599): a component
-  artifact of the conversation, framed the way the composer's parked pick
-  frames a direction, on the design graph's own stage page at the
-  artifact's origin (graph/DirectionStage): no second renderer, the real
-  component mounted as the graph's stage mounts it, at the block's width,
-  as tall as the stage says it drew. What it draws is read off its stage
+  artifact of the conversation, drawn as the composer's parked pick draws a
+  direction (graph/DirectionDrawing): from the design's build, through the
+  decision page's own Preview, its frame booting in the same order and
+  standing at the size its story draws; the dev server serves only the
+  design graph open in a panel. What it draws is read off its stage
   address (core block-stills.ts `designDrawings`):
 
   - `frame` names one direction, by its name, or one story, by its export:
@@ -28,8 +28,8 @@
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import DirectionDrawing from "../../graph/DirectionDrawing.svelte";
   import DirectionPick from "../../graph/DirectionPick.svelte";
-  import DirectionStage from "../../graph/DirectionStage.svelte";
   import { blockMediaHere, type JoinedDesign } from "./block-media";
   import KeptStill from "./KeptStill.svelte";
 
@@ -112,14 +112,17 @@
     />
   {:else if Drawer}
     <Drawer {direction} />
-  {:else}
-    <DirectionStage
-      {artifact}
+  {:else if media.pages}
+    {@const pages = media.pages}
+    <DirectionDrawing
       args={direction.args}
+      artifact={design.id}
       file={direction.file}
+      follow={(heard) => pages.follow(design, heard)}
       name={direction.name}
       path={stage}
       story={direction.story}
+      tell={(told) => pages.tell(design, told)}
     />
   {/if}
 {/snippet}

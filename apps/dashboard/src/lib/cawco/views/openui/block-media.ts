@@ -23,6 +23,8 @@ import type { ArtifactSummary } from "@cawco/core/protocol";
 import { type Component, getContext, setContext } from "svelte";
 import type { ServedFile } from "#lib/platform/hub-file.js";
 import { answerOf } from "#lib/platform/hub-read.js";
+import type { ToldShape } from "../../decisions/host/page.svelte.js";
+import type { DesignDrawn } from "../../graph/design-drawing";
 import type { ViewerShot } from "../../lightbox/photoswipe";
 
 /** A design joined live (`BlockPages.join`): its pick written as the graph's head writes it, and let go. */
@@ -35,7 +37,7 @@ export interface JoinedDesign {
 /**
  * What mounts one direction of a design where no stage serves its page (a
  * states fixture): its states file's story, the real component with its
- * args, as the graph's stage mounts it (graph/DirectionStage in the product).
+ * args, as its build draws it (graph/DirectionDrawing in the product).
  */
 export type DirectionDrawer = Component<{ direction: ParkedDirection }>;
 
@@ -43,6 +45,11 @@ export type DirectionDrawer = Component<{ direction: ParkedDirection }>;
 interface BlockPages {
   /** Mounts one direction of a design where no stage serves it (a states fixture); the graph's own stage page when left out. */
   drawer?: DirectionDrawer;
+  /** Follows `design` as a block draws it from its build (graph/design-drawing.ts): `heard` hears its media as they stand and as they move; returns its stop. */
+  follow: (
+    design: ArtifactSummary,
+    heard: (drawn: DesignDrawn) => void
+  ) => () => void;
   /** Where `page` is loaded from, with the origin its frame's words are heard from; or why it can't be. */
   frame: (
     page: ArtifactSummary
@@ -72,6 +79,8 @@ interface BlockPages {
     source: string,
     file: string
   ) => { dark: string; light: string } | null;
+  /** The shape a drawing of `design` said at rest, kept for the next drawing of the same stories, width and args. */
+  tell: (design: ArtifactSummary, told: ToldShape) => void;
 }
 
 /** A Pick's question as the session holds it: its record once asked, and whether it waits now. */

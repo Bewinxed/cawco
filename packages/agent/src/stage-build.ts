@@ -10,7 +10,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import type {
   BuiltStories,
@@ -203,4 +203,24 @@ export async function builtFiles(
     })
   );
   return Object.fromEntries(read.flat());
+}
+
+/** A build's folder name, as the stage takes one (host.ts `BUILD_NAME`): an artifact's id, nothing that leaves the builds folder. */
+const BUILD_NAME = /^[\w-]{1,64}$/u;
+
+/** Artifact `artifact`'s build at toolchain root `root` removed, its record with it; whether one stood. */
+export async function dropBuild(
+  root: string,
+  artifact: string
+): Promise<boolean> {
+  if (!BUILD_NAME.test(artifact)) {
+    return false;
+  }
+  const folder = buildFolder(root, artifact);
+  const stood = await stat(folder).then(
+    () => true,
+    () => false
+  );
+  await rm(folder, { recursive: true, force: true });
+  return stood;
 }

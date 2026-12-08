@@ -10,7 +10,7 @@
    *   agent's line on where in the product its value shows; stacked one
    *   under another where the composer is narrow (graph/DirectionPick,
    *   which a reply's block draws a design's directions with too). The
-   *   drawing is the graph's own stage (`drawing`, DirectionStage). Each
+   *   drawing is drawn from the design's build (`drawing`, DirectionDrawing). Each
    *   name is an option chip with its digit: a press, Space or the digit
    *   picks, writing the graph's `picked` as the graph head's Pick does.
    * - **A decision card** (its page's): the page's own card (decisions/host
@@ -85,7 +85,7 @@
     choices: Record<string, ChoiceEntry>;
     /** It was answered where it lives while it stood here: what was picked there, said before the composer folds. */
     elsewhere?: string | null;
-    /** A direction of the pick, drawn live (DirectionStage). */
+    /** A direction of the pick, drawn from its design's build (DirectionDrawing). */
     drawing: Snippet<[ParkedPick, ParkedDirection]>;
     /** A direction picked, by its key: the graph's `picked`; a sentence when it was not kept. */
     onpick: (key: string) => string | null;

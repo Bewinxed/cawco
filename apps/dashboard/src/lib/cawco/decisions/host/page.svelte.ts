@@ -123,6 +123,48 @@ const PictureSizeSchema = z.object({
   scale: z.number().positive(),
 }) satisfies z.ZodType<PictureSize>;
 
+/** A shape a Preview heard its canvas say at rest, with what it draws: the stories it names, the width and the args it sets (core `storiesKey`). */
+export interface ToldShape {
+  args?: Record<string, unknown>;
+  h: number;
+  stories: string[];
+  w: number | null;
+  width: number | null;
+}
+
+/**
+ * Where a Preview (Preview.svelte) finds what it draws and tells the
+ * shape it heard: on a decision page, the page's media and its `shape`
+ * beside the page's own address; in a reply's block, what the block reads
+ * of its design (views/openui/BlockDesign.svelte). One frame, one boot
+ * order and one sizing for every view that only shows a design.
+ */
+export interface PreviewSource {
+  /** Artifact `id` as the view has it: undefined while it isn't known, null when it is gone. */
+  media: (id: string) => MediaArtifact | undefined;
+  /** The shape heard, kept for the next Preview of the same stories, width and args. */
+  tellShape: (artifact: string, told: ToldShape) => void;
+}
+
+/** The context a Preview finds its source under; none: the decision page's own ({@link pageSource}). */
+export const PREVIEW_SOURCE = "decision-preview-source";
+
+/** A decision page's: its served media, and each shape told beside the page's own address (hub preview.ts `PAGE_SHAPE_PATH`). */
+const pageSource: PreviewSource = {
+  media: (id) => served.media[id],
+  tellShape: (artifact, told) => {
+    fetch("shape", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ artifact, ...told }),
+    }).catch(() => undefined);
+  },
+};
+
+/** The source a Preview under this component draws from (read in its script). */
+export const previewSourceHere = (): PreviewSource =>
+  getContext<PreviewSource | undefined>(PREVIEW_SOURCE) ?? pageSource;
+
 /** The JSON in one of the page's script tags, as `schema`'s shape; `fallback` when it is missing, not JSON, or not that shape. */
 const jsonIn = <S extends z.ZodType>(
   doc: Document,

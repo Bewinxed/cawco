@@ -74,6 +74,7 @@
   holds says so in words where it would stand.
 -->
 <script lang="ts">
+  import { isRecord } from "@cawco/core/is-record";
   import { named as called } from "@cawco/core/named";
   import {
     type FrameSays,
@@ -126,19 +127,24 @@
   import { type Down, downIn } from "../../preview/frame-down";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
   import { type EmbedTurn, embedTurn, scrollerOf } from "./embed-turns.js";
-  import { bridge, pieceName, served } from "./page.svelte.js";
+  import { bridge, pieceName, previewSourceHere } from "./page.svelte.js";
   import Well from "./Well.svelte";
 
   let {
     props,
   }: OpenUIRenderProps<{
     artifact: unknown;
+    /** The args a direction sets over the stories it draws (a reply's block's direction); none where it sets none. */
+    args?: unknown;
     caption?: unknown;
     stories?: unknown;
     width?: unknown;
   }> = $props();
+  /** Where it finds what it draws and tells its shape: the decision page's media, or a reply's block's (page.svelte.ts `PreviewSource`). */
+  const source = previewSourceHere();
   const id = $derived(String(props.artifact ?? ""));
-  const held = $derived(served.media[id]);
+  const held = $derived(source.media(id));
+  const args = $derived(isRecord(props.args) ? props.args : undefined);
   /** A machine's preview's or a component canvas's address on its own origin, loaded on its turn; a page's is {@link pageAddress}. */
   const embedAddress = $derived(
     held?.kind === "page" ? undefined : held?.embed
@@ -153,7 +159,7 @@
     typeof props.width === "number" ? props.width : null
   );
   /** The key its at-rest shape is kept by (core `storiesKey`). */
-  const shapeKey = $derived(storiesKey(stories, namedWidth));
+  const shapeKey = $derived(storiesKey(stories, namedWidth, args));
   let frame = $state<HTMLIFrameElement>();
   /** The box the frame and its wait stand in: where the picture is on the page, for its turn (embed-turns.ts). */
   let box = $state<HTMLDivElement>();
@@ -279,17 +285,12 @@
     if (had?.h === heard.h && had.w === heard.w) {
       return;
     }
-    // Beside the page's own address (hub preview.ts `PAGE_SHAPE_PATH`).
-    fetch("shape", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        artifact: id,
-        stories,
-        width: namedWidth,
-        ...heard,
-      }),
-    }).catch(() => undefined);
+    source.tellShape(id, {
+      stories,
+      width: namedWidth,
+      ...(args ? { args } : {}),
+      ...heard,
+    });
   };
 
   /** What a whole screen's overlay says of the document its frame holds, heard: true for its words, false for any other. */
@@ -573,7 +574,7 @@
     }
     const { build } = held;
     if (!build) {
-      return { at: canvasEmbedUrl(embed, stories, namedWidth) };
+      return { at: canvasEmbedUrl(embed, stories, namedWidth, args) };
     }
     if (build.state === "building") {
       return null;
@@ -581,7 +582,14 @@
     if (build.state === "failed") {
       return { why: build.why };
     }
-    const at = builtUrl(embed, held.id, build.stories, stories, namedWidth);
+    const at = builtUrl(
+      embed,
+      held.id,
+      build.stories,
+      stories,
+      namedWidth,
+      args
+    );
     return at === null ? { why: decisionsWords.previewUnbuilt } : { at };
   });
   /**

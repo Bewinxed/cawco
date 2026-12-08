@@ -212,7 +212,11 @@ import {
   type StageStatus,
   storiesKey,
 } from "@cawco/core/stage";
-import { STAGE_BUILD, STAGE_BUILD_FILES } from "@cawco/core/stage-build";
+import {
+  STAGE_BUILD,
+  STAGE_BUILD_DROP,
+  STAGE_BUILD_FILES,
+} from "@cawco/core/stage-build";
 import { STAGE_TUNE, tuneAskOf } from "@cawco/core/stage-tune";
 import {
   FleetSyncReportSchema,
@@ -2044,6 +2048,7 @@ export const createServer = (
     itemEnded,
     itemLive,
     onStage,
+    onStandingStage,
     personWaitOf,
     placeFor,
     placeWhere,
@@ -5017,6 +5022,18 @@ export const createServer = (
         ? { refused: staged.response.detail }
         : staged.result;
     },
+    drop: async (at, ask) => {
+      const staged = await onStandingStage(at, STAGE_BUILD_DROP, (ref) => [
+        ref,
+        ask,
+      ]);
+      if (staged === "gone") {
+        return { dropped: false };
+      }
+      return staged instanceof ElysiaStatus
+        ? { refused: staged.response.detail }
+        : staged.result;
+    },
     lifetime,
     // Its build moved: the decision pages showing it take their media again; no panel draws a build.
     moved: (id) => {
@@ -5335,6 +5352,8 @@ export const createServer = (
       );
     },
     builtMedia: (id) => stageBuilds.media(id),
+    removeBuild: (row) => stageBuilds.remove(row),
+    lookBuild: (id, why) => stageBuilds.looked(id, why),
     // A waiting design graph's stage kept up; the machine answers before the warm-up runs.
     warmStage: async (at, warm) => {
       const staged = await onStage(at, STAGE_WARM, (ref) => [ref, warm]);
@@ -5766,7 +5785,7 @@ export const createServer = (
           status: 400,
           code: "shape-artifact-id-stories",
           detail:
-            "A shape is { artifact: id, stories: string[], width: the Preview's px or null, h: px, w: px or null }.",
+            "A shape is { artifact: id, stories: string[], width: the Preview's px or null, args?: the direction's args, h: px, w: px or null }.",
         });
       }
       if (!artifacts.pageShows(pageId, canvas)) {
@@ -5776,7 +5795,13 @@ export const createServer = (
           detail: "This page shows no such canvas.",
         });
       }
-      return artifacts.keepSaidShape(canvas, storiesKey(stories, width), shape)
+      // The args a direction sets over its stories, which may draw them at another size.
+      const args = isRecord(told.args) ? told.args : undefined;
+      return artifacts.keepSaidShape(
+        canvas,
+        storiesKey(stories, width, args),
+        shape
+      )
         ? new Response(null, { status: 204 })
         : problemResponse({
             status: 404,
