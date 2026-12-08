@@ -18,7 +18,7 @@
   import HoverPanel from "./HoverPanel.svelte";
   import { conversationHref } from "./links";
   import ReferenceFace, { referenceChipClass } from "./ReferenceFace.svelte";
-  import SessionCard from "./SessionCardLater.svelte";
+  import SessionCard from "./SessionCard.svelte";
   import { sessionLabel } from "./session-name";
   import { sessionAgentMark } from "./session-status";
   import { boardStore } from "./stores/board.svelte";

@@ -43,7 +43,6 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconArrowUpRight } from "#lib/icons.js";
-  import { failureWords } from "#lib/platform/hub-read.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import { ARTIFACT_GLYPH } from "./artifact-glyph";
@@ -54,16 +53,17 @@
   } from "./artifact-names.svelte";
   import HoverPanel from "./HoverPanel.svelte";
   import { pressOutside } from "./press-outside";
-  import type {
-    ArtifactDoc,
-    ArtifactView,
-    DocSync,
+  import {
+    type ArtifactDoc,
+    type ArtifactView,
+    type DocSync,
+    joinArtifact,
   } from "./preview/artifact-doc";
   import { commentAttachments } from "./preview/comment-rows";
-  import PinCard from "./preview/PinCardLater.svelte";
+  import PinCard from "./preview/PinCard.svelte";
   import PinMark, { markState } from "./preview/PinMark.svelte";
   import { pinQuestions } from "./preview/pin-questions";
-  import ThreadSheet from "./preview/ThreadSheetLater.svelte";
+  import ThreadSheet from "./preview/ThreadSheet.svelte";
   import RowFault from "./RowFault.svelte";
   import { openReference } from "./reference-open.svelte";
   import { refusals } from "./refusals.svelte";
@@ -220,11 +220,7 @@
   const joining = $derived(
     open && named && page ? `${page.instanceId} ${named.artifact}` : null
   );
-  /**
-   * The page's doc, joined while the thread is open: its replies live, his
-   * written there. Its module (the doc's sync) is loaded with the first
-   * thread opened, never by a chip standing closed.
-   */
+  /** The page's doc, joined while the thread is open: its replies live, his written there. */
   $effect(() => {
     const at = joining;
     if (!at) {
@@ -234,40 +230,25 @@
     // Every chip naming this artifact reads the open thread's doc live: what
     // is seen here clears their dots too (artifact-names.svelte.ts).
     const hold = holdArtifact(artifactId);
-    let joined: ArtifactDoc | null = null;
-    let left = false;
-    import("./preview/artifact-doc").then(
-      ({ joinArtifact }) => {
-        if (left) {
-          return;
+    const joined = untrack(() =>
+      joinArtifact(
+        session,
+        artifactId,
+        (next) => {
+          view = next;
+          hold.show({ pins: next.pins, choices: next.choices });
+        },
+        (next) => {
+          sync = next;
+        },
+        (why) => {
+          problem = why;
         }
-        joined = untrack(() =>
-          joinArtifact(
-            session,
-            artifactId,
-            (next) => {
-              view = next;
-              hold.show({ pins: next.pins, choices: next.choices });
-            },
-            (next) => {
-              sync = next;
-            },
-            (why) => {
-              problem = why;
-            }
-          )
-        );
-        doc = joined;
-      },
-      (cause: unknown) => {
-        if (!left) {
-          sync = { state: "failed", why: failureWords(cause) };
-        }
-      }
+      )
     );
+    doc = joined;
     return () => {
-      left = true;
-      joined?.destroy();
+      joined.destroy();
       hold.release();
       doc = null;
       view = null;
