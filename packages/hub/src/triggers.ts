@@ -4,7 +4,7 @@
  * gone quiet"). Every trigger on a project's thing (a task's comment or
  * the person's approval, a pin or a page's Send, a card to settle, a
  * routine's run or report, an inbound event, fleet watch's call for an
- * overseer run, an attempt's judgement) is one {@link TriggerEvent} through {@link route}.
+ * overseer run) is one {@link TriggerEvent} through {@link route}.
  * Callers say what happened; this module alone decides who hears it. The
  * project's Caw conversation is never one of them: it hears only what the
  * person types to it and the reports of delegates it started (caw.ts).
@@ -82,7 +82,6 @@ import type { Tasks } from "./tasks";
 import {
   type Carried,
   EVENT_SKILLS,
-  type EventKind,
   PROJECT_ORIGIN,
   type TriggerEvent,
 } from "./trigger-event";
@@ -143,7 +142,6 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
     case "inbound-event":
     case "fleet-watch":
       return "inbound-events";
-    case "attempt-judgement":
     case "connection":
     case "decision":
     case "delegate-report":
@@ -155,9 +153,6 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
       return unhandled("trigger kind", event.kind);
   }
 };
-
-/** The kinds a task's running attempt hears: everything but the judgement of attempts themselves. */
-const ATTEMPT_DEAF: ReadonlySet<EventKind> = new Set(["attempt-judgement"]);
 
 export interface TriggersDeps {
   readonly caps: Pick<Caps, "quiets">;
@@ -322,9 +317,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     event: TriggerEvent
   ): Promise<InstanceRow[]> => {
     const taskId = event.thing.id;
-    const deaf =
-      ATTEMPT_DEAF.has(event.kind) ||
-      (event.kind === "task-input" && !project.attemptsHearComments);
+    const deaf = event.kind === "task-input" && !project.attemptsHearComments;
     const attempts = deaf ? [] : attemptsOf(project, taskId);
     if (attempts.length > 0 || event.kind !== "task-move") {
       return attempts;

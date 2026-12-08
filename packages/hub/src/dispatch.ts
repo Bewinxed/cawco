@@ -104,10 +104,10 @@
  *   frontier task starts once the session that planned it marked it
  *   `ready: yes` (with the project's triggers off, once it has a check),
  *   in board order; a task triaged as anything but `ready-for-agent` never.
- * - **Acceptance** is a `done` choice, settled by the member the project's
- *   Who decides names for `done` on the attempt's own statement of each
- *   line at finish_item ({@link acceptanceOf}); no model judges it unless
- *   that member is one.
+ * - **Acceptance** is settled in code from the attempt's own statement of
+ *   each line at finish_item ({@link acceptanceOf}), unless the project's
+ *   Who decides gives `done` to the person: then the task waits for him.
+ *   No session judges it.
  *
  * It wakes on events only: a work item ending, a task changing, a setting
  * changing, a machine with a checkout coming online. A slow timer looks
@@ -248,13 +248,6 @@ export interface DispatchDeps {
   readonly placement: {
     /** The member the project's Who decides names for `done` (core decides.ts); the person when its table does not read. */
     readonly acceptanceBy: (projectId: string) => Promise<Member>;
-    /** Caw judges a landed attempt's acceptance: a trigger on its task (triggers.ts). */
-    readonly judgeByCaw: (
-      projectId: string,
-      task: { id: string; title: string },
-      item: WorkItemRow,
-      text: string
-    ) => void;
   };
   /**
    * Whether a session hears `item`'s report now (ask-routing.ts
@@ -2200,10 +2193,6 @@ export const createDispatcher = ({
     if (judged instanceof ElysiaStatus) {
       return judged;
     }
-    // A member judges its acceptance: the task stays until it moves it.
-    if (judged === "stays") {
-      return;
-    }
     const kind =
       (judged === "done" && reviewsFirst(stages)) ||
       blockedUnheard(item, stages)
@@ -2278,7 +2267,7 @@ export const createDispatcher = ({
   /**
    * The stage kind an ended attempt sends its task to: a done one at a task
    * with acceptance lines as the project's Who decides settles them
-   * ({@link acceptanceOf}); `stays` while a member judges them.
+   * ({@link acceptanceOf}).
    */
   const kindAfterJudged = async (
     projectId: string,
@@ -2354,25 +2343,19 @@ export const createDispatcher = ({
 
   /**
    * Acceptance (owner, 2026-12-07: "based on whodecides, jev can NOT
-   * possible determine that something meets an acceptance criteria"): an
-   * attempt that ended done at a task with acceptance lines is a `done`
-   * choice, settled by the member the project's Who decides names for
-   * `done` (core decides.ts), on the lines as the attempt stated them at
-   * finish_item (`work_items.acceptance`). No model is asked whether a line
-   * is met unless that member is one.
+   * possible determine that something meets an acceptance criteria";
+   * 2026-12-08, after eight "Judge … attempt" sessions in ninety minutes:
+   * a judgement is made once, by whoever already holds what it needs): an
+   * attempt that ended done at a task with acceptance lines is settled on
+   * the lines as it stated them at finish_item (`work_items.acceptance`).
+   * No session is started to judge it.
    *
-   * - **You**, or a person or channel he added: the task waits for you in
-   *   the first `you` stage (`you`).
-   * - **The agent**: its own statement settles it. Every line met: `done`,
-   *   the lines ticked. Any unmet: `todo`, a comment naming each with its
-   *   evidence, the attempt stamped unmet so the task counts it failed
-   *   (tasks.ts `lastAttemptFailed`) and waits for task_retry. A line it
-   *   did not state: `you`.
-   * - **An agent member** (the Advisor, Common practice, one he added):
-   *   one run of its delegate type on the task judges it and moves it
-   *   (`stays` meanwhile); one that does not start sends it to you.
-   * - **Caw**: a trigger on the task (triggers.ts), the session on it else
-   *   a fresh one, judges it and moves it (`stays`).
+   * - **You**, or a person or channel he added, holds `done`: the task
+   *   waits for you in the first `you` stage (`you`).
+   * - **Anyone else** (Caw, the agent, the Advisor, Common practice, an
+   *   agent he added): the attempt's own statement settles it
+   *   ({@link byStatement}), as the `done` kind says: "With anyone else,
+   *   agents mark their own tasks done."
    */
   const acceptanceOf = async (
     projectId: string,
@@ -2382,34 +2365,28 @@ export const createDispatcher = ({
   ) => {
     const member = await placement.acceptanceBy(projectId);
     switch (member.type) {
-      case "asker":
-        return await byStatement(projectId, task, criteria, item);
-      case "caw":
-        placement.judgeByCaw(
-          projectId,
-          task,
-          item,
-          acceptanceAsk(projectId, task, criteria, item)
-        );
-        return "stays";
-      case "advisor":
-      case "practice":
-      case "agent":
-        return member.delegateType
-          ? await byMember(projectId, task, criteria, item, member.delegateType)
-          : "you";
       case "you":
       case "person":
       case "channel":
         return "you";
+      case "asker":
+      case "caw":
+      case "advisor":
+      case "practice":
+      case "agent":
+        return await byStatement(projectId, task, criteria, item);
       default:
         return unhandled("member type", member);
     }
   };
 
   /**
-   * {@link acceptanceOf} on The agent: the attempt's own statement of each
-   * line settles the task.
+   * {@link acceptanceOf} on anyone but a person: the attempt's own
+   * statement of each line settles the task. Every line met: `done`, the
+   * lines ticked. Any unmet: `todo`, a comment naming each with its
+   * evidence, the attempt stamped unmet so the task counts it failed
+   * (tasks.ts `lastAttemptFailed`) and waits for task_retry. A line it did
+   * not state: `you`.
    */
   const byStatement = async (
     projectId: string,
@@ -2445,71 +2422,6 @@ export const createDispatcher = ({
     db.markAttemptUnmet(item.id);
     return "todo";
   };
-
-  /**
-   * {@link acceptanceOf} on an agent member: one run of its delegate type,
-   * under the task, in the project's place for its work, landing nothing;
-   * it moves the task itself. One that does not start: the task waits for
-   * you.
-   */
-  const byMember = async (
-    projectId: string,
-    task: TaskView,
-    criteria: string[],
-    item: WorkItemRow,
-    type: string
-  ) => {
-    const project = db.project(projectId);
-    const parent = project ? taskParentOf(project, task.id, "you") : undefined;
-    if (!(project && parent?.machineId)) {
-      return "you";
-    }
-    const started = await startForHub(
-      {
-        title: `Acceptance: ${task.title}`,
-        prompt: acceptanceAsk(projectId, task, criteria, item),
-        cwd: parent.cwd,
-        machineId: parent.machineId,
-        type,
-        lands: "none",
-      },
-      parent
-    );
-    if (started instanceof ElysiaStatus) {
-      console.warn(
-        `[dispatch] ${task.id}'s acceptance did not go to ${type}: ${started.response.detail}; it waits for you`
-      );
-      return "you";
-    }
-    console.log(
-      `[dispatch] ${task.id}'s acceptance goes to ${type} (item ${started.item.id})`
-    );
-    return "stays";
-  };
-
-  /**
-   * What a member judging an attempt's acceptance reads: the task, the
-   * commit its work landed as, and each line as the attempt stated it. It
-   * reads the work itself (git, the task's comments and result).
-   */
-  const acceptanceAsk = (
-    projectId: string,
-    task: TaskView,
-    criteria: string[],
-    item: WorkItemRow
-  ): string =>
-    [
-      `Who decides gives this project's \`done\` to you: judge whether ${attemptNamed(item, task)} met the acceptance lines of ${taskLink(projectId, task.id, task.title)}. It ended ${item.state}${landedAs(item) || "; it landed no commit"}.`,
-      `What it stated of each line, its own claim and not a verdict:\n${criteria
-        .map((line) => {
-          const said = statementOf(item.acceptance, line);
-          return said
-            ? `- ${said.met ? "Met" : "Unmet"}: ${line} (${said.evidence})`
-            : `- Not stated: ${line}`;
-        })
-        .join("\n")}`,
-      "Read the work itself: its commits with git, and the task with task_read. Then move the task with task_update: to its done stage when every line is met, its reason naming the commit; else to a todo stage, its reason naming each line not met.",
-    ].join("\n\n");
 
   /**
    * Who an attempt you start from the dashboard reports to: the session
@@ -2602,10 +2514,10 @@ export const createDispatcher = ({
    */
   /**
    * A verdict that a landed attempt did not meet its task's acceptance
-   * lines is a move of the task back to a todo stage by whoever settles its
-   * `done` ({@link acceptanceOf}: the person, a member's run, Caw's
-   * session). That move stamps the attempt unmet, as the attempt's own
-   * statement does, so the task counts it failed and stays off the frontier
+   * lines is a move of the task back to a todo stage by anyone but the hub
+   * (the person, when `done` is his: {@link acceptanceOf}). That move
+   * stamps the attempt unmet, as the attempt's own statement does, so the
+   * task counts it failed and stays off the frontier
    * until task_retry. Told by: anyone but the hub moving a task with
    * acceptance lines into a todo stage while its newest attempt is done,
    * landed whole (no follow-up `error`) and not stamped yet.

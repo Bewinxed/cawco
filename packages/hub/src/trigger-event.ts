@@ -20,7 +20,6 @@ export const PROJECT_ORIGIN = "project";
 export const EVENT_SKILLS = {
   "routine-run": "project-routine-run",
   "delegate-report": "project-delegate-report",
-  "attempt-judgement": "project-attempt-judgement",
   "task-move": "project-task-move",
   "inbound-event": "project-inbound-event",
   "person-request": "project-person-request",

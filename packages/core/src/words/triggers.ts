@@ -82,7 +82,6 @@ const linesOf = (trigger: TriggerLines): string =>
 const DID = {
   "routine-run": "run",
   "delegate-report": "report",
-  "attempt-judgement": "review",
   "task-move": "moved",
   "inbound-event": "event",
   "person-request": "your request",
