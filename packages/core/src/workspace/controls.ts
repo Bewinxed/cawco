@@ -527,8 +527,9 @@ export interface WorkspaceArchived {
 /**
  * What a workspace holds that is nowhere else, read with git on its machine's
  * host once its boundary is closed (agent workspace.ts `closeClone`): commits
- * on HEAD or any local branch that no remote-tracking ref of `origin` has
- * (`git rev-list --count HEAD --branches --not --remotes=origin`: landed work
+ * on HEAD or any local branch that no remote-tracking branch has, every
+ * branch of `origin` fetched first (core own-commits.ts;
+ * `git rev-list --count HEAD --branches --not --remotes`: landed work
  * was pushed, whether onto the base or to a branch of its own, and a cut
  * again fetches it from `origin`), entries of `git status
  * --porcelain` (untracked files included; the paths `skip` names, the outputs

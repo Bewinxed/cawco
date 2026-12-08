@@ -5,7 +5,10 @@ import type { ControlArgs, ControlName } from "@cawco/core/control-table";
 import { makeJoin } from "@cawco/core/effect/join";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
-import { ownCommitsShell } from "@cawco/core/own-commits";
+import {
+  FETCH_ORIGIN_BRANCHES,
+  ownCommitsShell,
+} from "@cawco/core/own-commits";
 import type { InstanceRow, InstanceStatus } from "@cawco/core/protocol";
 import { artifactLink } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
@@ -1987,12 +1990,16 @@ export const createWorkspaces = ({
       );
       const lines = (name: string): string =>
         `{ [ -z "$${name}" ] || printf '%s\\n' "$${name}"; } | wc -l`;
-      // The counts on the first three lines; then, each after a line of its
-      // own, the newest commit subjects on no remote and the outputs folder.
+      // Every branch of origin fetched first (core own-commits.ts): a commit
+      // another workspace pushed to a branch this clone never fetched is on
+      // a remote. A fetch that fails reads the refs the clone has, which
+      // only ever counts more. Then the counts on the first three lines;
+      // then, each after a line of its own, the newest commit subjects on no
+      // remote and the outputs folder.
       const read = await command(
         workspace.machineId,
         workspace.path,
-        `${SAFE_GIT_SHELL}a=$( ${ownCommitsShell(workspace.base || undefined, landedFrom(id))} ) && s=$(git status --porcelain${skip.length > 0 ? ` -- .${skip.join("")}` : ""}) && t=$(git stash list) && echo "$a" && ${lines("s")} && ${lines("t")} && echo ${READ_PART} && git log -${SUBJECTS_READ} --format=%s HEAD --not --remotes=origin && echo ${READ_PART} && { ${SCRATCH_OUTPUTS_LIST}; }`,
+        `${SAFE_GIT_SHELL}{ git fetch --quiet --no-tags --prune --no-write-fetch-head origin ${shellQuote(FETCH_ORIGIN_BRANCHES)} > /dev/null 2>&1 || :; } && a=$( ${ownCommitsShell(workspace.base || undefined, landedFrom(id))} ) && s=$(git status --porcelain${skip.length > 0 ? ` -- .${skip.join("")}` : ""}) && t=$(git stash list) && echo "$a" && ${lines("s")} && ${lines("t")} && echo ${READ_PART} && git log -${SUBJECTS_READ} --format=%s HEAD --not --remotes && echo ${READ_PART} && { ${SCRATCH_OUTPUTS_LIST}; }`,
         undefined,
         refOf(workspace),
         { noWait: true }
@@ -2893,12 +2900,20 @@ export const createWorkspaces = ({
           source.base,
         ]);
       } finally {
-        if (source.state === "held") {
-          const closed = await closeWorkspace(
-            source,
-            "keep",
-            handedOver(source)
+        // Closed again only once nothing holds it ({@link holdsOf}), as every
+        // other close of a held workspace waits: a design graph's stage
+        // serving from it runs in the boundary this read joined, and a close
+        // now would end that stage with it. The boundary closes by itself
+        // once nothing runs in it (agent looks.ts `sweepQuiet`).
+        const [now] = db.workspacesNamed(id);
+        const [hold] =
+          now?.state === "held" ? holdsOf(now, db.workItemsIn(now.id)) : [];
+        if (hold) {
+          console.log(
+            `[workspaces] ${id}: its branch was read, and it stays open while held: ${hold.words}`
           );
+        } else if (now?.state === "held") {
+          const closed = await closeWorkspace(now, "keep", handedOver(now));
           if (closed instanceof ElysiaStatus) {
             console.warn(
               `[workspaces] ${source.id}: held again after its branch was read, and not closed: ${closed.response.detail}`

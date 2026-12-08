@@ -5158,7 +5158,7 @@ export const createWorkItems = ({
     const read = await command(
       workspace.machineId,
       workspace.path,
-      `${SAFE_GIT_SHELL}git rev-list --count HEAD --not --remotes=origin && ${statusCommand(db.workItemOutputs(item.id))} | wc -l`,
+      `${SAFE_GIT_SHELL}git rev-list --count HEAD --not --remotes && ${statusCommand(db.workItemOutputs(item.id))} | wc -l`,
       undefined,
       refOf(workspace),
       { noWait: true }

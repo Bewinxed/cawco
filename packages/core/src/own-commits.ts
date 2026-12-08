@@ -5,8 +5,8 @@
  * the hub inside a live boundary (workspaces.ts `unlandedOf`, what a cold
  * follow-up and a stop say it holds).
  *
- * A commit counts when HEAD or a local branch has it and no ref of `origin`
- * does (`git rev-list HEAD --branches --not --remotes=origin`: landed work
+ * A commit counts when HEAD or a local branch has it and no remote-tracking
+ * branch does (`git rev-list HEAD --branches --not --remotes`: landed work
  * was pushed, onto the base or to a branch of its own), past the commits
  * `landed` reaches (hub landing-run.ts `vouchLanded`), unless a commit on
  * `origin/<base>` that the clone does not have carries the same change
@@ -22,8 +22,18 @@
  * merge or an empty commit has no patch id and always counts, and so does a
  * commit whose change landed altered (a conflict resolved on the way):
  * those are the parent's to decide.
+ *
+ * The remote-tracking branches are only as new as the clone's last fetch of
+ * them: each caller fetches every branch of `origin` first
+ * ({@link FETCH_ORIGIN_BRANCHES}). On 2026-12-07 and 2026-12-08 workspaces
+ * 9844a259, 6163d4ce, 637db9e0, 446aea5d and 1a86929a were held with 192
+ * to 202 "commits on no remote", every one on origin's cawco/design-line,
+ * which their clones, cut with only the base fetched, had never fetched.
  */
 import { shellQuote } from "./shell-quote";
+
+/** The refspec that fetches every branch of `origin` into its remote-tracking refs, as a clone's default fetch does. */
+export const FETCH_ORIGIN_BRANCHES = "+refs/heads/*:refs/remotes/origin/*";
 
 /** A full commit id: what `landed` holds, never an option. */
 export const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/u;
@@ -58,7 +68,7 @@ fi
 `
     : "";
   return `(
-own=$(git rev-list HEAD --branches --not --remotes=origin ${landed.join(" ")}) || exit 1
+own=$(git rev-list HEAD --branches --not --remotes ${landed.join(" ")}) || exit 1
 n=$(printf '%s' "$own" | grep -c . || true)
 ${matched}echo "$n"
 )`;
