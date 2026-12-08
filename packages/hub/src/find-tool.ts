@@ -80,7 +80,11 @@ import {
   withWords,
   wordsOf,
 } from "@cawco/core/find-match";
-import { shareOut, TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
+import {
+  answerShare,
+  shareOut,
+  TOOL_ANSWER_CHARS,
+} from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import { DAY_MS } from "@cawco/core/time";
@@ -105,6 +109,7 @@ import { roleOf } from "./roles";
 import {
   outOfSentenceRanges,
   REDACTED_SECRET,
+  redactRanges,
   redactSecrets,
   secretRanges,
 } from "./secret-filter";
@@ -143,6 +148,20 @@ const AROUND = {
 /** A detailed hit's turn either side of its best moment, cut to this. */
 const NEIGHBOUR_CHARS = 300;
 /**
+ * The most characters (code points, as its machine's index counts them) of
+ * the turn `around` centres on that one answer holds: the centre comes
+ * whole, a page at a time, its line breaks kept, so a delegate's long report
+ * reads back as it was written. A longer turn goes on at `next_cursor`.
+ */
+// @limit measured: a page; next_cursor rides the answer. Half of TOOL_ANSWER_CHARS (61,250) is 30,625; the detailed form's ten neighbours of 2,000 characters and their refs take about 22,000, and the rest is room for JSON's escapes of the centre's line breaks and quotes
+const CENTRE_PAGE = answerShare(30_000);
+/**
+ * How far back from a page's end its cut looks for a space outside any
+ * secret, and how far past the page its machine reads, so the secret filter
+ * sees a secret that runs across the cut whole.
+ */
+const PAGE_MARGIN = 2000;
+/**
  * How far behind a whole index may be before find says how far it has come:
  * a search brings it up to date first, so past this its sync ran long, or
  * its machine has not finished one since it started.
@@ -168,6 +187,8 @@ const WHO: Record<MomentAuthor, string> = {
 };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
+/** A space a page of a turn may be cut after. */
+const SPACE = /^\s$/u;
 const SPACES = /\s+/gu;
 
 /** Rows a statement's page holds of each machine by default, and at most. */
@@ -258,7 +279,9 @@ const INPUT = {
   around: z
     .string()
     .optional()
-    .describe("A hit's ref or id: its neighbouring turns, not a search."),
+    .describe(
+      "A hit's ref or id: that turn whole (a long one in pages, by cursor) and its neighbouring turns; not a search."
+    ),
   sql: z
     .string()
     .optional()
@@ -463,8 +486,12 @@ const detailOf = (result: FindResult) => {
 
 /** Turns read around a centre, and whether the conversation goes on either side. */
 interface TurnsRead {
+  /** The centre's place among `turns` and its record as its machine gave it, for its page to be cut from. */
+  centre?: { index: number; record: TranscriptTurn };
   earlier: boolean;
   later: boolean;
+  /** Where the centre's words go on past the page `turns` holds. */
+  next?: CentreFrom;
   turns: Turn[];
 }
 
@@ -485,28 +512,173 @@ const indexedWho = (turn: TranscriptTurn): string => {
   return WHO[turn.author];
 };
 
+/** A record's column of words that a turn shows. */
+type WordsColumn = "output" | "text" | "thinking";
+const WORDS_COLUMNS = ["output", "text", "thinking"] as const;
+/** The words a turn's column is shown after: what was said, after none. */
+const COLUMN_LABEL: Record<WordsColumn, string> = {
+  text: "",
+  output: "[tool output] ",
+  thinking: "[thought] ",
+};
+
+/** What a turn shows of a record: one of its columns of words, after a word naming it, or the line of the tools it called. */
+type Shown = { column: WordsColumn; label: string } | { line: string };
+
 /**
- * An indexed record's words as a turn shows them: what was said, else the
- * tools it called; at the centre (`here`), what a tool answered or what was
- * thought too, the words a moment may have matched in. Null for no words.
+ * What an indexed record shows as a turn: what was said, else the tools it
+ * called; at the centre (`here`), what a tool answered or what was thought
+ * too, the words a moment may have matched in. Null for no words.
  */
-const indexedText = (
+const shownOf = (
   turn: Pick<TranscriptTurn, "output" | "text" | "thinking" | "tools">,
   here: boolean
-): string | null => {
+): Shown | null => {
   if (turn.text.trim()) {
-    return turn.text;
+    return { column: "text", label: COLUMN_LABEL.text };
   }
   if (turn.tools) {
-    return `[called ${turn.tools.split(" ").join(", ")}]`;
+    return { line: `[called ${turn.tools.split(" ").join(", ")}]` };
   }
   if (!here) {
     return null;
   }
   if (turn.output) {
-    return `[tool output] ${turn.output}`;
+    return { column: "output", label: COLUMN_LABEL.output };
   }
-  return turn.thinking ? `[thought] ${turn.thinking}` : null;
+  return turn.thinking
+    ? { column: "thinking", label: COLUMN_LABEL.thinking }
+    : null;
+};
+
+/** An indexed record's words as a turn shows them ({@link shownOf}); null for no words. */
+const indexedText = (
+  turn: Pick<TranscriptTurn, "output" | "text" | "thinking" | "tools">,
+  here: boolean
+): string | null => {
+  const shown = shownOf(turn, here);
+  if (!shown) {
+    return null;
+  }
+  return "line" in shown
+    ? shown.line
+    : `${shown.label}${turn[shown.column] ?? ""}`;
+};
+
+/** Where the words of the turn `around` centres on go on: its column, from this code point. */
+interface CentreFrom {
+  column: WordsColumn;
+  from: number;
+}
+
+/** What `around` tells of what it left out: the ▶ turn's words past its page, and turns either side. */
+const aroundNote = (read: TurnsRead): string =>
+  [
+    read.next &&
+      `The ▶ turn goes on past character ${read.next.from}: pass its ref as around with next_cursor as cursor.`,
+    (read.earlier || read.later) &&
+      `More ${[read.earlier && "before", read.later && "after"].filter(Boolean).join(" and ")}: pass the first or last turn's ref as around.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/**
+ * The page of its centre `around` reads, from its cursor (none: the turn's
+ * start), and its turns either side and their characters: a page past the
+ * first is the centre's words alone. Or the refusal of a cursor that is no
+ * centre's.
+ */
+const aroundPage = (
+  ref: string,
+  cursor: string | undefined,
+  format: "concise" | "detailed"
+) => {
+  const page = cursor === undefined ? { from: 0 } : centreFromCursor(cursor);
+  if (!page) {
+    return problem(400, {
+      code: "find-around-cursor-unknown",
+      detail: `"${cursor}" is not a next_cursor of around: pass the one its answer gave, with the ▶ turn's ref as around, or none for the turn's start. Example: {"around": "${ref}"}`,
+    });
+  }
+  const { side, chars } = AROUND[format];
+  return { page, side: page.from > 0 ? 0 : side, chars };
+};
+
+/** A centre's next page as `around`'s next_cursor carries it. */
+const centreCursor = (next: CentreFrom): string =>
+  Buffer.from(JSON.stringify(next)).toString("base64url");
+
+/** `around`'s cursor read back as where its centre goes on; null for what is none. */
+const centreFromCursor = (cursor: string): CentreFrom | null => {
+  try {
+    const read: unknown = JSON.parse(
+      Buffer.from(cursor, "base64url").toString()
+    );
+    if (
+      typeof read === "object" &&
+      read !== null &&
+      "column" in read &&
+      "from" in read &&
+      WORDS_COLUMNS.some((column) => column === read.column) &&
+      Number.isSafeInteger(read.from) &&
+      Number(read.from) > 0
+    ) {
+      return { column: read.column as WordsColumn, from: Number(read.from) };
+    }
+  } catch {
+    // Not a centre's cursor: null below.
+  }
+  return null;
+};
+
+/**
+ * One page of a centre's words, `raw` (its column from code point `from`,
+ * read {@link PAGE_MARGIN} past the page), of `length` code points in all
+ * (none from a machine that reads no pages: what came is all of it): at most
+ * {@link CENTRE_PAGE} of them, cut at a space outside any secret, each
+ * secret in it redacted; and where the words go on past it.
+ */
+const centrePage = async (
+  raw: string,
+  from: number,
+  length: number | undefined
+): Promise<{ next?: number; text: string }> => {
+  const ranges = await secretRanges(raw);
+  const points = Array.from(raw);
+  if (
+    points.length <= CENTRE_PAGE &&
+    (length === undefined || from + points.length >= length)
+  ) {
+    return { text: redactRanges(raw, ranges) };
+  }
+  const inside = (unit: number) =>
+    ranges.find(([start, end]) => start < unit && unit < end);
+  // The page's end in code points and in the string's own units.
+  let cut = Math.min(CENTRE_PAGE, points.length);
+  let at = points.slice(0, cut).join("").length;
+  for (let back = cut, units = at; back > cut - PAGE_MARGIN && back > 0;) {
+    const point = points[back - 1] ?? "";
+    if (SPACE.test(point) && !inside(units)) {
+      cut = back;
+      at = units;
+      break;
+    }
+    back -= 1;
+    units -= point.length;
+  }
+  // No space near the end: the cut is moved out of the secret it falls in.
+  const secret = inside(at);
+  if (secret) {
+    at = secret[0] > 0 ? secret[0] : secret[1];
+    cut = Array.from(raw.slice(0, at)).length;
+  }
+  return {
+    text: redactRanges(
+      raw.slice(0, at),
+      ranges.filter(([, end]) => end <= at)
+    ),
+    next: from + cut,
+  };
 };
 
 /** A machine's answer to a turns read as the turns of conversation `id`, or why there are none. */
@@ -520,33 +692,39 @@ const fromIndex = (
   if ("missing" in read) {
     return { why: read.missing };
   }
+  let centre: TurnsRead["centre"];
+  const turns: Turn[] = [];
+  for (const [index, turn] of read.turns.entries()) {
+    const here = index === read.centre;
+    const text = indexedText(turn, here);
+    if (!text?.trim()) {
+      continue;
+    }
+    if (here) {
+      centre = { index: turns.length, record: turn };
+    }
+    const at = turn.timestamp ? Date.parse(turn.timestamp) || null : null;
+    turns.push({
+      who: indexedWho(turn),
+      when: whenOf(at),
+      text,
+      ref: refOf(id, turn.docId, at),
+      ...(here ? { here: true as const } : {}),
+    });
+  }
   return {
-    turns: read.turns.flatMap((turn, index): Turn[] => {
-      const here = index === read.centre;
-      const text = indexedText(turn, here);
-      if (!text?.trim()) {
-        return [];
-      }
-      const at = turn.timestamp ? Date.parse(turn.timestamp) || null : null;
-      return [
-        {
-          who: indexedWho(turn),
-          when: whenOf(at),
-          text,
-          ref: refOf(id, turn.docId, at),
-          ...(here ? { here: true as const } : {}),
-        },
-      ];
-    }),
+    turns,
+    ...(centre ? { centre } : {}),
     earlier: read.earlier,
     later: read.later,
   };
 };
 
-/** Where `around` reads from: a record (and when it was said), or none for the latest. */
+/** Where `around` reads from: a record (and when it was said), or none for the latest; with `page`, that page of its words ({@link pageOf}). */
 interface Centre {
   at?: number;
   docId?: string;
+  page?: { column?: WordsColumn; from: number };
 }
 
 /** A conversation as its machine's index is asked for its turns: its hit id, its machine, every harness session id it went by. */
@@ -561,31 +739,78 @@ const turnAt = (turn: Turn): number | null =>
   turn.when ? Date.parse(turn.when.replace(" ", "T")) : null;
 
 /**
+ * The page of the centre `record`'s words that `page` asks: the column a
+ * cursor names from its code point, or the one {@link shownOf} shows from
+ * its start; and where they go on past it. Null when nothing of it stands
+ * there.
+ */
+const pageOf = async (
+  record: TranscriptTurn,
+  page: { column?: WordsColumn; from: number }
+): Promise<{ next?: CentreFrom; text: string } | null> => {
+  const shown = page.column
+    ? { column: page.column, label: COLUMN_LABEL[page.column] }
+    : shownOf(record, true);
+  if (!shown) {
+    return null;
+  }
+  if ("line" in shown) {
+    return { text: shown.line };
+  }
+  const raw = record[shown.column] ?? "";
+  if (page.from > 0 && !raw) {
+    return null;
+  }
+  const { text, next } = await centrePage(
+    raw,
+    page.from,
+    record.lengths?.[shown.column]
+  );
+  return {
+    text: `${shown.label}${text}`,
+    ...(next === undefined
+      ? {}
+      : { next: { column: shown.column, from: next } }),
+  };
+};
+
+/**
  * Turns as an agent reads them: each turn's words through the secret
- * filter, then cut to `chars`; with `before` (ms epoch), only the turns
- * said by then.
+ * filter, then cut to `chars`; with `page`, the centre's the page it asks
+ * ({@link pageOf}), its line breaks kept; with `before` (ms epoch), only the
+ * turns said by then.
  */
 const told = async (
   read: TurnsRead | NoTurns,
   chars: number,
-  before?: number
-): Promise<TurnsRead | NoTurns> =>
-  "why" in read
-    ? read
-    : {
-        ...read,
-        turns: await Promise.all(
-          read.turns
-            .filter((turn) => {
-              const at = turnAt(turn);
-              return before === undefined || (at !== null && at <= before);
-            })
-            .map(async (turn) => ({
-              ...turn,
-              text: clip(await redactSecrets(turn.text), chars),
-            }))
-        ),
-      };
+  before?: number,
+  page?: { column?: WordsColumn; from: number }
+): Promise<TurnsRead | NoTurns> => {
+  if ("why" in read) {
+    return read;
+  }
+  const centre =
+    page && read.centre ? await pageOf(read.centre.record, page) : undefined;
+  if (page && page.from > 0 && !centre) {
+    return { why: `its turn has no words from character ${page.from} on` };
+  }
+  const turns = await Promise.all(
+    read.turns.map(async (turn, index) =>
+      centre && index === read.centre?.index
+        ? { ...turn, text: centre.text }
+        : { ...turn, text: clip(await redactSecrets(turn.text), chars) }
+    )
+  );
+  return {
+    turns: turns.filter((turn) => {
+      const at = turnAt(turn);
+      return before === undefined || (at !== null && at <= before);
+    }),
+    earlier: read.earlier,
+    later: read.later,
+    ...(centre?.next ? { next: centre.next } : {}),
+  };
+};
 
 /** A string field's words through the secret filter; none stays none. */
 async function redacted(value: string): Promise<string>;
@@ -892,7 +1117,7 @@ const withExample = (refused: AnyProblem) =>
 const LOG_RULES = [
   "One SELECT a call, in SQLite's dialect with its built-in functions: dates, strings, JSON, window functions, CTEs.",
   "Each machine runs it on its own index: rows, ORDER BY, LIMIT and aggregates are that machine's. Add machines' counts yourself.",
-  "The tables hold no words: query's words fill matched, and a row that selects ref brings its record's words. A word most records hold makes matched slow; add a rarer one.",
+  "The tables hold no words: query's words fill matched, and a row that selects ref brings its record's words, cut; around that ref reads them whole. A word most records hold makes matched slow; add a rarer one.",
   "id, ts and conversation are the fast ways in: ORDER BY id DESC for the newest, a ts range or since for a window, conversation = '<a hit's id>' for one session.",
   `EXPLAIN QUERY PLAN before a statement shows how it runs. A statement runs ${LOG_QUERY_LIMIT_MS / 1000} s at most on a machine.`,
 ];
@@ -1164,7 +1389,7 @@ export const createFindTool = (deps: FindToolDeps) => {
   const conversationTurns = async (
     signal: AbortSignal,
     conversation: Conversation,
-    centre: { at?: number; docId?: string },
+    centre: Centre,
     side: number,
     chars: number,
     before?: number
@@ -1172,6 +1397,7 @@ export const createFindTool = (deps: FindToolDeps) => {
     if (conversation.sessions.length === 0) {
       return { why: `session ${conversation.id} has said nothing yet` };
     }
+    const { page } = centre;
     const read = await deps.indexedTurns(
       conversation.machineId,
       {
@@ -1179,10 +1405,13 @@ export const createFindTool = (deps: FindToolDeps) => {
         side,
         ...(centre.docId ? { docId: centre.docId } : {}),
         ...(centre.at ? { at: centre.at } : {}),
+        ...(page
+          ? { page: { from: page.from, chars: CENTRE_PAGE + PAGE_MARGIN } }
+          : {}),
       },
       signal
     );
-    return await told(fromIndex(read, conversation.id), chars, before);
+    return await told(fromIndex(read, conversation.id), chars, before, page);
   };
 
   /** A conversation hit as its machine's index is asked for its turns: a held session by every harness session id it went by. */
@@ -1297,15 +1526,23 @@ export const createFindTool = (deps: FindToolDeps) => {
    */
   const around = async (
     ref: string,
+    cursor: string | undefined,
     format: "concise" | "detailed",
     signal: AbortSignal
   ) => {
-    const { side, chars } = AROUND[format];
+    const asked = aroundPage(ref, cursor, format);
+    if (asked instanceof ElysiaStatus) {
+      return asked;
+    }
+    const { page: from, side, chars } = asked;
     const mark = refMarkOf(ref);
     const head = wholeId((mark < 0 ? ref : ref.slice(0, mark)).trim());
     const asRef = mark >= 0 && targetOf(head, signal) !== undefined;
     const id = mark < 0 || asRef ? head : wholeId(ref.trim());
-    const centre: Centre = asRef ? centreOf(ref.slice(mark + 1)) : {};
+    const centre: Centre = {
+      ...(asRef ? centreOf(ref.slice(mark + 1)) : {}),
+      page: from,
+    };
     const target = targetOf(id, signal);
     if (!target) {
       return problem(404, {
@@ -1320,20 +1557,15 @@ export const createFindTool = (deps: FindToolDeps) => {
         detail: `around "${ref}": ${read.why}.`,
       });
     }
-    const more = [read.earlier ? "before" : "", read.later ? "after" : ""]
-      .filter(Boolean)
-      .join(" and ");
+    const note = aroundNote(read);
     return {
       around: {
         ...target.header,
         title: await redactSecrets(target.header.title),
       },
       turns: read.turns,
-      ...(more
-        ? {
-            note: `More ${more}: pass the first or last turn's ref as around.`,
-          }
-        : {}),
+      ...(read.next ? { next_cursor: centreCursor(read.next) } : {}),
+      ...(note ? { note } : {}),
     };
   };
 
@@ -1811,6 +2043,7 @@ export const createFindTool = (deps: FindToolDeps) => {
     if (input.around?.trim()) {
       return await around(
         input.around,
+        input.cursor,
         input.response_format ?? "concise",
         signal
       );

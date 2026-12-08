@@ -85,9 +85,10 @@ type Searched = {
   unsearched?: string[];
 } & ({ total: number } | { newest_first: true });
 
-/** What `around` answers. */
+/** What `around` answers: the ▶ turn whole, or the page of it its cursor asked. */
 interface Around {
   around: { id: string; kind: string; title: string; where: string };
+  next_cursor?: string;
   note?: string;
   turns: Turn[];
 }
@@ -95,8 +96,14 @@ interface Around {
 const hitLine = (hit: Hit, now: number): string =>
   `- ${hit.kind} ${quote(hit.title)}${hit.where ? ` · ${whereWords(hit.where)}` : ""} · ${whenWords(hit.when, now)}${hit.who ? ` · ${hit.who}` : ""}${hit.excerpt ? `: ${quote(excerptWords(hit.excerpt))}` : ""} · ${hit.ref ? `around takes ${refWords(hit.ref)}` : `id ${idWords(hit.id)}`}`;
 
-const turnLine = (turn: Turn, now: number): string =>
-  `- ${turn.here ? "▶ " : ""}${turn.who}${turn.when ? `, ${whenWords(turn.when, now)}` : ""}: ${excerpt(turn.text, 2000)}${turn.ref ? ` (${refWords(turn.ref)})` : ""}`;
+/** A neighbour on a line, cut; the ▶ turn its line, then its words as they came, line breaks kept. */
+const turnLine = (turn: Turn, now: number): string => {
+  const head = `- ${turn.here ? "▶ " : ""}${turn.who}${turn.when ? `, ${whenWords(turn.when, now)}` : ""}`;
+  const ref = turn.ref ? ` (${refWords(turn.ref)})` : "";
+  return turn.here
+    ? `${head}${ref}:\n${turn.text}`
+    : `${head}: ${excerpt(turn.text, 2000)}${ref}`;
+};
 
 /** A page's first line: how many, in which order; a listing's total is unknown. */
 const headOf = (answer: Searched): string => {
@@ -167,6 +174,9 @@ const loggedWords = (answer: Logged): string => {
       }),
     ]),
     answer.machines.length === 0 && "No machine gave rows.",
+    words &&
+      answer.machines.some(({ rows }) => rows.length > 0) &&
+      "A row's words are cut: around its ref reads that turn whole.",
     answer.conversations &&
       `Conversations: ${Object.entries(answer.conversations)
         .map(([id, named]) => `${id} ${quote(named)}`)
@@ -215,7 +225,8 @@ export const findWords = (
     return lines(
       `${answer.around.kind} ${quote(answer.around.title)} ${idWords(answer.around.id)}${answer.around.where ? ` · ${whereWords(answer.around.where)}` : ""}:`,
       answer.turns.map((turn) => turnLine(turn, now)),
-      answer.note
+      answer.note,
+      answer.next_cursor && `next_cursor: ${answer.next_cursor}`
     );
   }
   return lines(
