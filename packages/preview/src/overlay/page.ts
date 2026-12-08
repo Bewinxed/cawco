@@ -162,6 +162,7 @@ import { choiceOf, listenForPicks, optionOf } from "./pick";
 import { cropPicture } from "./picture";
 import { padded, startPins } from "./pins";
 import type { DraftTarget, Pins } from "./pins-types";
+import { NOT_PRESSED } from "./pressed";
 import { inkChrome } from "./radial";
 import { reactStackPlaces } from "./react-stack";
 import { scrollerRound } from "./scrollers";
@@ -943,7 +944,10 @@ function ready() {
  * keeps it with `cawco.on("sent", …)`; every named field of a page is kept too
  * (fields.ts). All of them read and write the doc's `state` directly; the
  * host relays nothing. The one thing the page asks its host is
- * `cawco.pickPlace`, which needs the host's own pickers.
+ * `cawco.pickPlace`, which needs the host's own pickers. Each write and Send
+ * is the person's alone: one no press, click or key of theirs made just
+ * now is refused to the page's script (pressed.ts), and a press a script
+ * dispatched picks and types nothing (pick.ts, fields.ts).
  */
 
 const listeners = new Set<(current: State) => void>();
@@ -976,10 +980,16 @@ function failed(
 }
 
 /** Writes one change into the doc; refused with the bound's sentence, which the host also hears. */
-function change(entry: ChoiceChange): Promise<void> {
-  const problem = artifact.write(entry);
+function change(
+  entry: ChoiceChange,
+  by: "host" | "page" = "page"
+): Promise<void> {
+  const problem = artifact.write(entry, by);
   if (problem) {
-    failed("state", problem);
+    // A write no press of the person's made is refused to the page's script alone: the person did nothing to hear about.
+    if (problem !== NOT_PRESSED) {
+      failed("state", problem);
+    }
     return Promise.reject(new Error(problem));
   }
   return Promise.resolve();
@@ -1026,6 +1036,9 @@ trackFields((key, holds, el) => {
     return;
   }
   const problem = artifact.write({ choice: key, pageHash, ...holds });
+  if (problem === NOT_PRESSED) {
+    return;
+  }
   // Said under the field itself, as the browser says any field's problem.
   if ("setCustomValidity" in el) {
     (el as HTMLInputElement).setCustomValidity(problem ?? "");
@@ -1615,7 +1628,9 @@ Object.defineProperty(window, "cawco", {
         post("cawco:resolved", { of: "send" });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        failed("send", message);
+        if (message !== NOT_PRESSED) {
+          failed("send", message);
+        }
         throw error;
       }
     },
@@ -1646,7 +1661,8 @@ Object.defineProperty(window, "cawco", {
       if (!picked) {
         return null;
       }
-      await change({ choice: "place", pageHash, value: picked });
+      // Picked by the person in the host's own picker: the host alone answers it (heardFromHost).
+      await change({ choice: "place", pageHash, value: picked }, "host");
       return picked;
     },
     open: async (id: string) => {
@@ -3916,7 +3932,7 @@ for (const type of [
         } else if (event.type === "pointerdown") {
           touchCaptured = false;
           pressBegan = event.timeStamp;
-        } else if (event.type === "touchend") {
+        } else if (event.type === "touchend" && event.isTrusted) {
           const [touch] = (event as TouchEvent).changedTouches;
           if (touch) {
             // Compatibility clicks belong to this same, already captured press.
@@ -3942,7 +3958,8 @@ window.addEventListener(
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (commenting() && !touchCaptured) {
+    // A press of the person's own (a scripted click is never trusted): it may pick.
+    if (commenting() && !touchCaptured && event.isTrusted) {
       commentAt(event.clientX, event.clientY);
     }
   },

@@ -13,10 +13,12 @@
   `openReference`, asked through the overlay's `cawco.open`), as Canvas's
   Open to draw does. Each draws the version the page's media
   names, the artifact's newest, whatever version its panel keeps open. A
-  page stands at its own address on this page's origin
-  (`/__cawco/page/<id>/`), loaded at once with no turn, a screen's skeleton
+  page stands on an origin of its own the hub opened for it, never this
+  page's, so its script reaches nothing of this page and only the person's
+  presses pick here; it is loaded at once with no turn, a screen's skeleton
   standing over it until its frame has loaded; naming no width it is as tall as
-  its content up to the media cap. One taller than its frame scrolls inside
+  its content up to the media cap, as its overlay tells it (core
+  `PAGE_EMBED_LAID`). One taller than its frame scrolls inside
   it, the house edge fade over its head and foot while more is past them,
   so nothing is cut off without a way to see it. A dev server's or a
   folder's preview or a sheet stands on an origin of its own the hub opened
@@ -94,6 +96,8 @@
     EMBED_DRAWN,
     EMBEDDED,
     type EmbedShape,
+    PAGE_EMBED_LAID,
+    PAGE_EMBED_MEASURE,
     screenHeight,
     storiesKey,
   } from "@cawco/core/stage";
@@ -109,10 +113,6 @@
   import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconRefresh } from "#lib/icons.js";
-  import {
-    type FrameObserver,
-    frameObserver,
-  } from "#lib/platform/frame-observer.js";
   import {
     dur,
     reveal,
@@ -136,6 +136,10 @@
   }> = $props();
   const id = $derived(String(props.artifact ?? ""));
   const held = $derived(served.media[id]);
+  /** A machine's preview's or a component canvas's address on its own origin, loaded on its turn; a page's is {@link pageAddress}. */
+  const embedAddress = $derived(
+    held?.kind === "page" ? undefined : held?.embed
+  );
   /** What the page calls it, on screen and to a reader: never its artifact's name (page.svelte.ts `pieceName`). */
   const named = pieceName(() => props.caption, "preview");
   const stories = $derived(
@@ -240,7 +244,6 @@
       opening = false;
     }
   }
-  let watch: FrameObserver | undefined;
   /** A component canvas's place among the page's canvases, which fetch their graphs together (embed-turns.ts): its share is held until it arrived, else until it says its shape. */
   let turn: EmbedTurn | undefined;
   /** Where its canvas's graph stands in the page's turns: told and waiting, fetching its share on its turn, or its share fetched whole. */
@@ -320,6 +323,12 @@
         return;
       }
       const said = pageSaid(event.data);
+      // A page's layout, as its overlay tells it: as tall as it, and the edge fade where more stands past.
+      if (said?.type === PAGE_EMBED_LAID) {
+        tall = said.height;
+        more = { above: said.above, below: said.below };
+        return;
+      }
       const why = failureIn(said);
       if (why !== null) {
         fail(why);
@@ -353,47 +362,6 @@
     };
     addEventListener("message", heard);
     return () => removeEventListener("message", heard);
-  });
-
-  let unscroll: (() => void) | undefined;
-  function sized() {
-    watch?.disconnect();
-    unscroll?.();
-    let root: HTMLElement | undefined;
-    const view = frame?.contentWindow;
-    try {
-      root = frame?.contentDocument?.documentElement;
-    } catch {
-      // Another origin's document: its own height is not this page's to read.
-      return;
-    }
-    if (!(root && view)) {
-      return;
-    }
-    /** Whether more of the page is above or below what its frame shows. */
-    const mark = () => {
-      const top = view.scrollY;
-      more = {
-        above: top > 0,
-        below: top + view.innerHeight < root.scrollHeight - 1,
-      };
-    };
-    const measure = () => {
-      tall = root.scrollHeight;
-      mark();
-    };
-    // Read now, and a change in the next frame (frameObserver): the frame
-    // takes its height from it, up to the media cap, which lays its
-    // document out again. A scroll lays nothing out, and is read at once.
-    measure();
-    watch = frameObserver(measure);
-    watch.observe(root);
-    view.addEventListener("scroll", mark, { passive: true });
-    unscroll = () => view.removeEventListener("scroll", mark);
-  }
-  $effect(() => () => {
-    watch?.disconnect();
-    unscroll?.();
   });
 
   /** How often a screen's server is asked whether it still holds a request of the page, while its clock runs ({@link DRAW_MS}). Our call. */
@@ -532,7 +500,7 @@
   };
   $effect(() => {
     const place = box;
-    if (!place || near || !held?.embed) {
+    if (!place || near || !embedAddress) {
       return;
     }
     return watchNear(place, FETCH_MARGIN, () => {
@@ -541,7 +509,7 @@
   });
   $effect(() => {
     const place = box;
-    if (!place || close || !held?.embed) {
+    if (!place || close || !embedAddress) {
       return;
     }
     return watchNear(place, DRAW_MARGIN, () => {
@@ -550,7 +518,7 @@
   });
   $effect(() => {
     const place = box;
-    if (!place || seen || !held?.embed) {
+    if (!place || seen || !embedAddress) {
       return;
     }
     return watchNear(place, "0px", () => {
@@ -619,7 +587,7 @@
   // While a screen's clock runs, its server is asked each second whether it
   // still holds a request of the page ({@link DRAW_MS}).
   $effect(() => {
-    const embed = held?.embed;
+    const embed = embedAddress;
     if (!(embed && screen && awaited) || shaped || failed) {
       return;
     }
@@ -640,7 +608,7 @@
     };
   });
   $effect(() => {
-    const embed = held?.embed;
+    const embed = embedAddress;
     track(attempt);
     ready = null;
     rest = null;
@@ -713,7 +681,7 @@
   // and one this browser doesn't reach says why in its place.
   $effect(() => {
     const address = ready;
-    const embed = held?.embed;
+    const embed = embedAddress;
     track(attempt);
     frameSpoke = false;
     if (!(address && embed)) {
@@ -768,7 +736,7 @@
    * once this has outlasted the grace, so one held back farther from the view
    * says why only once it comes close.
    */
-  const drawing = $derived(!!held?.embed && close);
+  const drawing = $derived(!!embedAddress && close);
   $effect(() => {
     track(attempt);
     slow = false;
@@ -781,14 +749,20 @@
     return () => clearTimeout(after);
   });
 
-  /** A page's own address on this page's origin, which its frame loads at once (it takes no turn); null for any other kind. */
+  /**
+   * A page's address on an origin of its own, never this page's (hub
+   * artifact-documents.ts `storedPiece`), which its frame loads at once (it
+   * takes no turn): its script reaches nothing of this page, so only the
+   * person's presses pick here. Null for any other kind, and for a page no
+   * port opened for (`unopened`).
+   */
   const pageAddress = $derived(
-    held?.kind === "page" ? `/__cawco/page/${held.id}/` : null
+    held?.kind === "page" ? (held.embed ?? null) : null
   );
   /** The page address its frame last finished loading: it stands drawn while that is the one it shows. */
   let pageLoaded = $state<string | null>(null);
   /** It has a frame to wait for: a page, or an embed the hub opened an origin for. */
-  const framed = $derived(pageAddress !== null || !!held?.embed);
+  const framed = $derived(pageAddress !== null || !!embedAddress);
   /** It stands drawn: a page or a screen once its frame has loaded, a canvas once it has also said its shape. */
   const standing = $derived.by(() => {
     if (pageAddress !== null) {
@@ -910,8 +884,8 @@
       class={["relative", picture === undefined ? "w-full" : "flex-none"]}
       data-cawco-embed-place={id}
     >
-      <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load measures the page, so the frame is as tall as it, and says it stands drawn. -->
-      <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves itself under /__cawco, which needs scripts and its own origin to run, and with both a sandbox holds nothing back. -->
+      <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load asks the page how it is laid out, so the frame is as tall as it, and says it stands drawn. -->
+      <!-- biome-ignore lint/security/useIframeSandbox: the page runs on an origin of its own, apart from this page's, which is the boundary; its scripts and its origin's pass (a SameSite cookie, which an opaque sandboxed origin never sends) are what it needs to run. -->
       <iframe
         bind:this={frame}
         class={[
@@ -928,8 +902,15 @@
         data-slot="embed"
         loading="lazy"
         onload={(event) => {
-          pageLoaded = event.currentTarget.getAttribute("src");
-          sized();
+          const loaded = event.currentTarget.getAttribute("src");
+          pageLoaded = loaded;
+          // Its overlay tells how its page is laid out, now and as it moves (core `PAGE_EMBED_LAID`): this page reads nothing of another origin's.
+          if (loaded) {
+            frame?.contentWindow?.postMessage(
+              { type: PAGE_EMBED_MEASURE } satisfies FrameSays,
+              new URL(loaded).origin
+            );
+          }
         }}
         src={pageAddress}
         style:--fade="var(--spacing-row)"
@@ -962,7 +943,7 @@
       style="--held-h: {heldHeight}"
       why={unavailable.why}
     />
-  {:else if held?.embed}
+  {:else if embedAddress}
     <!-- One box for the frame and its wait, at the frame's own height as soon as that is known. A dev server's preview or a sheet is a screen: it holds a screen's 16:10 from the start, a skeleton of it until the wait outlasts its grace, so nothing moves when it answers. A component canvas's height is known only once it says it (CANVAS_EMBED_SIZE), so its box holds its picture's own shape as the page's media knows it from its first paint (the kit's picture where none was ever drawn), its skeleton a layer over it until it stands drawn (said and loaded), its frame loading at no height under that layer, then at its own height. Past the grace the wait's line stands at the box's top over the skeleton, until it stands drawn; then the row stands over the frame, empty. An origin that can't be reached, a frame the proxy's own page stands in, a canvas that says it can't draw, or one that says nothing within DRAW_MS says why in its place and shape past the grace, with Try again: never an empty box. The live region is the row's one line throughout. -->
     <div
       bind:this={box}

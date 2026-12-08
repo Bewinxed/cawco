@@ -5749,7 +5749,9 @@ export const createServer = (
     documents: db.documents,
     lifetime,
     embedOf: (row) => {
-      if (!hasOwnOrigin(row)) {
+      // A page shown in a decision page stands on its own origin too, never
+      // the decision page's: its script reaches none of the page's answers.
+      if (!(hasOwnOrigin(row) || row.kind === "page")) {
         return;
       }
       const key = artifactOrigin(row.origin);

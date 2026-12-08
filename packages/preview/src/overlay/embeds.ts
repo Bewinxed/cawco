@@ -35,7 +35,13 @@ import type {
   PinnedElement,
 } from "@cawco/core/comments/anchor";
 import { PAGE_TOUCHED_MESSAGE } from "@cawco/core/preview/routes";
-import { EMBED_ARRIVING, EMBED_DRAWN, EMBEDDED } from "@cawco/core/stage";
+import {
+  EMBED_ARRIVING,
+  EMBED_DRAWN,
+  EMBEDDED,
+  PAGE_EMBED_LAID,
+  PAGE_EMBED_MEASURE,
+} from "@cawco/core/stage";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { firstNames } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
@@ -278,6 +284,8 @@ export function answerEmbedder(deps: EmbeddedDeps): void {
     } else if (said?.type === FIND) {
       askedFrom(event.origin);
       say({ type: FOUND, found: answerFind(said.anchors) });
+    } else if (said?.type === PAGE_EMBED_MEASURE) {
+      tellLaid(event.origin);
     }
   });
 
@@ -326,6 +334,46 @@ export function answerEmbedder(deps: EmbeddedDeps): void {
   }
   window.parent.postMessage({ type: EMBEDDED }, "*");
   tellDrawn(deps.own);
+}
+
+/** The origin that asked {@link tellLaid}, where each layout goes; null before any asked. */
+let laidTo: string | null = null;
+/** The layout last told, so one that didn't move is told once. */
+let laidSaid = "";
+const laidNow = () => {
+  const height = document.documentElement.scrollHeight;
+  const top = window.scrollY;
+  const laid = {
+    type: PAGE_EMBED_LAID,
+    height,
+    above: top > 0,
+    below: top + window.innerHeight < height - 1,
+  };
+  const now = JSON.stringify(laid);
+  if (laidTo && now !== laidSaid) {
+    laidSaid = now;
+    window.parent.postMessage(laid, laidTo);
+  }
+};
+/**
+ * Tells the page holding this one, at `origin`, how this page is laid out
+ * (core `PAGE_EMBED_LAID`): its document's height and whether more of it is
+ * above or below what its frame shows, now and again as any of them moves.
+ * A decision page's Preview of a page asks it (core `PAGE_EMBED_MEASURE`):
+ * the page stands on an origin of its own, so its Preview reads none of it.
+ * Its document's box is watched for a change of its height, which its
+ * frame's height lays out again, and its scroll for what is past its edges.
+ */
+function tellLaid(origin: string): void {
+  const watching = laidTo !== null;
+  laidTo = origin;
+  // Asked again (its Preview loaded again): told whether it moved or not.
+  laidSaid = "";
+  laidNow();
+  if (!watching) {
+    new ResizeObserver(laidNow).observe(document.documentElement);
+    addEventListener("scroll", laidNow, { passive: true });
+  }
 }
 
 /** The elements that draw something of their own with no words: a picture, a drawing, a video, a frame. */

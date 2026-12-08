@@ -45,7 +45,7 @@ export interface ArtifactDocumentsDeps {
   /**
    * The key of the preview origin a piece with an origin of its own stands
    * on (a machine's preview or a folder preview, preview-machine.ts
-   * `hasOwnOrigin`; db/previews.ts `artifactOrigin` of its row's origin),
+   * `hasOwnOrigin`, or a page; db/previews.ts `artifactOrigin` of its row's origin),
    * its port opened; undefined for any other piece; the refusal's words
    * when no port opens.
    */
@@ -83,12 +83,23 @@ export const createArtifactDocuments = (deps: ArtifactDocumentsDeps) => {
    */
   const builds = makeKeyedLock<string>();
 
-  /** One piece of a page's media as its document keeps it ({@link storedMedia}); `owner` the origin that serves the page. */
+  /**
+   * One piece of a page's media as its document keeps it ({@link storedMedia});
+   * `owner` the origin that serves the page. A machine's preview and a page
+   * stand on an origin of their own: a page's script then never shares the
+   * decision page's origin, so it reaches none of the decision page's
+   * document, its picks or its Send (only the person's presses pick).
+   */
   const storedPiece = (
     held: ServedMedia | null,
     owner: string | undefined
   ): StoredPiece => {
-    if (!(held && (held.kind === "preview" || held.kind === "component"))) {
+    if (!(
+      held &&
+      (held.kind === "preview" ||
+        held.kind === "component" ||
+        held.kind === "page")
+    )) {
       return held;
     }
     const row = deps.row(held.id);

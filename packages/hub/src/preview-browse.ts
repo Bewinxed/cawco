@@ -164,8 +164,8 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
    * one-time ticket that sets the session's own pass on that origin and a
    * decision page's embeds alone (preview-access.ts). A decision page's
    * Preview of a dev server or a sheet stands on an embed origin of its own
-   * (preview-server/serve.ts `servePage`); its Canvas and Preview of a page
-   * stand on the page's own.
+   * (preview-server/serve.ts `servePage`), as its Preview of a page does;
+   * its Canvas stands on the page's own.
    */
   const enteredAt = (instance: InstanceRow, row: ArtifactRow) => {
     const origin = browsedOrigin(row);
@@ -178,7 +178,9 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
       ctx.artifacts.programServed(row.id)?.media ?? {}
     ).flatMap(([, held]) => {
       const own =
-        held?.kind === "preview" || held?.kind === "component"
+        held?.kind === "preview" ||
+        held?.kind === "component" ||
+        held?.kind === "page"
           ? ctx.embedKeyOf(held.id)
           : undefined;
       return own === undefined ? [] : [own];
