@@ -9,7 +9,7 @@ project's CSS.
 ## Run it
 
 ```sh
-bun spikes/one-page-decisions/build.js --composed   # the page, the cards' sheet, the overlay (dist/, git-ignored)
+bun spikes/one-page-decisions/build.js              # the page, the cards' sheet, the overlay (dist/, git-ignored)
 bun spikes/one-page-decisions/serve.js 4610         # http://<host>:4610/ (or the port in $PORT)
 ```
 
@@ -23,9 +23,8 @@ bun spikes/one-page-decisions/serve.js 4610         # http://<host>:4610/ (or th
 - `/?n=67&s=desk`: 67 options of one story, five to a card.
 - `/?restore=0`: the page's tokens not given back at each option's root.
 
-`--composed` builds the preview overlay with its two reads of a press's
-target taken from the press's composed path. Without it the overlay is
-main's.
+The overlay is the branch's own, bundled by the hub's `bundleOverlay`. Under
+CawCo ($PORT set) the preview proxy puts in its own overlay instead.
 
 ## The parts
 
@@ -60,10 +59,11 @@ main's.
 - `rem` in a shadow root is the project's root size. The house sheet writes
   rem through `--cawco-dials-rem`, which is set from the browser's own font
   size. That is one style read per card. Nothing is laid out for it.
-- The overlay's pick protection reads `event.target`. At the window that is
-  the card's host, so no press inside a card picks. Reading
-  `event.composedPath()[0]` instead (two reads, in witness.ts and pick.ts)
-  makes the protection work unchanged.
+- The overlay's pick protection read `event.target`. At the window that is
+  the card's host, so no press inside a card picked. witness.ts and pick.ts
+  now read the press's composed path (its first node; the overlay's own
+  layer's host where the press was on that layer), and the protection works
+  unchanged.
 
 ## Inheritance through a slot
 

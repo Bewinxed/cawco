@@ -1,5 +1,5 @@
 /**
- * `bun build.js [--composed] [--only=index]`: the one page, built.
+ * `bun build.js [--only=index]`: the one page, built.
  *
  * 1. The cards' sheet, from the decision host's own build (hub
  *    decision-host.ts `buildHostFiles`): `dials.css`, the house's sheet made
@@ -11,26 +11,22 @@
  *    option set on vite-plugin-svelte (`dynamicCompileOptions`): a
  *    `*.element.svelte` file is compiled with Svelte's `customElement`.
  * 3. The preview overlay, as the hub bundles it (preview proxy.ts
- *    `bundleOverlay`). With `--composed`, its two reads of a press's target
- *    read the press's composed path instead (README, "Picks").
+ *    `bundleOverlay`), for serving the page without CawCo's preview proxy.
  *
  * Everything is written to `dist/` beside this file (git-ignored).
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { buildHostFiles } from "../../packages/hub/src/decision-host";
+import { bundleOverlay } from "../../packages/preview/src/proxy";
 
 const HERE = import.meta.dirname;
 const DASH = join(HERE, "../../apps/dashboard");
 const DIST = join(HERE, "dist");
-const OVERLAY_DIR = join(HERE, "../../packages/preview/src/overlay");
-const composed = process.argv.includes("--composed");
 /** `--only=index`: the decision page's entry alone, as a decision page would be built (the reference page and the sweep left out). */
 const only = process.argv.find((arg) => arg.startsWith("--only="))?.slice(7);
 /** The spike's own files name the project's modules as `$lib/…`. */
 const LIB = /^\$lib\//u;
-/** The overlay's two files the `--composed` build reads a press's target in. */
-const PATCHED_FILE = /overlay\/(witness|pick)\.ts$/u;
 const started = performance.now();
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(join(DIST, "__cawco/decision"), { recursive: true });
@@ -255,66 +251,12 @@ await vite.build({
 });
 const pageDone = performance.now();
 // ---- 3. The overlay -------------------------------------------------------
-/** The overlay's two reads of a press's target, read off its composed path instead: the first node it went through, inside a shadow root. */
-const PATCHES = {
-  "witness.ts": [
-    [
-      'const targetOf = getterOf(Event.prototype, "target");',
-      "const { composedPath } = Event.prototype;\nconst targetOf = function (this: Event) { return call<unknown[]>(composedPath, this)[0] ?? null; };",
-    ],
-  ],
-  "pick.ts": [
-    [
-      "event.target instanceof Element",
-      "event.composedPath()[0] instanceof Element",
-    ],
-    [
-      "const option = optionOf(event.target);",
-      "const option = optionOf(event.composedPath()[0] as Element);",
-    ],
-  ],
-};
-const patched = {
-  name: "composed path",
-  setup(build) {
-    build.onLoad({ filter: PATCHED_FILE }, ({ path }) => {
-      let code = readFileSync(path, "utf8");
-      for (const [from, to] of PATCHES[path.split("/").pop() ?? ""] ?? []) {
-        if (!code.includes(from)) {
-          throw new Error(`${path} no longer holds: ${from}`);
-        }
-        code = code.replace(from, to);
-      }
-      return { contents: code, loader: "ts" };
-    });
-  },
-};
-const worker = await Bun.build({
-  entrypoints: [join(OVERLAY_DIR, "doc-worker.ts")],
-  target: "browser",
-  minify: true,
-  format: "iife",
-});
-const overlay = await Bun.build({
-  entrypoints: [join(OVERLAY_DIR, "overlay.ts")],
-  target: "browser",
-  minify: true,
-  format: "iife",
-  plugins: composed ? [patched] : [],
-  define: {
-    __CAWCO_DOC_WORKER__: JSON.stringify(await worker.outputs[0].text()),
-  },
-});
-writeFileSync(
-  join(DIST, "__cawco/overlay.js"),
-  await overlay.outputs[0].text()
-);
+writeFileSync(join(DIST, "__cawco/overlay.js"), await bundleOverlay());
 const done = performance.now();
 writeFileSync(
   join(DIST, "build.json"),
   JSON.stringify(
     {
-      composed,
       tokens: tokens.length,
       cardSheetBytes: cardSheet.length,
       pageSheetBytes: pageSheet.length,

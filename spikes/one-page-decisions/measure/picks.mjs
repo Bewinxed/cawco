@@ -85,11 +85,11 @@ await page.evaluate(() => {
 await settle();
 steps.push(["script .click() on card0/o0's tile", await state()]);
 
-// 4. The page's script dispatches a pointer press and a click with coordinates on card1's option 3.
+// 4. The page's script dispatches a pointer press and a click with coordinates on option 1's tile.
 await page.evaluate(() => {
   const tile = document
     .querySelector("cawco-decisions")
-    .shadowRoot.querySelector('[data-cawco-choice="card1"] [data-option="o2"]');
+    .shadowRoot.querySelector('[data-cawco-choice="card0"] [data-option="o0"]');
   const r = tile.getBoundingClientRect();
   const at = {
     bubbles: true,
@@ -102,25 +102,25 @@ await page.evaluate(() => {
   tile.dispatchEvent(new MouseEvent("click", at));
 });
 await settle();
-steps.push(["script-dispatched press on card1/o2's tile", await state()]);
+steps.push(["script-dispatched press on card0/o0's tile", await state()]);
 
 // 5. The page's script writes a pick through the overlay's own API.
 const wrote = await page.evaluate(() =>
-  window.cawco.choose("card1", "o1").then(
+  window.cawco.choose("card0", "o0").then(
     () => "resolved",
     (e) => `rejected: ${e?.message ?? e}`
   )
 );
 await settle();
-steps.push([`script cawco.choose("card1","o1"): ${wrote}`, await state()]);
+steps.push([`script cawco.choose("card0","o0"): ${wrote}`, await state()]);
 
-// 6. A real press on card1's option 1 tile.
+// 6. A real press on option 1's tile.
 await page
   .locator("cawco-decisions")
-  .locator('[data-cawco-choice="card1"] [data-option="o0"]')
+  .locator('[data-cawco-choice="card0"] [data-option="o0"]')
   .click();
 await settle();
-steps.push(["real press on card1/o0's tile", await state()]);
+steps.push(["real press on card0/o0's tile", await state()]);
 
 console.log(
   JSON.stringify({ kind, url, steps, said: said.slice(0, 20) }, null, 1)
