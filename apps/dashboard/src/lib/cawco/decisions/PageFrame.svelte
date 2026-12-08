@@ -1,9 +1,10 @@
 <script lang="ts">
   /**
-   * A decision page in the Decisions tab's pane, live: the project's page, on
-   * the project's own preview origin at `/__cawco/page/<id>/`, whichever
-   * session wrote it and whether or not it still stands
-   * (hub preview.ts), whichever artifact its panel shows. Its overlay joins
+   * A decision page in the Decisions tab's pane, live: the project's page, at
+   * `/__cawco/page/<id>/` on the origin the hub names for it (preview/
+   * page-source.ts: an HTML page's own, a decision program's its project's),
+   * whichever session wrote it and whether or not it still stands,
+   * whichever artifact its panel shows. Its overlay joins
    * the page's document itself (the `cawco:hello` names it), so a pick here is
    * a pick in the panel and every other view, and a revision morphs in place.
    * It draws in the dashboard's theme and pads its foot for the docked
@@ -46,15 +47,12 @@
   import { theme } from "#lib/theme.svelte.js";
 
   let {
-    projectId,
     artifactId,
     name,
     title,
     card = null,
     insetBottom,
   }: {
-    /** Its project: the project's preview origin serves it. */
-    projectId: string;
     artifactId: string;
     name: string;
     title: string;
@@ -119,10 +117,10 @@
     modeSeen = mode;
   });
 
-  // Where its project's pages are served, asked once per project and page,
-  // and again after a Retry or a switch of the preview mode.
+  // Where the page is served, asked once per page, and again after a Retry
+  // or a switch of the preview mode.
   $effect(() => {
-    const project = projectId;
+    const artifact = artifactId;
     track(tries);
     track(modeMoves);
     const wanted = untrack(() => place);
@@ -134,7 +132,7 @@
     connected = false;
     notSent = null;
     turnedAway = 0;
-    pageSource({ project }, wanted).then((found) => {
+    pageSource({ artifact }, wanted).then((found) => {
       if (!live) {
         return;
       }

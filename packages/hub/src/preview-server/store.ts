@@ -86,6 +86,15 @@ export const openPreviewStore = (path = DB_PATH) => {
       ? row.projectId
       : undefined;
 
+  /**
+   * Whether `row` is an HTML page, its document built with no program (hub
+   * artifact-pages.ts `htmlPage`): it stands on its own origin alone. Until
+   * its document is built it reads as none, and is answered as not built
+   * yet wherever it is asked (serve.ts `servePage`).
+   */
+  const htmlPage = (row: ArtifactRow): boolean =>
+    row.kind === "page" && documentOf(db, row.id)?.programHash === null;
+
   /** The artifact session `instanceId`'s panel shows; undefined while it shows none. */
   const shownBy = (instanceId: string): string | undefined =>
     db
@@ -107,6 +116,9 @@ export const openPreviewStore = (path = DB_PATH) => {
     stands: (row: ArtifactDocumentRow): boolean => documentStands(db, row),
     /** The key of the origin that serves artifact `row` (hub artifact-pages.ts `originKeyOf`). */
     originOf: (row: ArtifactRow): string | undefined => {
+      if (htmlPage(row)) {
+        return artifactOrigin(row.origin);
+      }
       const project = pageProject(row);
       return project ? projectOrigin(project) : (row.instanceId ?? undefined);
     },
@@ -125,7 +137,8 @@ export const openPreviewStore = (path = DB_PATH) => {
     },
     /**
      * Whether origin `key` serves artifact `id` by its id (hub server.ts
-     * `servedOn`): the origin that serves it or its own; a session's origin
+     * `servedOn`): the origin that serves it or its own (an HTML page's own
+     * alone); a session's origin
      * also what its panel shows, or what one of its pages' pieces shows, a
      * project's page excepted; a project's origin also its canvases, and
      * what one of its pages' pieces shows.
@@ -134,6 +147,10 @@ export const openPreviewStore = (path = DB_PATH) => {
       const row = artifact(id);
       if (!row) {
         return false;
+      }
+      // An HTML page on its own origin alone: no other page shares it.
+      if (htmlPage(row)) {
+        return artifactOrigin(row.origin) === key;
       }
       const project = pageProject(row);
       const own = project

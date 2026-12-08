@@ -9,7 +9,8 @@
  *
  * The worker hears the page's realm on the witness's port alone
  * (witness.ts): what the overlay says, wrapped `{ say }` ({@link ToWorker}),
- * and each press the witness saw, `{ press }` (credit.ts `Press`, as JSON).
+ * each press the witness saw, `{ press }` (credit.ts `Press`, as JSON), and
+ * the page's write key as its key script hands it, `{ key }`.
  * Its first message, on its own global, is the witness's {@link Trust}.
  */
 import type { RefusedWrites } from "@cawco/core/comments/model";
@@ -33,15 +34,16 @@ export type ChangeOrigin =
 export type DeviceCopy = string | null;
 
 /**
- * The witness's first word to the worker, with its port: the page's write
- * key (core page-writes.ts), null where it was served none, and where the
- * worker may take it, the page's own origin and the artifact the key is
- * for. The worker takes no other first word, and no second.
+ * The witness's first word to the worker, with its port: whether the
+ * page's write key is coming (core page-writes.ts), which the witness hands
+ * on the port as `{ key }` once its key script runs (null where none came),
+ * and where the worker may take it, the page's own origin and the artifact
+ * the key is for. The worker takes no other first word, and no second.
  */
 export interface Trust {
   artifact: string | null;
   host: string;
-  key: string | null;
+  keyed: boolean;
   protocol: string;
   type: "trust";
 }

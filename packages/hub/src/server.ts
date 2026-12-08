@@ -2021,6 +2021,7 @@ export const createServer = (
     folderText,
     frameKey,
     frameOrigin,
+    htmlPage,
     keepPage,
     keptArtifactPage,
     openPreview,
@@ -5590,9 +5591,13 @@ export const createServer = (
   const artifactListener: PreviewOriginDeps = {
     servedOn: (artifactId, key) => {
       // A machine's preview's own origin serves its doc's socket and
-      // actions, which the page's overlay joins there.
+      // actions, which the page's overlay joins there; an HTML page's own
+      // origin is the one that serves it (artifact-pages.ts `htmlPage`).
       if (originKeyOf(artifactId) === key || embedKeyOf(artifactId) === key) {
         return true;
+      }
+      if (htmlPage(artifactId)) {
+        return false;
       }
       // Another session's artifact its delegation tree's session shows in
       // its own panel, or as a Canvas or Preview piece of a decision page of

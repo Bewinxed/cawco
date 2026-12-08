@@ -104,12 +104,41 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
       : undefined;
   };
 
-  /** The key of the origin that serves artifact `id` (preview.ts `originOf`). */
+  /**
+   * Whether artifact `id` is an HTML page: its own script runs in it, so it
+   * stands on an origin of its own ({@link embedKeyOf}), as a machine's
+   * preview does, and no other page of its project or session shares its
+   * origin, so none reaches its window before its overlay runs (core
+   * page-writes.ts). A decision page's program runs CawCo's host alone, and
+   * stays on its project's origin, or its session's.
+   */
+  const htmlPage = (id: string): boolean =>
+    ctx.db.artifacts.get(id)?.kind === "page" &&
+    ctx.artifacts.program(id) === undefined;
+
+  /** The key of the origin that serves artifact `id` (preview.ts `originOf`): an HTML page's own, a project's page its project's, else its session's. */
   const originKeyOf = (id: string): string | undefined => {
+    if (htmlPage(id)) {
+      return embedKeyOf(id);
+    }
     const project = pageProject(id);
     return project
       ? projectOrigin(project)
       : (ctx.db.artifacts.get(id)?.instanceId ?? undefined);
+  };
+
+  /**
+   * The key of the origin a frame of what the hub itself serves (a page, a
+   * canvas, a browser's) loads in session `instanceId`'s panel: an HTML
+   * page's own, a project's page its project's, anything else the panel's
+   * session's.
+   */
+  const hubKeyOf = (instanceId: string, id: string): string | undefined => {
+    if (htmlPage(id)) {
+      return embedKeyOf(id);
+    }
+    const project = pageProject(id);
+    return project ? projectOrigin(project) : instanceId;
   };
 
   /** A session's artifacts by id, newest first: what a preview frame lists (its panel's menu). */
@@ -141,9 +170,10 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
    * The origin a frame of `target` loads, its listener started when it has
    * none: a machine's preview (a dev server, a folder, a sheet) on its
    * artifact's own origin ({@link embedKeyOf}), whichever panel, tab or
-   * decision card shows it, so no two artifacts ever share one; a project's
-   * page on its project's; anything else the hub serves on session
-   * `instanceId`'s, by its id. Null only when every port of the range is
+   * decision card shows it, so no two artifacts ever share one; an HTML
+   * page on its own too ({@link htmlPage}); a project's decision page on its
+   * project's; anything else the hub serves on session `instanceId`'s, by
+   * its id. Null only when every port of the range is
    * taken, which the open that showed it already said.
    */
   const frameAddress = (instanceId: string, target: PreviewTarget) => {
@@ -152,13 +182,9 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
   };
   /** {@link frameAddress}, or the listeners' refusal. */
   const frameOrigin = (instanceId: string, target: PreviewTarget) => {
-    if (hubShows(target)) {
-      const project = pageProject(target.artifact.id);
-      return ctx.previewListeners.address(
-        project ? projectOrigin(project) : instanceId
-      );
-    }
-    const key = embedKeyOf(target.artifact.id);
+    const key = hubShows(target)
+      ? hubKeyOf(instanceId, target.artifact.id)
+      : embedKeyOf(target.artifact.id);
     if (key === undefined) {
       return problem(409, {
         code: "preview-artifact-gone",
@@ -182,13 +208,10 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
   const frameKey = (
     instanceId: string,
     target: PreviewTarget
-  ): string | undefined => {
-    if (!hubShows(target)) {
-      return embedKeyOf(target.artifact.id);
-    }
-    const project = pageProject(target.artifact.id);
-    return project ? projectOrigin(project) : instanceId;
-  };
+  ): string | undefined =>
+    hubShows(target)
+      ? hubKeyOf(instanceId, target.artifact.id)
+      : embedKeyOf(target.artifact.id);
 
   /**
    * The address a frame told to every screen carries (the board, a panel's
@@ -828,6 +851,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
 
   return {
     pageProject,
+    htmlPage,
     originKeyOf,
     browserKeyOf,
     frameOrigin,

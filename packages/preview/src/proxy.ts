@@ -5,6 +5,11 @@ import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
 import { fileViewerPage, fileViewOf } from "@cawco/core/file-viewer";
 import type { ControlRefusal } from "@cawco/core/frames";
+import {
+  KEYED_DATA,
+  WRITE_KEY_SCRIPT_PATH,
+  WRITE_TICKET_PARAM,
+} from "@cawco/core/page-writes";
 import { HOP_BY_HOP_HEADERS } from "@cawco/core/preview/hop-headers";
 import {
   PREVIEW_DOWN_META,
@@ -483,19 +488,28 @@ const GUTTER_FLOOR =
  * the page before it paints), and the root's gutter kept before it
  * ({@link GUTTER_FLOOR}). `hash` is the page's when its HTML is not what
  * it is: a decision page's program, which the host page around it draws.
+ * `ticket`: the load's one-time ticket for its write key (core
+ * page-writes.ts), whose key script follows the overlay's tag, which says
+ * so (`data-keyed`).
  */
 export function injectOverlay(
   html: string,
   data: Record<string, string> = {},
-  hash: string = pageHash(html)
+  hash: string = pageHash(html),
+  ticket?: string
 ): string {
-  const extra = Object.entries(data)
+  const extra = Object.entries(ticket ? { ...data, [KEYED_DATA]: "" } : data)
     .map(
       ([name, value]) =>
         ` data-${name}="${value.replaceAll(/[&"<]/gu, (char) => ATTRIBUTE_ESCAPES[char] ?? char)}"`
     )
     .join("");
-  const script = `<script src="${OVERLAY_PATH}" data-page-hash="${hash}"${extra}></script>`;
+  // The load's key script, right after the overlay, which hands its key to
+  // the overlay's witness (core page-writes.ts).
+  const key = ticket
+    ? `<script src="${WRITE_KEY_SCRIPT_PATH}?${WRITE_TICKET_PARAM}=${encodeURIComponent(ticket)}"></script>`
+    : "";
+  const script = `<script src="${OVERLAY_PATH}" data-page-hash="${hash}"${extra}></script>${key}`;
   const at = overlayAt(html);
   return html.slice(0, at) + GUTTER_FLOOR + script + html.slice(at);
 }

@@ -26,7 +26,11 @@ import {
   fileViewerFile,
   opensAsFile,
 } from "@cawco/core/file-viewer";
-import { WRITE_KEY_DATA } from "@cawco/core/page-writes";
+import {
+  WRITE_KEY_GLOBAL,
+  WRITE_KEY_SCRIPT_PATH,
+  WRITE_TICKET_PARAM,
+} from "@cawco/core/page-writes";
 import type { PreviewDown } from "@cawco/core/preview/protocol";
 import {
   type HubReach,
@@ -66,6 +70,7 @@ import {
   OVERLAY_KEY,
   overlayResponse,
   type PreviewSocket,
+  pageHash,
   previewFailed,
   proxyHeaders,
   RELAY_HEADER,
@@ -80,7 +85,11 @@ import { ElysiaStatus } from "elysia";
 import { serveCanvas } from "../artifacts/canvas";
 import { folderFileAt, previewFolderOf } from "../artifacts/preview-folder";
 import { ARTIFACT_PATH, STORE_PATH } from "../artifacts/sync";
-import { writeKeyOf } from "../artifacts/write-key";
+import {
+  redeemTicket,
+  writeKeyOf,
+  writeTicketOf,
+} from "../artifacts/write-key";
 import { reached as answered, dataOf, refusalText, succeeded } from "../client";
 import { ARTIFACTS_ROOT, PREVIEW_PORTS_TEXT } from "../config";
 import type { ArtifactDocumentRow } from "../db/artifact-documents";
@@ -184,6 +193,38 @@ const navigated = (request: Request): boolean => {
 };
 
 /**
+ * Whether `request` is a load a page's write key may be ticketed to (core
+ * page-writes.ts): one no other script of the page's origin holds the
+ * window of before its overlay runs. A browser's navigation alone
+ * ({@link navigated}: a script's `fetch`, an embed, an object get none),
+ * never one the page's own origin started (`Sec-Fetch-Site: same-origin`: a
+ * frame of itself, a popup, its own reload). A frame then, which no frame
+ * of the page's origin may hold (`frame-ancestors`, {@link framedBy}); a
+ * top-level load the person made (`none`: typed, a bookmark, the browser's
+ * reload) or a dashboard did (its `Referer`), for a page's script can open
+ * one through another site's redirect, its own name dropped on the way, and
+ * reach it as its opener.
+ */
+const ticketedLoad = (request: Request, dashboards: string[]): boolean => {
+  if (!navigated(request)) {
+    return false;
+  }
+  const site = request.headers.get("sec-fetch-site");
+  if (site === "same-origin") {
+    return false;
+  }
+  if (request.headers.get("sec-fetch-dest") === "iframe" || site === "none") {
+    return true;
+  }
+  const referer = request.headers.get("referer");
+  try {
+    return referer !== null && dashboards.includes(new URL(referer).origin);
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Whether `request` fetches a service worker's script (`Service-Worker:
  * script`, which the browser alone sends): a page's own script registering
  * one could read every document of its origin as it is served, write key
@@ -194,24 +235,46 @@ const askedAsServiceWorker = (request: Request): boolean =>
 const noServiceWorker = (): Response =>
   new Response("A page's files register no service worker.", { status: 403 });
 
+/** The mark a ticketed document's answer carries to {@link framedBy}, which takes it off: framed by the dashboards alone. */
+const TICKETED_HEADER = "x-cawco-ticketed";
+
+/**
+ * What a page's document opened as a popup is: a window of no opener's on
+ * another origin (`Cross-Origin-Opener-Policy: same-origin`, "isolates the
+ * browsing context exclusively to same-origin documents", MDN), so a page
+ * of the same site that opens it never reaches the frames it holds. A load
+ * the page's own origin opens gets no ticket ({@link ticketedLoad}).
+ */
+const OPENER_POLICY: [string, string] = [
+  "cross-origin-opener-policy",
+  "same-origin",
+];
+
 /**
  * A page's document's headers: `no-cache` with its ETag, or kept for good
- * at a folder's key; and a document that carries the page's write key never
- * kept, so no cache hands it to a script's own fetch of it (core
- * page-writes.ts).
+ * at a folder's key; and a document that carries a ticket for the page's
+ * write key never kept, so no cache hands it to a script's own fetch of it
+ * (core page-writes.ts), and marked for {@link framedBy}. Either way no
+ * opener of another origin keeps it ({@link OPENER_POLICY}).
  */
 const documentHeaders = (
-  keyed: boolean,
+  ticketed: boolean,
   versioned: boolean,
   type: string,
   etag: string
 ): Record<string, string> =>
-  keyed
-    ? { "cache-control": "no-store", "content-type": type }
+  ticketed
+    ? {
+        "cache-control": "no-store",
+        "content-type": type,
+        [TICKETED_HEADER]: "1",
+        [OPENER_POLICY[0]]: OPENER_POLICY[1],
+      }
     : {
         "cache-control": versioned ? IMMUTABLE : "no-cache",
         "content-type": type,
         etag,
+        [OPENER_POLICY[0]]: OPENER_POLICY[1],
       };
 
 /**
@@ -221,13 +284,17 @@ const documentHeaders = (
  */
 const previewHeaders = (
   env: ServeEnv,
-  ancestors: string[] = []
+  ancestors: string[] = [],
+  ticketed = false
 ): [string, string][] => [
   // `'self'` too: every ancestor is checked, and a page's own frames (an
-  // app's inner frame) have the preview's origin among theirs.
+  // app's inner frame) have the preview's origin among theirs. A document
+  // ticketed for the page's write key never: no frame of its own origin may
+  // hold it, so no script of that origin reaches its window before its
+  // overlay runs (core page-writes.ts).
   [
     "content-security-policy",
-    `frame-ancestors 'self' ${[...env.parents(), ...ancestors].join(" ")}`.trim(),
+    `frame-ancestors ${ticketed ? "" : "'self' "}${[...env.parents(), ...ancestors].join(" ")}`.trim(),
   ],
   ["origin-agent-cluster", "?1"],
 ];
@@ -238,14 +305,17 @@ const framedBy = (
   answer: Response,
   ancestors: string[] = []
 ): Response => {
-  const headers = previewHeaders(env, ancestors);
+  const ticketed = answer.headers.get(TICKETED_HEADER) !== null;
+  const headers = previewHeaders(env, ancestors, ticketed);
   try {
+    answer.headers.delete(TICKETED_HEADER);
     for (const [name, value] of headers) {
       answer.headers.set(name, value);
     }
     return answer;
   } catch {
     const copy = new Response(answer.body, answer);
+    copy.headers.delete(TICKETED_HEADER);
     for (const [name, value] of headers) {
       copy.headers.set(name, value);
     }
@@ -690,7 +760,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     pathname: string,
     owner: string,
     reachedAt: URL,
-    keyed: boolean,
+    ticketed: boolean,
     mount = "/"
   ): Promise<Response> {
     const versioned = versionedFile(pathname);
@@ -730,8 +800,13 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       env.portOf(owner) ?? null,
       env.hostPattern()?.domain ?? null,
     ]);
-    const headers = documentHeaders(keyed, versioned !== null, body.type, etag);
-    if (!keyed && sameEtag(request.headers.get("if-none-match"), etag)) {
+    const headers = documentHeaders(
+      ticketed,
+      versioned !== null,
+      body.type,
+      etag
+    );
+    if (!ticketed && sameEtag(request.headers.get("if-none-match"), etag)) {
       return new Response(null, { status: 304, headers });
     }
     const embedAt = embedsAt(owner, reachedAt, ports);
@@ -741,7 +816,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       overlayAt,
       pathname,
       versioned: versioned !== null,
-      writeKey: keyed ? writeKeyOf(artifactId) : null,
+      writeTicket: ticketed ? writeTicketOf(artifactId) : null,
     });
     return new Response(composed.body, {
       headers: composed.links ? { ...headers, link: composed.links } : headers,
@@ -767,7 +842,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     request: Request,
     row: FolderRow,
     url: URL,
-    keyed: boolean
+    ticketed: boolean
   ): Promise<Response> {
     const root = await folderRootOf(row);
     if (root instanceof Response) {
@@ -795,14 +870,19 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
     // Its overlay's tag names the artifact, so a page opened alone joins its
     // doc (preview overlay/page.ts) and loads again when its files move; a
-    // load a browser navigated to carries the page's write key, never kept.
-    const page = injectOverlay(await file.text(), {
-      artifact: row.id,
-      kind: "preview",
-      ...(keyed ? { [WRITE_KEY_DATA]: writeKeyOf(row.id) } : {}),
-    });
-    if (keyed) {
+    // load a browser navigated to carries a ticket for the page's write
+    // key, never kept.
+    const html = await file.text();
+    const page = injectOverlay(
+      html,
+      { artifact: row.id, kind: "preview" },
+      pageHash(html),
+      ticketed ? writeTicketOf(row.id) : undefined
+    );
+    headers.set(...OPENER_POLICY);
+    if (ticketed) {
       headers.set("cache-control", "no-store");
+      headers.set(TICKETED_HEADER, "1");
     }
     return new Response(
       versioned === null
@@ -1087,7 +1167,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     request: Request,
     url: URL,
     key: string,
-    keyed: boolean
+    ticketed: boolean
   ): Promise<Response> | Response | null {
     const paged = url.pathname.match(PAGE_PATH);
     if (!(paged?.[1] && paged[2])) {
@@ -1107,7 +1187,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       rest,
       key,
       url,
-      keyed,
+      ticketed,
       `/__cawco/page/${artifactId}/`
     );
   }
@@ -1117,7 +1197,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     request: Request,
     url: URL,
     key: string,
-    keyed: boolean
+    ticketed: boolean
   ): Promise<Response | null> {
     const { pathname } = url;
     if (pathname.startsWith(DECISION_ASSETS)) {
@@ -1134,9 +1214,36 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
     return (
       (await canvasById(request, url, key)) ??
-      (await pageById(request, url, key, keyed))
+      (await pageById(request, url, key, ticketed))
     );
   }
+
+  /**
+   * A load's key script (core page-writes.ts `WRITE_KEY_SCRIPT_PATH`): the
+   * page's write key handed to its overlay's witness, once, against the
+   * load's ticket, for an artifact this origin serves, and only to the
+   * browser's own load of a script (`Sec-Fetch-Dest: script`, which no
+   * `fetch` sends), whose text no script of the page's can read; never
+   * kept. Anything else is a script that hands nothing.
+   */
+  const keyScript = (request: Request, url: URL, key: string): Response => {
+    const headers = {
+      "cache-control": "no-store",
+      "content-type": "text/javascript",
+    };
+    const ticket = url.searchParams.get(WRITE_TICKET_PARAM);
+    const artifactId =
+      request.headers.get("sec-fetch-dest") === "script" && ticket
+        ? redeemTicket(ticket)
+        : null;
+    if (!(artifactId && env.store.servedOn(artifactId, key))) {
+      return new Response("", { headers });
+    }
+    return new Response(
+      `window[${JSON.stringify(WRITE_KEY_GLOBAL)}]=${JSON.stringify(writeKeyOf(artifactId))};`,
+      { headers }
+    );
+  };
 
   /** Whether origin `key` shows a machine's preview, whose app is its own: a service worker of its is its own too. */
   const machineServes = (key: string): boolean => {
@@ -1151,7 +1258,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     key: string,
     url: URL,
     direct: boolean,
-    keyed: boolean
+    ticketed: boolean
   ): Promise<Response | undefined> {
     const { pathname } = url;
     const row = env.store.rowAt(key);
@@ -1177,10 +1284,10 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
           state: document?.seedState ?? "",
         }));
       }
-      return servePage(request, row.id, pathname, key, url, keyed);
+      return servePage(request, row.id, pathname, key, url, ticketed);
     }
     if (isEmbed(key) && isFolderRow(row)) {
-      return serveFolder(request, row, url, keyed);
+      return serveFolder(request, row, url, ticketed);
     }
     if (!(isEmbed(key) && servedByMachine(row))) {
       previewFailed(HOP, key, "its machine's preview is on its own origin");
@@ -1221,21 +1328,26 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     ) {
       return toHub(request, server, key, lock);
     }
-    // The person's navigation to a page is served its write key; a
-    // session's pass, a script's fetch, an embed or an object none. No file
-    // of a page or a folder is served as a service worker's script.
-    const keyed = navigated(request) && !passOf(request, lock, key)?.instanceId;
+    // The person's load of a page is ticketed for its write key; a
+    // session's pass none. No file of a page or a folder is served as a
+    // service worker's script.
+    const ticketed =
+      ticketedLoad(request, env.parents()) &&
+      !passOf(request, lock, key)?.instanceId;
     if (askedAsServiceWorker(request) && !machineServes(key)) {
       return noServiceWorker();
     }
-    const found = await byId(request, url, key, keyed);
+    if (pathname === WRITE_KEY_SCRIPT_PATH) {
+      return keyScript(request, url, key);
+    }
+    const found = await byId(request, url, key, ticketed);
     if (found) {
       return found;
     }
     if (hubsOwn(pathname)) {
       return new Response("Not found", { status: 404 });
     }
-    return serveShown(request, server, key, url, direct, keyed);
+    return serveShown(request, server, key, url, direct, ticketed);
   }
 
   return {
