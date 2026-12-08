@@ -5,14 +5,11 @@
  * tool is decided here; what differs between tools is the core module's data.
  */
 import {
-  type FileChange as CoreChange,
   describeTool as describeCore,
   faviconUrl,
-  fileChanges,
   type Renderer,
   type ToolStatus,
 } from "@cawco/core/tool-presentation";
-import { type FileDiffMetadata, parsePatchFiles } from "@pierre/diffs";
 import type { Component } from "svelte";
 import { rootDomain } from "#lib/cawco/mcp.js";
 import {
@@ -147,40 +144,4 @@ export function describeTool(
     objectIsMono: d.objectMono,
     secondLine: d.secondLine,
   };
-}
-
-/** The old and new sides a diff view needs; a patch's file as @pierre/diffs reads it. */
-export interface FileChange {
-  fileDiff?: FileDiffMetadata;
-  filePath: string;
-  newContent: string;
-  oldContent: string;
-}
-
-/** The file changes a call made (@cawco/core `fileChanges`), a patch parsed for its diff view. */
-export function getDiffInfo(
-  input: Record<string, unknown> | undefined,
-  toolName: string | undefined,
-  patch?: string
-): FileChange[] {
-  const changes: CoreChange[] = fileChanges(input, toolName, patch);
-  if (
-    patch !== undefined &&
-    changes.length &&
-    changes.every((change) => !(change.oldContent || change.newContent))
-  ) {
-    return parsePatchFiles(patch).flatMap((parsed) =>
-      parsed.files.map((fileDiff) => ({
-        filePath: fileDiff.name,
-        fileDiff,
-        oldContent: "",
-        newContent: "",
-      }))
-    );
-  }
-  return changes.map((change) => ({
-    filePath: change.path,
-    oldContent: change.oldContent,
-    newContent: change.newContent,
-  }));
 }
