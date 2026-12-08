@@ -107,7 +107,7 @@
   import { dropHint, tabDropTarget } from "./dnd.svelte";
   import { cardWidthIn, placeUnder } from "./hang-place";
   import { layoutPolicy } from "./layout-policy.svelte";
-  import SessionDetails from "./SessionDetails.svelte";
+  import SessionDetails from "./SessionDetailsLater.svelte";
   import SessionStatus from "./SessionStatus.svelte";
   import { rebuildScheduler } from "./scheduler.svelte";
   import {
