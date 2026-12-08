@@ -16,9 +16,9 @@ export interface WaitWords {
 /** A shared slot's wait, as its chip says it. */
 const SLOT_SHORT: Record<QueueSlot, string> = {
   boundary: "starting up",
-  build: "waiting for the build slot",
+  build: "waiting to build",
   folder: "waiting its turn",
-  heavy: "waiting for a free slot",
+  heavy: "waiting for a slot",
   sim: "waiting for a simulator",
   template: "waiting for a simulator",
 };
@@ -27,25 +27,25 @@ export const delegateWaitWords = {
   /** Queued: the live work it waits for changes the same files (`globs`). */
   behind: (title: string, globs: string): WaitWords => ({
     short: `behind ${title}`,
-    words: `waiting for “${title}”, which is changing the same files: ${globs}`,
+    words: `waiting for “${title}” on ${globs}`,
   }),
   /** Queued with no live work in its way: it starts in a moment. */
   queued: (owns: readonly string[]): WaitWords => ({
     short: "queued",
     words:
       owns.length > 0
-        ? `queued to start, for files it changes: ${owns.join(", ")}`
+        ? `queued to start: ${owns.join(", ")}`
         : "queued to start",
   }),
   /** Queued, or landing, while its machine is paused (`paused`: "studio-mac is paused until 00:57"). */
   paused: (clock: string, paused: string): WaitWords => ({
     short: `paused until ${clock}`,
-    words: `waiting: ${paused}`,
+    words: paused,
   }),
   /** Queued, and its kept request does not read: it never starts. */
   unread: {
     short: "can't start",
-    words: "held: its request can't be read, so it won't start",
+    words: "request can't be read",
   } satisfies WaitWords,
   /** Landing, waiting for a shared slot on its machine. */
   slot: (queue: CommandQueue): WaitWords => ({
@@ -55,10 +55,8 @@ export const delegateWaitWords = {
   /** Done, waiting for the `count` items it delegated (`named`: each title and id) to end before it lands. */
   delegates: (count: number, named: string): WaitWords => ({
     short:
-      count === 1
-        ? "waiting for its delegate"
-        : `waiting for ${count} delegates`,
-    words: `waiting for ${count === 1 ? "the item" : `the ${count} items`} it delegated to end: ${named}`,
+      count === 1 ? "waiting for 1 delegate" : `waiting for ${count} delegates`,
+    words: `waiting for ${count === 1 ? "1 delegate" : `${count} delegates`}: ${named}`,
   }),
   /** Held for something other than its landing (a check of its work): already a few words. */
   held: (words: string): WaitWords => ({ short: words, words }),
