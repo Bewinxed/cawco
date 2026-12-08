@@ -40,6 +40,12 @@
  */
 
 import type { CanvasDial } from "@cawco/core/canvas-dial";
+import {
+  SCREEN_VH,
+  SCREEN_VW,
+  splitWidth,
+  WIDTH_CONTAINER,
+} from "@cawco/core/frame-widths";
 import { awaySaid } from "@cawco/core/page-wire";
 import {
   CANVAS_PLAN_ID,
@@ -112,15 +118,7 @@ import {
 } from "./pseudo";
 import { onPageScheme, pageScheme } from "./scheme";
 import { bootStage } from "./stage";
-import {
-  frameWidths,
-  SCREEN_VH,
-  SCREEN_VW,
-  splitWidth,
-  WIDTH_CONTAINER,
-  WINDOW_VW,
-  windowDown,
-} from "./width";
+import { frameWidths, WINDOW_VW, windowDown } from "./width";
 import "./window-events";
 
 /** How long a section's failed import waits for the stage's words. Our call: Vite sends them before it answers the request. */
@@ -441,7 +439,7 @@ export function bootPage(
   const rewriteAll = () => {
     for (const sheet of sheetsNow()) {
       // Width first: the state rewrite then reaches the rules inside the containers it makes.
-      if (!canvasOwned(sheet)) {
+      if (!(canvasOwned(sheet) || options.framed?.(sheet))) {
         frameWidths(sheet, rewrite.refused);
       }
       // An embed draws each story at rest only: no state is forced in it,

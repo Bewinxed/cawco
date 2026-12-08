@@ -147,6 +147,7 @@ import { runPromise, runSync } from "../daemon-runtime";
 import { PACKAGE_TREES } from "../package-trees";
 import { fromPromise, type Rejected } from "../rejected";
 import { propsOf } from "./docgen";
+import { framedCss } from "./framed-css";
 import {
   codeWordOf,
   readStoryFile,
@@ -2042,6 +2043,7 @@ ${
   root: ${JSON.stringify(root)},
   tokens: ${JSON.stringify(CANVAS_TOKENS)},
   faces: ${JSON.stringify(CANVAS_FACES.replaceAll("url(faces/", `url(${base}faces/`))},
+  framed: (sheet) => !!sheet.href && sheet.href.startsWith(new URL(${JSON.stringify(base)}, location.href).href),
   load: async (file) => {
     const own = SECTIONS[file];
     if (!own) {
@@ -2166,8 +2168,11 @@ function builtPlugin(ask: CanvasBuildAsk, page: string, out: BuiltRead) {
             out.inputs.add(file);
           }
         }
-        // The page is answered by the hub itself, never as a file of the build.
+        // The page is answered by the hub itself, never as a file of the build; each sheet is written as a frame answers it.
         for (const [fileName, output] of Object.entries(bundle)) {
+          if (output.type === "asset" && fileName.endsWith(".css")) {
+            output.source = framedCss(String(output.source));
+          }
           if (output.type === "asset" && fileName.endsWith(page)) {
             out.document = String(output.source);
             delete bundle[fileName];
