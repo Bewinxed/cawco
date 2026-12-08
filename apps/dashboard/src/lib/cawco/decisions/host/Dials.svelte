@@ -90,7 +90,12 @@
 </script>
 
 <Well>
-  <div class="flex w-full min-w-0 flex-col" data-slot="dials-well">
+  <!-- `data-cawco-keeps`: a press on its dials keeps `dials` (core page-writes.ts); no other press does. -->
+  <div
+    class="flex w-full min-w-0 flex-col"
+    data-cawco-keeps="dials"
+    data-slot="dials-well"
+  >
     <GraphDials
       dials={read.dials}
       lang={undefined}

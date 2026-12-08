@@ -1,0 +1,531 @@
+/**
+ * The overlay's witness of the person's presses, and its one hold on the
+ * doc's worker (core page-writes.ts): what makes a page's answers the
+ * person's own, whatever the page's script does.
+ *
+ * It runs first of the overlay (overlay.ts imports it before anything),
+ * before any script of the page's, and takes then all it will ever use:
+ * the browser's own functions and getters it calls (so a page that patches
+ * a prototype later changes nothing it reads), the page's write key off
+ * the overlay's tag (removed there at once, so no script finds it), and
+ * its listeners on the window, in capture, ahead of every listener of the
+ * page's.
+ *
+ * The doc's worker holds the key, the doc's socket and the Send
+ * (doc-worker.ts). The witness starts it, hands it the key and the place
+ * it may take it (this page's origin, its artifact), and talks to it on a
+ * port of a channel of its own: every message of the overlay's goes there
+ * wrapped as what the page says (`say`), and every press the witness saw
+ * goes there as a press (`press`), which no other code can send. The
+ * worker hears nothing else after its first message, so a page that gets
+ * hold of the worker object reaches nothing. What it answers comes back on
+ * the port, read through the browser's own getter.
+ *
+ * A press is a trusted event (a script dispatches none) on the page: a
+ * pointer pressed or let go, a click, a key, typing, a change, a drop; or
+ * the host's answer to its place picker. What it lets the page write is
+ * credit.ts's: each key the pressed element stands in, by its choice
+ * (`data-cawco-choice`), the values it keeps (`data-cawco-keeps`) and a
+ * field's own key, through a popup a control there controls
+ * (`aria-controls`); an option clicked, bound to that option; a Send.
+ */
+import {
+  KEEPS_ATTRIBUTE,
+  SEND_ATTRIBUTE,
+  WRITE_KEY_ATTRIBUTE,
+} from "@cawco/core/page-writes";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
+import {
+  type Credits,
+  credit,
+  credited,
+  pressOf,
+  SEND,
+  sendPressed,
+} from "./credit";
+import type { FromWorker, ToWorker, Trust } from "./doc-wire";
+
+/** The doc worker's bundle (doc-worker.ts), its text put in by the overlay's build (preview proxy.ts `bundleOverlay`). */
+declare const __CAWCO_DOC_WORKER__: string;
+
+/** What a write or a Send no press of the person's made is refused with, to the page's script alone. */
+export const NOT_PRESSED = pageWritesWords.notPressed;
+
+// ---- What it takes before any script of the page's -------------------------
+
+const { apply } = Reflect;
+const getterOf = (proto: object, name: string) =>
+  Object.getOwnPropertyDescriptor(proto, name)?.get as
+    ((...args: unknown[]) => unknown) | undefined;
+const call = <T>(fn: unknown, self: unknown, ...args: unknown[]): T =>
+  apply(fn as (...args: unknown[]) => unknown, self, args) as T;
+
+const targetOf = getterOf(Event.prototype, "target");
+const typeOf = getterOf(Event.prototype, "type");
+const keyOfEvent = getterOf(KeyboardEvent.prototype, "key");
+const metaOf = getterOf(KeyboardEvent.prototype, "metaKey");
+const ctrlOf = getterOf(KeyboardEvent.prototype, "ctrlKey");
+const xOf = getterOf(MouseEvent.prototype, "clientX");
+const yOf = getterOf(MouseEvent.prototype, "clientY");
+const dataOf = getterOf(MessageEvent.prototype, "data");
+const sourceOf = getterOf(MessageEvent.prototype, "source");
+const originOf = getterOf(MessageEvent.prototype, "origin");
+const parentOf = getterOf(Node.prototype, "parentElement");
+const idOf = getterOf(Element.prototype, "id");
+const inputValue = getterOf(HTMLInputElement.prototype, "value");
+const inputType = getterOf(HTMLInputElement.prototype, "type");
+const areaValue = getterOf(HTMLTextAreaElement.prototype, "value");
+const editableOf = getterOf(HTMLElement.prototype, "isContentEditable");
+const currentScriptOf = getterOf(Document.prototype, "currentScript");
+const { closest, getAttribute, hasAttribute, removeAttribute, matches } =
+  Element.prototype;
+const { contains } = Node.prototype;
+const { elementsFromPoint, querySelector } = Document.prototype;
+const { addEventListener } = EventTarget.prototype;
+const { postMessage: portPost, start: portStart } = MessagePort.prototype;
+const { postMessage: workerPost } = Worker.prototype;
+const { now: nowOf } = Performance.prototype;
+const { some, find } = Array.prototype;
+const perf = performance;
+const { escape: cssEscape } = CSS;
+const { hasOwnProperty: hasOwn } = Object.prototype;
+const { isArray } = Array;
+const { freeze } = Object;
+const WorkerCtor = Worker;
+const ChannelCtor = MessageChannel;
+const BlobCtor = Blob;
+const { createObjectURL: objectUrl, revokeObjectURL: revokeUrl } = URL;
+const doc = document;
+const win = window;
+const { parent } = window;
+/** The dashboards that may host this page (core `overlayResponse` freezes them on the window ahead of the overlay). */
+const parents: readonly string[] = freeze([
+  ...((window as unknown as { __cawcoParents?: readonly string[] })
+    .__cawcoParents ?? []),
+]);
+/** This page's own origin, as its unforgeable `location` says it now. */
+const here = { protocol: location.protocol, host: location.host };
+
+const now = (): number => call<number>(nowOf, perf);
+
+/** `value` as an element the browser made, or null: a native getter throws on anything else. */
+const asElement = (value: unknown): Element | null => {
+  try {
+    call(idOf, value);
+    return value as Element;
+  } catch {
+    return null;
+  }
+};
+const attr = (el: Element, name: string): string | null =>
+  call<string | null>(getAttribute, el, name);
+const near = (el: Element, selector: string): Element | null =>
+  call<Element | null>(closest, el, selector);
+
+const tag = asElement(call(currentScriptOf, doc));
+/** The page's write key, off the tag before any script of the page's reads it; null on a page served none. */
+let writeKey: string | null = tag ? attr(tag, WRITE_KEY_ATTRIBUTE) : null;
+if (tag && writeKey !== null) {
+  call(removeAttribute, tag, WRITE_KEY_ATTRIBUTE);
+}
+/** The artifact the key is the page's for, as the hub named it on the tag. */
+const keyedArtifact = tag ? attr(tag, "data-artifact") : null;
+
+// ---- The worker and its port -----------------------------------------------
+
+const channel = new ChannelCtor();
+const { port1: port, port2: workerPort } = channel;
+let worker: Worker | null = null;
+/** The page may start no worker here (its policy refused one): it keeps no doc. */
+let workerless = false;
+let heard: (message: FromWorker) => void = () => undefined;
+
+call(addEventListener, port, "message", (event: MessageEvent) => {
+  heard(call<FromWorker>(dataOf, event));
+});
+call(portStart, port);
+
+/** One message to the worker, on the port alone. */
+const toWorker = (message: { press: string } | { say: ToWorker }) =>
+  call(portPost, port, message);
+
+/**
+ * The doc's worker, started once: from the overlay's own text of it, as a
+ * blob of the page's origin, so its IndexedDB is the page's; told at once
+ * the key and where it may take it, with the witness's port. Null where
+ * the page's policy refuses a worker: the page keeps no doc. A page served
+ * a key starts it as the overlay loads ({@link witness.begin}), before any
+ * script of the page's could stand between.
+ */
+const startWorker = (): Worker | null => {
+  if (worker || workerless) {
+    return worker;
+  }
+  try {
+    const url = call<string>(
+      objectUrl,
+      URL,
+      new BlobCtor([__CAWCO_DOC_WORKER__], { type: "text/javascript" })
+    );
+    worker = new WorkerCtor(url, { name: "cawco-doc" });
+    call(revokeUrl, URL, url);
+  } catch {
+    workerless = true;
+    writeKey = null;
+    return null;
+  }
+  const trust: Trust = {
+    type: "trust",
+    key: writeKey,
+    artifact: writeKey === null ? null : keyedArtifact,
+    protocol: here.protocol,
+    host: here.host,
+  };
+  call(workerPost, worker, trust, [workerPort]);
+  writeKey = null;
+  return worker;
+};
+
+// ---- Presses ---------------------------------------------------------------
+//
+// A press is built as JSON text from strings alone, through the browser's
+// own functions taken above: no array or string method a page may patch is
+// called on the way, so no script of the page's adds a key to what the
+// witness tells the worker. The witness keeps its own reading of it too,
+// what lets the overlay refuse a write before it asks (`lets`): the worker
+// keeps none the witness did not tell it of, whatever that reading says.
+
+const { stringify, parse } = JSON;
+
+/** The presses standing now, as the worker keeps them too: what the page may write before it asks. */
+const credits: Credits = new Map();
+/** The overlay's own elements (its layer's host): a press there names what stands under it. */
+const own: Element[] = [];
+
+// The lists are read with the browser's own `some` and `find`, which index
+// them as they stand: an iterator a page installs on arrays never runs.
+const isOwn = (el: Element): boolean =>
+  call<boolean>(some, own, (mine: Element) =>
+    call<boolean>(contains, mine, el)
+  );
+
+/** What a pointer at the viewport's `x`, `y` lands on, under the overlay's own layer. */
+const underPoint = (x: number, y: number): Element | null =>
+  asElement(
+    call<unknown>(find, call(elementsFromPoint, doc, x, y), (hit: unknown) => {
+      const at = asElement(hit);
+      return at !== null && !isOwn(at);
+    })
+  );
+
+/** One entry of a press's JSON: `key`, and its credit's JSON (credit.ts `Credit`). */
+const entry = (key: string, creditJson: string): string =>
+  `{"key":${call<string>(stringify, JSON, key)},"credit":${creditJson}}`;
+const FREE = '{"kind":"free"}';
+const OPTIONS = '{"kind":"options"}';
+const valueCredit = (valueJson: string) =>
+  `{"kind":"value","value":${valueJson}}`;
+/** `a` and `b`, entries of a press's JSON, as one list's. */
+const and = (a: string, b: string): string => {
+  if (a === "") {
+    return b;
+  }
+  return b === "" ? a : `${a},${b}`;
+};
+
+const CHOICE = "data-cawco-choice";
+const KEEPS = KEEPS_ATTRIBUTE;
+const NAMES_KEYS = `[${CHOICE}],[${KEEPS}]`;
+/** How many popups a press may stand in, one controlled by a control in the next. Our call: a menu's submenu. */
+const HOPS_MOST = 4;
+
+/** Each key of a `data-cawco-keeps` list, space-separated, as entries a press credits freely. */
+const keptEntries = (list: string): string => {
+  let out = "";
+  let word = "";
+  for (let i = 0; i <= list.length; i += 1) {
+    const char = i < list.length ? list[i] : " ";
+    if (char === " ") {
+      if (word !== "") {
+        out = and(out, entry(word, FREE));
+      }
+      word = "";
+    } else {
+      word += char;
+    }
+  }
+  return out;
+};
+
+/**
+ * Every state key `from` stands in, as entries a press credits freely: each
+ * choice and kept value of its ancestors, and of the control a popup it
+ * stands in hangs from, by the control's `aria-controls` naming one of its
+ * ancestors' ids.
+ */
+const keysOf = (from: Element, hops: number): string => {
+  let out = "";
+  let el: Element | null = from;
+  while (el) {
+    const names = near(el, NAMES_KEYS);
+    for (let at: Element | null = el; at && at !== names;) {
+      const id = call<string>(idOf, at);
+      if (id && hops < HOPS_MOST) {
+        const control = asElement(
+          call(
+            querySelector,
+            doc,
+            `[aria-controls~="${call<string>(cssEscape, CSS, id)}"]`
+          )
+        );
+        if (control && control !== at) {
+          out = and(out, keysOf(control, hops + 1));
+        }
+      }
+      at = asElement(call(parentOf, at));
+    }
+    if (!names) {
+      break;
+    }
+    const choice = attr(names, CHOICE);
+    if (choice) {
+      out = and(out, entry(choice, FREE));
+    }
+    const kept = attr(names, KEEPS);
+    if (kept) {
+      out = and(out, keptEntries(kept));
+    }
+    el = asElement(call(parentOf, names));
+  }
+  return out;
+};
+
+/** The option `el` stands in, as an entry crediting that option of its choice; or a key on it, crediting the choice's options; "" outside one. */
+const optionEntry = (el: Element, pointed: boolean): string => {
+  const option = near(el, "[data-option]");
+  const holder = option && near(option, `[${CHOICE}]`);
+  const choice = holder && attr(holder, CHOICE);
+  const value = option && attr(option, "data-option");
+  if (!(holder && choice && value)) {
+    return "";
+  }
+  if (!pointed) {
+    return entry(choice, OPTIONS);
+  }
+  const multiple = call<boolean>(hasAttribute, holder, "data-cawco-multiple");
+  return entry(
+    choice,
+    `{"kind":"option","option":${call<string>(stringify, JSON, value)},"multiple":${multiple ? "true" : "false"}}`
+  );
+};
+
+const FIELDS = "input, select, textarea, [contenteditable]";
+const localNameOf = getterOf(Element.prototype, "localName");
+
+/** An input's type the overlay keeps no answer of (fields.ts `UNKEPT`). */
+const unkeptType = (type: string): boolean =>
+  type === "button" ||
+  type === "file" ||
+  type === "hidden" ||
+  type === "image" ||
+  type === "password" ||
+  type === "reset" ||
+  type === "submit";
+
+/** A field's own key (fields.ts `keyOf`) and what a press on it lets: its text as typed, or which options it holds. */
+const fieldEntry = (el: Element): string => {
+  if (!call<boolean>(matches, el, FIELDS)) {
+    return "";
+  }
+  const key = attr(el, "name") || call<string>(idOf, el);
+  if (!key || call<boolean>(hasAttribute, el, "data-cawco-unkept")) {
+    return "";
+  }
+  const name = call<string>(localNameOf, el);
+  if (name === "select") {
+    return entry(key, OPTIONS);
+  }
+  if (name === "input") {
+    const type = call<string>(inputType, el);
+    if (unkeptType(type)) {
+      return "";
+    }
+    if (type === "radio" || type === "checkbox") {
+      return entry(key, OPTIONS);
+    }
+    return entry(
+      key,
+      valueCredit(call<string>(stringify, JSON, call<string>(inputValue, el)))
+    );
+  }
+  if (name === "textarea") {
+    return entry(
+      key,
+      valueCredit(call<string>(stringify, JSON, call<string>(areaValue, el)))
+    );
+  }
+  return call<boolean>(editableOf, el) ? entry(key, FREE) : "";
+};
+
+const isPointer = (type: string): boolean =>
+  type === "pointerdown" ||
+  type === "pointerup" ||
+  type === "click" ||
+  type === "drop";
+
+/** What one trusted event lets the page write, as a press's JSON entries: each key it stands in, freely; an option clicked, or a key on one; a field's own; a Send. */
+const entriesOf = (event: Event): string => {
+  const type = call<string>(typeOf, event);
+  const pointed = isPointer(type);
+  let at = asElement(call(targetOf, event));
+  if (at && pointed && isOwn(at)) {
+    at = underPoint(call<number>(xOf, event), call<number>(yOf, event));
+  }
+  if (!at) {
+    return "";
+  }
+  let out = keysOf(at, 0);
+  if (pointed || type === "keydown") {
+    out = and(out, optionEntry(at, pointed));
+  }
+  if (type === "input" || type === "change") {
+    out = and(out, fieldEntry(at));
+  }
+  const sends =
+    (type === "click" && near(at, `[${SEND_ATTRIBUTE}]`) !== null) ||
+    (type === "keydown" &&
+      call<string>(keyOfEvent, event) === "Enter" &&
+      (call<boolean>(metaOf, event) || call<boolean>(ctrlOf, event)));
+  if (sends) {
+    out = and(out, entry(SEND, FREE));
+  }
+  return out;
+};
+
+/** One press heard, its entries' JSON: told the worker on the witness's own port first, then kept here. */
+const heardPress = (entries: string) => {
+  if (entries === "") {
+    return;
+  }
+  const press = `[${entries}]`;
+  toWorker({ press });
+  credit(credits, pressOf(call<unknown>(parse, JSON, press)), now());
+};
+
+const PRESSES = [
+  "pointerdown",
+  "pointerup",
+  "click",
+  "keydown",
+  "input",
+  "change",
+  "drop",
+];
+for (const type of PRESSES) {
+  call(
+    addEventListener,
+    win,
+    type,
+    (event: Event) => {
+      if (event.isTrusted) {
+        heardPress(entriesOf(event));
+      }
+    },
+    true
+  );
+}
+
+/** Whether `origin` is a dashboard's that may host this page. */
+const hostsHere = (origin: string): boolean =>
+  call<boolean>(some, parents, (one: string) => one === origin);
+
+/** `from`'s own string at `key`, or null. */
+const ownString = (from: object, key: string): string | null => {
+  if (!call<boolean>(hasOwn, from, key)) {
+    return null;
+  }
+  const value = (from as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : null;
+};
+
+/**
+ * The host's answer to its place picker (`cawco.pickPlace`): a JSON-RPC
+ * result from the window above, on a dashboard's origin, which only the
+ * host's own picker gives. It lets the page keep that place under `place`.
+ */
+call(
+  addEventListener,
+  win,
+  "message",
+  (event: MessageEvent) => {
+    if (!(
+      event.isTrusted &&
+      parent !== win &&
+      call(sourceOf, event) === parent &&
+      hostsHere(call<string>(originOf, event))
+    )) {
+      return;
+    }
+    const data = call<unknown>(dataOf, event);
+    if (typeof data !== "object" || data === null || isArray(data)) {
+      return;
+    }
+    const result = call<boolean>(hasOwn, data, "result")
+      ? (data as { result: unknown }).result
+      : null;
+    if (typeof result !== "object" || result === null) {
+      return;
+    }
+    const machineId = ownString(result, "machineId");
+    const label = ownString(result, "label");
+    const path = ownString(result, "path");
+    if (ownString(data, "jsonrpc") === "2.0" && machineId && label && path) {
+      heardPress(
+        entry(
+          "place",
+          valueCredit(
+            `{"label":${call<string>(stringify, JSON, label)},"machineId":${call<string>(stringify, JSON, machineId)},"path":${call<string>(stringify, JSON, path)}}`
+          )
+        )
+      );
+    }
+  },
+  true
+);
+
+// ---- What the rest of the overlay reads ------------------------------------
+
+export const witness = {
+  /** The overlay runs in this document: a page served a key starts its worker now. */
+  begin: (): void => {
+    if (writeKey !== null && keyedArtifact !== null) {
+      startWorker();
+    }
+  },
+  /** The overlay stands down here (overlay.ts): the key is let go unused. */
+  standDown: (): void => {
+    writeKey = null;
+  },
+  /** The doc's worker, started now if it wasn't; null where the page may start none. */
+  worker: (): Worker | null => startWorker(),
+  /** Says `message` to the worker, as what the page says. */
+  say: (message: ToWorker): void => {
+    toWorker({ say: message });
+  },
+  /** Who hears what the worker says. */
+  hear: (listener: (message: FromWorker) => void): void => {
+    heard = listener;
+  },
+  /** One of the overlay's own elements: a press on it names what stands under it. */
+  own: (el: Element): void => {
+    own.push(el);
+  },
+  /** Whether a press of the person's lets the page write `after` over `before` at `key` now (credit.ts). */
+  lets: (
+    key: string,
+    before: Parameters<typeof credited>[2],
+    after: Parameters<typeof credited>[3]
+  ): boolean => credited(credits, key, before, after, now()),
+  /** Whether a press on a Send stands now; spent as it is read. */
+  sends: (): boolean => sendPressed(credits, now()),
+};

@@ -5,6 +5,10 @@
  * proxy's address patches and sets this window's mark (boot.ts), then
  * decides whether the overlay runs here:
  *
+ * Its witness comes first of all (witness.ts): it takes the page's write key
+ * off the tag before anything, and starts the doc's worker with it where
+ * the overlay runs; a frame that stands down lets it go.
+ *
  * - a same-origin parent carries the mark: the overlay above reaches this
  *   frame (frames.ts), so this one stands down, with no element, listener
  *   or socket of its own, and hands the overlay above the in-place
@@ -20,9 +24,12 @@
  * lazy, so a frame that stands down never evaluates it. Where it runs, it
  * starts in the microtask after this script, before the parser goes on.
  */
+// First of all: the witness takes what it reads, and the page's write key, before any script of the page's runs.
+
 import { here, mark, parentMark, watchHistory, watchMedia } from "./boot";
 import { watchFaults } from "./faults";
 import { hold, installHold } from "./hold";
+import { witness } from "./witness";
 
 // First, before any script of the page's asks for a frame or a timer.
 installHold();
@@ -32,6 +39,7 @@ watchMedia();
 
 const above = here.tag?.dataset.embed === undefined ? parentMark() : null;
 if (above) {
+  witness.standDown();
   // A frame loaded inside a held page is held with it.
   if (above.held()) {
     hold(true);
@@ -39,6 +47,8 @@ if (above) {
   here.navigated = () => above.frameChanged();
   mark.frameChanged = () => above.frameChanged();
 } else {
+  // The doc's worker, holding the page's write key, before any script of the page's.
+  witness.begin();
   // Before any script of the page's: what it meets as it draws is heard from its start.
   watchFaults();
   import("./page");

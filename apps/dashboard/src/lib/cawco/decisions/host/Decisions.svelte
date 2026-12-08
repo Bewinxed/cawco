@@ -328,6 +328,7 @@
       <Button
         variant="primary"
         aria-keyshortcuts="Meta+Enter Control+Enter"
+        data-cawco-send
         data-send
         disabled={!bridge()}
         onclick={() => send("page-send")}

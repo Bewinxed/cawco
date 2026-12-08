@@ -146,6 +146,12 @@ export interface ArtifactClient {
   /** Ends its socket: the artifact was removed ({@link ArtifactDocs.drop}). */
   close: () => void;
   /**
+   * Why it writes no pick, when it writes none (artifacts/gate.ts): an
+   * agent's browser's, or a page's socket that holds no write key (core
+   * page-writes.ts), whose script no press of the person's stands behind.
+   */
+  picksRefused?: string;
+  /**
    * A page's main view: the id its overlay joined with (the socket's
    * `placer` query), and whether its page is shown now (Page Visibility, as
    * its awareness state says: sync.ts `readShown`). One shown view writes
@@ -278,14 +284,18 @@ export interface ArtifactDocs {
   /** The main views joined to the artifact now, in the order they joined ({@link ArtifactClient.placer}). */
   placers: (id: string) => MainView[];
   /**
-   * Why `update`, from a client (`agent`: an agent's browser,
-   * {@link ArtifactClient.agent}), may not be applied to the artifact's
-   * doc; null when it may, the caller applying it next (sync.ts
+   * Why `update`, from a client (`picksRefused`: why it writes no pick,
+   * {@link ArtifactClient.picksRefused}), may not be applied to the
+   * artifact's doc; null when it may, the caller applying it next (sync.ts
    * `takeUpdate`). Read by the doc's gate (gate.ts), which costs the update,
    * not the doc: made from the doc once, it takes every update the doc
    * takes after.
    */
-  problem: (id: string, update: Uint8Array, agent: boolean) => string | null;
+  problem: (
+    id: string,
+    update: Uint8Array,
+    picksRefused: string | null
+  ) => string | null;
   /** How many screens (canvas host pages) are joined to the artifact now. */
   screens: (id: string) => number;
   /**
@@ -707,14 +717,14 @@ export const createArtifactDocs = (deps: {
       return old ? retired.bytes : null;
     },
     pins: (id) => load(id).pins.read(),
-    problem: (id, update, agent) => {
+    problem: (id, update, picksRefused) => {
       const entry = load(id);
       // Writes made on a replaced doc: its client takes the new one (sync.ts), and keeps them by value.
       if (entry.retired && updateNamesRetired(entry.retired.read, update)) {
         return docSwapWords.copyReplaced;
       }
       entry.gate ??= createGate(entry.doc);
-      const why = entry.gate.problem(update, agent);
+      const why = entry.gate.problem(update, picksRefused);
       if (why) {
         letGate(entry);
       }

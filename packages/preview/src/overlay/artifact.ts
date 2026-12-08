@@ -11,8 +11,12 @@
  * The Yjs doc itself lives in the overlay's worker (doc-worker.ts), a realm
  * of its own, so the page's realm holds no Yjs of CawCo's: a previewed app
  * keeps its one copy of Yjs, or has none. The page holds the doc's mirror
- * (mirror.ts), which the overlay reads and writes as it read the doc, and
- * the doc's socket, which the worker speaks through (doc-wire.ts).
+ * (mirror.ts), which the overlay reads and writes as it read the doc; the
+ * worker holds the doc's socket and the person's Send, and the page's write
+ * key they carry, which no script of the page's sees (core page-writes.ts).
+ * The overlay reaches the worker through its witness alone (witness.ts),
+ * which tells it of each press of the person's: a pick, an answer, a note
+ * or a Send no press made is refused here and again there.
  *
  * A page the hub serves carries its doc in the overlay's tag
  * (`data-artifact`, `data-state` for the worker, `data-maps` for the
@@ -35,8 +39,7 @@ import {
   MADE_ARTIFACT_KINDS,
   type MadeArtifactKind,
 } from "@cawco/core/artifact-kinds";
-import { base64ToBytes, bytesToBase64 } from "@cawco/core/base64";
-import { readWithin } from "@cawco/core/bounded";
+import { base64ToBytes } from "@cawco/core/base64";
 import {
   type ChoiceChange,
   type ChoiceEntry,
@@ -46,7 +49,6 @@ import {
 import {
   deletePin,
   goneOf,
-  isSendControl,
   keepAside,
   type MarkPictures,
   newId,
@@ -71,13 +73,16 @@ import {
   tuneTracedOf,
 } from "@cawco/core/stage-tune";
 import { commentWords } from "@cawco/core/words/comments";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { here } from "./boot";
-import type { DeviceCopy, FromWorker, ToWorker } from "./doc-wire";
+import {
+  type DeviceCopy,
+  type FromWorker,
+  SEND_HOLD_MS,
+  type SendOutcome,
+} from "./doc-wire";
 import { Mirror } from "./mirror";
-import { NOT_PRESSED, pressedNow } from "./pressed";
-
-/** The doc worker's bundle (doc-worker.ts), its text put in by the overlay's build (preview proxy.ts `bundleOverlay`). */
-declare const __CAWCO_DOC_WORKER__: string;
+import { NOT_PRESSED, witness } from "./witness";
 
 /** Where an artifact's doc is synced: the listener's path, under the dashboard's preview prefix in its frame. */
 const SYNC_PATH =
@@ -206,28 +211,16 @@ export interface ArtifactGlobal {
   subscribe: (holder: (hold: ArtifactHold) => void) => () => boolean;
 }
 
-/** The doc's worker, once the page has a doc to keep; null before, and where the page may start none. */
-let worker: Worker | null = null;
-/** The page may start no worker here (its policy refused one): it keeps no doc. */
-let workerless = false;
-const tell = (message: ToWorker) => worker?.postMessage(message);
+/** The doc's worker has started here; false before, and where the page may start none. */
+let running = false;
+const tell = witness.say;
 
-/**
- * How long the person's Send is held for the hub, ms: the link down (a
- * restart, a tunnel's blip) and back, then the hub's answer. Our call: a
- * nightly's restart stood the hub down 6 s on the owner's machine
- * (2026-11-05), a scratch fleet's hub takes about 15 s to start.
- */
-const SEND_HOLD_MS = 60_000;
-/** A gateway's own answer for a hub it couldn't reach (cloudflared's 502, Cloudflare's 504 and 52x): the Send never reached the hub. */
-const DOOR_FAILED = (answered: number) =>
-  answered === 502 || answered === 504 || (answered >= 520 && answered <= 530);
-
-/** The worker's answers to the page's asks for its own writes (`writes`), by ask. */
-const writesAsked = new Map<number, (update: Uint8Array) => void>();
+/** The worker's answers to the page's asks, by ask: its sealed writes (`writes`), a Send's outcome (`sent`). */
+const writesAsked = new Map<number, (writes: string) => void>();
+const sendsAsked = new Map<number, (outcome: SendOutcome) => void>();
 let lastAsk = 0;
-/** What the doc holds that the hub isn't known to (the page's writes, the device's copy's), as one Yjs update the worker encodes. */
-const unheardWrites = (): Promise<Uint8Array> =>
+/** What the doc holds that the hub isn't known to (the page's writes, the device's copy's), as the worker seals it for a Send. */
+const unheardWrites = (): Promise<string> =>
   new Promise((resolve) => {
     lastAsk += 1;
     writesAsked.set(lastAsk, resolve);
@@ -252,23 +245,6 @@ let seeded: string | null = null;
 let seededKind: ArtifactRef["kind"] | null = null;
 let syncPath: string | null = null;
 const holders = new Set<(hold: ArtifactHold) => void>();
-/** What waits for the link to stand synced (a held Send), each heard once it next does. */
-const syncWaiters = new Set<() => void>();
-/**
- * Resolves once the link stands synced: at once when it does now, unless
- * `fresh`, which waits for its next sync (a Send whose post the door
- * dropped waits for the link to come back); never once `signal` aborts.
- */
-const linkSynced = (fresh: boolean, signal: AbortSignal): Promise<void> =>
-  !fresh && link.state === "synced"
-    ? Promise.resolve()
-    : new Promise((resolve) => {
-        const heard = () => resolve();
-        syncWaiters.add(heard);
-        signal.addEventListener("abort", () => syncWaiters.delete(heard), {
-          once: true,
-        });
-      });
 const replicas = new Set<(generation: number, update: Uint8Array) => void>();
 let link: Link = { state: "connecting", error: null, silent: false };
 /** The doc has synced with the hub since it was joined. */
@@ -305,10 +281,6 @@ const linked = (said: Omit<Link, "silent"> & { silent?: boolean }) => {
   };
   if (next.state === "synced") {
     everSynced = true;
-    for (const heard of syncWaiters) {
-      heard();
-    }
-    syncWaiters.clear();
   }
   if (next.state !== "lost") {
     clearTimeout(lostTimer);
@@ -384,40 +356,6 @@ for (const name of ["ink", "moved", ...PIN_MAPS]) {
     }
   });
 }
-
-/** The page's sockets the worker speaks through, by its number for them. */
-const sockets = new Map<number, WebSocket>();
-
-/** Opens socket `id` for the worker through whatever `window.WebSocket` is now, so a patch the page installs sees it. */
-const openSocket = (id: number, url: string, protocols: string[]) => {
-  let socket: WebSocket;
-  try {
-    socket = new window.WebSocket(
-      url,
-      protocols.length > 0 ? protocols : undefined
-    );
-  } catch {
-    tell({ type: "socket-error", id });
-    tell({ type: "socket-close", id, code: 1006, reason: "", wasClean: false });
-    return;
-  }
-  socket.binaryType = "arraybuffer";
-  sockets.set(id, socket);
-  socket.onopen = () => tell({ type: "socket-open", id });
-  socket.onmessage = (event: MessageEvent<ArrayBuffer | string>) =>
-    tell({ type: "socket-message", id, data: event.data });
-  socket.onerror = () => tell({ type: "socket-error", id });
-  socket.onclose = (event) => {
-    sockets.delete(id);
-    tell({
-      type: "socket-close",
-      id,
-      code: event.code,
-      reason: event.reason,
-      wasClean: event.wasClean,
-    });
-  };
-};
 
 /** The doc started again as `generation`: the mirror emptied, nothing of the hub's held until it syncs. */
 const restart = (generation: number) => {
@@ -561,22 +499,17 @@ const heard = (message: FromWorker) => {
       keepRefused(message.writes, message.reason || "The hub didn't keep it.");
       return;
     case "writes":
-      writesAsked.get(message.id)?.(message.update);
+      writesAsked.get(message.id)?.(message.writes);
       writesAsked.delete(message.id);
+      return;
+    case "sent":
+      sendsAsked.get(message.id)?.(message.outcome);
+      sendsAsked.delete(message.id);
       return;
     case "replica":
       for (const replica of replicas) {
         replica(message.generation, message.update);
       }
-      return;
-    case "socket-new":
-      openSocket(message.id, message.url, message.protocols);
-      return;
-    case "socket-send":
-      sockets.get(message.id)?.send(message.data);
-      return;
-    case "socket-close":
-      sockets.get(message.id)?.close(message.code, message.reason);
       return;
     default:
       return;
@@ -584,28 +517,20 @@ const heard = (message: FromWorker) => {
 };
 
 /**
- * The doc's worker, started once the page has a doc to keep: from the
- * overlay's own text of it, as a blob of the page's origin, so its
- * IndexedDB is the page's. Null where the page's policy refuses a worker:
- * the page keeps no doc.
+ * The doc's worker, started once the page has a doc to keep (witness.ts
+ * starts it, a page served a write key as the overlay loads), and heard
+ * from then on. False where the page's policy refuses a worker: the page
+ * keeps no doc.
  */
-const started = (): Worker | null => {
-  if (worker || workerless) {
-    return worker;
+const started = (): boolean => {
+  if (running) {
+    return true;
   }
-  try {
-    const url = URL.createObjectURL(
-      new Blob([__CAWCO_DOC_WORKER__], { type: "text/javascript" })
-    );
-    worker = new Worker(url, { name: "cawco-doc" });
-    URL.revokeObjectURL(url);
-  } catch {
-    workerless = true;
-    return null;
+  if (!witness.worker()) {
+    return false;
   }
-  worker.addEventListener("message", (event: MessageEvent<FromWorker>) =>
-    heard(event.data)
-  );
+  running = true;
+  witness.hear(heard);
   const shown = () =>
     tell({ type: "shown", visible: document.visibilityState === "visible" });
   document.addEventListener("visibilitychange", shown);
@@ -614,7 +539,7 @@ const started = (): Worker | null => {
   if (replicas.size > 0) {
     tell({ type: "replicate" });
   }
-  return worker;
+  return true;
 };
 
 /**
@@ -862,20 +787,13 @@ export const artifact = {
 
   /**
    * Writes one change into `state`; a sentence when it breaks the bounds the
-   * hub keeps, or when no press of the person's made it (pressed.ts), and
-   * nothing is written. `by` "host": the person made it in the host's own
-   * picker (`cawco.pickPlace`), whose press was in the host's window, and
-   * whose answer only the host gives.
+   * hub keeps, or when no press of the person's on its control lets it
+   * (witness.ts, credit.ts), and nothing is written. The worker asks the
+   * same of every write it keeps.
    */
-  write: (
-    change: ChoiceChange,
-    by: "host" | "page" = "page"
-  ): string | null => {
+  write: (change: ChoiceChange): string | null => {
     if (status === "none") {
       return NO_ARTIFACT;
-    }
-    if (by === "page" && !pressedNow()) {
-      return NOT_PRESSED;
     }
     const state = mirror.getMap<ChoiceEntry>("state");
     const before = state.get(change.choice);
@@ -883,6 +801,11 @@ export const artifact = {
     const problem = choiceEntryProblem(change.choice, entry);
     if (problem) {
       return problem;
+    }
+    if (!(
+      sameEntry(before, entry) || witness.lets(change.choice, before, entry)
+    )) {
+      return NOT_PRESSED;
     }
     if (!sameEntry(before, entry)) {
       state.set(change.choice, entry);
@@ -894,65 +817,50 @@ export const artifact = {
    * The person sends (`cawco.send`): the session hears it has new
    * responses to read, `text` kept with them, through the listener's send
    * beside the doc's socket, with the control the page says was pressed
-   * (core `SEND_CONTROLS`; the hub's journal names it). The send carries
-   * what the doc holds that the hub isn't known to ({@link artifact.writes},
-   * core `SendBody.writes`), which the hub applies before it reads the
+   * (core `SEND_CONTROLS`; the hub's journal names it). Only a press of the
+   * person's on a Send sends (witness.ts): the worker posts it, with the
+   * page's write key and what the doc holds that the hub isn't known to
+   * ({@link artifact.writes}), which the hub applies before it reads the
    * picks, so what the page shows is what is sent.
    *
-   * The press is held for the hub, never failed on a link that is reopening:
-   * it posts once the doc's link stands synced (at once when it does), and a
-   * post the door dropped (the browser's network error, a gateway's answer
-   * for a hub it couldn't reach: {@link DOOR_FAILED}) goes again at the
-   * link's next sync. Only a hub not back within {@link SEND_HOLD_MS} fails
-   * it, saying so; the picks stay on the page and reach the hub by its doc.
-   * The hub's own refusal is said in its words.
+   * The press is held for the hub, never failed on a link that is
+   * reopening (doc-worker.ts `send`); only a hub not back within its hold
+   * fails it, saying so; the picks stay on the page and reach the hub by
+   * its doc. The hub's own refusal is said in its words.
    */
   send: async (text?: string, control?: unknown): Promise<void> => {
     if (!syncPath) {
       throw new Error(NO_ARTIFACT);
     }
-    // Only a press of the person's sends (pressed.ts), read as it is asked, before any wait.
-    if (!pressedNow()) {
+    // Read here first, as it is asked: the worker asks it again of its own.
+    if (!witness.sends()) {
       throw new Error(NOT_PRESSED);
     }
-    const path = `${syncPath}/send`;
-    const held = await readWithin(SEND_HOLD_MS, async (signal) => {
-      let fresh = false;
-      for (;;) {
-        await linkSynced(fresh, signal);
-        const writes = bytesToBase64(await unheardWrites());
-        const response = await fetch(path, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            ...(text ? { text } : {}),
-            ...(isSendControl(control) ? { control } : {}),
-            writes,
-          }),
-          signal,
-        }).catch((error: unknown) => {
-          if (signal.aborted) {
-            throw error;
-          }
-          return null;
-        });
-        if (response?.ok) {
-          return null;
-        }
-        if (response && !DOOR_FAILED(response.status)) {
-          return refusalWords(
-            await response.text().catch(() => ""),
-            response.status
-          );
-        }
-        fresh = true;
-      }
+    const outcome = await new Promise<SendOutcome>((resolve) => {
+      lastAsk += 1;
+      sendsAsked.set(lastAsk, resolve);
+      tell({
+        type: "send",
+        id: lastAsk,
+        text: text ?? "",
+        control: typeof control === "string" ? control : null,
+      });
     });
-    if (held.kind === "unanswered") {
-      throw new Error(commentWords.sendHeld(SEND_HOLD_MS / 1000));
-    }
-    if (held.value !== null) {
-      throw new Error(held.value);
+    switch (outcome.kind) {
+      case "sent":
+        return;
+      case "held":
+        throw new Error(commentWords.sendHeld(SEND_HOLD_MS / 1000));
+      case "answered":
+        throw new Error(refusalWords(outcome.body, outcome.status));
+      case "refused":
+        throw new Error(
+          outcome.why === "unpressed"
+            ? NOT_PRESSED
+            : pageWritesWords.unkeyedSend
+        );
+      default:
+        throw new Error(NOT_PRESSED);
     }
   },
 
@@ -964,7 +872,7 @@ export const artifact = {
    * no doc.
    */
   writes: async (): Promise<string | null> =>
-    syncPath ? bytesToBase64(await unheardWrites()) : null,
+    syncPath ? await unheardWrites() : null,
 
   /**
    * This page's pictures of the person's marks it holds unheard, to the hub

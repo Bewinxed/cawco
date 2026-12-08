@@ -9,6 +9,7 @@
 import type { ArtifactKind } from "@cawco/core/artifact-kinds";
 import { boundedRead } from "@cawco/core/effect/bounded";
 import type { PageFaultReport } from "@cawco/core/page-faults";
+import { WRITE_KEY_HEADER, WRITE_KEY_PARAM } from "@cawco/core/page-writes";
 import {
   PREVIEW_ENTER_PATH,
   PREVIEW_ERRORS_PATH,
@@ -16,11 +17,13 @@ import {
 import type { Upstream } from "@cawco/core/preview/upstream";
 import { TUNE_TRACE_ACTION } from "@cawco/core/stage-tune";
 import { unhandled } from "@cawco/core/unhandled";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { causeOf, previewFailed } from "@cawco/preview/proxy";
 import { Context, Deferred, Effect, Layer } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import type { ArtifactDocuments } from "./artifact-documents";
+import { AGENT_PICK } from "./artifacts/gate";
 import type { artifactPictures, artifactSend } from "./artifacts/page-posts";
 import {
   ARTIFACT_PATH,
@@ -31,6 +34,7 @@ import {
   type StoreSocketEnd,
   type storeSocket,
 } from "./artifacts/sync";
+import { isWriteKey } from "./artifacts/write-key";
 import { takeErrorReport } from "./dashboard-errors";
 import type { StoreKey } from "./db/page-stores";
 import type { PreviewPassesDb } from "./db/preview-passes";
@@ -242,6 +246,33 @@ const make = (deps: {
 
 export type PreviewLinkShape = ReturnType<typeof make>;
 
+/**
+ * Why a page's Send, as the browser sent it, is not the person's: an agent's
+ * page sends none, and a page's Send is posted by its worker alone, which
+ * holds its write key and posts only on the person's press on a Send (core
+ * page-writes.ts). Null when it is.
+ */
+const sendRefused = (
+  sent: Request,
+  artifactId: string,
+  agent: boolean
+): Response | null => {
+  if (agent) {
+    return problemResponse({
+      status: 403,
+      code: "person-act",
+      detail: PICK_WORDS,
+    });
+  }
+  return isWriteKey(artifactId, sent.headers.get(WRITE_KEY_HEADER))
+    ? null
+    : problemResponse({
+        status: 403,
+        code: "person-act",
+        detail: pageWritesWords.unkeyedSend,
+      });
+};
+
 /** A relayed request as the browser sent it: its address restored, and the lock it met. */
 const asSent = (
   request: Request
@@ -339,13 +370,9 @@ export const previewControlRoutes = (
     }
     switch (action) {
       case "/send": {
-        // A page's Send is the person's picks: an agent's page sends none.
-        if (agent) {
-          return problemResponse({
-            status: 403,
-            code: "person-act",
-            detail: PICK_WORDS,
-          });
+        const refused = sendRefused(sent, artifactId, agent);
+        if (refused) {
+          return refused;
         }
         if (sent.method !== "POST") {
           return problemResponse(
@@ -533,7 +560,13 @@ export const previewControlRoutes = (
             // The preview server's word on whose pass opened the page
             // (preview-server/serve.ts `toHub`): a session's is an agent's.
             ...(ws.query[VIEWER_PARAM] === AGENT_VIEWER
-              ? { agent: true as const }
+              ? { agent: true as const, picksRefused: AGENT_PICK }
+              : {}),
+            // A page's socket writes its picks only with its write key,
+            // which its overlay's worker alone holds (core page-writes.ts).
+            ...(ws.query[VIEWER_PARAM] !== AGENT_VIEWER &&
+            !isWriteKey(artifact, ws.query[WRITE_KEY_PARAM])
+              ? { picksRefused: pageWritesWords.unkeyedPick }
               : {}),
           },
           send: (message) => ws.send(message),

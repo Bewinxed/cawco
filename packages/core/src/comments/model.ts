@@ -146,7 +146,9 @@ export interface SendBody {
    * Everything the page's own Yjs client wrote to the doc, as one base64
    * update: the hub applies it, under the same check as the doc's socket,
    * before it reads the picks, so a Send carries the picks it counts
-   * whether or not that socket has carried them yet.
+   * whether or not that socket has carried them yet. Sealed with the
+   * page's write key by its worker (core page-writes.ts `sealedWrites`), or
+   * it keeps no pick.
    */
   writes?: string;
 }

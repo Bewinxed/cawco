@@ -76,7 +76,12 @@
   }
 </script>
 
-<section class="flex min-w-0 flex-col gap-space-4" data-slot="setup">
+<!-- `data-cawco-keeps`: a press on its editor, or in a menu one of its controls opened, keeps `aim` and `stages` (core page-writes.ts). -->
+<section
+  class="flex min-w-0 flex-col gap-space-4"
+  data-cawco-keeps="aim stages"
+  data-slot="setup"
+>
   <DraftStages
     {aim}
     {delegates}

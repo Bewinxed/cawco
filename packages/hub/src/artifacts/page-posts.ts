@@ -13,6 +13,7 @@ import {
   SEND_WRITES_MAX,
   type SendBody,
 } from "@cawco/core/comments/model";
+import { writesOf } from "@cawco/core/page-writes";
 import { Predicate } from "effect";
 import { problem } from "elysia";
 import { problemResponse } from "elysia/error";
@@ -30,6 +31,7 @@ const PNG_BASE64 = /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/u;
 const SEND_SHAPE = "Send takes JSON: { text?, pins?, control?, writes? }.";
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/u;
+const BASE64URL = /^[A-Za-z0-9_-]+$/u;
 
 const PICTURES_SHAPE = "Pictures take JSON: { pictures, url? }.";
 
@@ -40,12 +42,19 @@ const isPinIds = (value: unknown): value is string[] | undefined =>
     value.length > 0 &&
     value.every((pin) => typeof pin === "string" && pin.length > 0));
 
-/** Whether `writes` is a Send's carried writes (core `SendBody.writes`): absent, or a bounded base64 Yjs update. */
-const isSentWrites = (writes: unknown): writes is string | undefined =>
-  writes === undefined ||
-  (typeof writes === "string" &&
-    writes.length <= SEND_WRITES_MAX &&
-    BASE64.test(writes));
+/** Whether `writes` is a Send's carried writes (core `SendBody.writes`): absent, or bounded base64 Yjs updates, each sealed or not (core `writesOf`). */
+const isSentWrites = (writes: unknown): writes is string | undefined => {
+  if (writes === undefined) {
+    return true;
+  }
+  if (typeof writes !== "string" || writes.length > SEND_WRITES_MAX) {
+    return false;
+  }
+  return writesOf(writes).every(
+    ({ update, seal }) =>
+      BASE64.test(update) && (seal === null || BASE64URL.test(seal))
+  );
+};
 
 /** A send's body as it reads, only the fields it holds; why it is not one, or its fields. */
 const sendBodyRead = (body: unknown): SendBody | string => {

@@ -20,10 +20,9 @@ import type { Server, WebSocketHandler } from "bun";
 import { z } from "zod";
 import { downPage, HTML_ESCAPES } from "./down-page";
 
-const HEAD_OPEN = /<head(\s[^>]*)?\s*>/iu;
-const HTML_OPEN = /<html(\s[^>]*)?\s*>/iu;
-const DOCTYPE = /^\s*<!doctype[^>]*>/iu;
-const SCRIPT_OPEN = /<script\b/iu;
+/** What may stand before the overlay's tag ({@link overlayAt}): nothing a page runs. */
+const LEAD =
+  /^\uFEFF?(?:\s|<!--[\s\S]*?-->)*(?:<!doctype[^>]*>)?(?:\s|<!--[\s\S]*?-->)*(?:<html(?:\s[^>]*)?>(?:\s|<!--[\s\S]*?-->)*(?:<head(?:\s[^>]*)?>)?)?/iu;
 let overlay: Promise<string> | undefined;
 
 /**
@@ -436,23 +435,22 @@ const ATTRIBUTE_ESCAPES: Record<string, string> = {
 };
 
 /**
- * Where the overlay's tag goes: before every script of the page's, so its
- * hold (preview overlay/hold.ts) wraps each frame and timer the page asks
- * for, and before Vite's deferred `/@vite/client` module. First in <head>;
- * with no <head>, after <html> or the doctype, where the parser opens the
- * head for it; with neither, first of all. A script standing before that
- * place comes after the tag. A head-less page once had the tag at its body's
- * end, after its own scripts: an interval it started there kept running
- * while its tab was off screen, held or not.
+ * Where the overlay's tag goes: before anything of the page's that could
+ * run, so its witness takes its write key and the browser's own functions
+ * before any script of the page's (preview overlay/witness.ts, core
+ * page-writes.ts), and its hold (preview overlay/hold.ts) wraps each frame
+ * and timer the page asks for, before Vite's deferred `/@vite/client`
+ * module too. Only what runs nothing stands before it ({@link LEAD}): a
+ * byte-order mark, white space and comments, the doctype, `<html …>` and a
+ * `<head …>` right after it, where the parser opens the head for it. A
+ * script, a `<base>` that would move its address, or an element whose
+ * handler could fire while the tag loads (an image's `onerror`) all come
+ * after it. A head-less page once had the tag at its body's end, after its
+ * own scripts: an interval it started there kept running while its tab was
+ * off screen, held or not.
  */
 function overlayAt(html: string): number {
-  const after = (pattern: RegExp) => {
-    const found = pattern.exec(html);
-    return found ? found.index + found[0].length : null;
-  };
-  const place = after(HEAD_OPEN) ?? after(HTML_OPEN) ?? after(DOCTYPE) ?? 0;
-  const script = html.search(SCRIPT_OPEN);
-  return script !== -1 && script < place ? script : place;
+  return LEAD.exec(html)?.[0].length ?? 0;
 }
 
 /**
