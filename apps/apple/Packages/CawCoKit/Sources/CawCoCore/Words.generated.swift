@@ -3828,6 +3828,9 @@ public enum Words {
             public static let byKey: [String: String] = ["full": full, "short": short]
         }
 
+        /// The new conversation's way back, leading the panel's bar: the conversation it took the place of, by its title (`backTo`), or by this where the board has no row for it yet.
+        public static let lastConversation = "Last conversation"
+
         /// The docked head's action on a desk: puts his panel away; the conversation goes on. The phone's sheet keeps its Close.
         public static let hidePanel = "Hide Caw"
 

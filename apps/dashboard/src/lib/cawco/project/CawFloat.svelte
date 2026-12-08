@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { detach } from "@cawco/core/detach";
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
@@ -111,15 +112,14 @@
   };
 
   /**
-   * Docked: drawn, the caret goes to his composer (on touch it would raise
-   * the screen's keyboard over the page); an Escape that nothing inside it
+   * Docked: drawn, the person lands on his question while he asks one,
+   * else the caret goes to his composer (on touch it would raise the
+   * screen's keyboard over the page; CawLead `landInPanel`); an Escape that nothing inside it
    * took puts it away, the focus back on his seat without the ring (a ring
    * left on him at rest reads as a state he is in).
    */
   const dock: Attachment<HTMLElement> = (node) => {
-    if (fine.current) {
-      lead.draft.focusWanted = true;
-    }
+    detach(lead.landInPanel(fine.current), "land in Caw's panel");
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) {
         return;
@@ -162,6 +162,9 @@
         if (event.currentTarget instanceof HTMLElement) {
           event.currentTarget.focus({ focusVisible: false });
         }
+        // Then on his question while he asks one (CawLead `landInPanel`); no
+        // caret, which would raise the keyboard over the sheet.
+        detach(lead.landInPanel(false), "land in Caw's panel");
       }}
       ownHead
       pad="none"

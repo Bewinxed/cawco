@@ -14,6 +14,12 @@ export const conversationWords = {
     full: "Message Caw… Type / for commands, @ to mention",
     short: "Message Caw…",
   },
+  /**
+   * The new conversation's way back, leading the panel's bar: the
+   * conversation it took the place of, by its title (`backTo`), or by this
+   * where the board has no row for it yet.
+   */
+  lastConversation: "Last conversation",
   /** The docked head's action on a desk: puts his panel away; the conversation goes on. The phone's sheet keeps its Close. */
   hidePanel: "Hide Caw",
   /** The panel head's action: the conversation on show, as a tab. */

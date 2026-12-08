@@ -16,7 +16,9 @@
    * - It carries no title (DESIGN.md, The Title Bars Follow Liquid Glass
    *   Rule: a column opened by its name): Session details, New conversation
    *   and Open as tab float over the conversation as one glass group, and
-   *   the phone sheet's Close as one of its own. Session details opens the
+   *   the phone sheet's Close (a desk's Hide Caw) as one of its own, over
+   *   the hero too. A new conversation's hero leads its bar with the way
+   *   back to the conversation it took the place of, by its title. Session details opens the
    *   session's card (SessionDetails); on the conversation the project's
    *   events reach, its harness and model are the project's (ModelSection).
    * - Its two tabs (decision page `onboarding-design`, card `artifact-open`):
@@ -35,6 +37,8 @@
    */
   import { HARNESSES, type HarnessKind } from "@cawco/core/harness/kinds";
   import { CAW_NO_MACHINE } from "@cawco/core/project-conversation";
+  import { resolveSessionTitle } from "@cawco/core/title";
+  import { commonWords } from "@cawco/core/words/common";
   import { cawPanelWords } from "@cawco/core/words/onboarding";
   import { conversationWords } from "@cawco/core/words/project-conversation";
   import { transcriptWords } from "@cawco/core/words/transcript";
@@ -52,7 +56,7 @@
   import SessionPane from "#lib/cawco/SessionPane.svelte";
   import type { SendExtras } from "#lib/cawco/send-store.js";
   import { asksStore } from "#lib/cawco/stores/asks.svelte.js";
-  import { boardStore } from "#lib/cawco/stores/board.svelte.js";
+  import { boardStore, rowById } from "#lib/cawco/stores/board.svelte.js";
   import { previewsStore } from "#lib/cawco/stores/previews.svelte.js";
   import type { HeldSend } from "#lib/cawco/stores/session-start.svelte.js";
   import type { PendingPermission } from "#lib/cawco/stores/sessions.svelte.js";
@@ -82,6 +86,7 @@
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import {
+    IconChevronLeft,
     IconClose,
     IconListRows,
     IconMoveTab,
@@ -134,6 +139,8 @@
   let chosen = $state<string | null>(null);
   /** New conversation was asked for: the hero shows until its first words start one. */
   let fresh = $state(false);
+  /** The conversation on show as New conversation was asked for: the hero's way back to it; null with none. */
+  let left = $state<string | null>(null);
   $effect(() => {
     if (chosen && lead.conversationId === chosen) {
       chosen = null;
@@ -174,10 +181,26 @@
       : conversationWords.status.working;
   });
   function newConversation() {
+    if (!fresh) {
+      left = shown;
+    }
     fresh = true;
     chosen = null;
     lead.draft.focusWanted = true;
   }
+  /** Back from the hero to the conversation it took the place of, as it was. */
+  function backToLeft() {
+    chosen = left;
+    fresh = false;
+    left = null;
+  }
+  /** The conversation the hero took the place of, by its title, as every surface names a session. */
+  const leftTitle = $derived.by(() => {
+    const row = left ? rowById(left) : undefined;
+    return row
+      ? resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id })
+      : conversationWords.lastConversation;
+  });
   // The head's Ask Caw and the views bar's "+" asked for new work: the hero,
   // its composer taking the caret, whether the panel was drawn then or opens
   // with it (CawLead `newConversation`).
@@ -378,6 +401,7 @@
           );
           chosen = drawn;
           fresh = false;
+          left = null;
           if (inField) {
             lead.draft.focusWanted = true;
           }
@@ -395,6 +419,7 @@
       lead.draft.settle();
       chosen = id;
       fresh = false;
+      left = null;
     } catch (error) {
       // The hero again, the words back in the field and why over it: their
       // row in the conversation was taken back (conversation.ts), and a
@@ -503,11 +528,32 @@
   class="relative flex h-full min-h-0 flex-auto flex-col timeline-scope-transcript-head"
   data-caw-panel
   data-caw-tab={onPreview ? "preview" : "assistant"}
-  style:--bar-room={shown || sheet ? "var(--spacing-bar-float)" : undefined}
+  style:--bar-room="var(--spacing-bar-float)"
 >
-  {#if (shown || sheet) && !onPreview}
+  {#if !onPreview}
     <BarFloat tint="bg-bg-2">
       {#snippet leading()}
+        {#if shown === null && left !== null}
+          <!-- The new conversation's way back: the one it took the place
+               of, by its title, as it was. Its glass gives way before
+               the trailing group's, its title cut at its end. -->
+          <div class="flex min-w-0 [&>[data-slot=tools]]:min-w-0">
+            <BarGlass form="group">
+              <BarItem
+                data-slot="back"
+                form="title"
+                label={commonWords.backTo(leftTitle)}
+                onclick={backToLeft}
+              >
+                <IconChevronLeft aria-hidden="true" data-slot="bar-symbol" />
+                <span
+                  class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx type-label"
+                  >{leftTitle}</span
+                >
+              </BarItem>
+            </BarGlass>
+          </div>
+        {/if}
         {#if previewOpen && switchAt === "start"}
           <!-- Leading: where the preview's own bar holds a surface's switch
                (SideSurface, as a session's Plan | Preview), so it stays put

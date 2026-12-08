@@ -18,8 +18,9 @@
   import { IconFolder } from "#lib/icons.js";
   /**
    * Caw in the project's head: the page's one live Caw, at 48px, as a
-   * button. A press opens his panel floating over the page (CawFloat) and
-   * a second press puts it away. The seat on screen is the panel's anchor
+   * button. A press opens his panel floating over the page (CawFloat),
+   * landing on his question while he asks one (CawLead `landInPanel`), and a
+   * second press puts it away. The seat on screen is the panel's anchor
    * (`lead.anchor`): over an empty board he stands at 80, and when he sits
    * down in the head the open panel moves with him. His face keeps saying
    * what he is doing either way. His on/off is the project's, under the
