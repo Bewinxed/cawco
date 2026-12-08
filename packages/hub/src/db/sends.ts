@@ -239,6 +239,16 @@ export interface SendsDb {
     states: SentMessageRow["state"][]
   ) => SentMessageRow[];
   /**
+   * Every message session `from` sent session `instanceId` that reached it
+   * or waits to (not failed, not replaced by a retry), oldest first, its
+   * words alone: what an acceptance check reads of what its worker was asked
+   * after its brief (acceptance-check.ts).
+   */
+  readonly sentBy: (
+    instanceId: string,
+    from: string
+  ) => { acceptedAt: Date; text: string }[];
+  /**
    * Takes a send out of the hub's keeping ({@link sentMessages.owedHeld}),
    * once: true when this took it, false when another took it first or it
    * was not owed.
@@ -566,6 +576,23 @@ export const sendsDb = (core: DbCore): SendsDb => {
           }
         : undefined;
     },
+    sentBy: (instanceId, from) =>
+      sends()
+        .where(
+          and(
+            eq(sentMessages.instanceId, instanceId),
+            eq(sentMessages.originKind, "peer"),
+            eq(sentMessages.originFrom, from),
+            inArray(sentMessages.state, ["pending", "read"]),
+            isNull(sentMessages.replacedBy)
+          )
+        )
+        .orderBy(sentMessages.acceptedAt)
+        .all()
+        .flatMap((sent) => {
+          const text = wordsOf(sent.body).trim();
+          return text ? [{ acceptedAt: sent.acceptedAt, text }] : [];
+        }),
     personSaidLast: (ids) =>
       ids.length === 0
         ? undefined

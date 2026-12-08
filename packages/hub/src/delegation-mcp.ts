@@ -7,7 +7,7 @@ import { HARNESS_PLUGINS } from "@cawco/core/harness/kinds";
 import { LONG_CALLS } from "@cawco/core/long-calls";
 import { syncSection } from "@cawco/core/loop-watch";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { isVerifierParent } from "@cawco/core/triggers";
+import { type VerifiedCheck, verifiedCheckOf } from "@cawco/core/triggers";
 import { USABILITY_FEEDBACK_TOOL } from "@cawco/core/words/usability-feedback";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -75,6 +75,7 @@ import {
 } from "./event-routes";
 import { type FleetWatch, TRIAGE_DEFINITIONS } from "./fleet-watch";
 import {
+  ACCEPTANCE_VERDICT,
   type createHubTools,
   DESIGN_VERDICT,
   HUB_DEFINITIONS,
@@ -138,14 +139,15 @@ interface Listing {
   tools: ReturnType<ReturnType<typeof listedFor>>[];
 }
 
-/** What a session's parent is, as its listing reads it: none, a design check's, or a session's. */
+/** What a session's parent is, as its listing reads it: none, a check's (which check), or a session's. */
 const parentKind = (
   parentInstanceId: string | null | undefined
-): "none" | "session" | "verifier" => {
+): "none" | "session" | `verifier:${VerifiedCheck}` => {
   if (!parentInstanceId) {
     return "none";
   }
-  return isVerifierParent(parentInstanceId) ? "verifier" : "session";
+  const check = verifiedCheckOf(parentInstanceId);
+  return check ? `verifier:${check}` : "session";
 };
 
 /** What a view's tools are built by: every field of {@link ToolView}. */
@@ -408,7 +410,7 @@ export const withFeedback = (
  * (roles.ts), narrowed by its own context (a leaf gets no spawning tools,
  * only a work item `finish_item`, only a session in a project the project's
  * tools, only one that may be made a project `project_from_session`, only a
- * design check's verifier `design_verdict`), then those `granted` it by a
+ * check's verifier its verdict), then those `granted` it by a
  * delegate type or a project. Without a session, OpenCode's shared
  * discovery: every role's, the superset; the call enforces.
  */
@@ -431,9 +433,15 @@ export const listedTools = <T extends { name: string }>(
         (tool.name !== "task_result" ||
           !!actor.workItemId ||
           !!actor.projectId) &&
-        // Only a design check's verifier gives a verdict (design-verify.ts).
+        // Only a check's verifier gives its verdict (design-verify.ts,
+        // acceptance-check.ts); an acceptance check keeps the title the
+        // hub gave it, one line under the attempt it checks.
         (tool.name !== DESIGN_VERDICT ||
-          isVerifierParent(actor.parentInstanceId))
+          verifiedCheckOf(actor.parentInstanceId) === "design") &&
+        (tool.name !== ACCEPTANCE_VERDICT ||
+          verifiedCheckOf(actor.parentInstanceId) === "acceptance") &&
+        (tool.name !== "set_title" ||
+          verifiedCheckOf(actor.parentInstanceId) !== "acceptance")
     ),
     ...granted,
   ];

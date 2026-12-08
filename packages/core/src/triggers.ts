@@ -43,33 +43,59 @@ const THING_PARENT = "thing:";
 export const ROUTINE_PARENT = "routine:";
 
 /**
- * What a design check's verifier names as its parent: `verifier:<the
- * builder's item>`, then `:<the builder's session>` where it was known as
+ * What a check's verifier names as its parent: `verifier:<the builder's
+ * item>` for a design check, `acceptance:<the worker's item>` for an
+ * acceptance check, then `:<the builder's session>` where it was known as
  * the check started (the rails nest the verifier there), which no session's
  * row has.
  */
-const VERIFIER_PARENT = "verifier:";
+export const VERIFIER_PARENTS = {
+  design: "verifier:",
+  acceptance: "acceptance:",
+} as const;
+
+/** What a verifier checks: a design against its project's design system, or a task's whole change against its acceptance criteria. */
+export type VerifiedCheck = keyof typeof VERIFIER_PARENTS;
 
 /** The parent id a fresh session for `thing` carries on its work item and its row. */
 export const thingParentId = (thing: Thing): string =>
   `${THING_PARENT}${thing.kind}:${thing.id}`;
 
-/** The parent id a design check's verifier carries: its builder's item, and the builder's session when one runs it. */
+/** The parent id a check's verifier carries: what it checks, its builder's item, and the builder's session when one runs it. */
 export const verifierParentId = (
+  check: VerifiedCheck,
   itemId: string,
   builder: string | undefined
-): string => `${VERIFIER_PARENT}${itemId}${builder ? `:${builder}` : ""}`;
+): string =>
+  `${VERIFIER_PARENTS[check]}${itemId}${builder ? `:${builder}` : ""}`;
 
 /**
  * A parent id that is the hub's own, no session's: a routine's run, a
- * design check's verifier, or a fresh session for a thing ({@link
+ * check's verifier, or a fresh session for a thing ({@link
  * thingParentId}). The item reports to no session, and the hub reads how it
  * ended.
  */
 export type HubParent =
   | { kind: "routine"; routineId: string }
-  | { builder?: string; itemId: string; kind: "verifier" }
+  | {
+      builder?: string;
+      check: VerifiedCheck;
+      itemId: string;
+      kind: "verifier";
+    }
   | { kind: "thing"; thing: Thing };
+
+/** The check a verifier's parent id names, and the rest of the id after its prefix; undefined for any other id. */
+const verifierPrefix = (
+  id: string
+): { check: VerifiedCheck; rest: string } | undefined => {
+  for (const check of ["design", "acceptance"] as const) {
+    if (id.startsWith(VERIFIER_PARENTS[check])) {
+      return { check, rest: id.slice(VERIFIER_PARENTS[check].length) };
+    }
+  }
+  return undefined;
+};
 
 const isThingKind = (kind: string): kind is ThingKind =>
   THING_KINDS.some((one) => one === kind);
@@ -84,11 +110,13 @@ export const hubParentOf = (
   if (id.startsWith(ROUTINE_PARENT)) {
     return { kind: "routine", routineId: id.slice(ROUTINE_PARENT.length) };
   }
-  if (id.startsWith(VERIFIER_PARENT)) {
-    const [itemId = "", builder] = id.slice(VERIFIER_PARENT.length).split(":");
+  const verifier = verifierPrefix(id);
+  if (verifier) {
+    const [itemId = "", builder] = verifier.rest.split(":");
+    const { check } = verifier;
     return builder
-      ? { kind: "verifier", itemId, builder }
-      : { kind: "verifier", itemId };
+      ? { kind: "verifier", check, itemId, builder }
+      : { kind: "verifier", check, itemId };
   }
   if (!id.startsWith(THING_PARENT)) {
     return;
@@ -113,14 +141,22 @@ export const isThingParent = (id: string | null | undefined): boolean =>
 export const isRoutineParent = (id: string | null | undefined): boolean =>
   hubParentOf(id)?.kind === "routine";
 
-/** Whether a parent id is a design check's: its session is that check's verifier. */
+/** Whether a parent id is a check's: its session is that check's verifier, a design check's or an acceptance check's. */
 export const isVerifierParent = (id: string | null | undefined): boolean =>
   hubParentOf(id)?.kind === "verifier";
+
+/** What the verifier a parent id names checks; undefined for any other id. */
+export const verifiedCheckOf = (
+  id: string | null | undefined
+): VerifiedCheck | undefined => {
+  const parent = hubParentOf(id);
+  return parent?.kind === "verifier" ? parent.check : undefined;
+};
 
 /**
  * The session a run the hub started stands under in the rails, by its
  * parent id: a fresh session's whose thing is a session ({@link
- * sessionThingOf}), a design check's verifier's builder.
+ * sessionThingOf}), a check's verifier's builder.
  */
 export const standsUnderOf = (
   id: string | null | undefined
@@ -148,7 +184,7 @@ export type StartedBy = "event" | "task" | "routine";
  * task's trigger, else an event (a webhook, an inbound event, a comment on
  * an artifact or a card). Undefined for any other session: one a trigger
  * on a session started stands under that session ({@link sessionThingOf}),
- * and a design check's verifier is its builder's item's.
+ * and a check's verifier is its builder's item's.
  */
 export const startedByOf = (
   parentId: string | null | undefined

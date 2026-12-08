@@ -632,6 +632,17 @@ interface WorkItemDeps extends Pick<
   "call" | "command" | "db" | "end"
 > {
   /**
+   * The acceptance check (acceptance-check.ts) of a `finish_item`, before it
+   * lands: the words the call answers while the worker states a criterion
+   * unmet or a reviewer checks its change against its task's acceptance
+   * criteria, or nothing when the item goes on; or its project's task,
+   * which could not be read.
+   */
+  readonly acceptanceHold: (
+    item: WorkItemRow,
+    submission: WorkItemSubmission
+  ) => Promise<string | undefined | ProblemsOf<ReturnType<Tasks["get"]>>>;
+  /**
    * Whether a send to the session is still pending, owed or handed, other
    * than a keep-alive ping (cut-turns.ts `awaitsSend`): that send is its next
    * turn, so nothing need wake it.
@@ -659,6 +670,13 @@ interface WorkItemDeps extends Pick<
    */
   readonly cacheOf: (row: PublicInstanceRow, now: number) => CacheState;
   /**
+   * Whether a check holds the item's turns now: a verifier judges its
+   * result, or it is an acceptance check's reviewer waiting for its
+   * worker's next round or its landing. Its turns ending quietly are
+   * waiting, not idle.
+   */
+  readonly checkHeld: (itemId: string) => boolean;
+  /**
    * The conclusion of a session the hub started on a project's thing,
    * written as CawCo's notice in its transcript, its last word (server.ts,
    * session-notes.ts `noteConcluded`): what its item ended with.
@@ -677,8 +695,6 @@ interface WorkItemDeps extends Pick<
    * absence").
    */
   readonly custodyPending: (machineId: string, instanceId: string) => boolean;
-  /** Whether a verifier is judging the item's result now: its turns ending quietly are waiting, not idle. */
-  readonly designHeld: (itemId: string) => boolean;
   /**
    * The design check (design-verify.ts) of a `finish_item`, before it
    * lands: the words the call answers while a verifier session
@@ -1410,7 +1426,8 @@ export const createWorkItems = ({
   concluded,
   custodyPending,
   db,
-  designHeld,
+  acceptanceHold,
+  checkHeld,
   designHold,
   end,
   finishOver,
@@ -2668,9 +2685,9 @@ export const createWorkItems = ({
 
   /**
    * The words that send a `finish_item` back while it leaves an acceptance
-   * line of its task unstated: each listed as the task writes it, to state
-   * met or not with its evidence. Who decides' `done` member settles the
-   * task on what it states (dispatch.ts `acceptanceOf`); no model judges it.
+   * criterion of its task unstated: each listed as the task writes it, to
+   * state met, unmet or not shown yet with its evidence, before the
+   * acceptance check reads them (acceptance-check.ts).
    */
   const unstatedText = async (
     item: WorkItemRow,
@@ -2689,15 +2706,15 @@ export const createWorkItems = ({
     if (unstated.length === 0) {
       return;
     }
-    return `Not yet: state ${unstated.length === 1 ? "this acceptance line" : `these ${unstated.length} acceptance lines`} of your task in \`acceptance\`, each with \`line\` word for word, \`met\`, and its \`evidence\`:\n\n${unstated.map((line) => `- ${line}`).join("\n")}\n\nThen call finish_item again.`;
+    return `Not yet: state ${unstated.length === 1 ? "this acceptance criterion" : `these ${unstated.length} acceptance criteria`} of your task in \`acceptance\`, each with \`line\` word for word, \`met\` (true, false, or "not shown yet" when only the landed work can show it), and its \`evidence\`:\n\n${unstated.map((line) => `- ${line}`).join("\n")}\n\nThen call finish_item again.`;
   };
 
   /**
    * What holds a `finish_item` back before the item ends, in words or as the
    * problem that stopped it, or nothing when it goes on: the task's unticked
-   * to-dos once, an acceptance line unstated, the design check's verdict
-   * pending (none asked of a blocked finish), and what its clone holds
-   * outside its commits.
+   * to-dos once, an acceptance criterion unstated, the design check's and
+   * then the acceptance check's verdict pending (none asked of a blocked
+   * finish), and what its clone holds outside its commits.
    */
   const finishHeld = async (item: WorkItemRow, request: WorkItemSubmission) => {
     if (!request.blocked) {
@@ -2716,11 +2733,15 @@ export const createWorkItems = ({
       // (design-verify.ts), and its pass runs this again. Holding ends
       // nothing, so it comes before the leftovers below.
       const held = await designHold(item, request);
-      if (held !== undefined && typeof held !== "string") {
+      if (held !== undefined) {
         return held;
       }
-      if (held) {
-        return held;
+      // Its task's acceptance criteria, checked by whoever Who decides
+      // names for marking tasks done (acceptance-check.ts), on the tree the
+      // design check passed; a pass runs this again.
+      const checked = await acceptanceHold(item, request);
+      if (checked !== undefined) {
+        return checked;
       }
     }
     // The item ends past here, blocked or landed: nothing outside its
@@ -6112,7 +6133,7 @@ export const createWorkItems = ({
       // failed is no waiting turn and waits for no verifier.
       const ok = turn.error === undefined;
       const hold = itemHold(item, ok ? TURN_HOLDS : FAILED_TURN_HOLDS, {
-        verifying: () => ok && designHeld(item.id),
+        verifying: () => ok && checkHeld(item.id),
       });
       switch (hold) {
         case "held":
@@ -6443,6 +6464,42 @@ export const createWorkItems = ({
           });
         }
       );
+    },
+
+    /**
+     * Files on a machine the hub's own work reads (`reader`: a check's
+     * verifier's parent, core triggers.ts), put into the live session
+     * `instanceId`'s inputs folder in its workspace's turn, before the
+     * message that names them goes: an acceptance check's next round's
+     * patch (acceptance-check.ts). Refused, with nothing handed, as a
+     * handoff's inputs are.
+     */
+    async handFromHub(
+      instanceId: string,
+      reader: Pick<Parent, "id" | "machineId" | "projectId">,
+      paths: string[]
+    ) {
+      const [row] = db.getInstancesByIds([instanceId]);
+      const item = row ? itemOf(row) : undefined;
+      if (!(row && item && LIVE.has(item.state))) {
+        return problem(409, {
+          code: "work-item-hand-not-live",
+          detail: `session ${instanceId} runs no live item to hand files to.`,
+        });
+      }
+      const inputs = await readInputs(paths, reader);
+      if (inputs instanceof ElysiaStatus) {
+        return inputs;
+      }
+      return await workspaces.goOnIn(item.workspaceId, async (workspace) => {
+        if (!workspace || workspace.state === "archived") {
+          return problem(409, {
+            code: "work-item-hand-workspace-gone",
+            detail: `${item.title} (${shortId(item.id)}) is in workspace ${shortId(item.workspaceId)}, which is ${workspace?.state ?? "gone"}: nowhere to put files.`,
+          });
+        }
+        return await handIn(workspace, inputs, row);
+      });
     },
 
     /** {@link sessionFailed}: a restart cut its turn and nothing can resume it. */

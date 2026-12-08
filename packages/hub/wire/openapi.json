@@ -35515,12 +35515,20 @@
           "sessions"
         ]
       },
+      "AcceptanceMet": {
+        "description": "Whether an acceptance criterion is met: yes, no, or \"not shown yet\" when\nonly the work once it lands can show it (a release, a deploy).",
+        "enum": [
+          "not shown yet",
+          false,
+          true
+        ]
+      },
       "AcceptanceStatement": {
-        "description": "One acceptance line of an attempt's task, as the attempt stated it at\n`finish_item`: met or not, and what shows it.",
+        "description": "One acceptance line of an attempt's task, as the attempt stated it at\n`finish_item`: met, not, or not shown yet, and what shows it (for not\nshown yet, what will show it once the work lands).",
         "type": "object",
         "properties": {
           "evidence": {
-            "description": "What shows it: a command's output, a file, a commit.",
+            "description": "What shows it: a command's output, a file, a commit; for not shown yet, what will show it.",
             "type": "string"
           },
           "line": {
@@ -35528,7 +35536,7 @@
             "type": "string"
           },
           "met": {
-            "type": "boolean"
+            "$ref": "#/components/schemas/AcceptanceMet"
           }
         },
         "required": [
@@ -103218,6 +103226,9 @@
             "$ref": "#/components/schemas/DecidesTable"
           },
           "file": {
+            "type": "string"
+          },
+          "review": {
             "type": "string"
           }
         },
@@ -237233,6 +237244,9 @@
             "$ref": "#/components/schemas/DecidesTable"
           },
           "file": {
+            "type": "string"
+          },
+          "review": {
             "type": "string"
           }
         },

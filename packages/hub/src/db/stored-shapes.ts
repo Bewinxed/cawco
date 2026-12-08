@@ -61,7 +61,9 @@ import {
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { z } from "zod";
 import type {
+  AcceptanceCheckState as AcceptanceCheckStateType,
   AcceptanceStated as AcceptanceStatedType,
+  AcceptanceVerdict as AcceptanceVerdictType,
   AccountMoveBody as AccountMoveBodyType,
   AgentAuth as AgentAuthType,
   AgentStatus as AgentStatusType,
@@ -120,9 +122,36 @@ import type {
   WorkspaceState as WorkspaceStateType,
 } from "./stored-types";
 
+const AcceptanceCheckStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["checking", "passed", "unmet", "failed"]),
+    "AcceptanceCheckState",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export const AcceptanceCheckStateSchema: z.ZodLazy<
+  z.ZodType<AcceptanceCheckStateType>
+> = AcceptanceCheckStateShape;
+export type AcceptanceCheckStateOutput = z.output<
+  typeof AcceptanceCheckStateShape
+>;
+
+const AcceptanceMetShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([z.boolean(), z.literal("not shown yet")]),
+    "AcceptanceMet",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export type AcceptanceMetOutput = z.output<typeof AcceptanceMetShape>;
+
 const AcceptanceStatementShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.object({ evidence: z.string(), line: z.string(), met: z.boolean() }),
+    z.object({
+      evidence: z.string(),
+      line: z.string(),
+      met: AcceptanceMetShape.unwrap(),
+    }),
     "AcceptanceStatement",
     "packages/hub/src/db/stored-types.ts"
   )
@@ -142,6 +171,34 @@ export const AcceptanceStatedSchema: z.ZodLazy<
   z.ZodType<AcceptanceStatedType>
 > = AcceptanceStatedShape;
 export type AcceptanceStatedOutput = z.output<typeof AcceptanceStatedShape>;
+
+const AcceptanceJudgedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      line: z.string(),
+      met: AcceptanceMetShape.unwrap(),
+      note: z.string(),
+    }),
+    "AcceptanceJudged",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export type AcceptanceJudgedOutput = z.output<typeof AcceptanceJudgedShape>;
+
+const AcceptanceVerdictShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      criteria: z.array(AcceptanceJudgedShape.unwrap()),
+      summary: z.string(),
+    }),
+    "AcceptanceVerdict",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export const AcceptanceVerdictSchema: z.ZodLazy<
+  z.ZodType<AcceptanceVerdictType>
+> = AcceptanceVerdictShape;
+export type AcceptanceVerdictOutput = z.output<typeof AcceptanceVerdictShape>;
 
 const AccountMoveBodyShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

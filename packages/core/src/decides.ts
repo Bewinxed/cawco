@@ -196,7 +196,8 @@ export interface DecidesOwn {
  * The kinds every fleet starts with, in the order they are listed. `done`
  * is who marks a project's tasks done: on You, only you move a task into a
  * done stage and landed work waits in review (hub stages.ts `ruledStages`);
- * on anyone else, agents mark their own tasks done.
+ * on The agent, the session that started a task marks it; on anyone else,
+ * that decider checks each finished task first (hub acceptance-check.ts).
  */
 const BUILT_IN_KINDS = [
   "look",

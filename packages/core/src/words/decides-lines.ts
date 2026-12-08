@@ -1,7 +1,7 @@
 /** The routing record's sentences for a decided card. */
 
 import type { PickFrom, SettledBy } from "../choices";
-import type { Kind, RouteState } from "../decides";
+import type { Kind, Member, RouteState } from "../decides";
 import { unhandled } from "../unhandled";
 import { decidesWords } from "./decides";
 import { sentences } from "./helpers";
@@ -58,5 +58,30 @@ export const routeLine = (
       return decidesWords.routedMember(kind, member, here);
     default:
       return unhandled("route state", state);
+  }
+};
+
+/**
+ * What Marking tasks done means with `member` holding it: your review stage
+ * (`review`, the project's own name for it) for you or a person or channel
+ * he added, a check against the acceptance criteria for Caw or an agent,
+ * the session that started the task for The agent (hub dispatch.ts
+ * `acceptanceOf`).
+ */
+export const doneLineOf = (member: Member, review: string): string => {
+  switch (member.type) {
+    case "you":
+    case "person":
+    case "channel":
+      return decidesWords.doneLines.you(review);
+    case "caw":
+    case "advisor":
+    case "practice":
+    case "agent":
+      return decidesWords.doneLines.checks(member.name);
+    case "asker":
+      return decidesWords.doneLines.asker;
+    default:
+      return unhandled("member type", member);
   }
 };

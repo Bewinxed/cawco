@@ -87,6 +87,7 @@ const MEMBERS = [
   BUILT_IN.caw,
   BUILT_IN.advisor,
   BUILT_IN.practice,
+  BUILT_IN.asker,
 ];
 
 /** The project's Who decides: the fleet's defaults, with the kinds it settles its own way. */
@@ -104,6 +105,7 @@ const rules = (
   return {
     kinds: KIND_SEED,
     members: MEMBERS,
+    review: "review",
     rules: Object.fromEntries(
       KIND_SEED.map((kind) => [kind.id, rule(kind.id)])
     ),

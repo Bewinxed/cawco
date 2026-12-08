@@ -59,6 +59,7 @@ import {
   DONE_KIND,
   decidesFileProblems,
   doneByYou,
+  type Member,
   memberOf,
 } from "@cawco/core/decides";
 import { type StartingSet, typeDenials } from "@cawco/core/delegate-types";
@@ -263,6 +264,7 @@ import { ARTIFACT_GONE } from "@cawco/core/words/artifact-session";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { connectWords } from "@cawco/core/words/connect";
 import { turnCutWords } from "@cawco/core/words/cuts";
+import { decidesWords } from "@cawco/core/words/decides";
 import { harnessRefusedWords, harnessWords } from "@cawco/core/words/harness";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
 import { pauseClock } from "@cawco/core/words/machine-pause";
@@ -294,6 +296,7 @@ import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import { websocket } from "elysia/websocket";
 import { z } from "zod";
+import { createAcceptanceCheck } from "./acceptance-check";
 import { createAccountCarry } from "./account-carry";
 import { createAccountProbes } from "./account-probes";
 import { createAccountSignin } from "./account-signin";
@@ -4755,6 +4758,25 @@ export const createServer = (
       : [];
     return modelNameIn(offered, model) ?? model;
   };
+  /** A harness's name as a decider's "can't run" line says it; its id when it names none. */
+  const deciderHarnessName = (harness: string): string => {
+    const named = harnessNamed(harness);
+    return named ? harnessName(named) : harness;
+  };
+  /** Whether a harness is installed and signed in on a machine that is online: a decider on it can run. */
+  const deciderHarnessOnline = (harness: string): boolean =>
+    [
+      ...db
+        .harnessesOn(machinesOnline().map((machine) => machine.machineId))
+        .entries(),
+    ].some(([machineId, reports]) =>
+      reports.some(
+        (report) =>
+          report.harness === harness &&
+          report.installed &&
+          !unsignedHarness(machineId, harness)
+      )
+    );
   // Who decides (settling.ts): each card sent to its member and said to its
   // writer: a run started under it the way dispatch starts an attempt, or a
   // warm session of the member handed the cards, or Caw's conversation; a
@@ -4768,23 +4790,8 @@ export const createServer = (
       return state === "starting" || state === "running";
     },
     delegateType: (name) => db.delegateTypes.get(name),
-    harnessName: (harness) => {
-      const named = harnessNamed(harness);
-      return named ? harnessName(named) : harness;
-    },
-    harnessOnline: (harness) =>
-      [
-        ...db
-          .harnessesOn(machinesOnline().map((machine) => machine.machineId))
-          .entries(),
-      ].some(([machineId, reports]) =>
-        reports.some(
-          (report) =>
-            report.harness === harness &&
-            report.installed &&
-            !unsignedHarness(machineId, harness)
-        )
-      ),
+    harnessName: deciderHarnessName,
+    harnessOnline: deciderHarnessOnline,
     modelName: modelNamed,
     handoff: (from, to, message) => delegationMcp.handoffAs(from, to, message),
     warm: (id) => {
@@ -8856,11 +8863,15 @@ export const createServer = (
       },
     },
     startHeld: startHeldWords,
-    // The design check (design-verify.ts), made further down; nothing
-    // finishes an item before the hub is up.
-    // A task that cannot be read is the finish_item's problem.
+    // The design check (design-verify.ts) and the acceptance check
+    // (acceptance-check.ts), made further down; nothing finishes an item
+    // before the hub is up. A task that cannot be read is the
+    // finish_item's problem.
     designHold: (item, submission) => designVerify.hold(item, submission),
-    designHeld: (itemId) => designVerify.held(itemId),
+    acceptanceHold: (item, submission) =>
+      acceptanceCheck.hold(item, submission),
+    checkHeld: (itemId) =>
+      designVerify.held(itemId) || acceptanceCheck.held(itemId),
     lifetime,
     modelRefusal,
     online: (machineId) => Boolean(registry.agent(machineId)),
@@ -8899,6 +8910,7 @@ export const createServer = (
         plans.itemEnded(item);
         projectStarters.itemEnded(item);
         designVerify.itemEnded(item);
+        acceptanceCheck.itemEnded(item);
         // Its own readings go with its work (artifact_create's `reading`).
         artifacts.itemEnded(item.instanceId);
         // A design proposal made in its clone has nowhere to land now.
@@ -10149,6 +10161,26 @@ export const createServer = (
       route: (projectId, event) => triggers.route(projectId, event),
     })
   );
+  /**
+   * The member Who decides names for marking tasks done (`done`) in the
+   * project's table in effect; a table that does not read is every kind
+   * the person's.
+   */
+  const acceptanceBy = async (projectId: string): Promise<Member> => {
+    const project = db.project(projectId);
+    if (!project) {
+      return BUILT_IN.you;
+    }
+    const fleet = db.decides.fleet();
+    const table = await decidesTable(
+      { projectId, areaId: project.areaId },
+      fleet
+    );
+    return table instanceof ElysiaStatus
+      ? BUILT_IN.you
+      : (memberOf(fleet, table.routes[DONE_KIND] ?? DEFAULT_ROUTES.done) ??
+          BUILT_IN.you);
+  };
   const dispatcher = createDispatcher({
     // A brief a session wrote waits for the fleet's guidance, as a delegate's does.
     briefing: (request) => workItems.briefing(request),
@@ -10169,25 +10201,7 @@ export const createServer = (
     startForHub: (request, parent) => workItems.startForHub(request, parent),
     workPlace: workPlaceOf,
     pauses: (projectId) => caps.pauses(projectId),
-    placement: {
-      // The member Who decides names for `done` in the project's table in
-      // effect; a table that does not read is every kind the person's.
-      acceptanceBy: async (projectId) => {
-        const project = db.project(projectId);
-        if (!project) {
-          return BUILT_IN.you;
-        }
-        const fleet = db.decides.fleet();
-        const table = await decidesTable(
-          { projectId, areaId: project.areaId },
-          fleet
-        );
-        return table instanceof ElysiaStatus
-          ? BUILT_IN.you
-          : (memberOf(fleet, table.routes[DONE_KIND] ?? DEFAULT_ROUTES.done) ??
-              BUILT_IN.you);
-      },
-    },
+    placement: { acceptanceBy },
     // Whether its starter hears an attempt's report now; one under its
     // task has none (ask-routing.ts).
     reportHeard: (item) => {
@@ -10195,6 +10209,9 @@ export const createServer = (
       return delegate ? reportHeard(delegate) : false;
     },
     start: (request) => workItems.start(request),
+    // Made further down: no attempt ends before the hub is up.
+    acceptance: { outcome: (item) => acceptanceCheck.outcome(item) },
+    tell: (instanceId, words) => workItems.tellSession(instanceId, words),
   });
   tasks.listen(dispatcher.taskChanged);
   // Each stage move as it happens: what the person's return reads of the
@@ -11573,6 +11590,66 @@ export const createServer = (
     tasks,
     workItems,
   });
+  // A finished task is checked by the decider Who decides names for
+  // marking tasks done, before its work lands (acceptance-check.ts).
+  const acceptanceCheck = createAcceptanceCheck({
+    db,
+    decider: (projectId) => acceptanceBy(projectId),
+    reach: (member, projectId) => {
+      if (member.type === "caw") {
+        const project = db.project(projectId);
+        if (!project) {
+          return { ok: false, reason: decidesWords.noProject };
+        }
+        return deciderHarnessOnline(project.cawHarness)
+          ? {
+              ok: true,
+              runs: {
+                harness: project.cawHarness,
+                ...(project.cawModel ? { model: project.cawModel } : {}),
+              },
+            }
+          : {
+              ok: false,
+              reason: decidesWords.cantRun(
+                member.name,
+                deciderHarnessName(project.cawHarness)
+              ),
+            };
+      }
+      const type =
+        member.delegateType === null
+          ? undefined
+          : db.delegateTypes.get(member.delegateType);
+      if (!type) {
+        return {
+          ok: false,
+          reason: decidesWords.memberUnread(member.name),
+        };
+      }
+      return deciderHarnessOnline(type.harness)
+        ? { ok: true, runs: { type: type.name } }
+        : {
+            ok: false,
+            reason: decidesWords.cantRun(
+              member.name,
+              deciderHarnessName(type.harness)
+            ),
+          };
+    },
+    run: (machineId, cwd, cmd, timeoutMs, workspace, movesTo) =>
+      runOnMachine(
+        machineId,
+        cwd,
+        cmd,
+        timeoutMs,
+        workspace,
+        movesTo ? { moves: movesTo } : {}
+      ),
+    settle: (item) => dispatcher.resettle(item),
+    tasks,
+    workItems,
+  });
   // `find`: the dashboard's Finder as every session's tool (find-tool.ts).
   const findTool = createFindTool({
     find,
@@ -11768,6 +11845,8 @@ export const createServer = (
     find: (actor, input, format, signal) =>
       findTool.call(actor, input, format, signal),
     designVerdict: (actor, verdict) => designVerify.verdict(actor, verdict),
+    acceptanceVerdict: (actor, verdict) =>
+      acceptanceCheck.verdict(actor, verdict),
     designWrite: (actor, files, why, toolUseId) =>
       designSystem.write(actor, files, why, toolUseId),
     machineIds: () => registry.machineIds(),
@@ -13125,6 +13204,7 @@ export const createServer = (
       },
       { name: "design system", run: () => designSystem.start() },
       { name: "design verify", run: () => designVerify.start() },
+      { name: "acceptance check", run: () => acceptanceCheck.start() },
       {
         name: "connections and pollers",
         run: () => {
@@ -14387,6 +14467,13 @@ export const createServer = (
             return state === "starting" || state === "running";
           },
           waitingUnder: (kind) => artifacts.waitingUnder(kind),
+          reviewStage: async (projectId) => {
+            const stages = await tasks.stages(projectId);
+            return stages instanceof ElysiaStatus
+              ? null
+              : (stages.stages.find((stage) => stage.kind === "you")?.name ??
+                  null);
+          },
           refile: async (artifactId, program, cards, from, to) => {
             const row = db.artifacts.get(artifactId);
             const owner = row?.madeBy ?? row?.instanceId;

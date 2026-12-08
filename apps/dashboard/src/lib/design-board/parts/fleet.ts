@@ -32,6 +32,7 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import type { InstanceRow, WorkItemSummary } from "@cawco/core/protocol";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import { judgedWords } from "@cawco/core/words/judged";
 import { hubPath } from "@cawco/hub/client";
 import { harnessOf, idOf, seedSidebar } from "#lib/cawco/sidebar-fixture.js";
 import { accountsState } from "#lib/cawco/stores/accounts.svelte.js";
@@ -372,6 +373,61 @@ const WORK: WorkItemSummary[] = [
     22,
     "Nightly adds one migration over main: 0142_ledger_cursor.sql."
   ),
+];
+
+/**
+ * Three task attempts the working session started, as its tray carries
+ * them while the project's Advisor checks finished tasks against their
+ * acceptance criteria (hub acceptance-check.ts): one being checked, one
+ * fixing what its check found, one still at work.
+ */
+export const CHECKED = {
+  /** The session that started them: "Move colour tokens to two layers". */
+  asker: idOf(36),
+  checking: idOf(33),
+  fixing: idOf(34),
+  working: idOf(35),
+} as const;
+
+const CHECKED_WORK: WorkItemSummary[] = [
+  {
+    ...item(
+      "wi-split-tokens",
+      CHECKED.checking,
+      "Split the colour tokens into palette and roles",
+      "running",
+      34
+    ),
+    parentInstanceId: CHECKED.asker,
+    checkQueue: {
+      words: judgedWords.beingChecked("Advisor"),
+      since: Date.now() - 3 * MINUTE_MS,
+    },
+  },
+  {
+    ...item(
+      "wi-retint-sidebar",
+      CHECKED.fixing,
+      "Retint the sidebar to the role tokens",
+      "running",
+      41
+    ),
+    parentInstanceId: CHECKED.asker,
+    checkQueue: {
+      words: judgedWords.fixing(1),
+      since: Date.now() - 6 * MINUTE_MS,
+    },
+  },
+  {
+    ...item(
+      "wi-stage-hues",
+      CHECKED.working,
+      "Rename the stage hues in stages.md",
+      "running",
+      12
+    ),
+    parentInstanceId: CHECKED.asker,
+  },
 ];
 
 /** The harness each delegate runs on, so the tray and the rail show more than one agent's mark. */
@@ -778,14 +834,14 @@ export function seedParts(): void {
     tail.messages = rows;
   }
 
-  const moved = patchBoardRows(WORK.map(delegateRow), []);
+  const moved = patchBoardRows([...WORK, ...CHECKED_WORK].map(delegateRow), []);
   if (moved) {
     holdActivities(moved);
   }
-  for (const one of WORK) {
+  for (const one of [...WORK, ...CHECKED_WORK]) {
     takeWorkItem({
       kind: "work_item",
-      instanceId: SESSIONS.asking,
+      instanceId: one.parentInstanceId,
       item: one,
     });
     // They were at work before the page loaded: their chips are simply there.

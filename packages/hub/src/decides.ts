@@ -75,6 +75,12 @@ export interface DecidesDeps {
     to: string
   ) => Promise<boolean>;
   /**
+   * Project `projectId`'s review stage, by its own name: its first `you`
+   * stage, where finished tasks wait when you mark them done; null when
+   * its stages do not read or hold none.
+   */
+  readonly reviewStage: (projectId: string) => Promise<string | null>;
+  /**
    * A table changed where tasks read who marks them done (core `doneByYou`):
    * project `projectId`'s, or the fleet's (null), which every project
    * following it reads.
@@ -816,7 +822,11 @@ export const decidesRoutes = (deps: DecidesDeps) => {
         );
         return decides instanceof ElysiaStatus
           ? decides
-          : { file: DECIDES_FILE, decides };
+          : {
+              file: DECIDES_FILE,
+              decides,
+              review: await deps.reviewStage(params.id),
+            };
       })
       .put(
         "/api/projects/:id/decides",
@@ -849,7 +859,11 @@ export const decidesRoutes = (deps: DecidesDeps) => {
           );
           return decides instanceof ElysiaStatus
             ? decides
-            : { file: DECIDES_FILE, decides };
+            : {
+                file: DECIDES_FILE,
+                decides,
+                review: await deps.reviewStage(params.id),
+              };
         }
       )
   );

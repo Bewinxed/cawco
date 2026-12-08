@@ -3599,6 +3599,13 @@
       "when": 1796709619934,
       "tag": "0521_session_pulls_via_git_post",
       "breakpoints": true
+    },
+    {
+      "idx": 522,
+      "version": "6",
+      "when": 1796712097881,
+      "tag": "0522_acceptance_checks",
+      "breakpoints": true
     }
   ]
 }

@@ -196,10 +196,11 @@ const TOOLS: Record<Exclude<SessionRole, "worker">, ReadonlySet<string>> = {
     // handed in, from any machine.
     "folder_read",
     // The project's design system, the builder's one way to write it
-    // (design-system.ts), and a design check's verifier's verdict, refused
-    // to any session that is not one (design-verify.ts).
+    // (design-system.ts), and a check's verifier's verdict, refused to any
+    // session that is not one (design-verify.ts, acceptance-check.ts).
     "design_write",
     "design_verdict",
+    "acceptance_verdict",
     // A CawCo tool's trouble, reported to CawCo while the person allows it
     // (usability-feedback.ts). Not a web-facing session's: what it reads is
     // the web's, and the issue is public.
@@ -244,8 +245,10 @@ const TOOLS: Record<Exclude<SessionRole, "worker">, ReadonlySet<string>> = {
 const NOT_THE_WORKERS: ReadonlySet<string> = new Set([
   ...TRIMMER_OWN,
   ...TRIAGE_TOOLS,
-  // A design check's verifier's alone, which is a delegate (design-verify.ts).
+  // A check's verifier's alone, which is a delegate (design-verify.ts,
+  // acceptance-check.ts).
   "design_verdict",
+  "acceptance_verdict",
 ]);
 
 /** Whether a session in `role` lists `name` by its role alone. */

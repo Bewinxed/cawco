@@ -78,9 +78,25 @@ export const decidesWords = {
     done: {
       name: "Marking tasks done",
       example:
-        "With you, finished tasks wait in a review column for you. With anyone else, agents mark their own tasks done.",
+        "With You, finished tasks wait in review for the person. With The agent, the session that started a task marks it done. Any other decider checks each finished task against its acceptance criteria.",
     },
   },
+  /**
+   * What Marking tasks done means in each decider's card, in its tile's
+   * tooltip and beside each decider as it is handed over (core
+   * decides-lines.ts `doneLineOf`).
+   */
+  doneLines: {
+    /** You (or a person or channel he added): `review` is the project's review stage. */
+    you: (review: string) => `Finished tasks wait in ${review} for you.`,
+    /** Caw, the Advisor, Standard practice, or an agent he added. */
+    checks: (decider: string) =>
+      `${decider} checks each finished task against its acceptance criteria.`,
+    /** The agent. */
+    asker: "The session that started a task marks it done.",
+  },
+  /** The review stage's name where the project's own is not read (the fleet's page). */
+  reviewStage: "Review",
   /** A card filed under no kind, as a routed line names it. */
   noKind: "A card with no kind",
 

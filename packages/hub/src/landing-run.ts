@@ -237,20 +237,28 @@ const landedLine = (
   return `${workWords.landedOn(base)} at ${shortSha(landed.sha)}, rebased on top of ${base}; ${after}${stepped}.`;
 };
 /** The statement of `line` among an attempt's (`finish_item`'s `acceptance`), matched as the task writes it, any case and spacing; undefined when it stated none. */
-export const statementOf = (
-  stated: readonly AcceptanceStatement[] | null | undefined,
+export const statementOf = <T extends Pick<AcceptanceStatement, "line">>(
+  stated: readonly T[] | null | undefined,
   line: string
-): AcceptanceStatement | undefined => {
+): T | undefined => {
   const key = (text: string) => text.trim().replace(/\s+/gu, " ").toLowerCase();
   return stated?.find((one) => key(one.line) === key(line));
 };
 
-/** What an attempt stated of its task's acceptance lines, one line each; nothing when it stated none. */
+/** A statement's word for whether its criterion is met. */
+export const metWord = (met: AcceptanceStatement["met"]): string => {
+  if (met === "not shown yet") {
+    return "Not shown yet";
+  }
+  return met ? "Met" : "Unmet";
+};
+
+/** What an attempt stated of its task's acceptance criteria, one line each; nothing when it stated none. */
 export const acceptanceBlock = (
   stated: WorkItemSubmission["acceptance"]
 ): string =>
   stated?.length
-    ? `\n\nAcceptance:\n${stated.map((one) => `- ${one.met ? "Met" : "Unmet"}: ${one.line} (${one.evidence})`).join("\n")}`
+    ? `\n\nAcceptance:\n${stated.map((one) => `- ${metWord(one.met)}: ${one.line} (${one.evidence})`).join("\n")}`
     : "";
 
 /** The findings, numbered; nothing when there are none. */

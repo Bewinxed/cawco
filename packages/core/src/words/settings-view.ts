@@ -8,9 +8,9 @@
 import type { BuiltInKind, BuiltInMember } from "../decides";
 import type { LandsMode } from "../injected";
 import type { TrackerDirection } from "../trackers";
+import { decidesWords } from "./decides";
 
 type TaskHome = "files" | "github" | "linear";
-type Decider = Exclude<BuiltInMember, "asker">;
 
 /** A refused change's way on, beside the hub's words: the control is back where it was. */
 const RETRY_CHANGE = "Retry change";
@@ -204,7 +204,11 @@ export const settingsViewWords = {
         name: "Standard practice",
         job: "Follows industry norms and cites a source.",
       },
-    } satisfies Record<Decider, { name: string; job: string }>,
+      asker: {
+        name: "The agent",
+        job: "The session that asked decides.",
+      },
+    } satisfies Record<BuiltInMember, { name: string; job: string }>,
     kinds: {
       look: {
         name: "Design and copy",
@@ -232,8 +236,7 @@ export const settingsViewWords = {
       },
       done: {
         name: "Marking tasks done",
-        example:
-          "With you, finished tasks wait in a review column for you. With anyone else, agents mark their own tasks done.",
+        example: decidesWords.kinds.done.example,
       },
     } satisfies Record<BuiltInKind, { name: string; example: string }>,
     /** The roster's own parts (its tiles, their hand-over, an empty card), in this view's words. */

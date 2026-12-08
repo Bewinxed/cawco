@@ -622,12 +622,16 @@ import type { TailnetServing } from "./tailnet-https";
  *    tray after its hold, and a queued delegate that leaves the queue
  *    without starting is said `cancelled` with its `endedAt`. A page built
  *    for 123 keeps a withdrawn queued chip, so it reloads first.
+ * 125: an acceptance criterion's `met`, as a work item's statement of it
+ *    carries it, may be "not shown yet" (only the landed work can show
+ *    it) beside true and false. A page built for 124 reads a boolean, so
+ *    it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 124;
+export const WIRE_PROTOCOL = 125;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

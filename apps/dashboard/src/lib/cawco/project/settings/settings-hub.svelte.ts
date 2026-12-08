@@ -169,7 +169,9 @@ export class SettingsHub {
   /** The fleet's sign-ins, as the hub last listed them. */
   #connections = $state<Read<ConnectionView[]>>({ state: "reading" });
   /** The fleet's Who decides and the project's table. */
-  #decides = $state<Read<{ fleet: FleetOffer; table: DecidesTable }>>({
+  #decides = $state<
+    Read<{ fleet: FleetOffer; review: string | null; table: DecidesTable }>
+  >({
     state: "reading",
   });
   /** When the hub was last reached, ms epoch. */
@@ -276,7 +278,7 @@ export class SettingsHub {
       ([fleet, project]) => {
         this.#decides = {
           state: "read",
-          value: { fleet, table: project.decides },
+          value: { fleet, table: project.decides, review: project.review },
         };
       },
       (error: unknown) => {
@@ -387,13 +389,14 @@ export class SettingsHub {
   get #whoDecides(): WhoDecidesRead {
     const read = this.#decides;
     if (read.state !== "read") {
-      return { kinds: [], members: [], rules: {}, unread: null };
+      return { kinds: [], members: [], review: null, rules: {}, unread: null };
     }
-    const { fleet, table } = read.value;
+    const { fleet, table, review } = read.value;
     const kinds = fleet.kinds.toSorted((a, b) => a.position - b.position);
     return {
       kinds,
       members: fleet.members,
+      review,
       rules: Object.fromEntries(
         kinds.map((kind) => [
           kind.id,
@@ -662,7 +665,7 @@ export class SettingsHub {
     );
     this.#decides = {
       state: "read",
-      value: { fleet, table: written.decides },
+      value: { fleet, table: written.decides, review: written.review },
     };
   }
 
