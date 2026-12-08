@@ -153,7 +153,14 @@ import {
 } from "./frames";
 import { hold, isHeld } from "./hold";
 import { heardFromHost, toHost } from "./host-origin";
-import { contentNearIn, keepFoot, OVERLAY_OWN, ownNode, startInk } from "./ink";
+import {
+  contentNearIn,
+  keepFoot,
+  OVERLAY_OWN,
+  ownNode,
+  roomUnderFoot,
+  startInk,
+} from "./ink";
 import {
   frameScheme,
   frameWidth,
@@ -2597,7 +2604,10 @@ const barAtFoot = (box: DOMRect): boolean =>
  * scrolls (no scroller whose content overflows it, and the page itself
  * fits its viewport), the outermost box round it that stands on the foot as
  * a bar, as a decision page's footer does under its own scroller. A box
- * any scroll carries away is the page's content, never a bar.
+ * any scroll carries away is the page's content, never a bar. The room the
+ * overlay keeps under the page's foot (ink.ts `keepFoot`, for what floats
+ * over it) is the overlay's, never the page's height: counted, the room
+ * made for what floats over the bar hid the bar from its own measure.
  */
 function footBarTop(el: Element): number {
   let bar: DOMRect | null = null;
@@ -2614,7 +2624,9 @@ function footBarTop(el: Element): number {
     }
   }
   const root = document.scrollingElement ?? document.documentElement;
-  return bar && root.scrollHeight <= root.clientHeight ? bar.top : innerHeight;
+  return bar && root.scrollHeight - roomUnderFoot() <= root.clientHeight
+    ? bar.top
+    : innerHeight;
 }
 let pageFootTold = -1;
 let pageFootAsked = false;
