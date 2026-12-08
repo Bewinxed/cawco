@@ -32,6 +32,7 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import type { InstanceRow, WorkItemSummary } from "@cawco/core/protocol";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import { delegateWaitWords } from "@cawco/core/words/delegate-waits";
 import { judgedWords } from "@cawco/core/words/judged";
 import { hubPath } from "@cawco/hub/client";
 import { harnessOf, idOf, seedSidebar } from "#lib/cawco/sidebar-fixture.js";
@@ -400,7 +401,7 @@ const CHECKED_WORK: WorkItemSummary[] = [
     ),
     parentInstanceId: CHECKED.asker,
     checkQueue: {
-      words: judgedWords.beingChecked("Advisor"),
+      ...delegateWaitWords.held(judgedWords.beingChecked("Advisor")),
       since: Date.now() - 3 * MINUTE_MS,
     },
   },
@@ -414,7 +415,7 @@ const CHECKED_WORK: WorkItemSummary[] = [
     ),
     parentInstanceId: CHECKED.asker,
     checkQueue: {
-      words: judgedWords.fixing(1),
+      ...delegateWaitWords.held(judgedWords.fixing(1)),
       since: Date.now() - 6 * MINUTE_MS,
     },
   },

@@ -60,6 +60,10 @@ import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortSha } from "@cawco/core/short-id";
+import {
+  delegateWaitWords,
+  type WaitWords,
+} from "@cawco/core/words/delegate-waits";
 import { Cause, Duration, Effect, Schedule, Schema } from "effect";
 import type { HubLifetimeShape } from "./lifetime";
 import { CommandStopped, WouldWait } from "./machine-pause";
@@ -182,7 +186,7 @@ export interface LandingDeps {
  */
 export interface LandingTurn {
   /** Each change of its wait: the words while it waits its turn, null once it runs. */
-  onWait?: (words: string | null) => void;
+  onWait?: (words: WaitWords | null) => void;
   /** The landing as a waiter's words name it: `“Fix the tray” (153fd0db)`. */
   who: string;
 }
@@ -197,8 +201,12 @@ export type LandingQueue = <T>(
  * What a landing waiting its turn says: the branch, the landing running now,
  * and how many more are ahead of it.
  */
-const turnWords = (branch: string, ahead: LandingTurn[]): string =>
-  `queued to land on ${branch} behind ${ahead[0]?.who ?? "another landing"}${ahead.length > 1 ? ` and ${ahead.length - 1} more` : ""}`;
+const turnWords = (branch: string, ahead: LandingTurn[]): WaitWords =>
+  delegateWaitWords.landing(
+    branch,
+    ahead[0]?.who ?? "another landing",
+    ahead.length - 1
+  );
 
 /**
  * One chain of landings per key; a failed landing never blocks the next. A

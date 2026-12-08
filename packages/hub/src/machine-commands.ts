@@ -4,7 +4,12 @@ import {
   CONTROL_RUN_COMMAND,
   QUEUE_WAIT_MAX_MS,
 } from "@cawco/core/commands/controls";
+import {
+  delegateWaitWords,
+  type WaitWords,
+} from "@cawco/core/words/delegate-waits";
 import { cutShort } from "@cawco/core/words/helpers";
+import { pauseClock } from "@cawco/core/words/machine-pause";
 import { queueWords } from "@cawco/core/words/queue";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { Effect } from "effect";
@@ -93,14 +98,15 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
    */
   const pauseOver = async (
     machineId: string,
-    onWait: ((words: string | null) => void) | undefined,
+    onWait: ((words: WaitWords | null) => void) | undefined,
     stop: AbortSignal | undefined
   ): Promise<void> => {
     const words = ctx.machinePause.words(machineId);
-    if (!words) {
+    const until = ctx.machinePause.until(machineId);
+    if (!words || until === undefined) {
       return;
     }
-    onWait?.(`waiting: ${words}`);
+    onWait?.(delegateWaitWords.paused(pauseClock(until), words));
     await ctx.lifetime.run(
       Effect.raceFirst(ctx.machinePause.free(machineId), whenStopped(stop))
     );
@@ -224,7 +230,7 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
     if (onWait || how.noWait) {
       ctx.machineCalls.commandQueues.set(run.id, (queue) => {
         if (!(how.noWait && queue) || queue.slot === "boundary") {
-          onWait?.(queue ? queueWords(queue) : null);
+          onWait?.(queue ? delegateWaitWords.slot(queue) : null);
           return;
         }
         if (waited !== undefined) {

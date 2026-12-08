@@ -1529,10 +1529,11 @@ export interface WorkItemSummary {
   /**
    * While its landing waits between `finish_item` and its outcome (a
    * machine's pause, its turn to land): "queued to land on main behind …",
-   * and since when (epoch ms); null otherwise. Named for the checks it once
-   * was: shipped iOS builds decode it under this key.
+   * the few words its chip holds ("waiting to land", core
+   * `delegateWaitWords`), and since when (epoch ms); null otherwise. Named
+   * for the checks it once was: shipped iOS builds decode it under this key.
    */
-  checkQueue: { words: string; since: number } | null;
+  checkQueue: { words: string; short: string; since: number } | null;
   createdAt: number;
   endedAt: number | null;
   /**
@@ -1555,8 +1556,16 @@ export interface WorkItemSummary {
    * paused until 00:57"), when that is what it waits for; null once it has
    * started. `unread`: held, never started, its kept call as stored, which
    * does not read as a delegate call (hub queued_work_items.request_unread).
+   * `short`, what its chip says ("waiting for Fix the tray"), and `words`,
+   * the whole of it with the files, for its panel (core `delegateWaitWords`).
    */
-  queued: { owns: string[]; paused: string | null; unread?: string } | null;
+  queued: {
+    owns: string[];
+    paused: string | null;
+    unread?: string;
+    short: string;
+    words: string;
+  } | null;
   /**
    * While its account's limit (or a refused sign-in) has stopped its
    * session: "Stopped at A's limit; continues on B", "…; continues at

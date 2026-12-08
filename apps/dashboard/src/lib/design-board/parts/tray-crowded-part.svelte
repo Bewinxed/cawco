@@ -4,6 +4,7 @@
   import type { WorkItemSummary } from "@cawco/core/protocol";
   import type { SessionPull } from "@cawco/core/session-pulls";
   import { MINUTE_MS } from "@cawco/core/time";
+  import { delegateWaitWords } from "@cawco/core/words/delegate-waits";
   import { judgedWords } from "@cawco/core/words/judged";
   import { idOf } from "#lib/cawco/sidebar-fixture.js";
   import { takePermissionRequest } from "#lib/cawco/stores/asks.svelte.js";
@@ -62,13 +63,20 @@
     work(crowd.page, "Copy pass on the never-ran trigger note", 95),
     work(crowd.checked, "Split the colour tokens into palette and roles", 80, {
       checkQueue: {
-        words: judgedWords.beingChecked("Advisor"),
+        ...delegateWaitWords.held(judgedWords.beingChecked("Advisor")),
         since: Date.now() - 3 * MINUTE_MS,
       },
     }),
     work(crowd.asking, "Check which hubs still stand at 0141", 60),
     work(crowd.queued, "Retint the sidebar to the role tokens", 40, {
-      queued: { owns: ["apps/dashboard/src/lib/tokens/**"], paused: null },
+      queued: {
+        owns: ["apps/dashboard/src/lib/tokens/**"],
+        paused: null,
+        ...delegateWaitWords.behind(
+          "Split the colour tokens into palette and roles",
+          "apps/dashboard/src/lib/tokens/**"
+        ),
+      },
     }),
     work(crowd.working, "Stop polls re-sending items already seen", 25),
     work(crowd.failed, "Probe whether agy can hide its own tools", 15, {

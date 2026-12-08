@@ -155,13 +155,15 @@
     if (item.pull) {
       return null;
     }
+    // What it waits for, in the few words the hub gives a chip ("waiting
+    // for Fix the tray", "waiting to land"); the whole of it, the files or
+    // the landing ahead of it, is its panel's and its row's under "+N"
+    // (`waitOf`), and how long its accessible name's.
     if (item.queued) {
-      return queuedWords(item);
+      return item.queued.short;
     }
-    // What it waits for, whole; how long is its accessible name's and its
-    // row's under "+N", which leaves the chip room for the words.
     if (item.checkQueue) {
-      return item.checkQueue.words;
+      return item.checkQueue.short;
     }
     // Its own pages waiting on you say "needs you" here, whole; which pages
     // is its accessible name's, its panel's and its row's under "+N": their
@@ -665,32 +667,29 @@
     }
     return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
   };
-  /** Why a queued delegate waits, as its chip says it: held, its kept request unreadable; its machine's pause; or the files it owns. */
-  const queuedWords = (item: TrayChild): string => {
-    if (!item.queued) {
-      return "";
+  /**
+   * What a delegate waits for, whole, for its panel and its row under "+N":
+   * the work it is queued behind and the files they share, its machine's
+   * pause, the landing ahead of it; null while it waits for nothing.
+   */
+  const waitOf = (item: TrayChild): string | null => {
+    if (item.queued) {
+      return item.queued.words;
     }
-    if (item.queued.unread !== undefined) {
-      return "held: request unreadable";
-    }
-    return item.queued.paused
-      ? `queued: ${item.queued.paused}`
-      : `queued: owns ${item.queued.owns.join(", ")}`;
-  };
-  /** What its landing waits for (a shared machine slot, its turn to land), as its chip says it, with how long. */
-  const checkQueueWords = (item: TrayChild): string =>
-    item.checkQueue
+    return item.checkQueue
       ? `${item.checkQueue.words}, ${span(item.checkQueue.since, minute)}`
-      : "";
+      : null;
+  };
   const stateWords = (chip: Chip): string => {
     if (chip.item.pull) {
       return sessionPullWords.state(chip.item.pull);
     }
     if (chip.item.queued) {
-      return queuedWords(chip.item);
+      return chip.item.queued.short;
     }
+    // What its landing waits for, as its chip says it, with how long.
     if (chip.item.checkQueue) {
-      return checkQueueWords(chip.item);
+      return `${chip.item.checkQueue.short}, ${span(chip.item.checkQueue.since, minute)}`;
     }
     // Its machine is paused: it runs no turn until the pause ends.
     if (chip.item.machinePaused) {
@@ -1339,6 +1338,7 @@
 <!-- A delegate "+N" holds, as a row: what it is doing, for how long. -->
 {#snippet moreRow(chip: Chip)}
   {@const { item, tone } = chip}
+  {@const wait = waitOf(item)}
   <li
     data-slot="srow"
     class="flex flex-col gap-space-1 py-space-3 px-space-4"
@@ -1369,6 +1369,11 @@
       </span>
       {@render rowEnd(item)}
     </div>
+    {#if wait !== null}
+      <!-- The whole of what it waits for: the work ahead of it, the files
+           they share. -->
+      <p class="m-0 type-meta text-tx-2 wrap-anywhere">{wait}</p>
+    {/if}
   </li>
 {/snippet}
 
@@ -1580,11 +1585,22 @@
               >
                 {sessionPullWords.state(item.pull)}
               </p>
+            {:else if item.queued}
+              <!-- A queued delegate has no session yet: what it waits
+                   for, whole, stands where its tail will. -->
+              <p class="m-0 type-meta text-tx-2 wrap-anywhere">
+                {item.queued.words}
+              </p>
             {:else}
               <DelegateTail
                 instanceId={item.instanceId}
                 note={noteOf(openChip)}
               />
+              {#if item.checkQueue}
+                <p class="m-0 mt-space-1 type-meta text-tx-2 wrap-anywhere">
+                  {waitOf(item)}
+                </p>
+              {/if}
             {/if}
             {#if tone === "needs"}
               <div

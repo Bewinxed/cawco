@@ -5,6 +5,7 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
+import type { WaitWords } from "@cawco/core/words/delegate-waits";
 import { workWords } from "@cawco/core/words/work";
 import {
   type ChangedPath,
@@ -66,6 +67,9 @@ import {
   scratchOutputsOf,
 } from "./workspaces";
 import type { Writes } from "./writes";
+
+/** What an item's landing waits for, its chip's words and the whole of it, and since when (epoch ms). */
+export type LandingWait = WaitWords & { since: number };
 
 /** The line a parent's report carries about the item behind it. */
 export const reportLine = (item: WorkItemRow): string =>
@@ -573,7 +577,7 @@ export const createLandingRun = ({
    * since when. In memory: a hub that starts says it again as the landing
    * it resumes waits (work-items.ts `resumeLandings`).
    */
-  const landingWaits = new Map<string, { words: string; since: number }>();
+  const landingWaits = new Map<string, LandingWait>();
   /** Where `item`'s landing stands now ({@link LandingPhase}), stored as it moves there. */
   const landingAt = (item: WorkItemRow, phase: LandingPhase): void => {
     if (db.workItem(item.id)?.landingPhase !== phase) {
@@ -587,12 +591,12 @@ export const createLandingRun = ({
    * its folder, or its turn to land ("queued to land on main behind …");
    * null once it waits no more. Every wait between `finish_item` and the
    * item's outcome comes here: before 2026-10-16 items queued to land sat
-   * with nothing said.
+   * with nothing said. Its chip says the wait's `short` words.
    */
-  const landingWait = (itemId: string, words: string | null): void => {
+  const landingWait = (itemId: string, words: WaitWords | null): void => {
     if (words) {
       landingWaits.set(itemId, {
-        words,
+        ...words,
         since: landingWaits.get(itemId)?.since ?? Date.now(),
       });
     } else if (!landingWaits.delete(itemId)) {
@@ -1620,7 +1624,7 @@ export const createLandingRun = ({
 
   return {
     /** While item `itemId`'s landing waits (a shared machine slot, a pause, its turn to land): what its status says, and since when ({@link landingWait}). */
-    landingWaitOf: (itemId: string): { words: string; since: number } | null =>
+    landingWaitOf: (itemId: string): LandingWait | null =>
       landingWaits.get(itemId) ?? null,
     landingWait,
     landingRuns,

@@ -70264,9 +70264,12 @@
         "type": "object",
         "properties": {
           "checkQueue": {
-            "description": "While its landing waits between `finish_item` and its outcome (a\nmachine's pause, its turn to land): \"queued to land on main behind …\",\nand since when (epoch ms); null otherwise. Named for the checks it once\nwas: shipped iOS builds decode it under this key.",
+            "description": "While its landing waits between `finish_item` and its outcome (a\nmachine's pause, its turn to land): \"queued to land on main behind …\",\nthe few words its chip holds (\"waiting to land\", core\n`delegateWaitWords`), and since when (epoch ms); null otherwise. Named\nfor the checks it once was: shipped iOS builds decode it under this key.",
             "type": "object",
             "properties": {
+              "short": {
+                "type": "string"
+              },
               "since": {
                 "type": "number"
               },
@@ -70275,6 +70278,7 @@
               }
             },
             "required": [
+              "short",
               "since",
               "words"
             ]
@@ -70319,7 +70323,7 @@
             "type": "string"
           },
           "queued": {
-            "description": "While it waits to start: the files it owns, which a live item owns too\n(`src/theme/**`), and the pause of the machine it starts on (\"build-box is\npaused until 00:57\"), when that is what it waits for; null once it has\nstarted. `unread`: held, never started, its kept call as stored, which\ndoes not read as a delegate call (hub queued_work_items.request_unread).",
+            "description": "While it waits to start: the files it owns, which a live item owns too\n(`src/theme/**`), and the pause of the machine it starts on (\"build-box is\npaused until 00:57\"), when that is what it waits for; null once it has\nstarted. `unread`: held, never started, its kept call as stored, which\ndoes not read as a delegate call (hub queued_work_items.request_unread).\n`short`, what its chip says (\"waiting for Fix the tray\"), and `words`,\nthe whole of it with the files, for its panel (core `delegateWaitWords`).",
             "type": "object",
             "properties": {
               "owns": {
@@ -70331,12 +70335,20 @@
               "paused": {
                 "type": "string"
               },
+              "short": {
+                "type": "string"
+              },
               "unread": {
+                "type": "string"
+              },
+              "words": {
                 "type": "string"
               }
             },
             "required": [
-              "owns"
+              "owns",
+              "short",
+              "words"
             ]
           },
           "stalled": {
