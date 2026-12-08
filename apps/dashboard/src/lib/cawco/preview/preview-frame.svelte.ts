@@ -67,7 +67,6 @@ export interface PreviewFrameDeps {
   readonly inset: () => boolean;
   readonly instanceId: () => string;
   readonly onScreen: () => boolean;
-  readonly ownTab: () => boolean;
   readonly paneCanvas: PaneCanvas;
   readonly paneLayout: PaneLayout;
   readonly paneNotice: PaneNotice;
@@ -512,8 +511,7 @@ export class PreviewFrame {
         record.thumbnailRevision !== record.revision &&
         this.#deps.onScreen() &&
         this.connected &&
-        !this.pageHeld &&
-        !this.#deps.ownTab()
+        !this.pageHeld
       )) {
         return;
       }

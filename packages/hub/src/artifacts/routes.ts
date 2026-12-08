@@ -1,7 +1,7 @@
 /**
  * The artifact routes (Projects spec §5.10), on the session that made the
  * artifact: the panel's list, its Show and Remove, what the six tools call, and the
- * lookup an artifact's own tab opens with. A session reaches only its own
+ * lookup a chip of an artifact opens with. A session reaches only its own
  * artifacts, and those it handed to its parent (update, read);
  * any other id is 404. The person's Send is on the preview
  * listener, beside the doc's socket (page-posts.ts `artifactSend`).
@@ -508,7 +508,7 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
     .post("/api/instances/:id/artifacts/:artifact/sent", ({ params }) =>
       artifacts.sent(params.id, params.artifact)
     )
-    // The artifact's own tab (the dashboard's /artifact/<id>) finds its session.
+    // An artifact by id, with the session that made it: what a chip of it opens on (dashboard artifact-names.svelte.ts).
     .get("/api/artifacts/:artifact", ({ params }) =>
       artifacts.find(params.artifact)
     )

@@ -608,7 +608,7 @@ import {
   shownArtifact,
 } from "./preview";
 import { mintSessionTicket } from "./preview-access";
-import { createPreviewBrowse } from "./preview-browse";
+import { createPreviewBrowse, ownPlace } from "./preview-browse";
 import {
   fromPreviewServer,
   PreviewLink,
@@ -672,7 +672,7 @@ import { createPush, pushRoutes } from "./push";
 import { createReach } from "./reach";
 import { createReachCalls } from "./reach-calls";
 import { recordsProjectOf } from "./records-project";
-import type { AnyProblem } from "./refusal";
+import { type AnyProblem, isProblem } from "./refusal";
 import { Registry, type RegistryShape, refusalFrame } from "./registry";
 import { createRelay, type Relay, relayRoutes } from "./relay";
 import { createRelayControl } from "./relay-control";
@@ -7737,8 +7737,9 @@ export const createServer = (
   });
 
   /**
-   * What an artifact's own tab shows: its artifact as it stands, whatever
-   * its session's panel shows, opens, shows again or closes. A tab outlives
+   * What a presented artifact's stage shows outside its session's panel (a
+   * task's review, artifact-session.ts): its artifact as it stands, whatever
+   * its session's panel shows, opens, shows again or closes. It outlives
    * the page it was opened from (the owner, 2026-11-10: "if i open a session
    * in an external tab, then close the sheet in the original page, the
    * external page stops working"): it once took the panel's own target
@@ -7770,7 +7771,35 @@ export const createServer = (
   };
 
   /**
-   * Artifacts' own tabs, each showing its own artifact (`tabTarget`) and
+   * The origin artifact `id`'s newest version is served on (a next one held
+   * for its owner's panel included), as artifact_browse and a decision
+   * page's Preview take it: the version the owner's panel opened last may
+   * be older. An HTML page and a folder preview, whose own script runs in
+   * them, on an origin of this load's own (db/previews.ts `loadOrigin`):
+   * another frame of the same page, or its own tab, is another origin, and
+   * reaches nothing of this one. Undefined when no session or project holds
+   * it.
+   */
+  const artifactAddress = (id: string) => {
+    const row = artifacts.newest(id);
+    const owner = row && originKeyOf(row.id);
+    if (!(row && owner)) {
+      return;
+    }
+    if (htmlPage(row.id) || isFolderRow(row)) {
+      return previewListeners.address(
+        loadOrigin(row.origin, crypto.randomUUID())
+      );
+    }
+    return frameOrigin(row.instanceId ?? owner, {
+      artifact: shownArtifact(row),
+      revision: "",
+      show: "",
+    });
+  };
+
+  /**
+   * Presented artifacts' stages, each showing its own artifact (`tabTarget`) and
    * following the one session that made it (artifact-session.ts): its
    * row's name and place, whether it works, the machines. Read as the board
    * reads them, for one row.
@@ -14375,29 +14404,27 @@ export const createServer = (
           },
           hasInstance: (id) => db.getInstancesByIds([id]).length > 0,
           hasProject: (id) => db.project(id) !== undefined,
-          // Its newest version's (a next one held for its owner's panel
-          // included), as artifact_browse and a decision page's Preview
-          // take it: the version the owner's panel opened last may be older.
-          // An HTML page and a folder preview, whose own script runs in
-          // them, on an origin of this load's own (db/previews.ts
-          // `loadOrigin`): another frame of the same page in the same
-          // dashboard is another origin, and reaches nothing of this one.
-          artifactAddress: (id) => {
+          artifactAddress,
+          // An artifact's own tab loads what its panel's frame loads, at
+          // the place a browser of its own opens it. A browser is drawn by
+          // its panel from its stream, and no origin serves it.
+          artifactTab: (id) => {
             const row = artifacts.newest(id);
-            const owner = row && originKeyOf(row.id);
-            if (!(row && owner)) {
+            if (row?.kind === "browser") {
+              return problem(409, {
+                code: "artifact-tab-browser",
+                detail:
+                  "A browser shows in its session's panel alone, drawn from its stream: no page serves it to open in a tab.",
+              });
+            }
+            if (!row) {
               return;
             }
-            if (htmlPage(row.id) || isFolderRow(row)) {
-              return previewListeners.address(
-                loadOrigin(row.origin, crypto.randomUUID())
-              );
+            const address = artifactAddress(id);
+            if (address === undefined || isProblem(address)) {
+              return address;
             }
-            return frameOrigin(row.instanceId ?? owner, {
-              artifact: shownArtifact(row),
-              revision: "",
-              show: "",
-            });
+            return { address, place: ownPlace(row) };
           },
           panelSees: (instanceId, artifactId) =>
             artifacts.panelSees(instanceId, artifactId),
@@ -14640,8 +14667,8 @@ export const createServer = (
           db.reconcileInstances(machineId, []);
         },
       })
-      // An artifact's own tab follows its session here, and nothing else of
-      // the fleet (artifact-session.ts): never the dashboard's socket.
+      // A presented artifact's stage follows its session here
+      // (artifact-session.ts).
       .ws(`${ARTIFACT_SESSION_PATH}:artifact`, {
         perMessageDeflate: true,
         maxPayloadLength: WIRE_MESSAGE_LIMIT_BYTES,
@@ -14680,7 +14707,7 @@ export const createServer = (
             device:
               caller.kind === "owner" ? (caller.device?.id ?? null) : null,
           });
-          // An artifact's own tab frames its preview from this origin; a
+          // A presented artifact's stage frames its preview from this origin; a
           // tab the preview listener relayed names none (`dashboardOriginOf`),
           // nor does an agent's browser: what may frame a preview is the
           // person's dashboards' to say.

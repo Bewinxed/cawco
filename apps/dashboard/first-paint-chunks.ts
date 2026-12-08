@@ -17,8 +17,8 @@
  * - `base`: every route, by Kit's runtime entries and the root layout;
  * - every other layout (`(app)`, `(app)/config`), by itself, for the pages
  *   under it;
- * - each page outside every route group (an artifact in its own tab, a
- *   project's custom view in the app's web view), by itself: what a group's
+ * - each page outside every route group (a project's custom view in the
+ *   app's web view), by itself: what a group's
  *   layout shares with one goes in a chunk named for both, so a bare page
  *   never loads the shell's chunk. The owner's rule for those: "an artifact
  *   shouldn't load anything that is not needed for the preview/artifact".

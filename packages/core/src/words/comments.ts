@@ -166,6 +166,19 @@ export const commentWords = {
     `${count} earlier change ${count === 1 ? "line was" : "lines were"} let go; the oldest shown is not the first.`,
   /** A change line's thing put in: no before. */
   added: "added",
+  // The page in a tab of its own, its comment tools the overlay's (preview overlay/alone.ts).
+  /** A person's entry in a thread, as its speaker line names it. */
+  you: "You",
+  /** An agent's reply in a thread, where the tab has no session to name it by. */
+  agent: "Agent",
+  /** The tab's link to the hub lost: what the person's comments wait for. */
+  hubAway: "Can't reach the hub",
+  /** Under {@link hubAway}: what becomes of what they write meanwhile. */
+  hubAwayKept:
+    "Your comments are kept on this device and go once the hub is back.",
+  /** A link on the page to another CawCo thing, pressed in the tab, which holds no panel to open it in. */
+  opensInDashboard:
+    "It opens from CawCo's dashboard; this tab shows the page alone.",
   noneToCheck: "All looked at",
   noneToCheckHint: "What an update changes shows here until you look at it.",
 } as const;

@@ -1,17 +1,15 @@
 /**
- * An artifact's own tab's store (pane-fleet.ts): the one session that made
- * the artifact, followed on the hub's `ARTIFACT_SESSION_PATH` socket, which
- * the tab opens by the artifact alone as it starts: the hub names the
- * session in each frame, so no read of the artifact waits before it. The
- * owner: "an artifact shouldn't load anything that is not needed for the
- * preview/artifact, no unnecessary connections etc". So the tab opens this
- * socket and its doc's sync socket, and nothing of the fleet store: no board,
- * no fleet socket, no fleet REST reads, no transcript model.
+ * A presented artifact's store in a task's review (pane-fleet.ts,
+ * tasks/stage/ArtifactStage.svelte): the one session that made the
+ * artifact, followed on the hub's `ARTIFACT_SESSION_PATH` socket, which the
+ * stage opens by the artifact alone as it starts: the hub names the session
+ * in each frame, so no read of the artifact waits before it, and whatever
+ * the session's own panel shows, the stage shows its own artifact.
  *
  * The hub sends the whole frame on open and on every change; a socket that
  * drops opens again, and the next frame is the whole of it again. A socket
  * the hub refuses (ARTIFACT_SESSION_REFUSED: the device is not paired, the
- * artifact is gone) is opened no more, and the tab says the hub's reason.
+ * artifact is gone) is opened no more, and the stage says the hub's reason.
  */
 
 import {
@@ -47,7 +45,7 @@ const REOPENS: BackoffPolicy = {
   mostMs: 10_000,
   giveUp: {
     never:
-      "an artifact's tab reads its doc and sends its answers on this socket alone; it ends when the tab does",
+      "a presented artifact's stage reads its session on this socket alone; it ends when the stage does",
   },
 };
 /** The close codes the hub refuses this socket with. */
@@ -134,7 +132,7 @@ export class ArtifactSession implements PaneFleet {
     this.#socket = null;
     for (const [id, waiter] of this.#asks) {
       waiter.reject(
-        new Error("The artifact's tab closed before its machine answered.")
+        new Error("The artifact's stage closed before its machine answered.")
       );
       this.#asks.delete(id);
     }
@@ -161,10 +159,9 @@ export class ArtifactSession implements PaneFleet {
   sessionHref = (instanceId: string): string => rowHref(instanceId);
 
   /**
-   * Closes nothing: the tab shows its own artifact (hub server.ts
-   * `tabTarget`), never its session's panel. Its own tab's Close goes back
-   * to the session (PreviewPane `backToSession`), and a task's stage, inset,
-   * has no Close.
+   * Closes nothing: the stage shows its own artifact (hub server.ts
+   * `tabTarget`), never its session's panel, and draws it inset, with no
+   * Close.
    */
   closePreview = (): void => undefined;
 

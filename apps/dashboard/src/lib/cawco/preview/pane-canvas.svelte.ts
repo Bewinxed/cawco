@@ -13,7 +13,6 @@ export interface PaneCanvasDeps {
   readonly composing: () => boolean;
   readonly instanceId: () => string;
   readonly onScreen: () => boolean;
-  readonly ownTab: () => boolean;
   readonly paneSubject: PaneSubject;
 }
 export class PaneCanvas {
@@ -37,10 +36,8 @@ export class PaneCanvas {
     y: number;
   } | null>(null);
 
-  /** This session's composer can take the canvas back: not a conversation's shown beside a thread, not its own tab. */
-  readonly canUndock = $derived.by(
-    () => this.#deps.paneSubject.isCanvas && !this.#deps.ownTab()
-  );
+  /** This session's composer can take the canvas back. */
+  readonly canUndock = $derived.by(() => this.#deps.paneSubject.isCanvas);
   constructor(deps: PaneCanvasDeps) {
     this.#deps = deps;
     $effect(() => {

@@ -374,7 +374,7 @@ export async function canvasSent(
   );
 }
 
-/** An artifact by id with the session that made it, and whether its panel shows it now: what its own tab opens on. */
+/** An artifact by id with the session that made it, and whether its panel shows it now: what a chip of it opens on (artifact-names.svelte.ts). */
 export async function findArtifact(
   id: string
 ): Promise<ArtifactSummary & { instanceId: string; shown: boolean }> {

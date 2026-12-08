@@ -10,7 +10,6 @@ import { paneFleet } from "./pane-fleet";
 
 export interface PaneSubjectDeps {
   readonly instanceId: () => string;
-  readonly ownTab: () => boolean;
 }
 export class PaneSubject {
   readonly #deps: PaneSubjectDeps;
@@ -69,11 +68,6 @@ export class PaneSubject {
 
   readonly downPort = $derived(
     this.source && "port" in this.source ? this.source.port : null
-  );
-
-  /** Open its session, beside Try again, wherever this pane is not that session's own. */
-  readonly offerSession = $derived.by(
-    () => !!this.owner && this.#deps.ownTab()
   );
 
   /*

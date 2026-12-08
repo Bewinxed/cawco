@@ -4,7 +4,6 @@
 import { edgeVariants } from "#lib/components/ui/elevated/index.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { closeInto } from "#lib/platform/motion/share.svelte.js";
-import { goto } from "$app/navigation";
 import type { PaneLayout } from "./pane-layout.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 
@@ -18,13 +17,6 @@ export class PaneClose {
   readonly #deps: PaneCloseDeps;
 
   shown: boolean;
-
-  /** Close in the artifact's own tab: back to the session that made it. */
-  backToSession = async () => {
-    await goto(
-      this.#deps.paneSubject.fleet.sessionHref(this.#deps.instanceId())
-    );
-  };
 
   /** Close: the panel goes in this tab alone (closed-here.ts). */
   close = () => {

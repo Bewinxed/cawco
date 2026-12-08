@@ -5,10 +5,9 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   /**
    * A presented artifact (`kind: "artifact"`: a page, a preview, a canvas)
-   * drawn by the artifact panel's own renderer (PreviewPane, inset), as its
-   * own tab draws it (routes/artifact/[id]): its own artifact, followed on
-   * its own socket (artifact-session.svelte.ts), whatever its session's
-   * panel shows, which it never moves. Until the hub sends its first frame
+   * drawn by the artifact panel's own renderer (PreviewPane, inset): its own
+   * artifact, followed on its own socket (artifact-session.svelte.ts),
+   * whatever its session's panel shows, which it never moves. Until the hub sends its first frame
    * it waits as the inset well's bones, and hands over to the pane there.
    */
   import { ArtifactSession } from "../../preview/artifact-session.svelte";

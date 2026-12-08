@@ -122,9 +122,6 @@ export const previewWords = {
     /** A preview with a recorded start command (`serve`): its machine restarts the server by itself (core stage.ts). */
     serverRestarting:
       "The server is starting again by itself, and the page loads once it answers.",
-    /** Its session can be opened from here. */
-    serverAskSession:
-      "Ask its session to start the server again; the page loads once it answers.",
     serverStart: "Start the server again, and the page loads once it answers.",
     workspaceTitle: "Its workspace isn't running",
     workspaceLine:
@@ -183,6 +180,9 @@ export const previewWords = {
    */
   notOpenedTitle: "This preview didn't open",
   notOpenedLine: "The hub didn't say where this preview is served.",
+  /** An artifact's own tab the hub sent nowhere: its heading, its reason under it, and the way back. */
+  tabNotOpened: "This artifact didn't open",
+  tabBack: "Open the dashboard",
   /** The state's way back: the page loaded afresh. */
   tryAgain: commonWords.tryAgain,
   /** Try again while the page loads. */

@@ -1,11 +1,10 @@
 /**
- * The sockets artifacts' own tabs follow their sessions on
- * (`ARTIFACT_SESSION_PATH`): one session each, the tab's own artifact as
- * the session's panel would show it, its row's name and place, whether it is working, and the fleet's machines. The owner: "an
- * artifact shouldn't load anything that is not needed for the
- * preview/artifact, no unnecessary connections etc", so such a tab opens this
- * and its doc's sync socket, never the dashboard's socket and the board it
- * carries.
+ * The sockets presented artifacts follow their sessions on
+ * (`ARTIFACT_SESSION_PATH`), each a task review's stage (dashboard
+ * tasks/stage/ArtifactStage.svelte): one session each, the stage's own
+ * artifact as the session's panel would show it, its row's name and place,
+ * whether it is working, and the fleet's machines, whatever that session's
+ * own panel shows.
  *
  * Each socket is sent the whole frame when it opens. After that, each move
  * the hub hears names the part of the frame it moves ({@link TabMove}): a

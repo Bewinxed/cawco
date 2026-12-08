@@ -357,17 +357,20 @@ const framedBy = (
 
 /**
  * `answer`, when it is a page whose overlay tag isn't keyed yet (a machine's
- * page, a canvas's host page), with its tag at the overlay's key. A page's
- * document this server composed carries it keyed already, and its ETag.
+ * page, a canvas's host page), with its tag at the overlay's key, and
+ * naming the artifact a machine's page is (`named`), which its machine
+ * cannot: a page opened alone joins its doc by it (preview overlay/page.ts).
+ * A page's document this server composed carries both already, and its ETag.
  */
 const withKeyedOverlay = (
   env: ServeEnv,
-  answer: Response
+  answer: Response,
+  named?: { id: string; kind: string }
 ): Promise<Response> | Response =>
   answer.body &&
   !answer.headers.has("etag") &&
   answer.headers.get("content-type")?.startsWith("text/html")
-    ? keyOverlay(answer, env.parents())
+    ? keyOverlay(answer, env.parents(), named)
     : answer;
 
 /** What every answer to the dashboard's probe carries: readable to any page, never kept, marked CawCo's own. */
@@ -1092,7 +1095,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       answer && opens(request)
         ? await afterGone(request, server, key, answer, direct)
         : answer;
-    return served && withKeyedOverlay(env, served);
+    return (
+      served && withKeyedOverlay(env, served, { id: row.id, kind: row.kind })
+    );
   }
 
   /**

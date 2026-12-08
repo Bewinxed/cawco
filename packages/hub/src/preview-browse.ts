@@ -43,6 +43,26 @@ export type PreviewBrowseContext = Pick<
   | "sessionWorkspace"
 >;
 
+/**
+ * Where artifact `row` opens in a browser of its own, a path on the origin
+ * that serves it: a page or a canvas at its own place there, a design
+ * folder at its first page (core stage.ts `designPages`: its graph's shell
+ * shows a page only when a graph reaches it), a machine's component or
+ * preview at the page its agent named, else its root. The person's own tab
+ * (`GET /api/artifacts/:artifact/tab`) and a session's `artifact_browse`
+ * open it here alike.
+ */
+export const ownPlace = (row: ArtifactRow): string => {
+  if (row.kind === "page" || row.kind === "canvas") {
+    return `/__cawco/${row.kind}/${row.id}/`;
+  }
+  const design = designOf(row);
+  if (design) {
+    return designPages(design).path;
+  }
+  return ("path" in row.source ? row.source.path : undefined) ?? "/";
+};
+
 export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
   /**
    * A decision page's Diagram opened as a canvas (its "Open as canvas"): a
@@ -135,7 +155,7 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
       const address = ctx.previewListeners.address(owner);
       return address instanceof ElysiaStatus
         ? address
-        : { key: owner, address, path: `/__cawco/${row.kind}/${row.id}/` };
+        : { key: owner, address, path: ownPlace(row) };
     }
     const key = ctx.embedKeyOf(row.id);
     const served = servedByMachine(row) || isFolderRow(row) ? row : undefined;
@@ -149,13 +169,12 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
     if (address instanceof ElysiaStatus) {
       return address;
     }
-    // A design folder opens on its page, as its stage serves it: its
-    // canvas's address is the design graph's shell, which shows a page
-    // only when the graph reaches it (agent canvas/pages.ts).
+    // A design folder opens on its page, as its stage serves it, each
+    // direction's page named beside it.
     const design = designOf(row);
     return design
       ? { key, address, ...designPages(design) }
-      : { key, address, path: served.source.path ?? "/" };
+      : { key, address, path: ownPlace(served) };
   };
 
   /**

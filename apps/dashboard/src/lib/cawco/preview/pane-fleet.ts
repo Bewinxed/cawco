@@ -66,7 +66,7 @@ export interface PaneFleet {
   /** The session's panel; the pane writes the page's title and capture onto it. */
   preview: (instanceId: string) => PanePreview | undefined;
   session: (instanceId: string) => PaneSession | undefined;
-  /** The session's conversation, where the artifact's own tab's Close goes. */
+  /** The session's conversation, where a page that can't come back is asked for by hand. */
   sessionHref: (instanceId: string) => string;
   /** The session is in a turn: a pin its last send carried is live. */
   working: (instanceId: string) => boolean;

@@ -249,7 +249,6 @@ export class PageWire {
           if (!paneMode.pinsShown) {
             paneMode.showPins(false);
           }
-          pinThread.openLinkedPin();
           pinComposer.restoreDraft();
           if (pinThread.openPin) {
             previewFrame.post({
