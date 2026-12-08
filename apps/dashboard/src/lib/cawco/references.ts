@@ -38,7 +38,6 @@ import {
 import ChangeReference from "./ChangeReference.svelte";
 import CommentChip from "./CommentChip.svelte";
 import DecisionReference from "./DecisionReference.svelte";
-import { sessionName } from "./home/home-state.svelte";
 import { conversationHref } from "./links";
 import {
   type Drawn,
@@ -49,6 +48,7 @@ import { REFERENCE_LOOKS } from "./reference-looks";
 import { openReference, openThing } from "./reference-open.svelte";
 import { type ThingKind, thingNamed } from "./reference-things.svelte";
 import SessionReference from "./SessionReference.svelte";
+import { sessionLabel } from "./session-name";
 import { sessionNamed } from "./session-names.svelte";
 import { sessionAgentMark } from "./session-status";
 import { boardStore } from "./stores/board.svelte";
@@ -125,7 +125,7 @@ const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
   session: {
     find: sessionNamed,
     face: (id) => ({
-      words: sessionName(id),
+      words: sessionLabel(id),
       state: null,
       mark: { of: "session", ...sessionAgentMark(id) },
       title: null,

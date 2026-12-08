@@ -16,10 +16,10 @@
   import { ChipPanel } from "./chip-panel.svelte";
 
   import HoverPanel from "./HoverPanel.svelte";
-  import { sessionName } from "./home/home-state.svelte";
   import { conversationHref } from "./links";
   import ReferenceFace, { referenceChipClass } from "./ReferenceFace.svelte";
-  import SessionCard from "./SessionCard.svelte";
+  import SessionCard from "./SessionCardLater.svelte";
+  import { sessionLabel } from "./session-name";
   import { sessionAgentMark } from "./session-status";
   import { boardStore } from "./stores/board.svelte";
 
@@ -31,7 +31,7 @@
   let { id }: { id: string; label?: string } = $props();
 
   const panelId = $props.id();
-  const title = $derived(sessionName(id));
+  const title = $derived(sessionLabel(id));
   /** Its harness's live mark; a project's conversation's is Caw (session-status.ts `cawOf`). */
   const agent = $derived(sessionAgentMark(id));
 

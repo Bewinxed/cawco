@@ -7,7 +7,7 @@
 
 import type { HubRead } from "#lib/platform/hub-read.js";
 import { resolveSessionTitle } from "./links";
-import { sessionAnswer } from "./session-names.svelte";
+import { sessionAnswer, sessionTitle } from "./session-names.svelte";
 import { boardStore } from "./stores/board.svelte";
 import { sessionsStore } from "./stores/sessions.svelte";
 import { workingSet } from "./working-set.svelte";
@@ -75,4 +75,18 @@ function servedLabel(read: HubRead<string> | undefined): string | undefined {
     return;
   }
   return read.ok ? read.value : `Name unreadable (${read.status})`;
+}
+
+/**
+ * What `/session/<id>` is called, in the bar and the document title alike,
+ * and wherever words name a session (a chip, a thread's agent): the
+ * session's title, wherever it lives (session-names.svelte.ts); one the hub
+ * names nothing by (a stored session, a deleted one) as its tab names it.
+ * The board (no id) is Fleet.
+ */
+export function sessionLabel(id: string | undefined): string {
+  if (!id) {
+    return "Fleet";
+  }
+  return sessionTitle(id) ?? sessionName(id, {}).label;
 }

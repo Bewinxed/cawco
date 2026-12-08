@@ -43,6 +43,7 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconArrowUpRight } from "#lib/icons.js";
+  import { failureWords } from "#lib/platform/hub-read.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import { ARTIFACT_GLYPH } from "./artifact-glyph";
@@ -52,24 +53,23 @@
     pinNamed,
   } from "./artifact-names.svelte";
   import HoverPanel from "./HoverPanel.svelte";
-  import { sessionName } from "./home/home-state.svelte";
   import { pressOutside } from "./press-outside";
-  import {
-    type ArtifactDoc,
-    type ArtifactView,
-    type DocSync,
-    joinArtifact,
+  import type {
+    ArtifactDoc,
+    ArtifactView,
+    DocSync,
   } from "./preview/artifact-doc";
   import { commentAttachments } from "./preview/comment-rows";
-  import PinCard from "./preview/PinCard.svelte";
+  import PinCard from "./preview/PinCardLater.svelte";
   import PinMark, { markState } from "./preview/PinMark.svelte";
   import { pinQuestions } from "./preview/pin-questions";
-  import ThreadSheet from "./preview/ThreadSheet.svelte";
+  import ThreadSheet from "./preview/ThreadSheetLater.svelte";
   import RowFault from "./RowFault.svelte";
   import { openReference } from "./reference-open.svelte";
   import { refusals } from "./refusals.svelte";
   import { noteChange } from "./repeated-keys";
   import { sessionHere } from "./session-here";
+  import { sessionLabel } from "./session-name";
   import { ComposerDraft } from "./transcript/composer-draft.svelte";
 
   let {
@@ -220,7 +220,11 @@
   const joining = $derived(
     open && named && page ? `${page.instanceId} ${named.artifact}` : null
   );
-  /** The page's doc, joined while the thread is open: its replies live, his written there. */
+  /**
+   * The page's doc, joined while the thread is open: its replies live, his
+   * written there. Its module (the doc's sync) is loaded with the first
+   * thread opened, never by a chip standing closed.
+   */
   $effect(() => {
     const at = joining;
     if (!at) {
@@ -230,25 +234,40 @@
     // Every chip naming this artifact reads the open thread's doc live: what
     // is seen here clears their dots too (artifact-names.svelte.ts).
     const hold = holdArtifact(artifactId);
-    const joined = untrack(() =>
-      joinArtifact(
-        session,
-        artifactId,
-        (next) => {
-          view = next;
-          hold.show({ pins: next.pins, choices: next.choices });
-        },
-        (next) => {
-          sync = next;
-        },
-        (why) => {
-          problem = why;
+    let joined: ArtifactDoc | null = null;
+    let left = false;
+    import("./preview/artifact-doc").then(
+      ({ joinArtifact }) => {
+        if (left) {
+          return;
         }
-      )
+        joined = untrack(() =>
+          joinArtifact(
+            session,
+            artifactId,
+            (next) => {
+              view = next;
+              hold.show({ pins: next.pins, choices: next.choices });
+            },
+            (next) => {
+              sync = next;
+            },
+            (why) => {
+              problem = why;
+            }
+          )
+        );
+        doc = joined;
+      },
+      (cause: unknown) => {
+        if (!left) {
+          sync = { state: "failed", why: failureWords(cause) };
+        }
+      }
     );
-    doc = joined;
     return () => {
-      joined.destroy();
+      left = true;
+      joined?.destroy();
       hold.release();
       doc = null;
       view = null;
@@ -445,7 +464,7 @@
   </div>
   <PinCard
     agentName={page
-      ? knownName(sessionName(page.instanceId))
+      ? knownName(sessionLabel(page.instanceId))
       : previewWords.unnamed.session}
     {draft}
     fromChip
