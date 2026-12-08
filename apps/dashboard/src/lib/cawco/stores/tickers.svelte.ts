@@ -1,9 +1,9 @@
 /**
  * Counts that move each time the hub says a project's tasks, decision pages
  * or blocks changed, for the views that read them again when they move; and
- * each project's starters as the hub last wrote them while this page stood.
+ * each project's suggestions as the hub last told them while this page stood.
  */
-import type { ProjectStarter, StarterPlace } from "@cawco/core/starters";
+import type { ProjectSuggestions } from "@cawco/core/project-suggestions";
 import type { FrameOf } from "../hub/frames";
 
 const tickersState = $state<{
@@ -37,18 +37,18 @@ const tickersState = $state<{
   blocksChanged: Record<string, number>;
 
   /**
-   * Each project's starters for each place as the hub last wrote them while
-   * this page was connected (`starters.changed` frames), by
-   * `<place>:<project id>`: newer than the set its stages read carried.
+   * Each project's suggestions as the hub last told them while this page
+   * was connected (`suggestions.changed` frames), by project id: newer than
+   * the set its stages read carried.
    */
-  starters: Record<string, ProjectStarter[]>;
+  suggestions: Record<string, ProjectSuggestions>;
 }>({
   tasksChanged: {},
   taskChanged: {},
   tasksChangedUnnamed: {},
   decisionsChanged: {},
   blocksChanged: {},
-  starters: {},
+  suggestions: {},
 });
 
 export function takeTasksChanged(frame: FrameOf<"tasks.changed">): void {
@@ -80,15 +80,15 @@ export function takeBlocksChanged(frame: FrameOf<"blocks.changed">): void {
  * A set heard before the socket went may have been replaced while it was
  * away: the stages each page reads again on a connection carry the newer.
  */
-export function forgetStarters(): void {
-  tickersState.starters = {};
+export function forgetSuggestions(): void {
+  tickersState.suggestions = {};
 }
 
-export function takeStarters(frame: FrameOf<"starters.changed">): void {
-  tickersState.starters[`${frame.place}:${frame.projectId}`] = frame.starters;
+export function takeSuggestions(frame: FrameOf<"suggestions.changed">): void {
+  tickersState.suggestions[frame.projectId] = frame.suggestions;
 }
 
-/** The counts that move as a project's tasks, decisions and blocks change, and its starters. */
+/** The counts that move as a project's tasks, decisions and blocks change, and its suggestions. */
 export const tickersStore = {
   /** A count that moves each time the project's tasks change (`tasks.changed`). */
   tasksChangedOf: (projectId: string): number =>
@@ -104,13 +104,12 @@ export const tickersStore = {
   blocksChangedOf: (projectId: string): number =>
     tickersState.blocksChanged[projectId] ?? 0,
   /**
-   * The project's starters for a place: the set the hub last sent while
-   * this page was connected, else `read`, the set its stages read carried.
+   * The project's suggestions: the set the hub last told while this page
+   * was connected, else `read`, the set its stages read carried.
    */
-  startersOf: (
+  suggestionsOf: (
     projectId: string,
-    where: StarterPlace,
-    read: ProjectStarter[] | undefined
-  ): ProjectStarter[] =>
-    tickersState.starters[`${where}:${projectId}`] ?? read ?? [],
+    read: ProjectSuggestions | undefined
+  ): ProjectSuggestions | undefined =>
+    tickersState.suggestions[projectId] ?? read,
 };

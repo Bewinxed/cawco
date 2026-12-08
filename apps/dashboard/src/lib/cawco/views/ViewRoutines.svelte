@@ -30,7 +30,8 @@
 
   let {
     project,
-    starters,
+    suggestions,
+    askCaw,
     canTalk,
     cawProblem = null,
     blocks,
@@ -158,7 +159,8 @@
           {read}
           {sitDown}
           bind:standing
-          {starters}
+          {suggestions}
+          {askCaw}
           {viewItems}
         />
       {/if}

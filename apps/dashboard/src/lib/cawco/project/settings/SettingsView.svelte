@@ -10,7 +10,7 @@
    * each one white card holding its heading and settings, stand in two
    * columns of cards (`COLUMNS`), so every one shows in the first screen:
    * Task sync, Account & usage limits, Repository & Git for a code project,
-   * Run environments, and What needs you. A section still reading draws its own
+   * Run environments, What needs you, and Session review. A section still reading draws its own
    * skeleton, one whose read failed its alert with Try again, and the
    * hub's being out of reach stands over them all.
    */
@@ -25,6 +25,7 @@
   import projectsSettingsAccountBones from "#lib/components/ui/skeleton/bones/projects-settings-account.bones.json";
   import projectsSettingsGitBones from "#lib/components/ui/skeleton/bones/projects-settings-git.bones.json";
   import projectsSettingsPlacesBones from "#lib/components/ui/skeleton/bones/projects-settings-places.bones.json";
+  import projectsSettingsReviewBones from "#lib/components/ui/skeleton/bones/projects-settings-review.bones.json";
   import projectsSettingsTasksBones from "#lib/components/ui/skeleton/bones/projects-settings-tasks.bones.json";
   import projectsSettingsWaitsBones from "#lib/components/ui/skeleton/bones/projects-settings-waits.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -45,6 +46,7 @@
   } from "./changes";
   import PlacesList from "./PlacesList.svelte";
   import RepoGit from "./RepoGit.svelte";
+  import SessionReview from "./SessionReview.svelte";
   import SettingsSection from "./SettingsSection.svelte";
   import TasksEnter from "./TasksEnter.svelte";
   import WhatWaits from "./WhatWaits.svelte";
@@ -106,6 +108,7 @@
     git: projectsSettingsGitBones,
     account: projectsSettingsAccountBones,
     waits: projectsSettingsWaitsBones,
+    review: projectsSettingsReviewBones,
   };
   /** A section's stage still being read, if any: its skeleton stands. */
   const loadingOf = (section: SectionId): boolean =>
@@ -168,15 +171,26 @@
     }
   );
   const COLUMNS = $derived.by<{ left: SectionId[]; right: SectionId[] }>(() => {
+    // Session review, the shortest card, closes the column the others
+    // leave shorter.
     if (!record.holdsCode) {
-      return { left: ["tasks", "places"], right: ["account", "waits"] };
+      return {
+        left: ["tasks", "places", "review"],
+        right: ["account", "waits"],
+      };
     }
     // At full width the folders sit over What needs you, the account under
     // the repository; narrower, the taller tiles and the roster's one card a
     // row level the columns the other way round.
     return full
-      ? { left: ["tasks", "git", "account"], right: ["places", "waits"] }
-      : { left: ["tasks", "git", "places"], right: ["account", "waits"] };
+      ? {
+          left: ["tasks", "git", "account"],
+          right: ["places", "waits", "review"],
+        }
+      : {
+          left: ["tasks", "git", "places"],
+          right: ["account", "waits", "review"],
+        };
   });
 </script>
 
@@ -288,6 +302,8 @@
             {record}
             {refused}
           />
+        {:else if section === "review"}
+          <SessionReview {onchange} {onretry} {pending} {record} {refused} />
         {:else if section === "account"}
           <AccountColumn
             {hrefOf}

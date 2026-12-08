@@ -10,6 +10,7 @@
 import type { AccountProvider } from "@cawco/core/accounts";
 import type { AccountHue } from "@cawco/core/accounts/kinds";
 import type { Kind, Member } from "@cawco/core/decides";
+import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
 import type { LandsMode } from "@cawco/core/injected";
 import type { OutsiderRule } from "@cawco/core/outsiders";
 import type { TrackerDirection } from "@cawco/core/trackers";
@@ -112,6 +113,22 @@ export interface WhoDecidesRead {
   unread: string | null;
 }
 
+/**
+ * The project's session review as the hub answers it (hub session-review.ts
+ * `ReviewSetting`): its scheduled runs on or off, its schedule (five values
+ * in `zone`), and what its runs run as; `harness` null runs them on Caw's,
+ * which `cawHarness` names.
+ */
+export interface ReviewRead {
+  cawHarness: HarnessKind;
+  cron: string;
+  effort: EffortLevel | null;
+  harness: HarnessKind | null;
+  model: string | null;
+  on: boolean;
+  zone: string;
+}
+
 export type LargeFiles =
   { kind: "own" } | { address: string; connection: string; kind: "declared" };
 
@@ -136,6 +153,8 @@ export interface SettingsRecord {
   places: ProjectPlace[];
   project: { id: string; name: string };
   repos: ProjectRepo[];
+  /** Its session review; null until the hub has answered it. */
+  review: ReviewRead | null;
   taskHome: TaskHome;
   tie: TrackerTie | null;
   whoDecides: WhoDecidesRead;

@@ -3,6 +3,10 @@
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import { detach } from "@cawco/core/detach";
   import { CAW_NO_MACHINE } from "@cawco/core/project-conversation";
+  import type {
+    ProjectSuggestion,
+    SuggestionGlyph,
+  } from "@cawco/core/project-suggestions";
   import { DAY_MS } from "@cawco/core/time";
   import { connectWords } from "@cawco/core/words/connect";
   import { routinesWords as words } from "@cawco/core/words/routines";
@@ -16,10 +20,11 @@
   import RowMenu, { type RowAction } from "#lib/cawco/config/RowMenu.svelte";
   import { connect } from "#lib/cawco/connect/installs.svelte.js";
   import { hubSeam } from "#lib/cawco/hub-live.js";
-  import { rowHref } from "#lib/cawco/links.js";
   import CawSeat from "#lib/cawco/project/CawSeat.svelte";
-  import type { SeatedLead } from "#lib/cawco/project/caw-lead.svelte.js";
-  import { startConversation } from "#lib/cawco/project/conversation.js";
+  import type {
+    CawLead,
+    SeatedLead,
+  } from "#lib/cawco/project/caw-lead.svelte.js";
   /**
    * A project's routines: what runs on its own (Routines), what fires it
    * (Event sources), and what its runs asked you to approve (Approved
@@ -42,7 +47,7 @@
    *
    * Caw suggests the unused skills and servers routine as the ledger's last
    * row, inside its card on its own columns, in a routine row's type: the
-   * suggestion's glyph (the starters' stars) in the state column; its name
+   * suggestion's glyph (the ideas stars) in the state column; its name
    * with a Suggested chip, over why, wrapped whole across the Routine and
    * Last run columns; Turn on where Next run's times start; an ✕ (Not now)
    * where a row's ⋯ stands; the row on the page's own ground in a
@@ -50,21 +55,19 @@
    * Turn on makes it, a row like the others; Not now waves it away; either
    * keeps it gone from this project (hub
    * unused-trim.ts). With no routine yet the empty state stands whole,
-   * and the suggestion is its last chip: its ask in the composer, unsent,
-   * and Caw turns the routine on when it goes (hub routines.ts
-   * `routine_update`).
+   * and the suggestion is its last chip: Ask Caw with its ask in his
+   * composer, unsent, and Caw turns the routine on when it goes (hub
+   * routines.ts `routine_update`).
    *
    * With no routine yet it offers to start one (The Empty Starts Work Rule):
-   * starters written for the project from what it repeats or waits on over
-   * the session Composer to Caw (words alone), whose words start a
-   * conversation in the project, Caw standing as its mark centred over the
-   * column, the title, the line, the chips and the composer on its left
-   * edge. A starter
-   * puts its words in the composer, unsent. Where Caw
+   * the routines a session review found the person doing by hand, as chips,
+   * Caw standing as its mark centred over the column, the title, the line
+   * and the chips on its left edge; with no chip, Ask Caw. A chip is Ask
+   * Caw with its words in his composer, unsent (CawLead `askCaw`). Where Caw
    * can't start, the way by hand: Create routine, the routine form
    * (RoutineForm) in the empty state's place. Where Caw can start, the
    * block's head offers Create routine beside the empty state; with
-   * routines, it offers both: Ask Caw (the composer over the ledger) and
+   * routines, it offers both: Ask Caw (his panel, CawLead `askCaw`) and
    * Create routine (the form over it). A routine made by hand lands in the
    * ledger open, its test run going.
    *
@@ -73,11 +76,6 @@
    * tab comes back, after each of its own row actions, and every few
    * seconds while a run goes.
    */
-  import {
-    type ProjectStarter,
-    type StarterGlyph,
-    tellStarterOutcome,
-  } from "#lib/cawco/project-tasks.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import ActionsTable, {
     waitsOnYou,
@@ -104,10 +102,7 @@
   } from "#lib/cawco/routines/ScheduleStrip.svelte";
   import { exactOf, scheduleOf, whenOf } from "#lib/cawco/routines/schedule.js";
   import { since } from "#lib/cawco/rules.js";
-  import { GLYPHS } from "#lib/cawco/starter-glyphs.js";
-  import Composer from "#lib/cawco/transcript/Composer.svelte";
-  import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
-  import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
+  import { GLYPHS } from "#lib/cawco/suggestion-glyphs.js";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -134,7 +129,7 @@
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
 
-  import { goto, replaceState } from "$app/navigation";
+  import { replaceState } from "$app/navigation";
   import { page as here } from "$app/state";
 
   let {
@@ -142,7 +137,8 @@
     now,
     read,
     project,
-    starters,
+    suggestions,
+    askCaw,
     canTalk,
     cawProblem = null,
     blocks,
@@ -172,11 +168,13 @@
     /** The project: its id and its name. */
     project: { id: string; name: string };
     /**
-     * What the empty page offers to ask Caw for: what the project repeats
-     * or waits on, written for it (hub project-starters.ts), in its order.
+     * What the page offers to ask Caw for: routines a session review found
+     * the person doing by hand (core project-suggestions.ts), in order.
      */
-    starters: ProjectStarter[];
-    /** Caw can start: the empty page's composer and New routine reach him. */
+    suggestions: ProjectSuggestion[];
+    /** Ask Caw (CawLead `askCaw`): his panel where the hub's one decision puts the words, any given in his composer. */
+    askCaw: CawLead["askCaw"];
+    /** Caw can start: the empty page's Ask Caw and New routine reach him. */
     canTalk: boolean;
     /** Why Caw can't start, said on the empty page instead. */
     cawProblem?: string | null;
@@ -238,8 +236,8 @@
   // --- Caw's suggestion: the unused skills and servers routine -------------------
 
   const offered = $derived(page.trimOffered ?? false);
-  /** The suggestion's mark in the state column: the starters' glyph for an idea. */
-  const SuggestionGlyph = GLYPHS.ideas;
+  /** The suggestion's mark in the state column: the ideas glyph. */
+  const IdeasGlyph = GLYPHS.ideas;
   /** The answer on its way to the hub; null at rest. */
   let answering = $state<"on" | "dismissed" | null>(null);
   /** Why the hub refused the last answer, said under the suggestion until the next. */
@@ -612,49 +610,18 @@
 
   // --- asking Caw ------------------------------------------------------------------
 
-  /**
-   * The words to Caw, in the session Composer with words alone (`attach`
-   * off): they are the first prompt of a new conversation in the project
-   * (project/conversation.ts), and the page goes there. A start refused
-   * says why over the field, the words kept in it.
-   */
-  const askDraft = new ComposerDraft();
-  /** What the Composer stands over its foot: its box holds that much room. */
-  let askFoot = $state(0);
-  let askError = $state("");
-  async function ask(text: string) {
-    askError = "";
-    let instanceId: string;
-    try {
-      instanceId = await startConversation(project.id, text);
-    } catch (error) {
-      askError = message(error);
-      askDraft.text = text;
-      return;
-    }
-    // A starter pressed into the field went, as it stood or changed:
-    // Jev's steering (hub project-starters.ts), told without a wait.
-    const pressed = askDraft.takePressed(text);
-    if (pressed) {
-      tellStarterOutcome(project.id, pressed).catch(() => undefined);
-    }
-    askDraft.settle();
-    await goto(rowHref(instanceId));
-  }
-  /** A starter: its words in the composer, the caret after them; nothing is sent. */
+  /** A suggestion: Ask Caw with its words in his composer, unsent. */
   function pick(text: string) {
-    askDraft.press(text, "routines");
+    detach(askCaw({ text, place: "routines" }), "ask caw");
   }
   /**
-   * Caw's suggestion, the empty page's last chip: its ask in the composer
-   * as a starter's, though the page's own, so its send tells the hub no
-   * starter's outcome.
+   * Caw's suggestion of the unused skills and servers routine, the empty
+   * page's last chip: Ask Caw with its ask in his composer, the page's own
+   * words and no suggestion of the project's.
    */
   function suggest() {
-    askDraft.ask(words.trimAsk);
+    detach(askCaw({ text: words.trimAsk }), "ask caw");
   }
-  /** Ask Caw: the composer over the ledger. */
-  let asking = $state(false);
   /** Create routine: the routine form over the ledger, or in the empty state's place. */
   let making = $state(false);
   // The empty page's mark is his seat while nothing is being made by hand
@@ -667,7 +634,6 @@
   });
   function openForm() {
     making = true;
-    asking = false;
     onform?.();
   }
   /** The routine the form made: the ledger shows it open, its test run going. */
@@ -796,12 +762,7 @@
     <span class="flex flex-wrap justify-end gap-space-2">
       {#if !empty && canTalk}
         <Button
-          aria-expanded={asking}
-          onclick={() => {
-            asking = !asking;
-            making = false;
-            askDraft.focusWanted = asking;
-          }}
+          onclick={() => detach(askCaw(), "ask caw")}
           size="sm"
           variant="neutral">{words.askCaw}</Button
         >
@@ -831,39 +792,6 @@
       ><span>{relayLive ? words.relayLive : words.relayOff}</span></Badge
     >
   {/if}
-{/snippet}
-
-<!-- The session Composer, words alone: its box as tall as what it stands
-     over its foot (Composer .dock stands on its foot), as the view ask's. -->
-{#snippet askCaw()}
-  <div
-    data-slot="ask-caw"
-    class="relative h-(--ask-h) w-full flex-none"
-    style:--ask-h="calc({askFoot}px + var(--spacing-space-4))"
-  >
-    {@render composer(false)}
-  </div>
-{/snippet}
-
-<!-- The composer itself; `flush` in the empty state, where it stands in
-     the block's flow as wide as the chips' column. -->
-{#snippet composer(flush: boolean)}
-  <Composer
-    fleet={composerFleet}
-    agentName="Caw"
-    attach={false}
-    draft={askDraft}
-    onfoot={(foot) => {
-      askFoot = foot.stack;
-    }}
-    onstop={() => undefined}
-    onsubmit={(text) => {
-      detach(ask(text), "ask");
-    }}
-    placeholder={words.placeholder}
-    sendError={askError}
-    {flush}
-  />
 {/snippet}
 
 {#snippet routineRows(routine: Routine)}
@@ -1088,7 +1016,7 @@
           data-slot="lead"
           aria-label={words.trimLabel}
           class="grid w-row-compact place-items-center text-tx-2"
-          role="img"><SuggestionGlyph class="size-icon-md" /></span
+          role="img"><IdeasGlyph class="size-icon-md" /></span
         >
       </Table.Cell>
       <!-- Its Last run would stand empty, so the routine cell takes that
@@ -1164,9 +1092,9 @@
   >
 {/snippet}
 
-<!-- One chip of the empty state: its glyph and words, a press putting
-     them in the composer under the chips, unsent. -->
-{#snippet chip(glyph: StarterGlyph, text: string, onpress: () => void)}
+<!-- One chip of the empty state: its glyph and words, a press asking Caw
+     with them in his composer, unsent. -->
+{#snippet chip(glyph: SuggestionGlyph, text: string, onpress: () => void)}
   {@const Glyph = GLYPHS[glyph]}
   <li class="flex max-w-full">
     <button
@@ -1175,7 +1103,7 @@
       type="button"
     >
       <Glyph
-        data-starter-glyph
+        data-suggestion-glyph
         aria-hidden="true"
         class="size-icon-md flex-none text-tx-2"
       />
@@ -1186,17 +1114,23 @@
 
 {#snippet routinesBody()}
   {#if empty}
-    <div data-slot="starters" class="w-full p-space-3">
+    <div data-slot="suggestions" class="w-full p-space-3">
       {#if making}
         <!-- Create routine: the form in the empty state's place. -->
         <div class="max-w-182">{@render routineForm()}</div>
       {:else if canTalk}
         <!-- The routines ledger's figure with Caw beside it; the title, the
-             line, the chips and his composer under them (the kit places
-             it: ui/empty, One measure). -->
+             line and the chips under them, or Ask Caw where there is no
+             chip (the kit places it: ui/empty, One measure). -->
         <EmptyState
           actionWidth="fill"
           line={words.emptyCaw(project.name)}
+          primary={suggestions.length > 0 || offered
+            ? undefined
+            : {
+                label: words.askCaw,
+                onclick: () => detach(askCaw(), "ask caw"),
+              }}
           scene="routines"
           title={words.empty}
         >
@@ -1215,30 +1149,27 @@
             </div>
           {/snippet}
           {#snippet more()}
-            <!-- The starters as the kit's option chips, a press putting its
-                   words in the composer under them, unsent. -->
-            <div class="flex w-full flex-col gap-space-3">
-              {#if starters.length > 0 || offered}
-                <ul
-                  data-slot="routine-starters"
-                  aria-label={words.startersLabel}
-                  class={chipsVariants({
-                    class: "m-0 list-none p-0",
-                  })}
-                >
-                  {#each starters as starter (starter.text)}
-                    {@render chip(starter.glyph, starter.text, () =>
-                      pick(starter.text)
-                    )}
-                  {/each}
-                  {#if offered}
-                    <!-- Caw's suggestion, after the project's own. -->
-                    {@render chip("routine", words.trimAsk, suggest)}
-                  {/if}
-                </ul>
-              {/if}
-              {@render composer(true)}
-            </div>
+            <!-- The suggestions as the kit's option chips, a press asking
+                   Caw with its words in his composer, unsent. -->
+            {#if suggestions.length > 0 || offered}
+              <ul
+                data-slot="routine-suggestions"
+                aria-label={words.suggestionsLabel}
+                class={chipsVariants({
+                  class: "m-0 list-none p-0",
+                })}
+              >
+                {#each suggestions as suggestion (suggestion.text)}
+                  {@render chip(suggestion.glyph, suggestion.text, () =>
+                    pick(suggestion.text)
+                  )}
+                {/each}
+                {#if offered}
+                  <!-- Caw's suggestion, after the project's own. -->
+                  {@render chip("routine", words.trimAsk, suggest)}
+                {/if}
+              </ul>
+            {/if}
           {/snippet}
         </EmptyState>
       {:else}
@@ -1260,10 +1191,7 @@
       {/if}
     </div>
   {:else}
-    {#if asking}
-      <!-- Ask Caw: the composer stands over the ledger it will land in. -->
-      <div class="p-space-3">{@render askCaw()}</div>
-    {:else if making}
+    {#if making}
       <!-- Create routine: the form stands over the ledger it will land in. -->
       <div class="p-space-3">{@render routineForm()}</div>
     {/if}
@@ -1342,15 +1270,9 @@
         line={words.noSourcesLine}
         primary={{
           label: words.connectSource,
-          onclick: () => {
-            if (!empty) {
-              asking = true;
-              making = false;
-              askDraft.focusWanted = true;
-            }
-            // The page's own words, no starter's: its send tells no outcome.
-            askDraft.ask(words.connectSourceAsk);
-          },
+          // The page's own words, no suggestion of the project's.
+          onclick: () =>
+            detach(askCaw({ text: words.connectSourceAsk }), "ask caw"),
         }}
         scene="sources"
         title={words.noSourcesTitle}

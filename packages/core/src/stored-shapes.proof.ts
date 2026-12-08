@@ -505,7 +505,6 @@ import type {
   NonComposited as NonCompositedType,
 } from "./stage-measure";
 import type { TuneKeep as TuneKeepType } from "./stage-tune";
-import type { StarterOutcome as StarterOutcomeType } from "./starters";
 import type {
   AccountCheckOutput,
   AccountHueOutput,
@@ -919,7 +918,6 @@ import type {
   StageStateOutput,
   StageStatusOutput,
   StageToolchainOutput,
-  StarterOutcomeOutput,
   StartingSetOutput,
   StatusOptionOutput,
   StepListsOutput,
@@ -1499,7 +1497,6 @@ prove<
     Same<SweepAtOutput, SweepAtType>,
     Same<SectionUndrawnOutput, SectionUndrawnType>,
     Same<StageRenderedOutput, StageRenderedType>,
-    Same<StarterOutcomeOutput, StarterOutcomeType>,
     Same<StopPayloadOutput, StopPayloadType>,
     Same<StopRequestOutput, StopRequestType>,
     Same<SendRefusalOutput, SendRefusalType>,

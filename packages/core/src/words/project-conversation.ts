@@ -5,6 +5,8 @@
 export const conversationWords = {
   /** The panel head's action: a new session in the project, its words the first prompt. */
   newConversation: "New conversation",
+  /** A project's suggestions, as a list a screen reader names. */
+  suggestionsLabel: "Things to ask Caw",
   /**
    * His composer's hint, in the panel's hero and on his conversation: it
    * names him, never "the agent".

@@ -7,9 +7,9 @@
 import { conversationWords } from "@cawco/core/words/project-conversation";
 import type { CawLead, SeatedLead } from "./caw-lead.svelte";
 
-export const RESTING_LEAD: SeatedLead & Pick<CawLead, "ask"> = {
+export const RESTING_LEAD: SeatedLead & Pick<CawLead, "askCaw"> = {
   anchor: null,
-  ask: () => undefined,
+  askCaw: async () => undefined,
   holds: true,
   inPanel: false,
   open: false,

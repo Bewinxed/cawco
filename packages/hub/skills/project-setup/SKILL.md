@@ -85,6 +85,16 @@ You hear that the page has new responses; `artifact_read()` has them in full. Ca
 - **stages.md** from the list kept under `stages` (or, when they changed nothing, the stages you drafted), in its order, each stage on its line: its name lowercased with each space as `-` ("Your call" is `your-call`), its kind, its hooks, then `icon: <glyph>` and `color: <colour>` when it has them. It must read cleanly; `folder_write` refuses it with the reason, which you fix.
 - **delegates/<type>.md** for each type id kept under `delegates` (or every one you drafted, when they removed none): front matter (harness, model, effort, role, lands) and the type's brief from their words. When they named the only skills and MCP servers that type's sessions start with, add them as `starting_set:` with indented `skills: [..]` and `servers: [..]` lines under it; CawCo's own come with every set. A shipped template's types are written already under their names; rewrite a brief only where their words change the work.
 - **AGENTS.md** from the text kept under `aim` (or your own, when they left it): what the project is and how its work is done, in CawCo's voice, no paths inside its sentences.
+- **suggestions.md**: three or four first things to hand you, in the project's own terms from their words and the aim, each a sentence they would send you ("Draft the first week of posts in our voice"). They stand on the empty board and in a new conversation with you until the board has work. It reads as this, `kind` one of brief, bug, calendar, draft, explore, grill, ideas, mail, palette, people, refresh, reply, rocket, routine, screen, search, site, stages, system, tasks, triage, voice; `folder_write` refuses a file that does not:
+
+  ```
+  ---
+  from: setup
+  ---
+
+  - Draft the first week of posts in our voice
+    kind: draft
+  ```
 - On a pivot, move each task to the stage the person picked for it.
 - Each routine they kept, made with `task_create` and its `on` (a schedule) or `target`, and the `stop` that ends it when it has one. A routine that watches for something (new CVEs, a release, a failing job) gets a `check` and its `check_on` machines: a cheap command that prints only what is new, so a run starts only when there is news.
 

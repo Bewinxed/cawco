@@ -1,5 +1,5 @@
 /**
- * The words put back from outside (Edit on a failed send, a starter) land
+ * The words put back from outside (Edit on a failed send, a suggestion) land
  * with focus and the caret after them, and fade up in the field over
  * --duration-fast rather than replacing what was there in one frame. Their
  * attachments come back with them, and the row that holds those folds

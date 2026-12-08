@@ -374,6 +374,7 @@ import {
   placeRefOf,
   stagePlaceRef,
 } from "./caw";
+import { cawAskRoutes, createCawAsk } from "./caw-ask";
 import { stallOffer } from "./chatgpt-offer";
 import { createClock } from "./clock";
 import { createCompaction } from "./compaction";
@@ -428,6 +429,8 @@ import { componentStoredSend } from "./db/sheet-notices";
 import type {
   AgentAuth,
   AttemptAsk,
+  ContinuationAsker,
+  ContinueRequest,
   StoredSendRefusal,
 } from "./db/stored-types";
 import { tagStoredSend } from "./db/tag-markers";
@@ -657,7 +660,6 @@ import {
   createProjectSettings,
   type ProjectSettings,
 } from "./project-settings";
-import { createProjectStarters, starterRoutes } from "./project-starters";
 import {
   projectStartingSet,
   STARTING_SET_FILE,
@@ -665,6 +667,10 @@ import {
   writeProjectStartingSet,
 } from "./project-starting-set";
 import { createProjectStops } from "./project-stops";
+import {
+  createProjectSuggestions,
+  suggestionRoutes,
+} from "./project-suggestions";
 import { projectTrash } from "./project-trash";
 import { createProviderRetries } from "./provider-retries";
 import { createPullOwnersBackfill } from "./pull-owners-backfill";
@@ -1794,7 +1800,6 @@ export const createServer = (
     merging: () => merging,
     askedMachinePath: () => askedMachinePath,
     onlineMachines: () => onlineMachines,
-    projectStarters: () => projectStarters,
     projectsChanged: () => projectsChanged,
     runOnMachine: () => runOnMachine,
     changeSend: () => changeSend,
@@ -8938,7 +8943,6 @@ export const createServer = (
         routines.itemEnded(item);
         // A plan step waiting on its session settles now.
         plans.itemEnded(item);
-        projectStarters.itemEnded(item);
         designVerify.itemEnded(item);
         acceptanceCheck.itemEnded(item);
         // Its own readings go with its work (artifact_create's `reading`).
@@ -9222,7 +9226,6 @@ export const createServer = (
         link,
         githubReposOf(db.project(projectId)?.links ?? [])
       ),
-    starters: (projectId, place) => projectStarters.read(projectId, place),
     // The template's starter skills go to the project's places, and the old one's leave.
     setTemplate: (id, template) => {
       db.setProjectTemplate(id, template);
@@ -9684,9 +9687,6 @@ export const createServer = (
     projectsChanged,
     // A project note, a line in its conversation's transcript as it lands.
     noted: (instanceId, note) => noteProject(instanceId, note),
-    // The conversation ended a turn: the project's starters are asked again
-    // (project-starters.ts).
-    answered: (projectId) => projectStarters.conversationAnswered(projectId),
     // The switch turned on: what was held while off goes to one fresh
     // session (triggers.ts). The router is made just below.
     switchedOn: (projectId) =>
@@ -9730,6 +9730,85 @@ export const createServer = (
     "failed",
     "cancelled",
   ]);
+  /** A continuation of `owner` as the same session, on its harness and in its place, `ride` on its opening. */
+  const rideRequest = (
+    owner: InstanceRow,
+    { attachments, images, model, note }: Parameters<typeof continueOwner>[1]
+  ): ContinueRequest => ({
+    ...(note ? { note } : {}),
+    ...(attachments?.length ? { attachments } : {}),
+    ...(images?.length ? { images } : {}),
+    target: {
+      harness: owner.harness,
+      machineId: owner.machineId,
+      cwd: owner.cwd,
+      ...(model ? { model } : {}),
+      ...(owner.projectId ? { projectId: owner.projectId } : {}),
+    },
+  });
+  /** Why the session's context is over its token cap (core `STANDING_CONTEXT_SHARE`), or nothing. */
+  const sessionOverCap = async (
+    session: InstanceRow
+  ): Promise<string | undefined> => {
+    const [row] = db.getInstancesByIds([session.id]);
+    const tokens = row?.contextTokens ?? null;
+    if (!row || tokens === null) {
+      return;
+    }
+    const window = await contextWindowOf(
+      row.machineId,
+      row.harness,
+      row.model ?? undefined,
+      // The hub's own reading: the hub holds the read.
+      lifetime.signal,
+      row.accountId
+    ).catch(() => undefined);
+    const cap = window
+      ? Math.floor(window * STANDING_CONTEXT_SHARE)
+      : undefined;
+    return window && cap !== undefined && tokens > cap
+      ? triggerWords.overCap(tokens, cap, window)
+      : undefined;
+  };
+
+  /**
+   * `owner` goes on from a summary as the same session, `ride` on its
+   * opening (continuations.ts): why it could not, or nothing once its
+   * continuation is under way. One already going on from a summary takes
+   * nothing more: its continuation reads what stands then.
+   */
+  const continueOwner = async (
+    owner: InstanceRow,
+    ride: Pick<ContinueRequest, "attachments" | "images" | "note"> & {
+      model?: string;
+    },
+    asker: Extract<ContinuationAsker, { kind: "event" | "caw" }>
+  ): Promise<string | undefined> => {
+    const open = db
+      .continuationSlips()
+      .some(
+        (job) =>
+          job.sourceInstanceId === owner.id &&
+          !CONTINUATION_SETTLED.has(job.stage)
+      );
+    if (open) {
+      return;
+    }
+    try {
+      const prepared = await prepareContinuation(owner.id, ride.note);
+      if (prepared instanceof ElysiaStatus) {
+        return prepared.response.detail;
+      }
+      const request = rideRequest(owner, ride);
+      const refusal = await continuationRefusal(prepared, request, asker);
+      if (refusal) {
+        return refusal;
+      }
+      startContinuation(prepared, request, asker);
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  };
   const triggers = createTriggers({
     caps,
     db,
@@ -9740,23 +9819,10 @@ export const createServer = (
     // owner of a thing has gone quiet"). One already going on from a
     // summary takes nothing more: its continuation reads the thing as it
     // stands then.
-    continueWith: async (owner, said) => {
-      const open = db
-        .continuationSlips()
-        .some(
-          (job) =>
-            job.sourceInstanceId === owner.id &&
-            !CONTINUATION_SETTLED.has(job.stage)
-        );
-      if (open) {
-        return;
-      }
-      try {
-        const prepared = await prepareContinuation(owner.id, said.note);
-        if (prepared instanceof ElysiaStatus) {
-          return prepared.response.detail;
-        }
-        const request = {
+    continueWith: (owner, said) =>
+      continueOwner(
+        owner,
+        {
           note: said.note,
           attachments: [
             {
@@ -9765,23 +9831,9 @@ export const createServer = (
               content: said.text,
             },
           ],
-          target: {
-            harness: owner.harness,
-            machineId: owner.machineId,
-            cwd: owner.cwd,
-            ...(owner.projectId ? { projectId: owner.projectId } : {}),
-          },
-        };
-        const asker = { kind: "event" as const, id: said.name };
-        const refusal = await continuationRefusal(prepared, request, asker);
-        if (refusal) {
-          return refusal;
-        }
-        startContinuation(prepared, request, asker);
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-    },
+        },
+        { kind: "event", id: said.name }
+      ),
     idle: (instanceId) => {
       const [row] = db.getInstancesByIds([instanceId]);
       const state = row ? followupState(row) : undefined;
@@ -9808,27 +9860,7 @@ export const createServer = (
         ? "it waits on the person"
         : undefined;
     },
-    overCap: async (session) => {
-      const [row] = db.getInstancesByIds([session.id]);
-      const tokens = row?.contextTokens ?? null;
-      if (!row || tokens === null) {
-        return;
-      }
-      const window = await contextWindowOf(
-        row.machineId,
-        row.harness,
-        row.model ?? undefined,
-        // The hub's own reading: the hub holds the read.
-        lifetime.signal,
-        row.accountId
-      ).catch(() => undefined);
-      const cap = window
-        ? Math.floor(window * STANDING_CONTEXT_SHARE)
-        : undefined;
-      return window && cap !== undefined && tokens > cap
-        ? triggerWords.overCap(tokens, cap, window)
-        : undefined;
-    },
+    overCap: sessionOverCap,
     place: (project) => caw.placeFor(project),
     refusal: (row) =>
       inputRefusal(row.id, { kind: "system", name: PROJECT_ORIGIN })?.reason,
@@ -10412,8 +10444,6 @@ export const createServer = (
     run: runOnMachine,
     online: (machineId) => Boolean(registry.agent(machineId)),
     offersChanged: offersWaiting.changed,
-    // Called on a person's answer, long after both are made.
-    declined: (projectId) => projectStarters.designDeclined(projectId),
   });
   tasks.listen(designOffers.taskChanged);
   /**
@@ -10453,20 +10483,21 @@ export const createServer = (
           ),
         };
   };
-  // A project's starters, written for it by Jev from what it holds now, on
-  // its changes (project-starters.ts): a task filed or moved here; its
-  // making, Caw's answers, attempts and routines at their own sites.
-  const projectStarters = createProjectStarters({
+  // Ask Caw's one decision: the project's conversation while warm and under
+  // its token cap, else on from a summary, else a new one (caw-ask.ts).
+  const cawAsk = createCawAsk({
     db,
-    lifetime,
-    tasks,
-    call: callMachine,
-    run: runOnMachine,
-    online: (machineId) => Boolean(registry.agent(machineId)),
+    cacheWarm: (instanceId) => cacheWarm(instanceId),
+    overCap: (row) => sessionOverCap(row),
+    continueOwner: (owner, ride, asker) => continueOwner(owner, ride, asker),
+  });
+  // A project's suggestions: its folder's suggestions.md, told to every
+  // open dashboard as a commit changes it (project-suggestions.ts).
+  const projectSuggestions = createProjectSuggestions({
+    db,
     broadcast: (payload) =>
       registry.broadcast({ verb: "frames", machineId: "hub", payload }),
   });
-  tasks.listen(projectStarters.taskChanged);
   // Every session's plan (§5.2): the tasks and to-dos it works on, an attempt's to-dos,
   // live to the session's followers (plans.ts).
   const plans = createPlans({
@@ -10982,20 +11013,7 @@ export const createServer = (
     anyOnline: () => onlineMachines().length > 0,
     pauses: (projectId) => caps.pauses(projectId),
     quiets: (projectId) => caps.quiets(projectId),
-    // A routine that needs you, told to you, asks for its project's starters again.
-    push: {
-      routine: (said) => {
-        push.routine(said);
-        if (said.failed) {
-          projectStarters.routineFailed(said.projectId);
-        }
-      },
-      routineMade: (said) => {
-        push.routineMade(said);
-        projectStarters.routineMade(said.projectId);
-      },
-      routineCheckChanged: (said) => push.routineCheckChanged(said),
-    },
+    push,
     types: (projectId) => projectTypes.typesFor(projectId),
     workItems,
   });
@@ -11231,9 +11249,6 @@ export const createServer = (
   const intake = createIntake({
     db,
     lifetime,
-    // An event from outside changes what the project's routines could take
-    // (project-starters.ts).
-    eventLanded: (projectId) => projectStarters.eventLanded(projectId),
     writes: writeDoor,
     subscribers: {
       adopt: (projectId, item) => links.adopt(projectId, item),
@@ -11478,6 +11493,12 @@ export const createServer = (
       places: placeRepos,
       writes: writeDoor,
     }),
+    // The session review as Project details reads and sets it, a change
+    // here the person's own (routines.ts `setReview`).
+    review: {
+      read: (projectId) => routines.review(projectId),
+      set: (projectId, asked) => routines.setReview(projectId, asked, "hub"),
+    },
     triggers: triggerSettings,
     // Only a change the person's chat with Caw made is a line in it: any
     // other session hears its own outcome as its call's or ask's answer,
@@ -11586,6 +11607,10 @@ export const createServer = (
     reread(
       views.folderCommitted(projectId, paths),
       "drafts of the kept views a commit changed"
+    );
+    detach(
+      projectSuggestions.folderCommitted(projectId, paths),
+      "the suggestions a commit changed"
     );
   });
   // Design work in a project with a design system is judged by a verifier
@@ -13310,6 +13335,12 @@ export const createServer = (
       origins: () => dashboardOrigins(registry),
     }),
   ]);
+  // Where the person starts something with Caw (a suggestion sent, Ask
+  // Caw), a statement of their own for its depth allowance.
+  const startRoutes = new Elysia().use([
+    suggestionRoutes(projectSuggestions),
+    cawAskRoutes(cawAsk),
+  ]);
   // A project's moves, a statement of their own for its depth allowance.
   const moveFamilies = new Elysia().use([
     moveRoutes(ctx),
@@ -14557,7 +14588,7 @@ export const createServer = (
         designOfferRoutes(designOffers, YOU_ACTOR),
         offersWaitingRoutes(offersWaiting),
         outsiderRoutes(outsiders),
-        starterRoutes(projectStarters),
+        startRoutes,
         planRoutes(plans),
         planChangeRoutes(changesOfPlans),
         dispatchRoutes(dispatcher),

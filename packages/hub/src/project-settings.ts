@@ -100,6 +100,7 @@ import {
   startingSetProblem,
 } from "@cawco/core/delegate-types";
 import {
+  EFFORT_LEVELS,
   HARNESSES,
   type HarnessKind,
   harnessName,
@@ -121,6 +122,7 @@ import type { ProjectNote } from "@cawco/core/project-conversation";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { TRIGGER_KINDS } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
+import { withoutUndefined } from "@cawco/core/without-undefined";
 import { areaWords } from "@cawco/core/words/areas";
 import { projectAccountWords } from "@cawco/core/words/project-account";
 import { projectSettingsWords } from "@cawco/core/words/project-settings";
@@ -154,8 +156,10 @@ import type { createProjectEdits } from "./project-edit";
 import { accountChange, oneAccountAsked, projectName } from "./project-edit";
 
 import { projectStartingSet } from "./project-starting-set";
+import { type AnyProblem, isProblem } from "./refusal";
 import type { RepoPublish } from "./repo-publish";
 import { runsOnValue } from "./runs-on";
+import type { ReviewSetting } from "./session-review";
 import { budgetParameter } from "./task-tools";
 import type { TriggerSettingsShape } from "./trigger-settings";
 import { budgetOf } from "./work-limits";
@@ -222,6 +226,19 @@ const ASKED_CHANGE = z.object({
   harness: z.enum(HARNESSES).nullable().optional(),
   model: z.string().nullable().optional(),
   mode: z.enum(SESSION_CHOSEN_MODES).nullable().optional(),
+  on: z
+    .boolean()
+    .optional()
+    .describe("set_session_review: its scheduled runs on or off"),
+  cron: z
+    .string()
+    .optional()
+    .describe("set_session_review: its schedule, five values, like 0 9 * * 1"),
+  zone: z
+    .string()
+    .optional()
+    .describe("set_session_review: the IANA zone its schedule reads in"),
+  effort: z.enum(EFFORT_LEVELS).nullable().optional(),
 });
 type AskedChange = z.infer<typeof ASKED_CHANGE>;
 
@@ -342,6 +359,15 @@ const ParkedChange: GenericSchema<unknown, ProjectSettingChange> = variant(
       trigger: picklist(TRIGGER_KINDS),
     }),
     object({
+      cron: optional(string()),
+      effort: optional(nullable(picklist(EFFORT_LEVELS))),
+      harness: optional(nullable(picklist(HARNESSES))),
+      kind: literal("set_session_review"),
+      model: optional(nullable(string())),
+      on: optional(boolean()),
+      zone: optional(string()),
+    }),
+    object({
       account: optional(string()),
       bytes: number(),
       connection: string(),
@@ -412,6 +438,16 @@ const askedOf = (change: ProjectSettingChange): AskedChange => {
         harness: change.harness,
         model: change.model,
         mode: change.mode,
+      };
+    case "set_session_review":
+      return {
+        kind: change.kind,
+        on: change.on,
+        cron: change.cron,
+        zone: change.zone,
+        harness: change.harness,
+        model: change.model,
+        effort: change.effort,
       };
     case "set_trigger":
       return {
@@ -598,6 +634,14 @@ export interface ProjectSettingsDeps {
   readonly note: (actor: InstanceRow, note: ProjectNote) => void;
   /** A place published to a new GitHub repository (repo-publish.ts). */
   readonly publish: Pick<RepoPublish, "publish" | "read">;
+  /** The project's session review, read and set as Project details does (routines.ts `review`, `setReview`). */
+  readonly review: {
+    readonly read: (projectId: string) => ReviewSetting | AnyProblem;
+    readonly set: (
+      projectId: string,
+      asked: Partial<Omit<ReviewSetting, "taskId">>
+    ) => Promise<ReviewSetting | AnyProblem>;
+  };
   /**
    * Each kind of trigger's settings in the project, read and written as
    * Caw's settings panel does (trigger-settings.ts).
@@ -614,6 +658,18 @@ export interface ProjectSettingsDeps {
   ) => Promise<unknown>;
 }
 
+/** The session review as the settings' read says it: on, its schedule, what its runs run as, its routine's task. */
+const reviewRead = (now: ReviewSetting, cawHarness: HarnessKind) => ({
+  on: now.on,
+  schedule: `${now.cron} (${now.zone})`,
+  runs: [
+    harnessName(now.harness ?? cawHarness),
+    now.model ?? "its harness's default model",
+    `${now.effort ?? "default"} effort`,
+  ].join(", "),
+  task: now.taskId,
+});
+
 export const createProjectSettings = ({
   accounts,
   areas,
@@ -626,6 +682,7 @@ export const createProjectSettings = ({
   inEffect,
   note,
   publish,
+  review,
   triggers,
   writeStartingSet,
 }: ProjectSettingsDeps) => {
@@ -980,6 +1037,23 @@ export const createProjectSettings = ({
     );
   };
 
+  /** The session review as asked: the fields it names, at least one. */
+  const reviewChange = (asked: AskedChange) => {
+    const { on, cron, zone, harness, model, effort } = asked;
+    const fields = withoutUndefined({ on, cron, zone, harness, model, effort });
+    if (Object.keys(fields).length === 0) {
+      return problem(400, {
+        code: "set-session-review-names",
+        detail: projectSettingsWords.needs.review,
+      });
+    }
+    return {
+      kind: "set_session_review",
+      ...fields,
+      ...(model === undefined ? {} : { model: model?.trim() || null }),
+    } satisfies ProjectSettingChange;
+  };
+
   /** A trigger kind's account as asked, by id with its name; null hands it back; left out, nothing. */
   const triggerAccount = (asked: string | null | undefined) => {
     if (asked === undefined) {
@@ -1112,6 +1186,8 @@ export const createProjectSettings = ({
         return chatSet(project, asked);
       case "set_trigger":
         return triggerSet(project, asked);
+      case "set_session_review":
+        return reviewChange(asked);
       case "set_lands":
         break;
       default:
@@ -1301,6 +1377,16 @@ export const createProjectSettings = ({
       case "set_caw":
       case "set_trigger":
         return runsAsSet(project.id, change);
+      case "set_session_review": {
+        const { kind: _kind, ...fields } = change;
+        const set = await review.set(project.id, fields);
+        return isProblem(set)
+          ? problem(409, {
+              code: "set-session-review-refused",
+              detail: set.response.detail,
+            })
+          : [projectSettingWords(change)];
+      }
       case "set_lands":
         return await editSaid(change, project.id, { lands: change.lands });
       default:
@@ -1417,6 +1503,10 @@ export const createProjectSettings = ({
     }
     const modelText = (model: string | null) =>
       model ?? "its harness's default model";
+    const reviewNow = review.read(project.id);
+    if (isProblem(reviewNow)) {
+      return reviewNow;
+    }
     return projectSettingsWords.read({
       name: project.name,
       area,
@@ -1437,6 +1527,7 @@ export const createProjectSettings = ({
       ),
       types: folder.types.map((one) => `${one.name} (${from(one.from)})`),
       changesSettings: project.cawChangesSettings,
+      review: reviewRead(reviewNow, project.cawHarness),
       chat: {
         harness: harnessName(project.cawHarness),
         model: modelText(project.cawModel),

@@ -54,8 +54,6 @@ export interface DesignOffersDeps {
   /** Runs a machine-scoped daemon function; throws the machine's own words (landed.ts). */
   call: MachineCall;
   db: DbShape;
-  /** The person said Not now: the project's starters stop suggesting one (project-starters.ts). */
-  declined: (projectId: string) => void;
   /** An offer was raised or answered: Needs you hears it (offers-waiting.ts). */
   offersChanged: () => void;
   online: (machineId: string) => boolean;
@@ -335,7 +333,6 @@ export const createDesignOffers = (deps: DesignOffersDeps) => {
       }
       db.designOffers.answer(projectId, "dismissed");
       deps.offersChanged();
-      deps.declined(projectId);
       return state(projectId);
     },
 

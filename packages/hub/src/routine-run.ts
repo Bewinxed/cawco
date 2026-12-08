@@ -5,6 +5,7 @@
  */
 import type { SessionRole } from "@cawco/core/delegate-types";
 import { lookUntil } from "@cawco/core/effect/poll";
+import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
 import { Effect } from "effect";
 import type { WorkItemRow } from "./db/project-work";
 
@@ -54,6 +55,8 @@ export interface RunStart {
   /** The role it runs in (`trimmer`); its type's otherwise. */
   role?: SessionRole;
   runId: string;
+  /** What its session runs as, over its type's: a session review's run, as its project's setting names (routines.ts `fireReview`). */
+  runs?: { effort?: EffortLevel; harness?: HarnessKind; model?: string };
 }
 
 /** What dispatch answers a run's start: its item, or why it was turned down, or a refusal that failed it. */

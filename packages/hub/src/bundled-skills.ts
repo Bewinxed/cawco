@@ -59,6 +59,7 @@ export const BUNDLED_SKILLS = [
   "project-decision",
   "project-held-triggers",
   "project-setup",
+  "project-review",
   "project-view",
 ] as const;
 

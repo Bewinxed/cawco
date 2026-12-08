@@ -6,7 +6,11 @@
  */
 
 import type { StartingSet } from "../delegate-types";
-import { type HarnessKind, harnessName } from "../harness/kinds";
+import {
+  type EffortLevel,
+  type HarnessKind,
+  harnessName,
+} from "../harness/kinds";
 import type { OfferedMode } from "../harness/modes";
 import type { OutsiderRule } from "../outsiders";
 import { shortSha } from "../short-id";
@@ -69,6 +73,12 @@ const modeText = (mode: OfferedMode | null, orElse: string): string =>
   mode ? spawnWords.modes[mode] : orElse;
 
 /** A model by its id; null: its harness's default. */
+/** The session review's switch, changed (`set_session_review`'s `on`). */
+const REVIEW_ON: Record<string, string> = {
+  true: "Review this project's sessions on a schedule",
+  false: "Stop reviewing this project's sessions on a schedule",
+};
+
 const modelText = (model: string | null): string =>
   model ?? "its harness's default model";
 
@@ -150,6 +160,8 @@ export interface SettingsRead {
   outsiders: OutsiderRule;
   /** Why dispatch starts nothing now; null when it would. */
   paused: string | null;
+  /** Its session review: on, its schedule in words, what its runs run as. */
+  review: { on: boolean; runs: string; schedule: string; task: string | null };
   /** Tasks waiting in review now. */
   reviewing: number;
   reviewLimit: number;
@@ -195,6 +207,7 @@ export const projectSettingsWords = {
       `- Repositories: ${now.links.length > 0 ? now.links.join(", ") : "none linked"} (link_repo, create_repo with folder)`,
       `- Connections granted: ${now.connections.length > 0 ? now.connections.join(", ") : "none"} (grant_connection)`,
       `- ${projectSettingsWords.startingSetRead(now.startingSet)} (set_starting_set)`,
+      `- Session review on a schedule: ${onOff(now.review.on)}, ${now.review.schedule}, on ${now.review.runs}${now.review.task ? `; a review asked for now: task_start ${now.review.task}` : "; a review asked for now: set_session_review first files its routine"} (set_session_review)`,
       `- Who decides each kind of choice: ${now.decides.join("; ") || "none"} (read only: the person sets it in Settings)`,
       areaWords.read(now.area),
       "",
@@ -268,6 +281,32 @@ export const projectSettingsWords = {
             },
           ]),
     ]),
+  /** The session review, changed: each field it names, null back to its default. */
+  review: (change: {
+    cron?: string;
+    effort?: EffortLevel | null;
+    harness?: HarnessKind | null;
+    model?: string | null;
+    on?: boolean;
+    zone?: string;
+  }): string =>
+    [
+      REVIEW_ON[String(change.on)] ?? "Change the session review",
+      ...(change.cron === undefined
+        ? []
+        : [
+            `on the schedule ${change.cron}${change.zone ? ` (${change.zone})` : ""}`,
+          ]),
+      ...(change.harness === undefined
+        ? []
+        : [
+            `on ${change.harness ? harnessName(change.harness) : "Caw's harness"}`,
+          ]),
+      ...(change.model === undefined ? [] : [modelText(change.model)]),
+      ...(change.effort === undefined
+        ? []
+        : [`at ${change.effort ?? "its default"} effort`]),
+    ].join(", "),
   /** What one kind of trigger runs as, changed: each field it names, null back to what it inherits. */
   trigger: (change: TriggerChange): string =>
     runsOnLine(
@@ -361,6 +400,8 @@ export const projectSettingsWords = {
     startingSet:
       "set_starting_set names starting_set: { skills: [...], servers: [...] }, or null for everything.",
     chat: "set_caw names harness, model (null: its default) or mode (null: the fleet's).",
+    review:
+      "set_session_review names on, cron (five values) with zone, harness, model or effort, each null to its default again.",
     trigger:
       "set_trigger names trigger (comments, routine-results, task-moves or inbound-events) and harness, model, mode or account, each null to inherit it again.",
   },

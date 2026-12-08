@@ -38,7 +38,7 @@ import {
   type CawStatus,
   type ProjectConversationView,
 } from "@cawco/core/project-conversation";
-import type { StarterPlace } from "@cawco/core/starters";
+import type { SuggestionPlace } from "@cawco/core/project-suggestions";
 import { conversationWords } from "@cawco/core/words/project-conversation";
 import { untrack } from "svelte";
 import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
@@ -61,7 +61,7 @@ import type { BlockedRequest } from "../stores/sessions.svelte";
 import { isRetry } from "../tasks/retry";
 import { ComposerDraft } from "../transcript/composer-draft.svelte";
 import { resetLabel } from "../usage";
-import { cawStartsOf } from "./conversation";
+import { cawStartsOf, readCawAsk } from "./conversation";
 
 /** Caw's sentence, by what the conversation is doing. */
 const said = conversationWords.status;
@@ -199,11 +199,18 @@ export class CawLead {
    */
   inPanel = $state(false);
   /**
-   * A new conversation asked for (the head's Ask Caw, the views bar's "+"):
-   * his panel shows the hero, its composer taking the caret, and clears it
-   * (ProjectConversation).
+   * What his panel is asked to show, which it takes and clears
+   * (ProjectConversation): his conversation as it stands (Ask Caw, the
+   * conversation warm and under its token cap), or the hero, its composer
+   * taking the caret: a new conversation (the views bar's "+", none
+   * standing), or one whose words go on the standing one from a summary
+   * (`continues`, Ask Caw with it cold or over its cap; hub caw-ask.ts).
    */
-  fresh = $state(false);
+  wants = $state<
+    | { show: "conversation" }
+    | { show: "fresh"; continues: string | null }
+    | null
+  >(null);
   /** Your half-written words to him, in his panel's composer, kept while it is put away. */
   readonly draft = new ComposerDraft();
   #landedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -239,14 +246,60 @@ export class CawLead {
   }
 
   /**
-   * A starter's words into his panel's composer and the panel open, the
-   * caret after them: nothing is sent (The Empty Starts Work Rule). The
-   * send after it tells the hub whether its words went as they stood
-   * (project-starters.ts outcomes), under the place it stood in.
+   * Words placed for him (Set it up with Caw, Finish or Change setup) in
+   * his panel's composer and the panel open, the caret after them: nothing
+   * is sent (The Empty Starts Work Rule).
    */
-  ask(text: string, place: StarterPlace): void {
-    this.draft.press(text, place);
+  ask(text: string): void {
+    this.draft.ask(text);
+    this.tab = "assistant";
     detach(this.#bring(), "open Caw's panel");
+  }
+
+  /**
+   * Ask Caw, everywhere it is offered (the head's, the set-up bar's,
+   * Routines', a suggestion pressed): the hub's one decision (caw-ask.ts)
+   * says where the words go, his conversation while warm and under its
+   * token cap, else on it from a summary, else a new one, and his panel
+   * opens there ({@link landInPanel}: on his conversation, on his question
+   * while he asks one; on a new conversation's hero, its composer). Words
+   * asked with it go in the composer, unsent: a suggestion's (its `place`
+   * named), whose send takes it out of the project's set, or the page's
+   * own.
+   */
+  async askCaw(words?: {
+    place?: SuggestionPlace;
+    text: string;
+  }): Promise<void> {
+    const id = this.#projectId();
+    let decided: Awaited<ReturnType<typeof readCawAsk>> | null = null;
+    try {
+      decided = await readCawAsk(id);
+    } catch (error) {
+      this.refused = failureWords(error);
+    }
+    if (id !== this.#projectId()) {
+      return;
+    }
+    if (decided?.opens === "conversation") {
+      this.wants = { show: "conversation" };
+    } else if (decided) {
+      this.wants = {
+        show: "fresh",
+        continues: decided.opens === "summary" ? decided.instanceId : null,
+      };
+      if (!this.#open) {
+        this.#newWork = true;
+      }
+    }
+    if (words?.place) {
+      this.draft.press(words.text, words.place);
+    } else if (words) {
+      this.draft.ask(words.text);
+    }
+    this.tab = "assistant";
+    this.draft.focusWanted = true;
+    await this.#bring();
   }
 
   /**
@@ -287,13 +340,13 @@ export class CawLead {
 
   /**
    * Where the person lands as his panel is drawn (CawFloat, every way it
-   * opens: his seat, a starter, Ask Caw on the set-up bar, a page arriving
+   * opens: his seat, a suggestion, Ask Caw, a page arriving
    * on it). While he is asking something, on that question: Assistant in
    * front, every question of his minimized there standing up again, and
    * the keys in the first one's options, so a digit answers it (the
    * board's own questions while it draws them, `setup-asks`). Otherwise,
    * and on new work, the caret in his composer where `caret` says a
-   * keyboard is at hand; words a starter put there stay in it either way.
+   * keyboard is at hand; words a suggestion put there stay in it either way.
    */
   async landInPanel(caret: boolean): Promise<void> {
     if (this.#tookNewWork() || this.asks.length === 0) {
@@ -345,24 +398,12 @@ export class CawLead {
   }
 
   /**
-   * Ask Caw where something on the page offers it (the set-up bar): his
-   * panel open on his conversation, the caret in his composer, whether the
-   * panel was open already or opens with it; on his question while he is
-   * asking one ({@link landInPanel}).
-   */
-  talk(): void {
-    this.tab = "assistant";
-    this.draft.focusWanted = true;
-    detach(this.#bring(), "open Caw's panel");
-  }
-
-  /**
    * New work, told to him: his panel on a new conversation, the caret in
-   * its composer (the head's Ask Caw, the views bar's "+"). What he does
-   * with it (files tasks, starts a session, asks back) is his.
+   * its composer (the views bar's "+"). What he does with it (files tasks,
+   * starts a session, asks back) is his.
    */
   newConversation(): void {
-    this.fresh = true;
+    this.wants = { show: "fresh", continues: null };
     this.draft.focusWanted = true;
     if (!this.#open) {
       this.#newWork = true;
@@ -550,6 +591,9 @@ export class CawLead {
       ? needsStore.artifactNeedsOpen.filter((need) => need.instanceId === id)
       : [];
   });
+
+  /** How many tasks the board holds: a setup's suggestions show only while none. */
+  readonly taskCount = $derived.by(() => this.#tasks().length);
 
   /** The attempt running again after a failed one, if any. */
   readonly retrying = $derived.by(() => this.#tasks().find(isRetry) ?? null);

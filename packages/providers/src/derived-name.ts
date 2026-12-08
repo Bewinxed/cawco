@@ -7,7 +7,7 @@
 
 /** The most characters a derived name holds. */
 // @limit external: a derived name is one line, at most 80 characters, cut at a word (WCAG 2.2 SC 1.4.8, https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html)
-export const DERIVED_NAME_CHARS = 80;
+const DERIVED_NAME_CHARS = 80;
 
 /** `text` on one line, cut at the last word that fits {@link DERIVED_NAME_CHARS} and ending in "…" where it was cut. */
 export const derivedName = (text: string): string => {

@@ -120,6 +120,15 @@ const rules = (
  * done, work landing on a branch with a pull request.
  */
 const LANTERN: SettingsRecord = {
+  review: {
+    on: true,
+    cron: "0 9 * * 1",
+    zone: "Europe/London",
+    harness: null,
+    model: null,
+    effort: null,
+    cawHarness: "claude",
+  },
   project: { id: "lantern-web", name: "Lantern web" },
   holdsCode: true,
   hubReachable: true,
@@ -216,6 +225,15 @@ const LANTERN_IN_TROUBLE: SettingsRecord = {
 
 /** A writing project: no repository, so its work ends at what waits for the person. */
 const FIELD_NOTES: SettingsRecord = {
+  review: {
+    on: true,
+    cron: "0 9 * * 1",
+    zone: "Europe/London",
+    harness: null,
+    model: null,
+    effort: null,
+    cawHarness: "claude",
+  },
   project: { id: "field-notes", name: "Field notes" },
   holdsCode: false,
   hubReachable: true,
@@ -297,6 +315,20 @@ const LANTERN_HUB_AWAY: SettingsRecord = {
 };
 
 /** Each situation the person can put the project in, by the words its dial shows. */
+/** Its session review off, as every project starts: what its runs would run as still shows. */
+const LANTERN_REVIEW_OFF: SettingsRecord = {
+  ...LANTERN,
+  review: {
+    on: false,
+    cron: "0 9 * * 1",
+    zone: "Europe/London",
+    harness: null,
+    model: null,
+    effort: null,
+    cawHarness: "claude",
+  },
+};
+
 export const SITUATIONS = {
   "At rest": LANTERN,
   "Two stages in trouble": LANTERN_IN_TROUBLE,
@@ -307,6 +339,7 @@ export const SITUATIONS = {
   "Who decides unreadable": LANTERN_RULES_UNREADABLE,
   "Hub out of reach": LANTERN_HUB_AWAY,
   "A project with no code": FIELD_NOTES,
+  "Session review off": LANTERN_REVIEW_OFF,
 } satisfies Record<string, SettingsRecord>;
 
 export type Situation = keyof typeof SITUATIONS;

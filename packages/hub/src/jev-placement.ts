@@ -25,7 +25,6 @@ import {
   JEV_WINDOW_TOKENS,
   promptBudgetChars,
 } from "@cawco/core/prompt-budget";
-import type { ProjectStarter, StarterPlace } from "@cawco/core/starters";
 import { unhandled } from "@cawco/core/unhandled";
 import type {
   Experimental_DecisionQuestion,
@@ -34,22 +33,11 @@ import type {
 import { Schema } from "effect";
 import { askJev, type JevAccess, jevCost, jevUnanswered } from "./jev";
 import type { JevResult } from "./jev-types";
-import {
-  PLACE_QUESTION,
-  reasonRefusal,
-  refsOf,
-  STARTER_BOUNDS,
-  STARTER_RECENT_DAYS,
-  type StarterInputs,
-  subjectsOf,
-} from "./starter-asks";
 
 /** The table's rows, by the words a log line uses. */
 const ROWS = {
   triage: "Triage",
   phone: "Phone requests",
-  // Asked in project-starters.ts: what a project's board and Caw's panel offer.
-  starters: "Starters",
 } as const;
 export type PlacementRow = keyof typeof ROWS;
 
@@ -305,170 +293,3 @@ export async function jevPhone(
     ...(answers.task?.type === "choice" ? { task: answers.task.choice } : {}),
   };
 }
-
-// --- Starters (choice ×N) ---------------------------------------------------------
-
-/**
- * A chosen ask at or above this probability is offered. Our own call: the
- * likelier half, as pi-prompt-suggester's "Confidence gate low-quality
- * guesses" asks; fewer starters, or none, is a correct answer.
- */
-const STARTER_THRESHOLD = 0.5;
-
-const NONE =
-  "Nothing about it is worth offering now: it is fine as it is, or another starter covers it.";
-
-/** What one starters call came to: each place's set in Jev's order, how many answers the grounding gate dropped, and the reasons the reason gate refused. */
-export interface JevStarters {
-  /** Answers about something not in the inputs, or naming a source not in them: never offered. */
-  dropped: number;
-  /** Chosen asks whose reason breaks starter-asks.ts `reasonRefusal`'s rules, each with its refusal: never offered. */
-  refused: { reason: string; why: string }[];
-  starters: Record<StarterPlace, ProjectStarter[]>;
-}
-
-/**
- * Starters with Jev on, every place in one call: one choice per thing in
- * the project (starter-asks.ts `subjectsOf`) over the asks that fit it now
- * and `none`. Kept, per place: a chosen ask at or above
- * {@link STARTER_THRESHOLD}, every source in the inputs, its reason one
- * plain sentence (`reasonRefusal`); the likeliest first, at most six. Jev
- * steers by `shown`, the starters offered before and what the person did
- * with each.
- */
-export async function jevStarters(
-  access: JevAccess,
-  projectId: string,
-  inputs: StarterInputs
-): Promise<JevStarters> {
-  const subjects = subjectsOf(inputs);
-  const none = (): JevStarters => ({
-    dropped: 0,
-    refused: [],
-    starters: { board: [], routines: [], decisions: [] },
-  });
-  if (subjects.size === 0) {
-    return none();
-  }
-  const state = {
-    project: { name: inputs.name, template: inputs.template },
-    agents_md: inputs.agents,
-    knowledge: inputs.knowledge,
-    tasks: Object.fromEntries(
-      inputs.tasks.map((task) => [
-        task.id,
-        {
-          title: task.title,
-          stage: task.stage,
-          days_in_stage: task.days,
-          waits_on_you: task.waitsOnYou,
-          ...(task.failed === null ? {} : { last_attempt_failed: task.failed }),
-          ...(task.blocked ? { blocked: true } : {}),
-        },
-      ])
-    ),
-    repository: {
-      branch: inputs.branch,
-      commits: inputs.commits,
-      has_design_system: inputs.hasDesign,
-    },
-    failures: inputs.failures,
-    recent_kinds: Object.fromEntries(
-      inputs.recentKinds.map((kind) => [
-        kind.name,
-        { filed: kind.count, days: STARTER_RECENT_DAYS, tasks: kind.tasks },
-      ])
-    ),
-    unrouted: inputs.unrouted,
-    drafts: inputs.drafts,
-    routines: inputs.routines.map((routine) => routine.name),
-    shown: inputs.shown,
-  };
-  const questions = Object.fromEntries(
-    [...subjects].map(([id, { place, subject }]) => [
-      id,
-      {
-        type: "choice" as const,
-        instructions: {
-          about: subject.at,
-          place,
-          question: `${PLACE_QUESTION[place](subject.at)} \`shown\` holds starters offered before in each place and what the person did with each: one ignored before is less likely wanted, one picked shows what they reach for.`,
-        },
-        criteria: {
-          ...Object.fromEntries(
-            Object.entries(subject.asks).map(([name, ask]) => [name, ask.about])
-          ),
-          none: NONE,
-        },
-      },
-    ])
-  );
-  const result = await askRow("starters", projectId, access, state, questions);
-  const refs = refsOf(inputs);
-  let dropped = 0;
-  const refused: JevStarters["refused"] = [];
-  const kept: { p: number; place: StarterPlace; starter: ProjectStarter }[] =
-    [];
-  for (const [id, answer] of Object.entries(result.answers)) {
-    const asked = subjects.get(id);
-    if (!asked) {
-      dropped += 1;
-      continue;
-    }
-    const ask = asked.subject.asks[answer.choice];
-    const p = answer.probabilities?.[answer.choice] ?? 0;
-    if (!ask || p < STARTER_THRESHOLD) {
-      continue;
-    }
-    if (
-      !ask.sources.every((source) => refs.has(`${source.kind}:${source.ref}`))
-    ) {
-      dropped += 1;
-      continue;
-    }
-    const why = reasonRefusal(ask.reason);
-    if (why !== null) {
-      refused.push({ reason: ask.reason, why });
-      continue;
-    }
-    kept.push({
-      p,
-      place: asked.place,
-      starter: {
-        text: ask.text,
-        glyph: ask.glyph,
-        reason: ask.reason,
-        sources: ask.sources,
-      },
-    });
-  }
-  /** One place's kept starters: the likeliest first, each text once, at most six. */
-  const setOf = (place: StarterPlace): ProjectStarter[] => {
-    const texts = new Set<string>();
-    return kept
-      .filter((each) => each.place === place)
-      .sort((a, b) => b.p - a.p)
-      .map((each) => each.starter)
-      .filter((starter) => {
-        if (texts.has(starter.text)) {
-          return false;
-        }
-        texts.add(starter.text);
-        return true;
-      })
-      .slice(0, STARTER_BOUNDS.starters);
-  };
-  return {
-    dropped,
-    refused,
-    starters: {
-      board: setOf("board"),
-      routines: setOf("routines"),
-      decisions: setOf("decisions"),
-    } satisfies Record<StarterPlace, ProjectStarter[]>,
-  };
-}
-
-/** Starters with Jev off, or failing: none anywhere, and the line says so. */
-export const startersOff = (projectId: string, failed?: JevFailed): void =>
-  offLine("starters", projectId, "none offered", failed);

@@ -1,6 +1,6 @@
+import type { SuggestionGlyph } from "@cawco/core/project-suggestions";
 import type { Component } from "svelte";
 import type { SVGAttributes } from "svelte/elements";
-import type { StarterGlyph } from "#lib/cawco/project-tasks.js";
 import {
   IconAccounts,
   IconAsk,
@@ -27,12 +27,12 @@ import {
 } from "#lib/icons.js";
 
 /**
- * Each kind of work a starter names (the hub's `STARTER_GLYPHS`), as its
+ * Each kind of work a suggestion names (core `SUGGESTION_GLYPHS`), as its
  * Solar duotone glyph: each one a mark on its half-ink body (The Solar
  * Duotone Rule), never strokes alone beside a filled one.
  */
 export const GLYPHS: Record<
-  StarterGlyph,
+  SuggestionGlyph,
   Component<SVGAttributes<SVGSVGElement>>
 > = {
   brief: IconDocument,

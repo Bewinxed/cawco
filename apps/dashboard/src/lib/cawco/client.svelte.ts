@@ -120,10 +120,10 @@ import { takeStored } from "./stores/stored.svelte";
 import { rereadFollowed } from "./stores/subscriptions.svelte";
 import { takeTailnet } from "./stores/tailnet.svelte";
 import {
-  forgetStarters,
+  forgetSuggestions,
   takeBlocksChanged,
   takeDecisionsChanged,
-  takeStarters,
+  takeSuggestions,
   takeTasksChanged,
 } from "./stores/tickers.svelte";
 import { readToolUpdates } from "./stores/tool-updates.svelte";
@@ -548,7 +548,7 @@ export function startClient(): () => void {
     onFrame("tasks.changed", takeTasksChanged),
     onFrame("decisions.changed", takeDecisionsChanged),
     onFrame("blocks.changed", takeBlocksChanged),
-    onFrame("starters.changed", takeStarters),
+    onFrame("suggestions.changed", takeSuggestions),
     onFrame("project_offer", takeProjectOffer),
     onFrame("project_offers", takeProjectOffers),
     onFrame("pulse", takePulseFrame),
@@ -592,7 +592,7 @@ export function startClient(): () => void {
     take: takeHubMessage,
     onConnect: [
       presenceAgain,
-      forgetStarters,
+      forgetSuggestions,
       readFleet,
       () => detach(readInstalls(), "readInstalls"),
       rereadFollowed,

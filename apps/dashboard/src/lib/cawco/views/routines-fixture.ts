@@ -4,10 +4,11 @@
  * skills and servers routine before and after it is turned on, and the
  * reads the page makes, keyed by the path each asks (hub-stand-in `hubAs`).
  */
+
+import type { ProjectSuggestion } from "@cawco/core/project-suggestions";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { routinesWords } from "@cawco/core/words/routines";
 import { hubPath } from "@cawco/hub/client";
-import type { ProjectStarter } from "#lib/cawco/project-tasks.js";
 import type { Routine, RoutineRun } from "#lib/cawco/routines/routines-api.js";
 import { hub } from "#lib/platform/hub.js";
 
@@ -337,6 +338,7 @@ const pageAnswers = (
         repos: [],
         state: "",
       },
+      forges: [],
       routes: [],
       events: [],
       eventsMore: 0,
@@ -353,27 +355,27 @@ const pageAnswers = (
   };
 };
 
-/** What Cawco-Dev's empty page offers to ask Caw for: the work it repeats, written for it. */
-export const STARTERS: ProjectStarter[] = [
+/** What Cawco-Dev's empty page offers to ask Caw for: the routines a review found it doing by hand. */
+export const SUGGESTIONS: ProjectSuggestion[] = [
   {
     glyph: "bug",
+    place: "routines",
     text: "Every weekday at 07:00, file last night's failed checks on main as tasks",
     reason:
-      "Failed checks on main were filed by hand on four mornings this week.",
-    sources: [{ kind: "task", ref: "tsk-412" }],
+      "You filed failed checks on main by hand on four mornings this week.",
   },
   {
     glyph: "triage",
+    place: "routines",
     text: "When an issue opens on Bewinxed/cawco, sort it into a stage and say why",
     reason:
       "Twelve issues opened this month and waited a day or more to be sorted.",
-    sources: [{ kind: "event", ref: "github:Bewinxed/cawco issue.opened" }],
   },
   {
     glyph: "rocket",
+    place: "routines",
     text: "After each release, write its notes from the merged pull requests",
-    reason: "The last three releases had their notes written by hand.",
-    sources: [{ kind: "commit", ref: "0ce055687" }],
+    reason: "You wrote the last three releases' notes by hand.",
   },
 ];
 

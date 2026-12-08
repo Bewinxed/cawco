@@ -70,6 +70,7 @@ import type { CommandResult } from "@cawco/core/commands/controls";
 import type { DelegateType } from "@cawco/core/delegate-types";
 import { makeJoin } from "@cawco/core/effect/join";
 import { FLEET_PROJECT_ID, isFleetProject } from "@cawco/core/fleet-project";
+import { EFFORT_LEVELS, HARNESSES } from "@cawco/core/harness/kinds";
 import type { OfferedMode } from "@cawco/core/harness/modes";
 import { runsCommandsUnasked } from "@cawco/core/harness/traits";
 import type { LandsMode } from "@cawco/core/injected";
@@ -103,6 +104,7 @@ import { withoutUndefined } from "@cawco/core/without-undefined";
 import { conditionWords } from "@cawco/core/words/conditions";
 import { checkWords } from "@cawco/core/words/routine-check";
 import { routineToolWords } from "@cawco/core/words/routines";
+import { sessionReviewWords } from "@cawco/core/words/session-review";
 import cronstrue from "cronstrue";
 import { Cron, DateTime, Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
@@ -126,6 +128,7 @@ import type { HubLifetimeShape, HubTimer } from "./lifetime";
 import { type CommandOptions, WouldWait } from "./machine-pause";
 import type { Push } from "./push";
 import { recordsProjectOf } from "./records-project";
+import type { AnyProblem } from "./refusal";
 import type { CarryRoutines } from "./routine-carry";
 import {
   answerOf,
@@ -139,6 +142,7 @@ import {
   checkLinesProblem,
   cronOf,
   EVENT_SLOT,
+  NOW_SLOT,
   nextRunsOf,
   slotLabel,
 } from "./routine-schedule";
@@ -146,6 +150,11 @@ import { type RoutineTask, routineEnded, standingOf } from "./routine-standing";
 import { stopViewOf } from "./routine-stop";
 import type { RoutineView } from "./routine-view";
 import { machineNamed, type PlacedMachine } from "./runs-on";
+import {
+  REVIEW_CRON,
+  REVIEW_PROMPT,
+  type ReviewSetting,
+} from "./session-review";
 import type { TaskSchedule } from "./task-file";
 import {
   BUDGET,
@@ -272,8 +281,10 @@ export interface RoutineDeps {
     DbShape,
     | "ingress"
     | "listProjects"
+    | "personWroteSince"
     | "project"
     | "routines"
+    | "setProjectReview"
     | "trim"
     | "workItem"
     | "workItemTexts"
@@ -526,7 +537,7 @@ const dayIn = (at: Date, timeZone: string): string =>
   }).format(at);
 
 /** The targets only the hub files a routine for. */
-const HUB_TARGETS: ReadonlySet<RoutineTarget> = new Set(["trim"]);
+const HUB_TARGETS: ReadonlySet<RoutineTarget> = new Set(["trim", "review"]);
 
 export const createRoutines = ({
   anyOnline,
@@ -786,7 +797,7 @@ export const createRoutines = ({
   const fireSession = async (
     routine: RoutineRow,
     run: RoutineRunRow,
-    as: Pick<RunStart, "prompt" | "role"> & {
+    as: Pick<RunStart, "prompt" | "role" | "runs"> & {
       input?: string;
     } = {}
   ) => {
@@ -806,6 +817,7 @@ export const createRoutines = ({
       parent: { id: routine.id, name: routine.name },
       ...(as.prompt ? { prompt: as.prompt } : {}),
       ...(as.role ? { role: as.role } : {}),
+      ...(as.runs ? { runs: as.runs } : {}),
       ...(since === undefined ? {} : { commentsSince: since }),
     });
     if (started instanceof ElysiaStatus) {
@@ -924,6 +936,59 @@ export const createRoutines = ({
       prompt: TRIM_PROMPT,
     });
   };
+
+  /**
+   * A session review's run (the project's setting, Project details): the
+   * sessions the person wrote in since the last review read first, by code.
+   * A scheduled run with none is quiet: it keeps no run and asks no model.
+   * Any other run, a scheduled one with sessions or one asked for (its
+   * slot `now:`), is a delegate briefed by the project-review skill, on the
+   * harness, model and effort the setting names.
+   */
+  const fireReview = async (routine: RoutineRow, run: RoutineRunRow) => {
+    const project = db.project(routine.projectId);
+    if (!project) {
+      skipRun(routine, run, "its project is gone");
+      return;
+    }
+    const last = lastReview(routine);
+    const sessions = db.personWroteSince(
+      routine.projectId,
+      last ?? new Date(0)
+    );
+    if (sessions.length === 0 && !run.slot.startsWith(NOW_SLOT)) {
+      quiet(routine, run);
+      return;
+    }
+    const words = sessionReviewWords.brief;
+    const input = [
+      words.since(last ? last.toISOString() : null),
+      words.sessions(sessions.length),
+      ...sessions.map((one) =>
+        words.session(
+          sessionLink(one.instanceId, one.title ?? shortId(one.instanceId)),
+          one.at.toISOString()
+        )
+      ),
+    ].join("\n");
+    // A worker: it drafts the page, writes suggestions.md and changes the
+    // rules (`memory_rule`), which a delegate's closed list leaves out.
+    return await fireSession(routine, run, {
+      input,
+      prompt: REVIEW_PROMPT,
+      role: "worker",
+      runs: withoutUndefined({
+        harness: project.reviewHarness ?? undefined,
+        model: project.reviewModel ?? undefined,
+        effort: project.reviewEffort ?? undefined,
+      }),
+    });
+  };
+
+  /** When the routine's last review began: its newest run that started a session; none before its first. */
+  const lastReview = (routine: RoutineRow): Date | undefined =>
+    store.runs(routine.id, RUNS_READ).find((each) => each.workItemId !== null)
+      ?.startedAt;
 
   // --- its check ---------------------------------------------------------------------
 
@@ -1172,6 +1237,8 @@ export const createRoutines = ({
         return fireLead(routine, run, input ?? inputOf(run));
       case "trim":
         return fireTrim(routine, run);
+      case "review":
+        return fireReview(routine, run);
       case null:
         return Promise.resolve(
           problem(409, {
@@ -2832,7 +2899,7 @@ export const createRoutines = ({
     return updated ?? fresh;
   };
 
-  /** Why a change of target cannot go: the trim's stays the hub's. */
+  /** Why a change of target cannot go: the trim's and the review's stay the hub's. */
   const hubTargetStays = (row: RoutineRow, patch: RoutinePatch) => {
     const to = patch.target;
     if (
@@ -2845,7 +2912,10 @@ export const createRoutines = ({
     }
     return problem(400, {
       code: "routine-hub-target",
-      detail: routineToolWords.trimStays,
+      detail:
+        row.target === "review" || to === "review"
+          ? sessionReviewWords.targetStays
+          : routineToolWords.trimStays,
     });
   };
 
@@ -3003,7 +3073,7 @@ export const createRoutines = ({
       by === "owner" && row.held !== null
         ? (store.update(row.id, { held: null, asked: null }) ?? row)
         : row;
-    const run = fireExtra(cleared, `now:${new Date().toISOString()}`, 1);
+    const run = fireExtra(cleared, `${NOW_SLOT}${new Date().toISOString()}`, 1);
     if (by === "owner" && row.held !== null) {
       waitsMoved(row.projectId);
     }
@@ -3232,6 +3302,108 @@ export const createRoutines = ({
       hubOwn();
     }
     return on;
+  };
+
+  // --- the session review ----------------------------------------------------------------
+
+  /** The project's session review routine, when it has one (filed, on or off). */
+  const reviewOf = (projectId: string) =>
+    store.list(projectId, true).find((row) => row.target === "review");
+
+  /**
+   * The project's session review as its setting shows it: on while its
+   * routine runs on its schedule (off, and before its routine is filed, a
+   * review asked of Caw still runs), its schedule, and what its runs run as.
+   */
+  const review = (projectId: string): ReviewSetting | AnyProblem => {
+    const project = projectOf(projectId);
+    if (project instanceof ElysiaStatus) {
+      return project;
+    }
+    const routine = reviewOf(projectId);
+    return {
+      on: !!routine?.enabled,
+      taskId: routine?.taskId ?? null,
+      cron: routine?.cron ?? REVIEW_CRON,
+      zone:
+        routine?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+      harness: project.reviewHarness,
+      model: project.reviewModel,
+      effort: project.reviewEffort,
+    };
+  };
+
+  /**
+   * The project's session review set (Project details, `project_settings`
+   * `set_session_review`): what its runs run as on the project's row; its
+   * on and its schedule on its routine, filed the first time with the
+   * schedule asked (else {@link REVIEW_CRON}) in the zone asked (else the
+   * hub's), landing nothing. Refused in a project not set up: a review reads
+   * its rules.
+   */
+  const setReview = async (
+    projectId: string,
+    asked: Partial<Omit<ReviewSetting, "taskId">>,
+    by: RoutineActor | "hub"
+  ): Promise<ReviewSetting | AnyProblem> => {
+    const project = projectOf(projectId);
+    if (project instanceof ElysiaStatus) {
+      return project;
+    }
+    if (!isSetUp(project)) {
+      return problem(409, {
+        code: "review-not-set-up",
+        detail: sessionReviewWords.notSetUp(project.name),
+      });
+    }
+    const on =
+      asked.cron === undefined && asked.zone === undefined
+        ? undefined
+        : {
+            cron: asked.cron ?? reviewOf(projectId)?.cron ?? REVIEW_CRON,
+            zone:
+              asked.zone ??
+              reviewOf(projectId)?.timeZone ??
+              Intl.DateTimeFormat().resolvedOptions().timeZone,
+          };
+    const routine = reviewOf(projectId);
+    const written = routine
+      ? await update(
+          routine.id,
+          withoutUndefined({ on, enabled: asked.on }),
+          by
+        )
+      : await create(
+          {
+            projectId,
+            title: sessionReviewWords.name,
+            description: sessionReviewWords.said,
+            target: "review",
+            on: on ?? {
+              cron: REVIEW_CRON,
+              zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            },
+            keep: true,
+          },
+          "hub"
+        );
+    if (written instanceof ElysiaStatus) {
+      return written;
+    }
+    const made = reviewOf(projectId);
+    if (!routine && made && made.enabled !== (asked.on ?? false)) {
+      store.update(made.id, { enabled: asked.on ?? false });
+      schedule();
+    }
+    db.setProjectReview(
+      projectId,
+      withoutUndefined({
+        reviewHarness: asked.harness,
+        reviewModel: asked.model,
+        reviewEffort: asked.effort,
+      })
+    );
+    return review(projectId);
   };
 
   // --- what the routes read --------------------------------------------------------------
@@ -3524,7 +3696,7 @@ export const createRoutines = ({
     if (updated instanceof ElysiaStatus) {
       return updated;
     }
-    fireExtra(updated, `now:${new Date().toISOString()}`, 1);
+    fireExtra(updated, `${NOW_SLOT}${new Date().toISOString()}`, 1);
     return await viewOf(store.get(id) ?? updated);
   };
 
@@ -3549,6 +3721,7 @@ export const createRoutines = ({
     ofTask,
     personWrote,
     recheck,
+    review,
     runForEvent,
     runNow,
     runsPage,
@@ -3556,6 +3729,7 @@ export const createRoutines = ({
     sendLeft,
     sessionDone,
     setFleetTrim,
+    setReview,
     start,
     taskMoved,
     tick,
@@ -3797,6 +3971,23 @@ export const routineRoutes = (routines: Routines) =>
         const routine = routines.answerTrim(params.id, body.answer);
         return routine instanceof ElysiaStatus ? routine : { routine };
       }
+    )
+    // The project's session review (session-review.ts): its setting in
+    // Project details.
+    .get("/api/projects/:id/review", ({ params }) => routines.review(params.id))
+    .put(
+      "/api/projects/:id/review",
+      {
+        body: t.Object({
+          on: t.Optional(t.Boolean()),
+          cron: t.Optional(t.String({ minLength: 1 })),
+          zone: t.Optional(t.String({ minLength: 1 })),
+          harness: t.Optional(t.Nullable(t.UnionEnum(HARNESSES))),
+          model: t.Optional(t.Nullable(t.String())),
+          effort: t.Optional(t.Nullable(t.UnionEnum(EFFORT_LEVELS))),
+        }),
+      },
+      ({ params, body }) => routines.setReview(params.id, body, "owner")
     )
     // Its fleet switch (Configure › Skills).
     .get("/api/trim-routine/fleet", () => ({ on: routines.fleetTrim() }))

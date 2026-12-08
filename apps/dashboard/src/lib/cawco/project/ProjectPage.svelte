@@ -9,6 +9,11 @@
   } from "@cawco/core/blocks";
   import { detach } from "@cawco/core/detach";
   import { PROJECT_SETTINGS_TOOL } from "@cawco/core/permission-presentation";
+  import {
+    NO_SUGGESTIONS,
+    suggestionsAt,
+    suggestionsShown,
+  } from "@cawco/core/project-suggestions";
   /**
    * The project's views (design §2, PRD §5.2): the head with Caw's face,
    * then the view; the view strip stands in the shell's bar on
@@ -315,25 +320,22 @@
    * that offers one (SetupScene).
    */
   const notSetUp = $derived(board.stages?.source === "none");
-  /** The project's starters, live: a new set the hub writes replaces the one its stages carried. */
-  const starters = $derived(
-    tickersStore.startersOf(projectId, "board", board.stages?.starters)
-  );
-  /** The empty Routines page's starters and the empty Decisions tab's, live as the board's. */
-  const routineStarters = $derived(
-    tickersStore.startersOf(
+  /**
+   * The project's suggestions as they show now, live (a set the hub tells
+   * replaces the one its stages carried): a setup's only while the board
+   * holds no task, a review's whatever it holds (core `suggestionsShown`).
+   */
+  const suggestions = $derived.by(() => {
+    const set = tickersStore.suggestionsOf(
       projectId,
-      "routines",
-      board.stages?.routineStarters
-    )
-  );
-  const decisionStarters = $derived(
-    tickersStore.startersOf(
-      projectId,
-      "decisions",
-      board.stages?.decisionStarters
-    )
-  );
+      board.stages?.suggestions
+    );
+    return set && suggestionsShown(set, lead.taskCount) ? set : NO_SUGGESTIONS;
+  });
+  /** Each place's: the empty board's, the Routines page's, the empty Decisions tab's. */
+  const boardSuggestions = $derived(suggestionsAt(suggestions, "board"));
+  const routineSuggestions = $derived(suggestionsAt(suggestions, "routines"));
+  const decisionSuggestions = $derived(suggestionsAt(suggestions, "decisions"));
   /** The task open beside the view, or as its own page on a phone: the URL's `?task=`. */
   const openTask = $derived(here.searchParams.get("task"));
   /** The folder's file open beside the view, or as its own page on a phone: the URL's `?file=`. */
@@ -1465,7 +1467,7 @@
     canTalk
       ? {
           kind: "ask" as const,
-          ask: () => lead.ask(setupWords.askSetupWords, "board"),
+          ask: () => lead.ask(setupWords.askSetupWords),
         }
       : { kind: "none" as const }
   );
@@ -1484,12 +1486,12 @@
                   `[data-slot="draft-bar"] button, [data-slot="setup-asks"] :is(${QUESTION_KEYS})`
                 )
                 ?.focus({ focusVisible: true })
-            : lead.ask(setupWords.askSetupWords, "board"),
+            : lead.ask(setupWords.askSetupWords),
       };
     }
     return {
       label: setupWords.changeSetup,
-      run: () => lead.ask(setupWords.changeSetupWords, "board"),
+      run: () => lead.ask(setupWords.changeSetupWords),
     };
   });
 
@@ -1910,6 +1912,7 @@
   {:else if value === "routines" && project}
     <!-- The routines, the strip's fourth tab: a page of blocks. -->
     <ViewRoutines
+      askCaw={(words) => lead.askCaw(words)}
       {blocks}
       {canTalk}
       cawProblem={lead.problem}
@@ -1923,7 +1926,7 @@
       }}
       project={{ id: project.id, name: project.name }}
       {sitDown}
-      starters={routineStarters}
+      suggestions={routineSuggestions}
       viewItems={viewItemsOf("routines")}
       bind:standing={routinesStand}
     />
@@ -1944,7 +1947,7 @@
       {projectId}
       projectName={project?.name ?? ""}
       {sitDown}
-      starters={decisionStarters}
+      suggestions={decisionSuggestions}
       taskHref={(id) => hrefOf(id)}
       {taskOf}
     />
@@ -1982,7 +1985,7 @@
         onsetup={() => detach(setUp(), "set the project up")}
         onstages={(next) => draft.keep("stages", next)}
         onaskagain={canTalk
-          ? () => lead.ask(setupWords.askSetupWords, "board")
+          ? () => lead.ask(setupWords.askSetupWords)
           : undefined}
         problem={draft.problem}
         sending={draft.sending}
@@ -2000,7 +2003,7 @@
         <SetUpBar
           first={newIn}
           name={project?.name ?? ""}
-          onask={() => lead.talk()}
+          onask={() => lead.askCaw()}
         />
       </div>
       <div class="min-h-0 flex-auto">{@render boardBody("board")}</div>
@@ -2019,10 +2022,10 @@
           <div in:reveal>
             <CawEmptyBoard
               line={cawLine}
-              onstarter={(text) => lead.ask(text, "board")}
+              onsuggestion={(text) => lead.askCaw({ text, place: "board" })}
               open={lead.open}
               seat={cawAt80}
-              {starters}
+              suggestions={boardSuggestions}
             />
           </div>
         {:else}

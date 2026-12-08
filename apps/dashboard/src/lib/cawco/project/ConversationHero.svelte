@@ -1,13 +1,13 @@
 <script lang="ts">
-  import type { Starter } from "#lib/cawco/project-tasks.js";
+  import type { ProjectSuggestion } from "@cawco/core/project-suggestions";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   /**
    * The hero of Caw's panel before a conversation starts (ProjectConversation):
-   * "What's next for {project}?", the line when he is off, and the board's
-   * starters as rows. From the room's top, its inline padding the composer's
+   * "What's next for {project}?", the line when he is off, and the
+   * project's suggestions as rows. From the room's top, its inline padding the composer's
    * own column (centred, with half its desk nudge, c-composer-nudge), so its
-   * glyph, the title, the line and the starters share the composer's start
+   * glyph, the title, the line and the suggestions share the composer's start
    * edge (--spacing-space-3 where the composer goes edge to edge,
    * under 900px): words over rows take the rows' edge (DESIGN.md, The
    * Alignment Rule). It clears the composer as a transcript does, and the
@@ -15,19 +15,19 @@
    * (BarFloat).
    */
   import { COMPOSER_EDGE } from "./composer-edge";
-  import StarterCards from "./StarterCards.svelte";
+  import SuggestionCards from "./SuggestionCards.svelte";
 
   let {
     projectName,
     off,
-    starters,
+    suggestions,
     onpick,
   }: {
     projectName: string;
     /** Caw is off: he acts only when written to, and the line says so. */
     off: boolean;
-    starters: Starter[];
-    /** A starter puts its words in the composer, unsent. */
+    suggestions: ProjectSuggestion[];
+    /** A suggestion puts its words in the composer, unsent. */
     onpick: (text: string) => void;
   } = $props();
 </script>
@@ -45,8 +45,8 @@
     title="What’s next for {projectName}?"
   >
     {#snippet more()}
-      {#if starters.length > 0}
-        <StarterCards {onpick} rows {starters} />
+      {#if suggestions.length > 0}
+        <SuggestionCards {onpick} rows {suggestions} />
       {/if}
     {/snippet}
   </EmptyState>

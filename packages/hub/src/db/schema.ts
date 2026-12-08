@@ -72,11 +72,6 @@ import {
 import { SEND_STATES } from "@cawco/core/session-messages";
 import { CHECKS_STATES, PULL_VIA } from "@cawco/core/session-pulls";
 import {
-  STARTER_GLYPHS,
-  STARTER_PLACES,
-  STARTER_SOURCE_KINDS,
-} from "@cawco/core/starters";
-import {
   AccountKindSchema,
   AccountMoveSchema,
   AskStateSchema,
@@ -141,7 +136,6 @@ import {
   SessionToolingSchema,
   SigninStateSchema,
   SpawnPayloadSchema,
-  StarterOutcomeSchema,
   StreamRelayStateSchema,
   ToolCopySchema,
   ToolWantsSchema,
@@ -688,6 +682,15 @@ export const projects = sqliteTable("projects", {
     .default("claude"),
   /** The model Caw's session runs; null: the harness's own default. */
   cawModel: text("caw_model"),
+  /**
+   * What a run of the project's session review (routines.ts, target
+   * `review`) runs as: its harness (null: Caw's), its model (null: the
+   * harness's own default) and its effort (null: the harness's own). Its
+   * on and its schedule are its routine's.
+   */
+  reviewHarness: storedEnum(z.enum(HARNESSES))("review_harness"),
+  reviewModel: text("review_model"),
+  reviewEffort: storedEnum(z.enum(EFFORT_LEVELS))("review_effort"),
   /**
    * The permission mode the hub starts the project's conversation in, over
    * the fleet's (`supervisor_config.caw_mode`); a routine's or an event
@@ -4902,11 +4905,12 @@ export const continuations = sqliteTable(
         "move",
         "folder",
         "event",
+        "caw",
       ] as const satisfies readonly ContinuationAsker["kind"][])
     )("asked_by_kind")
       .notNull()
       .default("person"),
-    /** The session or task that asked, for `session` and `task`, the folder move for `folder`, the thing for `event`; null otherwise. */
+    /** The session or task that asked, for `session` and `task`, the folder move for `folder`, the thing for `event`, the project for `caw`; null otherwise. */
     askedById: text("asked_by_id"),
     /** A move's own fields, for `move`; null otherwise. */
     askedByMove: storedJson(MoveAskerSchema)("asked_by_move"),
@@ -5645,92 +5649,6 @@ export const designProposals = sqliteTable("design_proposals", {
   toolUseId: text("tool_use_id"),
   createdAt: timestamp("created_at").notNull(),
 });
-
-/**
- * A project's starters for one place (core `StarterPlace`: the board, the
- * Routines page, the Decisions tab) as they were last written
- * (project-starters.ts): one row per project and place, kept even when the
- * set is empty, so an unchanged project (`input_hash`) and a set's age
- * (`generated_at`) are known without one.
- */
-export const projectStarterSets = sqliteTable(
-  "project_starter_sets",
-  {
-    projectId: projectKey(),
-    place: storedEnum(z.enum(STARTER_PLACES))("place").notNull(),
-    generatedAt: timestamp("generated_at").notNull(),
-    /** The hash of the inputs Jev was asked over. */
-    inputHash: text("input_hash").notNull(),
-    /** What asked for it, several joined by `, ` (project-starters.ts `StartersTrigger`): `project created`, `task moved`, `turn ended`, `commit landed`, `attempt failed`, `routine failed`, `routine made`, `event received`, `design offer declined`, `read` (`stale` before 2026-10-18). */
-    trigger: text("trigger").notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.projectId, table.place] })]
-);
-
-/** One starter of a project's set for a place, at its position in the set's order. */
-export const projectStarters = sqliteTable(
-  "project_starters",
-  {
-    projectId: projectColumn("project_id").notNull(),
-    place: storedEnum(z.enum(STARTER_PLACES))("place").notNull(),
-    position: integer("position").notNull(),
-    text: text("text").notNull(),
-    glyph: storedEnum(z.enum(STARTER_GLYPHS))("glyph").notNull(),
-    reason: text("reason").notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.projectId, table.place, table.position] }),
-    foreignKey({
-      columns: [table.projectId, table.place],
-      foreignColumns: [projectStarterSets.projectId, projectStarterSets.place],
-    }).onDelete("cascade"),
-  ]
-);
-
-/** What one starter comes from, in its order. */
-export const projectStarterSources = sqliteTable(
-  "project_starter_sources",
-  {
-    projectId: projectColumn("project_id").notNull(),
-    place: storedEnum(z.enum(STARTER_PLACES))("place").notNull(),
-    position: integer("position").notNull(),
-    seq: integer("seq").notNull(),
-    kind: storedEnum(z.enum(STARTER_SOURCE_KINDS))("kind").notNull(),
-    ref: text("ref").notNull(),
-  },
-  (table) => [
-    primaryKey({
-      columns: [table.projectId, table.place, table.position, table.seq],
-    }),
-    foreignKey({
-      columns: [table.projectId, table.place, table.position],
-      foreignColumns: [
-        projectStarters.projectId,
-        projectStarters.place,
-        projectStarters.position,
-      ],
-    }).onDelete("cascade"),
-  ]
-);
-
-/**
- * What the person did with a starter (project-starters.ts): sent it as it
- * stood (`picked`) or changed (`edited`), or let its set be replaced without
- * pressing it (`ignored`). The newest are Jev's steering input.
- */
-export const starterOutcomes = sqliteTable(
-  "starter_outcomes",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    projectId: projectKey(),
-    /** The place the starter stood in. */
-    place: storedEnum(z.enum(STARTER_PLACES))("place").notNull(),
-    text: text("text").notNull(),
-    outcome: storedEnum(StarterOutcomeSchema)("outcome").notNull(),
-    at: timestamp("at").notNull(),
-  },
-  (table) => [index("starter_outcomes_project").on(table.projectId, table.at)]
-);
 
 /**
  * A session's own plan (Projects spec §5.2, `plan.ts`), as it last wrote it

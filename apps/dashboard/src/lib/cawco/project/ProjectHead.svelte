@@ -321,14 +321,16 @@
          recipe: bare symbols, each named for a screen reader and in its
          tooltip. Under 640px it holds More alone. -->
     <BarGlass form="group">
-      <!-- New work starts by telling Caw (PRD §5.6): his panel on a new
-           conversation, the caret in his composer. -->
+      <!-- New work starts by telling Caw (PRD §5.6): his panel where the
+           hub's one decision puts the words (his conversation while warm
+           and under its token cap, else on from a summary, else a new one),
+           the caret in his composer. -->
       <BarItem
         data-new-session
         icon={IconChatAdd}
         label={projectWords.askCaw}
         layout="wide"
-        onclick={() => lead.newConversation()}
+        onclick={() => lead.askCaw()}
       />
       {#if primary}
         <BarItem

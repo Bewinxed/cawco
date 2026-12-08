@@ -222,8 +222,6 @@ export interface IntakeSubscribers {
 
 export interface IntakeDeps {
   readonly db: Pick<DbShape, "ingress" | "intake" | "writes">;
-  /** An event landed for a project, stored once: its starters are asked again (project-starters.ts). */
-  readonly eventLanded: (projectId: string) => void;
   /** The hub's lifetime: each project's batch runs on a fork of it. */
   readonly lifetime: HubLifetimeShape;
   readonly subscribers: IntakeSubscribers;
@@ -275,7 +273,6 @@ const causeWords = (cause: Cause.Cause<SubscriberFailed>): string => {
 
 export const createIntake = ({
   db,
-  eventLanded,
   lifetime,
   subscribers,
   writes,
@@ -608,9 +605,6 @@ export const createIntake = ({
         console.log(
           `[intake] ${row.source} ${row.deliveryKey} landed via ${via}`
         );
-      }
-      if (taken.events.length > 0) {
-        eventLanded(at.projectId);
       }
       later(
         at.projectId,

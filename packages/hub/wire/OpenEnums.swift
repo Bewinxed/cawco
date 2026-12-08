@@ -8629,6 +8629,7 @@ public enum OpenEnums {
         case conversation
         case delegate
         case orchestrator
+        case review
         case trim
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
@@ -8638,6 +8639,7 @@ public enum OpenEnums {
             case "conversation": self = .conversation
             case "delegate": self = .delegate
             case "orchestrator": self = .orchestrator
+            case "review": self = .review
             case "trim": self = .trim
             default: self = .unrecognized(rawValue)
             }
@@ -8648,6 +8650,7 @@ public enum OpenEnums {
             case .conversation: "conversation"
             case .delegate: "delegate"
             case .orchestrator: "orchestrator"
+            case .review: "review"
             case .trim: "trim"
             case let .unrecognized(rawValue): rawValue
             }
@@ -8657,7 +8660,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.conversation, .delegate, .orchestrator, .trim]
+        public static let allCases: [Self] = [.conversation, .delegate, .orchestrator, .review, .trim]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -9886,8 +9889,55 @@ public enum OpenEnums {
         }
     }
 
-    /// `#/components/schemas/StarterGlyph`.
-    public enum StarterGlyph: OpenEnum {
+    /// `#/components/schemas/StreamRelayState`.
+    public enum StreamRelayState: OpenEnum {
+        case failed
+        case live
+        case pulling
+        case starting
+        case stopped
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "failed": self = .failed
+            case "live": self = .live
+            case "pulling": self = .pulling
+            case "starting": self = .starting
+            case "stopped": self = .stopped
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .failed: "failed"
+            case .live: "live"
+            case .pulling: "pulling"
+            case .starting: "starting"
+            case .stopped: "stopped"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.failed, .live, .pulling, .starting, .stopped]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/SuggestionGlyph`.
+    public enum SuggestionGlyph: OpenEnum {
         case brief
         case bug
         case calendar
@@ -9984,8 +10034,8 @@ public enum OpenEnums {
         }
     }
 
-    /// `#/components/schemas/StarterPlace`.
-    public enum StarterPlace: OpenEnum {
+    /// `#/components/schemas/SuggestionPlace`.
+    public enum SuggestionPlace: OpenEnum {
         case board
         case decisions
         case routines
@@ -10025,37 +10075,25 @@ public enum OpenEnums {
         }
     }
 
-    /// `#/components/schemas/StarterSourceKind`.
-    public enum StarterSourceKind: OpenEnum {
-        case commit
-        case event
-        case path
-        case routine
-        case task
-        case thread
+    /// `#/components/schemas/SuggestionSource`.
+    public enum SuggestionSource: OpenEnum {
+        case review
+        case setup
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
 
         public init(rawValue: String) {
             switch rawValue {
-            case "commit": self = .commit
-            case "event": self = .event
-            case "path": self = .path
-            case "routine": self = .routine
-            case "task": self = .task
-            case "thread": self = .thread
+            case "review": self = .review
+            case "setup": self = .setup
             default: self = .unrecognized(rawValue)
             }
         }
 
         public var rawValue: String {
             switch self {
-            case .commit: "commit"
-            case .event: "event"
-            case .path: "path"
-            case .routine: "routine"
-            case .task: "task"
-            case .thread: "thread"
+            case .review: "review"
+            case .setup: "setup"
             case let .unrecognized(rawValue): rawValue
             }
         }
@@ -10064,54 +10102,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.commit, .event, .path, .routine, .task, .thread]
-
-        public init(from decoder: any Decoder) throws {
-            self = try Self.decodeOpen(from: decoder)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            try encodeOpen(to: encoder)
-        }
-    }
-
-    /// `#/components/schemas/StreamRelayState`.
-    public enum StreamRelayState: OpenEnum {
-        case failed
-        case live
-        case pulling
-        case starting
-        case stopped
-        /// A value this app does not know: a newer hub's.
-        case unrecognized(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "failed": self = .failed
-            case "live": self = .live
-            case "pulling": self = .pulling
-            case "starting": self = .starting
-            case "stopped": self = .stopped
-            default: self = .unrecognized(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .failed: "failed"
-            case .live: "live"
-            case .pulling: "pulling"
-            case .starting: "starting"
-            case .stopped: "stopped"
-            case let .unrecognized(rawValue): rawValue
-            }
-        }
-
-        public var isUnrecognized: Bool {
-            if case .unrecognized = self { true } else { false }
-        }
-
-        public static let allCases: [Self] = [.failed, .live, .pulling, .starting, .stopped]
+        public static let allCases: [Self] = [.review, .setup]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

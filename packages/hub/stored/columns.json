@@ -3250,7 +3250,8 @@
       "task",
       "move",
       "folder",
-      "event"
+      "event",
+      "caw"
     ]
   },
   "continuations.asked_by_move": {
@@ -12027,68 +12028,6 @@
       "hub"
     ]
   },
-  "project_starter_sets.place": {
-    "type": "string",
-    "enum": [
-      "board",
-      "routines",
-      "decisions"
-    ]
-  },
-  "project_starter_sources.kind": {
-    "type": "string",
-    "enum": [
-      "task",
-      "thread",
-      "path",
-      "commit",
-      "routine",
-      "event"
-    ]
-  },
-  "project_starter_sources.place": {
-    "type": "string",
-    "enum": [
-      "board",
-      "routines",
-      "decisions"
-    ]
-  },
-  "project_starters.glyph": {
-    "type": "string",
-    "enum": [
-      "brief",
-      "bug",
-      "calendar",
-      "draft",
-      "explore",
-      "grill",
-      "ideas",
-      "mail",
-      "palette",
-      "people",
-      "refresh",
-      "reply",
-      "rocket",
-      "routine",
-      "screen",
-      "search",
-      "site",
-      "stages",
-      "system",
-      "tasks",
-      "triage",
-      "voice"
-    ]
-  },
-  "project_starters.place": {
-    "type": "string",
-    "enum": [
-      "board",
-      "routines",
-      "decisions"
-    ]
-  },
   "project_task_edges.kind": {
     "type": "string",
     "const": "waits_on"
@@ -12180,6 +12119,26 @@
     "enum": [
       "hold",
       "start"
+    ]
+  },
+  "projects.review_effort": {
+    "type": "string",
+    "enum": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  "projects.review_harness": {
+    "type": "string",
+    "enum": [
+      "claude",
+      "opencode",
+      "pi",
+      "codex",
+      "agy"
     ]
   },
   "projects.tapped": {
@@ -14207,22 +14166,6 @@
       "both"
     ]
   },
-  "starter_outcomes.outcome": {
-    "type": "string",
-    "enum": [
-      "picked",
-      "edited",
-      "ignored"
-    ]
-  },
-  "starter_outcomes.place": {
-    "type": "string",
-    "enum": [
-      "board",
-      "routines",
-      "decisions"
-    ]
-  },
   "stranded_sessions.why": {
     "type": "string",
     "enum": [
@@ -14393,7 +14336,8 @@
       "delegate",
       "orchestrator",
       "conversation",
-      "trim"
+      "trim",
+      "review"
     ]
   },
   "tool_call_keys.headers": {

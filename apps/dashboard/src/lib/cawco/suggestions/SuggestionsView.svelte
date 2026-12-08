@@ -4,7 +4,7 @@
    * the piece Suggestions' skeleton is captured from (`find-suggestions-*`,
    * its rows marked `data-bones-row`).
    */
-  import { GLYPHS } from "#lib/cawco/starter-glyphs.js";
+  import { GLYPHS } from "#lib/cawco/suggestion-glyphs.js";
   import {
     chipsVariants,
     chipVariants,

@@ -9,10 +9,12 @@
    * - It shows the project's newest conversation (CawLead `conversation`:
    *   a session a person or the project started there), or the hero when
    *   there is none: "What's next for <project>?" under a new conversation's
-   *   glyph, the project's starters as rows under it. It draws no Caw: his
-   *   seat on the page is the one live Caw (DESIGN.md, The Flock Rule). A starter puts its words in the
+   *   glyph, the project's suggestions as rows under it. It draws no Caw: his
+   *   seat on the page is the one live Caw (DESIGN.md, The Flock Rule). A suggestion puts its words in the
    *   composer; nothing is sent. The first words start a conversation
-   *   (conversation.ts), and the panel shows it.
+   *   (conversation.ts), or, where Ask Caw found his conversation cold or
+   *   over its token cap, go on it from a summary (hub caw-ask.ts); the
+   *   panel shows it.
    * - It carries no title (DESIGN.md, The Title Bars Follow Liquid Glass
    *   Rule: a column opened by its name): Session details, New conversation
    *   and Open as tab float over the conversation as one glass group, and
@@ -37,6 +39,11 @@
    */
   import { HARNESSES, type HarnessKind } from "@cawco/core/harness/kinds";
   import { CAW_NO_MACHINE } from "@cawco/core/project-conversation";
+  import {
+    type ProjectSuggestions,
+    suggestionsAt,
+    suggestionsShown,
+  } from "@cawco/core/project-suggestions";
   import { resolveSessionTitle } from "@cawco/core/title";
   import { commonWords } from "@cawco/core/words/common";
   import { cawPanelWords } from "@cawco/core/words/onboarding";
@@ -47,11 +54,7 @@
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import { rowHref } from "#lib/cawco/links.js";
   import { previewPaneModule } from "#lib/cawco/preview/preview-pane-module.js";
-  import {
-    type ProjectStarter,
-    readStages,
-    tellStarterOutcome,
-  } from "#lib/cawco/project-tasks.js";
+  import { readStages, tellSuggestionSent } from "#lib/cawco/project-tasks.js";
   import RegionBoundary from "#lib/cawco/RegionBoundary.svelte";
   import SessionPane from "#lib/cawco/SessionPane.svelte";
   import type { SendExtras } from "#lib/cawco/send-store.js";
@@ -100,7 +103,12 @@
   import CawAtWork from "./CawAtWork.svelte";
   import ConversationHero from "./ConversationHero.svelte";
   import type { CawLead } from "./caw-lead.svelte";
-  import { cawStartsOf, makeHis, startConversation } from "./conversation";
+  import {
+    cawStartsOf,
+    continueCaw,
+    makeHis,
+    startConversation,
+  } from "./conversation";
   import SetupWell from "./SetupWell.svelte";
   import { handedOver, type SetupProgress } from "./setup-progress";
 
@@ -141,6 +149,12 @@
   let fresh = $state(false);
   /** The conversation on show as New conversation was asked for: the hero's way back to it; null with none. */
   let left = $state<string | null>(null);
+  /**
+   * The standing conversation the hero's first words go on from a summary
+   * (Ask Caw found it cold or over its token cap, CawLead `wants`); null:
+   * they start a new one.
+   */
+  let continues = $state<string | null>(null);
   $effect(() => {
     if (chosen && lead.conversationId === chosen) {
       chosen = null;
@@ -185,6 +199,7 @@
       left = shown;
     }
     fresh = true;
+    continues = null;
     chosen = null;
     lead.draft.focusWanted = true;
   }
@@ -201,17 +216,33 @@
       ? resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id })
       : conversationWords.lastConversation;
   });
-  // The head's Ask Caw and the views bar's "+" asked for new work: the hero,
-  // its composer taking the caret, whether the panel was drawn then or opens
-  // with it (CawLead `newConversation`).
+  // Ask Caw and the views bar's "+": his conversation as it stands, or the
+  // hero, its composer taking the caret, whether the panel was drawn then
+  // or opens with it (CawLead `wants`).
   $effect(() => {
-    if (lead.fresh) {
+    const { wants } = lead;
+    if (wants) {
       untrack(() => {
-        lead.fresh = false;
-        newConversation();
+        lead.wants = null;
+        if (wants.show === "conversation") {
+          fresh = false;
+          continues = null;
+          chosen = null;
+          left = null;
+        } else {
+          newConversation();
+          ({ continues } = wants);
+        }
       });
     }
   });
+  /** A send that carried a suggestion pressed into this panel's composer takes it out of the project's set. */
+  function sentWith() {
+    const pressed = lead.draft.takePressed();
+    if (pressed) {
+      tellSuggestionSent(projectId, pressed.text).catch(() => undefined);
+    }
+  }
 
   // --- Assistant and Preview ----------------------------------------------------
 
@@ -348,12 +379,19 @@
 
   // --- the hero: no conversation yet --------------------------------------------
 
-  /** The project's starters its stages carried, read for the hero. */
-  let startersRead = $state<ProjectStarter[] | undefined>(undefined);
-  /** The project's starters, live: a new set the hub writes replaces the read one. */
-  const starters = $derived(
-    tickersStore.startersOf(projectId, "board", startersRead)
-  );
+  /** The project's suggestions its stages carried, read for the hero. */
+  let suggestionsRead = $state<ProjectSuggestions | undefined>(undefined);
+  /**
+   * The hero's rows: the project's board suggestions, live (a new set the
+   * hub tells replaces the read one); a setup's only while the board holds
+   * no task.
+   */
+  const suggestions = $derived.by(() => {
+    const set = tickersStore.suggestionsOf(projectId, suggestionsRead);
+    return set && suggestionsShown(set, lead.taskCount)
+      ? suggestionsAt(set, "board")
+      : [];
+  });
   $effect(() => {
     const pid = projectId;
     if (!(shown === null && pid && connectionStore.status === "connected")) {
@@ -363,14 +401,14 @@
       readStages(pid).then(
         (stagesRead) => {
           if (pid === projectId) {
-            startersRead = stagesRead.starters;
+            suggestionsRead = stagesRead.suggestions;
           }
         },
         () => undefined
       );
     });
   });
-  /** A starter's sentence into the composer, the caret after it; nothing is sent. */
+  /** A suggestion's sentence into the composer, the caret after it; nothing is sent. */
   function pick(text: string) {
     lead.draft.press(text, "board");
   }
@@ -379,8 +417,37 @@
   let starting = $state(false);
   /** Why the last start was refused, said over the field. */
   let startError = $state("");
+  /**
+   * The first words go on the standing conversation from a summary (Ask
+   * Caw found it cold or over its token cap), which the panel then shows;
+   * refused, they stand back in the field with why over it.
+   */
+  async function goOn(text: string, extras: SendExtras) {
+    starting = true;
+    startError = "";
+    try {
+      await continueCaw(projectId, text, extras);
+      sentWith();
+      lead.draft.settle();
+      // The conversation goes on as the same session: the panel shows the
+      // project's, which its continuation becomes once it opens.
+      chosen = null;
+      fresh = false;
+      continues = null;
+    } catch (error) {
+      startError = failureWords(error);
+      lead.draft.restore(text, extras);
+    } finally {
+      starting = false;
+    }
+  }
+
   /** The first words start a conversation in the project, which the panel then shows. */
   async function start(text: string, extras: SendExtras) {
+    if (continues) {
+      await goOn(text, extras);
+      return;
+    }
     starting = true;
     startError = "";
     let held: HeldSend[] = [];
@@ -410,12 +477,9 @@
           held = withdrawn;
         }
       );
-      // A starter pressed into the field went: as its words stood, or
-      // changed. The hub keeps it as Jev's steering; nothing waits on it.
-      const pressed = lead.draft.takePressed(text);
-      if (pressed) {
-        tellStarterOutcome(projectId, pressed).catch(() => undefined);
-      }
+      // A suggestion pressed into the field went, as its words stood or
+      // changed: it leaves the project's set; nothing waits on it.
+      sentWith();
       lead.draft.settle();
       chosen = id;
       fresh = false;
@@ -642,6 +706,7 @@
             docked={{
               draft: lead.draft,
               headRoom: "var(--spacing-bar-float)",
+              onsent: sentWith,
             }}
             focused={!onPreview}
             afterRows={setup ? setupTail : atWorkTail}
@@ -690,7 +755,7 @@
           style:--reserved={reserved}
         >
           <!-- The hero, on the composer's start edge (ConversationHero). -->
-          <ConversationHero {off} onpick={pick} {projectName} {starters} />
+          <ConversationHero {off} onpick={pick} {projectName} {suggestions} />
           <FootFade />
           {#if lead.canTalk}
             <!-- No conversation lends this panel a composer yet: it draws its

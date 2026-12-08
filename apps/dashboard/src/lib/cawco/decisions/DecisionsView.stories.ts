@@ -1,19 +1,19 @@
 /**
  * The project page's Decisions tab (DecisionsView, Component Story Format
  * 3, live components) with no decision page yet and Caw able to start: the
- * figure with Caw at 80 beside it, the title, the line and his starters,
+ * figure with Caw at 80 beside it, the title, the line and its suggestions,
  * placed as the kit places every panel's empty. Its reads arrive as props, so
  * the list stands in read and empty, and Caw stands in at rest, with no
  * head to sit down in. It stands in the project page's pane inset
  * (ProjectPaneFrame), as the tab does on the page.
  */
 
+import type { ProjectSuggestion } from "@cawco/core/project-suggestions";
 import {
   RESTING_LEAD,
   sitDownNowhere,
 } from "#lib/cawco/project/caw-lead.fixture.js";
 import { inProjectPane } from "#lib/cawco/project/pane-frame.js";
-import type { ProjectStarter } from "#lib/cawco/project-tasks.js";
 import DecisionsView from "./DecisionsView.svelte";
 import type { ProjectDecisions } from "./decisions.svelte";
 
@@ -23,24 +23,25 @@ const decisions: Pick<ProjectDecisions, "list" | "problem" | "read"> = {
   read: async () => undefined,
 };
 
-const STARTERS: ProjectStarter[] = [
+const SUGGESTIONS: ProjectSuggestion[] = [
   {
     glyph: "palette",
     text: "Lay out three directions for the onboarding screen and let me pick one",
-    reason: "The onboarding screen has two open designs and no pick yet.",
-    sources: [],
+    reason:
+      "You went back and forth on the onboarding screen in three sessions.",
+    place: "decisions",
   },
   {
     glyph: "rocket",
     text: "Ask me which of the four open bugs ship in the Friday release",
-    reason: "Four bugs are open against Friday's release and none is chosen.",
-    sources: [],
+    reason: "You asked which bugs ship on Friday twice and none is chosen.",
+    place: "decisions",
   },
   {
     glyph: "system",
     text: "Should the hub keep a week of session logs, or a month?",
     reason: "Log retention came up twice in sessions this week.",
-    sources: [],
+    place: "decisions",
   },
 ];
 
@@ -61,7 +62,7 @@ export default {
     taskHref: () => "#",
     onopentask: () => undefined,
     sitDown: sitDownNowhere,
-    starters: STARTERS,
+    suggestions: SUGGESTIONS,
     go: () => undefined,
   },
   decorators: [inProjectPane],
