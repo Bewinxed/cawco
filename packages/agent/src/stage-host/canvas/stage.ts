@@ -645,14 +645,20 @@ function drawingsAsViewport(
     },
     true
   );
-  for (const input of ["pointerdown", "keydown", "wheel"] as const) {
-    document.addEventListener(
-      input,
-      () => {
-        acted = true;
-      },
-      { capture: true, passive: true }
-    );
+  // Heard once: the first press, key or wheel says it, and every listener
+  // goes with it. A wheel listener on the document, passive or not, sends
+  // every wheel of a scroll to the main thread to hit-test its target (on the
+  // design board, 5 ms a wheel), where with none Chromium scrolls it on the
+  // compositor alone.
+  const ACTS = ["pointerdown", "keydown", "wheel"] as const;
+  const act = () => {
+    acted = true;
+    for (const input of ACTS) {
+      document.removeEventListener(input, act, true);
+    }
+  };
+  for (const input of ACTS) {
+    document.addEventListener(input, act, { capture: true, passive: true });
   }
   /** Each portalled layer's drawing, by its trigger, as first found: a layer's trigger stays in its drawing while it stands. */
   const named = new WeakMap<Element, HTMLElement>();
