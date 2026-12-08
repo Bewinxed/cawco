@@ -163,10 +163,11 @@
     if (item.checkQueue) {
       return item.checkQueue.words;
     }
+    // Its own pages waiting on you say "needs you" here, whole; which pages
+    // is its accessible name's, its panel's and its row's under "+N": their
+    // titles have no bound, and the chip stands to its words.
     if (tone === "needs") {
-      return chip.questions > 0
-        ? questionWords(chip.questions)
-        : chip.cards.join(", ");
+      return chip.questions > 0 ? questionWords(chip.questions) : "needs you";
     }
     return tone === "failed" || tone === "cancelled" ? tone : null;
   };
@@ -218,9 +219,11 @@
    * The container queries that fold a row of chips `widths` wide by its own
    * width, within `range` (its own conditions, joined to each query): as
    * many chips as fit beside "+N", the rest in "+N", and every one where
-   * all fit; one "+K" stands for the width that leaves `K` out. Written by
-   * the server with its HTML, so the row is right at any width from the
-   * first paint, and nothing in it is measured.
+   * all fit; one "+K" stands for the width that leaves `K` out. The first
+   * chip always stands: where it is wider than the row leaves it beside
+   * "+N", it stands to that room and its words are cut, so "+N" never
+   * stands alone. Written by the server with its HTML, so the row is right
+   * at any width from the first paint, and nothing in it is measured.
    */
   function foldRules(
     id: string,
@@ -231,20 +234,24 @@
     const total = widths.length;
     const when = (...conditions: string[]) =>
       `@container tray ${[...range, ...conditions].join(" and ")}`;
-    /** The least width for the first `k` chips beside "+N" (or alone, `k` the whole row). */
+    /** The least width for the first `k` chips beside "+N" (or alone, `k` the whole row); the first chip stands at any width. */
     const beside = (k: number) =>
-      widths.slice(0, k).reduce((sum, width) => sum + width + GAP, 0) +
-      (k === total ? -GAP : MORE);
+      k === 1 && total > 1
+        ? 0
+        : widths.slice(0, k).reduce((sum, width) => sum + width + GAP, 0) +
+          (k === total ? -GAP : MORE);
     const all = beside(total);
-    const rules: string[] = [];
-    for (let i = 0; i < total; i += 1) {
+    const rules = [
+      `${when(atLeast(all, true))}{${row}>[data-fold-chip="0"]{max-width:calc(100% - ${GAP + MORE}px)}}`,
+    ];
+    for (let i = 1; i < total; i += 1) {
       const least = i === total - 1 ? all : beside(i + 1);
       rules.push(
         `${when(atLeast(least, true))}{${row}>[data-fold-chip="${i}"]{display:none}}`
       );
     }
-    for (let count = 1; count <= total; count += 1) {
-      const from = total - count === 0 ? 0 : beside(total - count);
+    for (let count = 1; count < total; count += 1) {
+      const from = beside(total - count);
       const to = count === 1 ? all : beside(total - count + 1);
       rules.push(
         `${when(atLeast(from), atLeast(to, true))}{${row}>[data-fold-more="${count}"]{display:flex}}`
@@ -629,11 +636,9 @@
   const foldStyle = $derived(
     chips.length > 1 ? foldStyleOf(foldId, chips) : ""
   );
-  /** Each "+N" the queries may show: one per count. */
+  /** Each "+N" the queries may show: one per count, the first chip always standing. */
   const foldCounts = $derived(
-    chips.length > 1
-      ? Array.from({ length: chips.length }, (_, i) => i + 1)
-      : []
+    Array.from({ length: Math.max(0, chips.length - 1) }, (_, i) => i + 1)
   );
   /** How many chips the "+N" last pressed held. */
   let folded = $state(0);
