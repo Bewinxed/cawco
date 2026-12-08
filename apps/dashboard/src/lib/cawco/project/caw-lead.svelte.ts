@@ -30,6 +30,7 @@
 import type { ProjectCap } from "@cawco/core/areas";
 import type { ArtifactNeed } from "@cawco/core/artifact-needs";
 import { bringIntoView } from "@cawco/core/bring-into-view";
+import { detach } from "@cawco/core/detach";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import {
   CAW_NO_MACHINE,
@@ -150,6 +151,9 @@ export class CawLead {
   }
   set open(next: boolean) {
     this.#open = next;
+    if (!next) {
+      this.#newWork = false;
+    }
     const id = this.#projectId();
     if (id) {
       store("local", openKey(id), next ? "1" : "0");
@@ -242,18 +246,64 @@ export class CawLead {
    */
   ask(text: string, place: StarterPlace): void {
     this.draft.press(text, place);
-    this.open = true;
+    detach(this.#bring(), "open Caw's panel");
   }
 
   /**
    * His open questions, brought to the person (the draft bar's Answer
-   * Caw): his panel open on his conversation, any question minimized there
-   * standing up again, and the keys in the first one's options, so a digit
-   * answers it. With his panel already open it still does all of that.
+   * Caw): his panel open on his conversation, landing on the first one
+   * ({@link landInPanel}), whether the panel was open already or opens with it.
    */
   async answerAsks(): Promise<void> {
     this.tab = "assistant";
+    await this.#bring();
+  }
+
+  /**
+   * New work asked for while the panel was put away (Ask Caw, the views
+   * bar's "+"): the panel that opens for it lands on the hero's composer,
+   * not on a question of the conversation it leaves.
+   */
+  #newWork = false;
+  /** Whether new work opened the panel, said once: the landing it asked for is had. */
+  #tookNewWork(): boolean {
+    const was = this.#newWork;
+    this.#newWork = false;
+    return was;
+  }
+
+  /**
+   * His panel open, by any way the person asks for it. Opening, the panel
+   * lands where its drawing says ({@link landInPanel}); already open, it lands
+   * again here.
+   */
+  async #bring(): Promise<void> {
+    if (this.#open) {
+      await this.landInPanel(false);
+      return;
+    }
     this.open = true;
+  }
+
+  /**
+   * Where the person lands as his panel is drawn (CawFloat, every way it
+   * opens: his seat, a starter, Ask Caw on the set-up bar, a page arriving
+   * on it). While he is asking something, on that question: Assistant in
+   * front, every question of his minimized there standing up again, and
+   * the keys in the first one's options, so a digit answers it (the
+   * board's own questions while it draws them, `setup-asks`). Otherwise,
+   * and on new work, the caret in his composer where `caret` says a
+   * keyboard is at hand; words a starter put there stay in it either way.
+   */
+  async landInPanel(caret: boolean): Promise<void> {
+    if (this.#tookNewWork() || this.asks.length === 0) {
+      if (caret) {
+        this.draft.focusWanted = true;
+      }
+      return;
+    }
+    this.tab = "assistant";
+    this.draft.focusWanted = false;
     for (const one of this.asks) {
       minimizedAsks.set(one.request.requestId, false);
     }
@@ -261,7 +311,7 @@ export class CawLead {
     for (let tries = 0; tries < 90; tries += 1) {
       await new Promise((done) => requestAnimationFrame(done));
       const option = document.querySelector<HTMLElement>(
-        `[data-caw-panel] :is(${QUESTION_KEYS})`
+        `:is([data-caw-panel], [data-slot="setup-asks"]) :is(${QUESTION_KEYS})`
       );
       // A card still folding back up is inert: the focus takes only once
       // it stands.
@@ -295,24 +345,28 @@ export class CawLead {
   }
 
   /**
+   * Ask Caw where something on the page offers it (the set-up bar): his
+   * panel open on his conversation, the caret in his composer, whether the
+   * panel was open already or opens with it; on his question while he is
+   * asking one ({@link landInPanel}).
+   */
+  talk(): void {
+    this.tab = "assistant";
+    this.draft.focusWanted = true;
+    detach(this.#bring(), "open Caw's panel");
+  }
+
+  /**
    * New work, told to him: his panel on a new conversation, the caret in
    * its composer (the head's Ask Caw, the views bar's "+"). What he does
    * with it (files tasks, starts a session, asks back) is his.
    */
-  /**
-   * Ask Caw where something on the page offers it (the set-up bar): his
-   * panel open on his conversation, the caret in his composer, whether the
-   * panel was open already or opens with it.
-   */
-  talk(): void {
-    this.tab = "assistant";
-    this.open = true;
-    this.draft.focusWanted = true;
-  }
-
   newConversation(): void {
     this.fresh = true;
     this.draft.focusWanted = true;
+    if (!this.#open) {
+      this.#newWork = true;
+    }
     this.open = true;
   }
 
