@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The project's page shell (apps/dashboard src/app.html): its layer order before any sheet, its viewport, its scheme, its faces' load. -->
+    <style>
+      @layer properties, theme, base, vendor, components, utilities, overrides;
+    </style>
+    <meta
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+      name="viewport"
+    />
+    <title>One page</title>
+    <script>
+      "use strict";
+      document.fonts.load('1em "Geist Variable"');
+      document.fonts.load('1em "Geist Mono Variable"');
+      document.fonts.load('1em "Nunito Variable"');
+    </script>
+  </head>
+  <body data-cawco>
+    <div id="page" style="display: contents"></div>
+    <script src="%ENTRY%" type="module"></script>
+  </body>
+</html>
