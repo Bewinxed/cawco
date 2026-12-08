@@ -162,7 +162,10 @@ import type {
   StageToolchain as StageToolchainType,
 } from "@cawco/core/stage";
 import type {
+  BuiltSizes as BuiltSizesType,
+  BuiltSize as BuiltSizeType,
   BuiltStories as BuiltStoriesType,
+  BuiltWidths as BuiltWidthsType,
   MediaBuild as MediaBuildType,
 } from "@cawco/core/stage-build";
 import type { TailnetOrigin as TailnetOriginType } from "@cawco/core/tailnet-https";
@@ -270,7 +273,10 @@ import type {
   BrowserKeyOutput,
   BrowserStateOutput,
   BuiltOnOutput,
+  BuiltSizeOutput,
+  BuiltSizesOutput,
   BuiltStoriesOutput,
+  BuiltWidthsOutput,
   CalledArtifactOutput,
   CanvasShapesOutput,
   CheckMachineViewOutput,
@@ -572,7 +578,10 @@ prove<
     Same<McpFieldsOutput, McpFieldsType>,
     Same<EmbedShapeOutput, EmbedShapeType>,
     Same<CanvasShapesOutput, CanvasShapesType>,
+    Same<BuiltSizeOutput, BuiltSizeType>,
+    Same<BuiltSizesOutput, BuiltSizesType>,
     Same<BuiltStoriesOutput, BuiltStoriesType>,
+    Same<BuiltWidthsOutput, BuiltWidthsType>,
     Same<MediaBuildOutput, MediaBuildType>,
     Same<DecisionMediaOutput, DecisionMediaType>,
     Same<MediaArtifactOutput, MediaArtifactType>,

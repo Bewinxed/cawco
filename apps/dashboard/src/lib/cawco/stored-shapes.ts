@@ -1159,16 +1159,33 @@ const CanvasShapesShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type CanvasShapesOutput = z.output<typeof CanvasShapesShape>;
 
+const BuiltSizeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ h: z.number(), w: z.number().nullable() })
+);
+export type BuiltSizeOutput = z.output<typeof BuiltSizeShape>;
+
+const BuiltSizesShape = /* @__PURE__ */ builtOnUse(() =>
+  z.record(z.string(), z.record(z.string(), BuiltSizeShape.unwrap()))
+);
+export type BuiltSizesOutput = z.output<typeof BuiltSizesShape>;
+
 const BuiltStoriesShape = /* @__PURE__ */ builtOnUse(() =>
   z.record(z.string(), z.record(z.string(), z.string()))
 );
 export type BuiltStoriesOutput = z.output<typeof BuiltStoriesShape>;
 
+const BuiltWidthsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.record(z.string(), z.record(z.string(), z.number().nullable()))
+);
+export type BuiltWidthsOutput = z.output<typeof BuiltWidthsShape>;
+
 const MediaBuildShape = /* @__PURE__ */ builtOnUse(() =>
   z.union([
     z.object({
+      sizes: BuiltSizesShape.unwrap().optional(),
       state: z.literal("built"),
       stories: BuiltStoriesShape.unwrap(),
+      widths: BuiltWidthsShape.unwrap().optional(),
     }),
     z.object({ state: z.literal("building") }),
     z.object({ state: z.literal("failed"), why: z.string() }),

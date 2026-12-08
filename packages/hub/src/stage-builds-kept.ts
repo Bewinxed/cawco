@@ -45,6 +45,21 @@ const HeldBuildSchema: z.ZodType<HeldBuild> = z.object({
     key: z.string(),
     ms: z.number(),
     stories: z.record(z.string(), z.record(z.string(), z.string())),
+    sizes: z
+      .record(
+        z.string(),
+        z.record(
+          z.string(),
+          z.object({
+            h: z.number(),
+            w: z.number().nullable(),
+          })
+        )
+      )
+      .optional(),
+    widths: z
+      .record(z.string(), z.record(z.string(), z.number().nullable()))
+      .optional(),
   }),
   names: z.record(z.string(), z.string()),
 });

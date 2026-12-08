@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import type {
+  BuiltSizes,
   BuiltStories,
   CanvasBuildOutput,
   StageBuilt,
@@ -20,7 +21,7 @@ import type {
 import { z } from "zod";
 
 /** A build's folder under its toolchain root (host.ts `BUILDS_DIR`). */
-const buildFolder = (root: string, artifact: string): string =>
+export const buildFolderOf = (root: string, artifact: string): string =>
   join(root, ".cawco/stage/builds", artifact);
 
 /** What the daemon keeps of a build: the build as the hub keeps it, the states files it was built from, and each file it read with its stamp. */
@@ -43,7 +44,7 @@ const RecordSchema = z.object({
 });
 
 const recordPath = (root: string, artifact: string): string =>
-  join(buildFolder(root, artifact), "record.json");
+  join(buildFolderOf(root, artifact), "record.json");
 
 /** The record of artifact `artifact`'s build at toolchain root `root`; null where none is kept or it doesn't read. */
 export async function buildRecord(
@@ -121,7 +122,7 @@ export async function keepBuild(
   startedAt: number,
   ms: number
 ): Promise<StageBuilt> {
-  const out = join(buildFolder(root, artifact), "out");
+  const out = join(buildFolderOf(root, artifact), "out");
   const hashed = Object.fromEntries(
     await Promise.all(
       output.files.map(async (name) => {
@@ -161,6 +162,7 @@ export async function keepBuild(
     key: hashOf(page, ...contentOf(output.files)).slice(0, 16),
     ms,
     stories,
+    widths: output.widths,
   };
   const stamps = Object.fromEntries(
     await Promise.all(
@@ -187,7 +189,7 @@ export async function builtFiles(
   if (record?.built.key !== key) {
     return {};
   }
-  const out = join(buildFolder(root, artifact), "out");
+  const out = join(buildFolderOf(root, artifact), "out");
   const read = await Promise.all(
     names.map(async (name) => {
       const file = resolve(out, name);
@@ -216,11 +218,29 @@ export async function dropBuild(
   if (!BUILD_NAME.test(artifact)) {
     return false;
   }
-  const folder = buildFolder(root, artifact);
+  const folder = buildFolderOf(root, artifact);
   const stood = await stat(folder).then(
     () => true,
     () => false
   );
   await rm(folder, { recursive: true, force: true });
   return stood;
+}
+
+/** Build `artifact`'s record given each story's size (core `BuiltSizes`): the build as the hub keeps it from now on. */
+export async function keepSizes(
+  root: string,
+  artifact: string,
+  sizes: BuiltSizes
+): Promise<StageBuilt> {
+  const record = await buildRecord(root, artifact);
+  if (!record) {
+    throw new Error(`The build of ${artifact} was not kept.`);
+  }
+  const built: StageBuilt = { ...record.built, sizes };
+  await writeFile(
+    recordPath(root, artifact),
+    JSON.stringify({ ...record, built } satisfies BuildRecord)
+  );
+  return built;
 }

@@ -404,6 +404,9 @@ export const graphWords = {
   mounting: (name: string) => `Loading ${name}…`,
   /** The component threw as it rendered on the stage. */
   mountFailed: (name: string) => `${name} failed to render`,
+  /** A Preview's story names a crop (`parameters.crop`) that nothing it draws matches, said in its Preview's place: the selectors, as written. */
+  cropFoundNothing: (story: string, selectors: readonly string[]) =>
+    `its story ${story} crops to ${selectors.join(", ")}, which it doesn't draw.`,
   tryAgain: "Try again",
   /** A section that isn't drawn, by why (core `StageErrorKind`); the stage's details stand under Show details. */
   sectionFailed: {

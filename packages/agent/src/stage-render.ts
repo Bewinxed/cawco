@@ -44,9 +44,12 @@
  * is the host's, and the browser dials it directly.
  */
 
+import { relative, resolve } from "node:path";
 import { type Bounded, Gone, readWhileLive } from "@cawco/core/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
 import {
+  CANVAS_EMBED_SEEN,
+  CANVAS_EMBED_SIZE,
   CANVAS_PATH,
   CANVAS_PLAN_ID,
   directionsDrawnKey,
@@ -82,9 +85,11 @@ import {
   untilLetGo,
 } from "./frame-picture";
 import {
+  hearShapes,
   layoutNow,
   partsNow,
   readAgainNow,
+  shapeStill,
   sweepNow,
   textNow,
 } from "./in-page/page";
@@ -944,5 +949,122 @@ export async function renderCanvas(
   } finally {
     pages.using -= 1;
     letGoIfIdle(key, pages);
+  }
+}
+
+/* --- A build's stories measured ------------------------------------------ */
+
+/** How many of a build's stories are drawn at once to be measured. Our call: the machine's other work goes on beside it. */
+const MEASURED_AT_ONCE = 4;
+/** How long one story has to say its size. Our call: past a whole-shell story's draw on a slow machine. */
+const MEASURE_MS = 20_000;
+/** How long a story's size must stand unchanged before it is taken. Our call: past a crop that follows an element arriving a frame later. */
+const STILL_MS = 400;
+
+/** Where a build is measured from: its page, the folder its files were written to, and the address they are named under (core `builtFilesBase`). */
+export interface BuildToMeasure {
+  base: string;
+  document: string;
+  out: string;
+}
+
+/**
+ * The size each of `stories` draws at in build `build`, at its own width,
+ * cropped (core stage-build.ts `BuiltSizes`): its page served on the
+ * daemon's loopback for the time it takes, each story's own Preview page
+ * opened in the shared Chromium and its shape read as a Preview hears it
+ * (core `CANVAS_EMBED_SIZE`), once it has stood still. A story that says
+ * no shape within {@link MEASURE_MS} is left unmeasured; no Chromium on
+ * the machine, none are.
+ */
+export async function measureBuilt(
+  build: BuildToMeasure,
+  stories: { file: string; story: string }[],
+  sandbox = chromiumSandboxed()
+): Promise<Map<string, { h: number; w: number | null }>> {
+  const sizes = new Map<string, { h: number; w: number | null }>();
+  if (stories.length === 0) {
+    return sizes;
+  }
+  const out = resolve(build.out);
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/m/") {
+        return new Response(build.document, {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      }
+      const file = pathname.startsWith(build.base)
+        ? resolve(out, decodeURIComponent(pathname.slice(build.base.length)))
+        : null;
+      const inside = file ? relative(out, file) : "..";
+      const read = Bun.file(file ?? "");
+      return inside.startsWith("..") || !(await read.exists())
+        ? new Response("Not found", { status: 404 })
+        : new Response(read);
+    },
+  });
+  const context = await openContext(
+    { viewport: { width: 1600, height: 1000 } },
+    sandbox
+  );
+  try {
+    await runPromise(
+      Effect.forEach(
+        stories,
+        ({ file, story }) =>
+          Effect.promise(() =>
+            measureOne(context, server.port ?? 0, file, story).then((size) => {
+              if (size) {
+                sizes.set(`${file}\n${story}`, size);
+              }
+            })
+          ),
+        { concurrency: MEASURED_AT_ONCE, discard: true }
+      )
+    );
+  } finally {
+    await closeContext(context);
+    server.stop(true);
+  }
+  return sizes;
+}
+
+/** One story's size, as its own Preview page says it once it stands still; null where it says none in time. */
+async function measureOne(
+  context: BrowserContext,
+  port: number,
+  file: string,
+  story: string
+): Promise<{ h: number; w: number | null } | null> {
+  const page = await context.newPage();
+  try {
+    // A Preview's page tells the page holding it its shape; opened on its own, that is itself.
+    await page.addInitScript(hearShapes, [
+      CANVAS_EMBED_SIZE,
+      CANVAS_EMBED_SEEN,
+    ] as const);
+    const query = new URLSearchParams({ by: "embed", file, story });
+    await page.goto(`http://127.0.0.1:${port}/m/?${query}`);
+    const said = await page.waitForFunction(shapeStill, STILL_MS, {
+      timeout: MEASURE_MS,
+      polling: 100,
+    });
+    const shape = (await said.jsonValue()) as {
+      height?: unknown;
+      width?: unknown;
+    } | null;
+    const height = shape?.height;
+    const width = shape?.width;
+    return typeof height === "number"
+      ? { h: height, w: typeof width === "number" ? width : null }
+      : null;
+  } catch {
+    return null;
+  } finally {
+    await page.close().catch(() => undefined);
   }
 }

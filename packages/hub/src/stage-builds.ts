@@ -419,7 +419,12 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
     const held = heldBuild(id);
     if (held) {
-      return { state: "built", stories: held.built.stories };
+      return {
+        state: "built",
+        stories: held.built.stories,
+        ...(held.built.sizes ? { sizes: held.built.sizes } : {}),
+        ...(held.built.widths ? { widths: held.built.widths } : {}),
+      };
     }
     const why = failed.get(id);
     return why === undefined ? { state: "building" } : { state: "failed", why };

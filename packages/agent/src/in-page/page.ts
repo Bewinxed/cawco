@@ -266,3 +266,38 @@ export const forcedAllNow = (stacks: readonly (readonly TraceFrame[])[]) =>
 export function namedNow(this: Element) {
   return window.__cawcoCanvas?.named?.(this) ?? null;
 }
+
+/** What a build's measured page said of its shape (agent stage-render.ts `measureBuilt`), and when. */
+interface ShapeHeard {
+  at: number;
+  shape: { height?: unknown; width?: unknown } | null;
+}
+
+/**
+ * Run before a build's own Preview page loads, opened on its own to be
+ * measured: what it tells the page holding it (itself, here) of its shape,
+ * kept with when (`size`, core `CANVAS_EMBED_SIZE`), and its box said to
+ * stand in the view once it loads (`seen`, core `CANVAS_EMBED_SEEN`).
+ */
+export function hearShapes([size, seen]: readonly [string, string]): void {
+  const heard: ShapeHeard = { at: 0, shape: null };
+  Object.assign(window, { __cawcoShape: heard });
+  addEventListener("message", (event) => {
+    if (event.data?.type === size) {
+      heard.shape = event.data;
+      heard.at = performance.now();
+    }
+  });
+  addEventListener("load", () => postMessage({ type: seen }, "*"));
+}
+
+/** The shape a measured page said, once it has stood unchanged `stillMs`; null until then. */
+export function shapeStill(
+  stillMs: number
+): { height?: unknown; width?: unknown } | null {
+  const heard = (window as unknown as { __cawcoShape?: ShapeHeard })
+    .__cawcoShape;
+  return heard?.shape && performance.now() - heard.at >= stillMs
+    ? heard.shape
+    : null;
+}

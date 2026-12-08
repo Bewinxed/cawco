@@ -25,6 +25,7 @@ import {
   type SheetOnPage,
   STORY_NAME,
   type Story,
+  storyCropOf,
 } from "@cawco/core/stage";
 import {
   STAGE_DIALS_WRITTEN,
@@ -452,6 +453,7 @@ function storyOf(value: unknown): Story | null {
     args: argsOf(raw.args),
     code: codeOf(raw.code),
     component: text(raw.component, SHEET_BOUNDS.text),
+    crop: storyCropOf(raw.crop),
     readOnly: readOnlyOf(raw.readOnly),
     label: text(raw.label, SHEET_BOUNDS.text),
     form: formOf(raw.form),

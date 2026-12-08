@@ -133,6 +133,8 @@ import {
 } from "@cawco/core/stage";
 import {
   BUILD_PATH,
+  type BuiltSize,
+  type BuiltSizes,
   builtFilesBase,
   type CanvasBuildAsk,
   type StageBuild,
@@ -141,6 +143,7 @@ import {
   type StageBuildDropped,
   type StageBuildFiles,
   type StageBuildFilesAsk,
+  type StageBuilt,
 } from "@cawco/core/stage-build";
 import {
   TUNE_PATH,
@@ -216,10 +219,12 @@ import {
 } from "./preview-room";
 import { fromPromise } from "./rejected";
 import {
+  buildFolderOf,
   buildRecord,
   builtFiles,
   dropBuild,
   keepBuild,
+  keepSizes,
   recordStands,
 } from "./stage-build";
 import {
@@ -242,6 +247,7 @@ import {
   closeReaders,
   idleReaders,
   listenerFor,
+  measureBuilt,
   type Rendered,
   renderCanvas,
 } from "./stage-render";
@@ -2551,6 +2557,7 @@ const CanvasBuildOutputSchema = z.object({
   files: z.array(z.string()),
   inputs: z.array(z.string()),
   stories: z.record(z.string(), z.record(z.string(), z.array(z.string()))),
+  widths: z.record(z.string(), z.record(z.string(), z.number().nullable())),
 });
 
 /**
@@ -2612,7 +2619,7 @@ async function buildNow(
       base: builtFilesBase(ask.artifact),
     } satisfies CanvasBuildAsk
   );
-  const built = await keepBuild(
+  const unsized = await keepBuild(
     stage.root,
     ask.artifact,
     files,
@@ -2620,10 +2627,68 @@ async function buildNow(
     startedAt,
     Date.now() - startedAt
   );
+  const built = await keepSizes(
+    stage.root,
+    ask.artifact,
+    await sizesOf(stage.root, ask.artifact, unsized, kept)
+  );
   console.info(
     `[stage] ${shortId(workspace.id)}: built ${ask.artifact} (${files.length} states files, ${Object.keys(built.files).length} files) in ${built.ms} ms`
   );
   return { built };
+}
+
+/**
+ * Each story's size in build `built` (core stage-build.ts `BuiltSizes`):
+ * the one the build before it measured, where its key didn't move; else
+ * measured now in the daemon's Chromium (stage-render.ts `measureBuilt`).
+ * One that can't be measured is left out, and its views stand at the size
+ * a view last said.
+ */
+async function sizesOf(
+  root: string,
+  artifact: string,
+  built: StageBuilt,
+  before: Awaited<ReturnType<typeof buildRecord>>
+): Promise<BuiltSizes> {
+  const sizes: BuiltSizes = {};
+  const unmeasured: { file: string; story: string }[] = [];
+  for (const [file, own] of Object.entries(built.stories)) {
+    const kept: Record<string, BuiltSize> = {};
+    sizes[file] = kept;
+    for (const [story, key] of Object.entries(own)) {
+      const was =
+        before?.built.stories[file]?.[story] === key
+          ? before.built.sizes?.[file]?.[story]
+          : undefined;
+      if (was) {
+        kept[story] = was;
+      } else {
+        unmeasured.push({ file, story });
+      }
+    }
+  }
+  const measured = await measureBuilt(
+    {
+      base: builtFilesBase(artifact),
+      document: built.document,
+      out: join(buildFolderOf(root, artifact), "out"),
+    },
+    unmeasured
+  ).catch((error: unknown) => {
+    console.warn(
+      `[stage] ${artifact}: its stories weren't measured: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return new Map<string, { h: number; w: number | null }>();
+  });
+  for (const { file, story } of unmeasured) {
+    const size = measured.get(`${file}\n${story}`);
+    const own = sizes[file];
+    if (size && own) {
+      own[story] = size;
+    }
+  }
+  return sizes;
 }
 
 /** Files of a design graph's build `ask.key` the hub doesn't hold yet, read off this machine's copy (stage-build.ts `builtFiles`); none from a tree no longer standing. */

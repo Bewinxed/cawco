@@ -39,6 +39,7 @@ import {
   CANVAS_EMBED_SEEN,
   CANVAS_EMBED_SIZE,
 } from "@cawco/core/stage";
+import { graphWords } from "@cawco/core/words/graph";
 
 /** Says `message` to the page holding the embed. */
 const say = (message: PageSays): void =>
@@ -56,6 +57,8 @@ export interface EmbedColumn {
   ready: () => boolean;
   /** The stories it draws, by name, for a warning. */
   stories: () => string[];
+  /** Each drawn story whose crop (core `StoryCrop`) has found nothing it draws yet, with what the crop names. */
+  uncut: () => { selector: string[]; story: string }[];
   /** Its widest story's own width; null where none names one. */
   width: () => number | null;
 }
@@ -75,6 +78,15 @@ export interface EmbedTeller {
  * didn't load: the height that held is said, and the canvas warns, naming
  * its stories.
  */
+/**
+ * How long a cropped story's element may take to arrive before its
+ * Preview says its crop found nothing: until then its shape waits, since
+ * the whole drawing is not what it shows. Our call: past an element that
+ * comes with its data a few frames after the mount (the @ menu opened by
+ * a typed `@`, usage lines read from their store).
+ */
+const CROP_WAIT_MS = 5000;
+
 function longMotionMs(): number {
   const value = getComputedStyle(document.documentElement)
     .getPropertyValue("--duration-slow")
@@ -124,11 +136,26 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
   }
   /** When the page holding it said its box stood in its view, by `performance.now()`; null until then. */
   let seenAt: number | null = null;
+  /** When its stories last mounted, by `performance.now()`: a story's settling is counted from its mount as much as from its being seen. */
+  let mountedAt = performance.now();
+  /**
+   * When its settling's wait started: once it has been seen and its stories
+   * mounted, the later of the two; null until it is seen. Counted from the
+   * seen alone, a story that mounted after its frame's load had used its
+   * whole wait by then, and said its shape mid-entrance (a dialog scaling
+   * in said 489x237, then 530x332).
+   */
+  const waitFrom = (): number | null =>
+    seenAt === null ? null : Math.max(seenAt, mountedAt);
   const longest = longMotionMs();
   /** How many times a drawing has laid out anew, or the column changed: a settle reads none since its frame's callback. */
   let changes = 0;
   /** A settle is asked for and not yet read. */
   let asked = false;
+  /** When a read first found a cropped story with nothing to crop to, since the stories mounted; null while none waits. */
+  let uncutSince: number | null = null;
+  /** The crop's wait is asked to end: its timer. */
+  let uncutTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** The shape said, unless it is the one said last. */
   const post = (height: number) => {
@@ -179,10 +206,11 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
 
   /** The column read once a frame went by with nothing laid out anew: the faces loaded and its arrivals ended first, then its height said. */
   function readShape(): void {
-    if (failed()) {
+    if (failed() || waitsOnCrop()) {
       return;
     }
-    const capped = seenAt !== null && performance.now() - seenAt >= longest;
+    const from = waitFrom();
+    const capped = from !== null && performance.now() - from >= longest;
     if (!(settledOnce || capped)) {
       if (document.fonts.status !== "loaded") {
         document.fonts.ready.then(ask, ask);
@@ -196,9 +224,9 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
         // ends: a skeleton's fade-in its cover pauses once it is ready), from
         // when it was seen, else from now; then reads which still run.
         readWithin(
-          seenAt === null
+          from === null
             ? longest
-            : Math.max(0, seenAt + longest - performance.now()),
+            : Math.max(0, from + longest - performance.now()),
           ended
         ).then(ask, ask);
         return;
@@ -212,6 +240,37 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
     }
     settledOnce = true;
     post(height);
+  }
+
+  /**
+   * A cropped story whose element hasn't arrived: its shape is not said
+   * (the whole drawing stands in its frame until the crop finds it, and a
+   * Preview that kept it would shrink as it came), read again as the cut
+   * changes its frame, and past {@link CROP_WAIT_MS} its Preview is told
+   * what its crop names that nothing draws.
+   */
+  function waitsOnCrop(): boolean {
+    const uncut = column.uncut();
+    if (uncut.length === 0) {
+      uncutSince = null;
+      clearTimeout(uncutTimer);
+      return false;
+    }
+    uncutSince ??= performance.now();
+    const left = uncutSince + CROP_WAIT_MS - performance.now();
+    if (left > 0) {
+      clearTimeout(uncutTimer);
+      uncutTimer = setTimeout(ask, left);
+      return true;
+    }
+    const why = uncut
+      .map((one) => graphWords.cropFoundNothing(one.story, one.selector))
+      .join(" ");
+    if (saidShape !== `failed ${why}`) {
+      saidShape = `failed ${why}`;
+      say({ type: CANVAS_EMBED_FAILED, why });
+    }
+    return true;
   }
 
   addEventListener("message", (event) => {
@@ -232,6 +291,8 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
     mounted: () => {
       atRest = true;
       settledOnce = false;
+      uncutSince = null;
+      mountedAt = performance.now();
     },
   };
 }

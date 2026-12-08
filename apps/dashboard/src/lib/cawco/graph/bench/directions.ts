@@ -108,6 +108,7 @@ export const traySheet = (
     args: { view: state.view },
     code: {},
     component: null,
+    crop: null,
     form: null,
     formUnread: null,
     from: null,

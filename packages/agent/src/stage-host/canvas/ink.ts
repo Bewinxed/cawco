@@ -1,11 +1,14 @@
 /**
- * How wide a drawing is: what its story draws, laid out at the story's
- * width but never padded out to it. A story shown as one cut of a screen
- * (the calls page's crop, a single bar) is as wide as that cut; one that
- * fills its screen, or draws across its whole width, is its width. One rule
- * for every reading of a drawing: a Preview's frame (embed.ts), the
- * report's box (rig.ts) and the picture (stage.ts `picture`).
+ * How big a drawing is, one rule for every reading of it: the design
+ * graph's frame, a Preview's (embed.ts), the report's box (rig.ts) and the
+ * picture (stage.ts `picture`). A story that names a crop
+ * (`parameters.crop`, core `StoryCrop`) is laid out at its own width and
+ * shown cut exactly to its element's border box and pad ({@link holdCrop});
+ * any other is what it draws, laid out at its width but never padded out to
+ * it ({@link drawnWidth}).
  */
+
+import type { StoryCrop } from "@cawco/core/stage";
 
 /** A color of no alpha, as a computed value writes it. */
 const NO_ALPHA = /^rgba\(.*,\s*0\)$|\/\s*0\)$/u;
@@ -102,8 +105,134 @@ function inkWidth(body: HTMLElement): number {
   return across - right <= Math.max(0, start) + 1 ? across : Math.ceil(right);
 }
 
-/** The width drawing body `body` stands at for every reading of it ({@link inkWidth}): its body's own where its story fills its screen (runtime.ts `sizeBody` set its height). */
-export function drawnWidth(body: HTMLElement): number {
-  const own = body.offsetWidth;
-  return body.style.blockSize ? own : Math.min(own, inkWidth(body));
+/** A box in px, from the drawing body's start. */
+export interface DrawnBox {
+  h: number;
+  w: number;
+  x: number;
+  y: number;
 }
+
+/**
+ * The box crop `crop` names in drawing `body`: the border boxes of every
+ * element its selectors find there, one box round them all, `pad` px out
+ * on each side, from the body's start; null where they find none.
+ */
+function cropBoxOf(body: HTMLElement, crop: StoryCrop): DrawnBox | null {
+  const from = body.getBoundingClientRect();
+  let box: { bottom: number; left: number; right: number; top: number } | null =
+    null;
+  for (const selector of crop.selector) {
+    let found: NodeListOf<Element>;
+    try {
+      found = body.querySelectorAll(selector);
+    } catch {
+      continue;
+    }
+    for (const el of found) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) {
+        continue;
+      }
+      box = box
+        ? {
+            left: Math.min(box.left, r.left),
+            top: Math.min(box.top, r.top),
+            right: Math.max(box.right, r.right),
+            bottom: Math.max(box.bottom, r.bottom),
+          }
+        : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }
+  }
+  if (!box) {
+    return null;
+  }
+  const x = Math.floor(box.left - from.left - crop.pad);
+  const y = Math.floor(box.top - from.top - crop.pad);
+  return {
+    x,
+    y,
+    w: Math.ceil(box.right - from.left + crop.pad) - x,
+    h: Math.ceil(box.bottom - from.top + crop.pad) - y,
+  };
+}
+
+/** Each cropped body's box as {@link holdCrop} last cut it. */
+const cutBoxes = new WeakMap<HTMLElement, DrawnBox>();
+
+/** Frame `frame` stood at `box` of its body `body`: as big as the box, clipping the rest, the body moved so the box stands at its start; the whole drawing where `box` is null. */
+function cutTo(frame: HTMLElement, body: HTMLElement, box: DrawnBox | null) {
+  if (box) {
+    cutBoxes.set(body, box);
+  } else {
+    cutBoxes.delete(body);
+  }
+  frame.style.inlineSize = box ? `${box.w}px` : "";
+  frame.style.blockSize = box ? `${box.h}px` : "";
+  frame.style.overflow = box ? "clip" : "";
+  frame.style.overflowClipMargin = box ? "0px" : "";
+  body.style.marginInlineStart = box ? `${-box.x}px` : "";
+  body.style.marginBlockStart = box ? `${-box.y}px` : "";
+}
+
+/**
+ * Frame `frame` held cut to the crop its story names ({@link cropBoxOf}),
+ * measured now and again in the next animation frame after its body lays
+ * out anew or its content changes, so a crop of an element that arrives or
+ * moves after the mount follows it. The release puts the whole drawing back.
+ */
+export function holdCrop(
+  frame: HTMLElement,
+  body: HTMLElement,
+  crop: StoryCrop
+): () => void {
+  let asked = 0;
+  const cut = () => {
+    asked = 0;
+    const box = cropBoxOf(body, crop);
+    const was = cutBoxes.get(body);
+    if (
+      box?.x !== was?.x ||
+      box?.y !== was?.y ||
+      box?.w !== was?.w ||
+      box?.h !== was?.h
+    ) {
+      cutTo(frame, body, box);
+    }
+  };
+  const soon = () => {
+    asked ||= requestAnimationFrame(cut);
+  };
+  const sizes = new ResizeObserver(soon);
+  sizes.observe(body);
+  const changes = new MutationObserver(soon);
+  changes.observe(body, { childList: true, subtree: true, attributes: true });
+  cut();
+  return () => {
+    cancelAnimationFrame(asked);
+    sizes.disconnect();
+    changes.disconnect();
+    cutTo(frame, body, null);
+  };
+}
+
+/** Whether drawing `body` stands cut to its crop: its crop found what it names ({@link holdCrop}). */
+export const cropHeld = (body: HTMLElement): boolean => cutBoxes.has(body);
+
+/** The box drawing `body` stands at for every reading of it: its crop's, where its story names one ({@link holdCrop}); else at its start, as tall as it lays out and as wide as it draws ({@link inkWidth}), its whole width where it fills its screen (runtime.ts `sizeBody` set its height). */
+export function drawnBox(body: HTMLElement, crop?: StoryCrop | null): DrawnBox {
+  const box = cutBoxes.get(body) ?? (crop ? cropBoxOf(body, crop) : null);
+  if (box) {
+    return box;
+  }
+  const own = body.offsetWidth;
+  return {
+    x: 0,
+    y: 0,
+    w: body.style.blockSize ? own : Math.min(own, inkWidth(body)),
+    h: body.offsetHeight,
+  };
+}
+
+/** How wide drawing `body` stands for every reading of it ({@link drawnBox}). */
+export const drawnWidth = (body: HTMLElement): number => drawnBox(body).w;

@@ -87,6 +87,7 @@ const sheetOf = (file: string): SheetOnPage => {
     code: {},
     column: 0,
     component: null,
+    crop: null,
     display: name,
     form: null,
     formUnread: null,
