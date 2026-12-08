@@ -96,6 +96,10 @@ import {
   isThingParent,
 } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
+import {
+  delegateWaitWords,
+  type WaitWords,
+} from "@cawco/core/words/delegate-waits";
 import { harnessWords } from "@cawco/core/words/harness";
 import { pauseClock } from "@cawco/core/words/machine-pause";
 import { plainOf } from "@cawco/core/words/triggers";
@@ -737,6 +741,8 @@ interface WorkItemDeps extends Pick<
    * `machineId` (machine-pause.ts); undefined when it is not paused.
    */
   readonly machinePaused: (machineId: string) => string | undefined;
+  /** When `machineId`'s pause ends, in epoch ms; undefined when it is not paused. */
+  readonly machinePausedUntil: (machineId: string) => number | undefined;
   /**
    * What `row`'s session cannot be started again without and is missing
    * now: its delegate type, its machine, or its account (server.ts); none
@@ -1450,6 +1456,7 @@ export const createWorkItems = ({
   missingFor,
   unblocked,
   machinePaused,
+  machinePausedUntil,
   olderBuild,
   modelRefusal,
   online,
@@ -1851,6 +1858,23 @@ export const createWorkItems = ({
     const machineId = asked?.workspace
       ? db.workspacesNamed(asked.workspace)[0]?.machineId
       : (asked?.machineId ?? parent?.machineId);
+    const owns = [...new Set((request.owns ?? []).map(globOf))];
+    const paused = (machineId && machinePaused(machineId)) || null;
+    const until = machineId ? machinePausedUntil(machineId) : undefined;
+    // What its chip says it waits for: the live work its files wait on, by
+    // its title; the files themselves are its panel's.
+    const wait = (): WaitWords => {
+      if (queued.requestUnread !== null) {
+        return delegateWaitWords.unread;
+      }
+      if (paused && until !== undefined) {
+        return delegateWaitWords.paused(pauseClock(until), paused);
+      }
+      const held = asked && parent ? heldBy(asked, parent) : undefined;
+      return held
+        ? delegateWaitWords.behind(held.item.title, held.globs)
+        : delegateWaitWords.queued(owns);
+    };
     return {
       id: queued.id,
       parentInstanceId: queued.parentInstanceId,
@@ -1862,11 +1886,12 @@ export const createWorkItems = ({
       queued: endedAt
         ? null
         : {
-            owns: [...new Set((request.owns ?? []).map(globOf))],
-            paused: (machineId && machinePaused(machineId)) || null,
+            owns,
+            paused,
             ...(queued.requestUnread === null
               ? {}
               : { unread: queued.requestUnread }),
+            ...wait(),
           },
       createdAt: queued.queuedAt.getTime(),
       endedAt: endedAt?.getTime() ?? null,
@@ -1935,7 +1960,10 @@ export const createWorkItems = ({
   // --- file ownership ---------------------------------------------------------
 
   /** Owned globs held by starts that have checked and not yet filed their item. */
-  const reserved = new Map<symbol, { repo: RepoRef; owns: string[] }>();
+  const reserved = new Map<
+    symbol,
+    { repo: RepoRef; owns: string[]; title: string }
+  >();
 
   /** The repository a live item works in. */
   const repoOfItem = (item: WorkItemRow): RepoRef | undefined => {
@@ -1983,10 +2011,7 @@ export const createWorkItems = ({
       const globs =
         sameRepo(repo, claim.repo) && globsOverlap(owns, claim.owns);
       if (globs) {
-        return {
-          item: { id: "(starting)", title: "Another start" },
-          globs,
-        };
+        return { item: { id: "(starting)", title: claim.title }, globs };
       }
     }
     return undefined;
@@ -2124,7 +2149,7 @@ export const createWorkItems = ({
       });
     }
     const key = Symbol("owns");
-    reserved.set(key, { repo, owns });
+    reserved.set(key, { repo, owns, title: request.title });
     return () => reserved.delete(key);
   };
 
@@ -2851,6 +2876,9 @@ export const createWorkItems = ({
     }
     const { request } = queued;
     if (heldBy(request, parent)) {
+      // The work it waits behind may have changed as another ended: its
+      // chip names what holds it now.
+      publish(queuedSummaryOf(queued));
       return;
     }
     startingQueued.add(queued.id);
@@ -4699,7 +4727,7 @@ export const createWorkItems = ({
 
   /** A completing item's status, as its chip says it. */
   const completingWords = (group: readonly { id: string; title: string }[]) =>
-    `waiting for ${group.length === 1 ? "the item" : `the ${group.length} items`} it delegated to end: ${groupWords(group)}`;
+    delegateWaitWords.delegates(group.length, groupWords(group));
 
   /** What `finish_item` answers an item whose own delegates are still live. */
   const completingText = (group: readonly { id: string; title: string }[]) =>
@@ -5426,7 +5454,10 @@ export const createWorkItems = ({
      * clears it.
      */
     holdWords: (itemId: string, words: string | null): void =>
-      landingRun.landingWait(itemId, words),
+      landingRun.landingWait(
+        itemId,
+        words === null ? null : delegateWaitWords.held(words)
+      ),
 
     /**
      * The hub's own item stopped by the hub, `why` kept as who stopped it: a

@@ -31,6 +31,7 @@
  */
 
 import { DAY_MS } from "@cawco/core/time";
+import type { WaitWords } from "@cawco/core/words/delegate-waits";
 import { cutShort } from "@cawco/core/words/helpers";
 import { pauseClock, stoppedWords } from "@cawco/core/words/machine-pause";
 import { Deferred, Effect, Schema } from "effect";
@@ -68,9 +69,10 @@ export interface CommandOptions {
   /**
    * Each change of what the run waits for, as its status says it ("queued
    * for the Mac's build slot behind …", "waiting: studio-mac is
-   * paused until 00:57"); null once it waits no more.
+   * paused until 00:57") and its chip ("waiting for the build slot"); null
+   * once it waits no more.
    */
-  readonly onWait?: (words: string | null) => void;
+  readonly onWait?: (words: WaitWords | null) => void;
   /**
    * Its owner ended (a work item stopped while it landed): a run not started
    * never starts, one waiting out a pause stops waiting, and one running is

@@ -17,6 +17,7 @@ import TrayCheckedPart from "./tray-checked-part.svelte";
 import TrayCrowdedPart from "./tray-crowded-part.svelte";
 import TrayPart from "./tray-part.svelte";
 import TrayPullsPart from "./tray-pulls-part.svelte";
+import TrayQueuedPart from "./tray-queued-part.svelte";
 
 export default {
   title: "Parts/Session",
@@ -43,6 +44,9 @@ export const DelegateTrayChecked = { component: TrayCheckedPart };
 
 /** A crowded tray: six delegates in every state a chip says, the oldest waiting on a decision page whose title is a sentence, and a pull request; as many as the row fits, the rest behind "+N". */
 export const DelegateTrayCrowded = { component: TrayCrowdedPart };
+
+/** A tray whose first chip is a delegate queued behind another's files: it names the work it waits for, the files are its panel's. */
+export const DelegateTrayQueued = { component: TrayQueuedPart };
 
 /** The tray with the pull requests a session opened: each named by its whole ref, one with failing checks, a draft. */
 export const DelegateTrayPulls = { component: TrayPullsPart };

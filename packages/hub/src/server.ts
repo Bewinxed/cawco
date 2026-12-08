@@ -8949,6 +8949,7 @@ export const createServer = (
       }),
     command: runOnMachine,
     machinePaused: (machineId) => machinePause.words(machineId),
+    machinePausedUntil: (machineId) => machinePause.until(machineId),
     olderBuild: (machineId) =>
       registry.agent(machineId) &&
       !speaksContract(agentProtocols.get(machineId))
