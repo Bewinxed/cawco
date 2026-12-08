@@ -11,7 +11,7 @@
 import { markerTag, readMarkerTag } from "@cawco/core/injected";
 import type { NeutralUserMessage } from "@cawco/core/session-messages";
 
-/** Each marker as the hubs before the tag wrote it, and the tag its words name. */
+/** Each marker as the hubs before the tag wrote it, and the tag its words name. The search index reads the same words off transcript files no migration rewrites (jsonl-parser text.ts `BEFORE_TAG`): keep the two in step. */
 const BEFORE: readonly {
   line: RegExp;
   tag: (said: RegExpExecArray) => string;
