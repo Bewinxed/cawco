@@ -188,6 +188,8 @@ export interface BootOptions {
   adapter: Adapter;
   /** The house faces' `@font-face` rules (Geist and Geist Mono), their files served beside the canvas. */
   faces: string;
+  /** Whether `sheet` is written as a frame answers it already (a build's own, stage-host framed-css.ts): its rules are left as they stand, so every frame shares one parse of it. */
+  framed?: (sheet: CSSStyleSheet) => boolean;
   /** A section's module; `fresh`, past whatever the browser kept of an import of it that failed. */
   load: (file: string, fresh?: boolean) => Promise<SectionModule>;
   /** Vite's `vite/module-runner`, from the Vite serving the page (host.ts `moduleRunnerModule`): loaded the first time a story needs a runner of its own. None in a build (host.ts `builtEntry`), whose stories seed the page's own modules. */
