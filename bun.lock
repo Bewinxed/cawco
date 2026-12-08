@@ -17,7 +17,7 @@
         "@types/fontkit": "2.0.9",
         "@types/node": "^26.6.4",
         "@types/subset-font": "2.3.0",
-        "bits-ui": "^2.20.6",
+        "bits-ui": "^2.24.0",
         "buffer": "^6.0.3",
         "colorjs.io": "^0.7.1",
         "drizzle-orm": "^0.45.3",
@@ -92,7 +92,7 @@
         "@tanstack/svelte-virtual": "3.13.52",
         "@videojs/html": "10.3.0",
         "@xyflow/svelte": "^1.7.0",
-        "bits-ui": "^2.20.6",
+        "bits-ui": "^2.24.0",
         "boneyard-js": "^1.10.0",
         "clipper2-ts": "2.0.1-18",
         "clsx": "^2.1.1",
@@ -434,8 +434,8 @@
   },
   "trustedDependencies": [],
   "patchedDependencies": {
-    "bits-ui@2.20.6": "patches/bits-ui@2.20.6.patch",
     "openai@7.19.0": "patches/openai@7.19.0.patch",
+    "bits-ui@2.24.0": "patches/bits-ui@2.24.0.patch",
     "vaul-svelte@1.0.0-next.7": "patches/vaul-svelte@1.0.0-next.7.patch",
     "@excalidraw/excalidraw@0.18.1": "patches/@excalidraw%2Fexcalidraw@0.18.1.patch",
     "@anthropic-ai/sdk@0.129.0": "patches/@anthropic-ai%2Fsdk@0.129.0.patch",
@@ -2206,7 +2206,7 @@
 
     "bind-event-listener": ["bind-event-listener@3.0.0", "", {}, "sha512-PJvH288AWQhKs2v9zyfYdPzlPqf5bXbGMmhmUIY9x4dAUGIWgomO771oBQNwJnMQSnUIXhKu6sgzpBRXTlvb8Q=="],
 
-    "bits-ui": ["bits-ui@2.20.6", "", { "dependencies": { "@floating-ui/core": "^1.8.0", "@floating-ui/dom": "^1.8.0", "esm-env": "^1.2.2", "runed": "^0.35.1", "svelte-toolbelt": "^0.10.7", "tabbable": "^6.5.1" }, "peerDependencies": { "@internationalized/date": "^3.8.1", "svelte": "^5.33.0" } }, "sha512-V4fgaFAtw+d8xS+3SBuLqouDsAo06991oJnW3hdEx0O1O/sl+BGLKKdZ0i4ZI1mgqT0JXJJ+6avI750OkvgZrA=="],
+    "bits-ui": ["bits-ui@2.24.0", "", { "dependencies": { "@floating-ui/core": "^1.8.0", "@floating-ui/dom": "^1.8.0", "esm-env": "^1.2.2", "runed": "^0.35.1", "svelte-toolbelt": "^0.10.7", "tabbable": "^6.5.1" }, "peerDependencies": { "@internationalized/date": "^3.8.1", "svelte": "^5.33.0" } }, "sha512-g5WmXDkmEogO1CpAsDAKroWi8hJDT6ornUTvctuAx/EYxShALY0p9LFCUe8cj1awx4k1Xe1pu9k4tmB/YeDrCA=="],
 
     "bl": ["bl@4.1.0", "", { "dependencies": { "buffer": "^5.5.0", "inherits": "^2.0.4", "readable-stream": "^3.4.0" } }, "sha512-1W07cM9gS6DcLperZfFSj+bWLtaPGSOHWhPiGzXmvVJbRLdG82sH/Kn8EtW1VqWVA54AKf2h5k5BbnIbwF3h6w=="],
 

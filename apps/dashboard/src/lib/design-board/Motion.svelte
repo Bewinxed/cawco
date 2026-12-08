@@ -61,18 +61,19 @@
     },
   ] as const;
 
-  /** What the page computes for each duration, in ms, read once it is laid out. */
+  /**
+   * What the page computes for each duration, in ms, read off the root's
+   * tokens as the group mounts, so its first paint says them: read a frame
+   * later, each stood at 0ms on the first paint and changed width after it.
+   */
   let ms = $state.raw(new Map<string, number>());
   const read = () => {
-    const frame = requestAnimationFrame(() => {
-      ms = new Map([
-        ["fast", dur("--duration-fast")],
-        ["base", dur("--duration-base")],
-        ["slow", dur("--duration-slow")],
-        ["loop", dur("--duration-loop")],
-      ]);
-    });
-    return () => cancelAnimationFrame(frame);
+    ms = new Map([
+      ["fast", dur("--duration-fast")],
+      ["base", dur("--duration-base")],
+      ["slow", dur("--duration-slow")],
+      ["loop", dur("--duration-loop")],
+    ]);
   };
 
   let foldOpen = $state(false);

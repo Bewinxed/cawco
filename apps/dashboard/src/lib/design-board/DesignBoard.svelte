@@ -13,7 +13,6 @@
   import conversation from "#lib/cawco/transcript/Conversation.stories.js";
   import ConversationFrame from "#lib/cawco/transcript/conversation-frame.svelte";
   import { Switch } from "#lib/components/ui/switch/index.js";
-  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
   import Foundation from "./Foundation.svelte";
   import {
@@ -59,36 +58,16 @@
     frames: framesOf(family),
   });
 
-  /**
-   * Every section stays mounted, and the browser skips drawing the ones off
-   * screen (`content-visibility: auto`, owner's pick, 2026-11-25). Each pane
-   * carries `contain-intrinsic-size: auto` from its first frame, so the
-   * browser remembers its real height while it is drawn (it remembers only
-   * for a box that carries `auto`), and skipping starts only once every
-   * pane has held its height through a frame: the kit's frames measure
-   * themselves as they mount and settle a frame or two later (a checkbox's
-   * pane 100px in its first frame, 156px in its second). So no section
-   * changes height as it comes into view, and the browser's scroll anchoring
-   * never moves the board under the reader. The 352px is only what a pane
-   * would stand at before it was ever drawn.
+  /*
+   * Every section stays mounted and is laid out at its real size from the
+   * first paint, on screen or off (the owner's rule, 2026-11-25: no section's
+   * height changes as it comes into view). Nothing is skipped: a section the
+   * browser skipped off screen (`content-visibility: auto`) kept the height it
+   * was last drawn at while its live content grew (the Transcript's pane,
+   * drawn at 1098px and back in view at 1122px), and moved the board under
+   * the reader as it came back. Its loops still rest off screen
+   * (`restOffscreen`).
    */
-  let skipping = $state(false);
-
-  /** Turns skipping on once a frame passes with no pane resized. */
-  const remember = (node: HTMLElement) => {
-    const seen = frameObserver((changed) => {
-      if (changed.length > 0) {
-        seen.request();
-        return;
-      }
-      skipping = true;
-      seen.disconnect();
-    });
-    for (const pane of node.querySelectorAll("[data-board-pane]")) {
-      seen.observe(pane);
-    }
-    return () => seen.disconnect();
-  };
 
   /** A section's anchor, from its title: what the index's links name. */
   const anchorOf = (title: string) =>
@@ -156,14 +135,11 @@
     <div
       data-board-pane
       {@attach restOffscreen}
-      class={[
-        elevatedVariants({
-          look: "panel",
-          flush: true,
-          class: "grid grid-cols-fit-80 intrinsic-auto-88",
-        }),
-        skipping && "content-visibility-auto",
-      ]}
+      class={elevatedVariants({
+        look: "panel",
+        flush: true,
+        class: "grid grid-cols-fit-80",
+      })}
     >
       {#each SCHEMES as scheme (scheme.scheme)}
         <div
@@ -285,7 +261,6 @@
     <div class="pt-space-4">{@render index()}</div>
   </nav>
   <div
-    {@attach remember}
     class="h-dvh min-w-0 flex-1 overflow-y-auto overscroll-contain pt-(--stage-room,0px)"
   >
     <div class="flex flex-col gap-space-8 p-space-6 max-phone:p-space-3">

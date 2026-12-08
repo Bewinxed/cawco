@@ -133,11 +133,7 @@ const twMergeConfig = {
       "inks-strong": ["inks-strong"],
       "tap-highlight": ["tap-highlight-none"],
       "touch-callout": ["touch-callout-none"],
-      "content-visibility": [
-        "content-visibility-hidden",
-        "content-visibility-auto",
-      ],
-      "contain-intrinsic-size": [{ "intrinsic-auto": [validators.isNumber] }],
+      "content-visibility": ["content-visibility-hidden"],
       "timeline-scope": ["timeline-scope-transcript-head"],
       "writing-mode": ["writing-vertical-rl"],
       direction: ["dir-rtl"],
