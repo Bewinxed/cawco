@@ -476,6 +476,7 @@ const StageBuildAnswerSchema: z.ZodType<StageBuildAnswer> = z.union([
   z.object({ fresh: z.literal(true) }),
   z.object({ built: StageBuiltSchema }),
   z.object({ failed: z.string() }),
+  z.object({ gone: z.string() }),
 ]);
 
 /** A reply the hub reads nothing of but whether the call failed: nothing, as the hub has it. */

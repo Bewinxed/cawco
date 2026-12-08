@@ -948,8 +948,9 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   /**
    * {@link onStage} on a tree as it stands, never one brought back: a
    * workspace that retired or is gone answers `gone` (its clone went with
-   * it, and what it wrote with that), for a call that removes something
-   * the stage wrote (stage-builds.ts `dropAway`).
+   * it, and what it wrote with that), for a call that must never bring a
+   * clone back: a view's look at a design's build, or a removal of what the
+   * stage wrote (stage-builds.ts).
    */
   const onStandingStage = async <K extends ControlName>(
     stageAt: StageAt,

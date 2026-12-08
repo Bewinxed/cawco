@@ -2580,7 +2580,12 @@ async function buildNow(
   workspace: WorkspaceRef,
   ask: StageBuild
 ): Promise<StageBuildAnswer> {
-  const tree = await treeOf(workspace, ports);
+  const tree = await builtTreeOf(workspace, ports);
+  if (!tree) {
+    return {
+      gone: `${workspace.path} is not standing on this machine any more, so its design isn't built again here.`,
+    };
+  }
   const stories = ask.files.map((file) => storyPath(tree, file));
   const [first] = stories;
   if (!first) {
@@ -2621,15 +2626,15 @@ async function buildNow(
   return { built };
 }
 
-/** Files of a design graph's build `ask.key` the hub doesn't hold yet, read off this machine's copy (stage-build.ts `builtFiles`). */
+/** Files of a design graph's build `ask.key` the hub doesn't hold yet, read off this machine's copy (stage-build.ts `builtFiles`); none from a tree no longer standing. */
 export async function stageBuildFiles(
   ports: StagePorts,
   workspace: WorkspaceRef,
   ask: StageBuildFilesAsk
 ): Promise<StageBuildFiles> {
-  const tree = await treeOf(workspace, ports);
+  const tree = await standingTreeOf(workspace, ports);
   const [first] = ask.files;
-  if (!first) {
+  if (!(first && tree)) {
     return { files: {} };
   }
   const { root } = stageFor(tree, storyPath(tree, first));
@@ -2664,6 +2669,23 @@ export async function dropStageBuild(
     throw error;
   }
 }
+
+/**
+ * The tree a design's build is looked at or made in: a place's stage clone
+ * brought in step with its checkout where it stands whole (its session's
+ * edits reach the build), never cut for it; a workspace's own clone where
+ * it stands. None where the tree retired or went: a view's look never
+ * brings a clone back, and the hub's last build stands (hub
+ * stage-builds.ts), as for a machine away.
+ */
+const builtTreeOf = async (
+  workspace: WorkspaceRef,
+  ports: StagePorts
+): Promise<Tree | undefined> =>
+  workspaceIdKind(workspace.id) === "place" &&
+  (await standingCloneOf(workspace))
+    ? await treeOf(workspace, ports)
+    : await standingTreeOf(workspace, ports);
 
 /** The tree `workspace` serves from as it stands ({@link treeOf}), a place's stage clone never cut; nothing for one gone or a design's, which is never built. */
 const standingTreeOf = async (

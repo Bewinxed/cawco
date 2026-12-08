@@ -93,9 +93,18 @@ export interface StageBuilt {
  */
 export type BuiltStories = Record<string, Record<string, string>>;
 
-/** What {@link STAGE_BUILD} answers: the hub's build still stands, a new one, or why none could be made. */
+/**
+ * What {@link STAGE_BUILD} answers: the hub's build still stands, a new
+ * one, why none could be made, or that its tree no longer stands on the
+ * machine (`gone`: its workspace or stage clone retired), which a look
+ * never cuts or brings back: the hub's last build stands, as for a machine
+ * away.
+ */
 export type StageBuildAnswer =
-  { fresh: true } | { built: StageBuilt } | { failed: string };
+  | { fresh: true }
+  | { built: StageBuilt }
+  | { failed: string }
+  | { gone: string };
 
 /** The daemon's control method that reads files of a build the hub doesn't hold yet ({@link StageBuildFilesAsk}). */
 export const STAGE_BUILD_FILES = "stageBuildFiles";
