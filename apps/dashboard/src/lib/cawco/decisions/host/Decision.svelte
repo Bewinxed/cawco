@@ -39,7 +39,10 @@
   reprompt"; the decision-page skill, steps 6-7).
 
   The page's one polite live region hears "Picked <option>" on a pick and
-  "Cleared <option>" when the pick is let go. A pick made from the keyboard
+  "Cleared <option>" when the pick is let go. A write the hub or the bounds
+  refused (an agent's browser writes no pick) is said instead, in the
+  refuser's words, over the card's options, which stand as the hub kept
+  them, until the next press on the card. A pick made from the keyboard
   lands in one frame, with no colour fade (L690: "A choice made from the
   keyboard … is instant, as every keyboard action is").
 -->
@@ -64,6 +67,7 @@
   import { fold, landFold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
+  import RowFault from "../../RowFault.svelte";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
   import DecidedBy from "./DecidedBy.svelte";
   import {
@@ -74,6 +78,8 @@
     type MediaWidths,
     PIECE_NAME,
     type PieceNames,
+    pressedIn,
+    refusal,
   } from "./page.svelte.js";
   import Words from "./Words.svelte";
   import { plainOf } from "./words";
@@ -403,7 +409,16 @@
   function arm() {
     pressed = performance.now();
     held = [...chosen];
+    pressedIn(id);
   }
+  /** Why the person's last write on this card was refused, the hub's or the bounds' words; the options stand as the hub kept them. */
+  const refusedHere = $derived(refusal.card === id ? refusal.reason : null);
+  // The refusal replaces what the live region said of the press ("Picked …"), which the hub did not keep.
+  $effect(() => {
+    if (refusedHere) {
+      untrack(() => page?.say(refusedHere));
+    }
+  });
   let body = $state<HTMLDivElement>();
   $effect(() => {
     const group = body;
@@ -464,6 +479,7 @@
     timer = setTimeout(() => {
       typing = false;
       if (note !== stored) {
+        pressedIn(id);
         bridge()
           ?.note(id, note)
           .catch(() => undefined);
@@ -528,6 +544,7 @@
     typing = false;
     clearTimeout(timer);
     if (note !== stored) {
+      pressedIn(id);
       bridge()
         ?.note(id, note)
         .catch(() => undefined);
@@ -572,6 +589,8 @@
     class="@container flex min-w-0 flex-col gap-space-4"
     data-slot="decision-body"
   >
+    <!-- A write of the person's the hub or the bounds refused (an agent's browser writes no pick): its reason first in the card's body, over the options, which stand as the hub kept them; the page's live region says it. -->
+    <RowFault data-slot="decision-refused" live={false} reason={refusedHere} />
     <!-- The kit's option tiles (`tiles`), each as tall as it holds (`own`): the group one column holding the options' own grid, which lays them out by their media. -->
     <OptionGroup
       aria-label={plainOf(question)}

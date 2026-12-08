@@ -68,12 +68,14 @@
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import cawDark from "../../../../../../../packages/hub/skills/decision-page/kit/caw/dark-ready.webp";
   import cawLight from "../../../../../../../packages/hub/skills/decision-page/kit/caw/light-ready.webp";
+  import RowFault from "../../RowFault.svelte";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
   import {
     bridge,
     hearWidths,
     MEDIA_WIDTHS,
     picks,
+    refusal,
     sent,
   } from "./page.svelte.js";
   import SetupTitle from "./SetupTitle.svelte";
@@ -291,6 +293,11 @@
           </h1>
         {/if}
       </header>
+      <!-- A write the hub or the bounds refused with no card pressed (a setup's field, a dial): said here, under the title. A card's own is said on the card (Decision.svelte). -->
+      <RowFault
+        data-slot="page-refused"
+        reason={refusal.card === null ? refusal.reason : null}
+      />
       {#if !bridge()}
         <Alert variant="warning">
           <AlertDescription>
