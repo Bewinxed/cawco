@@ -167,16 +167,23 @@ export const secretRangesOf = async (
   });
 };
 
-/** `text` with every secret found (module header) replaced by {@link REDACTED_SECRET}, overlapping finds as one. */
-export const redactSecrets = async (text: string): Promise<string> => {
+/** `text` with each of `ranges` (in order, apart, as {@link secretRanges} gives them) replaced by {@link REDACTED_SECRET}. */
+export const redactRanges = (
+  text: string,
+  ranges: readonly (readonly [start: number, end: number])[]
+): string => {
   let out = "";
   let at = 0;
-  for (const [start, end] of await secretRanges(text)) {
+  for (const [start, end] of ranges) {
     out += `${text.slice(at, start)}${REDACTED_SECRET}`;
     at = end;
   }
   return `${out}${text.slice(at)}`;
 };
+
+/** `text` with every secret found (module header) replaced by {@link REDACTED_SECRET}, overlapping finds as one. */
+export const redactSecrets = async (text: string): Promise<string> =>
+  redactRanges(text, await secretRanges(text));
 
 /**
  * Where the secrets stand in `text` ({@link secretRanges}), and every

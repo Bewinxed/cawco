@@ -192,20 +192,24 @@ export interface TranscriptAnswer {
  * hit's turns this way (hub find-tool.ts).
  */
 export interface TranscriptTurnsQuery {
-  /** When the centre was said, ms epoch, to the second. */
+  /** When the centre was said, ms epoch, to the second: of the records `docId` starts, the one said nearest it. */
   at?: number;
   /** The centre, by its record's id or the start of it; none: its latest turn. */
   docId?: string;
+  /** The centre's words from character `from` (a code point) on, `chars` of each column; none: the first few thousand. */
+  page?: { chars: number; from: number };
   /** The conversation, by every harness session id it went by. */
   sessions: string[];
   /** How many turns either side. */
   side: number;
 }
 
-/** One record of a conversation as its machine's index holds it, each column cut to a few thousand characters. */
+/** One record of a conversation as its machine's index holds it, each column cut to a few thousand characters; the centre's the page its query asked. */
 export interface TranscriptTurn {
   author: TranscriptAuthor;
   docId: string;
+  /** The centre alone: each column's whole length in code points; a machine before pages gives none. */
+  lengths?: { output: number; text: number; thinking: number };
   output: string | null;
   role: string;
   sidechain: boolean;

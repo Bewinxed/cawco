@@ -316,6 +316,7 @@ export class TranscriptSearchService {
         side: query.side,
         ...(query.docId ? { docId: query.docId } : {}),
         ...(query.at === undefined ? {} : { at: query.at }),
+        ...(query.page ? { page: query.page } : {}),
       },
       signal
     );

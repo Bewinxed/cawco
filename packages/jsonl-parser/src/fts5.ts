@@ -364,10 +364,12 @@ export interface TurnsOptions {
   sessions: readonly string[];
   /** The record at the centre, by its id or the start of it ({@link DOC_ID_PREFIX_MIN} characters or more); none: its latest turn. */
   docId?: string;
-  /** When the centre was said, ms epoch, to the second: it is sought there, not walked to. */
+  /** When the centre was said, ms epoch, to the second: of the records `docId` starts, the one said nearest it. */
   at?: number;
   /** How many turns either side of the centre. */
   side: number;
+  /** The centre's words from character `from` on, `chars` of each column: a page of a long turn; none: its first {@link TURN_CHARS}. */
+  page?: { chars: number; from: number };
 }
 
 /**
@@ -466,10 +468,12 @@ interface PlaceList {
   version: number;
 }
 
-/** One record of a conversation as `turns` answers it: its words, each column cut to {@link TURN_CHARS}. */
+/** One record of a conversation as `turns` answers it: its words, each column cut to {@link TURN_CHARS}; the centre's the page `TurnsOptions.page` asked. */
 export interface IndexedTurn {
   author: DocAuthor;
   docId: string;
+  /** The centre alone: each column's whole length, so a reader knows how much of it comes after the page it holds. */
+  lengths?: { output: number; text: number; thinking: number };
   output: string | null;
   role: string;
   /** Said inside a subagent (a sidechain): a neighbour never is; only a centre can be. */
@@ -488,7 +492,7 @@ export type TurnsAnswer =
 
 /** The shortest start of a record's id that `turns` takes for it: a handle's eight characters, less a margin. */
 const DOC_ID_PREFIX_MIN = 6;
-/** Each column of a turn `turns` answers, cut to this: the hub shows 2,000 characters of one at most. */
+/** Each column of a turn `turns` answers, cut to this: the hub shows 2,000 characters of a neighbour at most; the centre comes in pages its asker sizes ({@link TurnsOptions.page}). */
 export const TURN_CHARS = 8000;
 /**
  * How many records a walk through the time order reads for one side of
@@ -501,10 +505,6 @@ export const TURN_CHARS = 8000;
 const WALK_MAX = 20_000;
 /** How many records one step of a walk reads. */
 const WALK_CHUNK = 1000;
-/** How far either side of `TurnsOptions.at` the centre is sought, ms: `at` is to the second. */
-const AT_MARGIN_MS = 2000;
-/** Past every ISO time, as a walk's start from the newest. */
-const END_KEY = "￿";
 
 /** One record a walk passes: enough to tell whether it is the conversation's, and a turn. */
 interface Step {
@@ -2330,14 +2330,45 @@ export class TranscriptIndex {
 
   /**
    * A conversation's turns around one of its records, as the index holds
-   * them ({@link TurnsOptions}): the centre sought at its time (or walked to
-   * from the newest when no time is given), then up to `side` turns either
-   * side of it, walked to along the index's time order ({@link WALK_MAX}).
-   * A neighbour is a record with words or calls outside a subagent; a tool's
+   * them ({@link TurnsOptions}): the centre sought among the conversation's
+   * own records ({@link #centreOf}), then up to `side` turns either side of
+   * it, walked to along the index's time order ({@link WALK_MAX}). A
+   * neighbour is a record with words or calls outside a subagent; a tool's
    * answer or a thought alone is a turn only at the centre.
    */
   turns(options: TurnsOptions): TurnsAnswer {
     return section("search index: turns", () => this.#turnsNow(options));
+  }
+
+  /**
+   * The record `turns` centres on, read through `docs_conversation` from the
+   * conversation's own records alone, however long ago it was said: the one
+   * `docId` names (whole, or its start; of several, the one said nearest
+   * `at`, else the newest), or the conversation's latest turn.
+   */
+  #centreOf(sessions: ReadonlySet<number>, docId?: string, at?: number): Step | undefined {
+    const named =
+      docId === undefined
+        ? "d.sidechain = 0 AND (length(d.text) > 0 OR d.tools IS NOT NULL)"
+        : `(d.doc_id = ?2 OR (length(?2) >= ${DOC_ID_PREFIX_MIN} AND substr(d.doc_id, 1, length(?2)) = ?2))`;
+    return (
+      (this.db
+        .query(
+          `SELECT d.id, coalesce(d.ts, '') AS key, d.doc_id AS docId, d.session, d.sidechain,
+                  (length(d.text) > 0 OR d.tools IS NOT NULL) AS said
+           FROM docs d INDEXED BY docs_conversation
+           WHERE d.session IN (SELECT value FROM json_each(?1)) AND ${named}
+           ORDER BY CASE WHEN ?3 IS NULL THEN 0
+                         ELSE abs(coalesce(julianday(d.ts), 0) - julianday(?3)) END,
+                    coalesce(d.ts, '') DESC, d.doc_id DESC
+           LIMIT 1`,
+        )
+        .get(
+          JSON.stringify([...sessions]),
+          docId ?? null,
+          at === undefined ? null : new Date(at).toISOString(),
+        ) as Step | null) ?? undefined
+    );
   }
 
   #turnsNow(options: TurnsOptions): TurnsAnswer {
@@ -2353,20 +2384,7 @@ export class TranscriptIndex {
     const { docId } = options;
     const mine = (step: Step) => sessions.has(step.session);
     const turn = (step: Step) => mine(step) && step.sidechain === 0 && step.said === 1;
-    const named = (step: Step) =>
-      mine(step) &&
-      docId !== undefined &&
-      (step.docId === docId || (docId.length >= DOC_ID_PREFIX_MIN && step.docId.startsWith(docId)));
-    const from =
-      docId !== undefined && options.at !== undefined
-        ? { key: new Date(options.at + AT_MARGIN_MS + 1000).toISOString(), docId: "" }
-        : { key: END_KEY, docId: "" };
-    const floor =
-      docId !== undefined && options.at !== undefined
-        ? new Date(options.at - AT_MARGIN_MS).toISOString()
-        : "";
-    const sought = this.#walk(from, "before", 1, docId === undefined ? turn : named, floor);
-    const centre = sought.found[0];
+    const centre = this.#centreOf(sessions, docId, options.at);
     if (!centre) {
       return {
         missing:
@@ -2376,10 +2394,14 @@ export class TranscriptIndex {
       };
     }
     const side = Math.max(0, Math.trunc(options.side));
-    const before = this.#walk(centre, "before", side, turn, "");
-    const after = this.#walk(centre, "after", side, turn, "");
+    const before = this.#walk(centre, "before", side, turn);
+    const after = this.#walk(centre, "after", side, turn);
     const steps = [...before.found.toReversed(), centre, ...after.found];
-    const read = this.#turnWords(steps.map((step) => step.id));
+    const read = this.#turnWords(
+      steps.map((step) => step.id),
+      centre.id,
+      options.page ?? { from: 0, chars: TURN_CHARS },
+    );
     const turns = steps.flatMap((step) => {
       const words = read.get(step.id);
       return words ? [words] : [];
@@ -2394,8 +2416,8 @@ export class TranscriptIndex {
 
   /**
    * Up to `take` records `wanted` keeps, walked from `from` (not included)
-   * one way along `docs_key`, the index's time order, never below `floor`;
-   * and whether the walk left any behind: more of them, or records it did
+   * one way along `docs_key`, the index's time order (a record with no time
+   * is never one); and whether the walk left any behind: more of them, or records it did
    * not read ({@link WALK_MAX}).
    */
   #walk(
@@ -2403,7 +2425,6 @@ export class TranscriptIndex {
     way: "before" | "after",
     take: number,
     wanted: (step: Step) => boolean,
-    floor: string,
   ): { found: Step[]; more: boolean } {
     const found: Step[] = [];
     if (take < 1) {
@@ -2426,7 +2447,7 @@ export class TranscriptIndex {
     );
     let at = from;
     for (let read = 0; read < WALK_MAX; read += WALK_CHUNK) {
-      const steps = query.all(floor, at.key, at.docId, WALK_CHUNK) as Step[];
+      const steps = query.all("", at.key, at.docId, WALK_CHUNK) as Step[];
       for (const step of steps) {
         if (wanted(step)) {
           if (found.length === take) {
@@ -2444,28 +2465,46 @@ export class TranscriptIndex {
     return { found, more: true };
   }
 
-  /** Each of `ids` as `turns` answers it, its columns cut to {@link TURN_CHARS}. */
-  #turnWords(ids: number[]): Map<number, IndexedTurn> {
+  /**
+   * Each of `ids` as `turns` answers it, its columns cut to {@link TURN_CHARS};
+   * the record `centre`'s from `page.from` on, `page.chars` of each, with
+   * each column's whole length.
+   */
+  #turnWords(
+    ids: number[],
+    centre: number,
+    page: { chars: number; from: number },
+  ): Map<number, IndexedTurn> {
+    const from = Math.max(0, Math.trunc(page.from)) + 1;
+    const chars = Math.max(1, Math.trunc(page.chars));
+    const cut = (column: string) =>
+      `substr(${column}, CASE WHEN d.id = ?2 THEN ?3 ELSE 1 END, CASE WHEN d.id = ?2 THEN ?4 ELSE ${TURN_CHARS} END)`;
     const rows = this.db
       .prepare(
         `SELECT d.id, d.doc_id, r.value AS role, a.value AS author, d.ts, d.sidechain, d.tools,
-                substr(d.text, 1, ${TURN_CHARS}) AS text,
-                substr(d.thinking, 1, ${TURN_CHARS}) AS thinking,
-                substr(d.output, 1, ${TURN_CHARS}) AS output
-         FROM json_each(?) AS k
+                ${cut("d.text")} AS text,
+                ${cut("d.thinking")} AS thinking,
+                ${cut("d.output")} AS output,
+                length(d.text) AS text_chars,
+                coalesce(length(d.thinking), 0) AS thinking_chars,
+                coalesce(length(d.output), 0) AS output_chars
+         FROM json_each(?1) AS k
          JOIN docs d ON d.id = k.value
          JOIN strings r ON r.id = d.role
          JOIN strings a ON a.id = d.author`,
       )
-      .all(JSON.stringify(ids)) as {
+      .all(JSON.stringify(ids), centre, from, chars) as {
       author: DocAuthor;
       doc_id: string;
       id: number;
       output: string | null;
+      output_chars: number;
       role: string;
       sidechain: number;
       text: string;
+      text_chars: number;
       thinking: string | null;
+      thinking_chars: number;
       tools: string | null;
       ts: string | null;
     }[];
@@ -2482,6 +2521,15 @@ export class TranscriptIndex {
           thinking: row.thinking,
           tools: row.tools,
           output: row.output,
+          ...(row.id === centre
+            ? {
+                lengths: {
+                  text: row.text_chars,
+                  thinking: row.thinking_chars,
+                  output: row.output_chars,
+                },
+              }
+            : {}),
         },
       ]),
     );
