@@ -7314,10 +7314,17 @@ const TranscriptTurnShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       author: TranscriptAuthorShape.unwrap(),
       docId: z.string(),
-      lengths: z
-        .object({ output: z.number(), text: z.number(), thinking: z.number() })
-        .optional(),
       output: z.string().nullable(),
+      page: z
+        .object({
+          from: z.number(),
+          lengths: z.object({
+            output: z.number(),
+            text: z.number(),
+            thinking: z.number(),
+          }),
+        })
+        .optional(),
       role: z.string(),
       sidechain: z.boolean(),
       text: z.string(),
