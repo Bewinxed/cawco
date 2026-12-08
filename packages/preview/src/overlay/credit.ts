@@ -1,0 +1,197 @@
+/**
+ * What a press of the person's lets a page write (core page-writes.ts): the
+ * one rule the overlay's witness reads before a write leaves the page
+ * (witness.ts) and the doc's worker reads before it keeps one
+ * (doc-worker.ts), which only the witness tells of presses.
+ *
+ * A press stands for {@link CREDIT_MS}, the few seconds a note typed is kept
+ * once typing pauses or a setup's name once it rests, as the browser's own
+ * user activation lasts. What it lets the page write of the key it stands
+ * in ({@link Credit}):
+ *
+ * - `free`, a press anywhere in the element that names the key (a choice's
+ *   card, a control that keeps a value): its note, its words or its value,
+ *   never which options are picked, except that words of his own clear them;
+ * - `options`, a key pressed on an option (Space, a digit, an arrow), or a
+ *   change to a radio, a checkbox or a select: which options are picked too;
+ * - `option`, a click or tap on one option: that option taken, let go or
+ *   toggled, and nothing else;
+ * - `value`, the text a field holds as he typed it, or the place the
+ *   host's picker answered: that value alone.
+ *
+ * A Send stands apart ({@link SEND}): a press on a Send control, or
+ * ⌘/Ctrl+Enter.
+ */
+import type { ChoiceEntry } from "@cawco/core/choices";
+
+/**
+ * How long a press lets the page write, ms: Chromium's and Firefox's
+ * transient user activation, 5 s, which the overlay asked before.
+ */
+const CREDIT_MS = 5000;
+
+/** The key a Send's press is credited under: no state key is it (core choices `CHOICE_ID` refuses a control character). */
+export const SEND = "\u0000send";
+
+/** What one press lets the page write of one key. */
+type Credit =
+  | { kind: "free" }
+  | { kind: "options" }
+  | { kind: "option"; multiple: boolean; option: string }
+  | { kind: "value"; value: unknown };
+
+/** One press the witness saw, as it tells the worker: each key it stands in, and what it lets of each. */
+export type Press = { credit: Credit; key: string }[];
+
+/** One credit as the witness wrote it, read; null for anything else. */
+const creditOf = (said: unknown): Credit | null => {
+  if (typeof said !== "object" || said === null || !("kind" in said)) {
+    return null;
+  }
+  switch (said.kind) {
+    case "free":
+      return { kind: "free" };
+    case "options":
+      return { kind: "options" };
+    case "option":
+      return "option" in said &&
+        typeof said.option === "string" &&
+        "multiple" in said &&
+        typeof said.multiple === "boolean"
+        ? { kind: "option", option: said.option, multiple: said.multiple }
+        : null;
+    case "value":
+      return "value" in said ? { kind: "value", value: said.value } : null;
+    default:
+      return null;
+  }
+};
+
+/** A press as the witness wrote it (its JSON parsed), read: each entry with a key and a credit; any other entry dropped. */
+export const pressOf = (said: unknown): Press =>
+  Array.isArray(said)
+    ? said.flatMap((one: unknown) => {
+        if (
+          typeof one !== "object" ||
+          one === null ||
+          !("key" in one) ||
+          typeof one.key !== "string" ||
+          !("credit" in one)
+        ) {
+          return [];
+        }
+        const read = creditOf(one.credit);
+        return read ? [{ key: one.key, credit: read }] : [];
+      })
+    : [];
+
+/** The presses standing now, by key, each stamped with when it was heard. */
+export type Credits = Map<string, { at: number; credit: Credit }[]>;
+
+/** `press`, heard at `at` (`performance.now()`), kept among `credits`; those past {@link CREDIT_MS} let go. */
+export const credit = (credits: Credits, press: Press, at: number): void => {
+  for (const [key, held] of credits) {
+    const fresh = held.filter((one) => at - one.at < CREDIT_MS);
+    if (fresh.length === 0) {
+      credits.delete(key);
+    } else {
+      credits.set(key, fresh);
+    }
+  }
+  for (const { key, credit: one } of press) {
+    credits.set(key, [...(credits.get(key) ?? []), { at, credit: one }]);
+  }
+};
+
+/** `value` as JSON whose objects' keys stand sorted, so two values that hold the same data read the same however they were put together. */
+export const canonical = (value: unknown): string =>
+  JSON.stringify(value ?? null, (_key, held: unknown) =>
+    held && typeof held === "object" && !Array.isArray(held)
+      ? Object.fromEntries(
+          Object.entries(held).sort(([a], [b]) => (a < b ? -1 : 1))
+        )
+      : held
+  );
+
+const sameJson = (a: unknown, b: unknown): boolean =>
+  a === b || canonical(a) === canonical(b);
+
+/** The options `after` picks are `before`'s with `option` taken, let go or toggled. */
+const toggled = (
+  before: readonly string[],
+  after: readonly string[],
+  option: string,
+  multiple: boolean
+): boolean => {
+  if (!multiple) {
+    return (
+      (after.length === 1 && after[0] === option) ||
+      (after.length === 0 && before.length === 1 && before[0] === option)
+    );
+  }
+  const was = new Set(before);
+  const now = new Set(after);
+  return (
+    [...now].every((one) => was.has(one) || one === option) &&
+    [...was].every((one) => now.has(one) || one === option)
+  );
+};
+
+/** Whether one press's `credit` lets `before` become `after`. */
+const lets = (
+  one: Credit,
+  before: ChoiceEntry | undefined,
+  after: ChoiceEntry
+): boolean => {
+  const was = before?.options ?? [];
+  const options = !sameJson(was, after.options);
+  // A pick lets his own words go (core `changedEntry`): only words given are a note's change.
+  const note =
+    (before?.note ?? null) !== after.note ||
+    (!before?.ownWords && after.ownWords === true);
+  const value = !sameJson(before?.value ?? null, after.value);
+  switch (one.kind) {
+    case "options":
+      return true;
+    case "free":
+      return (
+        !options || (after.ownWords === true && after.options.length === 0)
+      );
+    case "option":
+      return (
+        !(note || value) &&
+        toggled(was, after.options, one.option, one.multiple)
+      );
+    case "value":
+      return !(options || note) && sameJson(after.value, one.value);
+    default:
+      return false;
+  }
+};
+
+/**
+ * Whether the presses standing now let the page write `after` over
+ * `before` at `key`, at `at`: one of them does. A write that takes a key
+ * out of `state` (`after` undefined) none lets: a page clears a pick by
+ * writing it with no option.
+ */
+export const credited = (
+  credits: Credits,
+  key: string,
+  before: ChoiceEntry | undefined,
+  after: ChoiceEntry | undefined,
+  at: number
+): boolean =>
+  after !== undefined &&
+  (credits.get(key) ?? []).some(
+    (one) => at - one.at < CREDIT_MS && lets(one.credit, before, after)
+  );
+
+/** Whether a Send's press stands now, at `at`; spent as it is read, so one press sends once. */
+export const sendPressed = (credits: Credits, at: number): boolean => {
+  const held = (credits.get(SEND) ?? []).filter(
+    (one) => at - one.at < CREDIT_MS
+  );
+  credits.delete(SEND);
+  return held.length > 0;
+};

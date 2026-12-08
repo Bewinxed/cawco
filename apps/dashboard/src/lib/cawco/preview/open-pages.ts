@@ -7,10 +7,9 @@
  * `writes`, core `SendBody.writes`), and the hub applies it before it reads
  * the picks. With no frame open, the hub's doc is all there is to send.
  */
-import { base64ToBytes, bytesToBase64 } from "@cawco/core/base64";
 import { readWithin } from "@cawco/core/bounded";
+import { joinedWrites } from "@cawco/core/page-writes";
 import { commentWords } from "@cawco/core/words/comments";
-import { mergeUpdates } from "yjs";
 
 /** One open frame's hand: its page's writes, base64; null when its page joined no doc. It lets go once `signal` aborts. */
 type Hand = (signal: AbortSignal) => Promise<string | null>;
@@ -38,8 +37,9 @@ export function holdOpen(artifactId: string, hand: Hand): () => void {
 
 /**
  * What every frame open on page `artifactId` in this tab holds that the
- * hub isn't known to, merged into one base64 update; undefined when none
- * is open (or none joined its doc), and the hub's doc is the truth. A
+ * hub isn't known to, each as its page's worker sealed it (core
+ * page-writes.ts), one after another; undefined when none is open (or none
+ * joined its doc), and the hub's doc is the truth. A
  * frame that doesn't answer in time fails the Send, saying so, rather than
  * sending without what it shows.
  */
@@ -59,16 +59,8 @@ export async function openPageWrites(
       return read.value;
     })
   );
-  const updates = handed.flatMap((one) => {
-    const bytes = one ? base64ToBytes(one) : null;
-    return bytes ? [bytes] : [];
-  });
-  if (updates.length === 0) {
-    return undefined;
-  }
-  return bytesToBase64(
-    updates.length === 1 ? updates[0] : mergeUpdates(updates)
-  );
+  const each = handed.flatMap((one) => (one ? [one] : []));
+  return each.length === 0 ? undefined : joinedWrites(each);
 }
 
 /** A frame's last ask of its page for its writes. */

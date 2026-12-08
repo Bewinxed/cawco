@@ -674,7 +674,7 @@ const canvasProblem = (change: Change): string | null => {
  * The words that refuse a pick written by an agent's browser: a page's
  * picks are the person's alone (hub person-acts.ts).
  */
-const AGENT_PICK =
+export const AGENT_PICK =
   "A pick on a decision card is the person's alone: an agent's browser writes none.";
 
 /** Whether the change wrote a pick (`state`) other than as it stood. */
@@ -747,11 +747,12 @@ export interface Gate {
   follow: (update: Uint8Array) => void;
   /**
    * Why `update`, from a client, may not be applied to the doc; null when
-   * it may, the copy holding it already. `agent`: the client is an agent's
-   * browser, which writes no pick ({@link AGENT_PICK}). After a refusal the
+   * it may, the copy holding it already. `picksRefused`: why the client
+   * writes no pick (an agent's browser, {@link AGENT_PICK}; a page's socket
+   * with no write key), which refuses any it writes. After a refusal the
    * copy holds what the doc won't: the gate is let go (docs.ts).
    */
-  problem: (update: Uint8Array, agent: boolean) => string | null;
+  problem: (update: Uint8Array, picksRefused: string | null) => string | null;
 }
 
 /** A gate on `doc`: its copy made from the doc's whole state, once. */
@@ -792,13 +793,16 @@ export const createGate = (doc: Doc): Gate => {
   return {
     destroy: () => copy.destroy(),
     follow: (update) => ledger.keep(take(update)),
-    problem: (update, agent) => {
+    problem: (update, picksRefused) => {
       let why: string | null;
       let moved: Moved | undefined;
       try {
         moved = take(update);
         const change = { after: copy, before: doc, ledger, moved };
-        why = agent && pickWritten(change) ? AGENT_PICK : stateProblem(change);
+        why =
+          picksRefused !== null && pickWritten(change)
+            ? picksRefused
+            : stateProblem(change);
       } catch {
         why = "That is not a Yjs update.";
       }

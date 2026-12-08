@@ -30,6 +30,7 @@
  */
 import { DIALS_REM, DIALS_ROOT } from "@cawco/core/dials-root";
 import { PAGE_FAULT_EVENT, type PageFault } from "@cawco/core/page-faults";
+import { KEEPS_ATTRIBUTE } from "@cawco/core/page-writes";
 import { mount } from "svelte";
 import { tokensOn } from "#lib/platform/motion/curves.svelte.js";
 import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
@@ -77,6 +78,8 @@ async function makeRoot(): Promise<void> {
   const dock = document.querySelector<HTMLElement>("[data-cawco-dials]");
   const host = document.createElement("cawco-dials");
   host.style.cssText = `all: initial; ${dock ? "display: block" : "position: fixed"};`;
+  // A press on its dials keeps `dials`, the one key they write (core page-writes.ts).
+  host.setAttribute(KEEPS_ATTRIBUTE, "dials");
   const shadow = host.attachShadow({ mode: "open" });
   const sheet = document.createElement("link");
   sheet.rel = "stylesheet";

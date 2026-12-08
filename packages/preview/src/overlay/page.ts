@@ -162,13 +162,13 @@ import { choiceOf, listenForPicks, optionOf } from "./pick";
 import { cropPicture } from "./picture";
 import { padded, startPins } from "./pins";
 import type { DraftTarget, Pins } from "./pins-types";
-import { NOT_PRESSED } from "./pressed";
 import { inkChrome } from "./radial";
 import { reactStackPlaces } from "./react-stack";
 import { scrollerRound } from "./scrollers";
 import { spotName } from "./spot-name";
 import { setResizing, steadyFrame } from "./steady-frame";
 import { startTune } from "./tune";
+import { NOT_PRESSED, witness } from "./witness";
 
 const INSPECTOR_PATH = /^(.*):(\d+):(\d+)$/u;
 /** A page hash: sha256, hex. */
@@ -296,6 +296,8 @@ label.className = "label";
 highlight.hidden = true;
 label.hidden = true;
 shadow.append(sheet, layer, highlight, label);
+// A press on the overlay's own layer (Comment mode's) names what stands under it.
+witness.own(host);
 /**
  * The One Target's anchor: the target of this page's document takes it,
  * and the highlight stands on it (core anchor-names.ts), through the document's
@@ -945,9 +947,11 @@ function ready() {
  * (fields.ts). All of them read and write the doc's `state` directly; the
  * host relays nothing. The one thing the page asks its host is
  * `cawco.pickPlace`, which needs the host's own pickers. Each write and Send
- * is the person's alone: one no press, click or key of theirs made just
- * now is refused to the page's script (pressed.ts), and a press a script
- * dispatched picks and types nothing (pick.ts, fields.ts).
+ * is the person's alone (core page-writes.ts): one no press of theirs on
+ * its control made just now is refused to the page's script (witness.ts),
+ * here and again in the doc's worker, which holds the key the hub keeps
+ * them by; and a press a script dispatched picks and types nothing
+ * (pick.ts, fields.ts).
  */
 
 const listeners = new Set<(current: State) => void>();
@@ -980,11 +984,8 @@ function failed(
 }
 
 /** Writes one change into the doc; refused with the bound's sentence, which the host also hears. */
-function change(
-  entry: ChoiceChange,
-  by: "host" | "page" = "page"
-): Promise<void> {
-  const problem = artifact.write(entry, by);
+function change(entry: ChoiceChange): Promise<void> {
+  const problem = artifact.write(entry);
   if (problem) {
     // A write no press of the person's made is refused to the page's script alone: the person did nothing to hear about.
     if (problem !== NOT_PRESSED) {
@@ -1661,8 +1662,8 @@ Object.defineProperty(window, "cawco", {
       if (!picked) {
         return null;
       }
-      // Picked by the person in the host's own picker: the host alone answers it (heardFromHost).
-      await change({ choice: "place", pageHash, value: picked }, "host");
+      // Picked by the person in the host's own picker, whose answer the witness heard from the host alone.
+      await change({ choice: "place", pageHash, value: picked });
       return picked;
     },
     open: async (id: string) => {

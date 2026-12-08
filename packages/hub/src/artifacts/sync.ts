@@ -13,7 +13,10 @@
  * A page's client may write the doc's `state`, within the bridge's bounds
  * (core `choiceEntryProblem`), the same the pane checks before it writes,
  * and never a pick's `settled` or `from` record, which the hub alone writes
- * (core `hubRecordWriteProblem`, artifacts/service.ts `settle` and `cite`). A
+ * (core `hubRecordWriteProblem`, artifacts/service.ts `settle` and `cite`);
+ * a page's only on a socket that holds its write key (core page-writes.ts,
+ * {@link ArtifactSocket.picksRefused}), as a Send's carried writes keep a
+ * pick only sealed with it ({@link takeSentWrites}). A
  * canvas's screen may write its `elements` and `files`, its pen mode in
  * `meta`, and its claims and results on the agent's `requests`, within the
  * canvas's bounds (core `CANVAS_LIMITS`). Either may write the person's ink,
@@ -40,6 +43,7 @@ import { getMeta, setMeta } from "@cawco/core/doc-meta";
 import { DOC_REPLACED, replacedMessage } from "@cawco/core/doc-swap";
 import { writeStateFile } from "@cawco/core/state-file";
 import { docSwapWords } from "@cawco/core/words/doc-swap";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { problemResponse } from "elysia/error";
 import { createDecoder, readVarUint, readVarUint8Array } from "lib0/decoding";
 import {
@@ -64,6 +68,7 @@ import type { StoreKey } from "../db/page-stores";
 import type { ArtifactClient, ArtifactDocs } from "./docs";
 import { picturePath } from "./page-store";
 import type { PageStoresShape, StoreClient } from "./page-stores";
+import { sentWritesOf } from "./write-key";
 
 /** y-websocket's sync message type (its server's `messageSync`). */
 const MESSAGE_SYNC = 0;
@@ -134,6 +139,13 @@ export interface ArtifactSocket {
   at?: string;
   /** The origin its updates are applied under, so they are not sent back to it. */
   origin?: { client: ArtifactClient };
+  /**
+   * Why it writes no pick: an agent's browser's (gate.ts `AGENT_PICK`), or
+   * a page's socket that holds no write key (core page-writes.ts), whose
+   * writes no press of the person's stands behind. None for the person's
+   * pane and a page's socket with its key.
+   */
+  picksRefused?: string;
   /** A page's main view, by the id its overlay joined with (`?placer=<id>` on its socket): {@link electPlacer} names one of them. */
   placer?: string;
   /**
@@ -390,7 +402,11 @@ const takeUpdate = (
   update: Uint8Array,
   origin: { client: ArtifactClient } | undefined
 ): string | null => {
-  const why = docs.problem(artifactId, update, origin?.client.agent === true);
+  const why = docs.problem(
+    artifactId,
+    update,
+    origin?.client.picksRefused ?? null
+  );
   if (why) {
     return why;
   }
@@ -410,24 +426,34 @@ const takeUpdate = (
  * artifact `artifactId`'s doc as the socket's would be ({@link takeUpdate}),
  * one person's change by a client no socket holds, so every joined client
  * hears the update, the page's own socket among them, which may already
- * hold it. Why they aren't, or null once they are: every Send's route
- * (the page's, the panel's, the Decisions tab's) applies them before it
- * reads the picks.
+ * hold it. A pick among them is kept only when the page's worker sealed
+ * them with the page's write key (core `sealedWrites`): the page's realm
+ * hands them to the panel that sends them, and a script there seals none.
+ * Why they aren't, or null once they are: every Send's route (the page's,
+ * the panel's, the Decisions tab's) applies them before it reads the picks.
  */
 export const takeSentWrites = (
   docs: ArtifactDocs,
   artifactId: string,
   writes: string
-): string | null =>
-  takeUpdate(docs, artifactId, new Uint8Array(Buffer.from(writes, "base64")), {
-    client: {
-      beat: () => undefined,
-      close: () => undefined,
-      replaced: () => undefined,
-      screen: false,
-      send: () => undefined,
-    },
-  });
+): string | null => {
+  for (const { sealed, update } of sentWritesOf(artifactId, writes)) {
+    const why = takeUpdate(docs, artifactId, update, {
+      client: {
+        beat: () => undefined,
+        close: () => undefined,
+        replaced: () => undefined,
+        screen: false,
+        send: () => undefined,
+        ...(sealed ? {} : { picksRefused: pageWritesWords.unkeyedPick }),
+      },
+    });
+    if (why) {
+      return why;
+    }
+  }
+  return null;
+};
 
 /**
  * What of Bun's `ServerWebSocket` the artifact socket's handlers read: its
@@ -505,6 +531,9 @@ export const artifactSocket = (docs: ArtifactDocs) => ({
       close: () => socket.close(ARTIFACT_GONE, "This artifact was removed."),
       screen: socket.data.screen,
       ...(socket.data.agent ? { agent: true as const } : {}),
+      ...(socket.data.picksRefused
+        ? { picksRefused: socket.data.picksRefused }
+        : {}),
       ...(socket.data.placer
         ? { placer: { id: socket.data.placer, shown: true } }
         : {}),

@@ -26,6 +26,7 @@ import {
   fileViewerFile,
   opensAsFile,
 } from "@cawco/core/file-viewer";
+import { WRITE_KEY_DATA } from "@cawco/core/page-writes";
 import type { PreviewDown } from "@cawco/core/preview/protocol";
 import {
   type HubReach,
@@ -79,6 +80,7 @@ import { ElysiaStatus } from "elysia";
 import { serveCanvas } from "../artifacts/canvas";
 import { folderFileAt, previewFolderOf } from "../artifacts/preview-folder";
 import { ARTIFACT_PATH, STORE_PATH } from "../artifacts/sync";
+import { writeKeyOf } from "../artifacts/write-key";
 import { reached as answered, dataOf, refusalText, succeeded } from "../client";
 import { ARTIFACTS_ROOT, PREVIEW_PORTS_TEXT } from "../config";
 import type { ArtifactDocumentRow } from "../db/artifact-documents";
@@ -164,6 +166,53 @@ export interface ServeEnv {
   /** A socket opened on origin `key`: a frame of it stands on a screen; the release, as it closes. */
   watch: (key: string) => () => void;
 }
+
+/**
+ * Whether `request` is a browser's navigation to a document or a frame
+ * (Fetch Metadata, which no script sets: `Sec-Fetch-*` are forbidden
+ * request headers): the one load a page's write key is served to (core
+ * page-writes.ts). A script's `fetch` of the page is `cors` or
+ * `same-origin` mode, and gets none; a browser that sends no Fetch
+ * Metadata gets none, and its page writes no pick.
+ */
+const navigated = (request: Request): boolean => {
+  const dest = request.headers.get("sec-fetch-dest");
+  return (
+    request.headers.get("sec-fetch-mode") === "navigate" &&
+    (dest === "document" || dest === "iframe")
+  );
+};
+
+/**
+ * Whether `request` fetches a service worker's script (`Service-Worker:
+ * script`, which the browser alone sends): a page's own script registering
+ * one could read every document of its origin as it is served, write key
+ * and all, so no file of a page or a folder is served as one.
+ */
+const askedAsServiceWorker = (request: Request): boolean =>
+  request.headers.get("service-worker") === "script";
+const noServiceWorker = (): Response =>
+  new Response("A page's files register no service worker.", { status: 403 });
+
+/**
+ * A page's document's headers: `no-cache` with its ETag, or kept for good
+ * at a folder's key; and a document that carries the page's write key never
+ * kept, so no cache hands it to a script's own fetch of it (core
+ * page-writes.ts).
+ */
+const documentHeaders = (
+  keyed: boolean,
+  versioned: boolean,
+  type: string,
+  etag: string
+): Record<string, string> =>
+  keyed
+    ? { "cache-control": "no-store", "content-type": type }
+    : {
+        "cache-control": versioned ? IMMUTABLE : "no-cache",
+        "content-type": type,
+        etag,
+      };
 
 /**
  * What every answer on a preview origin carries: who may frame it, and its
@@ -641,6 +690,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     pathname: string,
     owner: string,
     reachedAt: URL,
+    keyed: boolean,
     mount = "/"
   ): Promise<Response> {
     const versioned = versionedFile(pathname);
@@ -680,12 +730,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       env.portOf(owner) ?? null,
       env.hostPattern()?.domain ?? null,
     ]);
-    const headers = {
-      "cache-control": versioned === null ? "no-cache" : IMMUTABLE,
-      "content-type": body.type,
-      etag,
-    };
-    if (sameEtag(request.headers.get("if-none-match"), etag)) {
+    const headers = documentHeaders(keyed, versioned !== null, body.type, etag);
+    if (!keyed && sameEtag(request.headers.get("if-none-match"), etag)) {
       return new Response(null, { status: 304, headers });
     }
     const embedAt = embedsAt(owner, reachedAt, ports);
@@ -695,6 +741,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       overlayAt,
       pathname,
       versioned: versioned !== null,
+      writeKey: keyed ? writeKeyOf(artifactId) : null,
     });
     return new Response(composed.body, {
       headers: composed.links ? { ...headers, link: composed.links } : headers,
@@ -719,7 +766,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   async function serveFolder(
     request: Request,
     row: FolderRow,
-    url: URL
+    url: URL,
+    keyed: boolean
   ): Promise<Response> {
     const root = await folderRootOf(row);
     if (root instanceof Response) {
@@ -746,11 +794,16 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return new Response(file, { headers });
     }
     // Its overlay's tag names the artifact, so a page opened alone joins its
-    // doc (preview overlay/page.ts) and loads again when its files move.
+    // doc (preview overlay/page.ts) and loads again when its files move; a
+    // load a browser navigated to carries the page's write key, never kept.
     const page = injectOverlay(await file.text(), {
       artifact: row.id,
       kind: "preview",
+      ...(keyed ? { [WRITE_KEY_DATA]: writeKeyOf(row.id) } : {}),
     });
+    if (keyed) {
+      headers.set("cache-control", "no-store");
+    }
     return new Response(
       versioned === null
         ? versionAssets(page, await folderKey(root), "/", url.pathname)
@@ -1033,7 +1086,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   function pageById(
     request: Request,
     url: URL,
-    key: string
+    key: string,
+    keyed: boolean
   ): Promise<Response> | Response | null {
     const paged = url.pathname.match(PAGE_PATH);
     if (!(paged?.[1] && paged[2])) {
@@ -1053,6 +1107,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       rest,
       key,
       url,
+      keyed,
       `/__cawco/page/${artifactId}/`
     );
   }
@@ -1061,7 +1116,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   async function byId(
     request: Request,
     url: URL,
-    key: string
+    key: string,
+    keyed: boolean
   ): Promise<Response | null> {
     const { pathname } = url;
     if (pathname.startsWith(DECISION_ASSETS)) {
@@ -1078,9 +1134,15 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
     return (
       (await canvasById(request, url, key)) ??
-      (await pageById(request, url, key))
+      (await pageById(request, url, key, keyed))
     );
   }
+
+  /** Whether origin `key` shows a machine's preview, whose app is its own: a service worker of its is its own too. */
+  const machineServes = (key: string): boolean => {
+    const row = env.store.rowAt(key);
+    return !!row && isEmbed(key) && servedByMachine(row);
+  };
 
   /** What origin `key` shows at `url`: a page or a canvas the hub holds, or a machine's preview relayed. */
   async function serveShown(
@@ -1088,7 +1150,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     server: Server<ListenerSocket>,
     key: string,
     url: URL,
-    direct: boolean
+    direct: boolean,
+    keyed: boolean
   ): Promise<Response | undefined> {
     const { pathname } = url;
     const row = env.store.rowAt(key);
@@ -1114,10 +1177,10 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
           state: document?.seedState ?? "",
         }));
       }
-      return servePage(request, row.id, pathname, key, url);
+      return servePage(request, row.id, pathname, key, url, keyed);
     }
     if (isEmbed(key) && isFolderRow(row)) {
-      return serveFolder(request, row, url);
+      return serveFolder(request, row, url, keyed);
     }
     if (!(isEmbed(key) && servedByMachine(row))) {
       previewFailed(HOP, key, "its machine's preview is on its own origin");
@@ -1158,14 +1221,21 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     ) {
       return toHub(request, server, key, lock);
     }
-    const found = await byId(request, url, key);
+    // The person's navigation to a page is served its write key; a
+    // session's pass, a script's fetch, an embed or an object none. No file
+    // of a page or a folder is served as a service worker's script.
+    const keyed = navigated(request) && !passOf(request, lock, key)?.instanceId;
+    if (askedAsServiceWorker(request) && !machineServes(key)) {
+      return noServiceWorker();
+    }
+    const found = await byId(request, url, key, keyed);
     if (found) {
       return found;
     }
     if (hubsOwn(pathname)) {
       return new Response("Not found", { status: 404 });
     }
-    return serveShown(request, server, key, url, direct);
+    return serveShown(request, server, key, url, direct, keyed);
   }
 
   return {

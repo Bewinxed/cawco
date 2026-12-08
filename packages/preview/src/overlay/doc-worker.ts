@@ -5,23 +5,34 @@
  * never hears of ours; a page with none loads none.
  *
  * It holds the doc the hub keeps (Projects spec §5.10, D23), joined over
- * the y-websocket protocol on a socket the page opens for it (its
- * `WebSocket`, so the page's own patches and a probe's routes see it, as
- * they saw the overlay's socket on the page), the copy kept on the device
- * (y-indexeddb, per artifact, in the page's origin's IndexedDB), and the
- * sweep that keeps a deleted pin deleted (core comments.ts
+ * the y-websocket protocol on a socket of its own, the copy kept on the
+ * device (y-indexeddb, per artifact, in the page's origin's IndexedDB), and
+ * the sweep that keeps a deleted pin deleted (core comments.ts
  * `honourDeletions`). Every transaction's changes to the maps the page
  * reads go to its mirror (mirror.ts), and the page's writes come back as
  * batches of plain values. A canvas's host page, which runs a Yjs of its
  * own, takes the doc's whole state and its changes as bytes.
  *
+ * It is where a page's answers are the person's own (core page-writes.ts):
+ * it holds the page's write key, which no script of the page's ever sees,
+ * opens the socket with it and posts the Send with it, and hears the page
+ * on the overlay's witness's port alone (witness.ts). A write of the
+ * page's to `state` is kept only when a press the witness told of lets it
+ * (credit.ts); one no press lets is put back as the doc holds it. What the
+ * device kept of the doc is taken only when its seal, the key's HMAC of
+ * its `state`, is the worker's own: a script of the page's may write the
+ * page's IndexedDB, never a seal.
+ *
  * Built into the overlay's bundle as text (preview proxy.ts
  * `bundleOverlay`), and started from it as a blob (artifact.ts).
  */
 
+import { bytesToBase64 } from "@cawco/core/base64";
+import type { ChoiceEntry } from "@cawco/core/choices";
 import {
   honourDeletions,
   indexEntries,
+  isSendControl,
   lostWrites,
 } from "@cawco/core/comments/model";
 import {
@@ -33,6 +44,7 @@ import {
   watchSilence,
 } from "@cawco/core/doc-link";
 import { MIRRORED_MAPS } from "@cawco/core/doc-maps";
+import { getMeta } from "@cawco/core/doc-meta";
 import {
   carryOver,
   clearOfRetired,
@@ -40,6 +52,11 @@ import {
   type Retired,
   retiredFrom,
 } from "@cawco/core/doc-swap";
+import {
+  sealedWrites,
+  WRITE_KEY_HEADER,
+  WRITE_KEY_PARAM,
+} from "@cawco/core/page-writes";
 import { cutShort } from "@cawco/core/words/helpers";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { readAuthMessage } from "y-protocols/auth";
@@ -55,7 +72,23 @@ import {
   type Transaction,
   type Map as YMap,
 } from "yjs";
-import type { ChangeOrigin, FromWorker, ToWorker, WriteOp } from "./doc-wire";
+import {
+  type Credits,
+  canonical,
+  credit,
+  credited,
+  pressOf,
+  sendPressed,
+} from "./credit";
+import {
+  type ChangeOrigin,
+  type FromWorker,
+  SEND_HOLD_MS,
+  type SendOutcome,
+  type ToWorker,
+  type Trust,
+  type WriteOp,
+} from "./doc-wire";
 
 /** Attempts in a row that never opened, after which the link is said lost. */
 const STALLS_LOST = 2;
@@ -63,11 +96,49 @@ const STALLS_LOST = 2;
 const worker = globalThis as unknown as {
   addEventListener: (
     type: "message",
-    listener: (event: MessageEvent<ToWorker>) => void
+    listener: (event: MessageEvent<unknown>) => void
   ) => void;
-  postMessage: (message: FromWorker) => void;
 };
-const post = (message: FromWorker) => worker.postMessage(message);
+
+/** The witness's word and port, once it came: the worker's one link to the page's realm. */
+let trust: { port: MessagePort; said: Trust } | null = null;
+const post = (message: FromWorker) => trust?.port.postMessage(message);
+
+/** A gateway's own answer for a hub it couldn't reach (cloudflared's 502, Cloudflare's 504 and 52x): the Send never reached the hub. */
+const DOOR_FAILED = (answered: number) =>
+  answered === 502 || answered === 504 || (answered >= 520 && answered <= 530);
+/** Where an artifact's doc is synced: the listener's path, under the dashboard's preview prefix in its frame. */
+const SYNC_PATH =
+  /^\/(?:preview\/[^/]+\/[^/]+\/)?__cawco\/artifact\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/u;
+
+const TRAILING_SLASH = /\/$/u;
+
+/** The presses the witness told of, standing now. */
+const credits: Credits = new Map();
+
+const textEncoder = new TextEncoder();
+/** The page's write key as an HMAC key, once the witness handed one. */
+let sealKey: Promise<CryptoKey> | null = null;
+/**
+ * The witness handed a key, but this context seals nothing (Web Crypto
+ * stands only in a secure context: a preview on plain HTTP): the device's
+ * copy is never taken, and a Send carries its writes unsealed, whose picks
+ * the hub keeps only from the socket.
+ */
+let unsealable = false;
+/** `bytes` sealed with the page's write key: its HMAC-SHA256, base64url (hub artifacts/write-key.ts reads it). */
+const sealOf = async (bytes: Uint8Array): Promise<string | null> => {
+  if (!sealKey) {
+    return null;
+  }
+  const mac = new Uint8Array(
+    await crypto.subtle.sign("HMAC", await sealKey, new Uint8Array(bytes))
+  );
+  return bytesToBase64(mac)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+};
 
 /** The origins of the transactions the worker makes for the page. */
 const PAGE = Symbol("page");
@@ -92,79 +163,6 @@ const shown: ShownDocument = {
  */
 const tellShown = (on: WebsocketProvider) =>
   on.awareness.setLocalStateField("shown", shown.visibilityState === "visible");
-
-// ---- The page's sockets ----------------------------------------------------
-
-/** Each socket the page opened for the worker, by its number. */
-const sockets = new Map<number, RelaySocket>();
-let nextSocket = 0;
-
-/**
- * A WebSocket whose connection the page holds (y-websocket's
- * `WebSocketPolyfill`): what y-websocket reads of one, its frames and
- * events carried by messages.
- */
-class RelaySocket {
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSING = 2;
-  readonly CLOSED = 3;
-  binaryType = "arraybuffer";
-  readyState = 0;
-  readonly id: number;
-  onclose: ((event: { code: number; reason: string }) => void) | null = null;
-  onerror: ((event: unknown) => void) | null = null;
-  onmessage: ((event: { data: ArrayBuffer | string }) => void) | null = null;
-  onopen: (() => void) | null = null;
-
-  constructor(url: string, protocols?: string | string[]) {
-    nextSocket += 1;
-    this.id = nextSocket;
-    sockets.set(this.id, this);
-    post({
-      type: "socket-new",
-      id: this.id,
-      url,
-      protocols:
-        protocols === undefined ? [] : ([] as string[]).concat(protocols),
-    });
-  }
-
-  send(data: ArrayBuffer | string | Uint8Array): void {
-    if (this.readyState === this.OPEN) {
-      // A message's bytes are copied into one of their own as they go.
-      post({
-        type: "socket-send",
-        id: this.id,
-        data: data as ArrayBuffer | string | Uint8Array<ArrayBuffer>,
-      });
-    }
-  }
-
-  close(code?: number, reason?: string): void {
-    if (this.readyState >= this.CLOSING) {
-      return;
-    }
-    this.readyState = this.CLOSING;
-    post({ type: "socket-close", id: this.id, code, reason });
-  }
-
-  /** What the page heard on it. */
-  heard(message: ToWorker): void {
-    if (message.type === "socket-open") {
-      this.readyState = this.OPEN;
-      this.onopen?.();
-    } else if (message.type === "socket-message") {
-      this.onmessage?.({ data: message.data });
-    } else if (message.type === "socket-error") {
-      this.onerror?.({ type: "error" });
-    } else if (message.type === "socket-close") {
-      this.readyState = this.CLOSED;
-      sockets.delete(this.id);
-      this.onclose?.({ code: message.code, reason: message.reason });
-    }
-  }
-}
 
 // ---- The doc ---------------------------------------------------------------
 
@@ -294,22 +292,102 @@ const handReplica = () => {
   }
 };
 
-/** The joined doc kept on the device from now on, and what the device kept of it merged in. */
-const keepOnDevice = () => {
-  if (!joined?.device) {
+/** The key a device copy's seal is kept under, in its own store (y-indexeddb's `custom`). */
+const SEAL = "cawco-seal";
+
+/** A doc's `state` sealed with the page's write key; null where the worker holds none. */
+const stateSeal = (of: Doc): Promise<string | null> =>
+  sealOf(textEncoder.encode(canonical(of.getMap("state").toJSON())));
+
+/**
+ * Whether what the device kept at `name` may be taken: it holds no
+ * answer, or the seal kept beside it is its `state`'s under the page's
+ * write key, which only this worker writes ({@link keepSealed}). One a
+ * script of the page's wrote into the page's IndexedDB carries no such
+ * seal, and the device's copy is let go whole (false). Throws where it
+ * can't be read to its seal: the copy is not taken. With no key there is nothing
+ * to seal with: the copy is taken, and the hub, which keeps no pick from a
+ * socket without one, refuses what it would add.
+ */
+const deviceCopyHolds = async (name: string): Promise<boolean> => {
+  if (unsealable) {
+    throw new Error("This page can't seal its device copy here.");
+  }
+  if (!sealKey) {
+    return true;
+  }
+  const staging = new Doc();
+  const read = new IndexeddbPersistence(name, staging);
+  try {
+    // A database that won't open throws here: its copy is never taken.
+    await read._db;
+    await read.whenSynced;
+    const answers = staging.getMap("state").size;
+    const sealed: unknown = await read.get(SEAL);
+    const holds = answers === 0 || sealed === (await stateSeal(staging));
+    if (!holds) {
+      await read.clearData();
+    }
+    return holds;
+  } finally {
+    staging.destroy();
+  }
+};
+
+/** The device copy's seal kept current: written as the doc's `state` changes, whoever changed it. */
+const keepSealed = (own: IndexeddbPersistence, of: Doc) => {
+  if (!sealKey) {
+    return;
+  }
+  const seal = async () => {
+    const sealed = await stateSeal(of);
+    if (sealed !== null && kept === own) {
+      await own.set(SEAL, sealed);
+    }
+  };
+  const sealNow = () => {
+    seal().catch(() => undefined);
+  };
+  sealNow();
+  of.getMap("state").observe(sealNow);
+};
+
+/**
+ * The joined doc kept on the device from now on, and what the device kept
+ * of it merged in, once its seal holds ({@link deviceCopyHolds}). A copy
+ * that can't be read to its seal is never taken: the doc is kept on no
+ * device then.
+ */
+const keepOnDevice = async () => {
+  const device = joined?.device;
+  const at = doc;
+  const readable = device
+    ? await deviceCopyHolds(device).then(
+        () => true,
+        () => false
+      )
+    : false;
+  if (doc !== at || kept) {
+    return;
+  }
+  if (!(device && readable)) {
     post({ type: "stored" });
     return;
   }
-  const own = new IndexeddbPersistence(joined.device, doc);
+  const own = new IndexeddbPersistence(device, doc);
   kept = own;
   const loaded = () => {
     if (kept === own) {
+      keepSealed(own, at);
       post({ type: "stored" });
     }
   };
   own.whenSynced.then(loaded);
   // A database that won't open gives nothing back: there is no copy to wait for.
   own._db.catch(loaded);
+};
+const keepOnDeviceNow = () => {
+  keepOnDevice().catch(() => post({ type: "stored" }));
 };
 
 /**
@@ -350,11 +428,11 @@ const connect = () => {
   }
   const { params, room, url } = joined;
   const { host } = new URL(url);
+  const key = keyFor(joined);
   const own = new WebsocketProvider(url, room, doc, {
     disableBc: true,
     resyncInterval: RESYNC_MS,
-    WebSocketPolyfill: RelaySocket as unknown as typeof WebSocket,
-    params,
+    params: key === null ? params : { ...params, [WRITE_KEY_PARAM]: key },
   });
   provider = own;
   tellShown(own);
@@ -401,6 +479,10 @@ const connect = () => {
         copy.destroy();
       }
       post({ type: "synced" });
+      for (const heard of syncWaiters) {
+        heard();
+      }
+      syncWaiters.clear();
     }
   });
   // The hub's word that it would not keep a write of the page's (hub
@@ -457,7 +539,7 @@ const refused = (reason: string) => {
     .catch(() => undefined)
     .then(() => {
       if (provider === null) {
-        keepOnDevice();
+        keepOnDeviceNow();
         connect();
       }
     });
@@ -482,7 +564,7 @@ const replacedBy = (retired: Retired) => {
     .catch(() => undefined)
     .then(() => {
       if (provider === null) {
-        keepOnDevice();
+        keepOnDeviceNow();
         connect();
       }
     });
@@ -498,11 +580,32 @@ const replacedBy = (retired: Retired) => {
 const unheardWrites = (): Uint8Array =>
   encodeStateAsUpdate(doc, encodeStateVector(hubHolds));
 
-/** The page's writes, in one transaction, as plain values. */
+/**
+ * The page's writes, in one transaction, as plain values: each to `state`
+ * only where a press the witness told of lets it (credit.ts). One no press
+ * lets is not written, and the page's mirror is told the doc's value at
+ * that key, so it stands as the doc does.
+ */
 const write = (ops: WriteOp[]) => {
+  const state = doc.getMap<ChoiceEntry>("state");
+  const unpressed: string[] = [];
+  const at = performance.now();
   doc.transact(() => {
     for (const op of ops) {
       const map = doc.getMap(op.map);
+      if (
+        op.map === "state" &&
+        !credited(
+          credits,
+          op.key,
+          state.get(op.key),
+          "deleted" in op ? undefined : (op.value as ChoiceEntry),
+          at
+        )
+      ) {
+        unpressed.push(op.key);
+        continue;
+      }
       if ("deleted" in op) {
         map.delete(op.key);
       } else {
@@ -510,9 +613,133 @@ const write = (ops: WriteOp[]) => {
       }
     }
   }, PAGE);
+  if (unpressed.length > 0) {
+    const set: Record<string, unknown> = {};
+    const deleted: string[] = [];
+    for (const key of unpressed) {
+      if (state.has(key)) {
+        set[key] = plain(state.get(key));
+      } else {
+        deleted.push(key);
+      }
+    }
+    post({
+      type: "changes",
+      generation,
+      origin: "remote",
+      seq,
+      set: { state: set },
+      deleted: { state: deleted },
+    });
+  }
 };
 
-worker.addEventListener("message", ({ data: message }) => {
+/** What waits for the link to stand synced (a held Send), each heard once it next does. */
+const syncWaiters = new Set<() => void>();
+/** Resolves once the link stands synced: at once when it does now, unless `fresh`, which waits for its next sync. */
+const linkSynced = (fresh: boolean): Promise<void> =>
+  !fresh && provider?.synced
+    ? Promise.resolve()
+    : new Promise((resolve) => {
+        syncWaiters.add(resolve);
+      });
+
+/** The page's write key, where the socket at `joined` may carry it: the page's own origin, at the artifact the key is for. */
+const keyFor = (at: Extract<ToWorker, { type: "join" }>): string | null => {
+  const said = trust?.said;
+  if (!(said?.key && said.artifact)) {
+    return null;
+  }
+  const url = new URL(at.url);
+  const path = `${url.pathname.replace(TRAILING_SLASH, "")}/${at.room}`;
+  return url.host === said.host &&
+    url.protocol === (said.protocol === "https:" ? "wss:" : "ws:") &&
+    at.room === said.artifact &&
+    SYNC_PATH.test(path)
+    ? said.key
+    : null;
+};
+
+/** What the doc holds that the hub isn't known to, as a Send carries it: base64, sealed where the worker holds the key. */
+const sealedUnheard = async (): Promise<string> => {
+  const update = unheardWrites();
+  const writes = bytesToBase64(update);
+  const seal = await sealOf(update);
+  return seal === null ? writes : sealedWrites(writes, seal);
+};
+
+/**
+ * The person's Send (`cawco.send`), posted beside the doc's socket with
+ * the page's write key, only when a press of the person's on a Send let it
+ * (credit.ts `SEND`). It carries what the doc holds that the hub isn't
+ * known to, sealed, which the hub applies before it reads the picks, so
+ * what the page shows is what is sent. Held for the hub, never failed on a
+ * link that is reopening: it posts once the link stands synced, and a post
+ * the door dropped ({@link DOOR_FAILED}) goes again at the link's next
+ * sync; only a hub not back within {@link SEND_HOLD_MS} holds it past.
+ */
+const send = async (
+  text: string,
+  control: string | null
+): Promise<SendOutcome> => {
+  if (!sendPressed(credits, performance.now())) {
+    return { kind: "refused", why: "unpressed" };
+  }
+  const key = joined ? keyFor(joined) : null;
+  const said = trust?.said;
+  if (!(joined && key && said)) {
+    return { kind: "refused", why: "unkeyed" };
+  }
+  const target = `${said.protocol}//${said.host}${new URL(joined.url).pathname.replace(TRAILING_SLASH, "")}/${joined.room}/send`;
+  const abort = new AbortController();
+  const timer = setTimeout(() => {
+    abort.abort();
+    for (const heard of syncWaiters) {
+      heard();
+    }
+  }, SEND_HOLD_MS);
+  try {
+    let fresh = false;
+    for (;;) {
+      await linkSynced(fresh);
+      if (abort.signal.aborted) {
+        return { kind: "held" };
+      }
+      const response = await fetch(target, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          [WRITE_KEY_HEADER]: key,
+        },
+        body: JSON.stringify({
+          ...(text ? { text } : {}),
+          ...(isSendControl(control) ? { control } : {}),
+          writes: await sealedUnheard(),
+        }),
+        signal: abort.signal,
+      }).catch(() => null);
+      if (abort.signal.aborted) {
+        return { kind: "held" };
+      }
+      if (response?.ok) {
+        return { kind: "sent" };
+      }
+      if (response && !DOOR_FAILED(response.status)) {
+        return {
+          kind: "answered",
+          status: response.status,
+          body: await response.text().catch(() => ""),
+        };
+      }
+      fresh = true;
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** What the page says, on the witness's port. */
+const said = (message: ToWorker) => {
   switch (message.type) {
     case "seed":
       try {
@@ -523,7 +750,7 @@ worker.addEventListener("message", ({ data: message }) => {
       return;
     case "join":
       joined = message;
-      keepOnDevice();
+      keepOnDeviceNow();
       connect();
       return;
     case "replace":
@@ -538,7 +765,14 @@ worker.addEventListener("message", ({ data: message }) => {
       provider?.connect();
       return;
     case "writes":
-      post({ type: "writes", id: message.id, update: unheardWrites() });
+      sealedUnheard().then((writes) =>
+        post({ type: "writes", id: message.id, writes })
+      );
+      return;
+    case "send":
+      send(message.text, message.control).then((outcome) =>
+        post({ type: "sent", id: message.id, outcome })
+      );
       return;
     case "shown":
       shown.visibilityState = message.visible ? "visible" : "hidden";
@@ -554,17 +788,74 @@ worker.addEventListener("message", ({ data: message }) => {
       handReplica();
       return;
     case "replica-update":
-      if (message.generation === generation) {
+      // A canvas's host page alone keeps a replica; the hub keeps no pick on a canvas.
+      if (
+        message.generation === generation &&
+        getMeta(doc, "kind") === "canvas"
+      ) {
         applyUpdate(doc, message.update, REPLICA);
       }
-      return;
-    case "socket-open":
-    case "socket-message":
-    case "socket-close":
-    case "socket-error":
-      sockets.get(message.id)?.heard(message);
       return;
     default:
       return;
   }
+};
+
+/** What the witness's port carries: a press it saw, or what the page says. */
+const heardOnPort = (data: unknown) => {
+  if (typeof data !== "object" || data === null) {
+    return;
+  }
+  if ("press" in data && typeof data.press === "string") {
+    try {
+      credit(credits, pressOf(JSON.parse(data.press)), performance.now());
+    } catch {
+      // Not a press the witness wrote.
+    }
+    return;
+  }
+  if ("say" in data && typeof data.say === "object" && data.say !== null) {
+    said(data.say as ToWorker);
+  }
+};
+
+// The witness's first word, with its port, is the one message the worker
+// takes on its own global: any after it, from whoever holds the worker, is
+// none of the page's.
+worker.addEventListener("message", (event) => {
+  const data = event.data as Partial<Trust> | null;
+  const [port] = event.ports;
+  if (
+    trust ||
+    !port ||
+    data?.type !== "trust" ||
+    typeof data.host !== "string" ||
+    typeof data.protocol !== "string"
+  ) {
+    return;
+  }
+  const key = typeof data.key === "string" ? data.key : null;
+  trust = {
+    port,
+    said: {
+      type: "trust",
+      key,
+      artifact: typeof data.artifact === "string" ? data.artifact : null,
+      host: data.host,
+      protocol: data.protocol,
+    },
+  };
+  if (key !== null && !globalThis.crypto?.subtle) {
+    unsealable = true;
+  } else if (key !== null) {
+    sealKey = crypto.subtle.importKey(
+      "raw",
+      textEncoder.encode(key),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+  }
+  port.addEventListener("message", (heard) => heardOnPort(heard.data));
+  port.start();
 });

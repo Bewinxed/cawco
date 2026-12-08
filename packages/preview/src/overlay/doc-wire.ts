@@ -3,10 +3,14 @@
  * each other: plain data, Yjs updates as bytes. The artifact's Yjs doc
  * lives in the worker, a realm of its own, so the page's realm holds no
  * Yjs of CawCo's: a previewed app's page has only its own Yjs, or none. The
- * page keeps a mirror of the doc's maps (mirror.ts) and the doc's socket
- * (so it opens through the page's `WebSocket`, as every socket of the
- * page's does); the worker runs Yjs, y-websocket's protocol over that
- * socket, and the copy kept on the device (y-indexeddb).
+ * page keeps a mirror of the doc's maps (mirror.ts); the worker runs Yjs,
+ * the doc's socket with y-websocket's protocol, the person's Send, and the
+ * copy kept on the device (y-indexeddb).
+ *
+ * The worker hears the page's realm on the witness's port alone
+ * (witness.ts): what the overlay says, wrapped `{ say }` ({@link ToWorker}),
+ * and each press the witness saw, `{ press }` (credit.ts `Press`, as JSON).
+ * Its first message, on its own global, is the witness's {@link Trust}.
  */
 import type { RefusedWrites } from "@cawco/core/comments/model";
 
@@ -28,6 +32,41 @@ export type ChangeOrigin =
 /** The device's copy of a joined doc: its database's name, or none where the page keeps no IndexedDB. */
 export type DeviceCopy = string | null;
 
+/**
+ * The witness's first word to the worker, with its port: the page's write
+ * key (core page-writes.ts), null where it was served none, and where the
+ * worker may take it, the page's own origin and the artifact the key is
+ * for. The worker takes no other first word, and no second.
+ */
+export interface Trust {
+  artifact: string | null;
+  host: string;
+  key: string | null;
+  protocol: string;
+  type: "trust";
+}
+
+/**
+ * How long the person's Send is held for the hub, ms (doc-worker.ts `send`):
+ * the link down (a restart, a tunnel's blip) and back, then the hub's
+ * answer. Our call: a nightly's restart stood the hub down 6 s on the
+ * owner's machine (2026-11-05), a scratch fleet's hub takes about 15 s to
+ * start.
+ */
+export const SEND_HOLD_MS = 60_000;
+
+/**
+ * How a Send the worker posted went: sent; refused with the hub's answer;
+ * held past its hold; or never posted, because no press of the person's on
+ * a Send let it (`unpressed`) or the worker holds no write key for it
+ * (`unkeyed`).
+ */
+export type SendOutcome =
+  | { kind: "sent" }
+  | { body: string; kind: "answered"; status: number }
+  | { kind: "held" }
+  | { kind: "refused"; why: "unkeyed" | "unpressed" };
+
 export type ToWorker =
   /** The hub's copy embedded in the page's overlay tag. */
   | { type: "seed"; update: Uint8Array }
@@ -45,25 +84,16 @@ export type ToWorker =
   | { ops: WriteOp[]; seq: number; type: "write" }
   /** The socket closed and opened again now (the host's Try again). */
   | { type: "reconnect" }
-  /** What the doc holds that the hub isn't known to, for a Send to carry; answered as `writes` with the same `id`. */
+  /** What the doc holds that the hub isn't known to, sealed, for the host's Send to carry; answered as `writes` with the same `id`. */
   | { id: number; type: "writes" }
+  /** The person's Send (`cawco.send`): posted by the worker, answered as `sent` with the same `id`. */
+  | { control: string | null; id: number; text: string; type: "send" }
   /** Whether the page is shown: the silence watch rests while it is hidden. */
   | { type: "shown"; visible: boolean }
   /** The page's replica wants the doc: its whole state now, then every change. */
   | { type: "replicate" }
   /** A change the page's replica made, to doc `generation`. */
-  | { generation: number; type: "replica-update"; update: Uint8Array }
-  /** What happened to socket `id` the worker asked the page to open. */
-  | { id: number; type: "socket-open" }
-  | { data: ArrayBuffer | string; id: number; type: "socket-message" }
-  | {
-      code: number;
-      id: number;
-      reason: string;
-      type: "socket-close";
-      wasClean: boolean;
-    }
-  | { id: number; type: "socket-error" };
+  | { generation: number; type: "replica-update"; update: Uint8Array };
 
 export type FromWorker =
   /**
@@ -105,13 +135,12 @@ export type FromWorker =
   | { reason: string; type: "refused-writes"; writes: RefusedWrites }
   /** Doc `generation`'s whole state, or one change to it, for the page's replica. */
   | { generation: number; type: "replica"; update: Uint8Array }
-  /** What the doc holds that the hub isn't known to (the page's writes, the device's), and its deletions, as one update: the answer to ask `id`. */
-  | { id: number; type: "writes"; update: Uint8Array }
-  /** Open a socket on the page, numbered `id`. */
-  | { id: number; protocols: string[]; type: "socket-new"; url: string }
-  | {
-      data: ArrayBuffer | string | Uint8Array<ArrayBuffer>;
-      id: number;
-      type: "socket-send";
-    }
-  | { code?: number; id: number; reason?: string; type: "socket-close" };
+  /**
+   * What the doc holds that the hub isn't known to (the page's writes, the
+   * device's), and its deletions, as one update in base64, sealed with the
+   * page's write key where the worker holds one (core `sealedWrites`): the
+   * answer to ask `id`.
+   */
+  | { id: number; type: "writes"; writes: string }
+  /** How the Send asked as `id` went. */
+  | { id: number; outcome: SendOutcome; type: "sent" };

@@ -10,6 +10,7 @@
  * embed's address, the framer an embed allows) is made here.
  */
 import { PICTURES_TAG } from "@cawco/core/decisions-library";
+import { WRITE_KEY_DATA } from "@cawco/core/page-writes";
 import type { PreviewUnavailable } from "@cawco/core/preview/protocol";
 import { OVERLAY_PATH } from "@cawco/core/preview/routes";
 import { causeOf, injectOverlay, versionAssets } from "@cawco/preview/proxy";
@@ -115,7 +116,8 @@ const preloads = (html: string): string => {
  * `pathname` under `mount` (`/`, or `/__cawco/page/<id>/`), with its row's
  * state and its overlay's tag at the overlay's key now (`overlayAt`, core
  * `keyedOverlayPath`): the body, and the `Link` header naming the overlay
- * and the page's own sheets and scripts.
+ * and the page's own sheets and scripts. `writeKey`: the page's write key
+ * (core page-writes.ts), on the tag of a load a browser navigated to.
  */
 export const composePage = (
   artifactId: string,
@@ -127,11 +129,17 @@ export const composePage = (
     overlayAt: string;
     pathname: string;
     versioned: boolean;
+    writeKey: string | null;
   }
 ): { body: string; links: string } => {
   const injected = injectOverlay(
     html,
-    { artifact: artifactId, maps: row.seedMaps, state: row.seedState },
+    {
+      artifact: artifactId,
+      maps: row.seedMaps,
+      state: row.seedState,
+      ...(at.writeKey === null ? {} : { [WRITE_KEY_DATA]: at.writeKey }),
+    },
     row.programHash ?? undefined
   ).replace(`<script src="${OVERLAY_PATH}"`, `<script src="${at.overlayAt}"`);
   const head = programHead(row, at.embedAt);
