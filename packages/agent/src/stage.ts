@@ -2639,9 +2639,10 @@ async function buildNow(
 }
 
 /**
- * Each story's size in build `built` (core stage-build.ts `BuiltSizes`):
- * the one the build before it measured, where its key didn't move; else
- * measured now in the daemon's Chromium (stage-render.ts `measureBuilt`).
+ * Each story's size in build `built` (core stage-build.ts `BuiltSizes`),
+ * of each story with a width of its own: the one the build before it
+ * measured, where its key didn't move; else measured now in the daemon's
+ * Chromium (stage-render.ts `measureBuilt`).
  * One that can't be measured is left out, and its views stand at the size
  * a view last said.
  */
@@ -2657,6 +2658,10 @@ async function sizesOf(
     const kept: Record<string, BuiltSize> = {};
     sizes[file] = kept;
     for (const [story, key] of Object.entries(own)) {
+      // A story of no width of its own lays out at each view's: no one size of it stands.
+      if (typeof built.widths?.[file]?.[story] !== "number") {
+        continue;
+      }
       const was =
         before?.built.stories[file]?.[story] === key
           ? before.built.sizes?.[file]?.[story]

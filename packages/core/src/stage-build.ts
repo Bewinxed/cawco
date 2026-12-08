@@ -94,9 +94,10 @@ export interface StageBuilt {
 /**
  * Each story's size as its build draws it at its own width, cropped
  * (core stage.ts `StoryCrop`), measured once on its machine as the build is
- * made: by states file, then story. `w` is null for a story of no width of
- * its own, which takes its Preview's. What every view of the story stands
- * at from its first paint (reserved-shape.ts `reservedShape`).
+ * made: by states file, then story, of each story with a width of its own
+ * (one of none lays out at each view's width, so no one size of it
+ * stands). What every view of the story stands at from its first paint
+ * (reserved-shape.ts `reservedShape`).
  */
 export type BuiltSizes = Record<string, Record<string, BuiltSize>>;
 

@@ -59,10 +59,17 @@ let pending = false;
  * overflow-y to auto too, yet it holds its piece at the piece's own height
  * and never scrolls up and down: taken as the scroller, every wide Preview
  * stood in its own well's view, mounted and drew at once, and was ranked
- * from its well, not the page. Null where only the window scrolls it.
+ * from its well, not the page. Null where only the window scrolls it: the
+ * document's own root and body scroll as the window does, and taken as a
+ * box (an IntersectionObserver's `root`) they are as tall as the whole
+ * page, so every Preview on it stood in its view.
  */
 export function scrollerOf(el: Element): Element | null {
-  for (let up = el.parentElement; up; up = up.parentElement) {
+  for (
+    let up = el.parentElement;
+    up && up !== document.documentElement && up !== document.body;
+    up = up.parentElement
+  ) {
     const scrolls = getComputedStyle(up).overflowY;
     if (
       (scrolls === "auto" || scrolls === "scroll") &&
