@@ -36,6 +36,7 @@ import { isIP } from "node:net";
 import { pageOrigin } from "@cawco/core/browser-gate";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { isPublicAddress, plainAddress } from "@cawco/core/public-address";
+import { suggestedName, zoneOf } from "@cawco/core/relay-zone";
 import {
   type NameFinding,
   portNameOf,
@@ -54,8 +55,6 @@ import {
   type RelaySummary,
   type RelayTry,
   streamRelayUrls,
-  suggestedName,
-  zoneOf,
 } from "@cawco/core/stream-relay";
 import { STREAM_RELAY_WORDS } from "@cawco/core/words/stream-relay";
 import { Cause, Effect } from "effect";

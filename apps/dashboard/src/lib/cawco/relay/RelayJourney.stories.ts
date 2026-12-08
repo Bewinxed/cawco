@@ -8,11 +8,8 @@
  * story's; a story's own args are what it changes. The model is core's
  * (stream-relay.ts), as the hub sends it.
  */
-import {
-  type RelayStep,
-  type RelaySummary,
-  suggestedName,
-} from "@cawco/core/stream-relay";
+import { suggestedName } from "@cawco/core/relay-zone";
+import type { RelayStep, RelaySummary } from "@cawco/core/stream-relay";
 import RelayJourney from "./RelayJourney.svelte";
 
 const machine = {

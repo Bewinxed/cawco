@@ -13,7 +13,6 @@
  */
 
 import type { BrowserState } from "./browser";
-import { registrableDomain } from "./registrable-domain";
 
 /**
  * The ports the relay takes: TURN's own, every one above 1024, so no machine
@@ -461,20 +460,6 @@ export interface RelayJourneyFrame {
   kind: "stream_relay.journey";
 }
 
-/**
- * The registrable domain of a name (its zone at a DNS host), by the Public
- * Suffix List: `example.com` for outpost.example.com, `northwind.co.uk`
- * for relay.northwind.co.uk. Null for an address or a name under no public
- * suffix (localhost, a .local name), which no DNS host serves.
- */
-export const zoneOf = registrableDomain;
-
-/** "turn.example.com" from "outpost.example.com": the name suggested under the domain the person came in by; null when it has no zone. */
-export const suggestedName = (domain: string): string | null => {
-  const zone = zoneOf(domain);
-  return zone ? `turn.${zone}` : null;
-};
-
 /** A DNS name the relay's certificate is issued for: labels of letters, digits and hyphens, under a top label of letters. */
 export const RELAY_DNS_NAME =
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/iu;
@@ -544,8 +529,9 @@ export const RELAY_FAILURES = {
     why: `${couldNotStart(machine)} coturn did not bind ${ports.join(", ")} within ${seconds} s. Check that nothing else holds ${ports.length === 1 ? "it" : "them"}, then start the stream relay again.`,
   }),
   /** The certificate step's own failures: what Let's Encrypt or certbot said, and the step's verb, Retry. */
-  certificateDns: (name: string, said: string): RelayFailure => ({
-    why: `Let's Encrypt did not issue a certificate for ${name} (${said}). Check the token can edit ${zoneOf(name) ?? name}'s DNS, then Retry.`,
+  /** `zone` is the name's zone (relay-zone.ts `zoneOf`), else the name. */
+  certificateDns: (name: string, zone: string, said: string): RelayFailure => ({
+    why: `Let's Encrypt did not issue a certificate for ${name} (${said}). Check the token can edit ${zone}'s DNS, then Retry.`,
   }),
   certbotSlow: (seconds: number): RelayFailure => ({
     why: `certbot did not finish within ${seconds} s. Check the token can edit the zone's DNS, then Retry.`,
@@ -553,11 +539,13 @@ export const RELAY_FAILURES = {
   renewNone: (machine: string): RelayFailure => ({
     why: `The stream relay's certificate on ${machine} was not renewed: it has no certificate there. Add a name in Settings › Browsers to have one issued.`,
   }),
+  /** `zone` is the name's zone (relay-zone.ts `zoneOf`), else the name. */
   renewRefused: (
     machine: string,
     name: string,
+    zone: string,
     said: string
   ): RelayFailure => ({
-    why: `${notRenewed(machine, name)} Let's Encrypt refused (${said}). Check that the Cloudflare token can still edit ${zoneOf(name) ?? name}'s DNS. ${renewNext}`,
+    why: `${notRenewed(machine, name)} Let's Encrypt refused (${said}). Check that the Cloudflare token can still edit ${zone}'s DNS. ${renewNext}`,
   }),
 } as const;
