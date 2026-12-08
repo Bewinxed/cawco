@@ -24,7 +24,7 @@
   import { page } from "$app/state";
   import { crossIn, crossOut } from "../../platform/motion/curves.svelte";
   import { reflow } from "../../platform/motion/rows.svelte";
-  import MachinesEmpty from "../MachinesEmpty.svelte";
+  import MachinesEmpty from "../MachinesEmptyLater.svelte";
   import MachinesList from "../MachinesList.svelte";
   import { newSession } from "../spawn/new-session.svelte";
   import UsageMeter from "../UsageMeter.svelte";

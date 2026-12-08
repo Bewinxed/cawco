@@ -151,7 +151,7 @@
     standBeside,
   } from "./tasks/beside.svelte";
   import { provideBeside } from "./tasks/beside-here";
-  import TaskPane from "./tasks/TaskPane.svelte";
+  import TaskPane from "./tasks/TaskPaneLater.svelte";
   import Composer from "./transcript/Composer.svelte";
   import ConnectCard from "./transcript/ConnectCard.svelte";
   import {
