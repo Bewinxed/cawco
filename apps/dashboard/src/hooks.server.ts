@@ -21,7 +21,11 @@ import { RETIRED_PREFS } from "#lib/platform/prefs.js";
  *   the browser's headers), its URL's.
  * - **Isolation**: `Origin-Agent-Cluster` keeps this origin in its own agent
  *   cluster, apart from a preview on the same site; `frame-ancestors 'self'`
- *   lets no other origin frame the dashboard.
+ *   lets no other origin frame the dashboard; and opened by a page of
+ *   another origin it is no window of that page's
+ *   (`Cross-Origin-Opener-Policy: same-origin-allow-popups`, its own popups,
+ *   a sign-in's, kept), so a page never reaches the frames it shows of
+ *   another page of its own origin (core page-writes.ts).
  * - app.html's icon link gets the resting tab icon's hashed URL, on every page
  *   the server sends: one rendered here and the shell of a route with SSR off
  *   alike.
@@ -100,6 +104,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   // the browser whether the page is going by loading a data image
   // (lib/cawco/leaving.ts, `loadsRefused`), and a refused ask holds the read.
   response.headers.set("content-security-policy", "frame-ancestors 'self'");
+  response.headers.set(
+    "cross-origin-opener-policy",
+    "same-origin-allow-popups"
+  );
   return event.isSubRequest
     ? response
     : await compressAnswer(event.request, response);

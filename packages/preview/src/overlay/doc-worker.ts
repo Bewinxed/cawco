@@ -102,6 +102,13 @@ const worker = globalThis as unknown as {
 
 /** The witness's word and port, once it came: the worker's one link to the page's realm. */
 let trust: { port: MessagePort; said: Trust } | null = null;
+/** The page's write key, once the witness handed it; null before, and where none came. */
+let writeKey: string | null = null;
+/** Settles once the key came, or the witness said none is coming: the doc's socket opens after it, so it opens with the key. */
+let keyCame: () => void = () => undefined;
+const keyReady = new Promise<void>((resolve) => {
+  keyCame = resolve;
+});
 const post = (message: FromWorker) => trust?.port.postMessage(message);
 
 /** A gateway's own answer for a hub it couldn't reach (cloudflared's 502, Cloudflare's 504 and 52x): the Send never reached the hub. */
@@ -647,7 +654,7 @@ const linkSynced = (fresh: boolean): Promise<void> =>
 /** The page's write key, where the socket at `joined` may carry it: the page's own origin, at the artifact the key is for. */
 const keyFor = (at: Extract<ToWorker, { type: "join" }>): string | null => {
   const said = trust?.said;
-  if (!(said?.key && said.artifact)) {
+  if (!(writeKey && said?.artifact)) {
     return null;
   }
   const url = new URL(at.url);
@@ -656,7 +663,7 @@ const keyFor = (at: Extract<ToWorker, { type: "join" }>): string | null => {
     url.protocol === (said.protocol === "https:" ? "wss:" : "ws:") &&
     at.room === said.artifact &&
     SYNC_PATH.test(path)
-    ? said.key
+    ? writeKey
     : null;
 };
 
@@ -750,8 +757,11 @@ const said = (message: ToWorker) => {
       return;
     case "join":
       joined = message;
-      keepOnDeviceNow();
-      connect();
+      // The device's copy is read under the key's seal, and the socket opens with the key.
+      keyReady.then(() => {
+        keepOnDeviceNow();
+        connect();
+      });
       return;
     case "replace":
       replaceDoc(message.generation);
@@ -801,9 +811,35 @@ const said = (message: ToWorker) => {
   }
 };
 
-/** What the witness's port carries: a press it saw, or what the page says. */
+/** The page's write key, as the witness handed it once: its seal made from it, where this context can make one. */
+let keyTaken = false;
+const tookKey = (key: string | null) => {
+  if (keyTaken || !trust?.said.keyed) {
+    return;
+  }
+  keyTaken = true;
+  writeKey = key;
+  if (key !== null && !globalThis.crypto?.subtle) {
+    unsealable = true;
+  } else if (key !== null) {
+    sealKey = crypto.subtle.importKey(
+      "raw",
+      textEncoder.encode(key),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+  }
+  keyCame();
+};
+
+/** What the witness's port carries: the page's write key, a press it saw, or what the page says. */
 const heardOnPort = (data: unknown) => {
   if (typeof data !== "object" || data === null) {
+    return;
+  }
+  if ("key" in data) {
+    tookKey(typeof data.key === "string" ? data.key : null);
     return;
   }
   if ("press" in data && typeof data.press === "string") {
@@ -834,27 +870,19 @@ worker.addEventListener("message", (event) => {
   ) {
     return;
   }
-  const key = typeof data.key === "string" ? data.key : null;
+  const keyed = data.keyed === true;
   trust = {
     port,
     said: {
       type: "trust",
-      key,
+      keyed,
       artifact: typeof data.artifact === "string" ? data.artifact : null,
       host: data.host,
       protocol: data.protocol,
     },
   };
-  if (key !== null && !globalThis.crypto?.subtle) {
-    unsealable = true;
-  } else if (key !== null) {
-    sealKey = crypto.subtle.importKey(
-      "raw",
-      textEncoder.encode(key),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"]
-    );
+  if (!keyed) {
+    keyCame();
   }
   port.addEventListener("message", (heard) => heardOnPort(heard.data));
   port.start();

@@ -6,14 +6,17 @@
  * It runs first of the overlay (overlay.ts imports it before anything),
  * before any script of the page's, and takes then all it will ever use:
  * the browser's own functions and getters it calls (so a page that patches
- * a prototype later changes nothing it reads), the page's write key off
- * the overlay's tag (removed there at once, so no script finds it), and
- * its listeners on the window, in capture, ahead of every listener of the
- * page's.
+ * a prototype later changes nothing it reads), a setter on the window the
+ * page's write key is handed to (core `WRITE_KEY_GLOBAL`), which no script
+ * can replace, and its listeners on the window, in capture, ahead of every
+ * listener of the page's. The key comes in the load's key script, right
+ * after the overlay's tag (core page-writes.ts): its text no script reads,
+ * and the setter hands what it sets to the worker alone, once.
  *
  * The doc's worker holds the key, the doc's socket and the Send
- * (doc-worker.ts). The witness starts it, hands it the key and the place
- * it may take it (this page's origin, its artifact), and talks to it on a
+ * (doc-worker.ts). The witness starts it, tells it whether a key is coming
+ * and the place it may take it (this page's origin, its artifact), hands it
+ * the key as it comes, and talks to it on a
  * port of a channel of its own: every message of the overlay's goes there
  * wrapped as what the page says (`say`), and every press the witness saw
  * goes there as a press (`press`), which no other code can send. The
@@ -31,8 +34,9 @@
  */
 import {
   KEEPS_ATTRIBUTE,
+  KEYED_DATA,
   SEND_ATTRIBUTE,
-  WRITE_KEY_ATTRIBUTE,
+  WRITE_KEY_GLOBAL,
 } from "@cawco/core/page-writes";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import {
@@ -77,8 +81,7 @@ const inputType = getterOf(HTMLInputElement.prototype, "type");
 const areaValue = getterOf(HTMLTextAreaElement.prototype, "value");
 const editableOf = getterOf(HTMLElement.prototype, "isContentEditable");
 const currentScriptOf = getterOf(Document.prototype, "currentScript");
-const { closest, getAttribute, hasAttribute, removeAttribute, matches } =
-  Element.prototype;
+const { closest, getAttribute, hasAttribute, matches } = Element.prototype;
 const { contains } = Node.prototype;
 const { elementsFromPoint, querySelector } = Document.prototype;
 const { addEventListener } = EventTarget.prototype;
@@ -90,7 +93,7 @@ const perf = performance;
 const { escape: cssEscape } = CSS;
 const { hasOwnProperty: hasOwn } = Object.prototype;
 const { isArray } = Array;
-const { freeze } = Object;
+const { freeze, defineProperty } = Object;
 const WorkerCtor = Worker;
 const ChannelCtor = MessageChannel;
 const BlobCtor = Blob;
@@ -123,13 +126,17 @@ const near = (el: Element, selector: string): Element | null =>
   call<Element | null>(closest, el, selector);
 
 const tag = asElement(call(currentScriptOf, doc));
-/** The page's write key, off the tag before any script of the page's reads it; null on a page served none. */
-let writeKey: string | null = tag ? attr(tag, WRITE_KEY_ATTRIBUTE) : null;
-if (tag && writeKey !== null) {
-  call(removeAttribute, tag, WRITE_KEY_ATTRIBUTE);
-}
-/** The artifact the key is the page's for, as the hub named it on the tag. */
+/** The artifact the page's key is for, as the hub named it on the tag. */
 const keyedArtifact = tag ? attr(tag, "data-artifact") : null;
+/** The load's key script follows the tag (core `injectOverlay`, `data-keyed`): a key is coming. */
+const keyComing =
+  keyedArtifact !== null &&
+  !!tag &&
+  call<boolean>(hasAttribute, tag, `data-${KEYED_DATA}`);
+/** The overlay stands down in this document (overlay.ts): a key that comes is let go. */
+let stoodDown = false;
+/** The key, or word that none came, went to the worker: nothing more is handed. */
+let keyHanded = false;
 
 // ---- The worker and its port -----------------------------------------------
 
@@ -146,8 +153,9 @@ call(addEventListener, port, "message", (event: MessageEvent) => {
 call(portStart, port);
 
 /** One message to the worker, on the port alone. */
-const toWorker = (message: { press: string } | { say: ToWorker }) =>
-  call(portPost, port, message);
+const toWorker = (
+  message: { key: string | null } | { press: string } | { say: ToWorker }
+) => call(portPost, port, message);
 
 /**
  * The doc's worker, started once: from the overlay's own text of it, as a
@@ -171,18 +179,17 @@ const startWorker = (): Worker | null => {
     call(revokeUrl, URL, url);
   } catch {
     workerless = true;
-    writeKey = null;
     return null;
   }
+  const keyed = keyComing && !stoodDown && !keyHanded;
   const trust: Trust = {
     type: "trust",
-    key: writeKey,
-    artifact: writeKey === null ? null : keyedArtifact,
+    keyed,
+    artifact: keyed ? keyedArtifact : null,
     protocol: here.protocol,
     host: here.host,
   };
   call(workerPost, worker, trust, [workerPort]);
-  writeKey = null;
   return worker;
 };
 
@@ -493,18 +500,43 @@ call(
   true
 );
 
+/**
+ * The page's write key, handed by the load's key script (core
+ * `WRITE_KEY_GLOBAL`), to the worker on the witness's port and nowhere
+ * else, once: a setter no script can replace or read back. A key that comes
+ * where the overlay stands down, or after one already came, is let go; by
+ * the time the document is parsed the key script has run, and a key that
+ * never came is said as none.
+ */
+const handKey = (key: string | null) => {
+  if (keyHanded) {
+    return;
+  }
+  keyHanded = true;
+  if (worker && keyComing && !stoodDown) {
+    toWorker({ key });
+  }
+};
+defineProperty(win, WRITE_KEY_GLOBAL, {
+  configurable: false,
+  enumerable: false,
+  get: () => undefined,
+  set: (key: unknown) => handKey(typeof key === "string" ? key : null),
+});
+call(addEventListener, doc, "DOMContentLoaded", () => handKey(null));
+
 // ---- What the rest of the overlay reads ------------------------------------
 
 export const witness = {
-  /** The overlay runs in this document: a page served a key starts its worker now. */
+  /** The overlay runs in this document: a page whose key is coming starts its worker now, so the key has where to go. */
   begin: (): void => {
-    if (writeKey !== null && keyedArtifact !== null) {
+    if (keyComing) {
       startWorker();
     }
   },
-  /** The overlay stands down here (overlay.ts): the key is let go unused. */
+  /** The overlay stands down here (overlay.ts): a key that comes is let go. */
   standDown: (): void => {
-    writeKey = null;
+    stoodDown = true;
   },
   /** The doc's worker, started now if it wasn't; null where the page may start none. */
   worker: (): Worker | null => startWorker(),

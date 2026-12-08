@@ -371,7 +371,6 @@
             artifactId={read.artifactId}
             {card}
             insetBottom={pageInset}
-            {projectId}
             name={read.name}
             title={read.title}
           />

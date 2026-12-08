@@ -131,12 +131,7 @@ export const transcriptSources = (
         return read?.list ?? undefined;
       },
       frame: (page) =>
-        pageSource(
-          page.project
-            ? { project: page.project }
-            : { instance: session().instanceId },
-          projectPagePlace(page.id)
-        ),
+        pageSource({ artifact: page.id }, projectPagePlace(page.id)),
       still: (artifact, block, source, file) => {
         const key = blockStillKey(block, source, file);
         return {

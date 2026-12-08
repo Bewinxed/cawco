@@ -1,9 +1,11 @@
 /**
  * Where a page is loaded from by its id, whichever artifact a panel shows:
- * `/__cawco/page/<id>/` on the origin that serves it (hub preview.ts
- * `originOf`): a project's page on its project's origin, for the project's
- * life and whether or not the session that wrote it stands; any other page
- * on its session's. The Decisions tab's live page (PageFrame) loads a page
+ * `/__cawco/page/<id>/` on the origin that serves it (hub artifact-pages.ts
+ * `originKeyOf`), which the hub names for the page itself ({@link
+ * PageOrigin} `artifact`): an HTML page on an origin of its own, which no
+ * other page shares (core page-writes.ts); a project's decision page on its
+ * project's origin, for the project's life and whether or not the session
+ * that wrote it stands; any other page on its session's. The Decisions tab's live page (PageFrame) loads a page
  * this way, at its own address on either route, at once: a frame the origin turns
  * away (no pass yet) enters through the entry then (preview/pass.ts
  * `entryTo`).
@@ -15,8 +17,8 @@ import { previewWords } from "@cawco/core/words/preview";
 import { hub } from "#lib/platform/hub.js";
 import { type HubAsked, hubAsk, hubRefusal } from "#lib/platform/hub-read.js";
 
-/** The origin that serves a page: its project's, or (a page outside any project) its session's. */
-export type PageOrigin = { project: string } | { instance: string };
+/** The origin asked for: the one that serves a page, by the page (`artifact`); a session's. */
+export type PageOrigin = { artifact: string } | { instance: string };
 
 /**
  * Where `origin`'s pages are served and the page at `wanted` there: its
@@ -66,10 +68,12 @@ async function addressAt(
 export const originAddress = (
   origin: PageOrigin
 ): Promise<{ address: PreviewAddress } | { problem: string }> =>
-  "project" in origin
+  "artifact" in origin
     ? addressAt(
         hubAsk(
-          hub.api.projects({ id: origin.project })["preview-address"].post()
+          hub.api
+            .artifacts({ artifact: origin.artifact })
+            ["preview-address"].post()
         )
       )
     : addressAt(
