@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { Component } from "svelte";
   import type { SVGAttributes } from "svelte/elements";
-  import type { VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants/lite";
   import { tv } from "#lib/utils.js";
 
   /**

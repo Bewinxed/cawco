@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants/lite";
   import { tv } from "#lib/utils.js";
 
   /** Its callers' looks, each as they drew it: the mono face, a text size, a
@@ -20,14 +20,6 @@
           growing a line at a time. */
       resize: { block: "resize-y" },
       fill: { page: "bg-bg" },
-      /** Its line length held to the reading measure (DESIGN.md: running text 60 to 72ch). */
-      measure: {
-        reading: "max-w-measure",
-        /** The column's width, its words still at the reading measure
-            (design.css `pe-measure`): its box ends where the rows beside
-            it end. */
-        column: "w-full pe-measure",
-      },
       look: {
         /** A paragraph edited where it stands (a setup's description): text
             at rest, its edge only while it has focus. Its hover fill and
@@ -38,6 +30,16 @@
             less its edge), on the text column of the rows beside it. */
         prose: "min-h-0 px-space-3 py-space-1 control-inline",
         note: "max-h-50 min-h-control-md min-w-0 px-0 py-space-2 leading-lg control-quiet placeholder-shown:truncate",
+      },
+      /** Its line length held to the reading measure (DESIGN.md: running
+          text 60 to 72ch). After `look`: a later `px-*` replaces its
+          `pe-*`, so its end padding comes after the look's inline inset. */
+      measure: {
+        reading: "max-w-measure",
+        /** The column's width, its words still at the reading measure
+            (design.css `pe-to-measure`): its box ends where the rows beside
+            it end. */
+        column: "w-full pe-to-measure",
       },
     },
   });

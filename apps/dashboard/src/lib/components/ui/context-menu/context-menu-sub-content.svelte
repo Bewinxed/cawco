@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants/lite";
   import { tv } from "#lib/utils.js";
 
   /** Its callers' looks: a least width over the kit's; or a card of its

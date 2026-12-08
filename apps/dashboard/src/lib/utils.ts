@@ -1,7 +1,7 @@
 import { type ClassValue, clsx } from "clsx";
-import { extendTailwindMerge, mergeConfigs, validators } from "tailwind-merge";
+import { extendTailwindMerge, validators } from "tailwind-merge";
 import { withSuperCorners } from "tailwind-super-corners/tw-merge";
-import { createTV } from "tailwind-variants";
+import { createTV } from "tailwind-variants/lite";
 import theme from "./tokens/theme.css?raw";
 
 /** The keys a namespace of the token theme holds (`--spacing-space-3` → `space-3`). */
@@ -107,6 +107,7 @@ const twMergeConfig = {
       "r-inset": [{ "r-inset": keys("spacing") }],
       "font-family": ["font-family-inherit"],
       gap: ["gap-inherit"],
+      pe: ["pe-to-measure"],
       "color-scheme": ["scheme-inherit"],
       "max-h": ["max-h-inherit"],
       "align-items": ["items-box-start", "items-box-end", "items-unsafe-end"],
@@ -175,32 +176,11 @@ const twMergeConfig = {
 };
 
 /**
- * tailwind-super-corners' groups (its tailwind-merge plugin), so a later
- * corner class replaces an earlier one (`rounded-sm` after
- * `sc-concentric-xs`, `sc-t-concentric-xs` after `rounded-t-sm`). `tv` takes
- * an extension and no plugin, so the plugin runs once over the extension's
- * own groups and both `cn` and `tv` merge with what it returns.
+ * The page's one class merger, `cn`'s and every `tv` recipe's: the theme's
+ * names read above, and tailwind-super-corners' groups (its tailwind-merge
+ * plugin), so a later corner class replaces an earlier one (`rounded-sm`
+ * after `sc-concentric-xs`, `sc-t-concentric-xs` after `rounded-t-sm`).
  */
-const merged = withSuperCorners(
-  mergeConfigs(
-    {
-      cacheSize: 0,
-      theme: {},
-      classGroups: {},
-      conflictingClassGroups: {},
-      conflictingClassGroupModifiers: {},
-      orderSensitiveModifiers: [],
-    },
-    twMergeConfig
-  )
-);
-const mergeExtension = {
-  extend: {
-    theme: merged.theme,
-    classGroups: merged.classGroups,
-    conflictingClassGroups: merged.conflictingClassGroups,
-  },
-};
 const twMerge = extendTailwindMerge<
   | "concentric-in"
   | "r-outer"
@@ -247,10 +227,14 @@ const twMerge = extendTailwindMerge<
   | "prompt-fs"
   | "fade-inset-end"
   | "mark-py"
->(mergeExtension);
+>(twMergeConfig, withSuperCorners);
 
-/** `tv` for kit recipes, merging with the same theme as `cn`. */
-export const tv = createTV({ twMergeConfig: mergeExtension });
+/**
+ * `tv` for kit recipes. tailwind-variants' lite entry ships no merger of its
+ * own and calls the one it is given, so a recipe's classes resolve as `cn`
+ * resolves them, through one lookup table on the page.
+ */
+export const tv = createTV({ twMerge });
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

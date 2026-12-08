@@ -264,7 +264,7 @@ export function autosize(
     const readField = (): FieldRead => {
       // Its padding as the field resolves it, in px. The twin stands out of
       // flow, so a padding the stylesheet gives in percent (or a calc with
-      // one, as design.css `pe-measure`) resolves against another box there
+      // one, as design.css `pe-to-measure`) resolves against another box there
       // and would wrap the twin's text at another width than the field's.
       const style = getComputedStyle(node);
       return {
