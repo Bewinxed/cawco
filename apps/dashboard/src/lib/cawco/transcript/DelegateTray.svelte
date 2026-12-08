@@ -113,9 +113,10 @@
   const SETTLE = 1500;
   /**
    * The row's measures, from its tokens, for the fold (`foldRules`): a
-   * delegate's chip's width (`w-30`: its title and its state cut inside
-   * it), the gap between chips (`gap-space-2`) and the "+N" chip's width
-   * (`w-13`).
+   * delegate's chip's width while it says no state (`w-30`: its title cut
+   * inside it; one that says its state stands to it, `delegateWidth`), the
+   * gap between chips and between a chip's words (`gap-space-2`), and the
+   * "+N" chip's width (`w-13`).
    */
   const CHIP = 120;
   const GAP = 8;
@@ -133,27 +134,103 @@
    * 0.71 of its 14px (theme.css `--cap-height-sans`).
    */
   const LABEL = 14;
+  /**
+   * A delegate's title's room beside its state words, in px: its first
+   * word or so, which with the words of a check ("being checked by
+   * Advisor") and "+N" fits a phone's row, 308px at its narrowest.
+   */
+  const TITLE_BESIDE = 48;
   const REF_SLACK = 0.5;
   const REF_CHROME = (3 * 28 - 0.71 * LABEL) / 2;
   /** A request's ref's room in its chip, in px; undefined for a delegate's chip. */
   const refRoom = (item: TrayChild): number | undefined =>
     item.pull ? labelWidth(item.title, LABEL) + REF_SLACK : undefined;
-  /** A chip's width on the row, in px, as the fold counts it. */
-  const widthOf = (item: TrayChild): number => {
-    const room = refRoom(item);
-    return room === undefined ? CHIP : Math.ceil(REF_CHROME + room);
+  /**
+   * A delegate's state words, as its chip says them after its title: what it
+   * waits on (queued, a check, you), or how it ended; null while it simply
+   * runs, or for a request's chip, whose state is its mark.
+   */
+  const stateNoteOf = (chip: Chip): string | null => {
+    const { item, tone } = chip;
+    if (item.pull) {
+      return null;
+    }
+    if (item.queued) {
+      return queuedWords(item);
+    }
+    // What it waits for, whole; how long is its accessible name's and its
+    // row's under "+N", which leaves the chip room for the words.
+    if (item.checkQueue) {
+      return item.checkQueue.words;
+    }
+    if (tone === "needs") {
+      return chip.questions > 0
+        ? questionWords(chip.questions)
+        : chip.cards.join(", ");
+    }
+    return tone === "failed" || tone === "cancelled" ? tone : null;
   };
+  const DIGIT = /\d/gu;
+  /**
+   * A delegate's state words' room in its chip, in px: never cut, so the
+   * chip stands to them (core `labelWidth` at the label weight, wider than
+   * the note's regular one), each figure counted as a 0 so a clock's tick
+   * never moves the row; undefined when it says none.
+   */
+  const noteRoom = (chip: Chip): number | undefined => {
+    const note = stateNoteOf(chip);
+    return note === null
+      ? undefined
+      : labelWidth(note.replace(DIGIT, "0"), LABEL) + REF_SLACK;
+  };
+  /**
+   * A delegate's chip's width with its state words whole: its mark's room,
+   * its title to `TITLE_BESIDE` (cut past that: its whole title is its
+   * accessible name's and its card's), the gap the words stand apart by
+   * (`gap-space-2`), and its state words; `w-30` itself while it says
+   * none. `bare`: on a row too narrow for that, its title gives way
+   * whole and its mark and state words stand alone ({@link foldStyleOf}).
+   */
+  const delegateWidth = (chip: Chip, bare = false): number => {
+    const note = noteRoom(chip);
+    if (note === undefined) {
+      return CHIP;
+    }
+    const title = Math.min(
+      labelWidth(chip.item.title, LABEL) + REF_SLACK,
+      TITLE_BESIDE
+    );
+    return Math.ceil(REF_CHROME + (bare ? 0 : title + GAP) + note);
+  };
+  /** A chip's width on the row, in px, as the fold counts it and the chip stands; `bare`, its title given way ({@link delegateWidth}). */
+  const widthOf = (chip: Chip, bare = false): number => {
+    const room = refRoom(chip.item);
+    return room === undefined
+      ? delegateWidth(chip, bare)
+      : Math.ceil(REF_CHROME + room);
+  };
+
+  /** A container query's condition that a row is at least `px` wide, or narrower than it (`not`). */
+  const atLeast = (px: number, not = false): string =>
+    not ? `(not (min-width: ${px}px))` : `(min-width: ${px}px)`;
 
   /**
    * The container queries that fold a row of chips `widths` wide by its own
-   * width: as many chips as fit beside "+N", the rest in "+N", and every one
-   * where all fit; one "+K" stands for the width that leaves `K` out.
-   * Written by the server with its HTML, so the row is right at any width
-   * from the first paint, and nothing in it is measured.
+   * width, within `range` (its own conditions, joined to each query): as
+   * many chips as fit beside "+N", the rest in "+N", and every one where
+   * all fit; one "+K" stands for the width that leaves `K` out. Written by
+   * the server with its HTML, so the row is right at any width from the
+   * first paint, and nothing in it is measured.
    */
-  function foldRules(id: string, widths: readonly number[]): string {
+  function foldRules(
+    id: string,
+    widths: readonly number[],
+    range: readonly string[]
+  ): string {
     const row = `[data-fold-row="${id}"]`;
     const total = widths.length;
+    const when = (...conditions: string[]) =>
+      `@container tray ${[...range, ...conditions].join(" and ")}`;
     /** The least width for the first `k` chips beside "+N" (or alone, `k` the whole row). */
     const beside = (k: number) =>
       widths.slice(0, k).reduce((sum, width) => sum + width + GAP, 0) +
@@ -163,18 +240,37 @@
     for (let i = 0; i < total; i += 1) {
       const least = i === total - 1 ? all : beside(i + 1);
       rules.push(
-        `@container tray not (min-width: ${least}px){${row}>[data-fold-chip="${i}"]{display:none}}`
+        `${when(atLeast(least, true))}{${row}>[data-fold-chip="${i}"]{display:none}}`
       );
     }
-    rules.push(`${row}>[data-fold-more]{display:none}`);
     for (let count = 1; count <= total; count += 1) {
       const from = total - count === 0 ? 0 : beside(total - count);
       const to = count === 1 ? all : beside(total - count + 1);
       rules.push(
-        `@container tray (min-width: ${from}px) and (not (min-width: ${to}px)){${row}>[data-fold-more="${count}"]{display:flex}}`
+        `${when(atLeast(from), atLeast(to, true))}{${row}>[data-fold-more="${count}"]{display:flex}}`
       );
     }
     return rules.join("");
+  }
+
+  /**
+   * The row's fold (`foldRules`), in two widths of row. Where the first
+   * chip stands with its title beside "+N" (or the only chip stands
+   * whole), every chip stands so. On a narrower row each chip that says
+   * its state gives its title way (`data-bare`: `delegateWidth` bare), so
+   * its state words still read whole and more chips stand.
+   */
+  function foldStyleOf(id: string, inRow: readonly Chip[]): string {
+    const full = inRow.map((chip) => widthOf(chip));
+    const bare = inRow.map((chip) => widthOf(chip, true));
+    const first = full.length > 1 ? (full[0] ?? 0) + GAP + MORE : 0;
+    const selector = `[data-fold-row="${id}"]`;
+    return [
+      `${selector}>[data-fold-more]{display:none}`,
+      foldRules(id, full, [atLeast(first)]),
+      foldRules(id, bare, [atLeast(first, true)]),
+      `@container tray ${atLeast(first, true)}{${selector}>[data-tray-chip][data-bare]{width:var(--chip-bare)}${selector}>[data-tray-chip][data-bare] [data-slot=title]{display:none}}`,
+    ].join("");
   }
 
   /** A chip's tone: its work item's state, or what it waits on (`asked`: an ask put to this session; `needs`: an ask or a card of its own put to you). */
@@ -531,12 +627,7 @@
    */
   const foldId = `${panelId}-fold`;
   const foldStyle = $derived(
-    chips.length > 1
-      ? foldRules(
-          foldId,
-          chips.map((chip) => widthOf(chip.item))
-        )
-      : ""
+    chips.length > 1 ? foldStyleOf(foldId, chips) : ""
   );
   /** Each "+N" the queries may show: one per count. */
   const foldCounts = $derived(
@@ -1170,6 +1261,7 @@
 {#snippet chipButton(chip: Chip, at: number)}
   {@const { item, tone, entry } = chip}
   {@const flies = entry === "fly"}
+  {@const note = stateNoteOf(chip)}
   <button
     aria-controls={panelId}
     aria-expanded={openKey === item.id}
@@ -1177,7 +1269,7 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-none max-w-full not-data-pull:w-30 status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip touch-hit flex-none max-w-full not-data-pull:w-(--chip-w) status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
     data-fold-chip={at}
@@ -1189,6 +1281,11 @@
     data-fly={flies || undefined}
     data-key={item.id}
     data-pull={item.pull ? "" : undefined}
+    data-bare={note === null ? undefined : ""}
+    style:--chip-w={item.pull ? undefined : `${delegateWidth(chip)}px`}
+    style:--chip-bare={note === null
+      ? undefined
+      : `${delegateWidth(chip, true)}px`}
     data-status={chip.item.stalled || pullFailing(item) ? "failed" : tone}
     onblur={() => {
       focusedKey = null;
@@ -1214,42 +1311,20 @@
            width in the label face (`refRoom`), and the chip stands to it. -->
       <span
         data-slot="title"
-        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap group-data-pull/chip:w-(--ref-room)"
+        class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap group-data-pull/chip:w-(--ref-room) group-data-pull/chip:flex-initial"
         style:--ref-room={refRoom(item) === undefined
           ? undefined
           : `${refRoom(item)}px`}>{item.title}</span
       >
-      <!-- The state gives way like the title, to its floor (`measureFloor`),
-           cut with an ellipsis inside the chip, before its glyph. -->
-      {#if item.pull}
-        <!-- A request's state is its mark's glyph and its ink (failing
-             checks, a failed read); its words are its panel's and its
-             accessible name's. -->
-      {:else if item.queued}
+      <!-- A delegate's state words read whole: the chip stands to them
+           (`delegateWidth`), and its title gives way first. A request's
+           state is its mark's glyph and its ink (failing checks, a failed
+           read); its words are its panel's and its accessible name's. -->
+      {#if note !== null}
         <span
           data-slot="note"
           class="min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
-          >{queuedWords(item)}</span
-        >
-      {:else if item.checkQueue}
-        <span
-          data-slot="note"
-          class="min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
-          >{checkQueueWords(item)}</span
-        >
-      {:else if tone === "needs"}
-        <span
-          data-slot="note"
-          class="min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
-          >{chip.questions > 0
-            ? questionWords(chip.questions)
-            : chip.cards.join(", ")}</span
-        >
-      {:else if tone === "failed" || tone === "cancelled"}
-        <span
-          data-slot="note"
-          class="min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
-          >{tone}</span
+          >{note}</span
         >
       {/if}
     </span>

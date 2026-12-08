@@ -90,8 +90,12 @@ import type {
   WorkItems,
 } from "./work-items";
 
-/** What the builder's chip says while a verifier works. */
-const CHECKING = "being checked against the design system";
+/**
+ * What the builder's chip says while a verifier works: read whole, beside
+ * "+N" on a phone's row (dashboard DelegateTray `delegateWidth`), as the
+ * acceptance check's "being checked by Advisor" is.
+ */
+const CHECKING = "being checked by the design system";
 /** What a verifier's brief opens with: what the probe kit keys its turns by. */
 const VERIFIER_BRIEF = "You are the design system verifier";
 /** A chat round's key in `design_checks.item_id`: the artifact it judges. */
