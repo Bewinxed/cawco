@@ -20,11 +20,11 @@
   import PartFrame from "./PartFrame.svelte";
 
   const CARDS = [
-    { id: SESSIONS.working, label: "Working" },
-    { id: SESSIONS.idle, label: "Idle" },
-    { id: SESSIONS.away, label: "On a machine that is away" },
-    { id: SESSIONS.asking, label: "Needs me" },
-    { id: SESSIONS.failed, label: "Failed" },
+    { id: SESSIONS.working, key: "working", label: "Working" },
+    { id: SESSIONS.idle, key: "idle", label: "Idle" },
+    { id: SESSIONS.away, key: "away", label: "On a machine that is away" },
+    { id: SESSIONS.asking, key: "asking", label: "Needs me" },
+    { id: SESSIONS.failed, key: "failed", label: "Failed" },
   ];
 </script>
 
@@ -33,7 +33,10 @@
     class="flex flex-wrap items-start gap-space-4 max-phone:ps-space-4 max-phone:pe-space-4"
   >
     {#each CARDS as card (card.id)}
-      <figure class="flex max-w-full min-w-0 flex-col items-start gap-space-2">
+      <figure
+        class="flex max-w-full min-w-0 flex-col items-start gap-space-2"
+        data-sample={card.key}
+      >
         <Elevated class="w-max max-w-full" flush look="float">
           <!-- The panel's cell, its pad round the card (HoverPanel). -->
           <div class="p-space-3"><SessionCard id={card.id} /></div>

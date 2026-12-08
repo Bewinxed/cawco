@@ -115,6 +115,7 @@
             "level-pane relative min-w-0 overflow-clip bg-(--ground) px-space-4 contain-layout",
             one.state === "mention" ? "h-110" : "h-44",
           ]}
+          data-sample={one.state}
           {@attach one.state === "mention" ? typeMention : undefined}
         >
           <!-- In the frame's padding, so what the composer floats (the @
