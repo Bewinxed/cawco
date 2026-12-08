@@ -75,9 +75,14 @@ import { LANDS_MODES, type LandsMode } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { closeFences, someLineOutsideFences } from "@cawco/core/markdown-code";
 import { todoProgress } from "@cawco/core/plan";
+import {
+  type ProjectSuggestions,
+  SUGGESTIONS_FILE,
+  suggestionsText,
+  templateSuggestions,
+} from "@cawco/core/project-suggestions";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { markdownLink, taskLink } from "@cawco/core/references";
-import type { ProjectStarter, StarterPlace } from "@cawco/core/starters";
 import type { TaskEdge } from "@cawco/core/task-edges";
 import type {
   BuiltOn,
@@ -149,6 +154,7 @@ import {
   writeFolderFiles,
   YOU,
 } from "./project-folder";
+import { readProjectSuggestions } from "./project-suggestions";
 import type { AnyProblem } from "./refusal";
 import { triggerIndexOf } from "./routine-schedule";
 import type { RoutineTask } from "./routine-standing";
@@ -484,11 +490,6 @@ export interface TaskStore {
   readonly saveResult: (workItemId: string, result: AttemptResult) => void;
   /** Records the template a project's stages came from: its starter skills follow it. */
   readonly setTemplate: (id: string, template: StagesTemplate) => void;
-  /** The project's starters for a place as they were last written for it (project-starters.ts); none while Jev is off. */
-  readonly starters: (
-    projectId: string,
-    place: StarterPlace
-  ) => ProjectStarter[];
   /** Why the hub last could not start an attempt at a task, while that stands (dispatch.ts). */
   readonly startProblem?: (
     projectId: string,
@@ -1777,13 +1778,11 @@ const stagesView = (
   source: StagesSource,
   content: string,
   reading: StagesReading,
-  /** The project's starters, each place's (project-starters.ts). */
-  starters: Record<StarterPlace, ProjectStarter[]>
+  /** The project's suggestions (project-suggestions.ts). */
+  suggestions: ProjectSuggestions
 ): StagesView => ({
   source,
-  starters: starters.board,
-  routineStarters: starters.routines,
-  decisionStarters: starters.decisions,
+  suggestions,
   template:
     STAGES_TEMPLATES.find((name) => templateText(name) === content) ?? null,
   stages: reading.ok ? reading.stages.stages : [],
@@ -1791,6 +1790,26 @@ const stagesView = (
   views: reading.ok ? reading.stages.views : [],
   problems: reading.ok ? [] : reading.problems,
 });
+
+/**
+ * A template's first suggestions as a write, for a project with no
+ * suggestions yet (core `templateSuggestions`); a setup with Caw writes its
+ * own after. None when the project has its file.
+ */
+const firstSuggestions = async (
+  projectId: string,
+  template: StagesTemplate
+): Promise<{ content: string; path: string }[]> => {
+  const held = await readFolderFile(projectId, SUGGESTIONS_FILE);
+  return held instanceof ElysiaStatus && held.status === 404
+    ? [
+        {
+          path: SUGGESTIONS_FILE,
+          content: suggestionsText(templateSuggestions(template)),
+        },
+      ]
+    : [];
+};
 
 /** Why the hub cannot put a task in `stage`: only that the project has no such stage. */
 /** The mover a plain create by a folder commit's author would be checked as. */
@@ -1897,14 +1916,6 @@ export const createTasks = (store: TaskStore) => {
   };
   /** One change to a project's tasks at a time, around the folder's own commits. */
   const taskTurns = makeKeyedLock();
-  /** The project's starters, each place's, as the stages view carries them. */
-  const startersOf = (
-    projectId: string
-  ): Record<StarterPlace, ProjectStarter[]> => ({
-    board: store.starters(projectId, "board"),
-    routines: store.starters(projectId, "routines"),
-    decisions: store.starters(projectId, "decisions"),
-  });
   /** Who hears about changes (dispatch.ts); told after the change has landed. */
   const listeners = new Set<(event: TaskEvent) => void>();
   const emit = (event: TaskEvent): void => {
@@ -5787,7 +5798,7 @@ export const createTasks = (store: TaskStore) => {
       "file",
       content,
       await ruled(projectId, reading),
-      startersOf(projectId)
+      await readProjectSuggestions(projectId)
     );
   };
 
@@ -5819,6 +5830,7 @@ export const createTasks = (store: TaskStore) => {
         ? []
         : [{ path: STAGES_FILE, content }]),
       ...types,
+      ...(await firstSuggestions(projectId, template)),
     ];
     const written =
       writes.length > 0
@@ -5841,7 +5853,7 @@ export const createTasks = (store: TaskStore) => {
         template === DEFAULT_TEMPLATE ? "template" : "file",
         content,
         await ruled(projectId, { ok: true, stages }),
-        startersOf(projectId)
+        await readProjectSuggestions(projectId)
       ),
       stranded: synced.rows
         .filter((row) => !stageNamed(stages, row.stage))
@@ -6296,7 +6308,12 @@ export const createTasks = (store: TaskStore) => {
         return read;
       }
       const { source, content, reading } = read;
-      return stagesView(source, content, reading, startersOf(projectId));
+      return stagesView(
+        source,
+        content,
+        reading,
+        await readProjectSuggestions(projectId)
+      );
     },
 
     /** Writes stages.md, once it reads; a file that does not is refused with every problem. */

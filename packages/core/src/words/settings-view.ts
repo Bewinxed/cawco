@@ -35,6 +35,7 @@ export const settingsViewWords = {
     git: "Repository & Git",
     account: "Account & usage limits",
     waits: "What needs you",
+    review: "Session review",
   },
 
   stageState: {

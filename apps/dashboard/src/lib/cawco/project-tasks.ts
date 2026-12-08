@@ -15,11 +15,6 @@ import type { ExternalComment, ExternalRef } from "@cawco/core/external-items";
 import type { LandsMode } from "@cawco/core/injected";
 import { shortSha } from "@cawco/core/short-id";
 import type {
-  ProjectStarter,
-  StarterGlyph,
-  StarterPlace,
-} from "@cawco/core/starters";
-import type {
   Stage,
   StagesView,
   TaskAttempt,
@@ -43,12 +38,6 @@ import {
 } from "#lib/platform/hub-read.js";
 
 export type {
-  ProjectStarter,
-  StarterGlyph,
-  StarterPlace,
-} from "@cawco/core/starters";
-/** The kind of work a starter names (core starters.ts `STARTER_GLYPHS`); StarterCards draws its glyph. */
-export type {
   Stage,
   StagesView,
   TaskAttempt,
@@ -57,16 +46,6 @@ export type {
   TaskSummary,
   TaskWait,
 } from "@cawco/core/task-views";
-
-/**
- * A sentence to Caw a press puts in the composer, and its glyph: what
- * StarterCards draws. A project's own starters
- * ({@link ProjectStarter}) carry their reason and sources besides.
- */
-export interface Starter {
-  glyph: StarterGlyph;
-  text: string;
-}
 
 /**
  * What a task's newest finished attempt said as it finished (the hub's
@@ -342,13 +321,10 @@ export const readStages = (projectId: string, client: HubClient = hub) =>
     refusedOrUnreached
   );
 
-/** What you did with a starter you pressed, as the composer sent: its words as they stood, or changed. */
-export const tellStarterOutcome = (
-  projectId: string,
-  pressed: { outcome: "picked" | "edited"; place: StarterPlace; text: string }
-) =>
+/** A suggestion you pressed went with your send, as its words stood or changed: it leaves the project's set. */
+export const tellSuggestionSent = (projectId: string, text: string) =>
   hubData(
-    hub.api.projects({ id: projectId }).starters.outcome.post(pressed),
+    hub.api.projects({ id: projectId }).suggestions.sent.post({ text }),
     refusedOrUnreached
   );
 

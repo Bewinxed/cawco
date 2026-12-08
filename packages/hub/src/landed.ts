@@ -1,8 +1,7 @@
 /**
  * What a project holds as its work has landed: the one read every reader of
  * "does this project have a design system" goes through (Caw's offer,
- * design-offers.ts; the starters, project-starters.ts), and the starters'
- * read of its default branch and latest commits.
+ * design-offers.ts).
  *
  * Where the truth is (Projects spec §5.7, "Where it lives": `design/` "at
  * the repository root in a project with a repository, … the hub folder's
@@ -13,7 +12,7 @@
  * and its own branch stay behind until they pull. What the project has is
  * origin's default branch: each read fetches it into the checkout's
  * remote-tracking ref, which touches nothing the person works on, and reads
- * `design/` and the latest commits from that commit. A checkout with no
+ * `design/` from that commit. A checkout with no
  * origin has nowhere else for work to land, so its own branch is what it
  * has; a place that is no git repository yet is a folder, read as one.
  *
@@ -62,21 +61,17 @@ export interface LandedDeps {
   ) => Promise<CommandResult>;
 }
 
-/** A checkout's default branch as it has landed. */
-export interface Landed {
-  /** Null for a place that is no git repository yet. */
-  branch: string | null;
-  commits: { sha: string; subject: string }[];
+/** A checkout's default branch as it has landed: whether it holds a design system. */
+interface Landed {
   design: boolean;
 }
 
 /**
- * The read of a checkout, run at its top: the branch, `yes` or `no` for
- * a design system on it ({@link SYSTEM}), then its latest `commits` as
- * `sha<TAB>subject`. awk, not sed's `\t`, reads `ls-remote`: BSD sed on a Mac has no `\t`.
+ * The read of a checkout, run at its top: the branch, then `yes` or `no`
+ * for a design system on it ({@link SYSTEM}). awk, not sed's `\t`, reads
+ * `ls-remote`: BSD sed on a Mac has no `\t`.
  */
-const readCheckout = (commits: number): string =>
-  `${SAFE_GIT_SHELL}if git remote get-url origin >/dev/null 2>&1; then
+const READ_CHECKOUT = `${SAFE_GIT_SHELL}if git remote get-url origin >/dev/null 2>&1; then
   b=$(git ls-remote --symref origin HEAD | awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2 }')
   [ -n "$b" ] || { echo "origin names no default branch" >&2; exit 3; }
   git fetch --quiet --no-tags origin "+refs/heads/$b:refs/remotes/origin/$b" || exit 4
@@ -86,8 +81,7 @@ else
   r="refs/heads/$b"
 fi
 printf '%s\\n' "$b"
-if [ "$(git cat-file -t "$r:${SYSTEM}" 2>/dev/null)" = blob ]; then echo yes; else echo no; fi
-if git rev-parse --quiet --verify "$r^{commit}" >/dev/null; then git log -${commits} --format='%H%x09%s' "$r" --; fi`;
+if [ "$(git cat-file -t "$r:${SYSTEM}" 2>/dev/null)" = blob ]; then echo yes; else echo no; fi`;
 
 /** The read of a place in no repository, run in it: no branch, then `yes` or `no` for a design system in it. */
 const READ_FOLDER = `echo; if [ -f ${SYSTEM} ]; then echo yes; else echo no; fi`;
@@ -95,8 +89,7 @@ const READ_FOLDER = `echo; if [ -f ${SYSTEM} ]; then echo yes; else echo no; fi`
 /** One checkout's landed branch, or undefined when it cannot be read now. */
 const landedAt = async (
   deps: LandedDeps,
-  place: { machineId: string; path: string },
-  commits: number
+  place: { machineId: string; path: string }
 ): Promise<Landed | undefined> => {
   if (!deps.online(place.machineId)) {
     return;
@@ -120,64 +113,43 @@ const landedAt = async (
     .run(
       place.machineId,
       kind.top ?? place.path,
-      kind.top ? readCheckout(commits) : READ_FOLDER,
+      kind.top ? READ_CHECKOUT : READ_FOLDER,
       READ_MS
     )
     .catch(() => undefined);
   if (read?.exitCode !== 0) {
     return;
   }
-  const [branch = "", design = "", ...log] = read.stdout
-    .replace(LAST_NEWLINE, "")
-    .split("\n");
-  return {
-    branch: branch || null,
-    design: design === "yes",
-    commits: log
-      .map((line) => {
-        const tab = line.indexOf("\t");
-        return { sha: line.slice(0, tab), subject: line.slice(tab + 1) };
-      })
-      .filter((commit) => commit.sha.length > 0),
-  };
+  const [, design = ""] = read.stdout.replace(LAST_NEWLINE, "").split("\n");
+  return { design: design === "yes" };
 };
 
 /**
- * Whether the project holds a design system, and its first readable
- * checkout's landed branch: `hasDesign` true when its folder on the hub or
- * the landed branch of any checkout has `design/manifest.json`; false when none does and
- * every checkout answered (a project with no checkout has its folder
- * alone); null when a checkout that might have one cannot be read now.
- * The folder's refusal when the project's id names no folder.
+ * Whether the project holds a design system: `hasDesign` true when its
+ * folder on the hub or the landed branch of any checkout has
+ * `design/manifest.json`; false when none does and every checkout answered
+ * (a project with no checkout has its folder alone); null when a checkout
+ * that might have one cannot be read now. The folder's refusal when the
+ * project's id names no folder.
  */
-export const projectDesign = async (
-  deps: LandedDeps,
-  projectId: string,
-  commits = 0
-) => {
+export const projectDesign = async (deps: LandedDeps, projectId: string) => {
   const root = projectRoot(projectId);
   if (root instanceof ElysiaStatus) {
     return root;
   }
-  const inFolder = existsSync(join(root, SYSTEM));
-  if (inFolder && commits === 0) {
-    return { hasDesign: true, repo: undefined };
+  if (existsSync(join(root, SYSTEM))) {
+    return { hasDesign: true };
   }
   const checkouts = (deps.db.project(projectId)?.places ?? []).filter(
     (place) => place.kind === "checkout"
   );
-  let repo: Landed | undefined;
   let unknown = false;
   for (const place of checkouts) {
-    const read = await landedAt(deps, place, commits);
-    repo ??= read;
+    const read = await landedAt(deps, place);
     if (read?.design) {
-      return { hasDesign: true, repo: read };
+      return { hasDesign: true };
     }
     unknown ||= read === undefined;
   }
-  if (inFolder) {
-    return { hasDesign: true, repo };
-  }
-  return { hasDesign: unknown ? null : false, repo };
+  return { hasDesign: unknown ? null : false };
 };

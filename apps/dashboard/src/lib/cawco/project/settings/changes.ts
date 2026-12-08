@@ -11,9 +11,9 @@ import type { OutsiderRule } from "@cawco/core/outsiders";
 import type { AgentHere, FolderForecast } from "@cawco/core/project-folders";
 import type { TrackerDirection } from "@cawco/core/trackers";
 import type { RepoSource } from "#lib/cawco/spawn/RepoPicker.svelte";
-import type { LargeFiles, SettingsRecord } from "./records";
+import type { LargeFiles, ReviewRead, SettingsRecord } from "./records";
 
-export type StageId = "tasks" | "sessions" | "waits" | "lands";
+export type StageId = "tasks" | "sessions" | "waits" | "lands" | "review";
 
 /** A key naming one control whose change can be in flight or refused. */
 export type ChangeKey =
@@ -24,6 +24,7 @@ export type ChangeKey =
   | "landing"
   | "largeFiles"
   | "outsiders"
+  | "review"
   | "sync"
   | "addPlace"
   | `locate.${string}`
@@ -47,7 +48,12 @@ export type Change =
   | { key: "decidesReset"; kind: string }
   | { key: "landing"; value: LandsMode }
   | { key: "largeFiles"; value: LargeFiles }
-  | { key: "outsiders"; value: OutsiderRule };
+  | { key: "outsiders"; value: OutsiderRule }
+  /** The session review's fields it names; the rest stay. */
+  | {
+      key: "review";
+      value: Partial<Omit<ReviewRead, "cawHarness">>;
+    };
 
 /** A read the view waits on: still coming, what the hub answered, or why it could not. */
 export type Read<T> =
@@ -181,6 +187,7 @@ export function keyOf(change: Change): ChangeKey {
     case "landing":
     case "largeFiles":
     case "outsiders":
+    case "review":
       return change.key;
   }
 }
@@ -226,6 +233,10 @@ export function applied(base: SettingsRecord, change: Change): SettingsRecord {
       return { ...base, largeFiles: change.value };
     case "outsiders":
       return { ...base, outsiders: change.value };
+    case "review":
+      return base.review
+        ? { ...base, review: { ...base.review, ...change.value } }
+        : base;
   }
 }
 
@@ -289,9 +300,11 @@ function hasOfflineMachinePlace(record: SettingsRecord): boolean {
 /**
  * The settings' sections, in the order they stand (HowItRuns): where tasks
  * sync, the folders agents run in, the code's repositories and large files
- * and where it lands, the account and its limit, and Who decides.
+ * and where it lands, the account and its limit, Who decides, and the
+ * session review.
  */
-export type SectionId = "tasks" | "places" | "git" | "account" | "waits";
+export type SectionId =
+  "tasks" | "places" | "git" | "account" | "waits" | "review";
 
 /** What the hub reads for each section: a stage still reading or refused stands in its place. */
 export const SECTION_READS: Record<SectionId, readonly StageId[]> = {
@@ -300,6 +313,7 @@ export const SECTION_READS: Record<SectionId, readonly StageId[]> = {
   git: ["sessions", "lands"],
   account: ["sessions"],
   waits: ["waits"],
+  review: ["review"],
 };
 
 /**
@@ -336,7 +350,7 @@ export function sectionStates(
   })();
   const account: StageState = chosenAccountSignedOut(record) ? "fault" : away;
   const waits: StageState = record.whoDecides.unread === null ? away : "fault";
-  return { tasks, places, git: away, account, waits };
+  return { tasks, places, git: away, account, waits, review: away };
 }
 
 /**

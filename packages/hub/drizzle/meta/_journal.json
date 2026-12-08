@@ -3606,6 +3606,13 @@
       "when": 1796712097881,
       "tag": "0522_acceptance_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 523,
+      "version": "6",
+      "when": 1796725836271,
+      "tag": "0523_suggestions_and_review",
+      "breakpoints": true
     }
   ]
 }

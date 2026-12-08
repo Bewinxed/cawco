@@ -598,7 +598,13 @@ export type ContinuationAsker =
    * (triggers.ts `continued`): it goes on from a summary, as the same
    * session, the trigger riding its opening. `id`: the thing's.
    */
-  | { id: string; kind: "event" };
+  | { id: string; kind: "event" }
+  /**
+   * The person's words to a project's Caw whose conversation is cold or
+   * over its token cap (caw-ask.ts): it goes on from a summary, as the same
+   * session, their words riding its opening. `id`: the project's.
+   */
+  | { id: string; kind: "caw" };
 
 /**
  * A move that goes on from a summary, as its continuation keeps it

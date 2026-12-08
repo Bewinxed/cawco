@@ -370,6 +370,55 @@ const ruleChange = async (files: MemoryFiles, ask: RuleAsk) => {
   }
 };
 
+/**
+ * Every change applied to the rules as `before` holds them, each to what the
+ * ones before it left: the files after, and each change's commit subject
+ * and answer; or the first change's refusal.
+ */
+const allApplied = async (before: MemoryFiles, asks: readonly RuleAsk[]) => {
+  let files = before;
+  const subjects: string[] = [];
+  const answers: string[] = [];
+  for (const ask of asks) {
+    const asked = await ruleChange(files, ask);
+    if (asked instanceof ElysiaStatus) {
+      return refusedAt(asked, ask, asks.length);
+    }
+    const made = applyLineChange(files, asked.change);
+    if ("gone" in made) {
+      return problem(409, {
+        code: "memory-rule-refused",
+        detail: projectRulesWords.noLongerThere(made.gone),
+      });
+    }
+    if ("over" in made) {
+      return problem(409, {
+        code: "memory-rule-over-budget",
+        detail: projectRulesWords.overBudget(made.over),
+      });
+    }
+    ({ files } = made);
+    subjects.push(asked.subject);
+    answers.push(asked.answer);
+  }
+  return { files, subjects, answers };
+};
+
+/** The order a call's changes apply in: what frees room before what takes it. */
+const ACTION_ORDER = ["remove", "reword", "add"] as const;
+
+/** One change of several refused: the refusal, naming which, so the call is fixed and made again whole. */
+const refusedAt = (refused: AnyProblem, ask: RuleAsk, of: number) =>
+  of === 1
+    ? refused
+    : problem(409, {
+        code: "memory-rule-change-refused",
+        detail: projectRulesWords.changeRefused(
+          ask.action === "add" ? ask.text : ask.rule,
+          refused.response.detail
+        ),
+      });
+
 // --- the module -------------------------------------------------------------------------
 
 export interface MemoryDeps {
@@ -387,15 +436,18 @@ export const createMemory = ({ db, folderChanged }: MemoryDeps) => {
   const indexes = new Map<string, string>();
 
   /**
-   * A session changes one of the project's rules at the person's word
-   * (`memory_rule`): removes it, rewords it or adds one, one commit by the
-   * session, its message naming the session. Refused for a session in no
-   * project, and for a change that would take its file past its character
-   * budget. The rules are read from disk, the change checked and committed
-   * in one turn of the folder's commit queue, so no other write lands
-   * between the read and the commit.
+   * A session changes the project's rules at the person's word
+   * (`memory_rule`): each of `asks` removes, rewords or adds one, every
+   * removal first, then every rewording, then every addition, so a merge
+   * frees its room before its new rule takes it; all in one commit by the
+   * session, its message naming the session and each change. Refused whole,
+   * nothing written, for a session in no project, for any change that does
+   * not apply to the rules as the ones before it left them (naming it), and
+   * for a file taken past its character budget. The rules are read from
+   * disk, the changes checked and committed in one turn of the folder's
+   * commit queue, so no other write lands between the read and the commit.
    */
-  const ruleAsked = async (actor: InstanceRow, ask: RuleAsk) => {
+  const ruleAsked = async (actor: InstanceRow, asks: readonly RuleAsk[]) => {
     const { projectId } = actor;
     if (!projectId) {
       return problem(409, {
@@ -410,45 +462,31 @@ export const createMemory = ({ db, folderChanged }: MemoryDeps) => {
       });
     }
     const author = boardTitle(actor);
+    const ordered = ACTION_ORDER.flatMap((action) =>
+      asks.filter((ask) => ask.action === action)
+    );
     const done = await changeFolderInTurn(
       projectId,
       async (): Promise<
         { change?: FolderChangeAsked; value: string | AnyProblem } | AnyProblem
       > => {
-        const files = await rulesFiles(projectId);
-        if (isProblem(files)) {
-          return files;
+        const before = await rulesFiles(projectId);
+        if (isProblem(before)) {
+          return before;
         }
-        const asked = await ruleChange(files, ask);
-        if (asked instanceof ElysiaStatus) {
-          return { value: asked };
+        const made = await allApplied(before, ordered);
+        if (isProblem(made)) {
+          return { value: made };
         }
-        const made = applyLineChange(files, asked.change);
-        if ("gone" in made) {
-          return {
-            value: problem(409, {
-              code: "memory-rule-refused",
-              detail: projectRulesWords.noLongerThere(made.gone),
-            }),
-          };
-        }
-        if ("over" in made) {
-          return {
-            value: problem(409, {
-              code: "memory-rule-over-budget",
-              detail: projectRulesWords.overBudget(made.over),
-            }),
-          };
-        }
+        const { files, subjects, answers } = made;
+        const answer = answers.join("\n");
         const change = applied({
-          before: files,
-          after: made.files,
+          before,
+          after: files,
           author,
-          message: `memory: ${projectRulesWords.ruleCommit(asked.subject)}\n\n${projectRulesWords.ruleBy(author, actor.id)}`,
+          message: `memory: ${projectRulesWords.ruleCommit(subjects.join("; "))}\n\n${projectRulesWords.ruleBy(author, actor.id)}`,
         });
-        return change
-          ? { change, value: asked.answer }
-          : { value: asked.answer };
+        return change ? { change, value: answer } : { value: answer };
       }
     );
     if (isProblem(done)) {
@@ -457,7 +495,7 @@ export const createMemory = ({ db, folderChanged }: MemoryDeps) => {
     if (done.commits) {
       folderChanged(projectId);
       console.log(
-        `[memory] ${projectId}: a rule changed by ${actor.id} at ${shortSha(done.commits.sha)}`
+        `[memory] ${projectId}: ${ordered.length} rule ${ordered.length === 1 ? "change" : "changes"} by ${actor.id} at ${shortSha(done.commits.sha)}`
       );
     }
     return done.value;
@@ -524,10 +562,18 @@ export const createMemory = ({ db, folderChanged }: MemoryDeps) => {
       };
       return [
         MEMORY_RULE_DEFINITION.run(async (input) => {
-          const ask = ruleAskOf(input);
-          return typeof ask === "string"
-            ? problem(400, { code: "memory-rule-ask-unfit", detail: ask })
-            : await ruleAsked(me(), ask);
+          const asks: RuleAsk[] = [];
+          for (const change of input.changes) {
+            const ask = ruleAskOf(change);
+            if (typeof ask === "string") {
+              return problem(400, {
+                code: "memory-rule-ask-unfit",
+                detail: ask,
+              });
+            }
+            asks.push(ask);
+          }
+          return await ruleAsked(me(), asks);
         }),
       ];
     },
@@ -563,27 +609,36 @@ const MEMORY_RULE_DEFINITION = defineTool(
   "memory_rule",
   projectRulesWords.ruleTool,
   {
-    action: z
-      .enum(["remove", "reword", "add"])
-      .describe("add a rule, reword one, or remove one."),
-    rule: z
-      .string()
-      .optional()
-      .describe("For remove and reword: its id, like L-28939a."),
-    skill: z
-      .string()
-      .optional()
+    changes: z
+      .array(
+        z.object({
+          action: z
+            .enum(["remove", "reword", "add"])
+            .describe("add a rule, reword one, or remove one."),
+          rule: z
+            .string()
+            .optional()
+            .describe("For remove and reword: its id, like L-28939a."),
+          skill: z
+            .string()
+            .optional()
+            .describe(
+              'For add and reword: the skill whose lessons hold it, like clean-copy; "" for AGENTS.md.'
+            ),
+          text: z
+            .string()
+            .optional()
+            .describe("For reword and add: the rule in one sentence."),
+          why: z
+            .string()
+            .optional()
+            .describe("For reword and add: why it holds, in one line."),
+        })
+      )
+      .min(1)
       .describe(
-        'For add and reword: the skill whose lessons hold it, like clean-copy; "" for AGENTS.md.'
+        "Each change; all apply in one commit, removals first, then rewordings, then additions, or none applies."
       ),
-    text: z
-      .string()
-      .optional()
-      .describe("For reword and add: the rule in one sentence."),
-    why: z
-      .string()
-      .optional()
-      .describe("For reword and add: why it holds, in one line."),
   },
   sentence
 );

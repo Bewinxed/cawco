@@ -30,7 +30,7 @@ import {
 } from "./delegate-types";
 import { MEMORY_ROLES, type MemoryScope } from "./fleet";
 import { cardOfMcpWrite } from "./fleet-secrets";
-import type { HarnessKind } from "./harness/kinds";
+import type { EffortLevel, HarnessKind } from "./harness/kinds";
 import type { SessionChosenMode } from "./harness/modes";
 import type { LandsMode } from "./injected";
 import { commonEnds, editScript, linesOf } from "./line-diff";
@@ -1588,6 +1588,7 @@ export const PROJECT_SETTING_KINDS = [
   "set_starting_set",
   "set_caw",
   "set_trigger",
+  "set_session_review",
 ] as const;
 
 /**
@@ -1665,6 +1666,21 @@ export type ProjectSettingChange =
       mode?: SessionChosenMode | null;
       model?: string | null;
       trigger: TriggerKind;
+    }
+  /**
+   * The project's session review (hub session-review.ts): its scheduled runs
+   * on or off, its schedule (five values, in `zone`), and what its runs run
+   * as (null: Caw's harness, the harness's default model and effort). A
+   * field left out stays as it is.
+   */
+  | {
+      cron?: string;
+      effort?: EffortLevel | null;
+      harness?: HarnessKind | null;
+      kind: "set_session_review";
+      model?: string | null;
+      on?: boolean;
+      zone?: string;
     }
   | {
       /** The account the GitHub connection signs in as: the repository's owner. */
@@ -1752,6 +1768,8 @@ export const projectSettingWords = (change: ProjectSettingChange): string => {
       return projectSettingsWords.chat(change);
     case "set_trigger":
       return projectSettingsWords.trigger(change);
+    case "set_session_review":
+      return projectSettingsWords.review(change);
     case "set_lands":
       break;
   }

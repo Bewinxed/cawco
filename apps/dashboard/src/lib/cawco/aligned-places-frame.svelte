@@ -12,9 +12,10 @@
    *   wide screen's empty detail (SessionSurface).
    * - `new-project`: New project with no machine joined (NewProject), the
    *   page bringing its own padding.
-   * - `board-panel`: the empty board while Caw's panel holds the starters
+   * - `board-panel`: the empty board while Caw's panel holds the suggestions
    *   (EmptyOnAxis `panel`), in the project page's pane inset.
    */
+  import type { ProjectSuggestion } from "@cawco/core/project-suggestions";
   import { onboardingWords } from "@cawco/core/words/onboarding";
   import EmptyOnAxis from "#lib/cawco/empty-on-axis-frame.svelte";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
@@ -32,14 +33,26 @@
     place: "hero" | "machines" | "new-project" | "board-panel";
   } = $props();
 
-  const STARTERS = [
-    { glyph: "stages", text: "Set up the stages this launch moves through" },
+  const SUGGESTIONS: ProjectSuggestion[] = [
+    {
+      glyph: "stages",
+      text: "Set up the stages this launch moves through",
+      place: "board",
+      reason: null,
+    },
     {
       glyph: "tasks",
       text: "Turn the open issues on the pricing page into tasks",
+      place: "board",
+      reason: null,
     },
-    { glyph: "routine", text: "Check the build every morning before standup" },
-  ] as const;
+    {
+      glyph: "routine",
+      text: "Check the build every morning before standup",
+      place: "board",
+      reason: null,
+    },
+  ];
 
   /** The panel's room under the hero for its composer (ProjectConversation `reserved`, before the composer has measured its foot). */
   const RESERVED = "calc(var(--composer-top) + var(--spacing-space-2))";
@@ -68,7 +81,7 @@
           off={false}
           onpick={(text) => draft.press(text, "board")}
           projectName="Pricing page launch"
-          starters={[...STARTERS]}
+          suggestions={SUGGESTIONS}
         />
         <div
           data-slot="composer-dock"

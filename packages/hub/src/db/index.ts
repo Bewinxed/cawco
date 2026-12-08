@@ -92,7 +92,6 @@ import { type SessionPullsDb, sessionPullsDb } from "./session-pulls";
 import { type SessionTasksDb, sessionTasksDb } from "./session-tasks";
 import { type SshMachinesDb, sshMachinesDb } from "./ssh-machines";
 import { type StagePlacesDb, stagePlacesDb } from "./stage-places";
-import { type StartersDb, startersDb } from "./starters";
 import { explainStatements, type StatementPlans } from "./statement-plans";
 import { type StreamRelayDb, streamRelayDb } from "./stream-relay";
 import { type TaskIndexDb, taskIndexDb } from "./task-index";
@@ -213,8 +212,6 @@ interface HubStore {
   readonly sshMachines: SshMachinesDb;
   /** The folder each place a port preview is staged from stands for (stage-places.ts). */
   readonly stagePlaces: StagePlacesDb;
-  /** A project's starters as last written, and what was done with them (project-starters.ts). */
-  readonly starters: StartersDb;
   /**
    * Each statement the hub's connection prepares, explained once from its
    * `arm` (at listen): a scan of a large table is heard (statement-plans.ts).
@@ -426,7 +423,6 @@ const make = async (path: string): Promise<DbShape> => {
     lfsRefusals: lfsRefusalsDb(db),
     blocks: blocksDb(db),
     decides: decidesDb(db, delegateTypes),
-    starters: startersDb(db),
     routines: taskTriggersDb(db),
     connections: connectionsDb(db),
     ingress: ingressDb(db),

@@ -41,6 +41,7 @@ import type {
 import type { PreviewSettings } from "./preview/routes";
 import type { OffersWaitingFrame } from "./project-conversation";
 import type { ProjectRow } from "./project-row";
+import type { SuggestionsChangedFrame } from "./project-suggestions";
 import type {
   BuildInfo,
   ContinuationJob,
@@ -62,7 +63,6 @@ import type {
   SendRecord,
 } from "./session-messages";
 import type { StageCloneFrame, StageFrame, StageState } from "./stage";
-import type { StartersChangedFrame } from "./starters";
 import type { RelayFrame, RelayJourneyFrame } from "./stream-relay";
 import type { TailnetHttps, TailnetOrigin } from "./tailnet-https";
 import type { AccountLimits, MachineGoLimits, UsageSpend } from "./usage/types";
@@ -981,7 +981,7 @@ export type FramePayload =
   | QuestionsMovedFrame
   | DecisionsChangedFrame
   | BlocksChangedFrame
-  | StartersChangedFrame
+  | SuggestionsChangedFrame
   | ProjectsChangedFrame
   | ProjectsFrame
   | ProjectOffersFrame

@@ -17,6 +17,9 @@ import type { ParsedTask } from "./task-file";
  */
 export const EVENT_SLOT = "event:";
 
+/** A run asked for by hand (routines.ts `runNow`): its slot is `now:<when>`. */
+export const NOW_SLOT = "now:";
+
 /** A schedule, parsed; refused with Effect's own words when it does not parse. */
 const parsedCache = new Map<string, Cron.Cron>();
 export const cronOf = (expression: string, timeZone: string) => {
@@ -85,7 +88,7 @@ export const slotLabel = (slot: string, timeZone: string): string => {
   if (slot.startsWith("test:")) {
     return "test";
   }
-  if (slot.startsWith("now:")) {
+  if (slot.startsWith(NOW_SLOT)) {
     return "by-hand";
   }
   if (slot.startsWith(EVENT_SLOT)) {

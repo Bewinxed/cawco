@@ -72,6 +72,7 @@ import {
   type ProjectNote,
   type ProjectSpend,
 } from "@cawco/core/project-conversation";
+import { SUGGESTIONS_FILE } from "@cawco/core/project-suggestions";
 import type { InstanceRow, SpawnPayload } from "@cawco/core/protocol";
 import { projectLink } from "@cawco/core/references";
 import type { RelayProvider } from "@cawco/core/relays";
@@ -117,6 +118,7 @@ import {
   writeFolderFile,
 } from "./project-folder";
 import type { ProjectStops } from "./project-stops";
+import { suggestionsUnfit } from "./project-suggestions";
 import type { ProblemsOf } from "./refusal";
 import type { CawToolName } from "./roles";
 import {
@@ -453,8 +455,6 @@ const errorWords = (error: unknown): string =>
 const NOT_TAKEN = "Its session didn't take the message.";
 
 export interface CawDeps {
-  /** The project's conversation ended a turn (project-starters.ts asks its starters again). */
-  readonly answered: (projectId: string) => void;
   /** Stands a draft a session writes for a page there, as a proposed block (blocks.ts). */
   readonly blocks: Pick<Blocks, "propose">;
   /** The project's spend cap and the fleet's default for it (project-caps.ts). */
@@ -600,7 +600,6 @@ const switchesAfter = (
 });
 
 export const createCaw = ({
-  answered,
   blocks,
   caps,
   switchedOn,
@@ -1310,8 +1309,9 @@ export const createCaw = ({
 
   /**
    * A `folder_write`'s file, once its session may write it: a delegate
-   * type waits for the person's approval unless `approved`, stages.md must
-   * read, any other file is committed as the session (`folder_write`).
+   * type waits for the person's approval unless `approved`, stages.md and
+   * suggestions.md must read, any other file is committed as the session
+   * (`folder_write`).
    */
   const fileWritten = async (
     calling: { actor: InstanceRow; project: ProjectRow },
@@ -1331,6 +1331,12 @@ export const createCaw = ({
     }
     if (rel === STAGES_FILE) {
       const unfit = stagesRead(body);
+      if (unfit) {
+        return unfit;
+      }
+    }
+    if (rel === SUGGESTIONS_FILE) {
+      const unfit = suggestionsUnfit(body);
       if (unfit) {
         return unfit;
       }
@@ -1793,9 +1799,6 @@ export const createCaw = ({
         ) {
           setupsSent.delete(current.projectId);
         }
-      }
-      if (current && isProjectConversation(current, db.project)) {
-        answered(current.projectId ?? "");
       }
     },
 

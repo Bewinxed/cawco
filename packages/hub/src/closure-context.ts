@@ -207,7 +207,6 @@ import type { CreateOrJoinProject, NewProject } from "./project-making";
 import type { MergeDeps } from "./project-merge";
 import type { createProjectOffers } from "./project-offers";
 import type { createProjectOut } from "./project-out";
-import type { createProjectStarters } from "./project-starters";
 import type { createProjectStops } from "./project-stops";
 import type { ProjectTrash } from "./project-trash";
 import type { createProviderRetries } from "./provider-retries";
@@ -1042,7 +1041,6 @@ export interface ClosureContext {
   ) => void;
   projectOffers: ReturnType<typeof createProjectOffers>;
   projectOut: ReturnType<typeof createProjectOut>;
-  projectStarters: ReturnType<typeof createProjectStarters>;
   projectStops: ReturnType<typeof createProjectStops>;
   projectsChanged: () => void;
   projectTypes: ProjectDelegateTypes;

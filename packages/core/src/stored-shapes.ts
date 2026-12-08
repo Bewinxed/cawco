@@ -78,7 +78,6 @@ import {
   MEASURE_PRESSES,
   MEASURE_SPEEDS,
 } from "./stage-measure";
-import type { StarterOutcome as StarterOutcomeType } from "./starters";
 import { declared } from "./stored-types";
 import { COMMAND_ACK_STAGES } from "./stream";
 import type { TrackerSyncState as TrackerSyncStateType } from "./trackers";
@@ -6931,17 +6930,6 @@ const StageRenderedShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const StageRenderedSchema = StageRenderedShape;
 export type StageRenderedOutput = z.output<typeof StageRenderedShape>;
-
-const StarterOutcomeShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.enum(["picked", "edited", "ignored"]),
-    "StarterOutcome",
-    "packages/core/src/starters.ts"
-  )
-);
-export const StarterOutcomeSchema: z.ZodLazy<z.ZodType<StarterOutcomeType>> =
-  StarterOutcomeShape;
-export type StarterOutcomeOutput = z.output<typeof StarterOutcomeShape>;
 
 const StopPayloadShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

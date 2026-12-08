@@ -4,19 +4,22 @@ export const ROUTINE_TARGETS = [
   "orchestrator",
   "conversation",
   "trim",
+  "review",
 ] as const;
 /**
  * What a run starts: a fresh delegate, a fresh orchestrator (a session that
  * may delegate, in the project's checkout: routines.ts `fireOrchestrator`),
- * a message to the project's conversation, Caw, or the unused skills and
- * servers routine (hub unused-trim.ts), a delegate in the `trimmer` role
- * that only the hub makes. A routine's check (hub
+ * a message to the project's conversation, Caw, the unused skills and
+ * servers routine (hub unused-trim.ts), a delegate in the `trimmer` role,
+ * or the project's session review (hub routines.ts `fireReview`), a
+ * delegate briefed by the project-review skill; the last two only the hub
+ * makes. A routine's check (hub
  * routine-check.ts) gates any of the first three: it decides whether a run
  * starts, never what starts.
  */
 export type RoutineTarget = (typeof ROUTINE_TARGETS)[number];
 
-/** The targets an agent may make a routine for: every one but the trim, which only the hub makes. */
+/** The targets an agent may make a routine for: every one but the trim and the review, which only the hub makes. */
 export const MADE_ROUTINE_TARGETS = [
   "delegate",
   "orchestrator",

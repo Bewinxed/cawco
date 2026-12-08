@@ -85,6 +85,8 @@ const askerWords = (by: ContinuationAsker): string => {
       return `its project's folder moving (folder move ${by.id})`;
     case "event":
       return `a trigger on ${by.id} it owns, over its token cap (triggers.ts)`;
+    case "caw":
+      return `the person's words to Caw in project ${by.id}, its conversation cold or over its token cap (caw-ask.ts)`;
   }
 };
 
@@ -1100,6 +1102,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
       case "move":
       case "folder":
       case "event":
+      case "caw":
         cause = row.sourceInstanceId;
         break;
       default:
@@ -1330,6 +1333,9 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     }
     if (by.kind === "event") {
       return `an update on ${by.id}`;
+    }
+    if (by.kind === "caw") {
+      return "your words to Caw";
     }
     const [asker] = ctx.db.getInstancesByIds([by.id]);
     return asker ? ctx.sessionName(asker) : `session ${shortId(by.id)}`;

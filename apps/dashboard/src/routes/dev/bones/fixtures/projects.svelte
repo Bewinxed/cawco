@@ -116,6 +116,7 @@ to = "/mnt/backup/cawco"`;
   import AccountColumn from "#lib/cawco/project/settings/AccountColumn.svelte";
   import PlacesList from "#lib/cawco/project/settings/PlacesList.svelte";
   import RepoGit from "#lib/cawco/project/settings/RepoGit.svelte";
+  import SessionReview from "#lib/cawco/project/settings/SessionReview.svelte";
   import { stageArgs } from "#lib/cawco/project/settings/stage-args.js";
   import TasksEnter from "#lib/cawco/project/settings/TasksEnter.svelte";
   import TieOptions from "#lib/cawco/project/settings/TieOptions.svelte";
@@ -170,13 +171,28 @@ to = "/mnt/backup/cawco"`;
 <Piece name="projects-empty-board">
   <CawEmptyBoard
     line="Tell Caw what to do: the tasks Caw files move through To do, Doing, Review and Done. One waiting on you shows in Review."
-    onstarter={none}
+    onsuggestion={none}
     open={false}
     seat={cawAt80}
-    starters={[
-      { glyph: "brief", text: "Write a brief for the checkout redesign" },
-      { glyph: "bug", text: "Find why the address step drops shoppers" },
-      { glyph: "explore", text: "Explore three ways to show delivery slots" },
+    suggestions={[
+      {
+        glyph: "brief",
+        text: "Write a brief for the checkout redesign",
+        place: "board",
+        reason: null,
+      },
+      {
+        glyph: "bug",
+        text: "Find why the address step drops shoppers",
+        place: "board",
+        reason: null,
+      },
+      {
+        glyph: "explore",
+        text: "Explore three ways to show delivery slots",
+        place: "board",
+        reason: null,
+      },
     ]}
   />
 </Piece>
@@ -220,6 +236,9 @@ to = "/mnt/backup/cawco"`;
 </Piece>
 <Piece name="projects-settings-waits">
   <WhatWaits {...settings} onreread={none} {record} />
+</Piece>
+<Piece name="projects-settings-review">
+  <SessionReview {...settings} {record} />
 </Piece>
 
 <Piece name="projects-tie-connections">

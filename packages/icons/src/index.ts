@@ -342,7 +342,7 @@ export {
 export { default as IconQuestion } from "~icons/solar/question-square-bold-duotone";
 /** A clip's player leaving full screen (MediaPlayer). */
 export { default as IconExitFullScreenLinear } from "~icons/solar/quit-full-screen-linear";
-/** Working: the session status glyph (DESIGN.md, Session status); and a starter that refreshes something (StarterCards). */
+/** Working: the session status glyph (DESIGN.md, Session status); and a suggestion that refreshes something (SuggestionCards). */
 export {
   default as IconRefresh,
   default as IconRenew,
@@ -361,7 +361,7 @@ export { default as IconReopen } from "~icons/solar/restart-bold-duotone";
 export { default as IconRocket } from "~icons/solar/rocket-2-bold-duotone";
 /** Hooks: a lifecycle event branching into what runs. */
 export { default as IconHook } from "~icons/solar/routing-2-bold-duotone";
-/** A design system: the project's look, written down (StarterCards' `system`). */
+/** A design system: the project's look, written down (SuggestionCards' `system`). */
 /** A tab split under it (its menu's Split down). */
 export { default as IconSplitDown } from "~icons/solar/rows-2-bold-duotone";
 /*

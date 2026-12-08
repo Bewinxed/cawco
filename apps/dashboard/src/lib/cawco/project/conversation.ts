@@ -10,6 +10,8 @@
 
 import { detach } from "@cawco/core/detach";
 import { spawnWords } from "@cawco/core/words/spawn";
+import { hub } from "#lib/platform/hub.js";
+import { hubData, refusedOrUnreached } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
 import { continuationStageWords } from "../continue.svelte";
 import { answeredOr } from "../hub/control";
@@ -148,3 +150,35 @@ export const makeHis = (projectId: string, instanceId: string): void => {
 /** The project's Caw starts parked in this tab (reactive): those running, and those a reload settled. */
 export const cawStartsOf = (projectId: string): ParkedStart[] =>
   parked.list.filter((one) => one.caw === projectId);
+
+/**
+ * Where Ask Caw takes the person's words in the project now (hub
+ * caw-ask.ts): its conversation while warm and under its token cap, on from
+ * a summary of it when cold or over, or a new one when none stands.
+ */
+export const readCawAsk = (projectId: string) =>
+  hubData(
+    hub.api.projects({ id: projectId }).caw.ask.get(),
+    refusedOrUnreached
+  );
+
+/**
+ * The person's words to Caw where Ask Caw found his conversation cold or
+ * over its token cap: it goes on from a summary as the same session, the
+ * words and what rode them on its opening. Throws the hub's refusal.
+ */
+export const continueCaw = (
+  projectId: string,
+  text: string,
+  extras: SendExtras = {}
+) =>
+  hubData(
+    hub.api.projects({ id: projectId }).caw.continue.post({
+      text,
+      ...(extras.images?.length ? { images: extras.images } : {}),
+      ...(extras.attachments?.length
+        ? { attachments: extras.attachments }
+        : {}),
+    }),
+    refusedOrUnreached
+  );

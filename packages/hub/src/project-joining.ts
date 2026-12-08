@@ -35,7 +35,6 @@ export type ProjectJoiningContext = Pick<
   | "onlineMachines"
   | "ownMachineId"
   | "ownMachineIdRead"
-  | "projectStarters"
   | "projectsChanged"
   | "registry"
   | "routines"
@@ -303,7 +302,6 @@ export const createProjectJoining = (ctx: ProjectJoiningContext) => {
       tapped: asked.tapped ?? null,
     });
     ctx.projectsChanged();
-    ctx.projectStarters.touched(created.id, "project created");
     const conversation = startProject(created, asked);
     const made: ProjectMade = {
       project: created,

@@ -237,7 +237,12 @@
      * the panel being put away. `headRoom`: how far the panel's floating
      * bar stands over the transcript's top, a CSS length.
      */
-    docked?: { draft: ComposerDraft; headRoom?: string };
+    docked?: {
+      draft: ComposerDraft;
+      headRoom?: string;
+      /** Its composer sent to the session: the panel reads what rode the send (a suggestion pressed). */
+      onsent?: () => void;
+    };
     /** What stands at the transcript's end, after its last row (a project's setup element, SetupWell). */
     afterRows?: Snippet;
     /** What stands after the rows says the agent is at work: the bare working line stands down (Transcript). */
@@ -1849,12 +1854,14 @@
     // send takes, so this tab sends and nothing else. The hub's own refusal
     // ("machine X is not connected") becomes the command's failed stage — the
     // ledger is the report, which is why there is nothing to catch here.
-    return await submitCommand(
+    const sent = await submitCommand(
       viewId,
       machineId,
       { kind: "send", intent: { text, extras } },
       id
     );
+    docked?.onsent?.();
+    return sent;
   }
 
   /** Where this page holds its transcript to be, when it reads one by its machine, folder and harness. */

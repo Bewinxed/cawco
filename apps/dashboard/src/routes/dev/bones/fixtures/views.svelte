@@ -162,7 +162,8 @@
     project={PROJECT}
     {read}
     sitDown={sitDownNowhere}
-    starters={[]}
+    suggestions={[]}
+    askCaw={async () => undefined}
     viewItems={{}}
   />
 {/snippet}

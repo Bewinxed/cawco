@@ -474,6 +474,13 @@ export interface ProjectsDb {
       >
     >
   ) => void;
+  /** What the project's session review runs as: its harness, model and effort (routines.ts `setReview`). */
+  readonly setProjectReview: (
+    id: string,
+    change: Partial<
+      Pick<ProjectRow, "reviewHarness" | "reviewModel" | "reviewEffort">
+    >
+  ) => void;
   /** The stage template a project last had applied: its starter skills follow it. */
   readonly setProjectTemplate: (id: string, template: StagesTemplate) => void;
   /** The fleet's session limits, whole: a field absent is no limit. */
@@ -795,6 +802,7 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
     },
     setProjectDispatch: (id, change) => setProject(id, change),
     setProjectCaw: (id, change) => setProject(id, change),
+    setProjectReview: (id, change) => setProject(id, change),
     setProjectCap: (id, change) => {
       db.update(projects).set(change).where(eq(projects.id, id)).run();
     },

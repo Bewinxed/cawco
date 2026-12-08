@@ -8,6 +8,7 @@ import type { AttemptResult } from "./deliverables";
 import type { TaskLinkSummary } from "./external-items";
 import type { LandsMode } from "./injected";
 import type { RoutineSchedule } from "./project-conversation";
+import type { ProjectSuggestions } from "./project-suggestions";
 import type {
   ConditionView,
   RoutineCheckView,
@@ -15,7 +16,6 @@ import type {
   RoutineTarget,
   TriggerHold,
 } from "./routine-kinds";
-import type { ProjectStarter } from "./starters";
 import type { TASK_FILE_STATES, TaskHistoryKind } from "./task-history";
 import type { Tracker } from "./trackers";
 import type {
@@ -75,21 +75,9 @@ export type StagesSource = "file" | "template" | "none";
 
 /** A project's stages as the dashboard reads them. */
 export interface StagesView {
-  /**
-   * What an empty Decisions tab offers to ask Caw for: the project's open
-   * choices to lay out as a decision page (project-starters.ts), in that
-   * order; none while Jev is off.
-   */
-  decisionStarters: ProjectStarter[];
   moves: StageMove[];
   /** What is wrong with stages.md, one sentence each; stages, moves and views are empty while there is any. */
   problems: string[];
-  /**
-   * What an empty Routines page offers to ask Caw for: what the project
-   * repeats or waits on, as routines (project-starters.ts), in that order;
-   * none while Jev is off.
-   */
-  routineStarters: ProjectStarter[];
   /**
    * `file`: the project's stages.md; `template`: it has none and was set up
    * as the code template, which the hub reads in its place; `none`: it is
@@ -97,12 +85,8 @@ export interface StagesView {
    */
   source: StagesSource;
   stages: Stage[];
-  /**
-   * What an empty board and Caw's panel offer to say to him: written for the
-   * project from what it holds now (project-starters.ts), in that order;
-   * none while Jev is off.
-   */
-  starters: ProjectStarter[];
+  /** What the project's surfaces offer to hand Caw: its folder's suggestions.md (core project-suggestions.ts); none while it has none. */
+  suggestions: ProjectSuggestions;
   /** The template the stages are, word for word, if any. */
   template: StagesTemplate | null;
   views: StageView[];

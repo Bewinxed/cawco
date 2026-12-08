@@ -72,6 +72,7 @@ import {
 } from "#lib/cawco/stores/projects.svelte.js";
 import {
   failureWords,
+  hubData,
   hubDone,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
@@ -91,6 +92,7 @@ import {
 } from "./changes";
 import type {
   ProjectPlace,
+  ReviewRead,
   SettingsRecord,
   SyncStanding,
   TrackerTie,
@@ -174,6 +176,8 @@ export class SettingsHub {
   >({
     state: "reading",
   });
+  /** The project's session review, as the hub last said it. */
+  #review = $state<Read<Omit<ReviewRead, "cawHarness">>>({ state: "reading" });
   /** When the hub was last reached, ms epoch. */
   #reachedAt = $state(Date.now());
 
@@ -235,6 +239,7 @@ export class SettingsHub {
     this.#readTracker();
     this.#readConnections();
     this.#readDecides();
+    this.#readReview();
   }
 
   /** A stage whose read failed, read again. */
@@ -245,6 +250,9 @@ export class SettingsHub {
     } else if (stage === "waits") {
       this.#decides = { state: "reading" };
       this.#readDecides();
+    } else if (stage === "review") {
+      this.#review = { state: "reading" };
+      this.#readReview();
     } else {
       this.#readConnections();
     }
@@ -257,6 +265,20 @@ export class SettingsHub {
       },
       (error: unknown) => {
         this.#tracker = { state: "failed", reason: failureWords(error) };
+      }
+    );
+  }
+
+  #readReview(): void {
+    hubData(
+      this.#client.api.projects({ id: this.#project.id }).review.get(),
+      refusedOrUnreached
+    ).then(
+      (review) => {
+        this.#review = { state: "read", value: review };
+      },
+      (error: unknown) => {
+        this.#review = { state: "failed", reason: failureWords(error) };
       }
     );
   }
@@ -298,6 +320,7 @@ export class SettingsHub {
       ...(this.#tracker.state === "reading" ? (["tasks"] as const) : []),
       ...(this.#src.accounts() === null ? (["sessions"] as const) : []),
       ...(this.#decides.state === "reading" ? (["waits"] as const) : []),
+      ...(this.#review.state === "reading" ? (["review"] as const) : []),
     ];
   }
 
@@ -309,6 +332,9 @@ export class SettingsHub {
         : {}),
       ...(this.#decides.state === "failed"
         ? { waits: this.#decides.reason }
+        : {}),
+      ...(this.#review.state === "failed"
+        ? { review: this.#review.reason }
         : {}),
     };
   }
@@ -463,6 +489,10 @@ export class SettingsHub {
         signedIn: signedIn.has(one.id),
       })),
       whoDecides: this.#whoDecides,
+      review:
+        this.#review.state === "read"
+          ? { ...this.#review.value, cawHarness: project.cawHarness }
+          : null,
       landing: project.lands,
       outsiders: project.outsiders,
       largeFiles: project.lfsUrl
@@ -633,6 +663,14 @@ export class SettingsHub {
       case "decidesReset":
         await this.#route(change);
         return;
+      case "review": {
+        const review = await hubData(
+          client.api.projects({ id }).review.put(change.value),
+          refusedOrUnreached
+        );
+        this.#review = { state: "read", value: review };
+        return;
+      }
     }
   }
 

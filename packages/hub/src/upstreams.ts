@@ -1,6 +1,6 @@
 /**
- * What the hub reaches outside the fleet, and how often a project's starters
- * ask Jev: the product's own values, the one place they are written.
+ * What the hub reaches outside the fleet: the product's own values, the one
+ * place they are written.
  */
 
 import { TOOL_CATALOG } from "@cawco/core/tools";
@@ -46,9 +46,3 @@ export const TOOL_RELEASES: Readonly<Record<string, string>> =
       spec.release ? [[spec.id, spec.release]] : []
     )
   );
-
-/** Quiet before a project's starters are written: 60 s with no other ask. */
-export const STARTERS_QUIET_MS = 60_000;
-
-/** The least time between two of one project's asks of Jev: 10 min. */
-export const STARTERS_GAP_MS = 600_000;

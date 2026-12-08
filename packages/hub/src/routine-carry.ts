@@ -32,6 +32,7 @@ import { LANDS_MODES, type LandsMode } from "@cawco/core/injected";
 import { isOneOf } from "@cawco/core/one-of";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { routineToolWords } from "@cawco/core/words/routines";
+import { sessionReviewWords } from "@cawco/core/words/session-review";
 import { ElysiaStatus } from "elysia";
 import { z } from "zod";
 import type { DbShape } from "./db";
@@ -170,6 +171,8 @@ const descriptionOf = (row: TriggerRow, carried: Carried): string => {
   switch (row.target) {
     case "trim":
       return routineToolWords.trimSaid;
+    case "review":
+      return sessionReviewWords.said;
     case "conversation":
     case "delegate":
     case "orchestrator":

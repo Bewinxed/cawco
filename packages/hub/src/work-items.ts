@@ -55,7 +55,7 @@ import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { BriefTarget } from "@cawco/core/fleet";
 import { DESIGNED_WAITS } from "@cawco/core/fleet-watch";
 import { byPerson } from "@cawco/core/harness";
-import type { HarnessKind } from "@cawco/core/harness/kinds";
+import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
 import { WORK_ITEM_ORIGIN } from "@cawco/core/harness/kinds";
 import type { OfferedMode, PermissionMode } from "@cawco/core/harness/modes";
 import type { CheckoutMove } from "@cawco/core/injected";
@@ -539,6 +539,12 @@ export interface WorkItemRequest extends DelegateCall {
    */
   detachAt?: string;
   /**
+   * The effort its session sends, over its type's: a session review's run,
+   * at the effort its project's setting names (routines.ts). Set by the hub
+   * alone.
+   */
+  effort?: EffortLevel;
+  /**
    * The permission mode its session starts in, over the unwatched mode its
    * parent's would give it (`unwatchedMode`): a fresh session for a
    * trigger, in its kind's mode (triggers.ts). Set by the hub alone.
@@ -1004,10 +1010,28 @@ const WAKE_ORIGIN: NeutralOrigin = { kind: "system", name: WORK_ITEM_ORIGIN };
  * leaf on claude. A fork runs on its parent's harness and model instead, and
  * resumes the parent's conversation under `forkOf`, its current session key.
  */
+/** What a request asks over its type's, each only when it asks: its account, role, mode and effort. */
+const askedOver = ({
+  account,
+  effort,
+  mode,
+  role,
+}: WorkItemRequest): Pick<
+  Settings,
+  "account" | "effort" | "mode" | "role"
+> => ({
+  ...(account ? { account } : {}),
+  ...(role ? { role } : {}),
+  ...(mode ? { mode } : {}),
+  ...(effort ? { effort } : {}),
+});
+
 interface Settings {
   account?: string;
   /** Its session starts clean ({@link WorkItemRequest.clean}). */
   clean?: boolean;
+  /** The request's effort, over its type's ({@link WorkItemRequest.effort}). */
+  effort?: EffortLevel;
   forkOf?: string;
   harness: HarnessKind;
   /** The delegate types it may start: its request's or its type's, within its parent's. */
@@ -1100,6 +1124,7 @@ const sessionOf = (
   {
     account,
     clean,
+    effort,
     forkOf,
     harness,
     mayStart,
@@ -1116,7 +1141,7 @@ const sessionOf = (
   ...(parent.projectId ? { projectId: parent.projectId } : {}),
   ...(forkOf ? { resume: { sessionKey: forkOf, fork: true } } : {}),
   ...(model ? { model } : {}),
-  ...(type?.effort ? { effort: type.effort } : {}),
+  ...((effort ?? type?.effort) ? { effort: effort ?? type?.effort } : {}),
   title,
   ...(skills?.length ? { skills } : {}),
   ...typeDenials(type),
@@ -3016,9 +3041,7 @@ export const createWorkItems = ({
         request.mayStart ?? type?.mayStart ?? [],
         parent.mayStart
       ),
-      ...(request.account ? { account: request.account } : {}),
-      ...(request.role ? { role: request.role } : {}),
-      ...(request.mode ? { mode: request.mode } : {}),
+      ...askedOver(request),
     };
     if (!request.fork) {
       return settings;
@@ -4586,7 +4609,7 @@ export const createWorkItems = ({
       ...placing(request, parent),
       harness,
       model: settings.model,
-      effort: settings.type?.effort,
+      effort: settings.effort ?? settings.type?.effort,
       state: "starting",
     });
     published(item);

@@ -22434,6 +22434,213 @@
         }
       }
     },
+    "/api/projects/{id}/caw/ask": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiProjectsByIdCawAsk",
+        "responses": {
+          "200": {
+            "description": "getApiProjectsByIdCawAsk 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdCawAsk200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiProjectsByIdCawAsk 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdCawAsk404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiProjectsByIdCawAsk 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdCawAsk422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/caw/continue": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "attachments": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "file"
+                            },
+                            "mediaType": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "ref": {
+                              "pattern": "^/api/files/",
+                              "type": "string"
+                            },
+                            "size": {
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "mediaType",
+                            "name",
+                            "ref",
+                            "size"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "content": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "const": "text"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "content",
+                            "kind",
+                            "name"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "images": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "string"
+                        },
+                        "mediaType": {
+                          "error": "This picture can't be sent: pictures go as JPEG, PNG, GIF, WebP, HEIC or HEIF.",
+                          "enum": [
+                            "image/gif",
+                            "image/heic",
+                            "image/heif",
+                            "image/jpeg",
+                            "image/png",
+                            "image/webp"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "data",
+                        "mediaType"
+                      ]
+                    }
+                  },
+                  "text": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiProjectsByIdCawContinue",
+        "responses": {
+          "200": {
+            "description": "postApiProjectsByIdCawContinue 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdCawContinue200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiProjectsByIdCawContinue 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdCawContinue404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "postApiProjectsByIdCawContinue 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdCawContinue409"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiProjectsByIdCawContinue 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdCawContinue422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/caw/conversation": {
       "post": {
         "parameters": [
@@ -26884,6 +27091,373 @@
         }
       }
     },
+    "/api/projects/{id}/review": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiProjectsByIdReview",
+        "responses": {
+          "200": {
+            "description": "getApiProjectsByIdReview 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSetting"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "getApiProjectsByIdReview 400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "getApiProjectsByIdReview 401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "getApiProjectsByIdReview 403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview403"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiProjectsByIdReview 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "getApiProjectsByIdReview 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview409"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "getApiProjectsByIdReview 410",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview410"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "getApiProjectsByIdReview 413",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview413"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "getApiProjectsByIdReview 415",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview415"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiProjectsByIdReview 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview422"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "getApiProjectsByIdReview 500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview500"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "getApiProjectsByIdReview 502",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview502"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "getApiProjectsByIdReview 503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview503"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "getApiProjectsByIdReview 504",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdReview504"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cron": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "effort": {
+                    "enum": [
+                      "high",
+                      "low",
+                      "max",
+                      "medium",
+                      "xhigh"
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "harness": {
+                    "enum": [
+                      "agy",
+                      "claude",
+                      "codex",
+                      "opencode",
+                      "pi"
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "model": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "zone": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "putApiProjectsByIdReview",
+        "responses": {
+          "200": {
+            "description": "putApiProjectsByIdReview 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSetting"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "putApiProjectsByIdReview 400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "putApiProjectsByIdReview 401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "putApiProjectsByIdReview 403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview403"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "putApiProjectsByIdReview 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "putApiProjectsByIdReview 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview409"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "putApiProjectsByIdReview 410",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview410"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "putApiProjectsByIdReview 413",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview413"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "putApiProjectsByIdReview 415",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview415"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "putApiProjectsByIdReview 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview422"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "putApiProjectsByIdReview 500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview500"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "putApiProjectsByIdReview 502",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview502"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "putApiProjectsByIdReview 503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview503"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "putApiProjectsByIdReview 504",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/putApiProjectsByIdReview504"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/running": {
       "get": {
         "parameters": [
@@ -27365,89 +27939,6 @@
         }
       }
     },
-    "/api/projects/{id}/starters/outcome": {
-      "post": {
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "outcome": {
-                    "type": "string",
-                    "enum": [
-                      "edited",
-                      "picked"
-                    ]
-                  },
-                  "place": {
-                    "enum": [
-                      "board",
-                      "decisions",
-                      "routines"
-                    ],
-                    "type": "string"
-                  },
-                  "text": {
-                    "minLength": 1,
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "outcome",
-                  "place",
-                  "text"
-                ]
-              }
-            }
-          }
-        },
-        "operationId": "postApiProjectsByIdStartersOutcome",
-        "responses": {
-          "200": {
-            "description": "postApiProjectsByIdStartersOutcome 200",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiProjectsByIdStartersOutcome200"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "postApiProjectsByIdStartersOutcome 404",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiProjectsByIdStartersOutcome404"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "postApiProjectsByIdStartersOutcome 422",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiProjectsByIdStartersOutcome422"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/projects/{id}/stop": {
       "post": {
         "parameters": [
@@ -27521,6 +28012,182 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/postApiProjectsByIdStop422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/suggestions/sent": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiProjectsByIdSuggestionsSent",
+        "responses": {
+          "200": {
+            "description": "postApiProjectsByIdSuggestionsSent 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent200"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "postApiProjectsByIdSuggestionsSent 400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "postApiProjectsByIdSuggestionsSent 401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "postApiProjectsByIdSuggestionsSent 403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent403"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiProjectsByIdSuggestionsSent 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "postApiProjectsByIdSuggestionsSent 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent409"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "postApiProjectsByIdSuggestionsSent 410",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent410"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "postApiProjectsByIdSuggestionsSent 413",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent413"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "postApiProjectsByIdSuggestionsSent 415",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent415"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiProjectsByIdSuggestionsSent 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent422"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "postApiProjectsByIdSuggestionsSent 500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent500"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "postApiProjectsByIdSuggestionsSent 502",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent502"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "postApiProjectsByIdSuggestionsSent 503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent503"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "postApiProjectsByIdSuggestionsSent 504",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdSuggestionsSent504"
                 }
               }
             }
@@ -47789,13 +48456,13 @@
             "$ref": "#/components/schemas/StageFrame"
           },
           {
-            "$ref": "#/components/schemas/StartersChangedFrame"
-          },
-          {
             "$ref": "#/components/schemas/StoppedFrame"
           },
           {
             "$ref": "#/components/schemas/StoredFrame"
+          },
+          {
+            "$ref": "#/components/schemas/SuggestionsChangedFrame"
           },
           {
             "$ref": "#/components/schemas/TailnetHttpsFrame"
@@ -47869,11 +48536,11 @@
             "session_address": "#/components/schemas/SessionAddressFrame",
             "stage": "#/components/schemas/StageFrame",
             "stage-clone": "#/components/schemas/StageCloneFrame",
-            "starters.changed": "#/components/schemas/StartersChangedFrame",
             "stopped": "#/components/schemas/StoppedFrame",
             "stored": "#/components/schemas/StoredFrame",
             "stream_relay": "#/components/schemas/RelayFrame",
             "stream_relay.journey": "#/components/schemas/RelayJourneyFrame",
+            "suggestions.changed": "#/components/schemas/SuggestionsChangedFrame",
             "tailnet.https": "#/components/schemas/TailnetHttpsFrame",
             "taken_send": "#/components/schemas/TakenSendFrame",
             "tasks.changed": "#/components/schemas/TasksChangedFrame",
@@ -59093,35 +59760,6 @@
           "todayUsd"
         ]
       },
-      "ProjectStarter": {
-        "description": "One starter: a sentence the person would say to Caw, put in the composer\nwhen pressed (nothing is sent), the glyph for its kind of work, why it is\noffered, and what it comes from.",
-        "type": "object",
-        "properties": {
-          "glyph": {
-            "$ref": "#/components/schemas/StarterGlyph"
-          },
-          "reason": {
-            "description": "Why it is offered: one plain sentence, at most 14 words and 120 characters, with no ids, slugs or shorthand (hub starter-asks.ts `reasonRefusal`); `sources` name what it comes from.",
-            "type": "string"
-          },
-          "sources": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StarterSource"
-            }
-          },
-          "text": {
-            "description": "At most 90 characters.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "glyph",
-          "reason",
-          "sources",
-          "text"
-        ]
-      },
       "ProjectStopFrame": {
         "description": "Hub-originated: one session a project's forget asked to stop\n(`POST /api/projects/:id/stop`) has stopped, as its machine confirmed, or\ncould not be stopped, with the hub's reason, or (`deferred`) its machine is\naway: its stop is recorded and is carried out when the machine registers\nagain. Never sent `stopped` for the request itself: a session is stopped\nonly once its machine says so.",
         "type": "object",
@@ -59159,6 +59797,49 @@
           "deferred",
           "failed",
           "stopped"
+        ]
+      },
+      "ProjectSuggestion": {
+        "description": "One suggestion: the words a press puts in Caw's composer, the glyph for its kind of work, where it stands, and why it is offered.",
+        "type": "object",
+        "properties": {
+          "glyph": {
+            "$ref": "#/components/schemas/SuggestionGlyph"
+          },
+          "place": {
+            "$ref": "#/components/schemas/SuggestionPlace"
+          },
+          "reason": {
+            "description": "One line of why it is offered, from the evidence it rests on; null for a first suggestion, which needs none.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "glyph",
+          "place",
+          "text"
+        ]
+      },
+      "ProjectSuggestions": {
+        "description": "A project's set, in its file's order.",
+        "type": "object",
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/SuggestionSource"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectSuggestion"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "items"
         ]
       },
       "ProjectTriggerSettings": {
@@ -61462,6 +62143,43 @@
           "version"
         ]
       },
+      "ReviewSetting": {
+        "description": "The project's session review as its setting reads it.",
+        "type": "object",
+        "properties": {
+          "cron": {
+            "description": "Its schedule, five values, in `zone`.",
+            "type": "string"
+          },
+          "effort": {
+            "$ref": "#/components/schemas/DelegateTypeEffort"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/HarnessKind",
+            "description": "Its runs' harness; null: the project's Caw's."
+          },
+          "model": {
+            "description": "Its runs' model; null: the harness's own default.",
+            "type": "string"
+          },
+          "on": {
+            "description": "Its scheduled runs go.",
+            "type": "boolean"
+          },
+          "taskId": {
+            "description": "Its routine's task, once filed: what a review asked of Caw starts with (`task_start`).",
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cron",
+          "on",
+          "zone"
+        ]
+      },
       "Revised": {
         "description": "What a decision page's revision (`statements`) answers: what it changed,\nnot the page. The person's picks are read with `artifact_read`.",
         "type": "object",
@@ -61773,12 +62491,13 @@
         ]
       },
       "RoutineTarget": {
-        "description": "What a run starts: a fresh delegate, a fresh orchestrator (a session that\nmay delegate, in the project's checkout: routines.ts `fireOrchestrator`),\na message to the project's conversation, Caw, or the unused skills and\nservers routine (hub unused-trim.ts), a delegate in the `trimmer` role\nthat only the hub makes. A routine's check (hub\nroutine-check.ts) gates any of the first three: it decides whether a run\nstarts, never what starts.",
+        "description": "What a run starts: a fresh delegate, a fresh orchestrator (a session that\nmay delegate, in the project's checkout: routines.ts `fireOrchestrator`),\na message to the project's conversation, Caw, the unused skills and\nservers routine (hub unused-trim.ts), a delegate in the `trimmer` role,\nor the project's session review (hub routines.ts `fireReview`), a\ndelegate briefed by the project-review skill; the last two only the hub\nmakes. A routine's check (hub\nroutine-check.ts) gates any of the first three: it decides whether a run\nstarts, never what starts.",
         "type": "string",
         "enum": [
           "conversation",
           "delegate",
           "orchestrator",
+          "review",
           "trim"
         ]
       },
@@ -64679,13 +65398,6 @@
         "description": "A project's stages as the dashboard reads them.",
         "type": "object",
         "properties": {
-          "decisionStarters": {
-            "description": "What an empty Decisions tab offers to ask Caw for: the project's open\nchoices to lay out as a decision page (project-starters.ts), in that\norder; none while Jev is off.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProjectStarter"
-            }
-          },
           "moves": {
             "type": "array",
             "items": {
@@ -64699,13 +65411,6 @@
               "type": "string"
             }
           },
-          "routineStarters": {
-            "description": "What an empty Routines page offers to ask Caw for: what the project\nrepeats or waits on, as routines (project-starters.ts), in that order;\nnone while Jev is off.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProjectStarter"
-            }
-          },
           "source": {
             "$ref": "#/components/schemas/StagesSource",
             "description": "`file`: the project's stages.md; `template`: it has none and was set up\nas the code template, which the hub reads in its place; `none`: it is\nnot set up yet (no stages.md, no template), and it has no stages."
@@ -64716,12 +65421,9 @@
               "$ref": "#/components/schemas/Stage"
             }
           },
-          "starters": {
-            "description": "What an empty board and Caw's panel offer to say to him: written for the\nproject from what it holds now (project-starters.ts), in that order;\nnone while Jev is off.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProjectStarter"
-            }
+          "suggestions": {
+            "$ref": "#/components/schemas/ProjectSuggestions",
+            "description": "What the project's surfaces offer to hand Caw: its folder's suggestions.md (core project-suggestions.ts); none while it has none."
           },
           "template": {
             "$ref": "#/components/schemas/StagesTemplate",
@@ -64735,13 +65437,11 @@
           }
         },
         "required": [
-          "decisionStarters",
           "moves",
           "problems",
-          "routineStarters",
           "source",
           "stages",
-          "starters",
+          "suggestions",
           "views"
         ]
       },
@@ -64765,98 +65465,6 @@
             ]
           }
         }
-      },
-      "StarterGlyph": {
-        "type": "string",
-        "enum": [
-          "brief",
-          "bug",
-          "calendar",
-          "draft",
-          "explore",
-          "grill",
-          "ideas",
-          "mail",
-          "palette",
-          "people",
-          "refresh",
-          "reply",
-          "rocket",
-          "routine",
-          "screen",
-          "search",
-          "site",
-          "stages",
-          "system",
-          "tasks",
-          "triage",
-          "voice"
-        ]
-      },
-      "StarterPlace": {
-        "type": "string",
-        "enum": [
-          "board",
-          "decisions",
-          "routines"
-        ]
-      },
-      "StarterSource": {
-        "description": "One thing a starter comes from: a task id, a thread id (from before\nconversations were sessions, kept for starters stored then), a folder path, a\ncommit sha, a routine id, or an event source and kind (`github:acme/site\nissue.opened`).",
-        "type": "object",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/StarterSourceKind"
-          },
-          "ref": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "ref"
-        ]
-      },
-      "StarterSourceKind": {
-        "type": "string",
-        "enum": [
-          "commit",
-          "event",
-          "path",
-          "routine",
-          "task",
-          "thread"
-        ]
-      },
-      "StartersChangedFrame": {
-        "description": "Hub-originated: a project's starters for one place were written again;\nthe whole set, in its order (empty when none is offered, Jev off\nincluded).",
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "starters.changed"
-            ]
-          },
-          "place": {
-            "$ref": "#/components/schemas/StarterPlace"
-          },
-          "projectId": {
-            "type": "string"
-          },
-          "starters": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProjectStarter"
-            }
-          }
-        },
-        "required": [
-          "kind",
-          "place",
-          "projectId",
-          "starters"
-        ]
       },
       "StartingSet": {
         "description": "What a session starts with (tsk-329): an allowlist of skills, each named\nas a session's listing names it (a plugin's as `plugin:skill`), and of MCP\nservers by their fleet name. The hub adds CawCo's own skills and server to\nevery set (hub starting-set.ts), so a type names neither. A session's set\nis fixed as it starts: a later change applies to sessions started after it.",
@@ -65452,6 +66060,71 @@
         "required": [
           "sessionId",
           "type"
+        ]
+      },
+      "SuggestionGlyph": {
+        "type": "string",
+        "enum": [
+          "brief",
+          "bug",
+          "calendar",
+          "draft",
+          "explore",
+          "grill",
+          "ideas",
+          "mail",
+          "palette",
+          "people",
+          "refresh",
+          "reply",
+          "rocket",
+          "routine",
+          "screen",
+          "search",
+          "site",
+          "stages",
+          "system",
+          "tasks",
+          "triage",
+          "voice"
+        ]
+      },
+      "SuggestionPlace": {
+        "type": "string",
+        "enum": [
+          "board",
+          "decisions",
+          "routines"
+        ]
+      },
+      "SuggestionSource": {
+        "type": "string",
+        "enum": [
+          "review",
+          "setup"
+        ]
+      },
+      "SuggestionsChangedFrame": {
+        "description": "Hub-originated: a project's suggestions changed (a set written, one\nsent); the whole set, in its order.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "suggestions.changed"
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "suggestions": {
+            "$ref": "#/components/schemas/ProjectSuggestions"
+          }
+        },
+        "required": [
+          "kind",
+          "projectId",
+          "suggestions"
         ]
       },
       "SupportedCommands": {
@@ -80244,8 +80917,17 @@
           "remote": {
             "type": "string"
           },
+          "reviewEffort": {
+            "$ref": "#/components/schemas/DelegateTypeEffort"
+          },
+          "reviewHarness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
           "reviewLimit": {
             "type": "number"
+          },
+          "reviewModel": {
+            "type": "string"
           },
           "runsOn": {
             "type": "string"
@@ -103125,8 +103807,17 @@
             "remote": {
               "type": "string"
             },
+            "reviewEffort": {
+              "$ref": "#/components/schemas/DelegateTypeEffort"
+            },
+            "reviewHarness": {
+              "$ref": "#/components/schemas/HarnessKind"
+            },
             "reviewLimit": {
               "type": "number"
+            },
+            "reviewModel": {
+              "type": "string"
             },
             "runsOn": {
               "type": "string"
@@ -103342,6 +104033,200 @@
           "status",
           "title",
           "type"
+        ]
+      },
+      "getApiProjectsByIdCawAsk200": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "opens": {
+                "type": "string",
+                "enum": [
+                  "conversation"
+                ]
+              }
+            },
+            "required": [
+              "instanceId",
+              "opens"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "opens": {
+                "type": "string",
+                "enum": [
+                  "new"
+                ]
+              }
+            },
+            "required": [
+              "opens"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "opens": {
+                "type": "string",
+                "enum": [
+                  "summary"
+                ]
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "instanceId",
+              "opens",
+              "why"
+            ]
+          }
+        ]
+      },
+      "getApiProjectsByIdCawAsk404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "caw-project-unknown"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiProjectsByIdCawAsk422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
         ]
       },
       "getApiProjectsByIdDecides200": {
@@ -111511,6 +112396,241 @@
           "status",
           "title",
           "type"
+        ]
+      },
+      "getApiProjectsByIdReview400": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview401": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview403": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview410": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview413": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview415": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail"
+            ]
+          }
+        ]
+      },
+      "getApiProjectsByIdReview500": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview502": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview503": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "getApiProjectsByIdReview504": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
         ]
       },
       "getApiProjectsByIdRunning200": {
@@ -127205,8 +128325,17 @@
           "remote": {
             "type": "string"
           },
+          "reviewEffort": {
+            "$ref": "#/components/schemas/DelegateTypeEffort"
+          },
+          "reviewHarness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
           "reviewLimit": {
             "type": "number"
+          },
+          "reviewModel": {
+            "type": "string"
           },
           "runsOn": {
             "type": "string"
@@ -172696,8 +173825,17 @@
           "remote": {
             "type": "string"
           },
+          "reviewEffort": {
+            "$ref": "#/components/schemas/DelegateTypeEffort"
+          },
+          "reviewHarness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
           "reviewLimit": {
             "type": "number"
+          },
+          "reviewModel": {
+            "type": "string"
           },
           "runsOn": {
             "type": "string"
@@ -172923,6 +174061,265 @@
         ]
       },
       "postApiProjects422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiProjectsByIdCawContinue200": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instanceId"
+        ]
+      },
+      "postApiProjectsByIdCawContinue404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "caw-project-unknown"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiProjectsByIdCawContinue409": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "caw-ask-gone"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "caw-ask-not-summary"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "caw-ask-refused"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiProjectsByIdCawContinue422": {
         "anyOf": [
           {
             "type": "object",
@@ -182175,8 +183572,17 @@
           "remote": {
             "type": "string"
           },
+          "reviewEffort": {
+            "$ref": "#/components/schemas/DelegateTypeEffort"
+          },
+          "reviewHarness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
           "reviewLimit": {
             "type": "number"
+          },
+          "reviewModel": {
+            "type": "string"
           },
           "runsOn": {
             "type": "string"
@@ -182683,8 +184089,17 @@
           "remote": {
             "type": "string"
           },
+          "reviewEffort": {
+            "$ref": "#/components/schemas/DelegateTypeEffort"
+          },
+          "reviewHarness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
           "reviewLimit": {
             "type": "number"
+          },
+          "reviewModel": {
+            "type": "string"
           },
           "runsOn": {
             "type": "string"
@@ -190964,13 +192379,6 @@
       "postApiProjectsByIdStagesTemplate200": {
         "type": "object",
         "properties": {
-          "decisionStarters": {
-            "description": "What an empty Decisions tab offers to ask Caw for: the project's open\nchoices to lay out as a decision page (project-starters.ts), in that\norder; none while Jev is off.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProjectStarter"
-            }
-          },
           "moves": {
             "type": "array",
             "items": {
@@ -190984,13 +192392,6 @@
               "type": "string"
             }
           },
-          "routineStarters": {
-            "description": "What an empty Routines page offers to ask Caw for: what the project\nrepeats or waits on, as routines (project-starters.ts), in that order;\nnone while Jev is off.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProjectStarter"
-            }
-          },
           "source": {
             "$ref": "#/components/schemas/StagesSource",
             "description": "`file`: the project's stages.md; `template`: it has none and was set up\nas the code template, which the hub reads in its place; `none`: it is\nnot set up yet (no stages.md, no template), and it has no stages."
@@ -191001,18 +192402,15 @@
               "$ref": "#/components/schemas/Stage"
             }
           },
-          "starters": {
-            "description": "What an empty board and Caw's panel offer to say to him: written for the\nproject from what it holds now (project-starters.ts), in that order;\nnone while Jev is off.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProjectStarter"
-            }
-          },
           "stranded": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "suggestions": {
+            "$ref": "#/components/schemas/ProjectSuggestions",
+            "description": "What the project's surfaces offer to hand Caw: its folder's suggestions.md (core project-suggestions.ts); none while it has none."
           },
           "template": {
             "$ref": "#/components/schemas/StagesTemplate",
@@ -191026,14 +192424,12 @@
           }
         },
         "required": [
-          "decisionStarters",
           "moves",
           "problems",
-          "routineStarters",
           "source",
           "stages",
-          "starters",
           "stranded",
+          "suggestions",
           "views"
         ]
       },
@@ -192193,156 +193589,6 @@
           "type"
         ]
       },
-      "postApiProjectsByIdStartersOutcome200": {
-        "type": "object",
-        "properties": {
-          "ok": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
-          }
-        },
-        "required": [
-          "ok"
-        ]
-      },
-      "postApiProjectsByIdStartersOutcome404": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "starter-unknown"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              404
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "postApiProjectsByIdStartersOutcome422": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "unknown-fields"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  422
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "validation"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "errors": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": {},
-                  "properties": {
-                    "message": {
-                      "type": "string"
-                    }
-                  }
-                }
-              },
-              "expected": {},
-              "found": {},
-              "on": {
-                "type": "string"
-              },
-              "property": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  422
-                ]
-              },
-              "title": {
-                "type": "string",
-                "enum": [
-                  "Validation Error"
-                ]
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "validation"
-                ]
-              }
-            },
-            "required": [
-              "code",
-              "on",
-              "status",
-              "title",
-              "type"
-            ]
-          }
-        ]
-      },
       "postApiProjectsByIdStop200": {
         "type": "object",
         "properties": {
@@ -192527,6 +193773,355 @@
               "type"
             ]
           }
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent200": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent400": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent401": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent403": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent404": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "suggestions-project-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail"
+            ]
+          }
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent410": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent413": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent415": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail"
+            ]
+          }
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent500": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent502": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent503": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "postApiProjectsByIdSuggestionsSent504": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
         ]
       },
       "postApiProjectsByIdTasks400": {
@@ -235907,8 +237502,17 @@
           "remote": {
             "type": "string"
           },
+          "reviewEffort": {
+            "$ref": "#/components/schemas/DelegateTypeEffort"
+          },
+          "reviewHarness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
           "reviewLimit": {
             "type": "number"
+          },
+          "reviewModel": {
+            "type": "string"
           },
           "runsOn": {
             "type": "string"
@@ -239461,6 +241065,301 @@
           "status",
           "title",
           "type"
+        ]
+      },
+      "putApiProjectsByIdReview400": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview401": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview403": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview410": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview413": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview415": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail"
+            ]
+          }
+        ]
+      },
+      "putApiProjectsByIdReview500": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview502": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview503": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "putApiProjectsByIdReview504": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
         ]
       },
       "putApiProjectsByIdStages400": {

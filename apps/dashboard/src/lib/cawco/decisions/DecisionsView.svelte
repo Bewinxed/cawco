@@ -1,12 +1,14 @@
 <script lang="ts">
+  import type { ProjectSuggestion } from "@cawco/core/project-suggestions";
   import type { StageKind } from "@cawco/core/views";
   /**
    * The project page's Decisions tab: its decision pages as one list
    * (DecisionsList, the owner's pick of 10-24), each row opening its page in
    * this same pane (DecisionPage), and its back symbol returning to the
    * list. Empty, its figure with Caw beside it, the title, the why and the
-   * starters, placed as the kit places every panel's empty (ui/empty), a
-   * press asking him for a page in his panel (Empty Starts Work); while the list is first
+   * project's suggestions of choices to lay out, placed as the kit places
+   * every panel's empty (ui/empty), a press asking him for a page through
+   * Ask Caw (Empty Starts Work); while the list is first
    * read, its frame's skeleton stands (The Claim Of Nothing Rule). The page
    * and the card live in the URL.
    */
@@ -18,8 +20,7 @@
     CawLead,
     SeatedLead,
   } from "#lib/cawco/project/caw-lead.svelte.js";
-  import StarterCards from "#lib/cawco/project/StarterCards.svelte";
-  import type { ProjectStarter } from "#lib/cawco/project-tasks.js";
+  import SuggestionCards from "#lib/cawco/project/SuggestionCards.svelte";
   import { newSession } from "#lib/cawco/spawn/new-session.svelte.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
@@ -41,7 +42,7 @@
     taskHref,
     onopentask,
     sitDown,
-    starters,
+    suggestions,
     go,
   }: {
     projectId: string;
@@ -53,7 +54,7 @@
     card: string | null;
     /** Caw can start: the empty tab offers him the ask. */
     canTalk: boolean;
-    lead: SeatedLead & Pick<CawLead, "ask">;
+    lead: SeatedLead & Pick<CawLead, "askCaw">;
     now: number;
     /** This tab's address for a page and card. */
     hrefOf: (to: { card?: string | null; page?: string | null }) => string;
@@ -65,10 +66,10 @@
     /** Caw standing here departs into the head's seat as he leaves. */
     sitDown: (node: HTMLElement) => TransitionConfig;
     /**
-     * What the empty tab offers to ask him: the project's open choices,
-     * written for it (hub project-starters.ts), in the hub's order.
+     * What the empty tab offers to ask him: choices a session review found
+     * to lay out as a decision page (core project-suggestions.ts), in order.
      */
-    starters: ProjectStarter[];
+    suggestions: ProjectSuggestion[];
     /** Where the pane goes: a page (at a card) or the list, kept in the URL. */
     go: (to: { card?: string | null; page?: string | null }) => void;
   } = $props();
@@ -150,12 +151,14 @@
               </div>
             {/snippet}
             {#snippet more()}
-              <!-- The ask is a starter: it opens his panel with its words
-                   in his composer, nothing sent. -->
-              <StarterCards
-                onpick={(text) => lead.ask(text, "decisions")}
-                {starters}
-              />
+              <!-- A suggestion opens his panel through Ask Caw, its words in
+                   his composer, nothing sent. -->
+              {#if suggestions.length > 0}
+                <SuggestionCards
+                  onpick={(text) => lead.askCaw({ text, place: "decisions" })}
+                  {suggestions}
+                />
+              {/if}
             {/snippet}
           </EmptyState>
         {:else if empty}

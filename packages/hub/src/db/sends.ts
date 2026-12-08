@@ -225,6 +225,15 @@ export interface SendsDb {
    * which asks the harness and not the session. Null when none is owed.
    */
   readonly personUnanswered: (id: string) => "read" | "pending" | null;
+  /**
+   * The sessions of `projectId` the person wrote in after `since` (a send of
+   * theirs, origin `human`, accepted then), each with its newest such send,
+   * newest first: what a session review reads (routines.ts `fireReview`).
+   */
+  readonly personWroteSince: (
+    projectId: string,
+    since: Date
+  ) => { at: Date; instanceId: string; title: string | null }[];
   readonly recordSend: (send: NewSend) => SentMessageRow;
   /** One send's record, by its uuid. */
   readonly sendRecord: (uuid: string) => SentMessageRow | undefined;
@@ -646,6 +655,29 @@ export const sendsDb = (core: DbCore): SendsDb => {
         .limit(1)
         .all();
       return { read: read ?? null, person: person ?? null };
+    },
+    personWroteSince: (projectId, since) => {
+      const at = sql<Date>`max(${sentMessages.acceptedAt})`.mapWith(
+        sentMessages.acceptedAt
+      );
+      return db
+        .select({
+          instanceId: sentMessages.instanceId,
+          title: instances.title,
+          at,
+        })
+        .from(sentMessages)
+        .innerJoin(instances, eq(instances.id, sentMessages.instanceId))
+        .where(
+          and(
+            eq(instances.projectId, projectId),
+            eq(sentMessages.originKind, "human"),
+            gt(sentMessages.acceptedAt, since)
+          )
+        )
+        .groupBy(sentMessages.instanceId)
+        .orderBy(desc(at))
+        .all();
     },
     handBackTurn: (id, from, at) =>
       db

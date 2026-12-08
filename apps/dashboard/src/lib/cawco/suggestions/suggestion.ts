@@ -1,4 +1,4 @@
-import type { StarterGlyph } from "#lib/cawco/project-tasks.js";
+import type { SuggestionGlyph } from "@cawco/core/project-suggestions";
 
 /**
  * One thing to say to an agent: the sentence a press hands on, the glyph
@@ -7,7 +7,7 @@ import type { StarterGlyph } from "#lib/cawco/project-tasks.js";
  */
 export interface Suggestion {
   /** Its kind of work, drawn as that kind's Solar duotone glyph; none draws none. */
-  glyph?: StarterGlyph;
+  glyph?: SuggestionGlyph;
   /** Why it is offered, one plain sentence (at most 120 characters from the hub). */
   reason?: string;
   /** The sentence the person would say; a press hands it on, nothing is sent. At most 90 characters from the hub. */

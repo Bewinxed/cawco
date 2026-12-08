@@ -888,7 +888,7 @@
       >
         {words.emptyLine}
       </p>
-      <!-- The starter cards' recipe (StarterCards.svelte): raised, the tile
+      <!-- The starter cards' recipe (SuggestionCards.svelte): raised, the tile
            shadow, every card one height, one column when narrow. -->
       <ul
         data-slot="cards"

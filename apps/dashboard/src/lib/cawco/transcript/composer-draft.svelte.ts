@@ -16,7 +16,7 @@ import { detach } from "@cawco/core/detach";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { harnessName } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
-import type { StarterPlace } from "@cawco/core/starters";
+import type { SuggestionPlace } from "@cawco/core/project-suggestions";
 import { pictureWords } from "@cawco/core/words/pictures";
 import { SvelteSet } from "svelte/reactivity";
 import { failureWords } from "#lib/platform/hub-read.js";
@@ -219,17 +219,17 @@ export class ComposerDraft {
    */
   notice = $state("");
   /**
-   * The starter last pressed into this draft, its words as the press put
-   * them and the place it stood: the send after it says whether they went
-   * as they stood.
+   * The suggestion last pressed into this draft, its words as the press put
+   * them and the place it stood: the send after it takes it out of the
+   * project's set, its words as they stood or changed.
    */
-  pressed = $state<{ place: StarterPlace; text: string } | null>(null);
+  pressed = $state<{ place: SuggestionPlace; text: string } | null>(null);
 
   /**
    * Words asked of the session from outside its composer (Files' empty
    * state, The Empty Starts Work Rule) into the field, the caret after them:
    * nothing is sent, and they are the person's to edit. They are no
-   * starter's, so they take the place of any starter pressed before.
+   * suggestion's, so they take the place of any suggestion pressed before.
    */
   ask(words: string): void {
     this.text = words;
@@ -249,31 +249,21 @@ export class ComposerDraft {
     this.pickWanted = true;
   }
 
-  /** A starter's words into the field, the caret after them: nothing is sent. */
-  press(words: string, place: StarterPlace): void {
+  /** A suggestion's words into the field, the caret after them: nothing is sent. */
+  press(words: string, place: SuggestionPlace): void {
     this.text = words;
     this.pressed = { text: words, place };
     this.focusWanted = true;
   }
 
   /**
-   * At a send: the starter pressed into this draft and what became of it,
-   * `picked` when `sent` is its words as they stood, else `edited`; once.
+   * At a send: the suggestion pressed into this draft, once, whether the
+   * send kept its words or changed them.
    */
-  takePressed(sent: string): {
-    outcome: "picked" | "edited";
-    place: StarterPlace;
-    text: string;
-  } | null {
+  takePressed(): { place: SuggestionPlace; text: string } | null {
     const { pressed } = this;
     this.pressed = null;
-    if (pressed === null) {
-      return null;
-    }
-    return {
-      ...pressed,
-      outcome: sent.trim() === pressed.text.trim() ? "picked" : "edited",
-    };
+    return pressed;
   }
 
   /**
