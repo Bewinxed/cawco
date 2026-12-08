@@ -5010,14 +5010,27 @@ export const createServer = (
   });
   // Design graphs built for the views that only show them, kept by the hub and served by its preview server (stage-builds.ts).
   const stageBuilds = createStageBuilds({
+    // A look never brings a retired workspace back: its last build stands, as for a machine away.
     build: async (at, ask) => {
-      const staged = await onStage(at, STAGE_BUILD, (ref) => [ref, ask]);
+      const staged = await onStandingStage(at, STAGE_BUILD, (ref) => [
+        ref,
+        ask,
+      ]);
+      if (staged === "gone") {
+        return { refused: "Its workspace retired." };
+      }
       return staged instanceof ElysiaStatus
         ? { refused: staged.response.detail }
         : staged.result;
     },
     files: async (at, ask) => {
-      const staged = await onStage(at, STAGE_BUILD_FILES, (ref) => [ref, ask]);
+      const staged = await onStandingStage(at, STAGE_BUILD_FILES, (ref) => [
+        ref,
+        ask,
+      ]);
+      if (staged === "gone") {
+        return { refused: "Its workspace retired." };
+      }
       return staged instanceof ElysiaStatus
         ? { refused: staged.response.detail }
         : staged.result;

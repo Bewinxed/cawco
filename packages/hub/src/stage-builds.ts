@@ -8,6 +8,11 @@
  * A view touches the hub alone: no machine is asked for a file, and the
  * last build stands while its machine is away.
  *
+ * A look never brings back a workspace or stage clone that retired (hub
+ * artifact-events.ts `onStandingStage`, agent stage.ts `builtTreeOf`): the
+ * build held stands while its tree is gone, as while its machine is away,
+ * and the artifact changed from a live workspace builds there again.
+ *
  * A build is asked of the artifact's machine ({@link StageBuilds.ensure})
  * when the artifact is made or changed, when a decision page showing it
  * goes out, every {@link LOOK_MS} while a page showing it is open, and as a
@@ -339,6 +344,10 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if ("refused" in said) {
       // Its machine away or its workspace gone: the build held stands, as the owner picked.
       return settled(said.refused, held);
+    }
+    if ("gone" in said) {
+      // Its tree retired on the machine, never cut again for a look: the build held stands.
+      return settled(said.gone, held);
     }
     if ("failed" in said) {
       console.warn(`[stage-builds] ${shortId(id)} (${why}): ${said.failed}`);
