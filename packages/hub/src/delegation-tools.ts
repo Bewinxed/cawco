@@ -5,7 +5,7 @@ import {
   spawningToolAllowed,
   startsAny,
 } from "@cawco/core/delegate-types";
-import type { MachineWriteOp } from "@cawco/core/forge-post";
+import type { MachineWriteOp } from "@cawco/core/git-post";
 import {
   descriptorOf,
   HARNESSES,
@@ -168,19 +168,19 @@ const accountParameter = () =>
       "The account the session runs on, by its label, email or id. Name one only when the user asks for that account; omitted, the hub places it by the fleet's routing."
     );
 
-/** What `forge_post` opens: an issue, a pull or merge request, or a comment. */
-const FORGE_POST_KINDS = ["issue", "pull_request", "comment"] as const;
+/** What `git_post` opens: an issue, a pull or merge request, or a comment. */
+const GIT_POST_KINDS = ["issue", "pull_request", "comment"] as const;
 /** What a comment's `number` names. */
-const FORGE_POST_ON = ["issue", "pull_request"] as const;
+const GIT_POST_ON = ["issue", "pull_request"] as const;
 
-/** `forge_post`'s arguments as the one write they name, or a refusal saying what the kind needs. */
+/** `git_post`'s arguments as the one write they name, or a refusal saying what the kind needs. */
 const forgeWriteOf = (asked: {
   base?: string;
   body: string;
   head?: string;
-  kind: (typeof FORGE_POST_KINDS)[number];
+  kind: (typeof GIT_POST_KINDS)[number];
   number?: number;
-  on?: (typeof FORGE_POST_ON)[number];
+  on?: (typeof GIT_POST_ON)[number];
   title?: string;
 }): MachineWriteOp => {
   const { kind, body, title, head, base, number } = asked;
@@ -517,11 +517,11 @@ export function handoffTools(view: ToolView) {
       }
     ),
     handoffTool(
-      "forge_post",
-      "Issues, pull or merge requests and comments, opened on a repository's forge with your machine's own sign-in. Use it to post to the repository you work in, or one the person names.",
+      "git_post",
+      "Issues, pull or merge requests and comments, opened on a repository's git host with your machine's own sign-in. Use it to post to the repository you work in, or one the person names.",
       {
         kind: z
-          .enum(FORGE_POST_KINDS)
+          .enum(GIT_POST_KINDS)
           .describe(
             "issue: title, body. pull_request: title, body, head, base. comment: body, number, on."
           ),
@@ -557,7 +557,7 @@ export function handoffTools(view: ToolView) {
           .optional()
           .describe("The issue or pull request the comment is on."),
         on: z
-          .enum(FORGE_POST_ON)
+          .enum(GIT_POST_ON)
           .optional()
           .describe("What number names; default issue."),
       },
@@ -571,7 +571,7 @@ export function handoffTools(view: ToolView) {
           ...(number ? { number } : {}),
           ...(on ? { on } : {}),
         });
-        return bound.actions.forgePost({
+        return bound.actions.gitPost({
           op,
           ...(repo ? { repo } : {}),
         });

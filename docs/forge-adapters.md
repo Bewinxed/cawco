@@ -93,7 +93,7 @@ already runs. Nothing changes here.
    connections). Covers agents' tools where the person adds a connection, but
    not the host's own sign-ins, not `lands: pr`, and not GitLab before 19.2.
 3. **One write interface, run on the machine, one tool for agents.** Agents
-   call `forge_post` (issue, pull or merge request, comment); the hub sends
+   call `git_post` (issue, pull or merge request, comment); the hub sends
    it to the session's machine, which finds the forge and its sign-in for
    the repository's host and makes it through that forge's provider.
 
@@ -168,12 +168,12 @@ So an issue opened on a synced repository is one task before any route or
 trigger sees its event.
 
 **The write door** (hub `writes.ts` `post`) is the one way out: the tracker
-sync's outbound half, a session's `forge_post`, a landing's pull or merge
+sync's outbound half, a session's `git_post`, a landing's pull or merge
 request, usability feedback (`issueOnce`: `issue.find-marked`, then
 `comment.create` or `issue.create`) and `create_repo` (`repo.create`). The
 sync's writes and `create_repo` run in the hub with a connection's client; a
 session's run on its machine with that machine's own sign-in (§3.3) through
-`CONTROL_FORGE_POST`. Both run the same provider `writes.run`. A sync write on
+`CONTROL_GIT_POST`. Both run the same provider `writes.run`. A sync write on
 a watch that does not sync `both` ways is refused. What a write made is
 recorded in the write ledger (`external_writes`, hub `db/writes.ts`), and so
 are the URLs a session's call of a connection's write tool answers
@@ -182,7 +182,7 @@ key: an item CawCo made for a task is linked to that task before the sync runs,
 a comment CawCo posted is never filed back, and an event CawCo caused raises
 no trigger, while routes still match it.
 
-**The machine's side** (`packages/agent/src/forges/forge.ts` `forgePost`):
+**The machine's side** (`packages/agent/src/forges/forge.ts` `gitPost`):
 the repository's host is read with `repoAt`; the forge it is on is the one
 whose CLI keeps a login that could be that host (`forgeOn`, §3.3); that
 forge's provider client is made from the CLI's sign-in, and its `writes.run`
@@ -203,7 +203,7 @@ as each CLI names a self-hosted forge), or, for a project's remote, which
 names no port (hub projects.ts `normaliseRemote`), by its hostname alone. Every forge's
 CLI is asked; the host is the forge whose CLI alone keeps a login that could
 be it. When two or more do (gh at `127.0.0.1:3000` and glab at
-`127.0.0.1:8080`, a port-less remote naming `127.0.0.1`), `forge_post` and a
+`127.0.0.1:8080`, a port-less remote naming `127.0.0.1`), `git_post` and a
 landing's pull request name no forge by any order: the write is refused,
 asking for the repository's URL with its port. A glab
 login kept in the OS keyring (`use_keyring: true`) has no token in the
@@ -349,8 +349,8 @@ records it. On GitLab it is a merge request, on Gitea a pull request.
 | `repo-publish.ts`'s hand-made `POST /user/repos` | GitHub's `repo.create` through the write door |
 | boundary/ `ghToken`, the executor's `gh-token` copy, `ghConfigOf` (gh's empty config dir), `guardedEnv` and the executor's `posts` read, git's `gh auth git-credential` helper in a workspace's system gitconfig | one environment for every workspace's commands: no forge token, gh through the GitHub door (row 11) |
 | connections.ts `githubToken` as the poller's and the relay's client; the poller's, the relay's, `source-facts`' and `binary-distribution`'s hand-made GitHub `fetch` | Octokit, signed in as the connection or as no one (rows 10, 12 to 14) |
-| `forge_post`'s first-forge-in-order match | `forgeOn`: the one forge whose CLI signs in to the host, or a refusal asking for the URL |
-| The agent's `ForgeAdapter`, `ForgeClient` and its three clients (`forges/github.ts`, `gitlab.ts`, `gitea.ts`), `issueOnce` and `write` in `forge.ts`; hub `forge-posts.ts` | the providers' clients and `writes.run`; the write door (§3.2) |
+| `git_post`'s first-forge-in-order match | `forgeOn`: the one forge whose CLI signs in to the host, or a refusal asking for the URL |
+| The agent's `ForgeAdapter`, `ForgeClient` and its three clients (`forges/github.ts`, `gitlab.ts`, `gitea.ts`), `issueOnce` and `write` in `forge.ts`; hub `git-posts.ts` | the providers' clients and `writes.run`; the write door (§3.2) |
 | hub `ingress.ts` (the GitHub poller, connector polls, the in-memory run waits, `ingest`), `github.ts`, `external-items.ts` | `clock.ts` (one poll loop over watches), `intake.ts` (the door), `event-routes.ts` (routes, their tools and HTTP routes), `links.ts`, the providers' `ingest.ts` and `items.ts` |
 | hub `tracker.ts`'s own poll, cursors and writes; `tracker-adapter.ts` (`TrackerAdapter`), `tracker-github.ts`, `tracker-github-project.ts`, `tracker-linear.ts` | `sync.ts`, fed by the door, writing through the write door; the providers' `sync.ts`, `github/board.ts`, `writes.ts` |
 | relay.ts's own verifiers (`VERIFIERS`), `deliverGitHub`, `deliverHook` and its GitHub-only webhook registration | each provider's `webhook.ts`; the relay keeps Funnel, its listener, the rate limit and the body cap |
@@ -365,9 +365,9 @@ records it. On GitLab it is a merge request, on Gitea a pull request.
   connection, signed in by hub `connections.ts` (`githubClient`,
   `linearClient`, `gitlabClient`, `giteaClient`), and hands what it read to
   the door. A relay's delivery reaches the same door through `relay.ts`.
-- **A session's write.** `forge_post` (hub `delegation-tools.ts`) →
-  `session-calls.ts` `forgePost` → the write door (`writes.ts` `post`) → the
-  session's machine (`CONTROL_FORGE_POST`) → `forges/forge.ts` `forgePost` →
+- **A session's write.** `git_post` (hub `delegation-tools.ts`) →
+  `session-calls.ts` `gitPost` → the write door (`writes.ts` `post`) → the
+  session's machine (`CONTROL_GIT_POST`) → `forges/forge.ts` `gitPost` →
   the forge's provider `writes.run` with the machine's own sign-in. The
   machine answers what it made; the door records it.
 - **A landing's pull or merge request** and **usability feedback** take the

@@ -1,8 +1,8 @@
 /**
  * Writes made on this machine with its own sign-in (docs/forge-adapters.md,
  * provider spec §2.8 D4): the hub's write door sends one
- * (`CONTROL_FORGE_POST`: a session's `forge_post`, a landing's pull or
- * merge request, usability feedback), and {@link forgePost} finds the forge
+ * (`CONTROL_GIT_POST`: a session's `git_post`, a landing's pull or
+ * merge request, usability feedback), and {@link gitPost} finds the forge
  * the repository's host is on and the host's sign-in there ({@link forgeOn},
  * each forge's CLI asked), makes that forge's provider's client from the
  * sign-in (GitHub's Octokit, GitLab's @gitbeaker/rest, Gitea's gitea-mcp)
@@ -12,7 +12,7 @@
  * The credential is read on the host, used here, and never sent anywhere but
  * its forge.
  */
-import type { ForgeAsk, ForgeVerdict } from "@cawco/core/forge-post";
+import type { ForgeAsk, ForgeVerdict } from "@cawco/core/git-post";
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { giteaWrites } from "@cawco/providers/gitea/writes";
 import { githubTokenClient } from "@cawco/providers/github/client";
@@ -137,7 +137,7 @@ const madeOf = (made: WriteMade): WriteMade => ({
  * sign-in there found by its host, then made once with that sign-in,
  * within {@link CALL_MS}.
  */
-export const forgePost = async (ask: ForgeAsk): Promise<ForgeVerdict> => {
+export const gitPost = async (ask: ForgeAsk): Promise<ForgeVerdict> => {
   const at = repoAt(ask.repo);
   if (!at) {
     return {

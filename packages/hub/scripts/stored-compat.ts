@@ -76,6 +76,11 @@ interface Rewrite {
 
 const REWRITES: readonly Rewrite[] = [
   {
+    column: "session_pulls.via",
+    migration: "0521_session_pulls_via_git_post",
+    why: "a request recorded as opened by `forge_post` is recorded as opened by `git_post`, the tool's new name; no row is deleted",
+  },
+  {
     column: "queued_work_items.request",
     migration: "0405_queued_request_schemas",
     why: "a kept call that does not read whole as a QueuedRequest moves, as stored, to request_unread with request null; the delegate is held, never started, and no row is deleted",

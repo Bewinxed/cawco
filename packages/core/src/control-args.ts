@@ -659,7 +659,7 @@ const SCHEMAS = {
   ghRepos: tuple([]),
   ghRepo: tuple([text]),
   ghToken: tuple([text, text]),
-  forgePost: tuple([storedAs(ForgeAskSchema, controlWords.meant.forgeWrite)]),
+  gitPost: tuple([storedAs(ForgeAskSchema, controlWords.meant.forgeWrite)]),
 
   // Skills and harness settings read off a machine.
   inspectConfig: tuple([maybe(text)]),

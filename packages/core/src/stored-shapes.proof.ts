@@ -213,10 +213,6 @@ import type {
   PausedForMove as PausedForMoveType,
 } from "./folder-move";
 import type {
-  ForgeAsk as ForgeAskType,
-  ForgeVerdict as ForgeVerdictType,
-} from "./forge-post";
-import type {
   BrowserAskFrame as BrowserAskFrameType,
   ConnectAccess as ConnectAccessType,
   ConnectAskFrame as ConnectAskFrameType,
@@ -224,6 +220,10 @@ import type {
   PermissionRequestFrame as PermissionRequestFrameType,
   ProjectOfferReason as ProjectOfferReasonType,
 } from "./frames";
+import type {
+  ForgeAsk as ForgeAskType,
+  ForgeVerdict as ForgeVerdictType,
+} from "./git-post";
 import type {
   AgentBusyReport as AgentBusyReportType,
   ChildLimit as ChildLimitType,

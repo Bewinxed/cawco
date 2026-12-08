@@ -1,5 +1,5 @@
 import { CONTINUATION_CANCELLED } from "@cawco/core/continuation";
-import { isMachineWrite, readForgeAsk } from "@cawco/core/forge-post";
+import { isMachineWrite, readForgeAsk } from "@cawco/core/git-post";
 import {
   effectiveImageChoice,
   GENERATE_IMAGE,
@@ -91,7 +91,7 @@ export interface SessionCallsDeps {
   readonly inFlightFor: (
     sourceId: string
   ) => Promise<{ work?: WorkInFlight | undefined } | { refusal: string }>;
-  /** The hub's lifetime: a session's `forge_post` runs its write on it. */
+  /** The hub's lifetime: a session's `git_post` runs its write on it. */
   readonly lifetime: HubLifetimeShape;
   readonly machineCalls: Pick<MachineCalls["Service"], "callAgent">;
   readonly machinePause: MachinePause;
@@ -112,7 +112,7 @@ export interface SessionCallsDeps {
   >;
   /** A session as its notes name it. */
   readonly sessionName: (row: InstanceRow) => string;
-  /** Who owns a pull or merge request: a session's `forge_post` that opens one owns it (session-pulls.ts). */
+  /** Who owns a pull or merge request: a session's `git_post` that opens one owns it (session-pulls.ts). */
   readonly sessionPulls: Pick<SessionPulls, "own">;
   readonly sessionWorkspace: (row: InstanceRow) => WorkspaceRef | undefined;
   readonly settledContinuation: (
@@ -126,7 +126,7 @@ export interface SessionCallsDeps {
   ) => ContinuationRow;
   /** The project's tasks (tasks.ts), as an overtaken question's evidence reads them. */
   readonly tasks: Pick<Tasks, "get">;
-  /** The write door (writes.ts): a session's `forge_post` goes through it. */
+  /** The write door (writes.ts): a session's `git_post` goes through it. */
   readonly writes: Writes;
 }
 
@@ -407,7 +407,7 @@ export const outcomeCalls = ({
   },
 });
 
-/** A session's forge_post and generate_image. */
+/** A session's git_post and generate_image. */
 export const mediaCalls = ({
   db,
   lifetime,
@@ -431,7 +431,7 @@ export const mediaCalls = ({
     return (
       repo ??
       problem(422, {
-        code: "forge-post-refused",
+        code: "git-post-refused",
         detail:
           links.length === 0
             ? "cawco: nothing was posted: this session's project has no repository of its own, so name one with repo."
@@ -439,14 +439,14 @@ export const mediaCalls = ({
       })
     );
   };
-  /** A request a session's `forge_post` opened is its own: its updates come to it. */
+  /** A request a session's `git_post` opened is its own: its updates come to it. */
   const ownOpened = (
     row: InstanceRow,
     op: { op: string },
     item: { url: string } | null
   ): void => {
     if (op.op === "change-request.open" && item) {
-      sessionPulls.own(row.id, item.url, "forge_post");
+      sessionPulls.own(row.id, item.url, "git_post");
     }
   };
   /** The task a session's attempt is on, when it is its project's. */
@@ -458,13 +458,13 @@ export const mediaCalls = ({
   };
   return {
     /**
-     * A session's `forge_post`, through the write door (writes.ts): made on
+     * A session's `git_post`, through the write door (writes.ts): made on
      * its machine with its own sign-in there, on the repository it names,
      * else its project's only one, recorded for its project and its attempt's
      * task. What it says is the tool's answer; a write that did not go is a
      * problem in its words.
      */
-    forgePost: async (
+    gitPost: async (
       id: string,
       body: { op: unknown; repo?: string | undefined }
     ) => {
@@ -473,9 +473,9 @@ export const mediaCalls = ({
       const op = asked && isMachineWrite(asked) ? asked : undefined;
       if (!(row && op)) {
         return problem(row ? 400 : 404, {
-          code: "forge-post-refused",
+          code: "git-post-refused",
           detail: row
-            ? "forge_post takes one write."
+            ? "git_post takes one write."
             : "Unknown calling session.",
         });
       }
@@ -501,7 +501,7 @@ export const mediaCalls = ({
       return Result.isSuccess(outcome)
         ? madeWords(op, outcome.success)
         : problem(422, {
-            code: "forge-post-refused",
+            code: "git-post-refused",
             detail: outcome.failure.words,
           });
     },

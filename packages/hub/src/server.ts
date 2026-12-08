@@ -76,12 +76,12 @@ import type { ExternalRef } from "@cawco/core/external-items";
 import type { FleetSyncReport } from "@cawco/core/fleet";
 import { FLEET_DELTA, machinePlatform, mcpRunsOn } from "@cawco/core/fleet";
 import { maskMcpServer } from "@cawco/core/fleet-secrets";
-import { CONTROL_FORGE_POST, type ForgeAsk } from "@cawco/core/forge-post";
 import type {
   ArrivingAsk,
   FramePayload,
   StoredFrame,
 } from "@cawco/core/frames";
+import { CONTROL_GIT_POST, type ForgeAsk } from "@cawco/core/git-post";
 import type { HandoverCommand, HandoverEvent } from "@cawco/core/handover";
 import type { HarnessReport, NamedHarnessReport } from "@cawco/core/harness";
 import {
@@ -3106,7 +3106,7 @@ export const createServer = (
     machineId: string,
     ask: ForgeAsk
   ): Effect.fn.Return<MachineWriteCall> {
-    const answer = yield* askMachine(machineId, CONTROL_FORGE_POST, [ask]);
+    const answer = yield* askMachine(machineId, CONTROL_GIT_POST, [ask]);
     if (answer.kind === "unanswered") {
       return {
         kind: "failed",

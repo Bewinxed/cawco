@@ -17,7 +17,7 @@ import {
   typeDenials,
 } from "@cawco/core/delegate-types";
 import { boundedRead, Unanswered } from "@cawco/core/effect/bounded";
-import type { MachineWriteOp } from "@cawco/core/forge-post";
+import type { MachineWriteOp } from "@cawco/core/git-post";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import {
   type PermissionMode,
@@ -960,15 +960,6 @@ export interface HandoffActions {
   readonly finishItem: (
     request: WorkItemSubmission
   ) => ReturnType<WorkItemCalls["finishItem"]>;
-  /**
-   * One write on a repository's forge, made on this session's machine with
-   * its own sign-in there, through the write door (writes.ts). Answers what
-   * came of it, in words.
-   */
-  readonly forgePost: (ask: {
-    op: MachineWriteOp;
-    repo?: string;
-  }) => ReturnType<SessionCalls["forgePost"]>;
   /** `answer_delegate` with `forward`: its delegate's question goes to the person (asks.ts `forward`). */
   readonly forwardAsked: (requestId: string) => string;
   readonly generateImage: (
@@ -980,6 +971,15 @@ export interface HandoffActions {
         typeof problem<504, { code: "image-hub-unanswered"; detail: string }>
       >
   >;
+  /**
+   * One write on a repository's forge, made on this session's machine with
+   * its own sign-in there, through the write door (writes.ts). Answers what
+   * came of it, in words.
+   */
+  readonly gitPost: (ask: {
+    op: MachineWriteOp;
+    repo?: string;
+  }) => ReturnType<SessionCalls["gitPost"]>;
   /**
    * Sends `message` to another session; `inputs` (hub handed-input.ts)
    * are written first into the target's inputs folder (its work item's
@@ -1652,7 +1652,7 @@ export const handoffActions = ({
         )
       );
     },
-    forgePost: (ask) => calls.forgePost(instanceId, ask),
+    gitPost: (ask) => calls.gitPost(instanceId, ask),
     artifacts: calls.artifacts(instanceId, signal),
     closeAsked: (ask, closing) => calls.closeAsked(instanceId, ask, closing),
     forwardAsked: (requestId) => {

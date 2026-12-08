@@ -66,8 +66,8 @@ export const runtimeCommittedAt =
  * cause (core fleet.ts `FAULT_CAUSES`); an epoch-8 hub sends the item, which
  * an epoch-9 agent does not know and throws on, and an epoch-8 agent may
  * report either cause, which an epoch-9 hub does not keep. Epoch 10: a
- * write a machine makes with its own sign-in (`CONTROL_FORGE_POST`, core
- * forge-post.ts) takes `{ repo, op }`, a provider's `WriteOp`, and answers
+ * write a machine makes with its own sign-in (`CONTROL_GIT_POST`, core
+ * git-post.ts) takes `{ repo, op }`, a provider's `WriteOp`, and answers
  * `written` with its provider, host, container and what it made, which the
  * hub's write door records (hub writes.ts); an epoch-9 agent refuses the op
  * as no write it knows, and an epoch-9 hub sends a `write` and reads a

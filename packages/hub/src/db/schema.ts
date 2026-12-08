@@ -7154,7 +7154,7 @@ export const taskLinks = sqliteTable(
 
 /**
  * A pull or merge request a session opened (core session-pulls.ts, hub
- * session-pulls.ts), which that session owns: by `forge_post`, a
+ * session-pulls.ts), which that session owns: by `git_post`, a
  * connection's tool that creates one, or a forge's CLI in its shell. Kept
  * under the project the session's records live in, so that project's poll
  * of the forge follows it (links.ts `readLinks`) while it is open and its
@@ -7226,7 +7226,7 @@ export const externalComments = sqliteTable(
  * What CawCo wrote to an outside service (provider spec §2.8, writes.ts):
  * every write that makes or changes something, through the one write door,
  * whoever made it (the tracker sync with its watch's connection, a
- * session's `forge_post` or landing on its machine, usability feedback,
+ * session's `git_post` or landing on its machine, usability feedback,
  * `create_repo`). The door (intake.ts) reads it to know CawCo's own: an
  * event on an item or comment named here is `ours` (db/intake.ts
  * `originOf`), so a comment CawCo posted is never filed back as someone

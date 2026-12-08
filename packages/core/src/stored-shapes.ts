@@ -3262,7 +3262,7 @@ const ForgeAskShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({ op: WriteOpShape.unwrap(), repo: z.string() }),
     "ForgeAsk",
-    "packages/core/src/forge-post.ts"
+    "packages/core/src/git-post.ts"
   )
 );
 export const ForgeAskSchema = ForgeAskShape;
@@ -3335,7 +3335,7 @@ const ForgeVerdictShape = /* @__PURE__ */ builtOnUse(() =>
       z.object({ kind: z.literal("refused"), why: z.string() }),
     ]),
     "ForgeVerdict",
-    "packages/core/src/forge-post.ts"
+    "packages/core/src/git-post.ts"
   )
 );
 export const ForgeVerdictSchema = ForgeVerdictShape;

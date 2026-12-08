@@ -3592,6 +3592,13 @@
       "when": 1796641630542,
       "tag": "0520_session_pulls_ledger_gone",
       "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "6",
+      "when": 1796709619934,
+      "tag": "0521_session_pulls_via_git_post",
+      "breakpoints": true
     }
   ]
 }

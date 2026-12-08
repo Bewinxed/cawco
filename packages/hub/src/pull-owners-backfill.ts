@@ -2,7 +2,7 @@
  * The pull and merge requests sessions opened before the hub recorded who
  * opens one (0518 `session_pulls`), found in each machine's transcripts
  * once and recorded on the session that opened each, by the call that
- * opened it: a forge CLI's create in its shell, `forge_post`, or a
+ * opened it: a forge CLI's create in its shell, `git_post`, or a
  * connection's create tool. CawCo's write ledger is not read for them: until
  * writes.ts `recordAnswer` asked the tool's name, it marked every request a
  * connection's write named as opened, a comment's and a review's too.
