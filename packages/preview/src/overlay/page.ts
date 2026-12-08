@@ -11,7 +11,9 @@ import {
   nameOn,
   onAnchor,
 } from "@cawco/core/anchor-names";
+import { MADE_ARTIFACT_KINDS } from "@cawco/core/artifact-kinds";
 import { readWhileLive } from "@cawco/core/bounded";
+import { agentsPage } from "@cawco/core/browser-gate";
 import type { ChoiceChange } from "@cawco/core/choices";
 import {
   ANCHOR_IDENTITIES,
@@ -39,6 +41,7 @@ import {
   readPins,
   replyToPin,
   resolvePin,
+  seePin,
   withdrawPin,
 } from "@cawco/core/comments/model";
 import type { DocMap } from "@cawco/core/doc-maps";
@@ -108,8 +111,10 @@ import {
   tunePreviewOf,
   tuneSelectOf,
 } from "@cawco/core/stage-tune";
+import { commentWords } from "@cawco/core/words/comments";
 import { cutShort } from "@cawco/core/words/helpers";
 import { quote } from "@cawco/providers/quote";
+import { type Alone, startAlone } from "./alone";
 import { artifact, type Link, NO_ARTIFACT, type State } from "./artifact";
 import { here, mark, markOf } from "./boot";
 import { type Changes, startChanges } from "./changes";
@@ -237,15 +242,25 @@ let { mediaAt } = artifact.meta();
  * its own doc on its own origin, through the pass its entry set
  * (preview-access.ts), so revisions, its pieces' new versions and its
  * files' moves reach it as they reach the panel. A page's doc is embedded
- * in its tag; a folder preview's page names only its artifact there (hub
- * preview-server/serve.ts `serveFolder`). The dashboard frames a page, and
- * the app's host script stands in for `window.parent`: both say hello
- * themselves.
+ * in its tag; a folder's or a machine's page names only its artifact there
+ * (hub preview-server/serve.ts `serveFolder`, `withKeyedOverlay`). The
+ * dashboard frames a page, and the app's host script and an artifact's
+ * picture (agent chromium.ts) stand in for `window.parent`: each says
+ * hello itself. In the person's own tab the overlay is its own host, and
+ * draws the comment tools the panel would (alone.ts, {@link aloneTools});
+ * in an agent's browser it draws none.
  */
 const alone = window.top === window && window.parent === window;
+/** The person's comment tools in a page's own tab (alone.ts), once they stand; null in any host. */
+let aloneTools: Alone | null = null;
+/** What the overlay said before the tools stood, said to them once they do. */
+const aloneWaiting: Record<string, unknown>[] = [];
+/** The most of that kept, as a host's hello keeps (host-origin.ts). Our call: a page says a handful while it loads. */
+const ALONE_WAITING_MOST = 50;
 const seededId = artifact.id() ?? tag?.dataset.artifact ?? null;
-const seededKind =
-  artifact.kind() ?? (tag?.dataset.kind === "preview" ? "preview" : null);
+/** What the tag says the page is when no doc came with it: a folder's or a machine's page (hub preview-server/serve.ts). */
+const taggedKind = MADE_ARTIFACT_KINDS.find((one) => one === tag?.dataset.kind);
+const seededKind = artifact.kind() ?? taggedKind ?? null;
 if (alone && seededId && seededKind) {
   artifact.join(
     {
@@ -834,7 +849,14 @@ addEventListener(
 mark.frameChanged = framesChanged;
 
 function post(type: string, payload: object = {}) {
-  toHost({ type, ...payload });
+  const message = { type, ...payload };
+  if (!alone) {
+    toHost(message);
+  } else if (aloneTools) {
+    aloneTools.heard(message);
+  } else if (aloneWaiting.length < ALONE_WAITING_MOST) {
+    aloneWaiting.push(message);
+  }
 }
 
 /** The doc's link to the hub, to the host (`cawco:sync`): connecting, synced or lost, why it was lost, and whether to silence (said at once). */
@@ -1535,6 +1557,13 @@ let nextAsk = 1;
 const asking = new Map<number, (result: unknown) => void>();
 
 function askHost(method: string, params: object): Promise<unknown> {
+  // A page in its own tab has no host to ask: a reference opens from the
+  // dashboard, and no place is picked here.
+  if (alone) {
+    return Promise.resolve(
+      method === OPEN_REFERENCE_ASK ? commentWords.opensInDashboard : null
+    );
+  }
   const id = nextAsk;
   nextAsk += 1;
   toHost({ jsonrpc: "2.0", id, method, params });
@@ -3916,11 +3945,16 @@ const onChrome = (event: Event) => {
   return path[0] !== layer && path.includes(host);
 };
 
-/** Whether the overlay takes this press from the page: every one in Comment and Draw, but a pen's and its own chrome's. */
+/** A press on the comment tools a page's own tab draws (alone.ts): theirs in every mode. */
+const onTools = (event: Event) =>
+  !!aloneTools && event.composedPath().includes(aloneTools.root);
+
+/** Whether the overlay takes this press from the page: every one in Comment and Draw, but a pen's, its own chrome's and its tools'. */
 const taken = (event: Event) =>
   modeNow !== "interact" &&
   !(event instanceof PointerEvent && event.pointerType === "pen") &&
-  !(modeNow === "draw" && onChrome(event));
+  !(modeNow === "draw" && onChrome(event)) &&
+  !onTools(event);
 
 // In Comment and Draw the whole press belongs to the overlay: a
 // document-level outside-click handler in the app must not dismiss the thing
@@ -4759,6 +4793,54 @@ function holdPage(on: boolean) {
     markOf(view)?.hold(on);
   }
   post("cawco:held", { held: on });
+}
+
+/*
+ * The person's own tab (`alone`, never an agent's browser): the overlay is
+ * its own host. Its comment tools hear what it would post to one and answer
+ * with a host's words; the page draws in the person's scheme, a canvas's
+ * rail at the page's own edges (no host's chrome takes any of them), and a
+ * place its link named opens once the page and its pins stand.
+ */
+if (alone && artifact.id() && !agentsPage()) {
+  const tools = startAlone({
+    shadow,
+    deliver: (message) => {
+      const handle =
+        typeof message.type === "string" ? fromHost[message.type] : undefined;
+      handle?.(message);
+    },
+    pinOf: (id) => readPin(artifact.doc(), id),
+    pinNumbered: (n) =>
+      [...readPins(artifact.doc()).values()].find((one) => one.number === n),
+    seen: (id) => seePin(artifact.doc(), id, new Date().toISOString()),
+    // A canvas comments on its ink alone, by its pen's menu: it has no mode to switch, as in the panel.
+    modes: artifact.kind() !== "canvas",
+  });
+  aloneTools = tools;
+  for (const message of aloneWaiting.splice(0)) {
+    tools.heard(message);
+  }
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const scheme = () => takeTheme(dark.matches ? "dark" : "light");
+  scheme();
+  dark.addEventListener("change", scheme);
+  if (artifact.kind() === "canvas") {
+    takeInset({ top: 0, side: 0 });
+  }
+  const place = here.linked;
+  if (place) {
+    const loaded = new Promise<void>((done) => {
+      if (document.readyState === "complete") {
+        done();
+      } else {
+        addEventListener("load", () => done(), { once: true });
+      }
+    });
+    Promise.all([artifact.whenKnown(), loaded]).then(() =>
+      steadyFrame(() => tools.open(place))
+    );
+  }
 }
 
 window.addEventListener("message", async (event) => {

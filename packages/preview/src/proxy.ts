@@ -144,13 +144,20 @@ export const keyedOverlayPath = async (
  */
 export async function keyOverlay(
   answer: Response,
-  parents: readonly string[]
+  parents: readonly string[],
+  named?: { id: string; kind: string }
 ): Promise<Response> {
   const at = await keyedOverlayPath(parents);
   const rewritten = new HTMLRewriter()
     .on(`script[src="${OVERLAY_PATH}"]`, {
       element(element) {
         element.setAttribute("src", at);
+        // The artifact the page is, where its tag names none (a machine's
+        // page): the overlay of a page opened alone joins its doc by it.
+        if (named && !element.hasAttribute("data-artifact")) {
+          element.setAttribute("data-artifact", named.id);
+          element.setAttribute("data-kind", named.kind);
+        }
       },
     })
     .transform(answer);

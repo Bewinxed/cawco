@@ -2,8 +2,8 @@
   /**
    * The app around a page: the Shell (rail, top bar, tab strips, the session
    * surface), the stages canvases stand on, the app's one socket and its
-   * upkeep, and the toasts. Every route but the bare ones (an artifact in its
-   * own tab, a custom view) is in this group, so a bare route opens none of it.
+   * upkeep, and the toasts. Every route but the bare ones (a custom view) is
+   * in this group, so a bare route opens none of it.
    */
   import { onDestroy, onMount, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";

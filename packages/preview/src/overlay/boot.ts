@@ -52,11 +52,12 @@ export function markOf(view: Window): OverlayMark | null {
   }
 }
 
-/** This document's own: the tag that loaded the script, and what an in-place navigation tells. */
+/** This document's own: the tag that loaded the script, what an in-place navigation tells, and the place a link to it named. */
 export const here: {
+  linked: LinkedPlace | null;
   navigated: () => void;
   tag: HTMLScriptElement | null;
-} = { navigated: () => undefined, tag: null };
+} = { linked: null, navigated: () => undefined, tag: null };
 
 /** The same-origin parent's mark; null at the top, under another origin, or where no overlay was loaded. */
 export function parentMark(): OverlayMark | null {
@@ -94,4 +95,38 @@ export function watchHistory(): void {
       here.navigated();
     };
   }
+}
+
+/**
+ * The place a link to the page names, read off its address before any
+ * script of the page's runs (overlay.ts): `#cawco-pin=<n>`,
+ * `#cawco-card=<id>` or `#cawco-change=<anchor>`, which the dashboard's
+ * `/artifact/<id>` writes from its `?pin=`, `?card=` and `?change=`. Taken
+ * off the address at once, so the page never reads it as its own.
+ */
+export type LinkedPlace =
+  { pin: number } | { card: string } | { change: string };
+
+const LINKED = /^#cawco-(pin|card|change)=(.+)$/u;
+
+export function takeLinkedPlace(): LinkedPlace | null {
+  const found =
+    window.top === window && window.parent === window
+      ? location.hash.match(LINKED)
+      : null;
+  if (!found) {
+    return null;
+  }
+  history.replaceState(
+    history.state,
+    "",
+    `${location.pathname}${location.search}`
+  );
+  const [, kind, raw] = found;
+  const value = decodeURIComponent(raw ?? "");
+  if (kind === "pin") {
+    const n = Number(value);
+    return Number.isInteger(n) && n > 0 ? { pin: n } : null;
+  }
+  return kind === "card" ? { card: value } : { change: value };
 }

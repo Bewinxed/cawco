@@ -163,7 +163,7 @@ export default {
         // scripts/check.ts
         "scripts/patched-dependencies-check.ts",
         // scripts/check.ts
-        "scripts/page-imports-check.ts",
+        "scripts/artifact-tab-check.ts",
         // scripts/check.ts
         "scripts/flexoki-dark-check.ts",
         // scripts/check.ts

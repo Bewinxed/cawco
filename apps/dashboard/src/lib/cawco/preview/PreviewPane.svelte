@@ -109,7 +109,6 @@
     switcher,
     switcherAt = "start",
     sheet = false,
-    ownTab = false,
     inset = false,
     onScreen = true,
   }: {
@@ -126,11 +125,6 @@
      * own. The surface around it names it and holds its controls.
      */
     inset?: boolean;
-    /**
-     * The artifact's own tab (routes/artifact/[id]): the same pane at full
-     * width, with no Open in new tab, and Close back to the session.
-     */
-    ownTab?: boolean;
     /**
      * Drawn in the phone's sheet over the conversation (SideSheet): a sent
      * setup page puts the sheet away, so Caw's reply under it is read.
@@ -151,7 +145,6 @@
   const paneId = $props.id();
   const paneSubject = new PaneSubject({
     instanceId: () => instanceId,
-    ownTab: () => ownTab,
   });
   const paneNotice = new PaneNotice({
     instanceId: () => instanceId,
@@ -178,14 +171,12 @@
     },
     instanceId: () => instanceId,
     onScreen: () => onScreen,
-    ownTab: () => ownTab,
     paneSubject,
   });
   const previewFrame = new PreviewFrame({
     inset: () => inset,
     instanceId: () => instanceId,
     onScreen: () => onScreen,
-    ownTab: () => ownTab,
     paneSubject,
     paneNotice,
     paneLayout,
@@ -380,13 +371,8 @@
    */
   const covered = $derived(well.kind !== "ready");
 
-  /** What brings a stopped server back, for its down state's line: its stage starts it again by itself, its session is asked from here, or the person starts it. */
-  const serverBack = $derived.by(() => {
-    if (paneSubject.served) {
-      return "restarting";
-    }
-    return paneSubject.offerSession ? "askSession" : "start";
-  });
+  /** What brings a stopped server back, for its down state's line: its stage starts it again by itself, or the person starts it. */
+  const serverBack = $derived(paneSubject.served ? "restarting" : "start");
   /** A down state's ways back, as the kit's empty state draws them. */
   interface DownWays {
     byHand?: EmptyAct;
@@ -411,7 +397,6 @@
    */
   const frameRetry = $derived<DownWays>({
     onretry: previewFrame.retry,
-    secondary: paneSubject.offerSession ? sessionOpen : undefined,
   });
   /**
    * A version that can't come back, or an unrecorded preview whose server
@@ -445,8 +430,8 @@
           previewWords.goneAskWords(paneSubject.artifact?.title ?? "")
         );
       case "closed":
-        // A closed preview comes back only as its session shows it again: no Try again, its session where it isn't that session's own tab.
-        return { primary: paneSubject.offerSession ? sessionOpen : undefined };
+        // A closed preview comes back only as its session shows it again: no Try again.
+        return {};
       case "machine":
       case "workspace":
         return previewFrame.hubHeld ? {} : frameRetry;
@@ -611,7 +596,8 @@
       bar: reloadBar,
       menu: reloadMenu,
     });
-    if (paneSubject.artifact && !ownTab) {
+    // A browser is drawn here from its stream: no page serves it to a tab.
+    if (paneSubject.artifact && !paneSubject.isBrowser) {
       all.push({
         key: "open",
         priority: HEAD_PRIORITY.open,
@@ -814,7 +800,7 @@
 
 {#snippet openBar()}
   {#if paneSubject.artifact}
-    <!-- The same artifact, its doc and its tools, in a tab of its own. -->
+    <!-- The artifact alone in a tab of its own, its comment tools with it (the dashboard's /artifact/<id> sends the tab to its own address). -->
     <BarItem
       data-slot="other"
       href={`/artifact/${encodeURIComponent(paneSubject.artifact.id)}`}
@@ -1182,7 +1168,7 @@
       : paneMode.mode}
     items={headItems}
     label={sideWords.preview}
-    onclose={ownTab ? paneClose.backToSession : paneClose.close}
+    onclose={paneClose.close}
     placement={sheet ? "sheet" : "beside"}
     subtitle={paneSheet.graphHead ? paneSheet.graphHead.line : paneDoc.headLine}
     subtitleId={`${paneId}-line`}

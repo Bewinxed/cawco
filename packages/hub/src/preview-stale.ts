@@ -5,8 +5,9 @@
  *
  * - a tab (`Sec-Fetch-Dest: document`) at a page's or a canvas's
  *   address on an origin that doesn't serve it: the person's pass to the
- *   artifact's own tab on the dashboard (`/artifact/<id>`), on the
- *   dashboard origin this browser reached the same host by; a session's
+ *   artifact's own tab's address on the dashboard (`/artifact/<id>`, which
+ *   sends it on to where the artifact is served now), on the dashboard
+ *   origin this browser reached the same host by; a session's
  *   pass that opens the artifact's origin (`artifact_browse`) to that
  *   origin where it stands now, the same path, its pass carried there
  *   (a port's pass is set on its host, a name's on the names' domain).

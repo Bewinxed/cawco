@@ -26,7 +26,14 @@
  */
 // First of all: the witness takes what it reads, and the page's write key, before any script of the page's runs.
 
-import { here, mark, parentMark, watchHistory, watchMedia } from "./boot";
+import {
+  here,
+  mark,
+  parentMark,
+  takeLinkedPlace,
+  watchHistory,
+  watchMedia,
+} from "./boot";
 import { watchFaults } from "./faults";
 import { hold, installHold } from "./hold";
 import { witness } from "./witness";
@@ -34,6 +41,8 @@ import { witness } from "./witness";
 // First, before any script of the page's asks for a frame or a timer.
 installHold();
 here.tag = document.currentScript as HTMLScriptElement | null;
+// Before the history watch and any script of the page's: the page never reads it as its own.
+here.linked = takeLinkedPlace();
 watchHistory();
 watchMedia();
 

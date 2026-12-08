@@ -84,8 +84,8 @@
   /**
    * Files' pieces and the Comments rail's rows, which their screens'
    * skeletons stand for; and the frames an artifact's page stands in (the
-   * preview's well, its own tab's card, the inset well a task's stage
-   * holds), whose page is anyone's: the page's well marked to take the
+   * preview's well, the inset well a task's stage holds), whose page is
+   * anyone's: the page's well marked to take the
    * frame's height.
    */
   import { commentWords } from "@cawco/core/words/comments";
@@ -95,7 +95,6 @@
   import ArtifactCards from "#lib/cawco/files/ArtifactCards.svelte";
   import AttachmentRows from "#lib/cawco/files/AttachmentRows.svelte";
   import PinRow from "#lib/cawco/preview/PinRow.svelte";
-  import SideSurface from "#lib/cawco/side/SideSurface.svelte";
   import {
     CAPTURE_PAGE,
     MOCK_PICTURE,
@@ -180,21 +179,5 @@
 <Piece name="files-artifact-inset">
   <div class={wellVariants({ flush: true, class: "flex flex-col" })}>
     {@render page()}
-  </div>
-</Piece>
-
-<!-- An artifact's own tab: the panel's card, its head floating over the
-     page under it (PreviewPane in SideSurface). -->
-<Piece name="files-preview-pane">
-  <div class="flex flex-col">
-    <SideSurface
-      label="Preview"
-      of="preview"
-      onclose={noop}
-      subtitle={ARTIFACT.ask ?? undefined}
-      title={ARTIFACT.title}
-    >
-      <div class="flex flex-col pt-(--side-room)">{@render page()}</div>
-    </SideSurface>
   </div>
 </Piece>

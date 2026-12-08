@@ -292,44 +292,6 @@ export class PinThread {
       : location.href;
 
   /**
-   * The place the address names, opened once its pins are read: a pin's
-   * thread (`?pin=N`) once the frame has settled, its page up or its down
-   * page standing; a decision card (`?card=<id>`) or a change once its page
-   * is up.
-   */
-  linkedFor: string | null = null;
-
-  openLinkedPin = () => {
-    const asked = new URL(location.href).searchParams;
-    if (
-      !this.#deps.paneSubject.artifactId ||
-      this.linkedFor === this.#deps.paneSubject.artifactId
-    ) {
-      return;
-    }
-    const card = asked.get("card");
-    const change = asked.get("change");
-    // A card or a change is shown on the page: it waits for the page to be up.
-    if ((card || change) && !this.#deps.previewFrame.connected) {
-      return;
-    }
-    if (card) {
-      this.linkedFor = this.#deps.paneSubject.artifactId;
-      this.showCard(card);
-      return;
-    }
-    if (change) {
-      this.linkedFor = this.#deps.paneSubject.artifactId;
-      this.#deps.changeTour.stepToChange(change);
-      return;
-    }
-    const number = Number(asked.get("pin"));
-    if (this.openPinNumbered(number)) {
-      this.linkedFor = this.#deps.paneSubject.artifactId;
-    }
-  };
-
-  /**
    * The rail's rows as it last drew them, in its tab and its order: what the
    * focus steps through once the comment it stood on leaves that tab. Kept
    * while the rail stands aside (a phone's sheet, while a thread stands).
@@ -480,11 +442,6 @@ export class PinThread {
             unread: answered,
           })
         );
-      }
-    });
-    $effect(() => {
-      if (this.#deps.previewFrame.settled && this.#deps.paneDoc.view) {
-        untrack(this.openLinkedPin);
       }
     });
     /*

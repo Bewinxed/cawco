@@ -108,6 +108,9 @@ export const dashboardOriginOf = (
  */
 const GATED_PAGE_MARK = "__cawcoGatedBy";
 
+/** Whether this document is a page an agent opened in its project's browser ({@link GATED_PAGE_MARK}): the person's own tools stand in none. */
+export const agentsPage = (): boolean => GATED_PAGE_MARK in globalThis;
+
 /**
  * A page's script that, in a document an agent's gate marked
  * ({@link GATED_PAGE_MARK}), puts `words` in place of the text of the

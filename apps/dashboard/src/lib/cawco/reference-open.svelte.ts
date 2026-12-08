@@ -7,12 +7,9 @@
  * its place, Back returning): the hub's show answers which (hub
  * artifacts/service.ts `show`), every view of that panel follows it, the
  * phone's sheet too, and the pane holding it opens it at the place the chip
- * names once its page is ready (artifact-names.svelte.ts `askOpen`). In an
- * artifact's own tab, a chip of another artifact opens that artifact's own
- * tab at the place (`?pin=<n>`, `?card=<id>`, `?change=<anchor>`), as a
- * pin's Copy link does. A project's setup page, which no panel or tab
- * opens, goes to its project's page at the page and the card (core
- * `setupPageAt`), which draws it where it stands: in Decisions at the card,
+ * names once its page is ready (artifact-names.svelte.ts `askOpen`). A
+ * project's setup page, which no panel or tab opens, goes to its project's
+ * page at the page and the card (core `setupPageAt`), which draws it where it stands: in Decisions at the card,
  * or the board's draft while the project is not set up and no card is
  * named (setup-progress.ts `setupLandsOnBoard`, core `setupLanding`). A
  * press made before the chip knew what it names waits for the hub's word,
@@ -45,21 +42,6 @@ const isSetupPage = (named: NamedArtifact): boolean =>
 /** The decision card `at` names, which a project's setup page lands at (core `setupLanding`). */
 const cardOf = (at: OpenAt): string | null => ("card" in at ? at.card : null);
 
-/** The address of artifact `id`'s own tab, opening at `at`. */
-const ownTab = (id: string, at: OpenAt): string => {
-  const base = `/artifact/${encodeURIComponent(id)}`;
-  if ("pin" in at) {
-    return `${base}?pin=${at.pin}`;
-  }
-  if ("card" in at) {
-    return `${base}?card=${encodeURIComponent(at.card)}`;
-  }
-  if ("change" in at) {
-    return `${base}?change=${encodeURIComponent(at.change)}`;
-  }
-  return base;
-};
-
 /**
  * Artifact `id` opened in the panel at `at`: the panel of `here`, the
  * session whose conversation the chip was pressed in (session-here.ts),
@@ -86,10 +68,6 @@ export async function openReference(
   // conversation's chip), and from the project's own page went nowhere.
   if (isSetupPage(named) && named.project) {
     await goto(setupPageAt(named.project, cardOf(at)));
-    return null;
-  }
-  if (page.route.id === "/artifact/[id]" && page.params.id !== id) {
-    await goto(ownTab(id, at));
     return null;
   }
   const session = here ?? named.instanceId;

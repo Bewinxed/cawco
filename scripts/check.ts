@@ -625,7 +625,7 @@ const gated: Gated[] = [
   // While apps/apple/PAUSED stands, a change leaves the app's hand-written
   // code alone; its verdict is over the diff from the base, so keyed by it.
   { ...bun("scripts/apple-hold-check.ts"), extra: async () => [base ?? ""] },
-  bun("scripts/page-imports-check.ts"),
+  bun("scripts/artifact-tab-check.ts"),
   { ...run("packages/hub", "openapi:check"), extra: shippedBases },
   // Its freeze holds every migration to the base and the newest nightly.
   { ...run("packages/hub", "migrations:check"), extra: shippedBases },

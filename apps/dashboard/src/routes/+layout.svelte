@@ -1,10 +1,11 @@
 <script lang="ts">
   /**
-   * What every route stands on, the app's and the bare ones alike (an
-   * artifact in its own tab, a custom view), and nothing more: the owner,
-   * "an artifact shouldn't load anything that is not needed for the
-   * preview/artifact, no unnecessary connections etc". The app's socket, its
-   * upkeep and its toasts are the `(app)` group's layout, with the Shell.
+   * What every route stands on, the app's and the bare ones alike (a custom
+   * view), and nothing more: the owner, "an artifact shouldn't load anything
+   * that is not needed for the preview/artifact, no unnecessary connections
+   * etc". The app's socket, its upkeep and its toasts are the `(app)` group's
+   * layout, with the Shell. An artifact in its own tab loads none of this:
+   * `/artifact/<id>` sends the browser on to its own address.
    */
   // The styles and tokens every route draws in.
   import "../app.css";
