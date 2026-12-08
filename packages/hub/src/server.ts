@@ -166,7 +166,7 @@ import {
   OVER_STATUSES,
   resumedKey,
 } from "@cawco/core/protocol";
-import { artifactLink, sessionLink, taskLink } from "@cawco/core/references";
+import { artifactLink, sessionLink } from "@cawco/core/references";
 import {
   type LastErrorKind,
   relaunchOf,
@@ -10115,19 +10115,6 @@ export const createServer = (
           : (memberOf(fleet, table.routes[DONE_KIND] ?? DEFAULT_ROUTES.done) ??
               BUILT_IN.you);
       },
-      // Caw judges an attempt's acceptance: a trigger on its task (triggers.ts).
-      judgeByCaw: (projectId, task, item, text) =>
-        triggers.routeQuietly(projectId, {
-          kind: "attempt-judgement",
-          thing: {
-            kind: "task",
-            id: task.id,
-            name: taskLink(projectId, task.id, task.title),
-          },
-          what: `${sessionLink(item.instanceId, item.title)} ended on ${taskLink(projectId, task.id, task.title)}, and Who decides gives its acceptance to Caw.`,
-          delta: text,
-          who: "the hub",
-        }),
     },
     // Whether its starter hears an attempt's report now; one under its
     // task has none (ask-routing.ts).

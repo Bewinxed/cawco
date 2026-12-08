@@ -50,7 +50,6 @@ export const BUNDLED_SKILLS = [
   // trigger's words (trigger-event.ts `EVENT_SKILLS`).
   "project-routine-run",
   "project-delegate-report",
-  "project-attempt-judgement",
   "project-task-move",
   "project-inbound-event",
   "project-person-request",
