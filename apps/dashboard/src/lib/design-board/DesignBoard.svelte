@@ -131,14 +131,19 @@
     </header>
     <!-- Out of view, its loops stop (`data-offscreen`, motion/rest.ts): the
          board holds every live state at once, and 228 loops ran in panes
-         nobody saw (the owner's pin on the board's cost). -->
+         nobody saw (the owner's pin on the board's cost). A stacking context
+         of its own (`isolate`), so a repaint of what moves in one pane (a
+         loop in view) leaves every other pane's paint as it was cached: with
+         every section laid out, each repaint of the board re-recorded them
+         all (2.7 ms a repaint, 85 in a 6 s scroll, where a pane each made it
+         0.95). -->
     <div
       data-board-pane
       {@attach restOffscreen}
       class={elevatedVariants({
         look: "panel",
         flush: true,
-        class: "grid grid-cols-fit-80",
+        class: "grid grid-cols-fit-80 isolate",
       })}
     >
       {#each SCHEMES as scheme (scheme.scheme)}
