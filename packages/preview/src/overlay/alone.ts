@@ -390,22 +390,38 @@ export function startAlone(deps: AloneDeps): Alone {
   /**
    * The capsule shown or put away, and the room it takes over the page's
    * foot told to the page (`cawco:foot-room`), as the panel's changes tag
-   * tells it: the page scrolls that much further, so its last line comes
-   * clear of the capsule. The page's own foot bar, which the capsule stands
-   * over, is the page's own room ({@link foot}).
+   * tells it: a page that scrolls scrolls that much further, so its last
+   * line comes clear of the capsule. A page that fits its viewport is told
+   * none: room under it would only make it scroll. The page's own foot bar,
+   * which the capsule stands over, is the page's own ({@link foot}).
    */
   let foot = 0;
+  /** The room last told: the page's height less it is its own. */
+  let told = 0;
+  const tellRoom = () => {
+    const page = document.scrollingElement ?? document.documentElement;
+    const scrolls = page.scrollHeight - told > page.clientHeight;
+    const px =
+      bar.hidden || !scrolls
+        ? 0
+        : Math.round(
+            window.innerHeight - bar.getBoundingClientRect().top - foot
+          );
+    if (px !== told) {
+      told = px;
+      deps.deliver({ type: "cawco:foot-room", px });
+    }
+  };
   const drawBar = () => {
     bar.hidden = !deps.modes && away.hidden;
-    requestAnimationFrame(() =>
-      deps.deliver({
-        type: "cawco:foot-room",
-        px: bar.hidden
-          ? 0
-          : window.innerHeight - bar.getBoundingClientRect().top - foot,
-      })
-    );
+    requestAnimationFrame(tellRoom);
   };
+  // The page's height moves as it draws (an app rendering after its load): the room follows it.
+  if (document.body) {
+    new ResizeObserver(() => requestAnimationFrame(tellRoom)).observe(
+      document.body
+    );
+  }
 
   const drawMode = () => {
     interactSeg.setAttribute("aria-pressed", String(mode === "interact"));

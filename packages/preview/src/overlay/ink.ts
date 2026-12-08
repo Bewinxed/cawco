@@ -569,6 +569,9 @@ export const keepFoot = (px: number): boolean => {
 /** Whether the host keeps room under the page's foot: the layer then holds the page's height with no pin on it. */
 export const footKept = () => keptRoom > 0;
 
+/** The room the layers hold under the page's foot, px: what they add to the page's own height. */
+export const roomUnderFoot = () => Math.max(footRoom, keptRoom);
+
 /** A pen's pressure, or the middle one where it reports none; a mouse's and a finger's are always the middle one. */
 const pressureOf = (event: PointerEvent) =>
   event.pointerType === "pen" && event.pressure > 0
