@@ -12,6 +12,7 @@
  * document holds any frame, so a frame never misses its parent's.
  */
 
+import { LOAD_MARK_PARAM } from "@cawco/core/preview/routes";
 import { hold, isHeld } from "./hold";
 
 /** What a document's overlay answers its frames' overlays, under {@link MARK}. */
@@ -101,27 +102,20 @@ export function watchHistory(): void {
  * The place a link to the page names, read off its address before any
  * script of the page's runs (overlay.ts): `#cawco-pin=<n>`,
  * `#cawco-card=<id>` or `#cawco-change=<anchor>`, which the dashboard's
- * `/artifact/<id>` writes from its `?pin=`, `?card=` and `?change=`. Taken
- * off the address at once, so the page never reads it as its own.
+ * `/artifact/<id>` writes from its `?pin=`, `?card=` and `?change=`, in a
+ * page's own tab alone.
  */
 export type LinkedPlace =
   { pin: number } | { card: string } | { change: string };
 
 const LINKED = /^#cawco-(pin|card|change)=(.+)$/u;
 
-export function takeLinkedPlace(): LinkedPlace | null {
-  const found =
-    window.top === window && window.parent === window
-      ? location.hash.match(LINKED)
-      : null;
+/** The place `hash` names ({@link LinkedPlace}); null for any other. */
+const placeOf = (hash: string): LinkedPlace | null => {
+  const found = hash.match(LINKED);
   if (!found) {
     return null;
   }
-  history.replaceState(
-    history.state,
-    "",
-    `${location.pathname}${location.search}`
-  );
   const [, kind, raw] = found;
   const value = decodeURIComponent(raw ?? "");
   if (kind === "pin") {
@@ -129,4 +123,31 @@ export function takeLinkedPlace(): LinkedPlace | null {
     return Number.isInteger(n) && n > 0 ? { pin: n } : null;
   }
   return kind === "card" ? { card: value } : { change: value };
+};
+
+/**
+ * What CawCo put on this document's address for itself, taken off it
+ * before any script of the page's runs (overlay.ts), so the page never
+ * reads it as its own: the person's load mark (core `LOAD_MARK_PARAM`),
+ * which the preview server spent as it served the document, in any
+ * document; and in a page's own tab the place its link named, which is
+ * answered.
+ */
+export function takeOwnAddress(): LinkedPlace | null {
+  const url = new URL(location.href);
+  const marked = url.searchParams.has(LOAD_MARK_PARAM);
+  url.searchParams.delete(LOAD_MARK_PARAM);
+  const alone = window.top === window && window.parent === window;
+  const place = alone ? placeOf(url.hash) : null;
+  if (place) {
+    url.hash = "";
+  }
+  if (marked || place) {
+    history.replaceState(
+      history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
+  }
+  return place;
 }

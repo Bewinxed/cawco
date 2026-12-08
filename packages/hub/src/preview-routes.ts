@@ -13,7 +13,6 @@ import { SEND_CONTROL_NAMES } from "@cawco/core/comments/model";
 import type { PreviewAddress } from "@cawco/core/preview/routes";
 import { Elysia, problem, t } from "elysia";
 import type { Static } from "typebox";
-import type { createArtifactPages } from "./artifact-pages";
 import { AGENT_PICK } from "./artifacts/gate";
 import type { ArtifactSocketEnd } from "./artifacts/sync";
 import type { PreviewPassesDb } from "./db/preview-passes";
@@ -76,9 +75,7 @@ export const previewRoutes = (deps: {
    */
   artifactAddress: (
     id: string
-  ) =>
-    | ReturnType<ReturnType<typeof createArtifactPages>["frameOrigin"]>
-    | undefined;
+  ) => Promise<PreviewAddress | AnyProblem | undefined>;
   /**
    * Where artifact `id` opens in a tab of its own: the origin its panel's
    * frame loads ({@link artifactAddress}) and its place there (preview-browse.ts
@@ -88,7 +85,9 @@ export const previewRoutes = (deps: {
    */
   artifactTab: (
     id: string
-  ) => { address: PreviewAddress; place: string } | AnyProblem | undefined;
+  ) => Promise<
+    { address: PreviewAddress; place: string } | AnyProblem | undefined
+  >;
   /** Whether session `instanceId`'s panel may hold artifact `artifactId`: its own, one it made, or its delegation tree's (artifacts/service.ts `panelSees`). */
   panelSees: (instanceId: string, artifactId: string) => boolean;
   listener: Pick<PreviewOriginDeps, "ownerOf" | "send" | "socket">;
@@ -164,8 +163,8 @@ export const previewRoutes = (deps: {
       .post(
         "/api/artifacts/:artifact/preview-address",
         hidden,
-        ({ params }) =>
-          deps.artifactAddress(params.artifact) ??
+        async ({ params }) =>
+          (await deps.artifactAddress(params.artifact)) ??
           problem(404, {
             code: "no-session-project-holds",
             detail: "No session or project holds that artifact.",
@@ -176,18 +175,22 @@ export const previewRoutes = (deps: {
       // there, bound to the device that asks, as the panel's frame enters
       // it (preview-access.ts). The dashboard names the route its own host
       // reaches (core `previewRoute`), so the apps' document leaves it out.
-      .get("/api/artifacts/:artifact/tab", hidden, ({ params, request }) => {
-        const at = deps.artifactTab(params.artifact);
-        if (at === undefined) {
-          return problem(404, {
-            code: "no-session-project-holds",
-            detail: "No session or project holds that artifact.",
-          });
+      .get(
+        "/api/artifacts/:artifact/tab",
+        hidden,
+        async ({ params, request }) => {
+          const at = await deps.artifactTab(params.artifact);
+          if (at === undefined) {
+            return problem(404, {
+              code: "no-session-project-holds",
+              detail: "No session or project holds that artifact.",
+            });
+          }
+          return isProblem(at)
+            ? at
+            : { ...at, ticket: mintTicket(deps.deviceOf(request)).ticket };
         }
-        return isProblem(at)
-          ? at
-          : { ...at, ticket: mintTicket(deps.deviceOf(request)).ticket };
-      })
+      )
       // A project's preview origin, where its pages are served (Projects spec
       // §5.8): one for the project's life, its listener started when it has none.
       .post("/api/projects/:id/preview-address", ({ params }) => {

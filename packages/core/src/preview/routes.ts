@@ -135,6 +135,18 @@ export const PREVIEW_ERRORS_PATH = "/__cawco/errors";
  */
 export const PREVIEW_ENTER_PATH = "/__cawco/enter";
 
+/**
+ * The query parameter a person's entry adds to the place it sends a
+ * document on to (hub preview-access.ts `enter`): a one-time mark, bound to
+ * the device whose ticket was spent, that the load it names is the
+ * person's own, as the tab of a link followed from any site is. The
+ * preview server spends it as the document is asked for, and passes the
+ * request on without it (hub preview-server/serve.ts); the overlay takes
+ * it off the address before any script of the page's runs (overlay
+ * boot.ts `takeLoadMark`).
+ */
+export const LOAD_MARK_PARAM = "__cawco_load";
+
 /** What a preview origin answers without a pass: the page says so to its parent as this, so the frame's host enters again. */
 export const PREVIEW_LOCKED_MESSAGE = "cawco:locked";
 

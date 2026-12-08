@@ -84,6 +84,7 @@ import {
 } from "node:crypto";
 import { gatedLineScript } from "@cawco/core/browser-gate";
 import {
+  LOAD_MARK_PARAM,
   PREVIEW_ENTER_PATH,
   PREVIEW_LOCKED_MESSAGE,
   PREVIEW_PASS_COOKIE,
@@ -132,8 +133,8 @@ const keyOf = (): Buffer => {
   return macKey;
 };
 
-/** A ticket's kind, signed into its MAC: the person's opens only as the person's, a session's only as a session's. */
-type TicketKind = "ticket" | "session";
+/** A ticket's kind, signed into its MAC: the person's opens only as the person's, a session's only as a session's, a load's mark only as one. */
+type TicketKind = "ticket" | "session" | "load";
 
 const mac = (kind: TicketKind, body: string): string =>
   createHmac("sha256", keyOf()).update(`${kind}.${body}`).digest("base64url");
@@ -193,8 +194,22 @@ const opened = <S extends z.ZodType<BaseBody>>(
   }
 };
 
-/** Spent tickets by their one-time name, kept until they would have lapsed anyway. */
+/** Spent tickets and load marks by their one-time name, kept until they would have lapsed anyway. */
 const spent = new Map<string, number>();
+
+/** Spends the one-time name `name`, good until `lapses`: false when it was spent already. */
+const spendName = (name: string, lapses: number, now: number): boolean => {
+  for (const [one, until] of spent) {
+    if (until <= now) {
+      spent.delete(one);
+    }
+  }
+  if (spent.has(name)) {
+    return false;
+  }
+  spent.set(name, lapses);
+  return true;
+};
 
 /** `body` signed as `kind`. */
 const signed = (kind: TicketKind, body: BaseBody): string => {
@@ -234,6 +249,54 @@ export const mintSessionTicket = (
     e: expiresAt,
   };
   return { ticket: signed("session", body), expiresAt };
+};
+
+/**
+ * How long a load's mark stands: the entry's redirect is followed at once.
+ * Our call, a ticket's own life.
+ */
+const LOAD_MARK_MS = TICKET_MS;
+
+/**
+ * A mark that the document load an entry sends the browser on to is the
+ * person's own (core `LOAD_MARK_PARAM`), minted as the person's ticket for
+ * `deviceId` is spent: signed apart from every ticket, good for
+ * {@link LOAD_MARK_MS} and once, and bound to that device. Only the
+ * dashboard's signed-in redirect (`/artifact/<id>`) mints that ticket, and
+ * its answer opens a window no page's script keeps (its
+ * `Cross-Origin-Opener-Policy`), so a load that carries it is one no other
+ * script of the page's origin holds (core page-writes.ts).
+ */
+const mintLoadMark = (deviceId: string | null, now: number): string => {
+  const body: TicketBody = {
+    d: deviceId,
+    n: randomBytes(16).toString("base64url"),
+    i: now,
+    e: now + LOAD_MARK_MS,
+  };
+  return signed("load", body);
+};
+
+/**
+ * Whether `mark` is a live load mark (core `LOAD_MARK_PARAM`) for the
+ * device the person's `pass` was given to, spent now; false for a forged,
+ * lapsed or spent one, a session's pass, or another device's.
+ */
+export const spendLoadMark = (
+  mark: string,
+  pass: Pick<PreviewPassRow, "deviceId" | "instanceId"> | null,
+  now = Date.now()
+): boolean => {
+  const body = opened(mark, "load", TicketBodySchema);
+  return (
+    !!body &&
+    !!pass &&
+    pass.instanceId === null &&
+    pass.deviceId === body.d &&
+    body.e > now &&
+    body.i >= STARTED_AT &&
+    spendName(body.n, body.e, now)
+  );
 };
 
 /** Why an entry did not open the door, in a word the journal carries. */
@@ -285,15 +348,9 @@ const spendTicket = (
   if (body.e <= now || body.i < STARTED_AT) {
     return { refused: "expired" };
   }
-  for (const [name, lapses] of spent) {
-    if (lapses <= now) {
-      spent.delete(name);
-    }
-  }
-  if (spent.has(body.n)) {
+  if (!spendName(body.n, body.e, now)) {
     return { refused: "spent" };
   }
-  spent.set(body.n, body.e);
   return spender;
 };
 
@@ -499,6 +556,9 @@ export const enter = (
   const secure = secureFor(request, lock);
   const pass = passFor(request, spending, now, secure);
   const next = url.searchParams.get("next");
+  // The person's entry marks the load it sends the browser on to as theirs.
+  const mark =
+    "session" in spending ? null : mintLoadMark(spending.deviceId, now);
   // The person's live pass the browser presents stays: an entry made beside
   // it (another tab, another origin of the same host) spends its ticket and
   // sets nothing, so no tab's entry rotates the pass another tab holds.
@@ -507,7 +567,7 @@ export const enter = (
     pass.replacing &&
     lock.passes.live(pass.replacing, new Date(now), key)
   ) {
-    return { refused: null, response: entered(url, next, {}) };
+    return { refused: null, response: entered(url, next, mark, {}) };
   }
   const token = randomBytes(32).toString("base64url");
   const given = lock.passes.open(
@@ -532,23 +592,36 @@ export const enter = (
   const maxAge = Math.ceil((pass.expiresAt - now) / 1000);
   return {
     refused: null,
-    response: entered(url, next, {
+    response: entered(url, next, mark, {
       "set-cookie": `${pass.cookie}=${token}; ${lock.domain === null ? "" : `Domain=${lock.domain}; `}Path=/; Max-Age=${maxAge}; ${secure ? "Secure; " : ""}HttpOnly; SameSite=Lax`,
     }),
   };
 };
 
-/** An entry's answer: on to `next` (a path on `url`'s origin) when it names one, else a bare 204, with `headers` (the pass's cookie, when one is set). */
+/**
+ * An entry's answer: on to `next` (a path on `url`'s origin) when it names
+ * one, the person's load `mark` on it (core `LOAD_MARK_PARAM`) when there is
+ * one, else a bare 204; with `headers` (the pass's cookie, when one is set).
+ */
 const entered = (
   url: URL,
   next: string | null,
+  mark: string | null,
   headers: Record<string, string>
 ): Response => {
   const all = { ...headers, "cache-control": "no-store" };
-  return next === null
-    ? new Response(null, { status: 204, headers: all })
-    : new Response(null, {
-        status: 302,
-        headers: { ...all, location: placeOf(url, next) },
-      });
+  if (next === null) {
+    return new Response(null, { status: 204, headers: all });
+  }
+  const place = new URL(placeOf(url, next), url.origin);
+  if (mark !== null) {
+    place.searchParams.set(LOAD_MARK_PARAM, mark);
+  }
+  return new Response(null, {
+    status: 302,
+    headers: {
+      ...all,
+      location: `${place.pathname}${place.search}${place.hash}`,
+    },
+  });
 };

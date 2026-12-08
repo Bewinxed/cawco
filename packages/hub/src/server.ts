@@ -238,7 +238,10 @@ import {
 } from "@cawco/core/stream";
 import type { AttemptStart } from "@cawco/core/task-views";
 import { DAY_MS, HOUR_MS, secondsOf } from "@cawco/core/time";
-import { deriveTitleFromFirstMessage } from "@cawco/core/title";
+import {
+  deriveTitleFromFirstMessage,
+  resolveSessionTitle,
+} from "@cawco/core/title";
 import type { ToolStatus } from "@cawco/core/tools";
 import { toolSpec } from "@cawco/core/tools";
 import type { TranscriptPage } from "@cawco/core/transcript-types";
@@ -4568,9 +4571,35 @@ export const createServer = (
     // The project's tasks are made further down; read when asked.
     tasks: { list: (projectId) => tasks.list(projectId) },
   });
+  /**
+   * Artifact `id`'s doc told what the person calls the session that made it
+   * (core `resolveSessionTitle`, as the board names its row), when it says
+   * otherwise: as a view joins the doc, and as that session's row moves (a
+   * rename), for each doc a view holds. A page's own tab names its agent's
+   * replies by it (preview overlay alone.ts).
+   */
+  const stampSession = (id: string): void => {
+    const instanceId = db.artifacts.get(id)?.instanceId;
+    const [row] = instanceId ? db.listedBoardInstancesByIds([instanceId]) : [];
+    if (!row) {
+      return;
+    }
+    const name = resolveSessionTitle({
+      title: row.title,
+      cwd: row.cwd,
+      id: row.id,
+    });
+    if (docMeta(artifactDocs.doc(id)).get("session") !== name) {
+      artifactDocs.transact(id, "hub", (doc) =>
+        docMeta(doc).set("session", name)
+      );
+    }
+  };
   const artifactDocs = createArtifactDocs({
     db: db.artifacts,
     lifetime,
+    // After the join is through: the session's name goes as an update the view hears.
+    joined: (id) => soon(() => stampSession(id)),
     // What waits on the person in it may have moved: Needs you reads it
     // again when its item or notice reads otherwise (lane.ts).
     // The person's own change: what of it the session hasn't heard goes once quiet.
@@ -7783,25 +7812,26 @@ export const createServer = (
    * be older. An HTML page and a folder preview, whose own script runs in
    * them, on an origin of this load's own (db/previews.ts `loadOrigin`):
    * another frame of the same page, or its own tab, is another origin, and
-   * reaches nothing of this one. Undefined when no session or project holds
-   * it.
+   * reaches nothing of this one. Named once its listener stands there
+   * (preview.ts `ready`): a frame or a tab sent to it at once finds it
+   * open. Undefined when no session or project holds it.
    */
-  const artifactAddress = (id: string) => {
+  const artifactAddress = async (id: string) => {
     const row = artifacts.newest(id);
     const owner = row && originKeyOf(row.id);
     if (!(row && owner)) {
       return;
     }
     if (htmlPage(row.id) || isFolderRow(row)) {
-      return previewListeners.address(
+      return await previewListeners.ready(
         loadOrigin(row.origin, crypto.randomUUID())
       );
     }
-    return frameOrigin(row.instanceId ?? owner, {
-      artifact: shownArtifact(row),
-      revision: "",
-      show: "",
-    });
+    const target = { artifact: shownArtifact(row), revision: "", show: "" };
+    const key = frameKey(row.instanceId ?? owner, target);
+    return key === undefined
+      ? frameOrigin(row.instanceId ?? owner, target)
+      : await previewListeners.ready(key);
   };
 
   /**
@@ -7913,7 +7943,17 @@ export const createServer = (
       ruleFactsMoved: () => ruleEngine.forgetFacts(),
       laneSessionsMoved: (ids) => artifactLane.sessionsMoved(ids),
       storedRowsMoved: (ids, machines) => storedRecent.rowsMoved(ids, machines),
-      tabMoved: (move) => artifactSessions.moved(move),
+      tabMoved: (move) => {
+        artifactSessions.moved(move);
+        // A session's row moved: a rename reaches each doc of its a view holds.
+        if (move.kind === "session") {
+          for (const id of artifactDocs.held()) {
+            if (db.artifacts.get(id)?.instanceId === move.instanceId) {
+              stampSession(id);
+            }
+          }
+        }
+      },
     },
   });
   // Each machine's update state, kept as it moves (db `keepBinaryUpdate`):
@@ -14441,7 +14481,7 @@ export const createServer = (
           // An artifact's own tab loads what its panel's frame loads, at
           // the place a browser of its own opens it. A browser is drawn by
           // its panel from its stream, and no origin serves it.
-          artifactTab: (id) => {
+          artifactTab: async (id) => {
             const row = artifacts.newest(id);
             if (row?.kind === "browser") {
               return problem(409, {
@@ -14453,7 +14493,7 @@ export const createServer = (
             if (!row) {
               return;
             }
-            const address = artifactAddress(id);
+            const address = await artifactAddress(id);
             if (address === undefined || isProblem(address)) {
               return address;
             }

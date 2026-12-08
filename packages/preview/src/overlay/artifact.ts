@@ -782,6 +782,8 @@ export const artifact = {
       name: meta.get("name") ?? null,
       /** When the person last pressed Send, as the hub stamped it (artifacts service `send`); null before. */
       sentAt: meta.get("sentAt") ?? null,
+      /** What the person calls the session that made it, as the hub names it (server.ts `stampSession`); null before. */
+      session: meta.get("session") ?? null,
     };
   },
 

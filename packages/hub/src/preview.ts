@@ -186,6 +186,9 @@ const PING_RELAY_MS = 5000;
  */
 const LOAD_IDLE_MS = 15 * 60_000;
 
+/** How many ports an origin's address tries before it says none opens: each one another program held moves it on. Our call. */
+const READY_TRIES = 3;
+
 /**
  * A preview no panel shows, loaded once through its machine's listener `at`
  * as a pane's load is (a sleeping stage or served server wakes for it): null
@@ -421,6 +424,16 @@ export function createPreviewListeners(
     idleLoads.delete(key);
   };
 
+  /** Origin `key`'s address: its port, taken when it has none; refused as preview-ports.ts `open` refuses. */
+  const address = (key: string) => {
+    const port = ports.open(key);
+    if (port instanceof ElysiaStatus) {
+      return port;
+    }
+    idleLoad(key);
+    return addressAt(key, port);
+  };
+
   /**
    * Whether origin `key`'s address is told to every screen that shows it
    * (artifact-pages.ts `toldAddress`): its owner is a row, and it is in use
@@ -509,14 +522,36 @@ export function createPreviewListeners(
       }
     },
 
-    /** Origin `key`'s address: its port, taken when it has none; refused as preview-ports.ts `open` refuses. */
-    address(key: string) {
-      const port = ports.open(key);
-      if (port instanceof ElysiaStatus) {
-        return port;
+    address,
+
+    /**
+     * Origin `key`'s address once its listener stands on its port: a port
+     * just taken is a row the preview server binds as it hears the hub
+     * (`stand`), and a browser sent there before that met a closed port
+     * (an artifact's own tab, sent on the moment its address is named). A
+     * port another program held is moved off and taken again
+     * ({@link READY_TRIES} at most); the refusal of `address`, or of a
+     * server that never stood it.
+     */
+    async ready(key: string) {
+      for (let tries = 0; tries < READY_TRIES; tries += 1) {
+        const stands = db.ports().some((row) => row.key === key);
+        const answer = stands ? null : server.stood();
+        const named = address(key);
+        if (named instanceof ElysiaStatus || answer === null) {
+          return named;
+        }
+        await answer;
+        if (
+          db.ports().some((row) => row.key === key && row.port === named.port)
+        ) {
+          return named;
+        }
       }
-      idleLoad(key);
-      return addressAt(key, port);
+      return problem(503, {
+        code: "preview-port-unopened",
+        detail: `No preview port would open for ${key}: each one tried was held by another program. Free a port of ${PREVIEW_PORTS_TEXT}, then try again.`,
+      });
     },
 
     /** Origin `key`'s address while it keeps a port, none taken for it; null when it has none. */
