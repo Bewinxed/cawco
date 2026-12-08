@@ -83,7 +83,7 @@
     "@types/fontkit": "2.0.9",
     "@types/node": "^26.6.4",
     "@types/subset-font": "2.3.0",
-    "bits-ui": "^2.20.6",
+    "bits-ui": "^2.24.0",
     "buffer": "^6.0.3",
     "colorjs.io": "^0.7.1",
     "drizzle-orm": "^0.45.3",
@@ -110,7 +110,7 @@
   },
   "patchedDependencies": {
     "vaul-svelte@1.0.0-next.7": "patches/vaul-svelte@1.0.0-next.7.patch",
-    "bits-ui@2.20.6": "patches/bits-ui@2.20.6.patch",
+    "bits-ui@2.24.0": "patches/bits-ui@2.24.0.patch",
     "openai@7.19.0": "patches/openai@7.19.0.patch",
     "@anthropic-ai/sdk@0.129.0": "patches/@anthropic-ai%2Fsdk@0.129.0.patch",
     "@excalidraw/excalidraw@0.18.1": "patches/@excalidraw%2Fexcalidraw@0.18.1.patch",

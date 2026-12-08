@@ -85,15 +85,68 @@ const isPage = (el: Element): boolean =>
 
 const SCROLLS = /^(auto|scroll|hidden)$/u;
 
-/** The nearest box round `el` that scrolls, crossing out of a shadow root; null past the root. */
-function scrollerOf(el: Element): Element | null {
-  let at: Element | null = el;
-  for (;;) {
-    const root: Node = at.getRootNode();
-    at = at.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
-    if (!at) {
-      return null;
+/** `el`'s parent box, crossing out of a shadow root; null past the root. */
+const parentOf = (el: Element): Element | null => {
+  const root: Node = el.getRootNode();
+  return el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+};
+
+const CONTAINS = /\b(paint|layout|strict|content)\b/u;
+const WILL_CONTAIN =
+  /\b(transform|perspective|filter|translate|rotate|scale)\b/u;
+
+/**
+ * Whether `style`'s box is the containing block of a `fixed` box inside it
+ * (CSS Positioned Layout, "containing block"; CSS Transforms; CSS
+ * Containment): a transform, perspective, filter or backdrop filter, layout
+ * or paint containment (`contain`, a size container, a skipped
+ * `content-visibility`), or one of them promised by `will-change`. An
+ * `absolute` box's is any of those, or a positioned box.
+ */
+const holdsPositioned = (style: CSSStyleDeclaration, fixed: boolean): boolean =>
+  (!fixed && style.position !== "static") ||
+  style.transform !== "none" ||
+  style.translate !== "none" ||
+  style.rotate !== "none" ||
+  style.scale !== "none" ||
+  style.perspective !== "none" ||
+  style.filter !== "none" ||
+  style.backdropFilter !== "none" ||
+  CONTAINS.test(style.contain) ||
+  style.containerType === "size" ||
+  style.containerType === "inline-size" ||
+  style.contentVisibility !== "visible" ||
+  WILL_CONTAIN.test(style.willChange);
+
+/**
+ * The box `el`'s own box is laid out in, the next one its scroll into view
+ * can move: its parent, or for a `fixed` or `absolute` box its containing
+ * block, past every box between that does not contain it; the page's root
+ * where nothing does (a `fixed` box stands on the viewport). A scroller a
+ * positioned box is not inside by layout never moves for it, as no engine
+ * moves it (Blink walks `LayoutBox::ContainingBlock`): walked by parents
+ * alone, a kit layer's fixed box portalled into a frame inside the design
+ * board scrolled the board's own column 11,000px to the select's
+ * highlighted item as the board mounted.
+ */
+function containerOf(el: Element): Element | null {
+  const { position } = getComputedStyle(el);
+  const fixed = position === "fixed";
+  const positioned = fixed || position === "absolute";
+  for (let at = parentOf(el); at; at = parentOf(at)) {
+    if (isPage(at)) {
+      return at;
     }
+    if (!positioned || holdsPositioned(getComputedStyle(at), fixed)) {
+      return at;
+    }
+  }
+  return null;
+}
+
+/** The nearest box round `el` that scrolls, by its containing blocks ({@link containerOf}), crossing out of a shadow root; null past the root. */
+function scrollerOf(el: Element): Element | null {
+  for (let at = containerOf(el); at; at = containerOf(at)) {
     if (isPage(at)) {
       return at;
     }
@@ -105,6 +158,7 @@ function scrollerOf(el: Element): Element | null {
       return at;
     }
   }
+  return null;
 }
 
 /**

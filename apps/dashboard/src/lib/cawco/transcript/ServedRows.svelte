@@ -12,9 +12,9 @@
    * already drawn, and none moves as the rest arrive. Every row is drawn
    * whole, never skipped: Chromium paints a `content-visibility: auto` box
    * skipped in its first frame, before it has asked whether the box is near
-   * the view, so each row stood empty at its estimate (`intrinsic-auto-24`,
-   * 96px) on the first paint and at its height a frame later, and the rows
-   * above the foot moved by the difference (0.008 to 0.03 CLS).
+   * the view, so each row stood empty at its 96px estimate on the first
+   * paint and at its height a frame later, and the rows above the foot moved
+   * by the difference (0.008 to 0.03 CLS).
    */
   import type { Snippet } from "svelte";
   import type { Row } from "./rows";

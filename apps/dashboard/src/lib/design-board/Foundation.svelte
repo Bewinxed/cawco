@@ -57,28 +57,46 @@
     node.dataset.property = PROPERTY[kind];
   };
 
-  /** Reads every probe in one animation frame to avoid interleaved reflows. */
+  /**
+   * Reads every probe's computed value at once as the group mounts, once
+   * its probes' own attachments have named them (the microtask after the
+   * mount's effects), so the values stand in its first paint: one style
+   * pass, no layout read. Read a frame later, each value came after the
+   * group was drawn, and the Typography group grew 672 to 800px as its lines
+   * took them (a role's line wrapping beside its wider value), moving every
+   * section below it.
+   */
   const readAll = (node: HTMLElement) => {
-    const frame = requestAnimationFrame(() => {
-      const read = new Map<string, string>();
-      for (const one of node.querySelectorAll<HTMLElement>("[data-token]")) {
-        const { token, kind, property } = one.dataset;
-        if (!(token && property)) {
-          continue;
-        }
-        const style = getComputedStyle(one);
-        if (kind === "type") {
-          read.set(
-            token,
-            `${style.fontSize} on ${style.lineHeight}, weight ${style.fontWeight}, ${firstFace(style.fontFamily)}`
-          );
-        } else {
-          read.set(token, style.getPropertyValue(property));
-        }
+    let gone = false;
+    queueMicrotask(() => {
+      if (!gone) {
+        readings = readProbes(node);
       }
-      readings = read;
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      gone = true;
+    };
+  };
+
+  /** Each probe's computed value under `node`, by its token. */
+  const readProbes = (node: HTMLElement): Map<string, string> => {
+    const read = new Map<string, string>();
+    for (const one of node.querySelectorAll<HTMLElement>("[data-token]")) {
+      const { token, kind, property } = one.dataset;
+      if (!(token && property)) {
+        continue;
+      }
+      const style = getComputedStyle(one);
+      if (kind === "type") {
+        read.set(
+          token,
+          `${style.fontSize} on ${style.lineHeight}, weight ${style.fontWeight}, ${firstFace(style.fontFamily)}`
+        );
+      } else {
+        read.set(token, style.getPropertyValue(property));
+      }
+    }
+    return read;
   };
 
   /** Multi-shelf wide groups flow across two columns when roomy. */
