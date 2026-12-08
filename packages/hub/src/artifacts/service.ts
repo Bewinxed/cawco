@@ -1850,7 +1850,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       )
     );
 
-  /** Each of `cards` (of all `all` on artifact `id`), routed by Who decides and said as a line ({@link ArtifactServiceDeps.decides}). */
+  /**
+   * Each of `cards` (of all `all` on artifact `id`), routed by Who decides
+   * and said as a line ({@link ArtifactServiceDeps.decides}). A reading's
+   * cards (`meta.reading`) are its maker's own: none is routed, so none
+   * reaches a member's session or anyone's queue.
+   */
   const routedOn = async (
     asker: InstanceRow,
     id: string,
@@ -1863,6 +1868,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return none;
     }
     const doc = docs.doc(id);
+    if (getMeta(doc, "reading") === true) {
+      return none;
+    }
     return await deps.decides.routed(asker, row, {
       all,
       cards,
@@ -5887,7 +5895,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         return toSettle;
       }
       const { row, card, option } = toSettle;
-      const signs = await deps.decides.settler(instance, row, card);
+      const signs = await deps.decides.settler(
+        instance,
+        row,
+        card,
+        getMeta(docs.doc(row.id), "reading") === true
+      );
       if (signs instanceof ElysiaStatus) {
         return signs;
       }
