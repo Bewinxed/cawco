@@ -73,5 +73,8 @@ export const GET: RequestHandler = async (event) => {
   const hash = linked
     ? `#cawco-${linked}=${encodeURIComponent(url.searchParams.get(linked) ?? "")}`
     : "";
-  redirect(302, previewEnterUrl(route.origin, ticket, `${place}${hash}`));
+  // The one origin the hub named is the only one this route sends a browser to.
+  redirect(302, previewEnterUrl(route.origin, ticket, `${place}${hash}`), {
+    external: [route.origin],
+  });
 };

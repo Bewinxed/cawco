@@ -63,7 +63,7 @@ const GAP = 8;
 const FIELD_MOST = 160;
 
 const SHEET = `
-  .alone { all: initial; }
+  /* No reset here: the overlay's host resets the page's styles, and its scheme (page.ts \`takeTheme\`) reaches every token through it. */
   .alone * { box-sizing: border-box; }
   .a-glass {
     background: oklch(from var(--color-bg) l c h / 0.78);
@@ -190,7 +190,8 @@ const SHEET = `
     outline: var(--focus-ring-w, 2px) solid var(--color-accent); outline-offset: var(--focus-ring-offset, 2px);
   }
   .a-card[data-arrive] { opacity: 0; scale: 0.96; }
-  .a-card[data-unplaced] { visibility: hidden; }
+  /* Unseen but focusable: its field takes the keyboard as it opens, before its pill's place is heard. */
+  .a-card[data-unplaced] { opacity: 0; pointer-events: none; }
   .a-card { transition: opacity var(--duration-base) var(--ease-out), scale var(--duration-base) var(--ease-out); transform-origin: var(--a-from, top left); }
   @media (prefers-reduced-motion: reduce) { .a-card { transition: opacity var(--duration-fast) linear; } .a-card[data-arrive] { scale: 1; } }
 `;
@@ -386,8 +387,24 @@ export function startAlone(deps: AloneDeps): Alone {
   // A canvas's bar says only that the hub is away.
   interactSeg.hidden = !deps.modes;
   commentSeg.hidden = !deps.modes;
+  /**
+   * The capsule shown or put away, and the room it takes over the page's
+   * foot told to the page (`cawco:foot-room`), as the panel's changes tag
+   * tells it: the page scrolls that much further, so its last line comes
+   * clear of the capsule. The page's own foot bar, which the capsule stands
+   * over, is the page's own room ({@link foot}).
+   */
+  let foot = 0;
   const drawBar = () => {
     bar.hidden = !deps.modes && away.hidden;
+    requestAnimationFrame(() =>
+      deps.deliver({
+        type: "cawco:foot-room",
+        px: bar.hidden
+          ? 0
+          : window.innerHeight - bar.getBoundingClientRect().top - foot,
+      })
+    );
   };
 
   const drawMode = () => {
@@ -700,7 +717,8 @@ export function startAlone(deps: AloneDeps): Alone {
     // The page's own foot bar (a decision page's Send): the mode stands over it.
     "cawco:page-foot": (message) => {
       const px = typeof message.px === "number" ? message.px : 0;
-      bar.style.setProperty("--a-foot", `${Math.max(0, px)}px`);
+      foot = Math.max(0, px);
+      bar.style.setProperty("--a-foot", `${foot}px`);
     },
   };
 
