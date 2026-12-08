@@ -33,10 +33,9 @@
     revealPreview,
   } from "#lib/cawco/stores/previews.svelte.js";
   import { sessionsStore } from "#lib/cawco/stores/sessions.svelte.js";
-  import DiffView from "#lib/components/features/DiffView.svelte";
+  import FileDiffs from "#lib/components/features/FileDiffs.svelte";
   import {
     describeTool,
-    getDiffInfo,
     type ToolDescriptor,
   } from "#lib/components/features/tool-cards/descriptors.js";
   import MemoryBody from "#lib/components/features/tool-cards/MemoryBody.svelte";
@@ -433,10 +432,6 @@
     {@const fields = inputFields(m.metadata?.toolInput)}
     {@const result = resultField(m.metadata?.toolResult)}
     {@const toolInput = m.metadata?.toolInput}
-    {@const changes =
-      d.expanded === "diff"
-        ? getDiffInfo(toolInput, m.metadata?.toolName, m.metadata?.toolDiff)
-        : []}
     {@const refusal =
       d.expanded === "diff" && failed ? refusalOf(result) : undefined}
     {@const hasBody = bodyFor(
@@ -793,14 +788,11 @@
                             {refusal}
                           </p>
                         {/if}
-                        {#each changes as change, i (i)}
-                          <DiffView
-                            fileDiff={change.fileDiff}
-                            filePath={change.filePath}
-                            newContent={change.newContent}
-                            oldContent={change.oldContent}
-                          />
-                        {/each}
+                        <FileDiffs
+                          input={toolInput}
+                          patch={m.metadata?.toolDiff}
+                          toolName={m.metadata?.toolName}
+                        />
                       </div>
                     {:else if d.expanded === "memory" && !failed}
                       <MemoryBody
