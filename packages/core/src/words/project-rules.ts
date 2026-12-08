@@ -25,10 +25,10 @@ export const projectRulesWords = {
 
   /** `memory_rule`'s description. */
   ruleTool:
-    "Adds, rewords, moves or removes this project's rules in AGENTS.md or a skill's lessons, one change or several in one commit. Use it when the person asks for a rule to change, or sends a review that changes several. A rule a tool can check (a banned pattern, a required name, a file that must exist) becomes that check instead: a lint rule, a hook rule or a hub refusal.",
+    "Adds, rewords, moves, or removes project rules in AGENTS.md or a skill's lessons in one commit. Use when the owner asks to change a rule or sends a review. Rules a tool can enforce (banned patterns, required names, required files) belong in a lint rule, hook, or hub check instead.",
   /** One change of several refused: which, and why; none of them applied. */
   changeRefused: (which: string, why: string) =>
-    `Nothing changed: the change to ${which} was refused. ${why}`,
+    `Nothing changed: ${which} was refused. ${why}`,
   /** `memory_rule`'s answers: what changed. */
   ruleRemoved: (id: string, path: string, text: string) =>
     `Removed ${id} from ${path} (it said: ${text}). Sessions that start from now on no longer load it.`,

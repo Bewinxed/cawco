@@ -72,7 +72,6 @@
       <SectionRow
         enabled={review.on}
         icon={IconStars}
-        meta={words.onLine}
         name={words.on}
         ontoggle={(on) => set({ on })}
         toggling={disabled}

@@ -3549,7 +3549,7 @@ public enum Words {
         /// His reason while none was given: the same sentence, his machine away.
         public static let away = "His machine is away, so he can't start. Bring it online and he can."
 
-        public static let suggestionsLabel = "Routines to ask Caw for"
+        public static let suggestionsLabel = "Suggested routines"
 
         public static let noSources = "No event sources yet. Caw connects one when a routine should start on an event, like a merged pull request."
 
@@ -3816,7 +3816,7 @@ public enum Words {
         public static let newConversation = "New conversation"
 
         /// A project's suggestions, as a list a screen reader names.
-        public static let suggestionsLabel = "Things to ask Caw"
+        public static let suggestionsLabel = "Suggestions"
 
         /// His composer's hint, in the panel's hero and on his conversation: it names him, never "the agent".
         public enum Placeholder {
