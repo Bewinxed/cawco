@@ -132,6 +132,31 @@ const TAGGED: Readonly<Record<string, DocAuthor>> = {
 };
 
 /**
+ * Each marker as CawCo wrote it before the tag (9202009f13, 2026-10-18),
+ * read off its opening words, and the kind its tag names now. The hub gave
+ * its stored sends their tags once (hub db/tag-markers.ts `BEFORE`), but a
+ * harness's own transcript files keep the words as they were written: a
+ * hand-off or a report from before that day opens with no tag, and read by
+ * the tag alone it was the person's. A kind none of {@link TAGGED} names is
+ * CawCo's own notice, as a tagged one is. Keep in step with tag-markers.ts.
+ */
+const BEFORE_TAG: readonly (readonly [RegExp, string])[] = [
+  [/^\[Hand-off from the .+? session — another agent, not the user\]/u, "handoff"],
+  [/^\[Hand-off from the .+? workflow — step .+?, not the user\]/u, "workflow-step"],
+  [/^\[Report from delegate /u, "report"],
+  [/^\[Delegate ask from /u, "delegate-ask"],
+  [/^\[Rule: /u, "rule"],
+  [/^\[Fleet watch\] /u, "fleet-watch"],
+  [/^\[Workflow .+? — /u, "workflow-notice"],
+  [/^\[Fork\] /u, "fork"],
+  [/^\[CawCo\] /u, "notice"],
+];
+
+/** The kind of marker `said` opens with: its tag's, or the kind its pre-tag words name ({@link BEFORE_TAG}). */
+const markerKind = (said: string): string | undefined =>
+  CAWCO_TAG.exec(said)?.[1] ?? BEFORE_TAG.find(([line]) => line.test(said))?.[1];
+
+/**
  * What a harness or the hub writes under the user's role that nobody typed:
  * Claude Code's slash-command echoes, local command output, task
  * notifications, hook output, its caveat line, an interruption, a
@@ -168,11 +193,11 @@ const COPIED = "Below is the transcript of a coding-agent session, up to its las
 
 /**
  * The version of the rules {@link userAuthor} reads by: raised whenever
- * {@link INJECTED}, {@link TAGGED} or {@link COPIED} changes, so an index
+ * {@link INJECTED}, {@link TAGGED}, {@link BEFORE_TAG} or {@link COPIED} changes, so an index
  * re-reads who said what it already holds (fts5.ts `#reattribute`) instead
  * of being rebuilt.
  */
-export const AUTHOR_RULES = 3;
+export const AUTHOR_RULES = 4;
 
 /**
  * Who wrote a user turn's `text`, and the words to index for it, as they
@@ -185,7 +210,7 @@ export function userAuthor(text: string): { author: DocAuthor; text: string } | 
   if (said.startsWith(COPIED)) {
     return null;
   }
-  const tagged = CAWCO_TAG.exec(said)?.[1];
+  const tagged = markerKind(said);
   if (tagged) {
     return { author: TAGGED[tagged] ?? "injected", text: said };
   }
