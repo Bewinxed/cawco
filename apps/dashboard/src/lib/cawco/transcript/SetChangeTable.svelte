@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { SetChangeTable } from "@cawco/core/permission-presentation";
+  import { routinesWords as words } from "@cawco/core/words/routines";
   /**
    * One side of a change to a starting set, on its approval (core
    * permission-presentation.ts `setTables`, filled by the hub from the count
@@ -14,8 +16,7 @@
    * what gives way on a phone (the kit's `fit` ledger). The rows are the
    * hub's; nothing here is written by an agent.
    */
-  import type { SetChangeTable } from "@cawco/core/permission-presentation";
-  import { routinesWords as words } from "@cawco/core/words/routines";
+  import { reviewCalls } from "#lib/cawco/review-calls.svelte.js";
   import { exactOf } from "#lib/cawco/routines/schedule.js";
   import { since } from "#lib/cawco/rules.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
@@ -35,6 +36,10 @@
   } = $props();
 
   const captionId = $props.id();
+  /** Its Last call and Sessions columns: on an unlist every row says the same, so the open unlist-columns call may cut them there. */
+  const counted = $derived(
+    !(reviewCalls.unlistColumns === "cut-unlist" && table.change === "leaves")
+  );
 </script>
 
 <section
@@ -52,17 +57,28 @@
     <Table.Root aria-labelledby={captionId} layout="fit">
       <Table.Header>
         <Table.Row variant="band">
-          <Table.Head size="rest" variant="band">{words.columnItem}</Table.Head>
-          <Table.Head variant="band">{words.columnLastCall}</Table.Head>
-          <Table.Head edge="end" variant="band"
-            >{words.columnSessions}</Table.Head
+          <Table.Head
+            edge={counted ? undefined : "end"}
+            size="rest"
+            variant="band">{words.columnItem}</Table.Head
           >
+          {#if counted}
+            <Table.Head variant="band">{words.columnLastCall}</Table.Head>
+            <Table.Head edge="end" variant="band"
+              >{words.columnSessions}</Table.Head
+            >
+          {/if}
         </Table.Row>
       </Table.Header>
       <Table.Body>
         {#each table.rows as row (`${row.kind}:${row.name}`)}
           <Table.Row data-set-row variant="unruled">
-            <Table.Cell rule="top" size="rest" variant="ledger-wraps">
+            <Table.Cell
+              edge={counted ? undefined : "end"}
+              rule="top"
+              size="rest"
+              variant="ledger-wraps"
+            >
               <!-- The name wraps whole where the column runs short, its kind
                    after its last line, or on a line of its own where that
                    has no room. -->
@@ -73,20 +89,22 @@
                   : words.kindServer}</span
               >
             </Table.Cell>
-            <Table.Cell rule="top" variant="ledger">
-              {#if row.lastAt === null}
-                <span class="text-tx-2">{words.noCallIn(table.days)}</span>
-              {:else}
-                <time
-                  class="num"
-                  datetime={new Date(row.lastAt).toISOString()}
-                  title={exactOf(row.lastAt)}>{since(row.lastAt)}</time
-                >
-              {/if}
-            </Table.Cell>
-            <Table.Cell edge="end" rule="top" variant="ledger">
-              <span class="num">{row.sessions}</span>
-            </Table.Cell>
+            {#if counted}
+              <Table.Cell rule="top" variant="ledger">
+                {#if row.lastAt === null}
+                  <span class="text-tx-2">{words.noCallIn(table.days)}</span>
+                {:else}
+                  <time
+                    class="num"
+                    datetime={new Date(row.lastAt).toISOString()}
+                    title={exactOf(row.lastAt)}>{since(row.lastAt)}</time
+                  >
+                {/if}
+              </Table.Cell>
+              <Table.Cell edge="end" rule="top" variant="ledger">
+                <span class="num">{row.sessions}</span>
+              </Table.Cell>
+            {/if}
           </Table.Row>
         {/each}
       </Table.Body>

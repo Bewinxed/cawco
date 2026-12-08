@@ -53,6 +53,7 @@
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import CawFace from "../home/CawFace.svelte";
   import { hubSeam } from "../hub-live";
+  import { reviewCalls } from "../review-calls.svelte";
   import { boardStore, isStale } from "../stores/board.svelte";
   import { submitCommand } from "../stores/commands.svelte";
   import { commandRecord } from "../stores/ledger.svelte";
@@ -424,7 +425,10 @@
             <ConnectAddress url={connect.url} />
           </p>
           <p class="m-0 max-w-measure type-body text-tx-2 text-pretty">
-            {askWords.connectReach(connect.server)}
+            {askWords.connectReach(connect.server)}{reviewCalls.passwordLine ===
+            "keep"
+              ? ` ${askWords.noPassword}`
+              : ""}
           </p>
         {/if}
         {#if signingIn}

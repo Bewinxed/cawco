@@ -57,6 +57,7 @@
   import { IconArtifactPage, IconExternal } from "#lib/icons.js";
   import { fontsReady } from "#lib/platform/fonts-ready.js";
   import { animatedCaw } from "../home/FaultCaw.svelte";
+  import { reviewCalls } from "../review-calls.svelte";
   import {
     blockSourcesHere,
     provideBlockMedia,
@@ -127,7 +128,20 @@
   /** It doesn't parse into anything it can draw: it stands as the code it is. */
   let unparsed = $state(false);
   /** Its act stands (Keep as artifact, or Open once kept): a block not replaced, written whole and read. */
-  const actShown = $derived(!(still || streaming || unparsed));
+  /** A Pick in it still waits on its answer: the open keep-artifact call may hold its keep act till then. */
+  const pickOpen = $derived(
+    [...source.matchAll(/\bPick\(\s*"([^"]+)"/gu)].some(
+      ([, pick]) => sources?.picks?.of(name, pick).open ?? false
+    )
+  );
+  const actShown = $derived(
+    !(
+      still ||
+      streaming ||
+      unparsed ||
+      (reviewCalls.keepArtifact === "answered" && pickOpen)
+    )
+  );
   /** What its pieces hand up to its glass group (a Preview's Open in panel). */
   const handed = provideBlockActs();
   function parsed(result: ParseResult | null) {

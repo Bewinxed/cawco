@@ -12,10 +12,13 @@
    * retry.
    */
   import type { FileDiffMetadata } from "@pierre/diffs";
+  import { MediaQuery } from "svelte/reactivity";
+  import { reviewCalls } from "#lib/cawco/review-calls.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import pickersDiffBones from "#lib/components/ui/skeleton/bones/pickers-diff.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
+  import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconAlert, IconMaximize } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -49,6 +52,8 @@
     cap = "calc(var(--spacing) * 100)",
     named = true,
   }: Props = $props();
+  /** Under a phone's width (the open split-phone call). */
+  const phone = new MediaQuery(PHONE_QUERY);
   const { houseDiff, isHighlighterLoaded, parseDiffFromFile } =
     await diffLibrary();
   let showModal = $state(false);
@@ -158,7 +163,10 @@
     {#if named}
       <span class="min-w-0 flex-1 basis-40 break-all">{filePath}</span>
     {/if}
-    <DiffLayoutSwitch class="shrink-0" />
+    <!-- Not drawn on a phone where the open split-phone call hides it. -->
+    {#if !(reviewCalls.splitPhone === "hide" && phone.current)}
+      <DiffLayoutSwitch class="shrink-0" />
+    {/if}
     <Button
       class="shrink-0"
       disabled={!drawn || failure !== null}

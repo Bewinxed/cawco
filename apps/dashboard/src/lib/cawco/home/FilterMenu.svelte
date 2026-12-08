@@ -10,7 +10,8 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import { IconFilter } from "#lib/icons.js";
+  import { IconFilter, IconFilterLinear } from "#lib/icons.js";
+  import { reviewCalls } from "../review-calls.svelte";
   import { type SessionFilter, sessionFilter } from "./session-filter.svelte";
 
   const SWITCHES: { key: keyof SessionFilter; label: string }[] = [
@@ -33,7 +34,11 @@
             size="icon-xs"
             variant="ghost"
           >
-            <IconFilter />
+            {#if reviewCalls.filterGlyph === "line"}
+              <IconFilterLinear />
+            {:else}
+              <IconFilter />
+            {/if}
           </Button>
         {/snippet}
       </DropdownMenu.Trigger>

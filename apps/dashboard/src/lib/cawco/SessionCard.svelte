@@ -16,6 +16,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { STOPPING_LABEL } from "./activity";
+  import { reviewCalls } from "./review-calls.svelte";
   import { cawState } from "./session-mark";
   import {
     type NamedSession,
@@ -31,7 +32,11 @@
   import DelegateTail, {
     type TailNote,
   } from "./transcript/DelegateTail.svelte";
-  import { askDetailOf, askQuestionsOf } from "./transcript/present";
+  import {
+    askDetailOf,
+    askOptionsOf,
+    askQuestionsOf,
+  } from "./transcript/present";
 
   let { id, open }: { id: string; open?: string } = $props();
 
@@ -90,16 +95,22 @@
     away: "away",
   };
 
+  /** The ask it waits on, if any. */
+  const askingOf = (of: string) =>
+    (sessionsStore.session(of)?.pending ?? []).find((each) => !each.routedTo);
+
   /** The row the tail ends on: the question waiting, or the failure. */
   const noteOf = (of: string, shownTone: Tone): TailNote | null => {
     if (shownTone === "needs") {
-      const asking = (sessionsStore.session(of)?.pending ?? []).find(
-        (each) => !each.routedTo
-      );
+      const asking = askingOf(of);
       if (asking) {
-        const text =
-          askQuestionsOf(asking.input) ??
-          askDetailOf(asking.toolName, asking.input);
+        const question = askQuestionsOf(asking.input);
+        // A tool ask's command is its row's, marked there instead of
+        // repeated (the open needs-note call).
+        if (question === null && reviewCalls.needsNote === "mark-row") {
+          return null;
+        }
+        const text = question ?? askDetailOf(asking.toolName, asking.input);
         return { key: `ask:${text}`, kind: "ask", text };
       }
     }
@@ -124,6 +135,22 @@
   /** The hub's answer, for a session this browser holds no row of (session-names.svelte.ts). */
   const answer = $derived(row ? undefined : sessionAnswer(id));
   const tone = $derived(answer ? NAMED_TONE[answer.state] : toneOf(id));
+  /** The ask it waits on, while the card shows it waiting. */
+  const asking = $derived(tone === "needs" ? askingOf(id) : undefined);
+  /** A tool ask's command, its row marked in the tail (the open needs-note call). */
+  const waitsOn = $derived(
+    asking &&
+      reviewCalls.needsNote === "mark-row" &&
+      askQuestionsOf(asking.input) === null
+      ? askDetailOf(asking.toolName, asking.input)
+      : undefined
+  );
+  /** A question's options, each on a line under it (the open ask-options call). */
+  const optionLines = $derived(
+    asking && reviewCalls.askOptions === "lines"
+      ? askOptionsOf(asking.input)
+      : []
+  );
   /** A project's conversation's mark is Caw (session-status.ts `cawOf`). */
   const caw = $derived(cawOf(id));
 </script>
@@ -155,7 +182,19 @@
       >
     {/if}
   </div>
-  <DelegateTail instanceId={id} note={noteOf(id, tone)} />
+  <DelegateTail instanceId={id} note={noteOf(id, tone)} waits={waitsOn} />
+  {#if optionLines.length > 0}
+    <!-- The question's options, one to a line under it (the open
+         ask-options call). -->
+    <ul
+      data-slot="ask-options"
+      class="m-0 flex list-none flex-col p-0 type-meta text-needs"
+    >
+      {#each optionLines as option (option)}
+        <li class="mark-line flex h-6 items-center">{option}</li>
+      {/each}
+    </ul>
+  {/if}
   {#if open}
     <div data-slot="acts" class="mt-space-3 flex gap-space-2">
       <Button href={open} size="sm" variant="primary"

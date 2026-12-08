@@ -27,6 +27,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconChevronDown as ChevronDown } from "#lib/icons.js";
   import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
+  import { reviewCalls } from "../review-calls.svelte";
   import FindGlyph from "./FindGlyph.svelte";
   import { age, type Row } from "./find-rows";
   import { said } from "./said";
@@ -68,6 +69,12 @@
   } = $props();
 
   const ago = $derived(row.clock ?? age(row.at, now));
+  /** Line 2's state word: a session's mark plays its state, so its word is the row's spoken name's alone where the open at-state-words call cuts it. */
+  const stateWord = $derived(
+    reviewCalls.atStateWords === "cut" && typeof row.glyph !== "function"
+      ? ""
+      : row.state.word
+  );
   /** The title's runs: its own, drawn as said only when one is a secret; otherwise its words, plain. */
   const titleRuns = $derived(
     row.titleParts.some((part) => part.secret)
@@ -145,7 +152,7 @@
         aria-hidden="true">{ago}</span
       >
     {/if}
-    {#if row.state.word || row.meta.length > 0}
+    {#if stateWord || row.meta.length > 0}
       <span
         data-slot="meta"
         class="col-start-2 col-end-4 row-start-2 line-clamp-2 leading-icon-16 text-tx-2 type-meta group-data-phone/row:leading-icon-16 group-data-phone/row:font-normal group-data-phone/row:type-label"
@@ -154,7 +161,7 @@
       >
         <span
           class="font-medium text-tx-2 tone-attn:text-needs tone-fail:text-danger tone-live:text-live"
-          data-tone={row.state.tone}>{row.state.word}</span
+          data-tone={row.state.tone}>{stateWord}</span
         >
         {#each row.meta as word (word)}
           <span class="ms-space-3">{word}</span>

@@ -1285,6 +1285,16 @@ public enum Words {
             public static let byKey: [String: String] = ["full": full, "short": short]
         }
 
+        /// The composer's hint naming its agent, in full (the parts review's open agent-name call).
+        public static func composerPlaceholderToFull(agent: String) -> String {
+            "Message \(agent)… Type / for commands, @ to mention"
+        }
+
+        /// Its first part.
+        public static func composerPlaceholderToShort(agent: String) -> String {
+            "Message \(agent)…"
+        }
+
         /// A message's actions, on its speaker line.
         public static let copyMessage = "Copy message"
 
@@ -1547,6 +1557,22 @@ public enum Words {
             "Browser ask from \(who)"
         }
 
+        /// A browser ask's title as the parts review's open browser-title call words it.
+        public static func needsYourHands(who: String) -> String {
+            "\(who) needs your hands"
+        }
+
+        /// A browser ask's field as the open browser-field call words it.
+        public static func noteFor(who: String) -> String {
+            "Note for \(who)…"
+        }
+
+        /// A web fetch ask's "prompt" field, named as the open prompt-key call words it.
+        public static let asksThePage = "Asks the page"
+
+        /// A plan ask's lede, as the open plan-mode call words it.
+        public static let startOnThePlan = "Start on the plan"
+
         /// A browser ask, as Needs you names its kind.
         public static let browserAsk = "Browser ask"
 
@@ -1597,8 +1623,11 @@ public enum Words {
 
         /// Who keeps the sign-in, and for how long.
         public static func connectReach(server: String) -> String {
-            "The hub keeps the sign-in for the fleet: every session with \(server) gets it until you remove it on the MCP page. No agent sees a password."
+            "The hub keeps the sign-in for the fleet: every session with \(server) gets it until you remove it on the MCP page."
         }
+
+        /// Said after `connectReach` while the open password-line call keeps it.
+        public static let noPassword = "No agent sees a password."
 
         /// Its yes, first asked and asked again, and its no, and while each goes.
         public static func connect(server: String) -> String {

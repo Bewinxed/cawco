@@ -7,6 +7,7 @@
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { reviewCalls } from "../review-calls.svelte";
 
   let {
     oncancel,
@@ -50,9 +51,11 @@
   >
     <MorphText text={held} wrap />
   </p>
-  <Button inert={busy && !cancellable} onclick={oncancel} variant="neutral">
-    {spawnWords.form.cancel}
-  </Button>
+  {#if reviewCalls.cancel === "keep"}
+    <Button inert={busy && !cancellable} onclick={oncancel} variant="neutral">
+      {spawnWords.form.cancel}
+    </Button>
+  {/if}
   <!-- Pending, it takes no press and says so (the kit Button's own
        `pending`, `aria-busy` and idle guard). -->
   <Button

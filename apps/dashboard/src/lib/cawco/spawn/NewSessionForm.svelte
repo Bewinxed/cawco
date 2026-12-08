@@ -133,6 +133,7 @@
     foundCheckoutAt,
     placedOn,
   } from "../projects";
+  import { reviewCalls } from "../review-calls.svelte";
   import { folderCommands } from "../slash-commands";
   import {
     rememberedMachine,
@@ -2412,7 +2413,7 @@
             onclick={back}
           />
         </BarGlass>
-      {:else}
+      {:else if reviewCalls.boltTile === "keep"}
         <span
           class="inline-flex size-space-6 flex-none items-center justify-center rounded-xs bg-tx text-bg"
           ><Bolt class="size-icon-16" /></span
@@ -2482,7 +2483,7 @@
       <div class="group-data-stepped:hidden">
         <SectionHeader
           hue="var(--color-cyan)"
-          icon={Chat}
+          icon={reviewCalls.headingGlyphs === "keep" ? Chat : undefined}
           label={continueFrom ? spawnWords.nextStep : spawnWords.firstPrompt}
         />
       </div>

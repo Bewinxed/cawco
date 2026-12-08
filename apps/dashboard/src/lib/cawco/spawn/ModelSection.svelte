@@ -51,6 +51,7 @@
   import { PICK_ROW_COLS } from "../pick/PickList.svelte";
   import PickRow from "../pick/PickRow.svelte";
   import { providerOf } from "../provider";
+  import { reviewCalls } from "../review-calls.svelte";
   import AccountChip, { type AccountTool } from "./AccountChip.svelte";
   import {
     deriveModelEntries,
@@ -366,7 +367,11 @@
 
 <section data-slot="model" class="grid gap-space-2">
   {#if !runtime}
-    <SectionHeader hue="var(--color-cyan)" icon={Cpu} {label}>
+    <SectionHeader
+      hue="var(--color-cyan)"
+      icon={reviewCalls.headingGlyphs === "keep" ? Cpu : undefined}
+      {label}
+    >
       {#snippet right()}
         {#if account}
           <span class="flex min-w-0 justify-end">

@@ -129,6 +129,7 @@
   import RailProjectEnd from "./RailProjectEnd.svelte";
   import { rail } from "./rail.svelte";
   import { RAIL_STAGE, railHeld, setKeptRail } from "./rail-build.svelte";
+  import { reviewCalls } from "./review-calls.svelte";
   import SessionHover from "./SessionHover.svelte";
   import SessionRow, { ROW_PILL } from "./SessionRow.svelte";
   import SidebarHead from "./SidebarHead.svelte";
@@ -1201,7 +1202,10 @@
         <div
           data-slot="sidebar-settings"
           class="ms-auto flex min-w-(--settings-w) items-center gap-space-1"
-          style:--settings-w={"calc(5 * var(--spacing-control-sm) + 4 * var(--spacing-space-1))"}
+          style:--settings-n={3 +
+            (reviewCalls.soundToggle === "rail" ? 1 : 0) +
+            (reviewCalls.cawLoop === "rail" ? 1 : 0)}
+          style:--settings-w={"calc(var(--settings-n) * var(--spacing-control-sm) + (var(--settings-n) - 1) * var(--spacing-space-1))"}
         >
           <Tip label="Configure">
             {#snippet children(tip)}
@@ -1227,24 +1231,28 @@
             onclick={toggleTheme}
           />
           <FontMenu />
-          <IconToggle
-            active={sound.on}
-            ariaLabel="Sound"
-            label={soundLabel}
-            off={IconSoundOff}
-            on={IconSound}
-            onclick={() => setSound(!sound.on)}
-            pressed={sound.on}
-          />
-          <IconToggle
-            active={cawLoop.on}
-            ariaLabel="Caw moves while the project works"
-            label={cawLoopLabel}
-            off={IconPause}
-            on={IconPlay}
-            onclick={() => setCawLoop(!cawLoop.on)}
-            pressed={cawLoop.on}
-          />
+          {#if reviewCalls.soundToggle === "rail"}
+            <IconToggle
+              active={sound.on}
+              ariaLabel="Sound"
+              label={soundLabel}
+              off={IconSoundOff}
+              on={IconSound}
+              onclick={() => setSound(!sound.on)}
+              pressed={sound.on}
+            />
+          {/if}
+          {#if reviewCalls.cawLoop === "rail"}
+            <IconToggle
+              active={cawLoop.on}
+              ariaLabel="Caw moves while the project works"
+              label={cawLoopLabel}
+              off={IconPause}
+              on={IconPlay}
+              onclick={() => setCawLoop(!cawLoop.on)}
+              pressed={cawLoop.on}
+            />
+          {/if}
         </div>
       </div>
     {/if}

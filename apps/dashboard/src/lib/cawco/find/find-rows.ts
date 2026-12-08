@@ -34,6 +34,7 @@ import {
   IconArtifactSheet as Sheet,
   IconTaskList as Task,
 } from "#lib/icons.js";
+import { reviewCalls } from "../review-calls.svelte";
 
 import type {
   FindArtifact,
@@ -509,21 +510,43 @@ function routineRow(r: FindRoutine): Drawn {
   };
 }
 
-const projectRow = (r: FindProject): Drawn => ({
-  title: r.title,
-  glyph: Project,
-  breathes: false,
-  state: { word: "Project", tone: "quiet" },
-  meta: [],
-  reason: null,
-});
+/** Where a row names its kind, as the open at-kind-words call draws it: the state slot, the meta line, or nowhere. */
+const kindWords = (
+  kind: string,
+  today: "state" | "meta"
+): { word: string | null; meta: string[] } => {
+  switch (reviewCalls.atKindWords) {
+    case "keep":
+      return today === "state"
+        ? { word: kind, meta: [] }
+        : { word: null, meta: [kind.toLowerCase()] };
+    case "neither":
+      return { word: null, meta: [] };
+    case "both":
+      return { word: null, meta: [kind.toLowerCase()] };
+    default:
+      return reviewCalls.atKindWords satisfies never;
+  }
+};
+
+const projectRow = (r: FindProject): Drawn => {
+  const kind = kindWords("Project", "state");
+  return {
+    title: r.title,
+    glyph: Project,
+    breathes: false,
+    state: { word: kind.word ?? "", tone: "quiet" },
+    meta: kind.meta,
+    reason: null,
+  };
+};
 
 const machineRow = (r: FindMachine): Drawn => ({
   title: r.title,
   glyph: Machine,
   breathes: false,
   state: { word: r.online ? "Online" : "Offline", tone: "quiet" },
-  meta: ["machine"],
+  meta: kindWords("Machine", "meta").meta,
   reason: null,
 });
 
