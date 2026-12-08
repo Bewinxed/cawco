@@ -823,9 +823,11 @@
   :where(:root[data-at-rest]) .loops,
   :where(:root[data-at-rest]) .loops::before,
   :where(:root[data-at-rest]) .loops::after,
+  :where(:root[data-at-rest]) .dm-once::after,
   :where([inert]:not([data-leaving])) .loops,
   :where([inert]:not([data-leaving])) .loops::before,
   :where([inert]:not([data-leaving])) .loops::after,
+  :where([inert]:not([data-leaving])) .dm-once::after,
   :where([data-offscreen]) {
     animation-play-state: paused;
   }
@@ -845,10 +847,16 @@
      The scroll-driven fades (edge-fade.css, a transcript's head fade) go
      the same way: given back, each reads its scroller's place again, so a
      pane comes back drawn as it went (measured: its fades scrolled part-way
-     and whole, shown again, matched pixel for pixel). */
+     and whole, shown again, matched pixel for pixel).
+     A settled dot-matrix mark (`dm-once`) carries no `loops`, its once wave
+     being an entrance, but its lit squares breathe in a loop of their own
+     (dot-matrix.css `dm-settled`, on its `::after`), which goes the same way:
+     left running, the design board's 28 settled marks off screen restyled
+     on every frame of a scroll (10,164 recalcs in 6 s). */
   :where([data-offscreen]) .loops,
   :where([data-offscreen]) .loops::before,
   :where([data-offscreen]) .loops::after,
+  :where([data-offscreen]) .dm-once::after,
   :where([data-offscreen]) .kit-edge-fade,
   :where([data-offscreen]) .kit-edge-fade-block,
   :where([data-offscreen]) .head-fade-scrub {
