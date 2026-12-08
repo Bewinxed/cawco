@@ -25,7 +25,7 @@
   for it (hub server.ts `embedAt`), open in the panel or not, named in the
   page's media, loaded on its turn among the page's frames and alone in it
   (one dashboard's load at a time, the one in view first, embed-turns.ts),
-  once its card is near the view (`NEAR_MARGIN`), holding that turn
+  holding that turn
   until its app has mounted (core `EMBED_DRAWN`), and shown once its frame
   has loaded and its app shows something (that same word: a dev server's
   app mounts seconds after its frame's load), its wait saying so until then,
@@ -44,9 +44,10 @@
   that can't be made says why. A design folder's stage serves its pages
   itself (core `canvasEmbedUrl`). It says how tall it stands and how wide
   its widest story is (runtime.ts `sayShape`), so its frame is that wide and
-  that tall. A frame boots only as its card nears the page's view
-  (`NEAR_MARGIN`), on its turn: a few at once, the nearest first
-  (embed-turns.ts); once booted it stays until the page is left, so what
+  that tall. Every frame takes its turn as the page opens, wherever it
+  stands: a few boot at once, the nearest the view first (embed-turns.ts),
+  so the page draws whole soon after it opens, what is in view first; once
+  booted a frame stays until the page is left, so what
   was done in it survives a scroll and a scroll back finds it drawn. Each stands in its well, which hugs it
   and scrolls it sideways where it is wider (Well.svelte). While a screen's
   origin is asked and its turn waited for, the well holds its shape as a
@@ -96,6 +97,7 @@
     EMBED_DRAWN,
     EMBEDDED,
     type EmbedShape,
+    FORMS,
     PAGE_EMBED_LAID,
     PAGE_EMBED_MEASURE,
     screenHeight,
@@ -226,6 +228,19 @@
    */
   const screenTall = $derived(
     pageSized && picture !== undefined ? screenHeight(picture) : null
+  );
+  /**
+   * A canvas's frame's height until it says its own: a screen's at its
+   * width, under its skeleton and clipped to its box, so it boots in a
+   * viewport like a screen's. At no height it drew in a viewport 0 tall: a
+   * story sized to `100dvh` until it measures itself (the calls page's
+   * crop) was judged one that fills its screen and stood 900px tall, and
+   * the browser holds a frame of no area's animation frames.
+   */
+  const bootHeight = $derived(
+    screen
+      ? undefined
+      : `${screenHeight(namedWidth ?? known?.w ?? FORMS.desk)}px`
   );
   /** The frame's height: its screen's own, or as tall as it says it is; none until then, its class's 16:10. */
   const framedHeight = $derived.by(() => {
@@ -440,22 +455,6 @@
           hostMode: ways?.hostMode ?? false,
         })
       : previewsNeedWords({ byHost: true, host: at.host });
-  /**
-   * How near the page's view its card comes before its frame takes its
-   * place among the page's boots ({@link NEAR_MARGIN}): a share of its
-   * scroller's height above and below the view, so at a person's scroll it
-   * has drawn by the time it comes into view. Our call, from canvas-cost's
-   * `decision` leg.
-   */
-  const NEAR_MARGIN = "350% 0px";
-  /**
-   * Its card came within {@link NEAR_MARGIN} of the view: its frame boots
-   * on its turn (embed-turns.ts) and never goes while the Preview stands,
-   * so what the person did in it (a menu opened, a pin) survives a scroll,
-   * and a scroll back finds it drawn. Until then its skeleton stands at its
-   * shape, and it asks nothing of its origin.
-   */
-  let near = $state(false);
   /** Its box stood in the view: a canvas has its frames from then (runtime.ts `settledHeight`), so its {@link DRAW_MS} runs from then. */
   let seen = $state(false);
   // A canvas's frame told its box stood in the view, once it has loaded: standing at no height until it says its shape, it can't see that itself.
@@ -481,15 +480,6 @@
     comes.observe(place);
     return () => comes.disconnect();
   };
-  $effect(() => {
-    const place = box;
-    if (!place || near || !embedAddress) {
-      return;
-    }
-    return watchNear(place, NEAR_MARGIN, () => {
-      near = true;
-    });
-  });
   $effect(() => {
     const place = box;
     if (!place || seen || !embedAddress) {
@@ -594,19 +584,29 @@
     const at = builtUrl(embed, held.id, build.stories, stories, namedWidth);
     return at === null ? { why: decisionsWords.previewUnbuilt } : { at };
   });
+  /**
+   * Its frame's address and why it can't have one, as text: the media a page
+   * takes again (another piece moved, another story of its design built
+   * anew) leaves them as they were, so its frame stays loaded.
+   */
+  const frameUrl = $derived(frameAt && "at" in frameAt ? frameAt.at : null);
+  const frameFault = $derived(frameAt && "why" in frameAt ? frameAt.why : null);
+  /** A whole screen's frame, which boots alone (embed-turns.ts). */
+  const bootsAlone = $derived(held?.kind !== "component");
   $effect(() => {
-    const asked = frameAt;
+    const at = frameUrl;
+    const why = frameFault;
+    const alone = bootsAlone;
     track(attempt);
     ready = null;
     drawn = false;
     appDrawn = false;
     failed = null;
-    // Far from the view it waits as its skeleton, asking nothing.
-    if (!(asked && near)) {
+    if (why !== null) {
+      fail(why);
       return;
     }
-    if ("why" in asked) {
-      fail(asked.why);
+    if (at === null) {
       return;
     }
     let gone = false;
@@ -617,10 +617,10 @@
       () => {
         if (!gone) {
           turnState = "booting";
-          ready = asked.at;
+          ready = at;
         }
       },
-      held?.kind !== "component"
+      alone
     );
     return () => {
       gone = true;
@@ -683,12 +683,8 @@
     };
   });
 
-  /**
-   * Its draw has begun: once its card is {@link near}. A failure shows only
-   * once this has outlasted the grace, so one held back farther from the view
-   * says why only once it comes near.
-   */
-  const drawing = $derived(!!embedAddress && near);
+  /** Its draw has begun, as the page opens: a failure shows only once this has outlasted the grace. */
+  const drawing = $derived(!!embedAddress);
   $effect(() => {
     track(attempt);
     slow = false;
@@ -724,7 +720,7 @@
   });
   /**
    * What its status says while it isn't drawn: an embed waiting for its turn
-   * among the page's embeds (or for its card to come near the view), or
+   * among the page's frames, or
    * opening on its turn; a page opening from the moment it mounts; nothing
    * once it stands drawn or failed. Its line arrives after `--duration-loop`
    * by CSS (`animate-fade-in anim-delay-loop`), from the moment it mounts, so every
@@ -903,6 +899,7 @@
         "relative",
         picture === undefined ? "w-full" : "flex-none",
         reserved && (heldHeight === null ? "aspect-16/10" : "min-h-(--held-h)"),
+        !(screen || tall !== null) && "overflow-clip",
       ]}
       data-cawco-embed-place={id}
       style:--held-h={reserved ? heldHeight : undefined}
@@ -972,7 +969,9 @@
               "block w-full rounded-xs border-0 bg-bg outline-1 -outline-offset-1 outline-tx/10 transition-opacity duration-(--duration-base)",
               tall === null &&
                 screenTall === null &&
-                (screen ? "aspect-16/10 max-h-vb-80" : "h-0"),
+                (screen
+                  ? "aspect-16/10 max-h-vb-80"
+                  : "pointer-events-none absolute inset-x-0 top-0"),
               !(drawn && shaped) && "opacity-0",
             ]}
             data-cawco-artifact={id}
@@ -985,7 +984,7 @@
               drawn = true;
             }}
             src={ready}
-            style:block-size={framedHeight}
+            style:block-size={framedHeight ?? bootHeight}
             title={named()}
             {@attach (node) => {
               if (!(drawn && shaped)) {
