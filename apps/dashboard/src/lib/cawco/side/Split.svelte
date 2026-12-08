@@ -79,8 +79,7 @@
      * it is the sheet (`side-drawer:`, the same line by the group's width),
      * so the server's paint, every frame until the pane says, and the frame
      * it says the sheet are the page whole, the surface never drawn at the
-     * split's share between them. The split's first size once it splits is
-     * taken at once.
+     * split's share between them.
      */
     drawerFirst?: boolean;
     /** What Expand's way back says: "Back to conversation", "Back to board". */
