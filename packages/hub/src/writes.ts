@@ -7,14 +7,14 @@
  *
  * THE INVARIANTS:
  * - **One door.** The tracker sync's outbound half (sync.ts), a session's
- *   `forge_post`, a landing's pull request (landing-run.ts), usability
+ *   `git_post`, a landing's pull request (landing-run.ts), usability
  *   feedback and `create_repo` (repo-publish.ts) all post here. A session's
  *   own calls of a connection's tools are the hub's too: what their answers
  *   name is recorded after ({@link Writes.recordAnswer}).
  * - **Who makes it** (D4). The sync's writes and `create_repo` run in the
  *   hub with a connection's client: the watch's, or the one named. A
  *   session's writes run on its machine with that machine's own sign-in
- *   (agent forges/forge.ts), as one `CONTROL_FORGE_POST`, the same
+ *   (agent forges/forge.ts), as one `CONTROL_GIT_POST`, the same
  *   provider `writes.run` with a client made from the CLI's sign-in; the
  *   machine answers what it made, and it is recorded here.
  * - **Direction.** A write the sync makes (`by` a watch) is refused on a
@@ -34,7 +34,7 @@ import {
   type ForgeVerdict,
   isMachineWrite,
   type MachineWriteOp,
-} from "@cawco/core/forge-post";
+} from "@cawco/core/git-post";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { isOneOf } from "@cawco/core/one-of";
 import { createsItem } from "@cawco/core/session-pulls";
@@ -156,7 +156,7 @@ export interface WritesDeps {
     readonly linear: (connection: string) => Promise<LinearClientFor>;
   };
   readonly db: { readonly writes: Pick<WritesDb, "record"> };
-  /** Has `machineId` make the write with its own sign-in (agent `CONTROL_FORGE_POST`). */
+  /** Has `machineId` make the write with its own sign-in (agent `CONTROL_GIT_POST`). */
   readonly machine: (
     machineId: string,
     ask: ForgeAsk

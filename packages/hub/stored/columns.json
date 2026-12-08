@@ -14041,7 +14041,7 @@
   "session_pulls.via": {
     "type": "string",
     "enum": [
-      "forge_post",
+      "git_post",
       "connection",
       "shell"
     ]

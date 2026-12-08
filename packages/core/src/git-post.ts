@@ -1,6 +1,6 @@
 /**
  * A write made on a machine with its own sign-in (provider spec §2.8, D4):
- * a session's `forge_post`, a landing's pull or merge request, usability
+ * a session's `git_post`, a landing's pull or merge request, usability
  * feedback. The hub's write door (hub writes.ts) sends the machine one
  * {@link MachineWriteOp} for a repository; the machine finds the forge its
  * host is on and its CLI's sign-in there (agent forges/forge.ts `forgeOn`),
@@ -29,9 +29,9 @@ export const isMachineWrite = (op: WriteOp): op is MachineWriteOp =>
 
 /**
  * The machine control the write door reaches (agent forges/forge.ts
- * `forgePost`): args `[ForgeAsk]`; answers what the write came to there.
+ * `gitPost`): args `[ForgeAsk]`; answers what the write came to there.
  */
-export const CONTROL_FORGE_POST = "forgePost";
+export const CONTROL_GIT_POST = "gitPost";
 
 /**
  * A write as the hub sends it to a machine: the repository by URL or

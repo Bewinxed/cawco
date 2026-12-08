@@ -17,14 +17,14 @@ export const instanceMediaRoutes = (
   > &
     MachineReadsContext
 ) => {
-  const { forgePost, generateImage } = mediaCalls(ctx);
+  const { gitPost, generateImage } = mediaCalls(ctx);
   return (
     new Elysia()
-      // A session's forge_post, through the write door (writes.ts): what
+      // A session's git_post, through the write door (writes.ts): what
       // it says is the tool's answer; a write that did not go is a refusal
       // in its words.
       .post(
-        "/api/instances/:id/forge-post",
+        "/api/instances/:id/git-post",
         {
           ...hidden,
           body: t.Object({
@@ -34,7 +34,7 @@ export const instanceMediaRoutes = (
         },
         ({ params, body, request, server }) => {
           server?.timeout(request, 0);
-          return forgePost(params.id, body);
+          return gitPost(params.id, body);
         }
       )
       .post(

@@ -87,7 +87,7 @@ import type {
   FolderMoveRenamed,
   PausedForMove,
 } from "./folder-move";
-import type { ForgeAsk, ForgeVerdict } from "./forge-post";
+import type { ForgeAsk, ForgeVerdict } from "./git-post";
 import type { AgentBusyReport, SessionCredentialInstall } from "./harness";
 import type { AgyAccountRecord } from "./harness/agy-account";
 import type { EffortLevel, ModelInfo } from "./harness/kinds";
@@ -335,7 +335,6 @@ interface ControlTable {
   folderMoveRename: Entry<[ask: FolderMoveRenameAsk], FolderMoveRenamed>;
   folderSessionsCarry: Entry<[ask: FolderCarryAsk], FolderCarried>;
   foldersStand: Entry<[paths: string[]], boolean[]>;
-  forgePost: Entry<[ask: ForgeAsk], ForgeVerdict>;
   forgetAccount: Unread<[account: string, into?: string | null]>;
   forgetCodexLogin: Unread<[account: string]>;
   forgetCredentials: Entry<[ids: string[]], { forgotten: number }>;
@@ -365,6 +364,7 @@ interface ControlTable {
   ghRepos: Entry<[], GhRepoList>;
   ghToken: Entry<[host: string, login: string], GhToken>;
   gitChanges: Entry<[dir: string, since: string], GitChanges>;
+  gitPost: Entry<[ask: ForgeAsk], ForgeVerdict>;
   hostOutputs: Entry<[asked: HostScratchAsk], HostOutputs>;
   hostScratchRemove: Unread<[asked: HostScratchAsk]>;
   inputsAdmit: Entry<

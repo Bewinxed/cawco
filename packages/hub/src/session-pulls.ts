@@ -4,7 +4,7 @@
  * way it was opened, under the project its records live in
  * (records-project.ts), so that project's poll of the forge follows it:
  *
- * - `forge_post`'s `change-request.open` (session-calls.ts), what the
+ * - `git_post`'s `change-request.open` (session-calls.ts), what the
  *   machine answered it made;
  * - a connection's tool whose name says it creates one (connections.ts
  *   `wrote`, core `createsPull`), each request its answer names;
@@ -93,12 +93,19 @@ const commandOf = (input: unknown): string => {
   return "";
 };
 
-/** CawCo's `forge_post`, as each harness names an MCP server's tool (`mcp__cawco__forge_post`, `cawco_forge_post`). */
-const FORGE_POST = /(?:^|_)forge_post$/u;
+/**
+ * Every name CawCo's pull-opening tool has had, oldest first. The ownership
+ * backfill reads transcripts recorded before the rename to `git_post`, and
+ * their calls still say `forge_post`, so the reader recognises both. A
+ * harness prefixes an MCP server's tool (`mcp__cawco__git_post`,
+ * `cawco_git_post`).
+ */
+const GIT_POST_NAMES = ["forge_post", "git_post"] as const;
+const GIT_POST = new RegExp(`(?:^|_)(?:${GIT_POST_NAMES.join("|")})$`, "u");
 
 /**
  * The way a call opens a pull or merge request, by its name and input:
- * a forge CLI's create in a shell, `forge_post` asked for a pull request
+ * a forge CLI's create in a shell, `git_post` asked for a pull request
  * (delegation-tools.ts `forgeWriteOf`), or a tool whose name says it
  * creates one (core `createsPull`); undefined for a call that opens none.
  */
@@ -106,9 +113,9 @@ const opensVia = (name: string, input: unknown): PullVia | undefined => {
   if (shellOpensPull(commandOf(input))) {
     return "shell";
   }
-  if (FORGE_POST.test(name)) {
+  if (GIT_POST.test(name)) {
     return isRecord(input) && input.kind === "pull_request"
-      ? "forge_post"
+      ? "git_post"
       : undefined;
   }
   return createsPull(name) ? "connection" : undefined;
@@ -122,7 +129,7 @@ const opensVia = (name: string, input: unknown): PullVia | undefined => {
  * way's only when it did not fail. A shell call the harness ran in the
  * background answers with the run's id alone, and the later call that reads
  * the run's output (naming that id) is read as the opening call. Answers each frame's. The live stream reads a session's
- * shell with one ({@link createSessionPulls} `observe`; a `forge_post` and a
+ * shell with one ({@link createSessionPulls} `observe`; a `git_post` and a
  * connection's create are recorded where the hub makes or relays them), and
  * the backfill reads a stored transcript's every way with another
  * (pull-owners-backfill.ts), so both read a call alike.

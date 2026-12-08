@@ -181,7 +181,7 @@ export interface ConnectionWay {
  *   resource and the Execute permission"; legacy personal access tokens "cannot
  *   have the `mcp` scope, so the GitLab MCP server rejects them"
  *   (docs.gitlab.com/user/model_context_protocol/mcp_server). Pushes,
- *   issues and merge requests through `forge_post` sign in with the
+ *   issues and merge requests through `git_post` sign in with the
  *   machine's glab instead.
  */
 export interface ConnectionService {
