@@ -5,7 +5,9 @@
  * `decisionHostFile`, its build on a thread of its own), around a program
  * built as an artifact's is (hub decision-program.ts `buildProgram`), and a
  * headless Chromium opens the page: its card's question and each option's
- * label must draw, and the page must throw nothing. Building the bundle
+ * label must draw, and the page must throw nothing. Its look card shows
+ * each option live in a Preview, so the hub refusing a Preview as an
+ * option's picture fails it too. Building the bundle
  * alone passed while the browser threw at its first line: the kit had
  * reached Vite's `import.meta.glob`, which Bun's bundler left as written
  * (cawco#29), and every decision page drew nothing.
@@ -27,11 +29,21 @@ export const checkReads = ["apps/dashboard/", "design/", "packages/"];
 
 const QUESTION = "What does a customer pay for?";
 const OPTIONS = ["Per seat", "Per machine"];
-/** One card, as the decision-page skill's library (LIBRARY.md) writes one. */
-const PROGRAM = `root = Decisions("Price the hosted plan", [shape])
+const LOOK = "How large are the status marks in a row?";
+const SIZES = ["As tall as the capitals", "Twice that"];
+/**
+ * Two cards, as the decision-page skill's library (LIBRARY.md) writes them:
+ * a scope card, and a look card whose options each show the real element
+ * live, a Preview of a design graph's story as its media, which the hub
+ * takes as each option's picture.
+ */
+const PROGRAM = `root = Decisions("Price the hosted plan", [shape, marks])
 shape = Decision("shape", "${QUESTION}", [seat, machine], "A machine is what the fleet costs to run.", [], [], false, null, "scope")
 seat = Option("seat", "${OPTIONS[0]}", "Each person on the team pays.", false, [], "A solo builder with five machines pays once.")
 machine = Option("machine", "${OPTIONS[1]}", "Each machine that joins the fleet pays.", true, [], "A team on one machine pays once.")
+marks = Decision("marks", "${LOOK}", [small, large], "A mark twice the capitals reads at a glance in a dense list.", [], [], false, null, "look")
+small = Option("small", "${SIZES[0]}", "Rows stay as quiet as today.", false, [Preview("status-marks", null, ["InRows12"])], "A state is read up close.")
+large = Option("large", "${SIZES[1]}", "A state reads at a glance.", true, [Preview("status-marks", null, ["InRows24"])], "Each row's marks take more room.")
 `;
 /** How long the page may take to draw its card once loaded, the host built before it asks. */
 const DRAWN_WITHIN_MS = 10_000;
@@ -94,7 +106,7 @@ try {
     }
   });
   await page.goto(`http://127.0.0.1:${server.port}/`);
-  for (const text of [QUESTION, ...OPTIONS]) {
+  for (const text of [QUESTION, ...OPTIONS, LOOK, ...SIZES]) {
     const drawn = await page
       .getByText(text, { exact: true })
       .first()
@@ -120,9 +132,9 @@ if (missing !== undefined) {
   );
 }
 if (threw) {
-  failed(`the page drew its card${threw}`);
+  failed(`the page drew its cards${threw}`);
 }
 const seconds = ((performance.now() - started) / 1000).toFixed(1);
 console.log(
-  `decision-page-check: a decision page drew its card and threw nothing (${seconds}s)`
+  `decision-page-check: a decision page drew its cards and threw nothing (${seconds}s)`
 );

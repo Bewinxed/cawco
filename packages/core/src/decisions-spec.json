@@ -354,7 +354,7 @@
           "artifact"
         ],
         "additionalProperties": false,
-        "description": "Another artifact live in a frame, drawn only on a page kept before 2026-11-19: a new program that holds one is refused, for a design is judged on the design graph (artifact_create kind component, the show skill), never on a decision page."
+        "description": "Another artifact of yours live in a frame: a design graph's stories, a page, or a dev server's or a folder's preview. A design graph (artifact_create kind component) shows the component alone: the stories `stories` names, in that order (every story, in its file's order, when it names none), each laid out at the `width` named (else at its own size) and drawn from its start, never scaled. An option's media is one Preview of the story that mounts that option as the product composes it: the person operates it in the card, each press answered by its mock data. One wider than the room it has scrolls sideways in its well, and a card's options stand side by side only where every one fits at its width, else one under another at the card's full width. A page or a preview is a whole screen: with no `width` it takes the card's full width at a screen's 16:10 and lays itself out to it; with a `width` it stands at that width and that screen's own height, never scaled; a page taller than its frame scrolls inside it."
       },
       "Text": {
         "type": "object",
