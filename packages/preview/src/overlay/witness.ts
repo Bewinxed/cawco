@@ -64,7 +64,7 @@ const getterOf = (proto: object, name: string) =>
 const call = <T>(fn: unknown, self: unknown, ...args: unknown[]): T =>
   apply(fn as (...args: unknown[]) => unknown, self, args) as T;
 
-const targetOf = getterOf(Event.prototype, "target");
+const { composedPath } = Event.prototype;
 const typeOf = getterOf(Event.prototype, "type");
 const keyOfEvent = getterOf(KeyboardEvent.prototype, "key");
 const metaOf = getterOf(KeyboardEvent.prototype, "metaKey");
@@ -374,6 +374,25 @@ const fieldEntry = (el: Element): string => {
   return call<boolean>(editableOf, el) ? entry(key, FREE) : "";
 };
 
+/**
+ * The node a press began on: its composed path's first. Inside an open
+ * shadow root (a decision page's cards drawn as a custom element, beside the
+ * project's own components in one page) the window's `target` is the root's
+ * host, which stands in no choice and no option. A press on the overlay's
+ * own layer, whose shadow root is open too, names the layer's host, as its
+ * `target` did, so what stands under the point is read in its place.
+ */
+const pressedOn = (event: Event): unknown => {
+  const path = call<unknown[]>(composedPath, event);
+  const mine = call<unknown>(find, path, (node: unknown) => {
+    const at = asElement(node);
+    return (
+      at !== null && call<boolean>(some, own, (one: Element) => one === at)
+    );
+  });
+  return mine ?? path[0] ?? null;
+};
+
 const isPointer = (type: string): boolean =>
   type === "pointerdown" ||
   type === "pointerup" ||
@@ -384,7 +403,7 @@ const isPointer = (type: string): boolean =>
 const entriesOf = (event: Event): string => {
   const type = call<string>(typeOf, event);
   const pointed = isPointer(type);
-  let at = asElement(call(targetOf, event));
+  let at = asElement(pressedOn(event));
   if (at && pointed && isOwn(at)) {
     at = underPoint(call<number>(xOf, event), call<number>(yOf, event));
   }

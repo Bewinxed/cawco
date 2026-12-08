@@ -4,11 +4,13 @@
  * by the hub's own `injectOverlay` (preview proxy.ts), the overlay at its
  * path. No hub stands behind it, so the overlay's doc keeps its picks on the
  * device (its worker's Yjs doc and IndexedDB), judged by the same worker.
+ * With $PORT set, CawCo serves it through its preview proxy, which puts the
+ * overlay in itself, so the page goes out without one.
  *
  *   /          the decision page (the one page)
  *   /own?s=k   story `k` alone in its own page, the reference
  *   /sweep     every states file's stories in one page, with their clashes
- *   /compare   the one page and the Sidebar's own page side by side
+ *   /compare   the decision page beside the Sidebar's own page, each named
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, normalize } from "node:path";
@@ -54,16 +56,26 @@ const file = (path) => {
     },
   });
 };
-const compare = `<!doctype html><meta charset="utf-8"><title>One page, beside its own</title>
-<style>body{margin:0;font:14px system-ui;display:grid;grid-template-columns:1fr 1fr;height:100vh}iframe{border:0;width:100%;height:100%}h1{position:fixed;top:4px;left:8px;margin:0;font-size:12px;opacity:.6}</style>
-<iframe src="/" title="The one page"></iframe><iframe src="/own?s=desk" title="The Sidebar on a desk, in its own page"></iframe>`;
+/** The decision page beside the same story alone: each side named in the page, both frames one height. */
+const compare = `<!doctype html><html lang="en"><meta charset="utf-8"><title>The one page beside the story's own page</title>
+<style>
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 0 1px; background: #d8d8d8; font: 500 14px/1.4 system-ui, sans-serif; color: #1c1b1a; }
+  h2 { margin: 0; padding: 10px 16px; font: inherit; background: #f4f4f3; }
+  iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff; }
+</style>
+<h2>One page: the sidebar as an option on the decision page</h2>
+<h2>The same story in its own page</h2>
+<iframe src="/" title="One page: the sidebar as an option on the decision page"></iframe>
+<iframe src="/own?s=desk" title="The same story in its own page"></iframe>
+</html>`;
 Bun.serve({
   port,
   hostname: "0.0.0.0",
   fetch(request) {
     const { pathname } = new URL(request.url);
     if (pathname === "/") {
-      return page("index", true);
+      // Served by CawCo (it sets PORT), its preview proxy puts the overlay in; a second one throws.
+      return page("index", !process.env.PORT);
     }
     if (pathname === "/own" || pathname === "/sweep") {
       return page(pathname.slice(1), false);

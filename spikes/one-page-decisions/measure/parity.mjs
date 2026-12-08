@@ -131,6 +131,12 @@ console.log(
       ),
       boxesDiffer: boxes.length,
       firstBoxes: boxes.slice(0, 5),
+      boxesByPath: Object.fromEntries(
+        [...new Set(boxes.map((entry) => entry.path))].map((moved) => [
+          moved,
+          boxes.filter((entry) => entry.path === moved).length,
+        ])
+      ),
     },
     null,
     1

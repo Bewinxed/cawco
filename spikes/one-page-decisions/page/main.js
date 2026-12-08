@@ -41,20 +41,22 @@ if (query.get("restore") === "0") {
 }
 const asked = query.get("s") ?? "";
 const count = Number(query.get("n") ?? 0);
-const cards =
-  count > 0 && isKey(asked)
-    ? Array.from({ length: Math.ceil(count / 5) }, (_, at) => ({
-        question: `Which one ships (${at + 1})?`,
-        keys: Array.from({ length: Math.min(5, count - at * 5) }, () => asked),
-      }))
-    : [
-        { question: "Which sidebar ships?", keys: ["desk", "sheet"] },
-        {
-          question: "Which reference line reads best?",
-          keys: ["chip", "chip-long", "chip-tasks"],
-        },
-      ];
-const page = pageOf(cards);
+const many = count > 0 && isKey(asked);
+const cards = many
+  ? Array.from({ length: Math.ceil(count / 5) }, (_, at) => ({
+      question: `Which one ships (${at + 1})?`,
+      why: "The first is today's.",
+      keys: Array.from({ length: Math.min(5, count - at * 5) }, () => asked),
+    }))
+  : [
+      {
+        question:
+          "When a conversation is open on a desk, where does the sidebar stand?",
+        why: "Open keeps every session in reach.",
+        keys: ["desk", "away"],
+      },
+    ];
+const page = pageOf(many ? `${count} options` : "The sidebar on a desk", cards);
 const keys = cards.flatMap((card) => card.keys);
 // The faces the first paint sets its text in, loaded before it, as the project's own shell has them ready by its first layout (app.html).
 await Promise.all(
