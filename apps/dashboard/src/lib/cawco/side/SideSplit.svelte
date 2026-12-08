@@ -34,6 +34,7 @@
   import RegionBoundary from "../RegionBoundary.svelte";
   import { closePreview, previewsStore } from "../stores/previews.svelte";
   import { besideAsked, putAway } from "../tasks/beside.svelte";
+  import { type SideExpand, setSideExpand } from "./expand";
   import FailedSurface from "./FailedSurface.svelte";
   import SideSheet from "./SideSheet.svelte";
   import Split from "./Split.svelte";
@@ -89,6 +90,29 @@
   let surfaceHost = $state<HTMLDivElement>();
   /** Where the surface stands while neither the split's side nor the sheet holds it: unseen, its page kept. */
   let surfaceHold = $state<HTMLDivElement>();
+  /**
+   * The split's Expand, given to the surface: it is built here, outside the
+   * split, so the split's own context never reaches its head (Expand) or
+   * its pane (the drag it is told of). Nothing to expand until the split
+   * is made, and none in the sheet, where the split is closed.
+   */
+  let splitExpand = $state<SideExpand>();
+  setSideExpand({
+    get available() {
+      return splitExpand?.available ?? false;
+    },
+    get expanded() {
+      return splitExpand?.expanded ?? false;
+    },
+    get backLabel() {
+      return splitExpand?.backLabel ?? "";
+    },
+    get resizing() {
+      return splitExpand?.resizing ?? false;
+    },
+    toggle: () => splitExpand?.toggle(),
+    collapse: () => splitExpand?.collapse() ?? false,
+  });
 
   /**
    * A place the surface stands in (the split's side, the sheet), while it
@@ -364,6 +388,7 @@
   open={desktopOpen}
   side={beside}
   {visible}
+  bind:expand={splitExpand}
   bind:root
   bind:share
 />

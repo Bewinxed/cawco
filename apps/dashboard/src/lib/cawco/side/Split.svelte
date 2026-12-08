@@ -36,7 +36,7 @@
     land,
   } from "#lib/platform/motion/share.svelte.js";
   import { store, stored, unstore } from "#lib/platform/storage.js";
-  import { setSideExpand } from "./expand";
+  import { type SideExpand, setSideExpand } from "./expand";
   import { SIDE_FLOOR_PX } from "./floor";
 
   let {
@@ -50,6 +50,7 @@
     onescape,
     share = $bindable(0),
     root = $bindable(),
+    expand = $bindable(),
     main,
     side,
     after,
@@ -73,6 +74,11 @@
     /** The surface's share of the width, in percent: 0 while closed. */
     share?: number;
     root?: HTMLDivElement;
+    /**
+     * The surface's Expand, for a surface built outside the split and moved
+     * into its side (SideSplit), which this split's context does not reach.
+     */
+    expand?: SideExpand;
     /** The page's side. */
     main: Snippet;
     /** The surface. */
@@ -175,7 +181,7 @@
       unstore("local", keys.expanded);
     }
   }
-  setSideExpand({
+  const sideExpanding: SideExpand = {
     get available() {
       return open && fits;
     },
@@ -196,7 +202,9 @@
       collapseByKey();
       return true;
     },
-  });
+  };
+  setSideExpand(sideExpanding);
+  expand = sideExpanding;
   /** The next change of size is the keyboard's: it is taken at once. */
   let snapNext = false;
   /**
