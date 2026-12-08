@@ -6,8 +6,10 @@
  * written with no option: cleared); a several-pick choice
  * (`data-cawco-multiple`) toggles it among its picks. A press that leaves
  * words selected in the choice (a drag over an option's line, a double or
- * triple click on its words) is the person reading them, never a pick. The
- * overlay runs it against the page's doc (page.ts).
+ * triple click on its words) is the person reading them, never a pick. Only
+ * a press of the person's own picks: a click a script dispatches is not
+ * trusted, and picks nothing. The overlay runs it against the page's doc
+ * (page.ts).
  *
  * In Comment mode the overlay's layer takes the press, so the page never
  * hears it; the overlay hands a press that lands on an option to the pick
@@ -98,7 +100,13 @@ export function listenForPicks(
   at.addEventListener(
     "click",
     (event) => {
-      if (!(wiring.interacting() && event.target instanceof Element)) {
+      // Only the person's own press picks: a click a script dispatched or
+      // called (`el.click()`) is never trusted (DOM `Event.isTrusted`).
+      if (!(
+        event.isTrusted &&
+        wiring.interacting() &&
+        event.target instanceof Element
+      )) {
         return;
       }
       const option = optionOf(event.target);

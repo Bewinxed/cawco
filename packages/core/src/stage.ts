@@ -137,6 +137,24 @@ export const EMBED_ARRIVING = "cawco:embed-arriving";
 export const EMBEDDED = "cawco:embedded";
 
 /**
+ * A decision page's Preview of a page, which stands on its own origin, apart
+ * from the decision page's (hub artifact-documents.ts `storedPiece`), asks
+ * the page's overlay how it is laid out: `{ type }`, to its frame, as the
+ * frame loads. Its overlay answers {@link PAGE_EMBED_LAID} to the origin
+ * that asked, and again as it moves.
+ */
+export const PAGE_EMBED_MEASURE = "cawco:page-measure";
+
+/**
+ * A framed page's layout, its overlay's answer to {@link PAGE_EMBED_MEASURE}:
+ * `{ type, height, above, below }`, its document's height in CSS px and
+ * whether more of it is above or below what its frame shows, told again as
+ * any of them moves. Its Preview stands as tall as it (under the media cap)
+ * and fades the edge more stands past.
+ */
+export const PAGE_EMBED_LAID = "cawco:page-laid";
+
+/**
  * A canvas embed that can't draw what its Preview names, in place of its
  * shape: `{ type, why }`, why in plain words (a story that threw as it
  * mounted, a states file that didn't load). The Preview says it in its own

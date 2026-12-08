@@ -12,9 +12,12 @@
   differ. The delegate types Caw proposed are who may do a stage's work,
   picked in a stage's menu, as on the board.
 
-  Every change is kept through the page's bridge (`cawco.set`, hub
-  setup.ts): `aim`, `stages` and, as drafted, `shape`; the name is
-  SetupTitle's. A reload or a revision draws what the hub kept.
+  Every change the person makes is kept through the page's bridge
+  (`cawco.set`, hub setup.ts): `aim` and `stages`; the name is
+  SetupTitle's. What it starts from (`shape`) is the program's, which the
+  hub reads as drawn until the person picks another (setup.ts `shapeOf`):
+  the page writes nothing he didn't press. A reload or a revision draws
+  what the hub kept.
 -->
 <script lang="ts">
   import DraftStages from "../../project/DraftStages.svelte";
@@ -57,13 +60,6 @@
     stages = Array.isArray(keptStages)
       ? keptStages.map((one) => stageOf(one))
       : drafted.stages;
-  });
-  // What it starts from, as drafted, kept once.
-  $effect(() => {
-    const shape = props.shape ? String(props.shape) : "";
-    if (shape && kept("shape") === undefined) {
-      bridge()?.set("shape", shape);
-    }
   });
   /** The delegate types it proposes, less those the hub kept as removed (setup-draft.svelte.ts `delegates`). */
   const delegates = $derived.by(() => {

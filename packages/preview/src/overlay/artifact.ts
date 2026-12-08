@@ -74,6 +74,7 @@ import { commentWords } from "@cawco/core/words/comments";
 import { here } from "./boot";
 import type { DeviceCopy, FromWorker, ToWorker } from "./doc-wire";
 import { Mirror } from "./mirror";
+import { NOT_PRESSED, pressedNow } from "./pressed";
 
 /** The doc worker's bundle (doc-worker.ts), its text put in by the overlay's build (preview proxy.ts `bundleOverlay`). */
 declare const __CAWCO_DOC_WORKER__: string;
@@ -859,10 +860,22 @@ export const artifact = {
     };
   },
 
-  /** Writes one change into `state`; a sentence when it breaks the bounds the hub keeps, and nothing is written. */
-  write: (change: ChoiceChange): string | null => {
+  /**
+   * Writes one change into `state`; a sentence when it breaks the bounds the
+   * hub keeps, or when no press of the person's made it (pressed.ts), and
+   * nothing is written. `by` "host": the person made it in the host's own
+   * picker (`cawco.pickPlace`), whose press was in the host's window, and
+   * whose answer only the host gives.
+   */
+  write: (
+    change: ChoiceChange,
+    by: "host" | "page" = "page"
+  ): string | null => {
     if (status === "none") {
       return NO_ARTIFACT;
+    }
+    if (by === "page" && !pressedNow()) {
+      return NOT_PRESSED;
     }
     const state = mirror.getMap<ChoiceEntry>("state");
     const before = state.get(change.choice);
@@ -897,6 +910,10 @@ export const artifact = {
   send: async (text?: string, control?: unknown): Promise<void> => {
     if (!syncPath) {
       throw new Error(NO_ARTIFACT);
+    }
+    // Only a press of the person's sends (pressed.ts), read as it is asked, before any wait.
+    if (!pressedNow()) {
+      throw new Error(NOT_PRESSED);
     }
     const path = `${syncPath}/send`;
     const held = await readWithin(SEND_HOLD_MS, async (signal) => {

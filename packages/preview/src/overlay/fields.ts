@@ -7,7 +7,8 @@
  * is written once it pauses ({@link TYPING_MS}); a `change` is written at
  * once. Fields are filled from the doc when the page loads, after a morph,
  * and when another view or the agent changes them, except the one being
- * typed in.
+ * typed in. Only the person's own typing and changes are kept: an event a
+ * script dispatched is not trusted, and writes nothing.
  *
  * Passwords, files, hidden inputs and buttons are not kept: they are not
  * answers, and a password is never the agent's to read. Nor is a field
@@ -168,7 +169,8 @@ export function trackFields(
     "input",
     (event) => {
       const el = event.target;
-      if (!(el instanceof Element)) {
+      // The person's own typing alone: an `input` a script dispatched is never trusted.
+      if (!(event.isTrusted && el instanceof Element)) {
         return;
       }
       const key = keyOf(el);
@@ -189,7 +191,8 @@ export function trackFields(
     (event) => {
       const el = event.target;
       const key = el instanceof Element ? keyOf(el) : null;
-      if (el instanceof Element && key) {
+      // The person's own change alone: one a script dispatched (or a `click()` it called on a radio) is never trusted.
+      if (event.isTrusted && el instanceof Element && key) {
         now(el, key);
       }
     },

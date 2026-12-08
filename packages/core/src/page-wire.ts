@@ -35,6 +35,8 @@ import {
   CANVAS_EMBED_READY,
   CANVAS_EMBED_SEEN,
   CANVAS_EMBED_SIZE,
+  PAGE_EMBED_LAID,
+  PAGE_EMBED_MEASURE,
   type Scheme,
   type SheetOnPage,
 } from "./stage";
@@ -170,6 +172,8 @@ export interface PageSaysBodies {
     rest?: boolean;
     width: number | null;
   };
+  /** A framed page's layout: its document's height, px, and whether more of it stands above or below its frame. */
+  [PAGE_EMBED_LAID]: { above: boolean; below: boolean; height: number };
   [PREVIEW_LOCKED_MESSAGE]: Bare;
   [STAGE_DIALS_WRITTEN]: StageDialsWritten;
   [STAGE_DIFFERENCES]: StageDifferences;
@@ -226,6 +230,8 @@ export interface FrameSaysBodies {
   [CANVAS_EMBED_READY]: { urls: string[] };
   /** An embed's box has stood in the page's view. */
   [CANVAS_EMBED_SEEN]: Bare;
+  /** A framed page is asked its layout, told back as {@link PAGE_EMBED_LAID} as it moves. */
+  [PAGE_EMBED_MEASURE]: Bare;
   [STAGE_COMPARE]: StageCompare;
   [STAGE_DIALS]: StageDials;
   [STAGE_GUIDES]: StageGuides;
@@ -330,6 +336,7 @@ export type PageHeard = Extract<
       | typeof CANVAS_EMBED_FETCHED
       | typeof CANVAS_EMBED_GRAPH
       | typeof CANVAS_EMBED_SIZE
+      | typeof PAGE_EMBED_LAID
       | typeof PREVIEW_LOCKED_MESSAGE
       | (typeof RAIL_SAYS)[number]
       | "cawco:down"
@@ -338,6 +345,21 @@ export type PageHeard = Extract<
       | "cawco:snap";
   }
 >;
+
+/** A framed page's layout ({@link PAGE_EMBED_LAID}), read: null without a height. */
+const laidSaid = (
+  value: Record<string, unknown>
+):
+  | (PageBody<typeof PAGE_EMBED_LAID> & { type: typeof PAGE_EMBED_LAID })
+  | null =>
+  typeof value.height === "number" && Number.isFinite(value.height)
+    ? {
+        type: PAGE_EMBED_LAID,
+        height: value.height,
+        above: value.above === true,
+        below: value.below === true,
+      }
+    : null;
 
 /** What a page said, read: the message with its fields checked, or null for any other value. */
 export function pageSaid(value: unknown): PageHeard | null {
@@ -364,6 +386,8 @@ export function pageSaid(value: unknown): PageHeard | null {
             rest: value.rest === true,
           }
         : null;
+    case PAGE_EMBED_LAID:
+      return laidSaid(value);
     case PREVIEW_LOCKED_MESSAGE:
       return { type: PREVIEW_LOCKED_MESSAGE };
     case "cawco:down": {
