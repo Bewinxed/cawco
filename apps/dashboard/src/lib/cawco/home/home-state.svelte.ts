@@ -35,6 +35,7 @@ import {
 import { questionsOf } from "@cawco/core/question";
 import type { RelayJourneyView } from "@cawco/core/stream-relay";
 import type { TailnetHttps } from "@cawco/core/tailnet-https";
+import { resolveSessionTitle } from "@cawco/core/title";
 import { contactWords, MACHINE_LOST_MS } from "@cawco/core/words/contact";
 import { lfsWords } from "@cawco/core/words/lfs";
 import { mcpWords } from "@cawco/core/words/mcp";
@@ -60,7 +61,7 @@ import { buildConvergence } from "../convergence";
 import { connectionStore, type HubState } from "../hub/socket.svelte";
 import { hubAuth } from "../hub-auth.svelte";
 import { askOpens, isDelegateOf, landingOf, movedAt } from "../landing";
-import { type BoardRow, conversationHref, resolveSessionTitle } from "../links";
+import { type BoardRow, conversationHref } from "../links";
 import { machineVerdict } from "../machine-verdict";
 import { type MarkHue, markHue } from "../mark";
 import { asksHere, onPhone, person, rowAsks } from "../person.svelte";

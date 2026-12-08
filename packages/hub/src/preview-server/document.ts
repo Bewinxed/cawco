@@ -133,6 +133,8 @@ export const composePage = (
     mount: string;
     overlayAt: string;
     pathname: string;
+    /** What the person calls the session that made it (store.ts `sessionName`): a tab of its own names its replies by it. */
+    session: string | null;
     versioned: boolean;
     writeTicket: string | null;
   }
@@ -143,6 +145,7 @@ export const composePage = (
       artifact: artifactId,
       maps: row.seedMaps,
       state: row.seedState,
+      ...(at.session === null ? {} : { session: at.session }),
     },
     row.programHash ?? pageHash(html),
     at.writeTicket ?? undefined

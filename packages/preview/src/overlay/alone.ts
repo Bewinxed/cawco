@@ -28,6 +28,7 @@ import type { LinkedPlace } from "./boot";
 import type { Box } from "./frames";
 import { solarGlyphs } from "./glyphs" with { type: "macro" };
 import type { GlyphName } from "./glyphs";
+import { markdownNodes } from "./markdown-dom";
 
 const GLYPHS = solarGlyphs();
 
@@ -44,6 +45,8 @@ export interface AloneDeps {
   pinOf: (id: string) => Pin | undefined;
   /** The person looked at pin `id`'s thread (core `seePin`). */
   seen: (id: string) => void;
+  /** What the person calls the session that made the page, as the hub named it on the overlay's tag (`data-session`); null where it named none. */
+  session: string | null;
   /** The overlay's shadow root, the house tokens already in it (radial.ts `inkChrome`). */
   shadow: ShadowRoot;
 }
@@ -152,8 +155,20 @@ const SHEET = `
     margin: 0; color: var(--color-tx-2); font-size: var(--text-sm); line-height: var(--leading-sm);
     font-weight: var(--font-weight-medium);
   }
-  .a-who time { color: var(--color-tx-3); font-weight: var(--font-weight-normal); font-variant-numeric: tabular-nums; }
-  .a-said { margin: var(--spacing-space-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* Meta text: \`tx-2\`, the ink every text role holds 4.5:1 in on both grounds. */
+  .a-who time { color: var(--color-tx-2); font-weight: var(--font-weight-normal); font-variant-numeric: tabular-nums; }
+  .a-said { margin: var(--spacing-space-1) 0 0; overflow-wrap: anywhere; }
+  .a-said > :first-child { margin-block-start: 0; }
+  .a-said > :last-child { margin-block-end: 0; }
+  .a-said p, .a-said ul, .a-said ol, .a-said pre, .a-said blockquote { margin: 0 0 var(--spacing-space-2); }
+  .a-said ul, .a-said ol { padding-inline-start: var(--spacing-space-6); }
+  .a-said li + li { margin-block-start: var(--spacing-space-1); }
+  .a-said code { font-family: var(--font-mono); font-size: var(--text-sm); }
+  .a-said :not(pre) > code { padding: 0 var(--spacing-space-1); border-radius: var(--radius-xs); background: var(--color-ui); }
+  .a-said pre { padding: var(--spacing-space-2); border-radius: var(--radius-sm); background: var(--color-ui); overflow-x: auto; white-space: pre; }
+  .a-said blockquote { padding-inline-start: var(--spacing-space-3); border-inline-start: 2px solid var(--color-ui-3); color: var(--color-tx-2); }
+  .a-said a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
+  .a-said hr { border: 0; border-block-start: 1px solid var(--color-ui-2); margin: var(--spacing-space-2) 0; }
   .a-said[data-person] {
     padding: var(--spacing-space-2) var(--spacing-space-3);
     border-radius: var(--radius-sm); background: var(--color-ui);
@@ -548,7 +563,9 @@ export function startAlone(deps: AloneDeps): Alone {
       el(
         "span",
         "",
-        entry.by === "person" ? commentWords.you : commentWords.agent
+        entry.by === "person"
+          ? commentWords.you
+          : (deps.session ?? commentWords.agent)
       )
     );
     const when = whenOf(entry.at);
@@ -558,7 +575,9 @@ export function startAlone(deps: AloneDeps): Alone {
       time.title = when.full;
       who.append(time);
     }
-    const said = el("p", "a-said", entry.text);
+    // Its words as the panel draws them, markdown (markdown-dom.ts).
+    const said = el("div", "a-said");
+    said.append(...markdownNodes(entry.text));
     said.toggleAttribute("data-person", entry.by === "person");
     const attached = entry.attachments?.length ?? 0;
     if (!entry.text.trim() && attached > 0) {

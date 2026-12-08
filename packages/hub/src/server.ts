@@ -5916,6 +5916,7 @@ export const createServer = (
         const origin = originOfKey(key);
         return origin === null ? undefined : db.artifacts.byOrigin(origin)?.id;
       },
+      lifetime,
     },
     db.previews,
     tailnetHttps,

@@ -8,6 +8,7 @@
 
 <script lang="ts">
   import { machineLabel } from "@cawco/core/machine-names";
+  import { resolveSessionTitle } from "@cawco/core/title";
   import { machineWords } from "@cawco/core/words/machine";
   import type { Snippet } from "svelte";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
@@ -26,7 +27,6 @@
    * a session. What it asks stands under the row (`AskHere`).
    */
   import ContextMenuCopyItem from "./ContextMenuCopyItem.svelte";
-  import { resolveSessionTitle } from "./links";
   import { pauseChoices } from "./machine-pause";
   import { cawOf, sessionStatus, statusWord } from "./session-status";
   import { boardStore, type Machine } from "./stores/board.svelte";

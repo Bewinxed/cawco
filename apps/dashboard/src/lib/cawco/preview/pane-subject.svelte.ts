@@ -4,8 +4,8 @@
 import { machineLabel } from "@cawco/core/machine-names";
 import { type Named, named } from "@cawco/core/named";
 import { designOf } from "@cawco/core/stage";
+import { resolveSessionTitle } from "@cawco/core/title";
 import { previewWords } from "@cawco/core/words/preview";
-import { resolveSessionTitle } from "../links";
 import { paneFleet } from "./pane-fleet";
 
 export interface PaneSubjectDeps {

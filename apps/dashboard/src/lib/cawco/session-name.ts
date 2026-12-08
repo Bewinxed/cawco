@@ -5,8 +5,8 @@
  * folder and a mid-transcript message on the way to the real title.
  */
 
+import { resolveSessionTitle } from "@cawco/core/title";
 import type { HubRead } from "#lib/platform/hub-read.js";
-import { resolveSessionTitle } from "./links";
 import { sessionAnswer, sessionTitle } from "./session-names.svelte";
 import { boardStore } from "./stores/board.svelte";
 import { sessionsStore } from "./stores/sessions.svelte";

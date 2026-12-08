@@ -365,7 +365,7 @@ const framedBy = (
 const withKeyedOverlay = (
   env: ServeEnv,
   answer: Response,
-  named?: { id: string; kind: string }
+  named?: { id: string; kind: string; session: string | null }
 ): Promise<Response> | Response =>
   answer.body &&
   !answer.headers.has("etag") &&
@@ -823,8 +823,10 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     const keyed = ticketed && pageOwnsLoad(request, owner, row.programHash);
     const ports = await embedPorts(row);
     const overlayAt = await keyedOverlayPath(env.parents());
+    const session = env.store.sessionName(artifactId);
     const etag = documentEtag([
       row.etag,
+      session,
       inside,
       stats.mtimeMs,
       stats.size,
@@ -846,6 +848,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       mount,
       overlayAt,
       pathname,
+      session,
       versioned: versioned !== null,
       writeTicket: keyed ? writeTicketOf(artifactId) : null,
     });
@@ -853,6 +856,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       headers: composed.links ? { ...headers, link: composed.links } : headers,
     });
   }
+
+  /** The overlay tag's word on the session that made artifact `id` (store.ts `sessionName`); none when no session the hub keeps made it. */
+  const sessionData = (id: string): { session?: string } => {
+    const name = env.store.sessionName(id);
+    return name === null ? {} : { session: name };
+  };
 
   /**
    * Folder preview `row`'s file at `url`, from the files the hub keeps for
@@ -906,7 +915,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     const html = await file.text();
     const page = injectOverlay(
       html,
-      { artifact: row.id, kind: "preview" },
+      { artifact: row.id, kind: "preview", ...sessionData(row.id) },
       pageHash(html),
       ticketed ? writeTicketOf(row.id) : undefined
     );
@@ -1096,7 +1105,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         ? await afterGone(request, server, key, answer, direct)
         : answer;
     return (
-      served && withKeyedOverlay(env, served, { id: row.id, kind: row.kind })
+      served &&
+      withKeyedOverlay(env, served, {
+        id: row.id,
+        kind: row.kind,
+        session: env.store.sessionName(row.id),
+      })
     );
   }
 
@@ -1190,7 +1204,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     return serveCanvas(
       artifactId,
       rest,
-      () => ({ maps: row?.seedMaps ?? "{}", state: row?.seedState ?? "" }),
+      () => ({
+        maps: row?.seedMaps ?? "{}",
+        state: row?.seedState ?? "",
+        ...sessionData(artifactId),
+      }),
       url.searchParams.get("embed") === "1"
     );
   }
@@ -1375,6 +1393,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       if (row.kind === "canvas") {
         const document = await documentRow(row.id);
         return serveCanvas(row.id, pathname, () => ({
+          ...sessionData(row.id),
           maps: document?.seedMaps ?? "{}",
           state: document?.seedState ?? "",
         }));

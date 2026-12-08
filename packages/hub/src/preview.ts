@@ -30,7 +30,8 @@ import {
   PREVIEW_PORTS_TEXT,
 } from "./config";
 import type { ArtifactRow } from "./db/artifacts";
-import { type PreviewsDb, projectOfOrigin } from "./db/previews";
+import { isLoadOrigin, type PreviewsDb, projectOfOrigin } from "./db/previews";
+import type { HubLifetimeShape, HubTimer } from "./lifetime";
 import {
   type HostPattern,
   hostFor,
@@ -175,6 +176,14 @@ export function previewFrame(
 const PING_RELAY_MS = 5000;
 
 /**
+ * How long a load's own origin keeps its port with no socket open on it:
+ * longer than a reload, a dropped link's way back or a tab put to sleep a
+ * while, short against how fast the range's ports go. Our call, as long as
+ * a released port's listener then stands for its stale addresses.
+ */
+const LOAD_IDLE_MS = 15 * 60_000;
+
+/**
  * A preview no panel shows, loaded once through its machine's listener `at`
  * as a pane's load is (a sleeping stage or served server wakes for it): null
  * when nothing stands in its way, else what failed and why, as CawCo's own
@@ -307,6 +316,8 @@ export function createPreviewListeners(
     followed: (instanceId: string) => boolean;
     /** Origins that let their port go to another: what each shows is told again, without its old address. */
     letGo: (keys: string[]) => void;
+    /** The hub's timers: a load's own origin gives its port back a while after its last socket closed. */
+    lifetime: Pick<HubLifetimeShape, "after" | "cancel">;
   },
   db: PreviewsDb,
   tailnet: Pick<TailnetHttpsService, "origin">,
@@ -376,6 +387,38 @@ export function createPreviewListeners(
   });
 
   /**
+   * Each load's own origin with no socket open on it now, and its timer
+   * (db/previews.ts `loadOrigin`): an HTML page's or a folder preview's
+   * frame, or its own tab, takes an origin no other load ever asks for
+   * again, so once its page is gone its port would stand idle until the
+   * range ran full. It gives the port back {@link LOAD_IDLE_MS} after its
+   * last socket closed, or after it took the port when none ever opened;
+   * a socket that opens on it again first (a reload, a dropped link back)
+   * keeps it. Its listener then stands a while longer for a stale address
+   * (preview-server/listeners.ts `VACANT_HOLD_MS`).
+   */
+  const idleLoads = new Map<string, HubTimer>();
+  const idleLoad = (key: string): void => {
+    if (!isLoadOrigin(key) || watched.has(key)) {
+      return;
+    }
+    deps.lifetime.cancel(idleLoads.get(key));
+    idleLoads.set(
+      key,
+      deps.lifetime.after("a load's idle origin", LOAD_IDLE_MS, () => {
+        idleLoads.delete(key);
+        if (!watched.has(key) && db.ports().some((row) => row.key === key)) {
+          ports.release(key);
+        }
+      })
+    );
+  };
+  const loadWatched = (key: string): void => {
+    deps.lifetime.cancel(idleLoads.get(key));
+    idleLoads.delete(key);
+  };
+
+  /**
    * Whether origin `key`'s address is told to every screen that shows it
    * (artifact-pages.ts `toldAddress`): its owner is a row, and it is in use
    * ({@link inUse}) or is a project's that still keeps its stored port.
@@ -442,6 +485,10 @@ export function createPreviewListeners(
     /** Each kept port whose owner went let go, and the preview server stands its listeners on the rest. */
     start(): void {
       dropUnheld();
+      // A load's origin kept from before the hub started: given back unless its page's socket comes back.
+      for (const { key } of db.ports()) {
+        idleLoad(key);
+      }
       server.stand();
     },
 
@@ -452,15 +499,21 @@ export function createPreviewListeners(
     watched(key: string, on: boolean): void {
       if (on) {
         watched.add(key);
+        loadWatched(key);
       } else {
         watched.delete(key);
+        idleLoad(key);
       }
     },
 
     /** Origin `key`'s address: its port, taken when it has none; refused as preview-ports.ts `open` refuses. */
     address(key: string) {
       const port = ports.open(key);
-      return port instanceof ElysiaStatus ? port : addressAt(key, port);
+      if (port instanceof ElysiaStatus) {
+        return port;
+      }
+      idleLoad(key);
+      return addressAt(key, port);
     },
 
     /** Origin `key`'s address while it keeps a port, none taken for it; null when it has none. */

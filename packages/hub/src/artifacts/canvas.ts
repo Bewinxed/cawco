@@ -48,7 +48,12 @@ import type { ArtifactDocs } from "./docs";
 export async function serveCanvas(
   artifactId: string,
   pathname: string,
-  seed: (artifactId: string) => { maps: string; state: string },
+  seed: (artifactId: string) => {
+    maps: string;
+    /** What the person calls the session that made it (preview-server store.ts `sessionName`): a tab of its own names its replies by it. */
+    session?: string;
+    state: string;
+  },
   embed = false
 ): Promise<Response> {
   if (pathname === "/") {
