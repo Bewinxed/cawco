@@ -101,6 +101,7 @@ export const UserQuestionShape = z.object({
   multiSelect: z.boolean(),
   options: z.array(z.object({ label: z.string(), description: z.string() })),
   question: z.string(),
+  context: z.string().optional(),
 });
 
 /** A question's answers, keyed by question text (core harness.ts `UserAnswers`). */

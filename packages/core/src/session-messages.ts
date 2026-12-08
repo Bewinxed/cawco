@@ -116,6 +116,14 @@ export type PermissionResult =
 
 /** One question of an `AskUserQuestion`-shaped prompt, as every harness can express. */
 export interface UserQuestion {
+  /**
+   * The background the person needs to answer, in markdown: what was found,
+   * the figures, what each option means in practice. A card draws it over
+   * the question with the transcript's renderer, so the person answers
+   * without leaving the card. A CawCo ask's (hub ask-fields.ts); a harness's
+   * own question tool carries none.
+   */
+  context?: string;
   header: string;
   multiSelect: boolean;
   options: { label: string; description: string }[];

@@ -39,8 +39,8 @@ const withContext = (text: string, line: string | undefined): string => {
 
 /**
  * Renders a parked ask readably for the parent session that has to answer it:
- * a question's text and option labels verbatim, or a tool's name and its input
- * summary. The parent reads this off a peer message and answers with the
+ * a question's text, its context and its options verbatim, or a tool's name
+ * and its input summary. The parent reads this off a peer message and answers with the
  * `answer_delegate` tool, so the phrasing has to carry every choice it needs.
  */
 const renderDelegateAsk = ({
@@ -59,15 +59,24 @@ const renderDelegateAsk = ({
         const q = isRecord(question) ? question : {};
         const options = Array.isArray(q.options)
           ? q.options
-              .map((option: unknown) =>
-                isRecord(option) ? option.label : undefined
+              .flatMap((option: unknown) =>
+                isRecord(option) && typeof option.label === "string"
+                  ? [
+                      typeof option.description === "string" &&
+                      option.description.trim()
+                        ? `- ${option.label}\n  ${option.description.trim()}`
+                        : `- ${option.label}`,
+                    ]
+                  : []
               )
-              .filter((label): label is string => typeof label === "string")
-              .map((label) => `- ${label}`)
               .join("\n")
           : "";
         const text = typeof q.question === "string" ? q.question : "";
-        return `Q${index + 1}: ${text}${options ? `\n${options}` : ""}`;
+        const context =
+          typeof q.context === "string" && q.context.trim()
+            ? `\n${q.context.trim()}`
+            : "";
+        return `Q${index + 1}: ${text}${context}${options ? `\n${options}` : ""}`;
       })
       .join("\n");
   }

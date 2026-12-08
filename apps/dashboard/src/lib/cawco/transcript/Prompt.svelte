@@ -81,6 +81,7 @@
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { hubSeam } from "../hub-live";
+  import MessageBody from "../MessageBody.svelte";
   import OriginText from "../OriginText.svelte";
   import { suggestedRule } from "../permission-summary";
   import { sessionAgentMark } from "../session-status";
@@ -701,11 +702,14 @@
     if (!onminimize || event.touches.length !== 1) {
       return;
     }
-    const body =
-      event.target instanceof Element
-        ? event.target.closest('[data-slot="body"]')
-        : null;
-    if (body && body.scrollTop > 0) {
+    // A pull inside a scroller not at its top (the body, or a question's
+    // context in it) scrolls it.
+    const target = event.target instanceof Element ? event.target : null;
+    const scrolled = [
+      target?.closest('[data-slot="context"]'),
+      target?.closest('[data-slot="body"]'),
+    ].some((scroller) => !!scroller && scroller.scrollTop > 0);
+    if (scrolled) {
       return;
     }
     const [touch] = event.touches;
@@ -975,6 +979,24 @@
       {#each questions as q, qi (q.question)}
         {@const own = q.options.length}
         {@const list = listed(q)}
+        {#if q.context?.trim()}
+          <!-- What the person needs to answer, over the question it is for,
+               in the transcript's own words (MessageBody): the card covers
+               the transcript, so the background is read here. Long, it
+               scrolls in half the card's room (`--ask-max`), the question
+               and its options under it staying where they are answered;
+               seated in a thread, nothing is capped. -->
+          <div
+            data-slot="context"
+            class={[
+              "min-w-0 max-h-(--context-max) overflow-y-auto overscroll-contain kit-edge-fade-block group-data-railed/body:ps-space-2",
+              qi > 0 && "mt-space-2",
+            ]}
+            style:--context-max="calc(var(--ask-max) / 2)"
+          >
+            <MessageBody source={q.context} />
+          </div>
+        {/if}
         <!-- Every lede of a several-question ask stands off the rail's edge
              by the same step, railed or not, so nothing moves as the rail
              does. -->
@@ -982,7 +1004,7 @@
           data-slot="lede"
           class={[
             "type-body text-tx max-w-measure wrap-anywhere text-pretty group-data-railed/body:ps-space-2",
-            qi > 0 && "mt-space-2",
+            q.context?.trim() ? "mt-space-3" : qi > 0 && "mt-space-2",
           ]}
           id="{claimId}-q{qi}"
           bind:this={ledes[qi]}

@@ -14234,6 +14234,10 @@
                         "items": {
                           "type": "object",
                           "properties": {
+                            "context": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
                             "header": {
                               "type": "string"
                             },
@@ -68972,6 +68976,10 @@
         "description": "One question of an `AskUserQuestion`-shaped prompt, as every harness can express.",
         "type": "object",
         "properties": {
+          "context": {
+            "description": "The background the person needs to answer, in markdown: what was found,\nthe figures, what each option means in practice. A card draws it over\nthe question with the transcript's renderer, so the person answers\nwithout leaving the card. A CawCo ask's (hub ask-fields.ts); a harness's\nown question tool carries none.",
+            "type": "string"
+          },
           "header": {
             "type": "string"
           },

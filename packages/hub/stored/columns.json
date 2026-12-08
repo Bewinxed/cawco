@@ -2191,6 +2191,9 @@
                     },
                     "question": {
                       "type": "string"
+                    },
+                    "context": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -12519,6 +12522,9 @@
                                   "items": {
                                     "type": "object",
                                     "properties": {
+                                      "context": {
+                                        "type": "string"
+                                      },
                                       "header": {
                                         "type": "string"
                                       },
@@ -12577,6 +12583,9 @@
                                   "items": {
                                     "type": "object",
                                     "properties": {
+                                      "context": {
+                                        "type": "string"
+                                      },
                                       "header": {
                                         "type": "string"
                                       },
@@ -13254,6 +13263,9 @@
                                           "items": {
                                             "type": "object",
                                             "properties": {
+                                              "context": {
+                                                "type": "string"
+                                              },
                                               "header": {
                                                 "type": "string"
                                               },
@@ -13312,6 +13324,9 @@
                                           "items": {
                                             "type": "object",
                                             "properties": {
+                                              "context": {
+                                                "type": "string"
+                                              },
                                               "header": {
                                                 "type": "string"
                                               },

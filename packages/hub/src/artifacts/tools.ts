@@ -632,7 +632,7 @@ export const commentReply = {
       .optional()
       .describe("After a change, the files it changed."),
     question: QUESTION_SHAPE.optional().describe(
-      "When the reply needs their choice: the question, as ask takes it."
+      "When the reply needs their choice: the question, as ask takes it. Its card holds all they need to answer (each question's `context`, each option's description), so `text` needs none of it."
     ),
   },
 };
