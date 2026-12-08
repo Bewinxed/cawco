@@ -169,7 +169,7 @@ import { padded, startPins } from "./pins";
 import type { DraftTarget, Pins } from "./pins-types";
 import { inkChrome } from "./radial";
 import { reactStackPlaces } from "./react-stack";
-import { scrollerRound } from "./scrollers";
+import { scrollerRound, scrollsContent } from "./scrollers";
 import { spotName } from "./spot-name";
 import { setResizing, steadyFrame } from "./steady-frame";
 import { startTune } from "./tune";
@@ -2563,11 +2563,12 @@ const positionsNow = () => restyledNow(restyled.takeRecords());
 
 /**
  * How tall the page's own foot bar stands over the viewport's foot, px: a
- * fixed or sticky box (a decision page's Send, an app's tab bar) under any of
- * three points along the viewport's last pixel row, the overlay's own nodes
- * left out; 0 for none. Told to the host (`cawco:page-foot`) as it changes,
- * so what the host floats over the page's foot (Changed since you looked)
- * stands clear of it. Read in the next frame after what can change it
+ * box under any of three points along the viewport's last pixel row that
+ * no scroll moves (a decision page's Send, an app's tab bar), the overlay's
+ * own nodes left out; 0 for none ({@link footBarTop}). Told to the host
+ * (`cawco:page-foot`) as it changes, so what the host floats over the
+ * page's foot (Changed since you looked, a tab's own mode capsule) stands
+ * clear of it. Read in the next frame after what can change it
  * ({@link tellPageFoot}), never on a frame of a scroll.
  */
 function pageFootNow(): number {
@@ -2579,19 +2580,41 @@ function pageFootNow(): number {
       if (ownNode(el)) {
         continue;
       }
-      for (let at: Element | null = el; at; at = at.parentElement) {
-        if (pinnedToView(at)) {
-          const box = at.getBoundingClientRect();
-          if (box.bottom >= innerHeight - 1 && box.height < innerHeight / 2) {
-            top = Math.min(top, box.top);
-          }
-          break;
-        }
-      }
+      top = Math.min(top, footBarTop(el));
       break;
     }
   }
   return Math.max(0, Math.round(innerHeight - top));
+}
+
+/** Whether a box bottoms out on the viewport's foot and is short enough to be a bar there, not the page. */
+const barAtFoot = (box: DOMRect): boolean =>
+  box.bottom >= innerHeight - 1 && box.height < innerHeight / 2;
+
+/**
+ * The top of the foot bar `el` stands in, px, else the viewport's height:
+ * the first fixed or sticky box round it; or, where nothing round it
+ * scrolls (no scroller whose content overflows it, and the page itself
+ * fits its viewport), the outermost box round it that stands on the foot as
+ * a bar, as a decision page's footer does under its own scroller. A box
+ * any scroll carries away is the page's content, never a bar.
+ */
+function footBarTop(el: Element): number {
+  let bar: DOMRect | null = null;
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    const box = at.getBoundingClientRect();
+    if (pinnedToView(at)) {
+      return barAtFoot(box) ? box.top : innerHeight;
+    }
+    if (scrollsContent(at) && at.scrollHeight > at.clientHeight) {
+      return innerHeight;
+    }
+    if (barAtFoot(box)) {
+      bar = box;
+    }
+  }
+  const root = document.scrollingElement ?? document.documentElement;
+  return bar && root.scrollHeight <= root.clientHeight ? bar.top : innerHeight;
 }
 let pageFootTold = -1;
 let pageFootAsked = false;
