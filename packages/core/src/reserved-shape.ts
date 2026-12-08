@@ -38,11 +38,12 @@ export const reservedShape = (
   const build = bare && media?.build?.state === "built" ? media.build : null;
   const held = build ? storiesHeld(build.stories, stories) : [];
   const sized = held.map((one) => build?.sizes?.[one.file]?.[one.story]);
-  // Drawn at its own width: a view that names another gets none of it.
+  // Measured at its own width: a story of none, which lays out at its view's, has no size of the build's, and a view that names another width gets none.
   const ownWidth = (one: { file: string; story: string }) =>
     build?.widths?.[one.file]?.[one.story];
   if (
     held.length > 0 &&
+    held.every((one) => typeof ownWidth(one) === "number") &&
     sized.every((one) => one !== undefined) &&
     (width === null || held.every((one) => ownWidth(one) === width))
   ) {

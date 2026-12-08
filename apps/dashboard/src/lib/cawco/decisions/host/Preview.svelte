@@ -632,19 +632,35 @@
     };
   });
 
-  // Its frame loading and silent past PROBE_AFTER_MS: its origin is probed,
-  // and one this browser doesn't reach says why in its place.
+  // Its frame loading and silent for PROBE_AFTER_MS of standing in the
+  // view: its origin is probed, and one this browser doesn't reach says why
+  // in its place. Off the view a frame is silent by design (a browser gives a
+  // cross-origin frame there no rendering steps), so its silence there says
+  // nothing of its origin: it is never probed, and its time out of the view
+  // never counts.
   $effect(() => {
     const address = ready;
     const embed = embedAddress;
+    const place = box;
     track(attempt);
     frameSpoke = false;
-    if (!(address && embed)) {
+    if (!(address && embed && place)) {
       return;
     }
     const at = new URL(embed);
     let gone = false;
-    const late = setTimeout(async () => {
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const inView = new IntersectionObserver(
+      (entries) => {
+        clearTimeout(late);
+        if (entries.at(-1)?.isIntersecting) {
+          late = setTimeout(probe, PROBE_AFTER_MS);
+        }
+      },
+      { root: scrollerOf(place) }
+    );
+    inView.observe(place);
+    const probe = async () => {
       if (frameSpoke) {
         return;
       }
@@ -679,9 +695,10 @@
         };
         turn?.done();
       }
-    }, PROBE_AFTER_MS);
+    };
     return () => {
       gone = true;
+      inView.disconnect();
       clearTimeout(late);
     };
   });
@@ -914,13 +931,13 @@
       style:inline-size={picture === undefined ? undefined : `${picture}px`}
     >
       {#if fault?.kind === "down"}
-        <!-- Every frame's down state, in the picture's own place and shape (`heldHeight`, else the kit picture's 16:10). -->
+        <!-- Every frame's down state, in the picture's own place and shape (`heldHeight`, else the kit picture's 16:10), at the picture's height whatever it says. -->
         <FrameDown
           class={[
             "w-full rounded-xs",
             heldHeight === null
               ? "aspect-16/10 max-h-vb-80"
-              : "min-h-(--held-h)",
+              : "h-(--held-h) overflow-y-auto",
           ].join(" ")}
           down={fault.down}
           onretry={() => {
@@ -930,13 +947,13 @@
           why={fault.why}
         />
       {:else if fault}
-        <!-- In the picture's own place and shape (`heldHeight`, else the kit picture's 16:10), never a box that says nothing: what happened in one line, then Try again. -->
+        <!-- In the picture's own place and shape (`heldHeight`, else the kit picture's 16:10), never a box that says nothing: what happened in one line, then Try again. Its height is the picture's, never its words': a picture shorter than them scrolls them, and nothing on the page moves when it fails. -->
         <div
           class={[
-            "flex w-full flex-col items-center justify-center gap-space-2 p-space-4 text-center",
+            "flex w-full flex-col items-center justify-center-safe gap-space-2 p-space-4 text-center",
             heldHeight === null
               ? "aspect-16/10 max-h-vb-80"
-              : "min-h-(--held-h)",
+              : "h-(--held-h) overflow-y-auto",
           ]}
           data-slot="embed-fault"
           role="alert"

@@ -39780,7 +39780,7 @@
         ]
       },
       "BuiltSizes": {
-        "description": "Each story's size as its build draws it at its own width, cropped\n(core stage.ts `StoryCrop`), measured once on its machine as the build is\nmade: by states file, then story. `w` is null for a story of no width of\nits own, which takes its Preview's. What every view of the story stands\nat from its first paint (reserved-shape.ts `reservedShape`).",
+        "description": "Each story's size as its build draws it at its own width, cropped\n(core stage.ts `StoryCrop`), measured once on its machine as the build is\nmade: by states file, then story, of each story with a width of its own\n(one of none lays out at each view's width, so no one size of it\nstands). What every view of the story stands at from its first paint\n(reserved-shape.ts `reservedShape`).",
         "type": "object"
       },
       "BuiltStories": {
@@ -62626,7 +62626,7 @@
                 "properties": {
                   "sizes": {
                     "$ref": "#/components/schemas/BuiltSizes",
-                    "description": "Each story's size as its build draws it at its own width, cropped\n(core stage.ts `StoryCrop`), measured once on its machine as the build is\nmade: by states file, then story. `w` is null for a story of no width of\nits own, which takes its Preview's. What every view of the story stands\nat from its first paint (reserved-shape.ts `reservedShape`)."
+                    "description": "Each story's size as its build draws it at its own width, cropped\n(core stage.ts `StoryCrop`), measured once on its machine as the build is\nmade: by states file, then story, of each story with a width of its own\n(one of none lays out at each view's width, so no one size of it\nstands). What every view of the story stands at from its first paint\n(reserved-shape.ts `reservedShape`)."
                   },
                   "state": {
                     "type": "string",
