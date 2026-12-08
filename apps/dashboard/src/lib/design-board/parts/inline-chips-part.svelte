@@ -97,7 +97,7 @@
   >
     {#each LINES as line (line.kind)}
       <dt class="type-meta text-tx-2">{line.kind}</dt>
-      <dd class="m-0 min-w-0">
+      <dd class="m-0 min-w-0" data-sample={line.kind}>
         <MessageBody at="inline-chips-{line.kind}" source={line.words} />
       </dd>
     {/each}
