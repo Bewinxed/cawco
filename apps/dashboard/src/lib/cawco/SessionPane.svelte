@@ -99,6 +99,7 @@
   import type { SendExtras } from "./send-store";
   import { cawOf } from "./session-status";
   import FailedSurface from "./side/FailedSurface.svelte";
+  import { previewSplitKey, shareAtStart } from "./side/kept-split.svelte";
   import SideSplit from "./side/SideSplit.svelte";
   import { setSkills, skillsOf } from "./skill-chips";
   import { asksStore } from "./stores/asks.svelte";
@@ -111,6 +112,7 @@
   import { sendFailureNotice } from "./stores/ledger.svelte";
   import { offersStore } from "./stores/offers.svelte";
   import { plansStore } from "./stores/plans.svelte";
+  import { previewsStore } from "./stores/previews.svelte";
   import {
     loadMcpServers,
     refreshCommands,
@@ -363,6 +365,26 @@
       : null
   );
   const besideReads = newestRead();
+  /**
+   * The side surface's share while the pane is not measured yet (the
+   * server's paint, and the client's frames until it is): what the split
+   * stands at then (kept-split.svelte.ts `shareAtStart`), read here from the
+   * same kept state and the same open surface (SideSplit `open`: the
+   * preview, or a task drawn beside). The split says its share through
+   * `previewShare`, which the server's composer, drawn as a root of its own
+   * once this pane has lent it its binding, read before the split had
+   * rendered: it sat over the whole group beside an open panel and moved
+   * to the transcript's share as the page hydrated. Null once the pane is
+   * measured, or with nothing beside.
+   */
+  const shareUnmeasured = $derived(
+    drawer === null &&
+      !docked &&
+      (previewsStore.previews[viewId]?.state === "open" ||
+        (!!beside && !!(besideStages || besideRefused)))
+      ? shareAtStart(previewSplitKey(viewId))
+      : null
+  );
   async function readBeside(projectId: string): Promise<void> {
     const newest = besideReads.next();
     try {
@@ -2031,10 +2053,10 @@
       return visible;
     },
     get transcriptShare() {
-      return (100 - previewShare) / 100;
+      return (100 - (shareUnmeasured ?? previewShare)) / 100;
     },
     get sideUnmeasured() {
-      return drawer === null && previewShare > 0;
+      return shareUnmeasured !== null && shareUnmeasured > 0;
     },
     get delegatesOf() {
       return viewId;

@@ -36,6 +36,7 @@
   import { besideAsked, putAway } from "../tasks/beside.svelte";
   import { type SideExpand, setSideExpand } from "./expand";
   import FailedSurface from "./FailedSurface.svelte";
+  import { previewSplitKey } from "./kept-split.svelte";
   import SideSheet from "./SideSheet.svelte";
   import Split from "./Split.svelte";
 
@@ -385,7 +386,7 @@
   after={sheets}
   backLabel="Back to conversation"
   drawerFirst={phone === null}
-  keep="preview:{viewId}"
+  keep={previewSplitKey(viewId)}
   landKey="preview:{viewId}"
   main={children}
   onescape={(event) => previewPane?.parentEscape(event)}

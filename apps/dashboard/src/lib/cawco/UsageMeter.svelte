@@ -2,15 +2,36 @@
   import { draw } from "#lib/components/ui/skeleton/bones/draw.js";
   import linesSketch from "#lib/components/ui/skeleton/bones/usage-lines.bones.json";
 
+  import { usageStore } from "./stores/usage.svelte";
+  import { startForecast, usage } from "./usage/forecast.svelte";
+
   /** The lines' skeleton stands as two lines while the limits are read. */
   const LINES_TYPICAL = { count: 2 };
+
   /**
-   * The lines' skeleton's height, as the first paint draws it (a CSS length
-   * in its box's width): what the desk rail's foot reserves for it while its
-   * HTML streams in (Sidebar `footReserve`).
+   * The height the rail's limit lines stand at as the first paint draws them
+   * (a CSS length in their box's width), what the desk rail's foot reserves
+   * for them while its HTML streams in (Sidebar `footReserve`): a line per
+   * account and plan the strip draws (`lineRings`), none where it draws none
+   * once the limits are read, and the skeleton's two while they are on their
+   * way. Reserved at two lines whatever it drew, a fleet with one account or
+   * none stood its foot a line or two too tall until the first paint let go,
+   * and the foot then dropped (68px with none).
    */
-  export const LIMIT_LINES_SKETCH =
-    draw(linesSketch, LINES_TYPICAL, "usage:lines").layers[0]?.height ?? "0px";
+  export function limitLinesHeight(): string {
+    const plans = (usage.openCode ? 1 : 0) + usage.antigravity.length;
+    const count = (usage.claude?.accounts.length ?? 0) + plans;
+    const known =
+      Boolean(usage.claude || plans > 0) ||
+      (usageStore.usageLimitsRead && usage.read);
+    if (known && count === 0) {
+      return "0px";
+    }
+    return (
+      draw(linesSketch, known ? { count } : LINES_TYPICAL, "usage:lines")
+        .layers[0]?.height ?? "0px"
+    );
+  }
 </script>
 
 <script lang="ts">
@@ -65,10 +86,8 @@
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
 
   import OpenCodeLogo from "./OpenCodeLogo.svelte";
-  import { usageStore } from "./stores/usage.svelte";
   import { claudeGap } from "./usage";
   import Figure from "./usage/Figure.svelte";
-  import { startForecast, usage } from "./usage/forecast.svelte";
   import LimitLines from "./usage/LimitLines.svelte";
   import Relay from "./usage/Relay.svelte";
   import Rings from "./usage/Rings.svelte";
