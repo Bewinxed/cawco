@@ -75,8 +75,8 @@ const modeText = (mode: OfferedMode | null, orElse: string): string =>
 /** A model by its id; null: its harness's default. */
 /** The session review's switch, changed (`set_session_review`'s `on`). */
 const REVIEW_ON: Record<string, string> = {
-  true: "Review this project's sessions on a schedule",
-  false: "Stop reviewing this project's sessions on a schedule",
+  true: "Turn on scheduled session review",
+  false: "Turn off scheduled session review",
 };
 
 const modelText = (model: string | null): string =>
@@ -207,7 +207,7 @@ export const projectSettingsWords = {
       `- Repositories: ${now.links.length > 0 ? now.links.join(", ") : "none linked"} (link_repo, create_repo with folder)`,
       `- Connections granted: ${now.connections.length > 0 ? now.connections.join(", ") : "none"} (grant_connection)`,
       `- ${projectSettingsWords.startingSetRead(now.startingSet)} (set_starting_set)`,
-      `- Session review on a schedule: ${onOff(now.review.on)}, ${now.review.schedule}, on ${now.review.runs}${now.review.task ? `; a review asked for now: task_start ${now.review.task}` : "; a review asked for now: set_session_review first files its routine"} (set_session_review)`,
+      `- Session review: ${onOff(now.review.on)}, ${now.review.schedule}, ${now.review.runs}${now.review.task ? `; run now: task_start ${now.review.task}` : "; run now: call set_session_review first"} (set_session_review)`,
       `- Who decides each kind of choice: ${now.decides.join("; ") || "none"} (read only: the person sets it in Settings)`,
       areaWords.read(now.area),
       "",
@@ -291,12 +291,10 @@ export const projectSettingsWords = {
     zone?: string;
   }): string =>
     [
-      REVIEW_ON[String(change.on)] ?? "Change the session review",
+      REVIEW_ON[String(change.on)] ?? "Update session review",
       ...(change.cron === undefined
         ? []
-        : [
-            `on the schedule ${change.cron}${change.zone ? ` (${change.zone})` : ""}`,
-          ]),
+        : [`schedule ${change.cron}${change.zone ? ` (${change.zone})` : ""}`]),
       ...(change.harness === undefined
         ? []
         : [
@@ -305,7 +303,7 @@ export const projectSettingsWords = {
       ...(change.model === undefined ? [] : [modelText(change.model)]),
       ...(change.effort === undefined
         ? []
-        : [`at ${change.effort ?? "its default"} effort`]),
+        : [`${change.effort ?? "default"} effort`]),
     ].join(", "),
   /** What one kind of trigger runs as, changed: each field it names, null back to what it inherits. */
   trigger: (change: TriggerChange): string =>
@@ -401,7 +399,7 @@ export const projectSettingsWords = {
       "set_starting_set names starting_set: { skills: [...], servers: [...] }, or null for everything.",
     chat: "set_caw names harness, model (null: its default) or mode (null: the fleet's).",
     review:
-      "set_session_review names on, cron (five values) with zone, harness, model or effort, each null to its default again.",
+      "set_session_review takes on, cron (five fields) with zone, harness, model, or effort (null resets to default).",
     trigger:
       "set_trigger names trigger (comments, routine-results, task-moves or inbound-events) and harness, model, mode or account, each null to inherit it again.",
   },

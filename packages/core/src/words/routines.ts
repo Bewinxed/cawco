@@ -192,7 +192,7 @@ export const routinesWords = {
   emptyOff: (problem: string) => `Caw makes routines. ${problem}`,
   /** His reason while none was given: the same sentence, his machine away. */
   away: "His machine is away, so he can't start. Bring it online and he can.",
-  suggestionsLabel: "Routines to ask Caw for",
+  suggestionsLabel: "Suggested routines",
   noSources:
     "No event sources yet. Caw connects one when a routine should start on an event, like a merged pull request.",
   // The empty Event sources block (the Empty recipe: title, line, one action).
