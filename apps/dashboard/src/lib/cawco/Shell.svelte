@@ -80,7 +80,6 @@
   import GlassCard from "./GlassCard.svelte";
   import HubBand from "./HubBand.svelte";
   import { deviceRatio } from "./home/device-ratio.svelte";
-  import { sessionName } from "./home/home-state.svelte";
   import { peekBeside } from "./home/peek.svelte";
   import { guardDrops } from "./internal-drag";
   import MachinesButton from "./MachinesButton.svelte";
@@ -91,6 +90,7 @@
   import { RAIL_STAGES } from "./rail-build.svelte";
   import SessionSurface from "./SessionSurface.svelte";
   import Sidebar from "./Sidebar.svelte";
+  import { sessionLabel } from "./session-name";
   import { runShellShortcut, shellShortcutsAre } from "./shell-shortcut";
   import { newSession, spawning } from "./spawn/new-session.svelte";
   import { projectsStore } from "./stores/projects.svelte";
@@ -1522,7 +1522,7 @@
       case undefined:
         return "Fleet";
       case "session":
-        return sessionName(id);
+        return sessionLabel(id);
       case "project":
         if (id === "new") {
           return "New project";

@@ -7,7 +7,7 @@
      and the page left behind takes nothing back, so every route says its
      own. -->
 <script lang="ts">
-  import { sessionName } from "#lib/cawco/home/home-state.svelte.js";
+  import { sessionLabel } from "#lib/cawco/session-name.js";
   import { projectsStore } from "#lib/cawco/stores/projects.svelte.js";
   import { page } from "$app/state";
   import { projectOfTab, tabOfPath } from "./tabs";
@@ -17,7 +17,7 @@
   const title = $derived(
     projectId
       ? (projectsStore.project(projectId)?.name ?? "Project")
-      : sessionName(tab ?? undefined)
+      : sessionLabel(tab ?? undefined)
   );
 </script>
 

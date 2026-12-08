@@ -18,7 +18,7 @@
    */
   import { Portal } from "bits-ui";
   import HoverPanel from "./HoverPanel.svelte";
-  import SessionCard from "./SessionCard.svelte";
+  import SessionCard from "./SessionCardLater.svelte";
   import { sessionsStore } from "./stores/sessions.svelte";
   import { readTranscript } from "./stores/transcript-reads.svelte";
 

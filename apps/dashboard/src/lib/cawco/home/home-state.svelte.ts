@@ -68,8 +68,7 @@ import { stageLabel } from "../project-tasks";
 import type { ProjectRow } from "../projects";
 import { folderOf } from "../projects";
 import { onRow } from "../session-acts.svelte";
-import { sessionName as tabName } from "../session-name";
-import { sessionTitle } from "../session-names.svelte";
+import { sessionLabel } from "../session-name";
 import { asksStore } from "../stores/asks.svelte";
 import { boardStore, isFailed, servedBoard } from "../stores/board.svelte";
 import { mcpServersStore } from "../stores/mcp-servers.svelte";
@@ -760,18 +759,6 @@ const askView = (item: AskItem): string =>
 
 export const instanceTitle = (row: BoardRow): string =>
   resolveSessionTitle({ title: row.title, cwd: row.cwd, id: row.id });
-
-/**
- * What `/session/<id>` is called, in the bar and the document title alike:
- * the session's title, wherever it lives (session-names.svelte.ts); one the hub names nothing by (a stored
- * session, a deleted one) as its tab names it. The board (no id) is Fleet.
- */
-export function sessionName(id: string | undefined): string {
-  if (!id) {
-    return "Fleet";
-  }
-  return sessionTitle(id) ?? tabName(id, {}).label;
-}
 
 export const machineName = (machineId: string): string => {
   const machine = boardStore.machines.find((m) => m.machineId === machineId);
@@ -1666,7 +1653,7 @@ function conversationsOf(waiting: readonly WaitingItem[]): ConversationItem[] {
         kind: "conversation",
         key: `conversation:${id}`,
         instanceId: id,
-        title: row ? instanceTitle(row) : sessionName(id),
+        title: row ? instanceTitle(row) : sessionLabel(id),
         cwd: row?.cwd || newest.cwd,
         machineId: row?.machineId ?? newest.machineId,
         project: row ? projectMarkOfRow(row) : newest.project,
