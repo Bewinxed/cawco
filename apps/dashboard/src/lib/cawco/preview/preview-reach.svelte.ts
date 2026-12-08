@@ -34,6 +34,21 @@ import type { PaneSubject } from "./pane-subject.svelte";
 const namesOrigin = (address: { origin?: string; port?: number }): boolean =>
   address.port !== undefined || !!address.origin;
 /**
+ * Whether the pane takes the origin the frame names: never for a page or a
+ * preview, which it asks the hub where to load (hub server.ts
+ * `artifactAddress`): an HTML page and a folder preview, whose own script
+ * runs in them, on an origin of that load's own, which no other frame of
+ * the same page in this tab shares (core page-writes.ts).
+ */
+const takesNamed = (frame: {
+  artifact: { kind: string };
+  origin?: string;
+  port?: number;
+}): boolean =>
+  namesOrigin(frame) &&
+  frame.artifact.kind !== "page" &&
+  frame.artifact.kind !== "preview";
+/**
  * An origin that failed, probed again while it is on screen: from 2 s,
  * doubling to 30 s, twenty times in a row (about ten minutes); then only
  * its tab coming back into view probes it, the pane still saying what
@@ -61,8 +76,9 @@ export class PreviewReach {
   readonly #deps: PreviewReachDeps;
 
   /**
-   * What the hub said when this pane asked where its open frame is served,
-   * the frame naming no origin (the hub opened none for it as it told the
+   * What the hub said when this pane asked where its open frame is served:
+   * a page or a preview, each load of which it asks ({@link takesNamed}),
+   * or a frame naming no origin (the hub opened none for it as it told the
    * frame: every preview port was in use): the address it opened then, or
    * its refusal in its own words (page-source.ts `artifactAddress`), said
    * over the well with Try again, never a cover that waits for nothing.
@@ -82,7 +98,7 @@ export class PreviewReach {
     this.#deps.paneSubject.preview?.state === "open" &&
     !this.#deps.paneSubject.unavailable &&
     this.#deps.paneSubject.preview.artifact.kind !== "browser" &&
-    !namesOrigin(this.#deps.paneSubject.preview)
+    !takesNamed(this.#deps.paneSubject.preview)
       ? this.#deps.paneSubject.preview.artifact.id
       : null
   );
@@ -106,7 +122,7 @@ export class PreviewReach {
     ) {
       return null;
     }
-    if (namesOrigin(this.#deps.paneSubject.preview)) {
+    if (takesNamed(this.#deps.paneSubject.preview)) {
       return previewRoute(this.#deps.paneSubject.preview, location);
     }
     return this.hubSaid &&

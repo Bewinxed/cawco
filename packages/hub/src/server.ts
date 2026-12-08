@@ -408,6 +408,7 @@ import {
 import type { OwedMove } from "./db/owed-moves";
 import {
   artifactOrigin,
+  loadOrigin,
   originOfKey,
   projectOfOrigin,
   projectOrigin,
@@ -607,7 +608,7 @@ import {
   previewControlRoutes,
 } from "./preview-control";
 import { parsePattern } from "./preview-hosts";
-import { hasOwnOrigin, servedByMachine } from "./preview-machine";
+import { hasOwnOrigin, isFolderRow, servedByMachine } from "./preview-machine";
 import { previewRoutes } from "./preview-routes";
 import { createPreviewService } from "./preview-service";
 import { createPreviewUnavailable } from "./preview-unavailable";
@@ -5592,8 +5593,13 @@ export const createServer = (
     servedOn: (artifactId, key) => {
       // A machine's preview's own origin serves its doc's socket and
       // actions, which the page's overlay joins there; an HTML page's own
-      // origin is the one that serves it (artifact-pages.ts `htmlPage`).
-      if (originKeyOf(artifactId) === key || embedKeyOf(artifactId) === key) {
+      // origin is the one that serves it (artifact-pages.ts `htmlPage`),
+      // and each load's own origin of it (db/previews.ts `loadOrigin`).
+      if (
+        originKeyOf(artifactId) === key ||
+        embedKeyOf(artifactId) === key ||
+        originOfKey(key) === db.artifacts.get(artifactId)?.origin
+      ) {
         return true;
       }
       if (htmlPage(artifactId)) {
@@ -5849,7 +5855,15 @@ export const createServer = (
     letGoMoved: (id, before) => artifacts.letGoMoved(id, before),
     offline: (machineId) => machineFault(machineId, "offline", { next: false }),
     paused: (machineId) => machinePause.words(machineId) ?? undefined,
-    release: (key) => previewListeners.release(key),
+    // An artifact's origin goes with every load's own origin of it.
+    release: (key) => {
+      previewListeners.release(key);
+      for (const held of db.previews.ports()) {
+        if (held.key !== key && originOfKey(held.key) === originOfKey(key)) {
+          previewListeners.release(held.key);
+        }
+      }
+    },
     row: (id) => db.artifacts.get(id),
     rowAt: (origin) => db.artifacts.byOrigin(origin),
   });
@@ -14224,11 +14238,20 @@ export const createServer = (
           // Its newest version's (a next one held for its owner's panel
           // included), as artifact_browse and a decision page's Preview
           // take it: the version the owner's panel opened last may be older.
+          // An HTML page and a folder preview, whose own script runs in
+          // them, on an origin of this load's own (db/previews.ts
+          // `loadOrigin`): another frame of the same page in the same
+          // dashboard is another origin, and reaches nothing of this one.
           artifactAddress: (id) => {
             const row = artifacts.newest(id);
             const owner = row && originKeyOf(row.id);
             if (!(row && owner)) {
               return;
+            }
+            if (htmlPage(row.id) || isFolderRow(row)) {
+              return previewListeners.address(
+                loadOrigin(row.origin, crypto.randomUUID())
+              );
             }
             return frameOrigin(row.instanceId ?? owner, {
               artifact: shownArtifact(row),
