@@ -5,7 +5,6 @@ import {
   type RuntimeStep,
   STREAM_RELAY_PORT,
   STREAM_RELAY_TLS_PORT,
-  zoneOf,
 } from "../stream-relay";
 
 /** The ports the relay answers on, by whether a name stands: its chips' and its tick's words. */
@@ -76,9 +75,9 @@ export const STREAM_RELAY_WORDS = {
     `${name} answers with Cloudflare's addresses, so it's proxied, and the proxy carries pages, not streams. Set it to DNS only at Cloudflare. It ticks once it answers with ${address}.`,
   nameElsewhere: (name: string, answers: string, machine: RelayMachine) =>
     `${name} points at ${answers}, not ${machine.name}'s ${machine.address}. Change its A record. It ticks once it answers with ${machine.address}.`,
-  /** What a name gives, and what skipping it gives up: the step's one line beside Skip. */
-  nameWhy: (name: string) =>
-    `${name} lets the stream relay answer over TLS on ${STREAM_RELAY_TLS_PORT} too, for networks that pass only encrypted traffic. Its certificate comes through Cloudflare's DNS, so ${zoneOf(name) ?? name} must be on Cloudflare. Without the name it answers plain on ${STREAM_RELAY_PORT}.`,
+  /** What a name gives, and what skipping it gives up: the step's one line beside Skip. `zone` is the name's zone (core stream-relay.ts `zoneOf`), else the name. */
+  nameWhy: (name: string, zone: string) =>
+    `${name} lets the stream relay answer over TLS on ${STREAM_RELAY_TLS_PORT} too, for networks that pass only encrypted traffic. Its certificate comes through Cloudflare's DNS, so ${zone} must be on Cloudflare. Without the name it answers plain on ${STREAM_RELAY_PORT}.`,
   /** The same line with no name known yet (reached by IP or the tailnet). */
   nameWhyNone: `A name pointing at this machine lets the stream relay answer over TLS on ${STREAM_RELAY_TLS_PORT} too, for networks that pass only encrypted traffic; its certificate comes through Cloudflare's DNS, so the name's zone must be on Cloudflare. Without one it answers plain on ${STREAM_RELAY_PORT}, which reaches most networks.`,
   nameLabel: "DNS name",
@@ -124,11 +123,9 @@ export const STREAM_RELAY_WORDS = {
   runtimeDone: "The container runtime forwards UDP and TCP",
 
   certificate: "Issue the certificate",
-  /** The certificate step with no token: how it is issued, what the token needs, and the way out. */
-  certificateToken: (name: string) => {
-    const zone = zoneOf(name) ?? name;
-    return `The certificate for ${name} is issued through Cloudflare's DNS, never over a port of this machine, so it needs ${zone} on Cloudflare and a Cloudflare API token that can edit its DNS. Paste one, or skip the name to run plain on ${STREAM_RELAY_PORT}.`;
-  },
+  /** The certificate step with no token: how it is issued, what the token needs, and the way out. `zone` is the name's zone (core stream-relay.ts `zoneOf`), else the name. */
+  certificateToken: (name: string, zone: string) =>
+    `The certificate for ${name} is issued through Cloudflare's DNS, never over a port of this machine, so it needs ${zone} on Cloudflare and a Cloudflare API token that can edit its DNS. Paste one, or skip the name to run plain on ${STREAM_RELAY_PORT}.`,
   useToken: "Use this token",
   checkingToken: "Checking…",
   certificateRunning: (name: string) => `Asking Let's Encrypt for ${name}…`,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { zoneOf } from "@cawco/core/relay-zone";
   /**
    * The stream relay's guided journey, one card in every place it is drawn
    * (the browser panel's stream when a take-over through a domain fails,
@@ -19,13 +20,12 @@
    * stream-relay.ts); what the person presses leaves as `onact`, whose
    * refusal stands under the step in the hub's words.
    */
-  import {
-    type RelayAct,
-    type RelayChoice,
-    type RelayMachine,
-    type RelayStep,
-    type RelaySummary,
-    zoneOf,
+  import type {
+    RelayAct,
+    RelayChoice,
+    RelayMachine,
+    RelayStep,
+    RelaySummary,
   } from "@cawco/core/stream-relay";
   import { commonWords } from "@cawco/core/words/common";
   import { STREAM_RELAY_WORDS as words } from "@cawco/core/words/stream-relay";
@@ -574,7 +574,9 @@
         false
       )}
     {/if}
-    <p class={NOTE}>{words.nameWhy(step.name)}</p>
+    <p class={NOTE}>
+      {words.nameWhy(step.name, zoneOf(step.name) ?? step.name)}
+    </p>
     <div class={CONTROLS}>
       {#if step.state !== "checking" && zone}
         <Button
@@ -657,7 +659,7 @@
       <!-- No token reaches the name's zone: the certificate is issued only
            through Cloudflare's DNS, so the step asks for one, or the name
            goes and the relay runs plain. -->
-      <p class={NOTE}>{words.certificateToken(relayName)}</p>
+      <p class={NOTE}>{words.certificateToken(relayName, zone ?? relayName)}</p>
       {@render tokenField(zone ?? relayName, step.tokenWhy)}
       <div class={CONTROLS}>
         <Button

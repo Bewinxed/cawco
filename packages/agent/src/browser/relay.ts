@@ -67,6 +67,7 @@ import { readWithin } from "@cawco/core/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { isPublicAddress } from "@cawco/core/public-address";
+import { zoneOf } from "@cawco/core/relay-zone";
 import type {
   RelayCertified,
   RelayCertifyArgs,
@@ -887,7 +888,11 @@ export const certifyRelay = (args: RelayCertifyArgs): Promise<RelayCertified> =>
     );
     if (code !== 0) {
       throw relayFailed(
-        RELAY_FAILURES.certificateDns(name, certbotWords(said))
+        RELAY_FAILURES.certificateDns(
+          name,
+          zoneOf(name) ?? name,
+          certbotWords(said)
+        )
       );
     }
     const expiresAt = await certificateEnd(runtime, name);
@@ -895,6 +900,7 @@ export const certifyRelay = (args: RelayCertifyArgs): Promise<RelayCertified> =>
       throw relayFailed(
         RELAY_FAILURES.certificateDns(
           name,
+          zoneOf(name) ?? name,
           "certbot exited 0 and no certificate stands in its volume"
         )
       );
@@ -1101,7 +1107,12 @@ export const renewRelay = (
     );
     if (code !== 0) {
       throw relayFailed(
-        RELAY_FAILURES.renewRefused(hostname(), name, certbotWords(said))
+        RELAY_FAILURES.renewRefused(
+          hostname(),
+          name,
+          zoneOf(name) ?? name,
+          certbotWords(said)
+        )
       );
     }
     const after = await certificateEnd(runtime, name);
