@@ -34,7 +34,6 @@
 - Colour appears only where it means something: the act, status, identity, focus, and data past a threshold.
 - Coral (`accent`) is the act: one `primary` button per surface, on the act the surface is for. Every other button is `neutral`, or `ghost` where quiet, `destructive` (red ink, filled only under the pointer), `grant` or `link`. It also marks what is selected, focused or checked. Advice wears a badge; status wears a status hue.
 - Status: `danger` failed, `caution` warns, `needs` waits on you (yellow), `success` done, `live` working. A label (`label-<hue>`) is a hue picked to tell things apart (accounts, columns, charts) and means nothing else.
-- Status shows as its glyph and hue; its word is the glyph's accessible name and tooltip.
 - The focus ring (`accent`) means focus. A text field shows focus by its caret and its frame's edge, with no ring.
 - The option chip is the one control that picks an answer. A setting that cannot change where it is shown is the same chip, sunk.
 - A count shows only above zero, unless zero is itself the reading.
