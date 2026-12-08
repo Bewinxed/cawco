@@ -39,7 +39,10 @@ import {
   CreateRecordSchema,
   recordedPool,
 } from "@cawco/core/object-pool";
-import { ownCommitsShell } from "@cawco/core/own-commits";
+import {
+  FETCH_ORIGIN_BRANCHES,
+  ownCommitsShell,
+} from "@cawco/core/own-commits";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import {
   appleBuildsDir,
@@ -1031,7 +1034,7 @@ const cutClone = async (
         )
     );
     // The origin it was cut from, as this host read it from the source: the
-    // one URL an archive refreshes the base from ({@link refreshBase}).
+    // one URL an archive refreshes origin's branches from ({@link refreshOrigin}).
     await writeStateFile(
       workspaceCreateFile(id),
       JSON.stringify({
@@ -1587,30 +1590,27 @@ const createdPath = async (id: string): Promise<string | undefined> => {
 const strayEntries = async (path: string): Promise<string[]> =>
   straysIn(path, await placedAsMade(path));
 
-/** A branch name taken into a refspec: no option, no second refspec, no `:`. */
-const BRANCH_NAME = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/u;
-
 /**
- * `origin`'s `base` fetched into the clone's `origin/<base>` before what it
- * holds is read ({@link holding}): a commit whose change landed on the base
- * under another hash, by another workspace, after this clone last fetched,
- * is matched by its patch only once the clone has that base (core
- * own-commits.ts). Git on this host once its boundary is closed
- * ({@link closedCloneGit}'s checks first), from the URL the cut recorded
- * ({@link CreateRecord}), never one the clone's config names now, with the
- * credential the cut fetched with ({@link hubGitEnv} for the hub's remote).
- * No boundary is started for it. A clone with no such record, or a fetch
- * that fails, is read with the base it has: a stale base only ever keeps
- * more, and the log says why.
+ * Every branch of `origin` fetched into the clone's remote-tracking refs
+ * before what it holds is read ({@link holding}), those gone from `origin`
+ * pruned: a commit counts as safe once any of them holds it (core
+ * own-commits.ts), and a commit whose change landed on the base under
+ * another hash, by another workspace, after this clone last fetched, is
+ * matched by its patch only once the clone has that base. A clone is cut
+ * with its base alone fetched, so a branch another workspace pushed its
+ * commits to (origin's cawco/design-line, 2026-12-07) was on no ref of it.
+ * Git on this host once its boundary is closed ({@link closedCloneGit}'s
+ * checks first), from the URL the cut recorded ({@link CreateRecord}),
+ * never one the clone's config names now, with the credential the cut
+ * fetched with ({@link hubGitEnv} for the hub's remote). No boundary is
+ * started for it. A clone with no such record, or a fetch that fails, is
+ * read with the refs it has: stale refs only ever keep more, and the log
+ * says why.
  */
-const refreshBase = async (
+const refreshOrigin = async (
   workspace: WorkspaceRef,
-  access: CopyAccess,
-  base: string | undefined
+  access: CopyAccess
 ): Promise<void> => {
-  if (!(base && BRANCH_NAME.test(base))) {
-    return;
-  }
   const record = await readRecord(
     workspaceCreateFile(workspace.id),
     CreateRecordSchema
@@ -1635,12 +1635,13 @@ const refreshBase = async (
     "fetch",
     "--quiet",
     "--no-tags",
+    "--prune",
     "--no-write-fetch-head",
     origin,
-    `+refs/heads/${base}:refs/remotes/origin/${base}`
+    FETCH_ORIGIN_BRANCHES
   ).catch((error: Error) =>
     console.warn(
-      `[workspace] ${workspace.id}: origin's ${base} was not fetched before its clone was read, so it is read against the ${base} it last fetched: ${error.message}`
+      `[workspace] ${workspace.id}: origin's branches were not fetched before its clone was read, so it is read against the ones it last fetched: ${error.message}`
     )
   );
 };
@@ -1791,7 +1792,7 @@ const notLanded = (landed: readonly string[] | undefined): string[] => {
 
 /**
  * How many commits the clone holds that are nowhere else (core
- * own-commits.ts: none of `origin`'s refs has them, `landed` does not reach
+ * own-commits.ts: no remote-tracking branch has them, `landed` does not reach
  * them, and no commit on `origin/<base>` carries the same change), by git on
  * this host once its boundary is closed, as {@link writeCarry} runs it.
  */
@@ -2535,7 +2536,7 @@ const readAndClose = async (
         held: await keepHeld(workspace, access, { ...NOTHING_HELD, refused }),
       };
     }
-    await refreshBase(workspace, access, request.base);
+    await refreshOrigin(workspace, access);
   }
   const held = access
     ? await holding(workspace, access, skip, request.base, request.landed)
