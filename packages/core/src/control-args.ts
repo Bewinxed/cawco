@@ -756,6 +756,14 @@ const SCHEMAS = {
   stageRender: tuple([WorkspaceRef, RenderAsk]),
   stageTune: tuple([WorkspaceRef, text, TUNE_SCHEMAS.ask]),
   stageWrite: tuple([WorkspaceRef, SheetWrite]),
+  stageBuild: tuple([
+    WorkspaceRef,
+    object({ artifact: text, files: texts, have: optional(text) }),
+  ]),
+  stageBuildFiles: tuple([
+    WorkspaceRef,
+    object({ artifact: text, files: texts, key: text, names: texts }),
+  ]),
   stageWarm: tuple([
     WorkspaceRef,
     object({ by: text, canvases: array(texts) }),

@@ -21,6 +21,7 @@ import type {
   PreviewSource,
   PreviewUnavailable,
 } from "./preview/protocol";
+import type { MediaBuild } from "./stage-build";
 import type { PartRead } from "./stage-graph";
 import type { MeasureAsk, MeasureRead } from "./stage-measure";
 import type { TuneKeep, TuneWritten } from "./stage-tune";
@@ -164,22 +165,6 @@ export const PAGE_EMBED_LAID = "cawco:page-laid";
 export const CANVAS_EMBED_FAILED = "cawco:embed-failed";
 
 /**
- * A canvas embed's module graph, before it fetches any of it: the message
- * it posts to the page holding it as its page is read, `{ type, urls }`,
- * each module's absolute address. It fetches nothing of it until the page
- * answers {@link CANVAS_EMBED_GO}, and loads its stories on
- * {@link CANVAS_EMBED_READY} (dashboard decisions host embed-turns.ts: a
- * page's embeds fetch together, each module asked of the network once).
- */
-export const CANVAS_EMBED_GRAPH = "cawco:embed-graph";
-
-/** The page's answer to {@link CANVAS_EMBED_GRAPH}, `{ type, urls }`: the embed's share of its graph, the modules it fetches now (absolute addresses; none where others fetch them all). */
-export const CANVAS_EMBED_GO = "cawco:embed-go";
-
-/** The page's word once every module of an embed's graph has arrived in one of its frames, `{ type, urls }`: the rest of its graph, which it loads from the cache, then its stories. */
-export const CANVAS_EMBED_READY = "cawco:embed-ready";
-
-/**
  * The page's word that an embed's box has stood in its view, `{ type }`,
  * once its frame has loaded: the embed's own observer can't see it while its
  * frame stands at no height, waiting for the shape it says. From then it
@@ -187,15 +172,6 @@ export const CANVAS_EMBED_READY = "cawco:embed-ready";
  * (agent canvas runtime `settledHeight`).
  */
 export const CANVAS_EMBED_SEEN = "cawco:embed-seen";
-
-/**
- * A canvas embed's share of its graph has arrived (every `modulepreload` of
- * it answered; on a page of its own, its whole graph), the message it posts
- * to the page holding it, `{ type }`: those modules are the page's now, so
- * another embed asking for them asks the network for none (dashboard
- * decisions host embed-turns.ts).
- */
-export const CANVAS_EMBED_FETCHED = "cawco:embed-fetched";
 
 /**
  * A canvas frame's pane put away (`away: true`) or brought back
@@ -208,18 +184,6 @@ export const CANVAS_EMBED_FETCHED = "cawco:embed-fetched";
  * the frame can tell it is skipped.
  */
 export const CANVAS_AWAY = "cawco:away";
-
-/** The canvas page's count of its preloads (stage-host host.ts `serveCanvas`), read by the runtime. */
-export interface CanvasGraph {
-  /** Its share's preloads: the whole graph on a page of its own, the page's {@link CANVAS_EMBED_GO} in a Preview (unknown until then). */
-  asked: number;
-  done: number;
-  /** Settles once the page may load its stories: at once on a page of its own, on {@link CANVAS_EMBED_READY} in a Preview. */
-  go: Promise<void>;
-  whole: boolean;
-}
-/** The event the canvas page dispatches once every preload of its graph answered. */
-export const CANVAS_GRAPH_FETCHED = "cawco:graph-fetched";
 
 /** A canvas embed's shape as it said it (`CANVAS_EMBED_SIZE`), CSS px: its height, and its widest story's width (null where none says one). */
 export interface EmbedShape {
@@ -260,6 +224,8 @@ export type DecisionMedia = {
   revision: number;
   /** A design graph's shapes as embeds said them and as its stage drew its stories: a Preview's skeleton stands at them. */
   shapes?: CanvasShapes;
+  /** A design graph's build, which its Previews draw from (stage-build.ts); none for a design folder, or anything else the hub builds nothing of. */
+  build?: MediaBuild;
   /**
    * Why the hub knows this version can't be shown now (hub
    * preview-unavailable.ts): the Preview draws it in its place, and the hub
@@ -1317,18 +1283,21 @@ export interface DesignOpened {
 }
 
 /**
- * The daemon's control method that warms one stage for a decision page as
- * it goes out ({@link StageWarm}): answered at once, the warm-up run after.
+ * The daemon's control method that warms one stage for a design graph
+ * waiting on the person ({@link StageWarm}): answered at once, the warm-up
+ * run after.
  */
 export const STAGE_WARM = "stageWarm";
 
 /**
- * A stage warmed for a decision page whose Previews show canvases on it:
- * started or woken, and each canvas's Preview page asked of it, which
- * compiles that page's whole module graph before the person opens it.
+ * A stage warmed for a design graph waiting on the person in its panel:
+ * started or woken, and each canvas's page asked of it as the panel asks
+ * for it, which compiles its module graph before the person opens it. A
+ * decision page's Previews draw from the design's build instead
+ * (stage-build.ts).
  */
 export interface StageWarm {
-  /** What warms it, as the stage's use log names it: the page that went out. */
+  /** What warms it, as the stage's use log names it. */
   by: string;
   /** Each canvas's states files, from the clone's root, every one on this stage. */
   canvases: string[][];

@@ -759,6 +759,8 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     /** Its asker's: the render is let go once it aborts. */
     signal: AbortSignal
   ) => {
+    // Every create, update and read of it comes here: its build for the views that only show it is made current too (stage-builds.ts).
+    deps.ensureBuild(row.id, "its design graph was made, changed or read");
     const held = drawnHeld(row, opened.report);
     const directions = argDirections(sheetOf(row)?.spec);
     if (readerOwed(held, directions).length === 0) {

@@ -17,9 +17,10 @@
  * story file up. Its rules, the spec's:
  *
  * - starts on the first {@link ensureStage} (an `artifact_create` of a
- *   sheet, an agent's read), the first warm-up of a decision page sent with
- *   a Preview of one of its sheets ({@link warmStage}, created or revised),
- *   or the first request a preview of it relays ({@link wakeSource}),
+ *   sheet, an agent's read), the first warm-up of a design graph waiting
+ *   on the person ({@link warmStage}), a build of a design graph whose
+ *   files moved ({@link buildStage}), or the first request a preview of it
+ *   relays ({@link wakeSource}),
  *   answering `live` within {@link STAGE_READY_MS} or `error`;
  * - installs its project first when its lockfile or package.json moved past
  *   its last install (stage-install.ts), and, live, is installed and started
@@ -32,7 +33,8 @@
  *   once, until the next use starts it;
  * - sleeps once {@link STAGE_IDLE_MS} pass with no viewer (an open socket
  *   through a preview of it) and no use (a request, an agent's read, a
- *   decision page's warm-up); the next use wakes it;
+ *   warm-up, a build); the next use wakes it: a stage started to build
+ *   sleeps after the build on that rule;
  * - sleeps, the one with no viewer looked at least recently first (a
  *   preview's request or viewer; never a warm-up or an agent's read), when
  *   another starts and the machine would otherwise be left short of memory
@@ -130,6 +132,15 @@ import {
   WRITE_PATH,
 } from "@cawco/core/stage";
 import {
+  BUILD_PATH,
+  builtFilesBase,
+  type CanvasBuildAsk,
+  type StageBuild,
+  type StageBuildAnswer,
+  type StageBuildFiles,
+  type StageBuildFilesAsk,
+} from "@cawco/core/stage-build";
+import {
   TUNE_PATH,
   type TuneAsk,
   type TuneTraced,
@@ -202,6 +213,12 @@ import {
   stagePids,
 } from "./preview-room";
 import { fromPromise } from "./rejected";
+import {
+  buildRecord,
+  builtFiles,
+  keepBuild,
+  recordStands,
+} from "./stage-build";
 import {
   copyBack,
   dropPin,
@@ -2426,21 +2443,21 @@ export async function drawServed(
   }
 }
 
-/** Each canvas's Preview page asked of its stage and not answered yet, by stage and address: a warm-up of it asked meanwhile joins the one walk. */
+/** Each canvas's page asked of its stage and not answered yet, by stage and address: a warm-up of it asked meanwhile joins the one walk. */
 const warming = makeJoin<string, void, Error>();
 
 /**
- * Canvas `files` (from the stage's root) asked of its stage as a decision
- * page's Preview asks for it (`by=embed`): serving it walks and compiles
- * its whole static graph (stage-host host.ts `closureOf`, through Vite's
- * own `warmupRequest`), so the Preview's first open finds every module
+ * Canvas `files` (from the stage's root) asked of its stage as the
+ * person's panel asks for it: serving it walks and compiles its first
+ * section's whole static graph (stage-host host.ts `closureOf`, through
+ * Vite's own `warmupRequest`), so the panel's open finds every module
  * transformed. One walk per stage and canvas at a time.
  */
-const walkedAsEmbed = (
+const walkedAsPanel = (
   stage: Stage,
   files: string[]
 ): Effect.Effect<void, Error> => {
-  const path = `${canvasPath(files, {})}&by=embed`;
+  const path = canvasPath(files, {});
   return warming.run(
     `${stage.key} ${path}`,
     askStage(stage, path, "serve its canvas page", async (response, cut) => {
@@ -2467,10 +2484,10 @@ const walkedAsEmbed = (
 };
 
 /**
- * A stage warmed for a decision page as it goes out (core `StageWarm`):
- * started or woken as {@link ensureStage} starts it, a use by the page,
- * then each canvas its Previews show walked as their embed's page walks
- * it ({@link walkedAsEmbed}). A stage in `error` is started again, as the
+ * A stage warmed for a design graph waiting on the person (core
+ * `StageWarm`): started or woken as {@link ensureStage} starts it, a use,
+ * then each canvas walked as the person's panel walks it
+ * ({@link walkedAsPanel}). A stage in `error` is started again, as the
  * page's open would start it anyway: the warm-up gives it a head start.
  * Never rejects: one that fails is logged and changes nothing the person
  * sees; the Preview's own open says the stage's state as it always has.
@@ -2505,7 +2522,7 @@ export async function warmStage(
     await runPromise(
       Effect.all(
         canvases.map((stories) =>
-          walkedAsEmbed(
+          walkedAsPanel(
             stage,
             stories.map((story) => relative(stage.root, story))
           )
@@ -2518,6 +2535,103 @@ export async function warmStage(
       `[stage] ${shortId(workspace.id)}: not warmed for ${warm.by}: ${error instanceof Error ? error.message : String(error)}`
     );
   }
+}
+
+/** Each design graph's build asked and not answered yet, by its artifact: a second ask meanwhile joins the one build. */
+const buildsRunning = makeJoin<string, StageBuildAnswer, Error>();
+
+/** What a stage's build answers (core `CanvasBuildOutput`), read as the stage wrote it. */
+const CanvasBuildOutputSchema = z.object({
+  document: z.string(),
+  entry: z.array(z.string()),
+  files: z.array(z.string()),
+  inputs: z.array(z.string()),
+  stories: z.record(z.string(), z.record(z.string(), z.array(z.string()))),
+});
+
+/**
+ * A design graph's build for the views that only show it (core
+ * stage-build.ts): the build the hub holds (`have`) still standing when
+ * every file it read is as it was (stage-build.ts `recordStands`), with no
+ * stage woken; else the one this machine kept, when it stands; else built
+ * now by the stage of its states files, started or woken for it, and kept.
+ * A build that can't be made answers why, in the stage's words.
+ */
+export async function buildStage(
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  ask: StageBuild
+): Promise<StageBuildAnswer> {
+  return await buildsRunning.runPromise(`${workspace.id} ${ask.artifact}`, () =>
+    buildNow(ports, workspace, ask).catch(
+      (error: unknown): StageBuildAnswer => ({
+        failed: error instanceof Error ? error.message : String(error),
+      })
+    )
+  );
+}
+
+async function buildNow(
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  ask: StageBuild
+): Promise<StageBuildAnswer> {
+  const tree = await treeOf(workspace, ports);
+  const stories = ask.files.map((file) => storyPath(tree, file));
+  const [first] = stories;
+  if (!first) {
+    return { failed: "A design graph names no states file to build." };
+  }
+  const { root } = stageFor(tree, first);
+  const files = stories.map((story) => relative(root, story));
+  const kept = await buildRecord(root, ask.artifact);
+  if (kept && (await recordStands(kept, files))) {
+    return kept.built.key === ask.have
+      ? { fresh: true }
+      : { built: kept.built };
+  }
+  const stage = await storyStage(tree, first, `a build of ${ask.artifact}`);
+  const startedAt = Date.now();
+  const output = await answered(
+    stage,
+    BUILD_PATH,
+    "build its design graph",
+    CanvasBuildOutputSchema,
+    {
+      files,
+      name: ask.artifact,
+      base: builtFilesBase(ask.artifact),
+    } satisfies CanvasBuildAsk
+  );
+  const built = await keepBuild(
+    stage.root,
+    ask.artifact,
+    files,
+    output,
+    startedAt,
+    Date.now() - startedAt
+  );
+  console.info(
+    `[stage] ${shortId(workspace.id)}: built ${ask.artifact} (${files.length} states files, ${Object.keys(built.files).length} files) in ${built.ms} ms`
+  );
+  return { built };
+}
+
+/** Files of a design graph's build `ask.key` the hub doesn't hold yet, read off this machine's copy (stage-build.ts `builtFiles`). */
+export async function stageBuildFiles(
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  ask: StageBuildFilesAsk
+): Promise<StageBuildFiles> {
+  const tree = await treeOf(workspace, ports);
+  const [first] = ask.files;
+  if (!first) {
+    return { files: {} };
+  }
+  const { root } = stageFor(tree, storyPath(tree, first));
+  return {
+    files: await builtFiles(root, ask.artifact, ask.key, ask.names),
+  };
 }
 
 /**

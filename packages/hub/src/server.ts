@@ -212,6 +212,7 @@ import {
   type StageStatus,
   storiesKey,
 } from "@cawco/core/stage";
+import { STAGE_BUILD, STAGE_BUILD_FILES } from "@cawco/core/stage-build";
 import { STAGE_TUNE, tuneAskOf } from "@cawco/core/stage-tune";
 import {
   FleetSyncReportSchema,
@@ -775,6 +776,7 @@ import {
   viaSshForward,
 } from "./ssh-door";
 import { createSshTunnels } from "./ssh-tunnels";
+import { createStageBuilds } from "./stage-builds";
 import { templateOf } from "./stages";
 import { createStartHolds } from "./start-holds";
 import { createStartModelMoves } from "./start-model-moves";
@@ -5001,6 +5003,25 @@ export const createServer = (
     reach,
     under: (session) => sessionsUnder(db, session.id),
   });
+  // Design graphs built for the views that only show them, kept by the hub and served by its preview server (stage-builds.ts).
+  const stageBuilds = createStageBuilds({
+    build: async (at, ask) => {
+      const staged = await onStage(at, STAGE_BUILD, (ref) => [ref, ask]);
+      return staged instanceof ElysiaStatus
+        ? { refused: staged.response.detail }
+        : staged.result;
+    },
+    files: async (at, ask) => {
+      const staged = await onStage(at, STAGE_BUILD_FILES, (ref) => [ref, ask]);
+      return staged instanceof ElysiaStatus
+        ? { refused: staged.response.detail }
+        : staged.result;
+    },
+    lifetime,
+    moved: (id) => previewsMoved([id]),
+    row: (id) => db.artifacts.get(id),
+    shown: () => artifacts.builtShown(),
+  });
   const artifacts: Artifacts = createArtifacts({
     decides: {
       routed: (asker, row, page) => settling.routed(asker, row, page),
@@ -5301,7 +5322,14 @@ export const createServer = (
       });
       return staged instanceof ElysiaStatus ? staged : staged.result;
     },
-    // A decision page's Previews' stage warmed as it goes out; the machine answers before the warm-up runs.
+    ensureBuild: (id, why) => {
+      lifetime.fork(
+        "stage build made current",
+        Effect.promise(() => stageBuilds.ensure(id, why, true))
+      );
+    },
+    builtMedia: (id) => stageBuilds.media(id),
+    // A waiting design graph's stage kept up; the machine answers before the warm-up runs.
     warmStage: async (at, warm) => {
       const staged = await onStage(at, STAGE_WARM, (ref) => [ref, warm]);
       return staged instanceof ElysiaStatus ? staged : undefined;
@@ -14203,6 +14231,7 @@ export const createServer = (
               origin === null ? undefined : db.artifacts.byOrigin(origin);
             return row && servedByMachine(row) ? reviveServed(row) : undefined;
           },
+          built: (id) => stageBuilds.fresh(id),
           unreachable: (key, upstream) =>
             previewService.unreachable(key, upstream),
         })

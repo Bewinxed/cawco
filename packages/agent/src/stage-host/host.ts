@@ -43,8 +43,10 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   watch,
   writeFileSync,
@@ -62,10 +64,6 @@ import {
 import { hostEnvironment } from "@cawco/core/session-env";
 import {
   AS_PAGE,
-  CANVAS_EMBED_GO,
-  CANVAS_EMBED_GRAPH,
-  CANVAS_EMBED_READY,
-  CANVAS_GRAPH_FETCHED,
   CANVAS_PATH,
   CANVAS_PLAN_ID,
   COMPONENTS_PATH,
@@ -121,6 +119,11 @@ import {
   WEIGHT_PATH,
   WRITE_PATH,
 } from "@cawco/core/stage";
+import {
+  BUILD_PATH,
+  type CanvasBuildAsk,
+  type CanvasBuildOutput,
+} from "@cawco/core/stage-build";
 import type { OwnAnswer, OwnCode } from "@cawco/core/stage-own";
 import { TUNE_PATH, tuneAskOf } from "@cawco/core/stage-tune";
 import {
@@ -131,7 +134,7 @@ import { lastLines } from "@cawco/core/words/helpers";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { transformCode } from "@code-inspector/core";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
-import { Cache, Duration, Effect, Exit } from "effect";
+import { Cache, Duration, Effect, Exit, Semaphore } from "effect";
 import { parse as lex, init as lexerReady } from "es-module-lexer";
 import type {
   Connect,
@@ -149,6 +152,7 @@ import {
   readStoryFile,
   StoryRefusal,
   storyNames,
+  storyOnly,
   storyStatement,
   writeArgs,
   writeStoryOp,
@@ -1287,7 +1291,7 @@ const SVELTE_BOUNDARY = `<script>
  * `null` from a Svelte older than 5.3, which has no boundary: its stories
  * mount bare, and a throw after the mount stands as the page's error.
  */
-async function svelteBoundary(): Promise<string> {
+async function svelteBoundary(dev: boolean): Promise<string> {
   const { href } = projectPackage("svelte", "./compiler");
   const compiler: {
     compile: (
@@ -1297,7 +1301,7 @@ async function svelteBoundary(): Promise<string> {
   } = await import(href);
   try {
     return compiler.compile(SVELTE_BOUNDARY, {
-      dev: true,
+      dev,
       filename: "cawco-boundary.svelte",
       generate: "client",
     }).js.code;
@@ -1314,7 +1318,7 @@ const SVELTE_PROPS = `export function reactive(value) {
 `;
 
 /** The project's Svelte compiling the props holder as a runes module, as vite-plugin-svelte compiles a `.svelte.js` file. */
-async function svelteProps(): Promise<string> {
+async function svelteProps(dev: boolean): Promise<string> {
   const { href } = projectPackage("svelte", "./compiler");
   // The project's own Svelte, at a path known only now: TypeScript types
   // what a run-time path imports as any, so it is read as what is used of it.
@@ -1325,7 +1329,7 @@ async function svelteProps(): Promise<string> {
     ) => { js: { code: string } };
   } = await import(href);
   return compiler.compileModule(SVELTE_PROPS, {
-    dev: true,
+    dev,
     filename: "cawco-props.svelte.js",
     generate: "client",
   }).js.code;
@@ -1852,45 +1856,14 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
 };
 
 /**
- * The canvas page's preloads of its whole graph, each counted as it answers
- * (core `CanvasGraph`): once every one has, the page dispatches
- * `CANVAS_GRAPH_FETCHED`, so an embed tells the page holding it its graph
- * arrived before it evaluates it (runtime.ts, `CANVAS_EMBED_FETCHED`).
- * Measured on caw-panel's States, cold: its 839 preloads answered 1.5 s
- * in, its frame drew 3.8 s in; the 2.3 s between are the page's main thread
- * evaluating the graph, which the next embed's fetch may overlap.
- *
- * Each preload's answer is heard by one listener on the document (`load`
- * and `error` reach it in their capture phase), never by a handler of its
- * own: a handler attribute is a script the frame compiles, 665 of them for
- * a 665-module graph.
- *
- * A Preview's page (`embed`, framed) asks for none of its graph until the
- * page holding it says so (dashboard decisions host embed-turns.ts: a
- * page's embeds fetch together, each module asked of the network once): it
- * tells that page every module's address (core `CANVAS_EMBED_GRAPH`),
- * preloads its share on `CANVAS_EMBED_GO` (counted as above: its `asked`),
- * and the rest of its graph, which another frame's fetch has put in the
- * renderer's cache, on `CANVAS_EMBED_READY`, which settles the graph's `go`
- * (the runtime loads its stories after it). Any other page, or one opened
- * on its own, preloads its graph as it is read.
+ * The canvas page's preloads of its whole graph: the browser fetches every
+ * module of it at once, ahead of the entry's import of each in turn. The
+ * page's key is put on each as on its scripts ({@link keyedPage}).
  */
-const graphPreloads = (urls: string[], embed: boolean, key: string): string => {
-  const count = `var g=window.__cawcoGraph={asked:${urls.length},done:0,whole:false,go:null};function check(){if(!g.whole&&g.done>=g.asked){g.whole=true;document.removeEventListener("load",heard,true);document.removeEventListener("error",heard,true);dispatchEvent(new Event(${JSON.stringify(CANVAS_GRAPH_FETCHED)}))}}function heard(e){var t=e.target;if(!(t instanceof HTMLLinkElement&&t.rel==="modulepreload"))return;g.done+=1;check()}document.addEventListener("load",heard,true);document.addEventListener("error",heard,true);`;
-  if (!embed) {
-    return `<script>(function(){${count}g.go=Promise.resolve()})();</script>${urls
-      .map((url) => `<link rel="modulepreload" href="${escapeAttr(url)}">`)
-      .join("")}`;
-  }
-  // At the page's key, as `keyedPage` keys its tags (the modules' own imports ask for them so); JSON in a script element: no `<` closes it early.
-  const list = JSON.stringify(urls.map((url) => keyedUrl(url, key))).replaceAll(
-    "<",
-    "\\u003c"
-  );
-  const go = JSON.stringify(CANVAS_EMBED_GO);
-  const ready = JSON.stringify(CANVAS_EMBED_READY);
-  return `<script>(function(){var u=${list};${count}function preload(list){var f=document.createDocumentFragment();list.forEach(function(x){var l=document.createElement("link");l.rel="modulepreload";l.href=x;f.appendChild(l)});document.head.appendChild(f)}g.go=new Promise(function(go){if(window.parent===window){preload(u);go();return}addEventListener("message",function hear(e){var d=e.data;if(e.source!==window.parent||!d||!Array.isArray(d.urls))return;if(d.type===${go}){g.asked=d.urls.length;preload(d.urls);check()}else if(d.type===${ready}){removeEventListener("message",hear);preload(d.urls);go()}});window.parent.postMessage({type:${JSON.stringify(CANVAS_EMBED_GRAPH)},urls:u.map(function(x){return new URL(x,location.href).href})},"*")})})();</script>`;
-};
+const graphPreloads = (urls: string[]): string =>
+  urls
+    .map((url) => `<link rel="modulepreload" href="${escapeAttr(url)}">`)
+    .join("");
 
 /** The canvas's page, through the project's own HTML transforms. */
 async function serveCanvas(
@@ -1906,21 +1879,18 @@ async function serveCanvas(
     const plans = planOf(files);
     const plan = JSON.stringify(plans).replaceAll("<", "\\u003c");
     const by = asked.get("by");
-    const embed = by === "embed";
-    // The sections the page loads at once: an embed's every one (runtime.ts `pump`); a stage's render, every one its sweep takes; a panel's, its first, the others as each nears the view.
-    let loaded = files.slice(0, 1);
-    if (embed) {
-      loaded = files;
-    } else if (by === "stage") {
-      loaded = sweptFiles(files, plans, asked.get(RENDER_STATE_PARAM));
-    }
+    // The sections the page loads at once: a stage's render, every one its sweep takes; a panel's, its first, the others as each nears the view. A Preview's page is a build's (core stage-build.ts), never the live stage's.
+    const loaded =
+      by === "stage"
+        ? sweptFiles(files, plans, asked.get(RENDER_STATE_PARAM))
+        : files.slice(0, 1);
     freshen(dev);
     // The stage's own page reads the report: its entry is the reader's; every other page's draws alone.
     const entry = by === "stage" ? CANVAS_READER_ENTRY : CANVAS_ENTRY;
     const urls = await settledClosureOf(dev, loaded, entry);
     // One key for the page's tags and its graph's list, read once its graph has settled.
     const key = generationOf(dev);
-    const preloads = graphPreloads(urls, embed, key);
+    const preloads = graphPreloads(urls);
     const html = keyedPage(
       await dev.transformIndexHtml(
         req.url ?? CANVAS_PATH,
@@ -1939,6 +1909,507 @@ async function serveCanvas(
     next(error);
   }
 }
+
+/**
+ * A design graph's states files built for the views that only show them
+ * (core stage-build.ts): the project's own Vite's `build` in development
+ * mode, from the project's own config with every one of its plugins but
+ * SvelteKit's app build ({@link KIT_APP_BUILD}), and the stage's own: the
+ * same plugins, stand-ins, adapter and runtime the live stage serves, so a
+ * story drawn from the build is the same code the person's panel draws.
+ * One entry, the canvas page, which reaches each states file through an
+ * `import()`, so the bundler writes a chunk per states file and shares the
+ * rest; content-hashed files under `base`, written into the stage's own
+ * `.cawco/stage/builds/<name>/`, and nothing into the project.
+ */
+const BUILDS_DIR = resolve(root, ".cawco/stage/builds");
+
+/**
+ * SvelteKit's plugins that make the app's own build (its client and server
+ * entries, the adapter's output, the service worker) or guard its server
+ * modules from that client, left out of a stage's build by name as
+ * Storybook's SvelteKit framework leaves them out of its own (its preset's
+ * `vite-plugin-sveltekit-compile` and `-guard`); Kit's setup, its aliases
+ * and virtual modules stay. Read for Kit 3.5's names. A plugin of the
+ * project's own that makes its app's build reads `CAWCO_STAGE` to stand
+ * aside, as one does for Storybook's `STORYBOOK`.
+ */
+const KIT_APP_BUILD = new Set([
+  "vite-plugin-sveltekit-adapter",
+  "vite-plugin-sveltekit-compile",
+  "vite-plugin-sveltekit-guard",
+  "vite-plugin-sveltekit-service-worker",
+]);
+
+/**
+ * What Kit's app build (its `vite-plugin-sveltekit-compile`, left out)
+ * defines for the client's runtime, as its dev server defines them: no page
+ * payload (a stage's page is no route Kit rendered, so its client reads
+ * `{}`, as in the live stage), and every load hook possible.
+ */
+const KIT_BUILT = {
+  __SVELTEKIT_PAYLOAD__: "undefined",
+  __SVELTEKIT_HAS_SERVER_LOAD__: "true",
+  __SVELTEKIT_HAS_UNIVERSAL_LOAD__: "true",
+  __SVELTEKIT_HAS_REROUTE__: "true",
+};
+
+/** A build's own name for its folder: an artifact's id, nothing that leaves the builds folder. */
+const BUILD_NAME = /^[\w-]{1,64}$/u;
+
+/** What the stage uses of Vite's `loadConfigFromFile` and `build`. */
+interface ViteBuilds {
+  build: (config: object) => Promise<unknown>;
+  loadConfigFromFile: (
+    env: {
+      command: "build";
+      isPreview: false;
+      isSsrBuild: false;
+      mode: string;
+    },
+    configFile: string,
+    configRoot: string,
+    logLevel: "warn"
+  ) => Promise<{
+    config: Record<string, unknown>;
+    dependencies: string[];
+    path: string;
+  } | null>;
+}
+
+/** A plugin of a config, as Vite takes them: a plugin, a falsy value, a promise of one, or a list of any of these. */
+async function flatPlugins(list: unknown): Promise<ConfigPlugin[]> {
+  const got = await list;
+  if (Array.isArray(got)) {
+    return (await Promise.all(got.map(flatPlugins))).flat();
+  }
+  return got && typeof got === "object" ? [got as ConfigPlugin] : [];
+}
+
+/** What a build reads of a config's plugin: its name. */
+interface ConfigPlugin {
+  name?: unknown;
+}
+
+/**
+ * The canvas's entry in a build: the live entry ({@link entryModule}) with
+ * each states file's section reached by a literal `import()`, which the
+ * bundler makes a chunk of, and no module runner (a story that seeds its
+ * own module state seeds the page's, canvas runtime.ts `seeded`). The house
+ * faces' rules name their files under the build's `base`.
+ */
+function builtEntry(stories: Record<string, string[]>, base: string): string {
+  const styles = globalStyles()
+    .map((style) => `  await import(${JSON.stringify(style)});`)
+    .join("\n");
+  const preview = previewFile();
+  const sections = Object.entries(stories)
+    .map(([file, names]) => {
+      const each = names.map(
+        (name) =>
+          `    ${JSON.stringify(name)}: () => import(${JSON.stringify(storySectionId(file, name).slice(1))}),`
+      );
+      return `  ${JSON.stringify(file)}: {\n${each.join("\n")}\n  },`;
+    })
+    .join("\n");
+  return `import { mountStory } from "${VIRTUAL_STAGE}adapter.js";
+import { boot } from "${VIRTUAL_STAGE}runtime.js";
+const SECTIONS = {
+${sections}
+};
+/** The stories of states file \`file\` the page draws: its \`story\`s (\`Story\` or \`file:Story\`), else every one. */
+const drawnOf = (file) => {
+  const own = SECTIONS[file] ?? {};
+  const asked = new URLSearchParams(location.search).getAll("story").flatMap((name) => {
+    const cut = name.lastIndexOf(":");
+    const inFile = cut > 0 ? name.slice(0, cut) : file;
+    const story = cut > 0 ? name.slice(cut + 1) : name;
+    return inFile === file && story in own ? [story] : [];
+  });
+  return asked.length > 0 ? asked : Object.keys(own);
+};
+boot({
+  adapter: { mountStory },
+  shared: async () => {
+${styles}
+${
+  preview
+    ? `    const preview = await import(${JSON.stringify(preview)});
+    return preview.default ?? preview;`
+    : "    return {};"
+}
+  },
+  root: ${JSON.stringify(root)},
+  tokens: ${JSON.stringify(CANVAS_TOKENS)},
+  faces: ${JSON.stringify(CANVAS_FACES.replaceAll("url(faces/", `url(${base}faces/`))},
+  load: async (file) => {
+    const own = SECTIONS[file];
+    if (!own) {
+      throw new Error(file + " is not in this build of the design graph.");
+    }
+    const parts = await Promise.all(drawnOf(file).map((name) => own[name]()));
+    if (parts.length === 0) {
+      throw new Error(file + " has no story to draw.");
+    }
+    return { SHEET: parts[0].SHEET, module: Object.assign({}, ...parts.map((part) => part.module)) };
+  },
+});
+`;
+}
+
+/** A story's section in a build: `\0cawco:story/<states file>/<story>.js`, both encoded. */
+const VIRTUAL_STORY = "cawco:story/";
+const storySectionId = (file: string, story: string): string =>
+  `\0${VIRTUAL_STORY}${encodeURIComponent(file)}/${encodeURIComponent(story)}.js`;
+
+/** The states file and story a story's section id names; null for any other module. */
+function storyOfId(id: string): { file: string; story: string } | null {
+  const bare = pathOfId(id);
+  if (!bare.startsWith(`\0${VIRTUAL_STORY}`)) {
+    return null;
+  }
+  const [file = "", story = ""] = bare
+    .slice(VIRTUAL_STORY.length + 1, -".js".length)
+    .split("/")
+    .map(decodeURIComponent);
+  return { file, story };
+}
+
+/** The query on a states file's address that names the one story its build module keeps ({@link storyOnly}). */
+const STORY_QUERY = "cawco-story";
+
+/**
+ * A story's section in a build: the section module {@link sectionModule}
+ * writes, its states file cut to its meta and that story
+ * ({@link storyOnly}), so the bundler makes a chunk of each story's own
+ * components and the frame of one story loads no other's.
+ */
+async function storySection(file: string, story: string): Promise<string> {
+  const problem = sectionProblem(file);
+  if (problem) {
+    throw new Error(problem);
+  }
+  const sheet: SectionSheet = { ...(await sheetOf(file)).sheet, file };
+  const cut = `${resolve(root, file)}?${STORY_QUERY}=${encodeURIComponent(story)}`;
+  return `import * as module from ${JSON.stringify(cut)};
+export const SHEET = ${JSON.stringify(sheet)};
+export { module };
+`;
+}
+
+/**
+ * The stage's plugin for a build: its virtual modules (the canvas's own
+ * and each states file's section, as {@link cawcoStage} serves them live),
+ * the house faces' files beside the build, and what the build wrote and
+ * read, gathered into `out` as it ends.
+ */
+function builtPlugin(ask: CanvasBuildAsk, page: string, out: BuiltRead) {
+  return {
+    name: "cawco:stage-build",
+    // After every config hook: the build is served under the artifact's address, whatever base the project names.
+    config: {
+      order: "post" as const,
+      handler: () => ({
+        base: ask.base,
+        ...(kit ? { define: KIT_BUILT } : {}),
+      }),
+    },
+    resolveId(id: string) {
+      return id.startsWith(VIRTUAL_STORY) || id.startsWith(VIRTUAL_STAGE)
+        ? `\0${id}`
+        : null;
+    },
+    load(id: string) {
+      if (id.startsWith(`\0${VIRTUAL_STAGE}`)) {
+        return stageModule(id.slice(VIRTUAL_STAGE.length + 1), false);
+      }
+      const named = storyOfId(id);
+      if (named) {
+        return storySection(named.file, named.story);
+      }
+      const [file = id, query = ""] = id.split("?");
+      const story = new URLSearchParams(query).get(STORY_QUERY);
+      return story === null
+        ? null
+        : storyOnly(file, readFileSync(file, "utf8"), story);
+    },
+    // After Vite's own, which emits the page.
+    generateBundle: {
+      order: "post" as const,
+      handler(
+        this: {
+          emitFile: (file: {
+            fileName: string;
+            source: Uint8Array;
+            type: "asset";
+          }) => string;
+          getModuleIds: () => IterableIterator<string>;
+        },
+        _options: unknown,
+        bundle: Record<string, BuiltOutput>
+      ) {
+        for (const [name, base64] of Object.entries(__CANVAS_FACE_FILES__)) {
+          this.emitFile({
+            type: "asset",
+            fileName: `faces/${name}`,
+            source: Buffer.from(base64, "base64"),
+          });
+        }
+        // What it read of the project's (never the page and entry it writes for itself): one moved, the build is stale.
+        for (const id of this.getModuleIds()) {
+          const file = pathOfId(id);
+          if (
+            isAbsolute(file) &&
+            !file.startsWith(`${BUILDS_DIR}${sep}`) &&
+            existsSync(file)
+          ) {
+            out.inputs.add(file);
+          }
+        }
+        // The page is answered by the hub itself, never as a file of the build.
+        for (const [fileName, output] of Object.entries(bundle)) {
+          if (output.type === "asset" && fileName.endsWith(page)) {
+            out.document = String(output.source);
+            delete bundle[fileName];
+          }
+        }
+        Object.assign(out.bundle, bundle);
+      },
+    },
+  };
+}
+
+/** What the stage reads of a build's output (Rolldown's `OutputChunk` and `OutputAsset`, and Vite's metadata on a chunk). */
+type BuiltOutput =
+  | {
+      facadeModuleId: string | null;
+      imports: string[];
+      isEntry: boolean;
+      type: "chunk";
+      viteMetadata?: { importedAssets: Set<string>; importedCss: Set<string> };
+    }
+  | { source: string | Uint8Array; type: "asset" };
+
+/** What a build gathers as it ends ({@link builtPlugin}). */
+interface BuiltRead {
+  bundle: Record<string, BuiltOutput>;
+  document: string | null;
+  inputs: Set<string>;
+}
+
+/** The files `from` needs as it loads: itself, every chunk it imports statically, and their sheets and assets. */
+function closureIn(
+  bundle: Record<string, BuiltOutput>,
+  from: string
+): string[] {
+  const seen = new Set<string>();
+  const walk = (name: string) => {
+    const output = bundle[name];
+    if (seen.has(name) || output?.type !== "chunk") {
+      return;
+    }
+    seen.add(name);
+    for (const css of output.viteMetadata?.importedCss ?? []) {
+      seen.add(css);
+    }
+    for (const asset of output.viteMetadata?.importedAssets ?? []) {
+      seen.add(asset);
+    }
+    for (const next of output.imports) {
+      walk(next);
+    }
+  };
+  walk(from);
+  return [...seen].sort();
+}
+
+/**
+ * States files `ask.files` built ({@link BUILDS_DIR}): the page, every file
+ * written, each section's own files and what the build read. Refused for a
+ * toolchain whose build route is unverified (Astro, Nuxt), and for a design
+ * folder, whose pages are its own.
+ */
+async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
+  if (toolchain !== "vite" || design) {
+    throw new StoryRefusal({
+      message:
+        toolchain === "vite"
+          ? "A design folder's pages are served by its stage, never built."
+          : `A ${toolchain === "astro" ? "Astro" : "Nuxt"} project's design graph can't be built for a decision page yet: only Vite's own config (plain Vite and SvelteKit) has a build route.`,
+    });
+  }
+  if (!BUILD_NAME.test(ask.name)) {
+    throw new StoryRefusal({ message: `${ask.name} names no build folder.` });
+  }
+  const files = ask.files.map((one) => {
+    const file = storyFile(one);
+    const problem = file === null ? notStatesFile(one) : sectionProblem(file);
+    if (file === null || problem) {
+      throw new StoryRefusal({
+        message: problem ?? `${one} is no states file.`,
+      });
+    }
+    return file;
+  });
+  const folder = join(BUILDS_DIR, ask.name);
+  const source = join(folder, "src");
+  const outDir = join(folder, "out");
+  rmSync(source, { recursive: true, force: true });
+  mkdirSync(source, { recursive: true });
+  const plans = planOf(files);
+  const stories = Object.fromEntries(
+    files.map((file) => [
+      file,
+      plans[file]?.stories.map((story) => story.name) ?? [],
+    ])
+  );
+  writeFileSync(join(source, "entry.js"), builtEntry(stories, ask.base));
+  writeFileSync(
+    join(source, "canvas.html"),
+    intoHead(
+      canvasPage("./entry.js"),
+      `<script id="${CANVAS_PLAN_ID}" type="application/json">${JSON.stringify(plans).replaceAll("<", "\\u003c")}</script>`
+    )
+  );
+  const vite: ViteBuilds = await import(projectPackage("vite").href);
+  const configFile = CONFIGS.map((name) => resolve(root, name)).find(
+    existsSync
+  );
+  // A production build: Vite reads the mode off `NODE_ENV`, which the live
+  // stage's dev server set to development for this whole process (Vite's
+  // `resolveConfig` keeps one it finds set), so it is production while the
+  // build runs, one build at a time ({@link oneBuild}), and set back after.
+  const nodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    const loaded = configFile
+      ? await vite.loadConfigFromFile(
+          {
+            command: "build",
+            mode: "production",
+            isSsrBuild: false,
+            isPreview: false,
+          },
+          configFile,
+          root,
+          "warn"
+        )
+      : null;
+    const config = loaded?.config ?? {};
+    const own = (await flatPlugins(config.plugins)).filter(
+      (one) => !(typeof one.name === "string" && KIT_APP_BUILD.has(one.name))
+    );
+    const read: BuiltRead = { bundle: {}, document: null, inputs: new Set() };
+    const userBuild = (config.build ?? {}) as Record<string, unknown>;
+    await vite.build({
+      ...config,
+      configFile: false,
+      root,
+      mode: "production",
+      cacheDir: CACHE_DIR,
+      clearScreen: false,
+      logLevel: "warn",
+      publicDir: false,
+      plugins: [...own, cawcoStandIns(), builtPlugin(ask, "canvas.html", read)],
+      build: {
+        ...userBuild,
+        outDir,
+        emptyOutDir: true,
+        copyPublicDir: false,
+        manifest: false,
+        sourcemap: false,
+        reportCompressedSize: false,
+        watch: null,
+        modulePreload: { polyfill: false },
+        // Chunks import one another by name through the page's import map
+        // (Vite 8's `chunkImportMap`, "to optimize chunk caching
+        // efficiency"): a chunk's name moves only with its own content, so
+        // an edit gives new names to the chunks it reached alone, and the
+        // Previews of every other story keep theirs. An older Vite takes no
+        // such option, and an edit moves every chunk that imports one it
+        // reached.
+        chunkImportMap: true,
+        rolldownOptions: { input: { canvas: join(source, "canvas.html") } },
+      },
+    });
+    // The config and every file it loads: a build of another config is another build.
+    for (const file of loaded ? [loaded.path, ...loaded.dependencies] : []) {
+      read.inputs.add(resolve(root, file));
+    }
+    return builtOf(read, stories);
+  } finally {
+    if (nodeEnv === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = nodeEnv;
+    }
+  }
+}
+
+/** What a build wrote, as the daemon reads it ({@link CanvasBuildOutput}): its page, its files, each story's own files and what it read. */
+function builtOf(
+  read: BuiltRead,
+  stories: Record<string, string[]>
+): CanvasBuildOutput {
+  if (read.document === null) {
+    throw new Error("The build wrote no canvas page.");
+  }
+  const chunkOf = new Map(
+    Object.entries(read.bundle).flatMap(([name, output]) => {
+      const named =
+        output.type === "chunk" && output.facadeModuleId
+          ? storyOfId(output.facadeModuleId)
+          : null;
+      return named ? [[`${named.file}\n${named.story}`, name] as const] : [];
+    })
+  );
+  const entry = Object.entries(read.bundle).find(
+    ([, output]) => output.type === "chunk" && output.isEntry
+  )?.[0];
+  return {
+    document: read.document,
+    entry: entry ? closureIn(read.bundle, entry) : [],
+    files: Object.keys(read.bundle).sort(),
+    inputs: [...read.inputs].sort(),
+    stories: Object.fromEntries(
+      Object.entries(stories).map(([file, names]) => [
+        file,
+        Object.fromEntries(
+          names.map((name) => {
+            const chunk = chunkOf.get(`${file}\n${name}`);
+            return [name, chunk ? closureIn(read.bundle, chunk) : []];
+          })
+        ),
+      ])
+    ),
+  };
+}
+
+/** A build the daemon asked for ({@link BUILD_PATH}), its fields checked: the daemon is the stage's one caller, and a field it left out is refused in words. */
+function buildAskOf(body: unknown): CanvasBuildAsk {
+  const ask = body as Partial<Record<keyof CanvasBuildAsk, unknown>> | null;
+  const files = ask?.files;
+  if (!(
+    ask &&
+    typeof ask.base === "string" &&
+    typeof ask.name === "string" &&
+    Array.isArray(files) &&
+    files.every((one) => typeof one === "string")
+  )) {
+    throw new StoryRefusal({
+      message:
+        "A build names its states files, its folder and its address (core stage-build.ts `CanvasBuildAsk`).",
+    });
+  }
+  return { base: ask.base, name: ask.name, files };
+}
+
+/** One build at a time: two at once would each hold a whole bundle's memory. */
+const oneBuild = Semaphore.makeUnsafe(1);
+
+/** A build asked of the stage ({@link BUILD_PATH}), after any running. */
+const buildQueued = (ask: CanvasBuildAsk): Promise<CanvasBuildOutput> =>
+  runPromise(oneBuild.withPermits(1)(fromPromise(() => buildCanvas(ask))));
 
 /*
  * A canvas page's modules, at the stage's generation: `/@cawco/m/<key>/<the
@@ -3614,6 +4085,15 @@ async function serveStage(
       );
     return;
   }
+  if (path === BUILD_PATH && req.method === "POST") {
+    await bodyOf(req)
+      .then((body) => buildQueued(buildAskOf(body)))
+      .then(
+        (built) => json(res, 200, built),
+        (error) => refusedWith(res, error)
+      );
+    return;
+  }
   if (path === WRITE_PATH && req.method === "POST") {
     await bodyOf(req)
       .then((body) => written(SheetWriteSchema.parse(body)))
@@ -4073,8 +4553,11 @@ function watchStory(file: string): void {
   }).unref();
 }
 
-/** The canvas's own module `name` (`cawco:stage/<name>`); null for a name it has none of. */
-function stageModule(name: string): string | Promise<string> | null {
+/** The canvas's own module `name` (`cawco:stage/<name>`), compiled for development (the live stage's) or production (a build's); null for a name it has none of. */
+function stageModule(
+  name: string,
+  dev = true
+): string | Promise<string> | null {
   switch (name) {
     case "entry.js":
       return entryModule("runtime.js");
@@ -4087,9 +4570,9 @@ function stageModule(name: string): string | Promise<string> | null {
     case "adapter.js":
       return framework ? ADAPTERS[framework] : null;
     case "svelte-props.js":
-      return svelteProps();
+      return svelteProps(dev);
     case "svelte-boundary.js":
-      return svelteBoundary();
+      return svelteBoundary(dev);
     case "module-runner.js":
       return server ? moduleRunnerModule(server) : null;
     default:

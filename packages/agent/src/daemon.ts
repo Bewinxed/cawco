@@ -164,6 +164,7 @@ import {
   STAGE_WARM,
   STAGE_WRITE,
 } from "@cawco/core/stage";
+import { STAGE_BUILD, STAGE_BUILD_FILES } from "@cawco/core/stage-build";
 import { STAGE_TUNE } from "@cawco/core/stage-tune";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { RegisterAckPayload } from "@cawco/core/stream";
@@ -413,6 +414,7 @@ import { folderStands, foldersStand, sameFolderAs } from "./seen-folders";
 import { type SessionSupervisor, Supervisor } from "./session";
 import { setSessionLimits } from "./sessiond-client";
 import {
+  buildStage,
   closingStages,
   drawServed,
   ensureDesign,
@@ -421,6 +423,7 @@ import {
   keepPins,
   moveStages,
   renderStage,
+  stageBuildFiles,
   stageComponents,
   stopServed,
   tellStages,
@@ -3781,6 +3784,17 @@ const startDaemon = (rediscover = false) =>
             named.opening === true
           );
     });
+    // A design graph built for the views that only show it, or its build said to stand (stage.ts `buildStage`); and files of that build the hub doesn't hold yet.
+    supervisor.declareControl(STAGE_BUILD, (ref, ask) =>
+      fenced()
+        ? Promise.reject(new Error(AGENT_RESTARTING))
+        : buildStage(ports, ref, ask)
+    );
+    supervisor.declareControl(STAGE_BUILD_FILES, (ref, ask) =>
+      fenced()
+        ? Promise.reject(new Error(AGENT_RESTARTING))
+        : stageBuildFiles(ports, ref, ask)
+    );
     // A stage warmed for a decision page as it goes out: answered at once, the warm-up run after and never failing (stage.ts `warmStage`).
     supervisor.declareControl(STAGE_WARM, (ref, warm) => {
       if (fenced()) {

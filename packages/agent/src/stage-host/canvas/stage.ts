@@ -3493,10 +3493,9 @@ function bootColumn(page: Page): Mode {
     new ResizeObserver(() => fit()).observe(canvas);
   }
 
-  // Every states file in order, once the page may load its stories: a Preview's once the page holding it says its whole graph is in the renderer (host.ts `graphPreloads`, core `CANVAS_EMBED_READY`), any other page's at once.
+  // Every states file in order.
   page.quietly(
     (async () => {
-      await window.__cawcoGraph?.go;
       for (const section of sections) {
         await page.loadSection(section);
       }

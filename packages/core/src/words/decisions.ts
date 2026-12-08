@@ -82,9 +82,12 @@ export const decisionsWords = {
    * instead (core preview-down.ts `downState`).
    */
   previewFailed: (why: string) => `This preview didn't load: ${why}`,
-  /** A canvas told to draw that said neither its shape nor why within `seconds`. */
+  /** A canvas whose frame loaded and said neither its shape nor why within `seconds`. */
   previewLate: (seconds: number) =>
-    `its stage didn't draw it within ${seconds} s. Try again; if it stays empty, open the canvas in its session to see why.`,
+    `it didn't draw within ${seconds} s. Try again; if it stays empty, open the design in its session to see why.`,
+  /** A design graph's build holds none of the stories a Preview names. */
+  previewUnbuilt:
+    "none of the stories it names is in its design's build. Check the story names against the design's states files.",
   /** A whole screen whose page loaded and showed nothing of its own within `seconds`. */
   previewBlank: (seconds: number) =>
     `its page loaded but showed nothing within ${seconds} s. Try again; if it stays empty, open it in its session to see why.`,

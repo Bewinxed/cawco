@@ -529,7 +529,12 @@ export default defineConfig(({ command }) => {
         csrf: { trustedOrigins: ["*"] },
       }),
       Icons({ compiler: placedIcons }),
-      firstPaintChunks(join(import.meta.dirname, "src/routes")),
+      // Kit's own app build's chunks: a stage's build of a design graph
+      // (`CAWCO_STAGE`, agent stage-host host.ts `buildCanvas`) has no Kit
+      // entry to split around.
+      ...(process.env.CAWCO_STAGE === "1"
+        ? []
+        : [firstPaintChunks(join(import.meta.dirname, "src/routes"))]),
     ],
     server: {
       // The dashboard's port everywhere (core `CAWCO_LOCAL_DASHBOARD_PORT`).

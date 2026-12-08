@@ -271,6 +271,12 @@ import {
   STAGE_WRITE,
 } from "./stage";
 import {
+  STAGE_BUILD,
+  STAGE_BUILD_FILES,
+  type StageBuildAnswer,
+  type StageBuildFiles,
+} from "./stage-build";
+import {
   STAGE_TUNE,
   type TuneTraced,
   type TuneWritten,
@@ -452,6 +458,23 @@ import {
  * exactly, stored-shapes.proof.ts): what the wire's document names it by.
  */
 const reply = <T>(schema: z.ZodType<T>): z.ZodType<T> => schema;
+
+/** A design graph's build as the daemon answers it (core stage-build.ts `StageBuilt`). */
+const StageBuiltSchema = z.object({
+  at: z.number(),
+  document: z.string(),
+  files: z.record(z.string(), z.object({ hash: z.string(), size: z.number() })),
+  key: z.string(),
+  ms: z.number(),
+  stories: z.record(z.string(), z.record(z.string(), z.string())),
+});
+
+/** What the daemon answers a build: the hub's still stands, a new one, or why none could be made. */
+const StageBuildAnswerSchema: z.ZodType<StageBuildAnswer> = z.union([
+  z.object({ fresh: z.literal(true) }),
+  z.object({ built: StageBuiltSchema }),
+  z.object({ failed: z.string() }),
+]);
 
 /** A reply the hub reads nothing of but whether the call failed: nothing, as the hub has it. */
 const UNREAD = z.unknown().transform((): undefined => undefined);
@@ -695,6 +718,10 @@ const CONTROLS = {
     )
   ),
   [STAGE_WARM]: UNREAD,
+  [STAGE_BUILD]: reply<StageBuildAnswer>(StageBuildAnswerSchema),
+  [STAGE_BUILD_FILES]: reply<StageBuildFiles>(
+    z.object({ files: z.record(z.string(), z.string()) })
+  ),
   [STAGE_COMPONENTS]: reply<DesignMap>(DesignMapSchema),
   [STAGE_SERVE]: reply<StageState>(StageStateSchema),
   [STAGE_SERVE_STOP]: reply<boolean>(z.boolean()),

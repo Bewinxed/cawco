@@ -47,6 +47,7 @@ import {
   PREVIEW_PING_PATH,
 } from "@cawco/core/preview/routes";
 import { sourceKeyOf, type Upstream } from "@cawco/core/preview/upstream";
+import { BUILT_PATH } from "@cawco/core/stage-build";
 import { previewWords } from "@cawco/core/words/preview";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
 import {
@@ -114,6 +115,7 @@ import {
 import { reachOrigin } from "../preview-reach-origin";
 import type { PreviewStop } from "../preview-stops";
 import { folderPath } from "../project-folder";
+import { builtBlob, heldBuild } from "../stage-builds-kept";
 import { composePage, type EmbedAt } from "./document";
 import { type HubLink, hubOrigin } from "./link";
 import type { PreviewStore } from "./store";
@@ -153,6 +155,14 @@ const GONE_STATUS = 410;
 const opens = (request: Request): boolean =>
   request.method === "GET" &&
   request.headers.get("sec-fetch-mode") === "navigate";
+
+/**
+ * How long a Preview's page of a design graph waits for the hub to make its
+ * build current before the build held is served. Our call: past a build of
+ * the dashboard's states files (8 s, 2026-12-08) and its files' pull, short
+ * of a wait nobody reads as loading.
+ */
+const BUILT_WAIT_MS = 30_000;
 
 /** How long the machine's listener has to answer the ping's relay. Our call: under the pane's own 10 s for the whole probe. */
 const PING_RELAY_MS = 5000;
@@ -1180,6 +1190,67 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     );
   }
 
+  /**
+   * A design graph's build on origin `key` (core stage-build.ts
+   * `BUILT_PATH`), from what the hub keeps (stage-builds.ts), never its
+   * machine: each file by its name, `immutable`, its name changing with its
+   * content; its page made current first (the hub asks its machine whether
+   * any file it read moved, and builds anew when one did), within
+   * {@link BUILT_WAIT_MS}, past which the build held is served. Null for any
+   * other path.
+   */
+  async function builtById(
+    request: Request,
+    url: URL,
+    key: string
+  ): Promise<Response | null> {
+    if (!url.pathname.startsWith(BUILT_PATH)) {
+      return null;
+    }
+    const [id = "", at = "", ...rest] = url.pathname
+      .slice(BUILT_PATH.length)
+      .split("/");
+    if (!env.store.servedOn(id, key)) {
+      previewFailed(HOP, key, `its origin serves no design graph ${id}`);
+      return notServed(request, "This origin serves no such design graph.");
+    }
+    if (at === "f") {
+      const name = decodeURIComponent(rest.join("/"));
+      const hash = heldBuild(id)?.names[name];
+      const blob = hash ? Bun.file(builtBlob(hash)) : null;
+      if (!(blob && (await blob.exists()))) {
+        return new Response("Not found", { status: 404 });
+      }
+      return new Response(blob, {
+        headers: {
+          "content-type": Bun.file(name).type,
+          // The project's code: kept by the person's browser, never at a CDN's edge.
+          "cache-control": "private, max-age=31536000, immutable",
+        },
+      });
+    }
+    await readWithin(BUILT_WAIT_MS, () =>
+      env.link.hub["__cawco-preview"].built({ id }).post()
+    ).catch((error: unknown) => {
+      previewFailed(
+        HOP,
+        key,
+        `the hub didn't look at ${id}'s build: ${causeOf(error)}`
+      );
+    });
+    const held = heldBuild(id);
+    if (!held) {
+      return notServed(request, "This design graph has no build yet.");
+    }
+    return new Response(held.built.document, {
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-cache",
+        etag: `"${held.built.key}"`,
+      },
+    });
+  }
+
   /** A page by its id on origin `key` (`/__cawco/page/<id>/`); null for any other path. */
   function pageById(
     request: Request,
@@ -1231,6 +1302,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       );
     }
     return (
+      (await builtById(request, url, key)) ??
       (await canvasById(request, url, key)) ??
       (await pageById(request, url, key, ticketed))
     );
