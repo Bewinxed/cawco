@@ -804,6 +804,7 @@ export type UserAnswersOutput = z.output<typeof UserAnswersShape>;
 
 const UserQuestionShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
+    context: z.string().optional(),
     header: z.string(),
     multiSelect: z.boolean(),
     options: z.array(z.object({ label: z.string(), description: z.string() })),

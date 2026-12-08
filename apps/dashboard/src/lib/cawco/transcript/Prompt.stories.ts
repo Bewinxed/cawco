@@ -121,6 +121,47 @@ const choiceRequest = {
   toolName: "AskUserQuestion",
 };
 
+/**
+ * A CawCo `ask` that carries what the person needs to answer it: what was
+ * found, the figures and what each way means, drawn over its question.
+ */
+const contextInput = {
+  blocks: true,
+  waiting: "Pruning the old session logs on obelisk",
+  questions: [
+    {
+      context:
+        "The hub's disk on **obelisk** is at 91%. Most of it is session logs:\n\n" +
+        "| Kept | Size | Sessions |\n| --- | --- | --- |\n" +
+        "| Last 30 days | 18 GB | 412 |\n| 30 to 90 days | 41 GB | 1,206 |\n| Older | 67 GB | 3,870 |\n\n" +
+        "Archived logs still open from search, a few seconds slower. Deleted ones are gone, transcripts included.",
+      question: "What should happen to session logs older than 30 days?",
+      header: "Old logs",
+      options: [
+        {
+          label: "Archive them (Recommended)",
+          description:
+            "Frees about 95 GB; each one opens again in a few seconds.",
+        },
+        {
+          label: "Delete them",
+          description: "Frees 108 GB; their transcripts can't be opened again.",
+        },
+      ],
+      multiSelect: false,
+    },
+  ],
+};
+
+const contextRequest = {
+  heard: 0,
+  input: contextInput,
+  instanceId: "probe-instance",
+  presentation: presentPermission("AskUserQuestion", contextInput, context),
+  requestId: "probe-context-question",
+  toolName: "AskUserQuestion",
+};
+
 export default {
   title: "Transcript/Ask",
   component: Prompt,
@@ -167,4 +208,10 @@ export const TypeSetChange = {
 /** Two questions in one ask: one pick from options with a line each, then several picks, each option's keycap at its row's end. */
 export const OneAndSeveral = {
   args: { request: choiceRequest, asker: "Claude Code" },
+};
+
+/** A question with what the person needs to answer it over its line: a table and a sentence, then the two ways. */
+export const WithItsContext = {
+  name: "With its context",
+  args: { request: contextRequest },
 };

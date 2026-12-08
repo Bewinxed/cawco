@@ -299,6 +299,7 @@ const QUESTION_BODY = t.Object({
         t.Object({ label: t.String(), description: t.String() })
       ),
       question: t.String(),
+      context: t.Optional(t.String({ minLength: 1 })),
     }),
     { minItems: 1 }
   ),
