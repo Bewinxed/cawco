@@ -4,7 +4,10 @@
  */
 
 import type { Bounded } from "@cawco/core/bounded";
-import type { ControlReply } from "@cawco/core/control-replies";
+import {
+  CONTROL_REPLIES,
+  type ControlReply,
+} from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { ControlPayload } from "@cawco/core/protocol";
@@ -47,7 +50,7 @@ export const readReply = <T>(
  * refused there. `send` sends what is answered at `requestId`; `readAnswer`
  * reads the answer.
  */
-function askOf<T>(
+export function askOf<T>(
   machineId: string,
   requestId: string,
   dispatch: () => void,
@@ -59,44 +62,6 @@ function askOf<T>(
     );
   }
   return ask(requestId, dispatch, readAnswer);
-}
-
-/** Core's reply tables (control-replies.ts): every control's and every `fs` op's schema, in one module. */
-type ReplyTables = typeof import("@cawco/core/control-replies");
-
-/**
- * Core's reply tables, loaded with the first answer read by one: the tables
- * hold every control's schema, and a page or a frame that asks a machine
- * nothing never loads them.
- */
-export const replyTables = (): Promise<ReplyTables> =>
-  import("@cawco/core/control-replies");
-
-/**
- * Ask `requestId` of machine `machineId` ({@link askOf}), its answer read
- * by the schema `schemaOf` picks from core's reply tables ({@link
- * readReply}): the tables load as the ask goes out, so the answer waits on
- * them only where it comes back first.
- */
-export function askRead<T>(
-  machineId: string,
-  requestId: string,
-  dispatch: () => void,
-  call: string,
-  schemaOf: (tables: ReplyTables) => z.ZodType<T>
-): Promise<Bounded<T>> {
-  const tables = replyTables();
-  // Read below only once answered: an ask refused or unanswered leaves it unread.
-  tables.catch(() => undefined);
-  return askOf(machineId, requestId, dispatch, (result) => result).then(
-    async (read): Promise<Bounded<T>> =>
-      read.kind === "answered"
-        ? {
-            kind: "answered",
-            value: readReply(schemaOf(await tables), call, read.value),
-          }
-        : read
-  );
 }
 
 /**
@@ -119,7 +84,7 @@ export function askMachine<K extends ControlName>(
     ...(harness ? { harness } : {}),
     ...(instanceId ? { instanceId } : {}),
   };
-  return askRead(
+  return askOf(
     machineId,
     requestId,
     () =>
@@ -130,8 +95,7 @@ export function askMachine<K extends ControlName>(
         requestId,
         payload,
       }),
-    method,
-    (tables) => tables.CONTROL_REPLIES[method]
+    (result) => readReply(CONTROL_REPLIES[method], method, result)
   );
 }
 

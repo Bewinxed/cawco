@@ -11,7 +11,13 @@ import {
   type GhRepoList,
   type GhRepoLookup,
 } from "@cawco/core/connections";
-import type { ControlReply, FsOp, FsReply } from "@cawco/core/control-replies";
+import {
+  CONTROL_REPLIES,
+  type ControlReply,
+  FS_REPLIES,
+  type FsOp,
+  type FsReply,
+} from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
 import type { FleetFetchFrame } from "@cawco/core/frames";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
@@ -22,7 +28,7 @@ import { sidebarWords } from "@cawco/core/words/sidebar";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, hubDone, hubRefusal } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
-import { askMachine, askRead, readReply, replyTables } from "../hub/control";
+import { askMachine, askOf, readReply } from "../hub/control";
 import type { FrameOf } from "../hub/frames";
 import {
   rereadHub,
@@ -55,7 +61,7 @@ export async function machineControl<K extends ControlName>(
     return {
       kind: "answered",
       value: readReply(
-        (await replyTables()).CONTROL_REPLIES[method],
+        CONTROL_REPLIES[method],
         method,
         await benchControl(machineId, method, args)
       ),
@@ -84,7 +90,7 @@ export async function machineFs<O extends FsOp>(
     return {
       kind: "answered",
       value: readReply(
-        (await replyTables()).FS_REPLIES[op],
+        FS_REPLIES[op],
         `fs ${op}`,
         await benchFs(machineId, op, path)
       ),
@@ -99,12 +105,11 @@ export async function machineFs<O extends FsOp>(
     content,
     ...(root ? { root } : {}),
   };
-  return await askRead(
+  return await askOf(
     machineId,
     requestId,
     () => send({ verb: "fs", machineId, requestId, payload }),
-    `fs ${op}`,
-    (tables) => tables.FS_REPLIES[op]
+    (result) => readReply(FS_REPLIES[op], `fs ${op}`, result)
   );
 }
 
