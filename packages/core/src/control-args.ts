@@ -225,12 +225,24 @@ const MeasureAsk = object({
   text: optional(text),
 });
 const RenderAsk = object({
+  directions: optional(
+    array(
+      object({
+        args: optional(record(string(), unknown())),
+        file: text,
+        line: text,
+        name: text,
+      })
+    )
+  ),
   files: texts,
   layout: optional(boolean()),
   measure: optional(MeasureAsk),
+  parts: optional(boolean()),
   png: optional(boolean()),
   state: optional(
     object({
+      direction: optional(text),
       interaction: optional(picklist(INTERACTIONS)),
       scheme: optional(picklist(["light", "dark"])),
       story: text,
@@ -478,6 +490,7 @@ const SCHEMAS = {
     maybe(
       object({
         id: text,
+        landsOn: optional(text),
         moves: optional(text),
         queueMaxMs: count,
       })
@@ -705,6 +718,8 @@ const SCHEMAS = {
   artifactPicture: tuple([
     object({
       artifact: object({ id: text, kind: text, name: text }),
+      scheme: optional(picklist(["light", "dark"])),
+      screen: optional(boolean()),
       sync: text,
       url: pageUrl,
       width: count,
@@ -862,7 +877,7 @@ type DroppedKeys<
             >;
           }[keyof Args & AnyKey<NonNullable<Read>> & string]
     : never;
-/** Each key of the table's arguments its control's schema drops, as `control[index].key`: {@link prove}d to be {@link KnownDropped} alone below. */
+/** Each key of the table's arguments its control's schema drops, as `control[index].key`: {@link prove}d to be none below. */
 type Dropped = {
   [K in ControlName]: DroppedKeys<
     ControlArgs<K>,
@@ -870,32 +885,10 @@ type Dropped = {
     K
   >;
 }[ControlName];
-/**
- * Keys the schemas dropped when the proof below came, each a value its sender
- * sets that its handler never reads: named until a schema reads it, and
- * named only while it is dropped.
- */
-type KnownDropped =
-  | "artifactPicture[0].scheme"
-  | "artifactPicture[0].screen"
-  | "runCommand[4].landsOn"
-  | "stageRender[1].directions"
-  | "stageRender[1].parts"
-  | "stageRender[1].state.direction";
 /** Compiles only when every proof it is given holds; a call, so nothing need be exported for it. */
 const prove = <Proofs extends true[]>(): Proofs | undefined => undefined;
-// No schema drops a key of its control's arguments but those KnownDropped
-// names, and each of those it still drops.
-prove<
-  [
-    [Exclude<Dropped, KnownDropped>] extends [never]
-      ? true
-      : Exclude<Dropped, KnownDropped>,
-    [Exclude<KnownDropped, Dropped>] extends [never]
-      ? true
-      : Exclude<KnownDropped, Dropped>,
-  ]
->();
+// No schema drops a key of its control's arguments.
+prove<[[Dropped] extends [never] ? true : Dropped]>();
 
 /**
  * What a machine answers that the hub passes on unread and a dashboard reads
