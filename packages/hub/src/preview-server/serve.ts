@@ -1242,11 +1242,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     if (!held) {
       return notServed(request, "This design graph has no build yet.");
     }
-    return new Response(held.built.document, {
+    // With the overlay, as a machine's listener serves every page (agent preview.ts): it greets the page holding it and says what the frame does.
+    return new Response(injectOverlay(held.built.document), {
       headers: {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-cache",
-        etag: `"${held.built.key}"`,
       },
     });
   }

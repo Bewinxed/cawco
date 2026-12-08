@@ -5018,7 +5018,13 @@ export const createServer = (
         : staged.result;
     },
     lifetime,
-    moved: (id) => previewsMoved([id]),
+    // Its build moved: the decision pages showing it take their media again; no panel draws a build.
+    moved: (id) => {
+      const row = db.artifacts.get(id);
+      if (row) {
+        artifacts.versionMoved(row);
+      }
+    },
     row: (id) => db.artifacts.get(id),
     shown: () => artifacts.builtShown(),
   });

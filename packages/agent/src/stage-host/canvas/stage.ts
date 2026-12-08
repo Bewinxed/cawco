@@ -140,7 +140,7 @@ import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { firstNames } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
 import { differences, partsRead } from "./diff";
-import { tellHolder } from "./embed";
+import { inkWidth, tellHolder } from "./embed";
 import { forcedPlace } from "./forced";
 import { paintedBy } from "./ground";
 import { drawGuides, readLayout } from "./guides";
@@ -3353,8 +3353,17 @@ function bootColumn(page: Page): Mode {
         stories: () => [
           ...new Set(drawn().map((one) => one.target.story.name)),
         ],
+        // Each drawing as wide as what it draws (embed.ts `inkWidth`), up to its width; one that fills its screen, its screen's.
         width: () => {
-          const widths = drawn().flatMap((one) => widthOf(one) ?? []);
+          const widths = drawn().flatMap((one) => {
+            const width = widthOf(one);
+            if (width === null) {
+              return [];
+            }
+            return page.fills(one.target.section, one.target.story.name)
+              ? [width]
+              : [Math.min(width, inkWidth(one.body))];
+          });
           return widths.length > 0 ? Math.max(...widths) : null;
         },
       })

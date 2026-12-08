@@ -97,7 +97,7 @@ export const sectionName = (
  * `story` per story it shows): the message it posts to the page holding it,
  * `{ type, height, width, rest }` in CSS px, so its frame is as tall as its
  * frames and as wide as its widest; `rest` when it is its stories' shape at
- * rest (the first said since they mounted, before any press or key in it),
+ * rest (said since they mounted, before any press or key in it; the last kept),
  * the one shape kept for the next Preview's first paint ({@link CanvasShapes}).
  */
 export const CANVAS_EMBED_SIZE = "cawco:embed-size";

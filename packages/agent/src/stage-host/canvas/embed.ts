@@ -106,7 +106,12 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
   let saidShape = "";
   /** A shape has been said since the stories mounted: from then on each change is said as it lays out. */
   let settledOnce = false;
-  /** Whether the next shape said is its stories' at rest: none said yet, and no press or key in the embed. */
+  /**
+   * Whether the next shape said is its stories' at rest: no press or key in
+   * the embed since they mounted. Every shape said at rest is, the last the
+   * one the page keeps (a story that sizes itself once it has drawn, the
+   * calls page's crop, said a screen's 900px first and its own 88 after).
+   */
   let atRest = true;
   for (const input of ["pointerdown", "keydown"] as const) {
     document.addEventListener(
@@ -134,7 +139,6 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
     }
     saidShape = shape;
     say({ type: CANVAS_EMBED_SIZE, height, width, rest: atRest });
-    atRest = false;
   };
 
   /** Why it can't draw, said once per why; whether it can't. */
@@ -230,4 +234,94 @@ export function tellHolder(column: EmbedColumn): EmbedTeller {
       settledOnce = false;
     },
   };
+}
+
+/** A color of no alpha, as a computed value writes it. */
+const NO_ALPHA = /^rgba\(.*,\s*0\)$|\/\s*0\)$/u;
+
+/** Whether a color is painted at all: neither transparent nor of no alpha. */
+const painted = (color: string): boolean =>
+  color !== "transparent" && !NO_ALPHA.test(color);
+
+/**
+ * Whether element `el` draws something of its own: a box with no element
+ * in it, a border, an outline, a shadow, a background image, or a
+ * background of its own on a box narrower than the drawing (`across`, its
+ * body's width). A box that holds others across the drawing's whole width
+ * with only a background (a story's wrapper laid out at the screen's
+ * width) is the drawing's ground, not something it shows.
+ */
+function drawsOwn(el: Element, across: number): boolean {
+  if (!el.firstElementChild) {
+    return true;
+  }
+  const style = getComputedStyle(el);
+  const border = ["top", "right", "bottom", "left"].some(
+    (side) =>
+      style.getPropertyValue(`border-${side}-style`) !== "none" &&
+      Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0 &&
+      painted(style.getPropertyValue(`border-${side}-color`))
+  );
+  return (
+    border ||
+    style.boxShadow !== "none" ||
+    (style.outlineStyle !== "none" &&
+      Number.parseFloat(style.outlineWidth) > 0) ||
+    style.backgroundImage !== "none" ||
+    (painted(style.backgroundColor) &&
+      el.getBoundingClientRect().width < across - 1)
+  );
+}
+
+/**
+ * How far right what a drawing draws reaches from its body's start, px:
+ * every box that draws something of its own ({@link drawsOwn}) and every
+ * run of text, each cut where an ancestor clips its overflow. A story laid
+ * out at a screen's width that shows one cut of it (the calls page's crop)
+ * draws that cut alone, and its Preview stands at that width, not the
+ * screen's.
+ */
+export function inkWidth(body: HTMLElement): number {
+  const { left, width: across } = body.getBoundingClientRect();
+  const clipKept = new Map<Element, number>();
+  /** The rightmost edge `el`'s ancestors up to the body let it show at. */
+  const clipOf = (el: Element | null): number => {
+    if (!el || el === body) {
+      return Number.POSITIVE_INFINITY;
+    }
+    const kept = clipKept.get(el);
+    if (kept !== undefined) {
+      return kept;
+    }
+    const style = getComputedStyle(el);
+    const own =
+      style.overflowX === "visible"
+        ? Number.POSITIVE_INFINITY
+        : el.getBoundingClientRect().right;
+    const clip = Math.min(own, clipOf(el.parentElement));
+    clipKept.set(el, clip);
+    return clip;
+  };
+  let right = 0;
+  // Every node: an element or a run of text is read, anything else passed by.
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_ALL);
+  const range = document.createRange();
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    let box: DOMRect | null = null;
+    let from: Element | null = null;
+    if (node instanceof Text) {
+      if (node.data.trim()) {
+        range.selectNodeContents(node);
+        box = range.getBoundingClientRect();
+        from = node.parentElement;
+      }
+    } else if (node instanceof Element && drawsOwn(node, across)) {
+      box = node.getBoundingClientRect();
+      from = node.parentElement;
+    }
+    if (box && box.width > 0 && box.height > 0) {
+      right = Math.max(right, Math.min(box.right, clipOf(from)) - left);
+    }
+  }
+  return Math.ceil(right);
 }
