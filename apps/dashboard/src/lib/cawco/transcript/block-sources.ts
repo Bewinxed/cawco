@@ -10,7 +10,8 @@
  * - a picture full size in the dashboard's Lightbox;
  * - a Preview's page or design among the session's artifacts as Files
  *   reads them: a page loaded from the origin that serves it
- *   (preview/page-source.ts); a design joined live, its pick written as
+ *   (preview/page-source.ts); a design drawn from its build, followed as
+ *   it moves (graph/design-drawing.ts), joined live, its pick written as
  *   the graph's head writes it, and opened on its graph in the session's
  *   panel; either's still the picture the hub kept of it as the block's
  *   version was written (core block-stills.ts);
@@ -32,6 +33,7 @@ import { hubFile } from "#lib/platform/hub-file.js";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { blockStillUrl, showArtifact } from "../artifact-api";
 import { artifactsOf, readArtifacts } from "../files/files.svelte";
+import { followDrawing, tellDrawnShape } from "../graph/design-drawing";
 import { lightbox } from "../lightbox/lightbox-state.svelte";
 import { type ArtifactDoc, joinArtifact } from "../preview/artifact-doc";
 import { pageSource } from "../preview/page-source";
@@ -132,6 +134,10 @@ export const transcriptSources = (
       },
       frame: (page) =>
         pageSource({ artifact: page.id }, projectPagePlace(page.id)),
+      follow: (design, heard) =>
+        followDrawing(session().instanceId, design.id, heard),
+      tell: (design, told) =>
+        tellDrawnShape(session().instanceId, design.id, told),
       still: (artifact, block, source, file) => {
         const key = blockStillKey(block, source, file);
         return {

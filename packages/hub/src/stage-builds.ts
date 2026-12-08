@@ -17,6 +17,15 @@
  * read off the machine ({@link pull}); then the pages showing it take
  * their media again, and each Preview whose stories' keys moved loads the
  * new build.
+ *
+ * A build's files go once nothing can show them: as its artifact is deleted
+ * ({@link remove}) the hub lets go of its record and every kept file no
+ * other build names, and asks its machine to remove its copy (agent stage.ts
+ * `dropStageBuild`), asked again every {@link DROP_MS} while that machine is
+ * away; a build kept of an artifact the hub no longer holds goes the same
+ * way at the next {@link sweep}. A workspace that retires takes its
+ * machine's copies with its clone. While the artifact lives its last build
+ * stands, on the hub and on its machine.
  */
 
 import { createHash } from "node:crypto";
@@ -25,8 +34,8 @@ import {
   mkdirSync,
   readdirSync,
   renameSync,
+  rmSync,
   statSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -37,19 +46,25 @@ import type {
   MediaBuild,
   StageBuild,
   StageBuildAnswer,
+  StageBuildDrop,
+  StageBuildDropped,
   StageBuildFiles,
   StageBuildFilesAsk,
   StageBuilt,
 } from "@cawco/core/stage-build";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { sheetOf } from "./artifacts/served";
 import type { ArtifactRow } from "./db/artifacts";
 import type { HubLifetimeShape } from "./lifetime";
 import {
   BLOBS,
   BUILDS,
+  type BuiltAt,
   builtBlob,
+  DROPPING,
+  droppingOf,
+  droppingPath,
   type HeldBuild,
   heldBuild,
   heldPath,
@@ -66,6 +81,9 @@ const PULL_BYTES = 24 * 1024 * 1024;
 
 /** How old a kept file no build names must be before it is let go: a file pulled for a build whose record isn't written yet is younger. Our call. */
 const UNNAMED_KEPT_MS = 10 * 60 * 1000;
+
+/** How often a deleted artifact's build waiting on its machine is asked of it again, and the kept files are swept. Our call: a machine back is cleaned within a minute. */
+const DROP_MS = 60 * 1000;
 
 /** Why the hub's call to a stage was refused (artifact-events.ts `onStage`): its machine away, its workspace gone; in the refusal's own words. */
 export interface StageCallRefused {
@@ -111,6 +129,11 @@ export interface StageBuildsDeps {
     at: string,
     ask: StageBuild
   ) => Promise<StageBuildAnswer | StageCallRefused>;
+  /** A deleted artifact's build removed from its machine (agent stage.ts `dropStageBuild`); `{ dropped: false }` where its workspace is gone, never brought back for it; the refusal while its machine is away. */
+  drop: (
+    at: string,
+    ask: StageBuildDrop
+  ) => Promise<StageBuildDropped | StageCallRefused>;
   /** Files of a build read off its machine (agent stage.ts `stageBuildFiles`). */
   files: (
     at: string,
@@ -126,6 +149,7 @@ export interface StageBuildsDeps {
 
 export const createStageBuilds = (deps: StageBuildsDeps) => {
   mkdirSync(BLOBS, { recursive: true });
+  mkdirSync(DROPPING, { recursive: true });
   /** Each build asked and not answered yet, by its artifact: an ask meanwhile joins it. */
   const running = makeJoin<string, HeldBuild | null>();
   /** When each artifact's build was last looked at and found standing or made: a look within {@link LOOK_MS} of it asks nothing. */
@@ -169,8 +193,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
   };
 
-  /** `built` kept as artifact `id`'s build, with the names of the build before it ({@link HeldBuild}). */
-  const keep = (id: string, built: StageBuilt): HeldBuild => {
+  /** `built` kept as artifact `id`'s build, made at `at`, with the names of the build before it ({@link HeldBuild}). */
+  const keep = (id: string, built: StageBuilt, at: BuiltAt): HeldBuild => {
     const before = heldBuild(id);
     const names = Object.fromEntries(
       [
@@ -178,18 +202,46 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         ...Object.entries(built.files),
       ].map(([name, file]) => [name, file.hash])
     );
-    const held: HeldBuild = { built, names };
+    const held: HeldBuild = { at, built, names };
     writeFileSync(`${heldPath(id)}.part`, JSON.stringify(held));
     renameSync(`${heldPath(id)}.part`, heldPath(id));
     return held;
   };
 
   /**
-   * Every kept file no artifact's build names let go, past
-   * {@link UNNAMED_KEPT_MS}; and the build of an artifact the hub no longer
-   * holds.
+   * Artifact `id`'s build let go on the hub: its record, its machine's copy
+   * left to be removed ({@link DROPPING}, where it was made: `at`, else as
+   * the record says), and every file of it named now in `released`, which
+   * the sweep after lets go at once.
    */
-  const sweep = (): void => {
+  const letGo = (
+    id: string,
+    at: BuiltAt | undefined,
+    released: Set<string>
+  ): void => {
+    const held = heldBuild(id);
+    const made = held?.at ?? at;
+    if (made) {
+      writeFileSync(`${droppingPath(id)}.part`, JSON.stringify(made));
+      renameSync(`${droppingPath(id)}.part`, droppingPath(id));
+    }
+    for (const hash of Object.values(held?.names ?? {})) {
+      released.add(hash);
+    }
+    rmSync(heldPath(id), { force: true });
+    lookedAt.delete(id);
+    failed.delete(id);
+    first.delete(id);
+  };
+
+  /**
+   * Every kept file no artifact's build names let go: one a build let go
+   * just named (`released`) at once, any other past {@link UNNAMED_KEPT_MS}
+   * (a file pulled for a build whose record isn't written yet is younger);
+   * and the build of an artifact the hub no longer holds, its machine's
+   * copy left to be removed.
+   */
+  const sweep = (released = new Set<string>()): void => {
     const named = new Set<string>();
     for (const entry of readdirSync(BUILDS)) {
       if (!entry.endsWith(".json")) {
@@ -197,7 +249,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       }
       const id = entry.slice(0, -".json".length);
       if (!deps.row(id)) {
-        unlinkSync(join(BUILDS, entry));
+        letGo(id, undefined, released);
         continue;
       }
       for (const hash of Object.values(heldBuild(id)?.names ?? {})) {
@@ -207,9 +259,47 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     const now = Date.now();
     for (const blob of readdirSync(BLOBS)) {
       const path = join(BLOBS, blob);
-      if (!named.has(blob) && now - statSync(path).mtimeMs > UNNAMED_KEPT_MS) {
-        unlinkSync(path);
+      if (
+        !named.has(blob) &&
+        (released.has(blob) || now - statSync(path).mtimeMs > UNNAMED_KEPT_MS)
+      ) {
+        rmSync(path, { force: true });
       }
+    }
+  };
+
+  /**
+   * Each deleted artifact's build its machine still holds, asked of it to
+   * remove ({@link DROPPING}): once a build running for it ends, so none is
+   * written after; a record goes once the machine answered, whether a copy
+   * stood or its workspace is gone, and stays for the next ask while the
+   * machine is away.
+   */
+  const dropAway = async (): Promise<void> => {
+    for (const entry of readdirSync(DROPPING)) {
+      if (!entry.endsWith(".json")) {
+        continue;
+      }
+      const id = entry.slice(0, -".json".length);
+      const at = droppingOf(id);
+      if (!at) {
+        rmSync(join(DROPPING, entry), { force: true });
+        continue;
+      }
+      await Effect.runPromise(
+        running.peek(id).pipe(Effect.orElseSucceed(() => Option.none()))
+      );
+      const said = await deps.drop(at.workspace, {
+        artifact: id,
+        files: at.files,
+      });
+      if ("refused" in said) {
+        continue;
+      }
+      rmSync(droppingPath(id), { force: true });
+      console.info(
+        `[stage-builds] ${shortId(id)}'s build ${said.dropped ? "removed from" : "already gone from"} its machine`
+      );
     }
   };
 
@@ -259,7 +349,14 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       return settled(null, held);
     }
     await pull(sheet.workspace, id, sheet.files, said.built);
-    const now = keep(id, said.built);
+    // Deleted while it built: nothing shows it, so nothing of it is kept (the sweep lets go of what was pulled).
+    if (!deps.row(id)) {
+      return null;
+    }
+    const now = keep(id, said.built, {
+      workspace: sheet.workspace,
+      files: sheet.files,
+    });
     console.info(
       `[stage-builds] ${shortId(id)} built in ${said.built.ms} ms (${why}): ${Object.keys(said.built.files).length} files, key ${said.built.key}`
     );
@@ -296,6 +393,29 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     );
   };
 
+  /** Deleted artifacts' builds left on the hub and on away machines let go, as the hub starts and every {@link DROP_MS}. */
+  const cleanUp = async (): Promise<void> => {
+    sweep();
+    await dropAway();
+  };
+  deps.lifetime.fork("stage builds cleaned up", Effect.promise(cleanUp));
+  deps.lifetime.every("stage builds cleaned up", DROP_MS, () => {
+    deps.lifetime.fork("stage builds cleaned up", Effect.promise(cleanUp));
+  });
+
+  /** What a decision page's media says of artifact `id`'s build; none for an artifact the hub builds nothing of. */
+  const media = (id: string): MediaBuild | undefined => {
+    if (!builtSheet(deps.row(id))) {
+      return;
+    }
+    const held = heldBuild(id);
+    if (held) {
+      return { state: "built", stories: held.built.stories };
+    }
+    const why = failed.get(id);
+    return why === undefined ? { state: "building" } : { state: "failed", why };
+  };
+
   // Each design graph an open page shows, looked at while it is open: an edit reaches its Previews.
   deps.lifetime.every("stage builds looked at", LOOK_MS, () => {
     for (const id of new Set(deps.shown())) {
@@ -308,22 +428,38 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
 
   return {
     ensure,
+    /**
+     * Artifact `row`'s build let go as the artifact is deleted: its record
+     * and every kept file no other build names at once, and its machine's
+     * copy asked to go ({@link dropAway}).
+     */
+    remove: (row: ArtifactRow): void => {
+      const sheet = builtSheet(row);
+      const released = new Set<string>();
+      letGo(
+        row.id,
+        sheet ? { workspace: sheet.workspace, files: sheet.files } : undefined,
+        released
+      );
+      sweep(released);
+      deps.lifetime.fork("stage build removed", Effect.promise(dropAway));
+    },
+    /**
+     * What artifact `id`'s media say of its build now, its build made
+     * current behind it: a reply's block showing it looks every
+     * {@link LOOK_MS} as an open page is looked at, and its next look finds
+     * an edit built.
+     */
+    looked: (id: string, why: string): MediaBuild | undefined => {
+      deps.lifetime.fork(
+        "stage build looked at",
+        Effect.promise(() => ensure(id, why))
+      );
+      return media(id);
+    },
     /** Artifact `id`'s build made current and its stories as they stand: what a Preview's page is served from. */
     fresh: async (id: string): Promise<BuiltStories | null> =>
       (await ensure(id, "a Preview's page asked for"))?.built.stories ?? null,
-    /** What a decision page's media says of artifact `id`'s build; none for an artifact the hub builds nothing of. */
-    media: (id: string): MediaBuild | undefined => {
-      if (!builtSheet(deps.row(id))) {
-        return;
-      }
-      const held = heldBuild(id);
-      if (held) {
-        return { state: "built", stories: held.built.stories };
-      }
-      const why = failed.get(id);
-      return why === undefined
-        ? { state: "building" }
-        : { state: "failed", why };
-    },
+    media,
   };
 };

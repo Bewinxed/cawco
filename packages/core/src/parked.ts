@@ -75,7 +75,7 @@ export interface ParkedPick extends ParkedBase {
   ask: string;
   directions: ParkedDirection[];
   kind: "directions";
-  /** Where its graph's stage page is served on the artifact's origin (core stage.ts `canvasPath`): each direction is drawn there, live. */
+  /** Its graph's canvas address on the artifact's origin (core stage.ts `canvasPath`): each direction's drawing keeps its spec, drawn from the design's build. */
   path: string;
   /**
    * How its agent judged the pick (core `ARTIFACT_PICKS`): `quick`, small

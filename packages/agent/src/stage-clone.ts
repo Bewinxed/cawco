@@ -958,6 +958,35 @@ export const stageCloneOf = (
 };
 
 /**
+ * Place `place`'s stage clone as it stands, never cut nor stepped: what a
+ * removal of something its stage wrote reads (stage.ts `dropStageBuild`).
+ * Nothing when it has none whole, or its folder is gone.
+ */
+export const standingCloneOf = (
+  place: WorkspaceRef
+): Promise<StageClone | undefined> => {
+  const id = stageCloneId(place.id);
+  return inCloneTurn(id, async () => {
+    const real = await realpath(place.path).catch(() => undefined);
+    const path = await recordedPath(id);
+    if (!(real && path)) {
+      return;
+    }
+    const repo = await checkoutOf(real);
+    const whole = await wholeAt(
+      path,
+      repo ? { repo } : { folder: real },
+      await keptOf(id)
+    );
+    if (!whole) {
+      return;
+    }
+    const sub = relative(repo ?? real, real);
+    return { boundary: { id, path }, folder: sub ? join(path, sub) : path };
+  });
+};
+
+/**
  * Whether the folder at `path` is gone: nothing stands at it. A workspace's
  * archive moves its clone aside before it deletes any of it (layer.ts
  * `removeLayer`), so a cut whose fetch lost the checkout's objects partway

@@ -9,11 +9,23 @@
  * hot reload) serves only the design graph a person has open in a panel.
  *
  * Built when the artifact is made or changed and when a page showing it
- * goes out; again when its inputs move while a page showing it is open
- * (the hub's look, hub stage-builds.ts); and before such a page is served
- * when they moved while nobody looked. The daemon keeps what each build
- * read (agent stage-build.ts), so a look answers from its files' stamps
- * without starting the stage.
+ * goes out; again when its inputs move while a page or a reply's block
+ * showing it is open (the hub's look, hub stage-builds.ts); and before
+ * such a page is served when they moved while nobody looked. The daemon
+ * keeps what each build read (agent stage-build.ts), so a look answers from
+ * its files' stamps without starting the stage. Its files go once nothing
+ * can show them: the hub's and the machine's both when the artifact is
+ * deleted ({@link STAGE_BUILD_DROP}), the machine's with its workspace when
+ * that retires; the last build stands while the artifact lives.
+ *
+ * The daemon's reader (agent stage-render.ts: render reports, pictures,
+ * layout and measured moves) stays on the live stage. It is the agent's
+ * editing view, the design's own rule for which view gets the dev server:
+ * it follows each save through Vite's hot update in under a second, where a
+ * build of the calls page takes 9 to 10 s; it reads source places off the
+ * development compile (`__svelte_meta`, the stage's `data-insp-path`
+ * stamp), which a production build carries none of; and it reads any
+ * states files an agent names, with or without an artifact to key a build.
  */
 
 /**
@@ -101,6 +113,20 @@ export interface StageBuildFiles {
   files: Record<string, string>;
 }
 
+/** The daemon's control method that removes an artifact's build from its machine ({@link StageBuildDrop}), never waking a stage: asked as the artifact is deleted. */
+export const STAGE_BUILD_DROP = "stageBuildDrop";
+
+/** What {@link STAGE_BUILD_DROP} is asked: the artifact, and its states files (from the clone's root), which say whose stage built it. */
+export interface StageBuildDrop {
+  artifact: string;
+  files: string[];
+}
+
+/** What {@link STAGE_BUILD_DROP} answers: whether a build of it stood on the machine and is gone now. */
+export interface StageBuildDropped {
+  dropped: boolean;
+}
+
 /**
  * Where a preview origin answers an artifact's build:
  * `/__cawco/built/<artifact>/f/<file>` its files (immutable),
@@ -122,6 +148,25 @@ export type MediaBuild =
   | { state: "built"; stories: BuiltStories }
   | { state: "building" }
   | { state: "failed"; why: string };
+
+/**
+ * The query a canvas embed (`by=embed`) takes a direction's args in, JSON:
+ * every story it draws is drawn with them over its own (agent canvas
+ * stage.ts `bootColumn`), as the graph draws a direction set by its args.
+ */
+export const EMBED_ARGS_PARAM = "args";
+
+/** `url` carrying the args a direction sets over the stories it draws ({@link EMBED_ARGS_PARAM}); none where it sets none. */
+export const withArgs = (
+  url: URL,
+  args: Readonly<Record<string, unknown>> | undefined
+): void => {
+  if (args && Object.keys(args).length > 0) {
+    url.searchParams.set(EMBED_ARGS_PARAM, JSON.stringify(args));
+  } else {
+    url.searchParams.delete(EMBED_ARGS_PARAM);
+  }
+};
 
 /** Each story `stories` names (`Story` or `file:Story`; none: every one) as the build holds it, by its states file, in the build's order. */
 const storiesHeld = (
@@ -146,15 +191,17 @@ const storiesHeld = (
  * A Preview's page of a build: on its artifact's origin (`embed`, as the
  * page's media answers it, whose query keeps its `spec`), at the keys of
  * the stories it shows, so it loads again only when one of them was built
- * anew; `by=embed`, the states files that hold them, a `story` per name and
- * the width it names. Null where the build holds no story it names.
+ * anew; `by=embed`, the states files that hold them, a `story` per name,
+ * the width it names and the args a direction sets over them. Null where
+ * the build holds no story it names.
  */
 export const builtUrl = (
   embed: string,
   artifact: string,
   built: BuiltStories,
   stories: readonly string[],
-  width: number | null
+  width: number | null,
+  args?: Readonly<Record<string, unknown>>
 ): string | null => {
   const held = storiesHeld(built, stories);
   if (held.length === 0) {
@@ -176,5 +223,6 @@ export const builtUrl = (
   } else {
     url.searchParams.set("width", String(width));
   }
+  withArgs(url, args);
   return url.href;
 };

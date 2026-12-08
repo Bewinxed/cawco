@@ -764,6 +764,10 @@ const SCHEMAS = {
     WorkspaceRef,
     object({ artifact: text, files: texts, key: text, names: texts }),
   ]),
+  stageBuildDrop: tuple([
+    WorkspaceRef,
+    object({ artifact: text, files: texts }),
+  ]),
   stageWarm: tuple([
     WorkspaceRef,
     object({ by: text, canvases: array(texts) }),

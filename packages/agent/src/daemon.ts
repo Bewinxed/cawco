@@ -164,7 +164,11 @@ import {
   STAGE_WARM,
   STAGE_WRITE,
 } from "@cawco/core/stage";
-import { STAGE_BUILD, STAGE_BUILD_FILES } from "@cawco/core/stage-build";
+import {
+  STAGE_BUILD,
+  STAGE_BUILD_DROP,
+  STAGE_BUILD_FILES,
+} from "@cawco/core/stage-build";
 import { STAGE_TUNE } from "@cawco/core/stage-tune";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { RegisterAckPayload } from "@cawco/core/stream";
@@ -417,6 +421,7 @@ import {
   buildStage,
   closingStages,
   drawServed,
+  dropStageBuild,
   ensureDesign,
   ensureServed,
   ensureStage,
@@ -3794,6 +3799,12 @@ const startDaemon = (rediscover = false) =>
       fenced()
         ? Promise.reject(new Error(AGENT_RESTARTING))
         : stageBuildFiles(ports, ref, ask)
+    );
+    // A deleted design graph's build removed from this machine, never waking a stage (stage.ts `dropStageBuild`).
+    supervisor.declareControl(STAGE_BUILD_DROP, (ref, ask) =>
+      fenced()
+        ? Promise.reject(new Error(AGENT_RESTARTING))
+        : dropStageBuild(ports, ref, ask)
     );
     // A stage warmed for a decision page as it goes out: answered at once, the warm-up run after and never failing (stage.ts `warmStage`).
     supervisor.declareControl(STAGE_WARM, (ref, warm) => {

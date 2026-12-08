@@ -162,6 +162,8 @@ import type {
 import type {
   StageBuild,
   StageBuildAnswer,
+  StageBuildDrop,
+  StageBuildDropped,
   StageBuildFiles,
   StageBuildFilesAsk,
 } from "./stage-build";
@@ -527,6 +529,10 @@ interface ControlTable {
   sleep: Entry<[], SleepAnswer>;
   spinOffHeld: Entry<[instanceId: string], SpinOffHeld | null>;
   stageBuild: Entry<[ref: WorkspaceRef, ask: StageBuild], StageBuildAnswer>;
+  stageBuildDrop: Entry<
+    [ref: WorkspaceRef, ask: StageBuildDrop],
+    StageBuildDropped
+  >;
   stageBuildFiles: Entry<
     [ref: WorkspaceRef, ask: StageBuildFilesAsk],
     StageBuildFiles

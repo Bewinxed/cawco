@@ -153,6 +153,9 @@ export const fixtureSources = (
     pages: {
       ...(more.drawer ? { drawer: more.drawer } : {}),
       list: () => [...pages().map(summary), ...designs().map(designSummary)],
+      // A story's design draws through its drawer: no hub to follow it or keep its shape.
+      follow: () => () => undefined,
+      tell: () => undefined,
       seek: () => undefined,
       open: () => Promise.resolve(null),
       join: (design, onChoices) => {

@@ -336,6 +336,8 @@ export interface ArtifactServiceDeps {
    * there, made the first time (browsers.ts `listed`).
    */
   listing: (instance: InstanceRow) => void;
+  /** What design graph `id`'s media say of its build now, made current behind it (stage-builds.ts `looked`): a reply's block looks at it as an open page is looked at. */
+  lookBuild: (id: string, why: string) => MediaBuild | undefined;
   /** The person looked at artifact `id` (a view's word that it had it on screen): its push is over. */
   looked: (id: string) => void;
   /** Machine `machineId`'s home folder, as its daemon reported at register; null until one that says so has. */
@@ -494,6 +496,8 @@ export interface ArtifactServiceDeps {
    * when the panel shows nothing.
    */
   relist: (instanceId: string) => void;
+  /** Design graph `row`'s build let go as it is deleted (stage-builds.ts `remove`): on the hub at once, on its machine once that answers. */
+  removeBuild: (row: ArtifactRow) => void;
   /** Where artifacts' files are kept: a page's `<root>/<id>/index.html`, a canvas's `<root>/<id>/picture.png`. */
   root: string;
   /**

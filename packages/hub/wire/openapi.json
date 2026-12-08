@@ -15730,6 +15730,164 @@
         }
       }
     },
+    "/api/instances/{id}/artifacts/{artifact}/drawing": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifact",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiInstancesByIdArtifactsByArtifactDrawing",
+        "responses": {
+          "200": {
+            "description": "getApiInstancesByIdArtifactsByArtifactDrawing 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServedMedia"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiInstancesByIdArtifactsByArtifactDrawing 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdArtifactsByArtifactDrawing404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiInstancesByIdArtifactsByArtifactDrawing 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdArtifactsByArtifactDrawing422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instances/{id}/artifacts/{artifact}/drawing/shape": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifact",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "args": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {}
+                    }
+                  },
+                  "h": {
+                    "type": "number"
+                  },
+                  "stories": {
+                    "maxItems": 64,
+                    "type": "array",
+                    "items": {
+                      "maxLength": 512,
+                      "type": "string"
+                    }
+                  },
+                  "w": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "width": {
+                    "exclusiveMinimum": 0,
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "h",
+                  "stories",
+                  "w",
+                  "width"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiInstancesByIdArtifactsByArtifactDrawingShape",
+        "responses": {
+          "200": {
+            "description": "postApiInstancesByIdArtifactsByArtifactDrawingShape 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactDrawingShape200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiInstancesByIdArtifactsByArtifactDrawingShape 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactDrawingShape404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiInstancesByIdArtifactsByArtifactDrawingShape 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactDrawingShape422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/instances/{id}/artifacts/{artifact}/promote": {
       "post": {
         "parameters": [
@@ -39613,6 +39771,10 @@
           "reopened"
         ]
       },
+      "BuiltStories": {
+        "description": "Each states file of a build (from the toolchain root), each of its\nstories by its export name with its key: the content of the page, the\nentry's files and the story's own. A Preview loads its stories at their\nkeys, so it loads again only when one of them was built anew.",
+        "type": "object"
+      },
       "CallerKind": {
         "description": "What a request is to the hub. `browser`: a page in a project's browser an\nagent drives, which acts as an agent of its project and never does the\nperson's own acts (hub hub-auth.ts `browserReaches`, person-acts.ts).",
         "type": "string",
@@ -39809,6 +39971,22 @@
         "required": [
           "file",
           "outline"
+        ]
+      },
+      "CanvasShapes": {
+        "description": "A design graph's shapes as a decision page's media carries them, so a\nPreview's skeleton stands at its picture's own shape from its first paint\n(dashboard decisions host Preview.svelte):\n- `said`: what an embed of it said at rest, by the stories its Preview\n  names and the width it names ({@link storiesKey}), as a Preview heard it\n  and told beside its page (`/__cawco/page/<page>/shape`);\n- `drawn`: each story's rest frame as the stage's render report has it,\n  for a Preview no embed has said yet.",
+        "type": "object",
+        "properties": {
+          "drawn": {
+            "type": "object"
+          },
+          "said": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "drawn",
+          "said"
         ]
       },
       "CapAmount": {
@@ -56155,7 +56333,7 @@
             ]
           },
           "path": {
-            "description": "Where its graph's stage page is served on the artifact's origin (core stage.ts `canvasPath`): each direction is drawn there, live.",
+            "description": "Its graph's canvas address on the artifact's origin (core stage.ts `canvasPath`): each direction's drawing keeps its spec, drawn from the design's build.",
             "type": "string"
           },
           "pick": {
@@ -62404,6 +62582,87 @@
               "uuid"
             ]
           }
+        ]
+      },
+      "ServedMedia": {
+        "description": "What a decision page's media says of an artifact it shows (its program's\nCanvas and Preview pieces): its kind; a design graph's shapes. Never\nits name: the page names each piece by its own words (its caption, its\noption's label, its card's question), and a name in the page's media is a\ntext node of it (a blind benchmark's arms were named there).",
+        "type": "object",
+        "properties": {
+          "build": {
+            "description": "A design graph's build, which its Previews are drawn from (core stage-build.ts); none for anything the hub builds nothing of.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "building"
+                    ]
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "built"
+                    ]
+                  },
+                  "stories": {
+                    "$ref": "#/components/schemas/BuiltStories"
+                  }
+                },
+                "required": [
+                  "state",
+                  "stories"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "failed"
+                    ]
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "why"
+                ]
+              }
+            ]
+          },
+          "id": {
+            "description": "The version the page draws: the artifact's newest, a next version held for its owner's panel included (service `newestVersion`).",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ArtifactKind"
+          },
+          "revision": {
+            "description": "That version's revision: a Preview of a server loads again when it moves (a server made again on another port).",
+            "type": "number"
+          },
+          "shapes": {
+            "$ref": "#/components/schemas/CanvasShapes",
+            "description": "A design graph's shapes as a decision page's media carries them, so a\nPreview's skeleton stands at its picture's own shape from its first paint\n(dashboard decisions host Preview.svelte):\n- `said`: what an embed of it said at rest, by the stories its Preview\n  names and the width it names ({@link storiesKey}), as a Preview heard it\n  and told beside its page (`/__cawco/page/<page>/shape`);\n- `drawn`: each story's rest frame as the stage's render report has it,\n  for a Preview no embed has said yet."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "revision"
         ]
       },
       "ServerStageState": {
@@ -97003,6 +97262,266 @@
           "status",
           "title",
           "type"
+        ]
+      },
+      "getApiInstancesByIdArtifactsByArtifactDrawing404": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-not-design-graph"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-session-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-unnamed"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "getApiInstancesByIdArtifactsByArtifactDrawing422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-shape"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "files-asked-shape-hub"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
         ]
       },
       "getApiInstancesByIdArtifactsByArtifactView200": {
@@ -153210,6 +153729,513 @@
                 "type": "string",
                 "enum": [
                   "artifact-shape"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "files-asked-shape-hub"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiInstancesByIdArtifactsByArtifactDrawingShape200": {
+        "type": "object",
+        "properties": {
+          "kept": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kept"
+        ]
+      },
+      "postApiInstancesByIdArtifactsByArtifactDrawingShape404": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-not-design-graph"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-session-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-unnamed"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiInstancesByIdArtifactsByArtifactDrawingShape422": {
+        "anyOf": [
+          {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "artifact-shape"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "instance": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "number",
+                    "enum": [
+                      422
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "detail",
+                  "status",
+                  "title",
+                  "type"
+                ]
+              },
+              {
+                "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "validation"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "errors": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "expected": {},
+                  "found": {},
+                  "on": {
+                    "type": "string"
+                  },
+                  "property": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "number",
+                    "enum": [
+                      422
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "enum": [
+                      "Validation Error"
+                    ]
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "validation"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "on",
+                  "status",
+                  "title",
+                  "type"
+                ]
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "files-asked-shape-hub"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "instance": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "number",
+                    "enum": [
+                      422
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "detail",
+                  "status",
+                  "title",
+                  "type"
+                ]
+              },
+              {
+                "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "validation"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "errors": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "expected": {},
+                  "found": {},
+                  "on": {
+                    "type": "string"
+                  },
+                  "property": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "number",
+                    "enum": [
+                      422
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "enum": [
+                      "Validation Error"
+                    ]
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "validation"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "on",
+                  "status",
+                  "title",
+                  "type"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-shape"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "drawn-shape-out-of-range"
                 ]
               },
               "detail": {

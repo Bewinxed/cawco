@@ -153,9 +153,11 @@ import {
   directionKey,
   distinctDirections,
   type EmbedShape,
+  isEmbedShape,
   STAGE_IDLE_MS,
   type StageFrame,
   type StageState,
+  storiesKey,
 } from "@cawco/core/stage";
 import { measureAskRefusal } from "@cawco/core/stage-measure-faults";
 import type { TuneAsk, TuneTold } from "@cawco/core/stage-tune";
@@ -1102,6 +1104,38 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     waitsOnPerson,
   });
 
+  /**
+   * The shape an embed of design graph `id` said at rest for the
+   * stories a Preview names at the width it names (core `storiesKey`), as
+   * a decision page's Preview heard it, kept in the canvas's doc (`meta.saidShapes`): the page's media
+   * carries it from then on, so the next Preview of it, in any browser,
+   * stands its skeleton at that shape from its first paint. Changed only
+   * when it differs. False for an artifact that is no design graph.
+   */
+  const keepSaidShape = (
+    id: string,
+    key: string,
+    shape: EmbedShape
+  ): boolean => {
+    const row = db.get(id);
+    if (row?.kind !== "component") {
+      return false;
+    }
+    const meta = docMeta(docs.doc(id));
+    const had = meta.get("saidShapes") ?? {};
+    const before = had[key];
+    if (before?.h === shape.h && before.w === shape.w) {
+      return true;
+    }
+    docs.transact(id, "hub", (doc) => {
+      setMeta(doc, "saidShapes", {
+        ...had,
+        [key]: { h: shape.h, w: shape.w },
+      });
+    });
+    return true;
+  };
+
   /** A component's stage page on its origin (core `ArtifactSummary.stage`): its source's path, as its parked pick frames it. */
   const stageOf = (row: ArtifactRow): { stage?: string } =>
     row.kind === "component" && "path" in row.source && row.source.path
@@ -1395,6 +1429,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     letGoHeadless(row.id);
     docs.drop(row.id);
     db.remove(row.id);
+    // Its build goes with it, on the hub and on its machine (stage-builds.ts `remove`).
+    if (row.kind === "component") {
+      deps.removeBuild(row);
+    }
     // A design's stage stops with the artifact whose folder holds it (core workspace-id.ts `designTreeId`); a held version of it serves from that folder too.
     const design = designOf(row);
     if (design && designArtifactOf(design.tree) === row.id) {
@@ -6188,33 +6226,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       };
     },
 
-    /**
-     * The shape an embed of design graph `id` said at rest for the
-     * stories a Preview names at the width it names (core `storiesKey`), as
-     * a decision page's Preview heard it, kept in the canvas's doc (`meta.saidShapes`): the page's media
-     * carries it from then on, so the next Preview of it, in any browser,
-     * stands its skeleton at that shape from its first paint. Changed only
-     * when it differs. False for an artifact that is no design graph.
-     */
-    keepSaidShape: (id: string, key: string, shape: EmbedShape): boolean => {
-      const row = db.get(id);
-      if (row?.kind !== "component") {
-        return false;
-      }
-      const meta = docMeta(docs.doc(id));
-      const had = meta.get("saidShapes") ?? {};
-      const before = had[key];
-      if (before?.h === shape.h && before.w === shape.w) {
-        return true;
-      }
-      docs.transact(id, "hub", (doc) => {
-        setMeta(doc, "saidShapes", {
-          ...had,
-          [key]: { h: shape.h, w: shape.w },
-        });
-      });
-      return true;
-    },
+    keepSaidShape,
 
     /**
      * Whether decision page `pageId` shows artifact `id`, or the newest
@@ -6645,6 +6657,85 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * reaches it on the preview frame). It is no read of the session's: its
      * read cursor stays, and a sheet's stage is neither woken nor waited on.
      */
+    /**
+     * A design graph of the session's as a reply's block draws it, from its
+     * build (core stage-build.ts), as a decision page's media carries it:
+     * its version, its shapes as embeds said them and as its stage drew
+     * them, and its build made current behind it (stage-builds.ts
+     * `looked`), so the block's next look finds an edit built. 404 for
+     * anything the session doesn't see, and for anything but a design graph.
+     */
+    drawingOf: (instanceId: string, id: string) => {
+      const instance = sessionOf(instanceId);
+      if (instance instanceof ElysiaStatus) {
+        return instance;
+      }
+      const row = readable(instance, id);
+      if (row instanceof ElysiaStatus) {
+        return row;
+      }
+      if (row.kind !== "component") {
+        return problem(404, {
+          code: "artifact-not-design-graph",
+          detail: `${row.name} is a ${row.kind}: a block draws a design graph from its build.`,
+        });
+      }
+      const build = deps.lookBuild(row.id, "a reply's block shows it");
+      const drawn: ServedMedia = {
+        id: row.id,
+        kind: row.kind,
+        revision: row.revision,
+        shapes: shapesOf(row),
+        ...(build ? { build } : {}),
+      };
+      return drawn;
+    },
+
+    /**
+     * The shape a reply's block heard a design graph of the session's say
+     * at rest (core `CANVAS_EMBED_SIZE`), kept as a decision page's Preview
+     * keeps it ({@link keepSaidShape}), by the stories it names, the width
+     * and the args it sets (core `storiesKey`).
+     */
+    drawnShape: (
+      instanceId: string,
+      id: string,
+      told: {
+        args?: Record<string, unknown> | undefined;
+        h: number;
+        stories: string[];
+        w: number | null;
+        width: number | null;
+      }
+    ) => {
+      const instance = sessionOf(instanceId);
+      if (instance instanceof ElysiaStatus) {
+        return instance;
+      }
+      const row = readable(instance, id);
+      if (row instanceof ElysiaStatus) {
+        return row;
+      }
+      const shape = { h: told.h, w: told.w };
+      if (!isEmbedShape(shape)) {
+        return problem(422, {
+          code: "drawn-shape-out-of-range",
+          detail:
+            "A shape's height is past 0 px and its width past 0 px or null, each within 20,000.",
+        });
+      }
+      return keepSaidShape(
+        row.id,
+        storiesKey(told.stories, told.width, told.args),
+        shape
+      )
+        ? { kept: true }
+        : problem(404, {
+            code: "artifact-not-design-graph",
+            detail: `${row.name} is a ${row.kind}: only a design graph keeps a drawn shape.`,
+          });
+    },
+
     viewOf: (instanceId: string, id: string) => {
       const instance = sessionOf(instanceId);
       if (instance instanceof ElysiaStatus) {

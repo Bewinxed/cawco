@@ -22,7 +22,11 @@ import {
   STAGE_WARM,
   STAGE_WRITE,
 } from "@cawco/core/stage";
-import { STAGE_BUILD, STAGE_BUILD_FILES } from "@cawco/core/stage-build";
+import {
+  STAGE_BUILD,
+  STAGE_BUILD_DROP,
+  STAGE_BUILD_FILES,
+} from "@cawco/core/stage-build";
 import { PermissionResultSchema } from "@cawco/core/stored-shapes";
 import { unshownAskMessage } from "@cawco/core/words/ask-lines";
 import { turnCutWords } from "@cawco/core/words/cuts";
@@ -103,6 +107,7 @@ const HUB_STAGE_CONTROLS: ReadonlySet<string> = new Set([
   STAGE_WRITE,
   STAGE_BUILD,
   STAGE_BUILD_FILES,
+  STAGE_BUILD_DROP,
 ]);
 /** Why a dashboard's control naming `method` is the hub's alone, or nothing when it may go to the machine. */
 const hubOwnedControl = (method: string): string | undefined => {

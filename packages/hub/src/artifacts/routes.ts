@@ -471,6 +471,29 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           ? artifacts.taking(params.id, params.artifact, body)
           : artifacts.shown(params.id, params.artifact, body)
     )
+    // A design graph as a reply's block draws it, from its build: the media a
+    // decision page's Preview reads (core `DecisionMedia`, its address the
+    // block's own), its build made current behind the answer, so the
+    // block's next look finds an edit built.
+    .get("/api/instances/:id/artifacts/:artifact/drawing", ({ params }) =>
+      artifacts.drawingOf(params.id, params.artifact)
+    )
+    // The shape a reply's block heard its design say at rest, kept for the
+    // next Preview of the same stories, width and args, in any browser.
+    .post(
+      "/api/instances/:id/artifacts/:artifact/drawing/shape",
+      {
+        body: t.Object({
+          args: t.Optional(t.Record(t.String(), t.Unknown())),
+          h: t.Number(),
+          stories: t.Array(t.String({ maxLength: 512 }), { maxItems: 64 }),
+          w: t.Nullable(t.Number()),
+          width: t.Nullable(t.Number({ exclusiveMinimum: 0 })),
+        }),
+      },
+      ({ params, body }) =>
+        artifacts.drawnShape(params.id, params.artifact, body)
+    )
     // The artifact's doc as a person's view reads it (the app's panel): its
     // picks and their send. No read of the session's, and it never wakes a stage.
     .get("/api/instances/:id/artifacts/:artifact/view", ({ params }) =>
