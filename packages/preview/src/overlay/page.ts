@@ -2598,13 +2598,13 @@ let pageFootAsked = false;
 /**
  * The page's foot read and told in the next frame the window's size holds
  * in (steady-frame.ts): read on each frame of a drag, it laid the page out
- * ahead of the frame's own layout. Read only once a host has said hello:
- * on a page no host frames, it laid the whole page out as it mounted, for
- * no one.
+ * ahead of the frame's own layout. Read only once a host has said hello,
+ * or the page's own tools stand in its tab (alone.ts): on a page nothing
+ * floats over, it laid the whole page out as it mounted, for no one.
  */
 function tellPageFoot() {
-  // No host has said hello: none floats anything over the page's foot to tell.
-  if (pageFootAsked || !greeted) {
+  // No host has said hello, nor do the page's own tools stand (alone.ts): none floats anything over the page's foot to tell.
+  if (pageFootAsked || !(greeted || aloneTools)) {
     return;
   }
   pageFootAsked = true;
@@ -4821,6 +4821,8 @@ if (alone && artifact.id() && !agentsPage()) {
   for (const message of aloneWaiting.splice(0)) {
     tools.heard(message);
   }
+  // The mode's capsule stands over the page's own foot bar (a decision page's Send).
+  tellPageFoot();
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const scheme = () => takeTheme(dark.matches ? "dark" : "light");
   scheme();
