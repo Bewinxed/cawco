@@ -18,19 +18,13 @@
  * the list is made with virtua's sizes for those rows already its
  * (`cache`), and each row not built yet stands as a box at that height
  * (Transcript's unbuilt box): the landing writes the tail once, where it
- * stays, and a row built in its box resizes nothing.
- *
- * A row the server's first screen skips (`content-visibility: auto`, above
- * the view) stands at its intrinsic estimate, not its height: it is left
- * to virtua's estimate.
+ * stays, and a row built in its box resizes nothing. Every served row is
+ * drawn whole (ServedRows), so each height read is the row's own.
  */
 import type { Attachment } from "svelte/attachments";
 import type { CacheSnapshot } from "virtua";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import type { Row } from "./rows";
-
-/** The height a skipped served row stands at (ServedRows `intrinsic-auto-24`), px: not a row's own. */
-const SKIPPED_HEIGHT = 24;
 
 export class ServedSizes {
   /** Each row the server drew in view, by key: the height it stands at, px. */
@@ -75,7 +69,7 @@ export class ServedSizes {
               ? entry.target.dataset.servedRow
               : undefined;
           const height = entry.borderBoxSize[0]?.blockSize ?? 0;
-          if (key !== undefined && height > 0 && height !== SKIPPED_HEIGHT) {
+          if (key !== undefined && height > 0) {
             sizes.set(key, height);
           }
         }
