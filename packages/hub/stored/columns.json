@@ -1,4 +1,133 @@
 {
+  "acceptance_checks.state": {
+    "type": "string",
+    "enum": [
+      "checking",
+      "passed",
+      "unmet",
+      "failed"
+    ]
+  },
+  "acceptance_checks.submission": {
+    "type": "object",
+    "properties": {
+      "acceptance": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "evidence": {
+              "type": "string"
+            },
+            "line": {
+              "type": "string"
+            },
+            "met": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "const": "not shown yet"
+                }
+              ]
+            }
+          },
+          "required": [
+            "evidence",
+            "line",
+            "met"
+          ]
+        }
+      },
+      "blocked": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "error"
+        ]
+      },
+      "findings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "detail": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "detail"
+          ]
+        }
+      },
+      "headline": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "headline",
+      "summary"
+    ]
+  },
+  "acceptance_checks.verdict": {
+    "type": "object",
+    "properties": {
+      "criteria": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "string"
+            },
+            "met": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "const": "not shown yet"
+                }
+              ]
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "line",
+            "met",
+            "note"
+          ]
+        }
+      },
+      "summary": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "criteria",
+      "summary"
+    ]
+  },
   "account_catalogs.models": {
     "type": "array",
     "items": {
@@ -5017,7 +5146,15 @@
               "type": "string"
             },
             "met": {
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "const": "not shown yet"
+                }
+              ]
             }
           },
           "required": [
@@ -14769,7 +14906,15 @@
           "type": "string"
         },
         "met": {
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "const": "not shown yet"
+            }
+          ]
         }
       },
       "required": [
@@ -14921,7 +15066,15 @@
               "type": "string"
             },
             "met": {
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "const": "not shown yet"
+                }
+              ]
             }
           },
           "required": [

@@ -19,8 +19,12 @@ import type {
   OpenIdProviderDiscoveryMetadata as OpenIdProviderDiscoveryMetadataType,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type {
+  AcceptanceCheckStateOutput,
+  AcceptanceJudgedOutput,
+  AcceptanceMetOutput,
   AcceptanceStatedOutput,
   AcceptanceStatementOutput,
+  AcceptanceVerdictOutput,
   AccountMoveBodyOutput,
   AgentAuthOutput,
   AgentStatusOutput,
@@ -98,8 +102,12 @@ import type {
   WorkspaceStateOutput,
 } from "./stored-shapes";
 import type {
+  AcceptanceCheckState as AcceptanceCheckStateType,
+  AcceptanceJudged as AcceptanceJudgedType,
+  AcceptanceMet as AcceptanceMetType,
   AcceptanceStated as AcceptanceStatedType,
   AcceptanceStatement as AcceptanceStatementType,
+  AcceptanceVerdict as AcceptanceVerdictType,
   AccountMoveBody as AccountMoveBodyType,
   AgentAuth as AgentAuthType,
   AgentStatus as AgentStatusType,
@@ -189,8 +197,12 @@ const prove = <Proofs extends true[]>(): Proofs | undefined => undefined;
 /** Every schema of an exported type, proved against that type. */
 prove<
   [
+    Same<AcceptanceCheckStateOutput, AcceptanceCheckStateType>,
+    Same<AcceptanceMetOutput, AcceptanceMetType>,
     Same<AcceptanceStatementOutput, AcceptanceStatementType>,
     Same<AcceptanceStatedOutput, AcceptanceStatedType>,
+    Same<AcceptanceJudgedOutput, AcceptanceJudgedType>,
+    Same<AcceptanceVerdictOutput, AcceptanceVerdictType>,
     Same<AccountMoveBodyOutput, AccountMoveBodyType>,
     Same<AgentAuthOutput, AgentAuthType>,
     Same<AgentStatusOutput, AgentStatusType>,

@@ -13,6 +13,7 @@
 import { getTableName } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import {
+  acceptanceChecks,
   accountLeaves,
   accountSignins,
   actions,
@@ -406,6 +407,11 @@ export const KNOWN_UNOWNED: readonly {
     column: continuations.targetInstanceId,
     reason:
       "A continuation job's session: the job is kept only minutes after it settles, then deleted (db/continuations.ts).",
+  },
+  {
+    column: acceptanceChecks.projectId,
+    reason:
+      "An acceptance check round's project: its rounds outlive a deleted project, as a design check's do.",
   },
   {
     column: designChecks.projectId,

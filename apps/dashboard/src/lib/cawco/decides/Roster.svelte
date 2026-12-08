@@ -20,8 +20,9 @@
    * stands in its place. The focus follows it. Props in, events out: what a
    * hand-over writes is its owner's.
    */
-  import type { Kind, Member } from "@cawco/core/decides";
+  import { DONE_KIND, type Kind, type Member } from "@cawco/core/decides";
   import { decidesWords } from "@cawco/core/words/decides";
+  import { doneLineOf } from "@cawco/core/words/decides-lines";
   import { tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { IconPen } from "#lib/icons.js";
@@ -57,6 +58,7 @@
     said = ROSTER_WORDS,
     cols,
     brief = false,
+    review = decidesWords.reviewStage,
   }: {
     /** Who decides' state, whose settings and Add a member open from the cards; null draws neither. */
     who?: WhoDecides | null;
@@ -93,7 +95,19 @@
      * settings view).
      */
     brief?: boolean;
+    /** The project's review stage, as its board names it: where finished tasks wait when You marks them done. */
+    review?: string;
   } = $props();
+
+  /**
+   * What Marking tasks done means in a card: its line is the holder's, so a
+   * tile's tooltip and each decider in its hand-over say what happens to
+   * finished tasks there (core decides-lines.ts `doneLineOf`).
+   */
+  const doneLine = (member: Member): string => doneLineOf(member, review);
+  /** `kind` as `holder`'s card shows it: Marking tasks done with the holder's line. */
+  const heldAs = (kind: Kind, holder: Member): Kind =>
+    kind.id === DONE_KIND ? { ...kind, example: doneLine(holder) } : kind;
 
   /** Each card, which its settings hang from and a dragged tile drops on. */
   const cards = $state<Record<string, HTMLElement | null>>({});
@@ -253,6 +267,7 @@
                 fleetChoice={project === null ? null : fleetRoutes[kind.id]}
                 {headId}
                 {kind}
+                lineOf={kind.id === DONE_KIND ? doneLine : undefined}
                 members={others}
                 onpick={(to) => {
                   document
@@ -271,7 +286,7 @@
               fleetWho={members.find((one) => one.id === fleetRoutes[kind.id])}
               handing={handing === kind.id}
               holder={member}
-              {kind}
+              kind={heldAs(kind, member)}
               {list}
               onhanding={(open) => {
                 if (open && asking !== null) {

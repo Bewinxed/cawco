@@ -61,7 +61,6 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
-import { lastLines } from "@cawco/core/words/helpers";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { stageCloneId } from "@cawco/core/workspace-policy";
 import { ElysiaStatus } from "elysia";
@@ -77,6 +76,13 @@ import type {
 import { designShaped } from "./design-offers";
 import { designOnBase, ownLandings, type Run } from "./design-system";
 import { hubActor, type Tasks } from "./tasks";
+import {
+  type CloneAt,
+  commandIn,
+  dropPatch,
+  snapshotTree,
+  type TreeSnapshot,
+} from "./tree-snapshot";
 import { isLive, type Parent, verifierParent } from "./work-item-state";
 import type {
   DesignHoldProblem,
@@ -96,32 +102,6 @@ const HAS_SYSTEM = "if [ -f design/manifest.json ]; then echo system; fi";
 const PATCH = "design-check.patch";
 /** The most of a page's HTML a brief carries. */
 const PAGE_CHARS = answerShare(40_000);
-const COMMAND_MS = 120_000;
-
-/**
- * The builder's working tree, read without touching its index: the commit
- * it sits on, its whole tree (tracked and untracked, .gitignore kept) as a
- * temporary index writes it, and, when that tree is not the commit's, a
- * binary patch of the difference in a new folder under the clone's
- * `TMPDIR` (its scratch dir, the same path on the host, where the
- * verifier's inputs are read from). Run inside the clone's boundary, git
- * the safe way (core safe-git.ts). Three lines: head, tree, the patch's
- * path or nothing; then design/manifest.json as the tree has it, when it
- * has one.
- */
-const SNAPSHOT = [
-  SAFE_GIT_SHELL,
-  "set -e",
-  "idx=$(mktemp); trap 'rm -f \"$idx\"' EXIT",
-  'cp "$(git rev-parse --git-path index)" "$idx"',
-  'export GIT_INDEX_FILE="$idx"',
-  "git add -A",
-  "tree=$(git write-tree)",
-  "head=$(git rev-parse HEAD)",
-  `out=""; if [ "$tree" != "$(git rev-parse 'HEAD^{tree}')" ]; then out="$(mktemp -d)/${PATCH}"; git diff --cached --binary HEAD > "$out"; fi`,
-  'printf \'%s\\n%s\\n%s\\n\' "$head" "$tree" "$out"',
-  "if [ -f design/manifest.json ]; then cat design/manifest.json; fi",
-].join("\n");
 
 /**
  * A verifier's clone put back as it was cut, undoing what its brief's set-up
@@ -244,16 +224,6 @@ const artifactsOf = (
     .join("\n");
 };
 
-/** A working tree as the snapshot read it. */
-interface Snapshot {
-  head: string;
-  /** The patch of what the tree adds to `head`, on the builder's machine; null when the tree is the commit's. */
-  patch: string | null;
-  /** The stylesheet the system's Tailwind theme is declared in, as its manifest names it; null for a system of DTCG token files. */
-  tailwind: string | null;
-  tree: string;
-}
-
 /** The Tailwind theme a manifest's text names; null for none, or a manifest that is no JSON. */
 const tailwindOf = (manifest: string): string | null => {
   try {
@@ -281,48 +251,26 @@ const judgedAgainst = (at: Snapshot): string =>
     ? `Judge it as a designer against DESIGN.md and the theme: a value that is no token, a role used for the wrong job, a rule DESIGN.md states broken. In the work's own diff of \`${at.tailwind}\`, judge three things: a raw value where the theme has a token for it; a token the work added that repeats an existing token's value, or that stands outside Tailwind's namespace for its kind (a colour outside \`--color-*\`, a radius outside \`--radius-*\`); a shared token's value changed when the task did not ask for it. Nothing that would not block the work: no nits, no suggestions.`
     : "Judge it as a designer against DESIGN.md, the tokens and the CSS practices: a value that is no token, a role used for the wrong job, a rule DESIGN.md states broken, a practice css.md asks for not followed. Nothing that would not block the work: no nits, no suggestions.";
 
+/** A working tree as the design check reads it: the snapshot, and its system's Tailwind theme. */
+interface Snapshot extends TreeSnapshot {
+  /** The stylesheet the system's Tailwind theme is declared in, as its manifest names it; null for a system of DTCG token files. */
+  tailwind: string | null;
+}
+
 export const createDesignVerify = (deps: DesignVerifyDeps) => {
   const { db, workItems } = deps;
 
   /** A command in the builder's live clone, inside its boundary (core safe-git.ts). */
-  const command = async (
-    workspace: { id: string; machineId: string; path: string },
-    cmd: string,
-    moves?: string
-  ): Promise<string> => {
-    const result = await deps.run(
-      workspace.machineId,
-      workspace.path,
-      cmd,
-      COMMAND_MS,
-      { id: workspace.id, path: workspace.path },
-      moves
-    );
-    if (result.exitCode !== 0) {
-      const lines = (
-        result.stderr.trim() ||
-        result.stdout.trim() ||
-        `exit ${result.exitCode}`
-      ).split("\n");
-      throw new Error(lastLines(lines, 3, " "));
-    }
-    return result.stdout;
-  };
+  const command = (workspace: CloneAt, cmd: string, moves?: string) =>
+    commandIn(deps.run, workspace, cmd, moves);
 
-  const snapshot = async (workspace: {
-    id: string;
-    machineId: string;
-    path: string;
-  }): Promise<Snapshot> => {
-    const [head = "", tree = "", patch = "", ...manifest] = (
-      await command(workspace, SNAPSHOT)
-    ).split("\n");
-    return {
-      head: head.trim(),
-      tree: tree.trim(),
-      patch: patch.trim() || null,
-      tailwind: tailwindOf(manifest.join("\n")),
-    };
+  /** The builder's tree, with design/manifest.json as the tree has it, when it has one. */
+  const snapshot = async (workspace: CloneAt): Promise<Snapshot> => {
+    const at = await snapshotTree(deps.run, workspace, PATCH, {
+      after:
+        "if [ -f design/manifest.json ]; then cat design/manifest.json; fi",
+    });
+    return { ...at, tailwind: tailwindOf(at.rest.join("\n")) };
   };
 
   const comment = async (
@@ -427,7 +375,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
           detachAt: at.head,
           ...(at.patch ? { inputs: [at.patch] } : {}),
         },
-        verifierParent({
+        verifierParent("design", {
           instanceId: db.workItem(check.itemId)?.instanceId,
           itemId: check.itemId,
           projectId: brief.projectId,
@@ -447,10 +395,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
     } finally {
       // Copied into the verifier's inputs as it started, or not needed.
       if (at.patch) {
-        await command(
-          workspace,
-          `rm -rf ${shellQuote(at.patch.slice(0, at.patch.lastIndexOf("/")))}`
-        ).catch((error: unknown) =>
+        await dropPatch(deps.run, workspace, at.patch).catch((error: unknown) =>
           console.warn(
             `[design-verify] ${shortId(check.itemId)}: ${at.patch} was not removed: ${error instanceof Error ? error.message : String(error)}`
           )

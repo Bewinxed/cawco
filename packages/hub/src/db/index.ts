@@ -8,6 +8,10 @@ import { hubId } from "../hub-id";
 import { HubLifetime } from "../lifetime";
 import { nameStoredRowsFrom } from "../stored-json";
 import {
+  type AcceptanceChecksDb,
+  acceptanceChecksDb,
+} from "./acceptance-checks";
+import {
   type AccountsDb,
   accountsDb,
   type ProjectAccountsDb,
@@ -110,6 +114,8 @@ import { type WritesDb, writesDb } from "./writes";
 
 /** The store's own members and the stores it wires in. */
 interface HubStore {
+  /** Acceptance checks' rounds (acceptance-check.ts). */
+  readonly acceptanceChecks: AcceptanceChecksDb;
   /** Accounts, where they are signed in, how they route, and their limits. */
   readonly accounts: AccountsDb;
   /** Approved actions: one exact tool call each, run once (actions.ts). */
@@ -411,6 +417,7 @@ const make = async (path: string): Promise<DbShape> => {
     turnCuts: turnCutsDb(db),
     treeStops: treeStopsDb(db),
     atLimit: atLimitDb(db),
+    acceptanceChecks: acceptanceChecksDb(db),
     designChecks: designChecksDb(db),
     designOffers: designOffersDb(db),
     returnRecap: returnRecapDb(db),

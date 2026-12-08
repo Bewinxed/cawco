@@ -520,15 +520,22 @@ export interface WorkLanding {
 }
 
 /**
+ * Whether an acceptance criterion is met: yes, no, or "not shown yet" when
+ * only the work once it lands can show it (a release, a deploy).
+ */
+export type AcceptanceMet = boolean | "not shown yet";
+
+/**
  * One acceptance line of an attempt's task, as the attempt stated it at
- * `finish_item`: met or not, and what shows it.
+ * `finish_item`: met, not, or not shown yet, and what shows it (for not
+ * shown yet, what will show it once the work lands).
  */
 export interface AcceptanceStatement {
-  /** What shows it: a command's output, a file, a commit. */
+  /** What shows it: a command's output, a file, a commit; for not shown yet, what will show it. */
   evidence: string;
   /** The line, as its task's acceptance writes it (task-file.ts `criteriaOf`). */
   line: string;
-  met: boolean;
+  met: AcceptanceMet;
 }
 
 /** Every acceptance line of an attempt's task, as it stated them (work_items.acceptance). */
@@ -645,6 +652,23 @@ export interface DesignFinding {
   selector: string;
 }
 
+/**
+ * One acceptance criterion as an acceptance check's reviewer judged it
+ * (acceptance-check.ts): met, not met, or not shown yet (only the landed
+ * work can show it), and its note: for not met, what is wrong and where.
+ */
+export interface AcceptanceJudged {
+  line: string;
+  met: AcceptanceMet;
+  note: string;
+}
+
+/** An acceptance check's verdict on one round: each criterion judged, and the reviewer's summary. */
+export interface AcceptanceVerdict {
+  criteria: AcceptanceJudged[];
+  summary: string;
+}
+
 /** The variant a design check judged to hold to the system best, and why. */
 export interface DesignPick {
   variant: string;
@@ -686,6 +710,14 @@ export type RuleStateStatus = "armed" | "pending";
 
 /** The person's answer to a design offer (schema `design_offers.answer`). */
 export type DesignOfferAnswer = "built" | "dismissed";
+
+/**
+ * Where an acceptance check's round stands (schema
+ * `acceptance_checks.state`): its reviewer judging, every criterion passed
+ * (or left to show once landed), one or more not met, or ended with no
+ * verdict (it could not start, or its reviewer ended first).
+ */
+export type AcceptanceCheckState = "checking" | "passed" | "unmet" | "failed";
 
 /** Where a design check stands (schema `design_checks.state`). */
 export type DesignCheckState = "checking" | "passed" | "findings" | "failed";

@@ -106,6 +106,8 @@ export interface KindRule {
 export interface WhoDecidesRead {
   kinds: Kind[];
   members: Member[];
+  /** The project's review stage by its own name, where finished tasks wait for the person; null when its stages hold none. */
+  review: string | null;
   rules: Record<string, KindRule>;
   unread: string | null;
 }

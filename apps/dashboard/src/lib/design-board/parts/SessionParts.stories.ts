@@ -13,6 +13,7 @@ import ComposerRecallPart from "./composer-recall-part.svelte";
 import InlineChipsPart from "./inline-chips-part.svelte";
 import TabsPart from "./tabs-part.svelte";
 import TranscriptPart from "./transcript-part.svelte";
+import TrayCheckedPart from "./tray-checked-part.svelte";
 import TrayPart from "./tray-part.svelte";
 import TrayPullsPart from "./tray-pulls-part.svelte";
 
@@ -35,6 +36,9 @@ export const ComposerRecall = { component: ComposerRecallPart };
 
 /** The delegates' chips over the composer: one working, one needing me, one done. */
 export const DelegateTray = { component: TrayPart };
+
+/** Task attempts' chips while the project's Advisor checks them: one being checked, one fixing an unmet criterion, one at work. */
+export const DelegateTrayChecked = { component: TrayCheckedPart };
 
 /** The tray with the pull requests a session opened: each named by its whole ref, one with failing checks, a draft. */
 export const DelegateTrayPulls = { component: TrayPullsPart };

@@ -181,7 +181,9 @@ import { hubSecrets, openOrNull } from "../secret-box";
 import { storedEnum, storedJson } from "../stored-json";
 import { machineColumn, projectColumn, sessionColumn } from "./owner-columns";
 import {
+  AcceptanceCheckStateSchema,
   AcceptanceStatedSchema,
+  AcceptanceVerdictSchema,
   AccountMoveBodySchema,
   AgentAuthSchema,
   AgentStatusSchema,
@@ -2212,9 +2214,11 @@ export const workItems = sqliteTable(
       .notNull()
       .default(false),
     /**
-     * Its task's acceptance lines as its `finish_item` stated them, each met
-     * or not with its evidence; null when it stated none. Who decides' `done`
-     * member settles the task on them (dispatch.ts `acceptanceOf`).
+     * Its task's acceptance criteria as its `finish_item` stated them, each
+     * met, unmet or not shown yet with its evidence; null when it stated
+     * none. What its task is told of the criteria only the landed work
+     * shows, and what settles it with The agent marking tasks done when the
+     * session that started it is gone (dispatch.ts `acceptanceOf`).
      */
     acceptance: storedJson(AcceptanceStatedSchema)("acceptance"),
     createdAt: stampedNow("created_at"),
@@ -5517,6 +5521,51 @@ export const lfsRefusals = sqliteTable(
     dismissedAt: timestamp("dismissed_at"),
   },
   (table) => [primaryKey({ columns: [table.projectId, table.endpoint] })]
+);
+
+/**
+ * One round of an acceptance check (acceptance-check.ts): the reviewer the
+ * project's Who decides names for marking tasks done reads a task
+ * attempt's whole change, its working tree at one moment against its
+ * base, against the task's acceptance criteria, before it lands; or, once
+ * it landed, the criteria only the landed work could show. One reviewer
+ * takes every round of one attempt while its session stays live.
+ */
+export const acceptanceChecks = sqliteTable(
+  "acceptance_checks",
+  {
+    id: text("id").primaryKey(),
+    projectId: projectColumn("project_id").notNull(),
+    taskId: text("task_id").notNull(),
+    /** The worker's item: the attempt whose change is checked. */
+    itemId: text("item_id").notNull(),
+    /** The Who decides member checking it (core decides.ts member id). */
+    decider: text("decider").notNull(),
+    /** That member's name, as the chip and the task's history say it. */
+    deciderName: text("decider_name").notNull(),
+    /** The worker's working tree judged, committed or not, as a git tree: what a pass holds for. */
+    tree: text("tree_sha").notNull(),
+    /** The commit that tree sat on. */
+    head: text("head_sha").notNull(),
+    /** The commit the reviewer's clone was cut at, which every round's patch is made against. */
+    base: text("base_sha").notNull(),
+    /** The reviewer's own work item, once it started: the same item across the rounds it takes. */
+    checkerItemId: text("checker_item_id"),
+    /** The commit the work landed as, for a round that checks what only the landed work shows; null before landing. */
+    landedSha: text("landed_sha"),
+    state: storedEnum(AcceptanceCheckStateSchema)("state").notNull(),
+    /** The worker's `finish_item`, held while the reviewer works; run again on a pass. */
+    submission: storedJson(WorkItemSubmissionSchema)("submission"),
+    verdict: storedJson(AcceptanceVerdictSchema)("verdict"),
+    /** Why a failed round failed: its reviewer could not start, or ended with no verdict. */
+    failure: text("failure"),
+    createdAt: timestamp("created_at").notNull(),
+    endedAt: timestamp("ended_at"),
+  },
+  (table) => [
+    index("acceptance_checks_item").on(table.itemId),
+    index("acceptance_checks_checker").on(table.checkerItemId),
+  ]
 );
 
 /**

@@ -104,10 +104,11 @@
  *   frontier task starts once the session that planned it marked it
  *   `ready: yes` (with the project's triggers off, once it has a check),
  *   in board order; a task triaged as anything but `ready-for-agent` never.
- * - **Acceptance** is settled in code from the attempt's own statement of
- *   each line at finish_item ({@link acceptanceOf}), unless the project's
- *   Who decides gives `done` to the person: then the task waits for him.
- *   No session judges it.
+ * - **Acceptance** of an attempt that ended done at a task with acceptance
+ *   criteria is settled by the member the project's Who decides names for
+ *   marking tasks done ({@link acceptanceOf}): you review it, a decider
+ *   that checks it checked it before it landed (acceptance-check.ts), or
+ *   the session that started it marks it.
  *
  * It wakes on events only: a work item ending, a task changing, a setting
  * changing, a machine with a checkout coming online. A slow timer looks
@@ -146,6 +147,7 @@ import { judgedWords } from "@cawco/core/words/judged";
 import { workWords } from "@cawco/core/words/work";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
+import type { AcceptanceCheck } from "./acceptance-check";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
 import type { ProjectRow } from "./db/projects";
@@ -194,6 +196,8 @@ import { capitalized, type WorkAsk, type WorkPlace } from "./work-place";
 
 /** What the dispatcher needs of the hub. */
 export interface DispatchDeps {
+  /** What a decider's check of a finished attempt came to (acceptance-check.ts `outcome`). */
+  readonly acceptance: Pick<AcceptanceCheck, "outcome">;
   /**
    * The fleet's briefing guidance the session that wrote an attempt's
    * brief (a `delegate` naming the task) has yet to read for the delegate
@@ -260,6 +264,8 @@ export interface DispatchDeps {
   /** Files and spawns a work item the hub starts under a parent of its own (work-items.ts `startForHub`): a routine's run. */
   readonly startForHub: WorkItems["startForHub"];
   readonly tasks: Tasks;
+  /** A word from the hub to a session (work-items.ts `tellSession`): the task The agent is to mark done. */
+  readonly tell: (instanceId: string, words: string) => void;
   /**
    * How a delegate type lands its work, when it says. Fleet delegate types
    * do not; a project's own (`delegates/*.md`, §5.1) will, through this.
@@ -474,11 +480,6 @@ interface RetryContext {
 const BACKTICKS = /`+/gu;
 
 /** An attempt by its session's link, labelled by its task's title: what a comment or a message names it by. */
-const attemptNamed = (
-  item: Pick<WorkItemRow, "instanceId">,
-  task: Pick<TaskView, "title">
-): string => `its attempt ${sessionLink(item.instanceId, task.title)}`;
-
 /** The work item's title: the task's title, what its session's chip reads. */
 const titleOf = (task: TaskView): string => task.title;
 
@@ -767,7 +768,16 @@ const columnsOf = ({
 /** The stage kinds an ended attempt sends its task to: done, `you`, or back to todo. */
 type AttemptLanding = Extract<StageKind, "done" | "todo" | "you">;
 
+/**
+ * Where an ended attempt sends its task and why, as its history says it,
+ * with what the task is told first; `stay` while a check on the landed work
+ * runs or the session that started it is to mark it ({@link acceptanceOf}).
+ */
+type Settled =
+  { comment?: string; kind: AttemptLanding; why: string } | { kind: "stay" };
+
 export const createDispatcher = ({
+  acceptance,
   briefing,
   context,
   db,
@@ -779,6 +789,7 @@ export const createDispatcher = ({
   start,
   startForHub,
   tasks,
+  tell,
   typeLands,
   workPlace,
 }: DispatchDeps) => {
@@ -2180,7 +2191,12 @@ export const createDispatcher = ({
       : settleOne(projectId, task, item, stages));
   };
 
-  /** {@link settle} for a task with no parts: done, review, or back to todo, as its attempt ended. */
+  /**
+   * {@link settle} for a task with no parts: done, review, or back to todo,
+   * as its attempt ended and its acceptance criteria were settled
+   * ({@link acceptanceOf}); nothing while a check on the landed work runs
+   * or the session that started it is to mark it.
+   */
   const settleOne = async (
     projectId: string,
     task: TaskView,
@@ -2189,15 +2205,18 @@ export const createDispatcher = ({
   ) => {
     const taskId = task.id;
     const criteria = criteriaOf(task.acceptance);
-    const judged = await kindAfterJudged(projectId, task, criteria, item);
+    const ended = kindAfter(item);
+    const judged =
+      ended === "done" && criteria.length > 0
+        ? await acceptanceOf(projectId, criteria, item)
+        : { kind: ended, why: endedWhy(item, ended) };
     if (judged instanceof ElysiaStatus) {
       return judged;
     }
-    const kind =
-      (judged === "done" && reviewsFirst(stages)) ||
-      blockedUnheard(item, stages)
-        ? "you"
-        : judged;
+    if (judged.kind === "stay") {
+      return;
+    }
+    const { kind, why } = heldBack(judged, item, stages);
     const target = stages.stages.find((each) => each.kind === kind);
     // Only an approved action enters a `by: action` stage (§5.2): the task stays.
     if (target?.hooks.by === "action") {
@@ -2209,16 +2228,47 @@ export const createDispatcher = ({
     if (!target || target.name === task.stage) {
       return;
     }
-    // Closed on the attempt's word that every line is met: the same write ticks them.
+    if (judged.comment) {
+      const noted = await tasks.comment(
+        projectId,
+        taskId,
+        judged.comment,
+        hubActor(why)
+      );
+      if (noted instanceof ElysiaStatus) {
+        return noted;
+      }
+    }
+    // Marked done with every criterion met: the same write ticks them.
     const moved = await tasks.move(
       projectId,
       taskId,
       target.name,
-      hubActor(movedBecause(item, judged, kind, criteria.length)),
+      hubActor(`${why}${landedAs(item)}`),
       undefined,
-      { tickCriteria: closedMet(judged, kind, criteria.length) }
+      { tickCriteria: kind === "done" && criteria.length > 0 }
     );
     return moved instanceof ElysiaStatus ? moved : undefined;
+  };
+
+  /**
+   * Where a settled attempt's task goes once the stages have their say:
+   * to you when it ended blocked with no session hearing it
+   * ({@link blockedUnheard}), or when it is done in a project that reviews
+   * before done ({@link reviewsFirst}); else where it was settled.
+   */
+  const heldBack = (
+    judged: { kind: AttemptLanding; why: string },
+    item: WorkItemRow,
+    stages: { stages: readonly Stage[] }
+  ): { kind: AttemptLanding; why: string } => {
+    if (blockedUnheard(item, stages)) {
+      return { kind: "you", why: judgedWords.moved.blockedUnheard };
+    }
+    if (judged.kind === "done" && reviewsFirst(stages)) {
+      return { kind: "you", why: judgedWords.moved.review };
+    }
+    return judged;
   };
 
   /**
@@ -2257,170 +2307,128 @@ export const createDispatcher = ({
       target.name,
       hubActor(
         closed
-          ? `its coordinator ${shortId(item.id)} reported and every part is done${landedAs(item)}`
-          : `its coordinator ${shortId(item.id)} ${item.state}`
+          ? `${judgedWords.moved.wholeDone}${landedAs(item)}`
+          : judgedWords.moved.wholeBack(endedHowOf(item))
       )
     );
     return moved instanceof ElysiaStatus ? moved : undefined;
   };
 
-  /**
-   * The stage kind an ended attempt sends its task to: a done one at a task
-   * with acceptance lines as the project's Who decides settles them
-   * ({@link acceptanceOf}).
-   */
-  const kindAfterJudged = async (
-    projectId: string,
-    task: TaskView,
-    criteria: string[],
-    item: WorkItemRow
-  ) => {
-    const kind = kindAfter(item);
-    return kind === "done" && criteria.length > 0
-      ? await acceptanceOf(projectId, task, criteria, item)
-      : kind;
+  /** How an ended attempt ended, in the task's history's words. */
+  const endedHowOf = (item: WorkItemRow): string =>
+    item.state === "done" ||
+    item.state === "failed" ||
+    item.state === "cancelled"
+      ? judgedWords.endedHow[item.state]
+      : item.state;
+
+  /** Why an ended attempt sends its task where {@link kindAfter} says, its acceptance criteria aside. */
+  const endedWhy = (item: WorkItemRow, kind: AttemptLanding): string => {
+    if (kind === "you" && item.state === "done" && item.error) {
+      return judgedWords.moved.followUp;
+    }
+    if (kind === "you" && item.prUrl) {
+      return judgedWords.moved.pullRequest(item.prUrl);
+    }
+    return judgedWords.moved.ended(endedHowOf(item));
   };
 
   /**
-   * A close on the attempt's own word that every acceptance line is met:
-   * its reason says so ({@link movedBecause}) and its move ticks them
-   * (tasks.ts `move`).
-   */
-  const closedMet = (
-    judged: AttemptLanding,
-    kind: AttemptLanding,
-    criteria: number
-  ): boolean => judged === "done" && kind === "done" && criteria > 0;
-
-  /**
-   * Why the hub moved a task after its attempt ended, as its commit says:
-   * `judged` is where its attempt sent it, `kind` where it went (review, for
-   * a done in a project that reviews before done), and the commit its work
-   * landed as ({@link landedAs}).
-   */
-  const movedBecause = (
-    item: WorkItemRow,
-    judged: AttemptLanding,
-    kind: AttemptLanding,
-    criteria: number
-  ): string => `${movedFor(item, judged, kind, criteria)}${landedAs(item)}`;
-
-  /** {@link movedFor} for a task that waits for you now: why it does. */
-  const waitsForYou = (item: WorkItemRow, judged: AttemptLanding): string => {
-    const attempt = `attempt ${shortId(item.id)}`;
-    if (item.endedBlocked && item.state !== "done") {
-      return `${attempt} ended blocked and no session hears its report, so it waits for you`;
-    }
-    if (judged === "done") {
-      return `${attempt} ${item.state}; this project reviews before done, so it waits for you`;
-    }
-    if (item.state === "done" && item.error) {
-      return `${attempt}'s work stays landed; its follow-up ended without landing, so it waits for you`;
-    }
-    if (item.prUrl && item.lands === "pr") {
-      return `${attempt} opened ${item.prUrl}`;
-    }
-    return `${attempt} ${item.state}; Who decides gives its acceptance to you, so it waits for you`;
-  };
-
-  /** {@link movedBecause} but the commit. */
-  const movedFor = (
-    item: WorkItemRow,
-    judged: AttemptLanding,
-    kind: AttemptLanding,
-    criteria: number
-  ): string => {
-    if (kind === "you") {
-      return waitsForYou(item, judged);
-    }
-    if (kind === "todo" && item.state === "done") {
-      return `attempt ${shortId(item.id)} ${item.state}; it stated acceptance lines unmet`;
-    }
-    return closedMet(judged, kind, criteria)
-      ? `attempt ${shortId(item.id)} ${item.state}; it stated its ${criteria} acceptance ${criteria === 1 ? "line" : "lines"} met`
-      : `attempt ${shortId(item.id)} ${item.state}`;
-  };
-
-  /**
-   * Acceptance (owner, 2026-12-07: "based on whodecides, jev can NOT
-   * possible determine that something meets an acceptance criteria";
-   * 2026-12-08, after eight "Judge … attempt" sessions in ninety minutes:
-   * a judgement is made once, by whoever already holds what it needs): an
-   * attempt that ended done at a task with acceptance lines is settled on
-   * the lines as it stated them at finish_item (`work_items.acceptance`).
-   * No session is started to judge it.
+   * Where an attempt that ended done at a task with acceptance criteria
+   * sends it, by the member the project's Who decides names for marking
+   * tasks done (owner, 2026-12-08, decisions/judging-finished-work):
    *
-   * - **You**, or a person or channel he added, holds `done`: the task
-   *   waits for you in the first `you` stage (`you`).
-   * - **Anyone else** (Caw, the agent, the Advisor, Common practice, an
-   *   agent he added): the attempt's own statement settles it
-   *   ({@link byStatement}), as the `done` kind says: "With anyone else,
-   *   agents mark their own tasks done."
+   * - **You**, or a person or channel he added: the task waits for him in
+   *   the first `you` stage.
+   * - **The agent**: the session that started the task marks it done
+   *   ({@link byAsker}).
+   * - **Caw, the Advisor, Standard practice, an agent he added**: that
+   *   decider checked the attempt's change before it landed
+   *   (acceptance-check.ts), and what the check came to moves it.
+   *
+   * A criterion the attempt stated not shown yet stays open: the decider's
+   * reviewer checks it on the landed work, or it waits for him with what
+   * will show it.
    */
   const acceptanceOf = async (
     projectId: string,
-    task: TaskView,
     criteria: string[],
     item: WorkItemRow
-  ) => {
+  ): Promise<Settled> => {
     const member = await placement.acceptanceBy(projectId);
     switch (member.type) {
       case "you":
       case "person":
       case "channel":
-        return "you";
+        return {
+          kind: "you",
+          why: judgedWords.moved.review,
+          ...notShownNote(item, criteria),
+        };
       case "asker":
+        return byAsker(item, criteria);
       case "caw":
       case "advisor":
       case "practice":
-      case "agent":
-        return await byStatement(projectId, task, criteria, item);
+      case "agent": {
+        const outcome = await acceptance.outcome(item);
+        return outcome.kind === "done"
+          ? { kind: "done", why: judgedWords.moved.markedDone(outcome.by) }
+          : outcome;
+      }
       default:
         return unhandled("member type", member);
     }
   };
 
+  /** The criteria an attempt stated not shown yet, as the task's comment says them; nothing when none. */
+  const notShownNote = (
+    item: WorkItemRow,
+    criteria: readonly string[]
+  ): { comment?: string } => {
+    const open = criteria.flatMap((line) => {
+      const said = statementOf(item.acceptance, line);
+      return said?.met === "not shown yet"
+        ? [{ line, note: said.evidence }]
+        : [];
+    });
+    return open.length > 0 ? { comment: judgedWords.notShownYet(open) } : {};
+  };
+
   /**
-   * {@link acceptanceOf} on anyone but a person: the attempt's own
-   * statement of each line settles the task. Every line met: `done`, the
-   * lines ticked. Any unmet: `todo`, a comment naming each with its
-   * evidence, the attempt stamped unmet so the task counts it failed
-   * (tasks.ts `lastAttemptFailed`) and waits for task_retry. A line it did
-   * not state: `you`.
+   * Marking tasks done on The agent: the session that started the attempt,
+   * while it hears the attempt's report, is told the task is its to mark,
+   * and the task stays where it is until it does. With that session gone,
+   * or none (Dispatch, a stage rule: the attempt is its own responsible
+   * session), the attempt's statement settles it: every criterion met marks
+   * it done; one not shown yet, or not stated, sends it to you.
    */
-  const byStatement = async (
-    projectId: string,
-    task: TaskView,
-    criteria: string[],
-    item: WorkItemRow
-  ) => {
-    const stated = criteria.map((line) => ({
-      line,
-      said: statementOf(item.acceptance, line),
-    }));
-    if (stated.some((each) => !each.said)) {
-      return "you";
+  const byAsker = (item: WorkItemRow, criteria: readonly string[]): Settled => {
+    const asker = isHubParent(item.parentInstanceId)
+      ? undefined
+      : instance(item.parentInstanceId);
+    if (asker && reportHeard(item)) {
+      tell(
+        asker.id,
+        `${item.taskId ?? "The task"} is yours to mark done: Who decides gives Marking tasks done to the agent that started it. Once its report shows each acceptance criterion met, move it to its done stage with task_update.`
+      );
+      return { kind: "stay" };
     }
-    const unmet = stated.filter((each) => !each.said?.met);
-    if (unmet.length === 0) {
-      return "done";
+    const stated = criteria.map((line) => statementOf(item.acceptance, line));
+    const open = stated.filter((said) => said?.met !== true).length;
+    if (open > 0) {
+      return {
+        kind: "you",
+        why: judgedWords.moved.notShown(open),
+        ...notShownNote(item, criteria),
+      };
     }
-    const said = await tasks.comment(
-      projectId,
-      task.id,
-      judgedWords.statedUnmet(
-        attemptNamed(item, task),
-        unmet
-          .map((each) => `- ${each.line} (${each.said?.evidence ?? ""})`)
-          .join("\n")
-      ),
-      hubActor(`attempt ${shortId(item.id)} stated acceptance lines unmet`)
-    );
-    if (said instanceof ElysiaStatus) {
-      return said;
-    }
-    db.markAttemptUnmet(item.id);
-    return "todo";
+    const own = instance(item.instanceId);
+    const by = asker ?? own;
+    return {
+      kind: "done",
+      why: judgedWords.moved.markedDone(by ? named(by) : "the agent"),
+    };
   };
 
   /**
@@ -2643,6 +2651,37 @@ export const createDispatcher = ({
     evaluate,
     itemEnded,
     taskChanged,
+
+    /**
+     * An ended attempt's task moves again: a decider's check of what only
+     * its landed work could show gave its word (acceptance-check.ts).
+     */
+    resettle(item: WorkItemRow): void {
+      const { projectId } = item;
+      if (!projectId) {
+        return;
+      }
+      lifetime.fork(
+        "dispatch attempt checked",
+        Effect.tryPromise(() =>
+          settle(item)
+            .then(
+              (refused) => {
+                if (refused) {
+                  console.warn(
+                    `[dispatch] ${item.taskId}'s attempt ${item.id} was checked once landed, and the task did not move: ${refused.response.detail}`
+                  );
+                }
+              },
+              (error: unknown) =>
+                console.warn(
+                  `[dispatch] ${item.taskId}'s attempt ${item.id} was checked once landed, and the task did not move: ${error instanceof Error ? error.message : String(error)}`
+                )
+            )
+            .finally(() => evaluate(projectId))
+        )
+      );
+    },
 
     /**
      * Retries a task whose last attempt failed or was cancelled: a fresh

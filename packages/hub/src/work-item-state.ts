@@ -1,7 +1,11 @@
 import { ANY_TYPE } from "@cawco/core/delegate-types";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { ROUTINE_PARENT, verifierParentId } from "@cawco/core/triggers";
+import {
+  ROUTINE_PARENT,
+  type VerifiedCheck,
+  verifierParentId,
+} from "@cawco/core/triggers";
 import type { WorkItemRow } from "./db/project-work";
 
 /**
@@ -28,25 +32,34 @@ export type Parent = Pick<
 const routineParentId = (routineId: string): string =>
   `${ROUTINE_PARENT}${routineId}`;
 
+/** Each check's name, as its verifier's parent is titled. */
+const CHECK_TITLES: Record<VerifiedCheck, string> = {
+  design: "Design check",
+  acceptance: "Acceptance check",
+};
+
 /**
- * A design check's verifier's parent: the builder's item, in its project,
- * its workspace cut from the builder's (so its clone holds the builder's
+ * A check's verifier's parent: the builder's item, in its project, its
+ * workspace cut from the builder's (so its clone holds the builder's
  * commits), under the check's name, nested in the rails under the
  * builder's session (core triggers.ts `standsUnderOf`).
  */
-export const verifierParent = (builder: {
-  cwd: string;
-  /** The builder's session, when one runs its item. */
-  instanceId: string | undefined;
-  itemId: string;
-  machineId: string;
-  projectId: string;
-}): Parent => ({
-  id: verifierParentId(builder.itemId, builder.instanceId),
+export const verifierParent = (
+  check: VerifiedCheck,
+  builder: {
+    cwd: string;
+    /** The builder's session, when one runs its item. */
+    instanceId: string | undefined;
+    itemId: string;
+    machineId: string;
+    projectId: string;
+  }
+): Parent => ({
+  id: verifierParentId(check, builder.itemId, builder.instanceId),
   projectId: builder.projectId,
   machineId: builder.machineId,
   cwd: builder.cwd,
-  title: "Design check",
+  title: CHECK_TITLES[check],
   launchDir: "unknown",
   harness: null,
   model: null,

@@ -8,6 +8,7 @@
 
 import type { MachinePath } from "@cawco/core/machine-path";
 import type { WaitWitness } from "@cawco/core/task-views";
+import { VERIFIER_PARENTS } from "@cawco/core/triggers";
 import type { WorkspaceCut } from "@cawco/core/workspace/controls";
 import {
   and,
@@ -592,7 +593,9 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
       }),
     projectAttempts: (projectId) => {
       // A routine's runs are read from its ledger, capped (routines.ts):
-      // their work items stay out of the project's attempts.
+      // their work items stay out of the project's attempts. A check's
+      // verifier (core triggers.ts `verifierParentId`) is no attempt: it
+      // never blocks the real attempt's end from moving its task.
       const items = db
         .select()
         .from(workItems)
@@ -600,7 +603,11 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           and(
             eq(workItems.projectId, projectId),
             isNotNull(workItems.taskId),
-            sql`coalesce(${workItems.parentInstanceId}, '') NOT LIKE 'routine:%'`
+            sql`coalesce(${workItems.parentInstanceId}, '') NOT LIKE 'routine:%'`,
+            ...Object.values(VERIFIER_PARENTS).map(
+              (prefix) =>
+                sql`coalesce(${workItems.parentInstanceId}, '') NOT LIKE ${`${prefix}%`}`
+            )
           )
         )
         .orderBy(desc(workItems.createdAt), desc(workItems.id))

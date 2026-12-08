@@ -27,6 +27,7 @@
     onpick,
     said = ROSTER_WORDS,
     describe = false,
+    lineOf,
   }: {
     /** The member the fleet names for this kind; null on the fleet's page, where every choice is the fleet's. */
     fleetChoice: string | null;
@@ -40,6 +41,8 @@
     said?: RosterWords;
     /** The kind's example under the head, where its tile shows only its name (Roster `brief`). */
     describe?: boolean;
+    /** What the kind means with each member holding it, in place of the member's job and the kind's example (Marking tasks done). */
+    lineOf?: (member: Member) => string;
   } = $props();
 </script>
 
@@ -47,7 +50,7 @@
   <p class="px-space-2 pt-space-1 text-pretty text-tx-2 type-meta" id={headId}>
     {said.handTo(kind.name)}
   </p>
-  {#if describe}
+  {#if describe && !lineOf}
     <p
       class="px-space-2 text-pretty text-tx-2 type-meta first-letter:uppercase"
     >
@@ -76,7 +79,7 @@
               </Facts>
             </span>
             <span class="text-pretty wrap-anywhere text-tx-2 type-meta"
-              >{member.job}</span
+              >{lineOf ? lineOf(member) : member.job}</span
             >
           </span>
         </button>

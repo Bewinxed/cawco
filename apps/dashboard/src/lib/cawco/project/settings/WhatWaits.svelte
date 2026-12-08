@@ -1,12 +1,14 @@
 <script lang="ts" module>
   /**
-   * The deciders' four cards balanced on their lines, inside a
+   * The deciders' cards balanced on their lines, inside a
    * `@container/deciders`: four across where four fit, else two by two from
-   * the kinds' line (a column of the view's two holds two), never one alone
-   * on a line; one a line only where two would crush a tile's words.
+   * the kinds' line (a column of the view's two holds two); a card that
+   * would stand alone on the last line takes the whole line, so none stands
+   * alone beside an empty track. One a line only where two would crush a
+   * tile's words.
    */
   export const DECIDERS_COLS =
-    "grid-cols-1 @min-sm/deciders:grid-cols-2 @min-[72.25rem]/deciders:grid-cols-4";
+    "grid-cols-1 @min-sm/deciders:grid-cols-2 @min-sm/deciders:[&>:last-child:nth-child(odd)]:col-span-2 @min-[72.25rem]/deciders:grid-cols-4 @min-[72.25rem]/deciders:[&>:last-child:nth-child(odd)]:col-span-1 @min-[72.25rem]/deciders:[&>:last-child:nth-child(4n+1)]:col-span-4";
 </script>
 
 <script lang="ts">
@@ -17,8 +19,10 @@
    * (Roster, brief): every decider a card holding the kinds it decides by
    * name, each one's line in its tooltip, a press on a tile handing it to
    * another, a kind custom here wearing its own reset arrow. Marking tasks
-   * done is one of its kinds (core decides.ts `done`): on You, only you
-   * move a task to done.
+   * done is one of its kinds (core decides.ts `done`), its line the
+   * holder's: on You, finished tasks wait in the project's review stage; on
+   * Caw or an agent, it checks each one; on The agent, the session that
+   * started a task marks it done.
    *
    * Every hand-over and put-back moves at the press (changes.ts
    * `withAsked`): the tile flies to its new card at once; a refusal flies
@@ -32,6 +36,7 @@
   import { settingsViewWords as words } from "@cawco/core/words/settings-view";
   import type { Fault } from "#lib/cawco/decides/decides.svelte.js";
   import Roster from "#lib/cawco/decides/Roster.svelte";
+  import { stageLabel } from "#lib/cawco/project-tasks.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import type { StageSends } from "./changes";
 
@@ -54,16 +59,14 @@
     words.waits.kinds;
 
   const read = $derived(record.whoDecides);
-  /** Everyone who can settle a kind here, in this view's words; the asker settles nothing a project hands it. */
+  /** Everyone who can settle a kind here, in this view's words: The agent among them, Marking tasks done in its card meaning no check. */
   const members = $derived<Member[]>(
-    read.members
-      .filter((member) => member.id !== BUILT_IN.asker.id)
-      .map((member) => {
-        const said = MEMBER_WORDS[member.id];
-        return said && member.builtIn
-          ? { ...member, name: said.name, job: said.job }
-          : member;
-      })
+    read.members.map((member) => {
+      const said = MEMBER_WORDS[member.id];
+      return said && member.builtIn
+        ? { ...member, name: said.name, job: said.job }
+        : member;
+    })
   );
   const kinds = $derived<Kind[]>(
     read.kinds.map((kind) => {
@@ -166,6 +169,7 @@
     {routes}
     brief
     cols={DECIDERS_COLS}
+    review={read.review === null ? undefined : stageLabel(read.review)}
     said={words.waits.roster}
   />
 </div>

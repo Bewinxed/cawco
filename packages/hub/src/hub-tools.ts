@@ -15,6 +15,9 @@
  *   already had is a proposal the person approves.
  * - `design_verdict`: a design check's verifier's one answer (design-verify.ts):
  *   its must-fix findings, each tied to an element, or none for a pass.
+ * - `acceptance_verdict`: an acceptance check's reviewer's answer on one
+ *   round (acceptance-check.ts): each acceptance criterion met, not met
+ *   with what is wrong and where, or not shown yet.
  * - `find`, for `GET /api/find`: the dashboard's Finder, the same engine,
  *   narrowed and read as a session needs it (find-tool.ts).
  * - `calls_by_role`, for `GET /api/capability-calls`: which skills and MCP
@@ -32,6 +35,7 @@
  */
 import type { InstanceRow } from "@cawco/core/protocol";
 import { z } from "zod";
+import type { AcceptanceCheck } from "./acceptance-check";
 import type { createBinaryUpdates } from "./binary-updates";
 import {
   CALLS_DEFAULT_DAYS,
@@ -73,11 +77,14 @@ type FindCall = (
 /** The hub's own session tools, by name: what a call is routed by (delegation-mcp.ts). */
 /** A design check's verifier's verdict: listed to verifier sessions alone (delegation-mcp.ts). */
 export const DESIGN_VERDICT = "design_verdict";
+/** An acceptance check's reviewer's verdict: listed to its reviewer sessions alone (delegation-mcp.ts). */
+export const ACCEPTANCE_VERDICT = "acceptance_verdict";
 
 export const HUB_TOOLS: ReadonlySet<string> = new Set([
   "update_machines",
   "design_write",
   DESIGN_VERDICT,
+  ACCEPTANCE_VERDICT,
   FIND_TOOL,
   "calls_by_role",
   TRIM_PROPOSE,
@@ -112,6 +119,8 @@ export const installBuild = async (
 };
 
 export interface HubToolsDeps {
+  /** An acceptance check's verdict on one round from its reviewer (acceptance-check.ts `verdict`). */
+  acceptanceVerdict: AcceptanceCheck["verdict"];
   /**
    * Records the call as the person's ask (asks.ts): what the call
    * answers; undefined in Full Send, when it runs now.
@@ -213,6 +222,9 @@ export const createHubTools =
       ),
       DESIGN_VERDICT_DEFINITION.run((verdict) =>
         deps.designVerdict(me(), verdict)
+      ),
+      ACCEPTANCE_VERDICT_DEFINITION.run((verdict) =>
+        deps.acceptanceVerdict(me(), verdict)
       ),
       findToolDefinition((input, format) =>
         deps.find(me(), input, format, called())
@@ -320,6 +332,36 @@ const DESIGN_VERDICT_DEFINITION = defineTool(
   designVerdictWords
 );
 
+const ACCEPTANCE_VERDICT_DEFINITION = defineTool(
+  ACCEPTANCE_VERDICT,
+  "Your verdict on this round as the task's acceptance check. Use it once a round, when you have judged every acceptance criterion against the change.",
+  {
+    criteria: z
+      .array(
+        z.object({
+          line: z
+            .string()
+            .min(1)
+            .describe("The criterion, word for word as the task writes it."),
+          met: z
+            .union([z.boolean(), z.literal("not shown yet")])
+            .describe(
+              'true, false, or "not shown yet" when only the landed work can show it.'
+            ),
+          note: z
+            .string()
+            .describe(
+              "Not met: what is wrong and where (a file and line, a command and its output). Not shown yet: what will show it. Met: what shows it."
+            ),
+        })
+      )
+      .min(1)
+      .describe("Every acceptance criterion of the round, each judged."),
+    summary: z.string().min(1).describe("The verdict in one or two sentences."),
+  },
+  sentence
+);
+
 const CALLS_BY_ROLE_DEFINITION = defineTool(
   "calls_by_role",
   "Which skills and MCP servers each role's sessions called in the last days: per role and name, how many sessions called it and when last. Use it to see what a role uses before trimming its starting set or removing a skill or server.",
@@ -370,6 +412,7 @@ export const HUB_DEFINITIONS = [
   UPDATE_MACHINES_DEFINITION.listed(),
   DESIGN_WRITE_DEFINITION.listed(),
   DESIGN_VERDICT_DEFINITION.listed(),
+  ACCEPTANCE_VERDICT_DEFINITION.listed(),
   findListed,
   CALLS_BY_ROLE_DEFINITION.listed(),
   TRIM_PROPOSE_DEFINITION.listed(),

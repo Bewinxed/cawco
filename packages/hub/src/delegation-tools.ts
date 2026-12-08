@@ -965,17 +965,21 @@ export function handoffTools(view: ToolView) {
               line: z
                 .string()
                 .describe("The line, word for word as your task writes it."),
-              met: z.boolean(),
+              met: z
+                .union([z.boolean(), z.literal("not shown yet")])
+                .describe(
+                  'true, false, or "not shown yet" when only the landed work can show it (a release, a deploy).'
+                ),
               evidence: z
                 .string()
                 .describe(
-                  "What shows it: a command's output, a file, a commit."
+                  "What shows it: a command's output, a file, a commit. Not shown yet: what will show it."
                 ),
             })
           )
           .optional()
           .describe(
-            "Each acceptance line of your task, met or not. Required while your task has any; who decides your project's done settles the task on it."
+            "Each acceptance criterion of your task. Required while your task has any; whoever your project names for marking tasks done checks it."
           ),
         findings: z
           .array(z.object({ title: z.string(), detail: z.string() }))
