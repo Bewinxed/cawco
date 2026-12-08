@@ -2053,6 +2053,14 @@
       return visible;
     },
     get transcriptShare() {
+      // A pane that takes its surface as the sheet gives the transcript the
+      // whole group from the frame it says so: the split's own word
+      // (`previewShare`, said once paneforge has laid the collapse out)
+      // came a frame later, and the composer stood that frame at the
+      // split's last share.
+      if (drawer === true) {
+        return 1;
+      }
       return (100 - (shareUnmeasured ?? previewShare)) / 100;
     },
     get sideUnmeasured() {
