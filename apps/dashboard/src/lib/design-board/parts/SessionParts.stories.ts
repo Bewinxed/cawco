@@ -14,6 +14,7 @@ import InlineChipsPart from "./inline-chips-part.svelte";
 import TabsPart from "./tabs-part.svelte";
 import TranscriptPart from "./transcript-part.svelte";
 import TrayCheckedPart from "./tray-checked-part.svelte";
+import TrayCrowdedPart from "./tray-crowded-part.svelte";
 import TrayPart from "./tray-part.svelte";
 import TrayPullsPart from "./tray-pulls-part.svelte";
 
@@ -39,6 +40,9 @@ export const DelegateTray = { component: TrayPart };
 
 /** Task attempts' chips while the project's Advisor checks them: one being checked, one fixing an unmet criterion, one at work. */
 export const DelegateTrayChecked = { component: TrayCheckedPart };
+
+/** A crowded tray: six delegates in every state a chip says, the oldest waiting on a decision page whose title is a sentence, and a pull request; as many as the row fits, the rest behind "+N". */
+export const DelegateTrayCrowded = { component: TrayCrowdedPart };
 
 /** The tray with the pull requests a session opened: each named by its whole ref, one with failing checks, a draft. */
 export const DelegateTrayPulls = { component: TrayPullsPart };
