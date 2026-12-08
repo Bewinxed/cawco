@@ -205,7 +205,16 @@ export interface PageStyleOptions {
   tokens: string;
 }
 
-/** The page's own sheet, set once in its head; a mode adds its rules to it. */
+/**
+ * The page's own sheet, set once at the head of its head, before every
+ * sheet of the project's; a mode adds its rules to it. Its tokens stand on
+ * the page's root, the root the project's own tokens set (`:root`), at the
+ * same weight, so the later wins: first, the project's draw its stories in
+ * its own faces and sizes, whether its sheets come as links (a build's
+ * page) or as the dev server's styles after it. Appended after a build's
+ * links, CawCo's own tokens drew every built story in CawCo's faces and
+ * rail, not the project's.
+ */
 export class PageStyle {
   readonly #sheet: HTMLStyleElement;
 
@@ -213,7 +222,7 @@ export class PageStyle {
     this.#sheet = document.createElement("style");
     this.#sheet.dataset.cawcoCanvas = "";
     this.#sheet.textContent = `${options.faces}\n${options.tokens.replaceAll(":root", ".cawco-canvas-page")}\n${PAGE_CSS}`;
-    document.head.append(this.#sheet);
+    document.head.prepend(this.#sheet);
     document.documentElement.classList.add("cawco-canvas-page");
   }
 
