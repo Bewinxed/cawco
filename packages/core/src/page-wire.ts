@@ -93,6 +93,46 @@ export interface FrameInset {
 }
 
 /**
+ * Where a host stands the page it frames, as its `cawco:hello` says it:
+ * whether its head names the page (`headed`), whether it draws no
+ * scrollbar beside it (`bareScroll`), its floating head's room over the
+ * page's top, px (`headRoom`), and what its chrome takes of the page's
+ * edges (`inset`).
+ */
+export interface FramePlace {
+  bareScroll?: boolean;
+  headed?: boolean;
+  headRoom?: number;
+  inset?: FrameInset;
+}
+
+/** What marks a frame's name as the place its host stands it in. */
+const PLACE_NAME = "cawco-place:";
+
+/**
+ * A frame's `name` saying `place`: the page reads it as its window's name
+ * (`window.name`, the frame's browsing context name) the moment its overlay
+ * runs, in its head and before its first paint (preview overlay `takePlace`),
+ * where the hello that says the same comes only once the page has loaded,
+ * and a page laid out before it moved as the hello stood it in its place.
+ */
+export const framePlaceName = (place: FramePlace): string =>
+  `${PLACE_NAME}${JSON.stringify(place)}`;
+
+/** The place a frame's name says ({@link framePlaceName}); null for any other name. */
+export function framePlaceOf(name: string): FramePlace | null {
+  if (!name.startsWith(PLACE_NAME)) {
+    return null;
+  }
+  try {
+    const read: unknown = JSON.parse(name.slice(PLACE_NAME.length));
+    return read && typeof read === "object" ? (read as FramePlace) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * What a drawing's viewport lengths (`100dvh`, `50vw`) and the height of a
  * story with none of its own answer: `device`, the whole screen its width
  * names (core stage.ts `screenHeight`: a width he picked, Phone to Wide, is
@@ -193,12 +233,8 @@ export interface FrameSaysBodies {
   "cawco:compose-park": Bare;
   /** The composer's target chip chose another of the press's chain. */
   "cawco:compose-target": { index: number };
-  "cawco:hello": {
+  "cawco:hello": FramePlace & {
     artifact?: { id: string; kind: string; name: string; title?: string };
-    bareScroll?: boolean;
-    headRoom?: number;
-    headed?: boolean;
-    inset?: FrameInset;
     sync?: string;
     theme: Scheme;
   };

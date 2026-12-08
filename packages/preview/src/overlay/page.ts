@@ -47,7 +47,11 @@ import {
 import type { DocMap } from "@cawco/core/doc-maps";
 import { readFileSpot } from "@cawco/core/file-spot";
 import type { InkGroup } from "@cawco/core/ink";
-import { VIEW_SCREENS } from "@cawco/core/page-wire";
+import {
+  type FramePlace,
+  framePlaceOf,
+  VIEW_SCREENS,
+} from "@cawco/core/page-wire";
 import { pinName, UNSHOWN_ELEMENTS } from "@cawco/core/pin-name";
 import type { PreviewElement } from "@cawco/core/preview/protocol";
 import {
@@ -1336,24 +1340,47 @@ const HEAD_ROOM_MOST = 200;
  * The room the host's floating head takes over the page's top, px (the
  * artifact panel's head, its glass over the frame), as iOS insets a scroll
  * view under a floating top bar. Only a document CawCo draws itself takes
- * it, one whose root says so (`data-cawco-head-room`: a decision page, a
- * canvas): its own scroller pads its top by `--page-inset-top`, and the
- * page's layout is never pushed down. The host hears whether it was taken
- * (`cawco:head-room`, `taken`), and stands any other page under the room.
+ * it, one whose root says so (`data-cawco-head-room`: a decision page): its
+ * own scroller pads its top by `--page-inset-top`, and the page's layout is
+ * never pushed down. The host knows it takes it before it loads (core
+ * `PreviewFrame.underHead`), and runs its frame to the card's top beneath the
+ * head; any other page it stands under the room.
  */
 function takeHeadRoom(said: unknown) {
   if (typeof said !== "number" || !Number.isFinite(said)) {
     return;
   }
   const root = document.documentElement;
-  const taken = root.hasAttribute("data-cawco-head-room");
-  if (taken) {
+  if (root.hasAttribute("data-cawco-head-room")) {
     root.style.setProperty(
       "--page-inset-top",
       `${Math.max(0, Math.min(said, HEAD_ROOM_MOST))}px`
     );
   }
-  post("cawco:head-room", { taken });
+}
+
+/**
+ * Where the host stands the page (core `FramePlace`): whether its head names
+ * the page by its title, so the page's own copy of it may stand aside (a
+ * decision page's title, under `:root[data-cawco-headed]`); whether it draws
+ * no scrollbar beside the page, so the page's own is left undrawn; its
+ * head's room; what its chrome takes of the page's edges. Taken from the
+ * frame's name as the overlay runs, in the page's head before its first
+ * paint (core `framePlaceName`), and again from the hello: laid out first
+ * without it, the page moved as the hello stood it in its place.
+ */
+function takePlace(place: FramePlace) {
+  const root = document.documentElement;
+  root.toggleAttribute("data-cawco-headed", place.headed === true);
+  root.toggleAttribute("data-cawco-bare-scroll", place.bareScroll === true);
+  takeInset(place.inset);
+  takeHeadRoom(place.headRoom);
+}
+{
+  const placed = framePlaceOf(window.name);
+  if (placed) {
+    takePlace(placed);
+  }
 }
 
 /** The page as the doc has it, before the first paint the page reaches; a morph's new root takes the theme again. */
@@ -4508,19 +4535,6 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
       ready();
       pageFootTold = -1;
       tellPageFoot();
-      // A host whose head names the page by its title (the artifact
-      // panel's): the page's own copy of it may stand aside (a decision
-      // page's title, under `:root[data-cawco-headed]`).
-      document.documentElement.toggleAttribute(
-        "data-cawco-headed",
-        (message as { headed?: unknown }).headed === true
-      );
-      // A host that draws no scrollbar beside the page (the artifact
-      // panel's): the page's own is left undrawn.
-      document.documentElement.toggleAttribute(
-        "data-cawco-bare-scroll",
-        (message as { bareScroll?: unknown }).bareScroll === true
-      );
       // The host names the artifact this page is, and where its doc is synced.
       const hello = message as {
         artifact: Parameters<typeof artifact.join>[0];
@@ -4532,8 +4546,7 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
         failed("artifact", NO_ARTIFACT);
       }
       takeTheme(message.theme);
-      takeInset(message.inset);
-      takeHeadRoom(message.headRoom);
+      takePlace(message as FramePlace);
       // A sheet's sections ran before the pane said hello: each one's sheet goes now.
       const onPage = (
         window as { __cawcoSheetsOnPage?: Record<string, object> }

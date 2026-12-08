@@ -37,6 +37,14 @@ export class PaneSubject {
 
   readonly artifact = $derived(this.preview?.artifact);
 
+  /**
+   * Its page draws its own top beneath the head (core
+   * `PreviewFrame.underHead`: a decision page): the frame runs to the card's
+   * top from the moment it is made, and the page pads its own scroller by the
+   * head's room. Any other page stands under the room.
+   */
+  readonly underHead = $derived(this.preview?.underHead === true);
+
   readonly owner = $derived.by(() =>
     this.fleet.session(this.#deps.instanceId())
   );

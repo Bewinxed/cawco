@@ -292,6 +292,28 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
   }
 }
 
+/* A conversation's group takes its side surface as the sheet, not the
+   split beside it (layout-policy.svelte.ts \`sideDrawer\`): a fine pointer's
+   group under 900px; a coarse pointer's under the phone breakpoint, or on a
+   screen under it. By the group's own width (PaneLeaf \`@container/leaf\`), so
+   what the server draws before a pane is measured (Split \`drawerFirst\`)
+   stands on the side the measured pane will. */
+@custom-variant side-drawer {
+  @media not (pointer: coarse) {
+    @container leaf (width < 900px) {
+      @slot;
+    }
+  }
+  @media (pointer: coarse) {
+    @container leaf (width < 640px) {
+      @slot;
+    }
+  }
+  @media (pointer: coarse) and (width < 640px) {
+    @slot;
+  }
+}
+
 /* The shell's bar floats over the page (Shell \`under\`): said once the page
    has asked its lines (\`data-under\`), and while the server's paint stands
    for each side apart, the bar being another thing on each: the wide
@@ -349,7 +371,7 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
 
 /** Names Tailwind or the house already give a variant, or begin a functional one. */
 const RESERVED =
-  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|under|details-marker|reordering|details-gliding|prose-root|prose-block|prose-heading|prose-block-heading|prose-item|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
+  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-block|prose-heading|prose-block-heading|prose-item|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
 
 interface Pair {
   attr: string;

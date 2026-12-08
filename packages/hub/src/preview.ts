@@ -154,7 +154,9 @@ export function previewFrame(
   /** The project whose origin serves it, `address` being that origin's: a project's page. */
   project?: string,
   /** Why the hub knows it can't be shown now (preview-unavailable.ts); null while nothing it holds stands in the way. */
-  unavailable: PreviewUnavailable | null = null
+  unavailable: PreviewUnavailable | null = null,
+  /** Its page draws its own top beneath the panel's head (core `PreviewFrame.underHead`): a decision page. */
+  underHead = false
 ): PreviewFrame {
   return {
     kind: "preview",
@@ -169,6 +171,7 @@ export function previewFrame(
     show: target.show,
     ...(stage ? { stage } : {}),
     ...(unavailable ? { unavailable } : {}),
+    ...(underHead ? { underHead: true } : {}),
   };
 }
 

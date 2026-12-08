@@ -2257,10 +2257,7 @@
               <Split
                 backLabel="Back to {viewWord}"
                 defaultWidth={40}
-                keys={{
-                  width: `cawco.task.width.${projectId}`,
-                  expanded: `cawco.task.expanded.${projectId}`,
-                }}
+                keep="task:{projectId}"
                 main={viewPane}
                 open={!!openFile || (!!openTask && !!board.stages)}
                 side={sideCard}

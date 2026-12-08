@@ -98,10 +98,7 @@
     <Split
       active
       backLabel="Back to conversation"
-      keys={{
-        width: "cawco.split-frame.width",
-        expanded: "cawco.split-frame.expanded",
-      }}
+      keep="split-frame"
       main={conversation}
       {open}
       side={card}

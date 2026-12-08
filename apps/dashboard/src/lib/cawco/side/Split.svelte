@@ -6,11 +6,12 @@
    * project page). The page stays live beside it (DESIGN.md, The Open Page
    * Rule): nothing in it is put away while the surface is open.
    *
-   * The surface's width is the page's own, kept across visits under
-   * `keys.width`. It can take the whole split, in place: the handle dragged
-   * past the page's narrowest collapses the page to nothing, and the head's
-   * Expand (expand.ts) moves the handle there. Both are one state,
-   * expanded, kept under `keys.expanded`. Back (`backLabel`), Esc once the
+   * The surface's width is the page's own, kept across visits under `keep`
+   * (kept-split.svelte.ts), which the server draws the first paint from. It
+   * can take the whole split, in place: the handle dragged past the page's
+   * narrowest collapses the page to nothing, and the head's Expand
+   * (expand.ts) moves the handle there. Both are one state, expanded, kept
+   * with the width. Back (`backLabel`), Esc once the
    * surface's own Esc has nothing left to close (`onescape`), or the handle
    * dragged back out gives the split back: at the last width beside it, or
    * from the page's narrowest under the pointer. Closing the surface ends
@@ -19,7 +20,9 @@
    * Motion: opening or closing in front of the reader grows one side into
    * the other (`sliding`); a surface opening out of a row the page departed
    * (`landKey`, motion/share) clips open from it; a split sized off screen
-   * takes its size at once.
+   * takes its size at once, and so does a split taking its first measured
+   * size: what it stood at before it was measured (the server's paint) is
+   * where it stands, never a place it slides from.
    */
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
@@ -35,13 +38,14 @@
     waiting as departing,
     land,
   } from "#lib/platform/motion/share.svelte.js";
-  import { store, stored, unstore } from "#lib/platform/storage.js";
   import { type SideExpand, setSideExpand } from "./expand";
   import { SIDE_FLOOR_PX } from "./floor";
+  import { keepSplit, keptSplit } from "./kept-split.svelte";
 
   let {
     open,
-    keys,
+    keep,
+    drawerFirst = false,
     backLabel,
     visible = true,
     active = true,
@@ -57,8 +61,15 @@
   }: {
     /** The surface is open beside the page: on a desk, with something to show. */
     open: boolean;
-    /** Where the surface's width and its expansion are kept for this page. */
-    keys: { expanded: string; width: string };
+    /** The name the surface's width and its expansion are kept under for this page (kept-split.svelte.ts). */
+    keep: string;
+    /**
+     * Before the split is measured (the server's paint), its surface stands
+     * away where the pane takes it as the sheet instead (`side-drawer:`, a
+     * conversation's: layout-policy.svelte.ts `sideDrawer`), so the first
+     * paint is the page whole there, as the measured split will be.
+     */
+    drawerFirst?: boolean;
     /** What Expand's way back says: "Back to conversation", "Back to board". */
     backLabel: string;
     /** The page is on screen: a split sized off screen takes its size at once. */
@@ -87,9 +98,22 @@
     after?: Snippet;
   } = $props();
 
+  /**
+   * The page's narrowest share beside the surface. Dragged past it, the page
+   * collapses to nothing: the surface is expanded.
+   */
+  const MAIN_MIN = 30;
+  /** The surface's widest share beside the page. */
+  // @limit measured: the whole split less the page's narrowest share, MAIN_MIN: 70 percent of the split
+  const SIDE_MAX = 100 - MAIN_MIN;
   let sidePane = $state<ReturnType<typeof Resizable.Pane>>();
+  /** The surface's width as `share`, in percent, held to the page's narrowest; the default where none is kept. */
+  const widthOf = (kept: { share: number } | null): number =>
+    kept ? Math.min(SIDE_MAX, kept.share) : untrack(() => defaultWidth);
+  /** The surface's kept state as the split is made: the server's copy while the first paint holds. */
+  const keptAtStart = untrack(() => keptSplit(keep));
   /** The page's own width for the surface, in percent: read untracked. */
-  let savedWidth = untrack(() => defaultWidth);
+  let savedWidth = widthOf(keptAtStart);
   let resizing = $state(false);
   /** The kept width when the handle was taken: a drag that ends expanded gives it back. */
   let dragFrom = untrack(() => defaultWidth);
@@ -119,14 +143,6 @@
       });
     }
   }
-  /**
-   * The page's narrowest share beside the surface. Dragged past it, the page
-   * collapses to nothing: the surface is expanded.
-   */
-  const MAIN_MIN = 30;
-  /** The surface's widest share beside the page. */
-  // @limit measured: the whole split less the page's narrowest share, MAIN_MIN: 70 percent of the split
-  const SIDE_MAX = 100 - MAIN_MIN;
   /** The surface's share at the far edge: the whole split. */
   const WHOLE = 99.99;
   /**
@@ -152,34 +168,36 @@
   const sideMin = $derived(
     laidWidth > DIVIDER ? (SIDE_FLOOR_PX / (laidWidth - DIVIDER)) * 100 : null
   );
-  /** The split can hold the surface at its floor. */
-  const fits = $derived(sideMin !== null && sideMin <= SIDE_MAX);
+  /**
+   * The split can hold the surface at its floor. Before it is measured (the
+   * server's paint) it is taken to: the surface stands at its kept width,
+   * its floor held by its pane's own `min-width`, as the measured split
+   * holds it.
+   */
+  const fits = $derived(sideMin === null || sideMin <= SIDE_MAX);
 
   /**
    * The surface has the whole split, by Expand or by the handle dragged to
    * the far edge: one state, kept per page beside its width. Read as the
    * split is made, so its first layout is the kept one.
    */
-  let expandAsked = $state(
-    stored(
-      "local",
-      untrack(() => keys.expanded)
-    ) === "1"
-  );
+  let expandAsked = $state(keptAtStart?.expanded === true);
   /** The surface has the whole split: asked, and open on a desk. */
   const expanded = $derived(expandAsked && open && fits);
   /** The last width beside the page, kept for the next visit and for going back. */
   function keepWidth(size: number): void {
     savedWidth = size;
-    store("local", keys.width, String(size));
+    keepSplit(keep, {
+      share: size,
+      ...(expandAsked ? { expanded: true as const } : {}),
+    });
   }
   function setExpanded(next: boolean): void {
     expandAsked = next;
-    if (next) {
-      store("local", keys.expanded, "1");
-    } else {
-      unstore("local", keys.expanded);
-    }
+    keepSplit(keep, {
+      share: savedWidth,
+      ...(next ? { expanded: true as const } : {}),
+    });
   }
   const sideExpanding: SideExpand = {
     get available() {
@@ -269,7 +287,7 @@
    * split, or on the width kept; one the handle reached is where it stands.
    */
   const sideSize = $derived.by(() => {
-    if (!(open && fits && sideMin !== null)) {
+    if (!(open && fits)) {
       return 0;
     }
     if (expanded) {
@@ -279,10 +297,15 @@
       SIDE_MAX,
       Math.max(
         untrack(() => savedWidth),
-        sideMin
+        sideMin ?? 0
       )
     );
   });
+  // The share the surface stands at as the split is made, before paneforge
+  // lays its panes out and says it (`onResize`): what the conversation's
+  // composer sits over the rest of (SessionPane `transcriptShare`) from the
+  // server's paint on.
+  share = untrack(() => sideSize);
   /** The split is sliding: the reader is watching it open or close. */
   let sliding = $state(false);
   /**
@@ -305,21 +328,34 @@
    * and closing slide as they did; a share coming back draws it again.
    */
   const squeezed = $derived(open && laidShare === 0 && !sliding);
-  let mounted = $state(false);
+  /** The surface is drawn: open as the split is made, it is from the first paint. */
+  let mounted = $state(untrack(() => open && sideSize > 0));
   /** A surface opening out of a departed row: it clips open from it. */
   let fromRow = $state(false);
 
+  // The kept state as this browser keeps it, once the first paint lets go of
+  // the server's copy (another window may have moved it since).
   $effect(() => {
-    const kept = Number(stored("local", keys.width));
-    savedWidth = kept > 0 ? Math.min(SIDE_MAX, kept) : defaultWidth;
-    expandAsked = stored("local", keys.expanded) === "1";
+    const kept = keptSplit(keep);
+    savedWidth = widthOf(kept);
+    expandAsked = kept?.expanded === true;
   });
+  /** The split's width is measured: until then it stands as the server drew it. */
+  const measured = $derived(laidWidth > DIVIDER);
+  /** Whether the split had its measured size the last time it was sized: a size taken first from the measure is taken at once. */
+  let sizedBefore = false;
   $effect(() => {
     const opening = open && fits;
     // Expanding or going back is a change of size in front of the reader: it
     // slides as opening does.
     const full = expanded;
     const pane = sidePane;
+    // The split's first size with its width known (the first paint's, or a
+    // pane shown after it stood unmeasured) stands where the split already
+    // stood: what it was before is no place in front of the reader.
+    const sized = measured;
+    const fromUnsized = !sizedBefore;
+    sizedBefore = sized;
     // The handle reaching the edge or leaving it is the hand's own size, the
     // pointer's or a key's: nothing slides under it, nor puts it back.
     if (!pane || untrack(() => resizing) || keyed) {
@@ -341,7 +377,10 @@
     const snapped = snapNext;
     snapNext = false;
     const seen =
-      untrack(() => visible && !fromRow) && motionOk.current && !snapped;
+      untrack(() => visible && !fromRow) &&
+      motionOk.current &&
+      !snapped &&
+      !fromUnsized;
     sliding = seen;
     // The surface's share it slides to, and the page's width beside it then.
     // Expanded, the page is nothing and out of sight: nothing is held.
@@ -457,6 +496,7 @@
       collapsedSize={0}
       collapsible
       defaultSize={100 - sideSize}
+      drawer={drawerFirst && !measured ? "whole" : undefined}
       inert={expanded}
       look="split"
       minSize={MAIN_MIN}
@@ -470,10 +510,11 @@
          surface instead, past the grip, so the page can be dragged back
          out. -->
     <Resizable.Handle
+      class="z-2"
       data-expanded={expanded || undefined}
       data-side-divider={open || !open || undefined}
       data-hidden={!open || undefined}
-      class="z-2"
+      drawerAway={drawerFirst && !measured}
       look="split"
       onDraggingChange={(dragging) => {
         resizing = dragging;
@@ -486,6 +527,9 @@
         }
       }}
     />
+    <!-- Before it is measured, the surface's floor is its own width
+         (`floored`; the floor `minSize` holds as a share once the split's
+         width is known). -->
     <Resizable.Pane
       data-opening={(sliding && open) || undefined}
       data-side-pane
@@ -493,9 +537,11 @@
       collapsedSize={0}
       collapsible
       defaultSize={sideSize}
+      drawer={drawerFirst && !measured ? "away" : undefined}
+      floored={!measured && sideSize > 0}
       look="split"
       maxSize={100}
-      minSize={Math.min(SIDE_MAX, sideMin ?? MAIN_MIN)}
+      minSize={Math.min(SIDE_MAX, sideMin ?? (sideSize || MAIN_MIN))}
       onResize={(size) => {
         share = size;
         laidShare = size;

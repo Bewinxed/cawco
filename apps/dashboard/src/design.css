@@ -923,6 +923,15 @@
   grid-template-rows: minmax(0, 1fr) auto minmax(var(--composer-panel), auto);
 }
 
+/* A group's composer over its transcript while an open side surface's
+   split is not measured yet (the server's paint, DockComposer): the
+   transcript's share of the group (`--transcript-share`), never more than
+   the group less the surface's floor (Split's `min-w-xs`) and the split's
+   1px divider, as the split lays it out then. */
+@utility w-transcript-unmeasured {
+  width: min(var(--transcript-share), calc(100% - var(--container-xs) - 1px));
+}
+
 /* A field edited in place that spans its column, its box on the column's
    edges with the rows beside it, while its words keep the reading measure:
    its inline end padded by what the column has past the measure (never

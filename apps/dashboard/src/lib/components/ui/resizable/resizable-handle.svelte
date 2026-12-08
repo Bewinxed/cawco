@@ -24,6 +24,8 @@
       },
       /** Put away on the narrow side of the app's line (`narrow:`): a grid's group the deck does not show while the server's paint stands (PaneGrid `sides`). */
       narrowAway: { true: "narrow:hidden" },
+      /** Put away where its group takes the side surface as the sheet (`side-drawer:`): a split's handle while the server's paint stands (Split `drawerFirst`). */
+      drawerAway: { true: "side-drawer:hidden" },
     },
   });
 
@@ -40,6 +42,7 @@
     withHandle = false,
     look,
     narrowAway,
+    drawerAway,
     ...restProps
   }: WithoutChildrenOrChild<PaneResizerProps> &
     ResizableHandleLooks & {
@@ -74,7 +77,7 @@
     "data-[direction=vertical]:after:translate-x-0",
     "data-[direction=vertical]:after:-translate-y-1/2",
     "[&[data-direction=vertical]>div]:rotate-90",
-    resizableHandleVariants({ look, narrowAway }),
+    resizableHandleVariants({ look, narrowAway, drawerAway }),
     className
   )}
   data-slot="resizable-handle"

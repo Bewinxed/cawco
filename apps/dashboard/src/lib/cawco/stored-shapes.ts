@@ -299,6 +299,7 @@ const PreviewFrameShape = /* @__PURE__ */ builtOnUse(() =>
     state: z.enum(["open", "closed"]),
     tailnet: TailnetOriginShape.unwrap().optional(),
     unavailable: PreviewUnavailableShape.unwrap().optional(),
+    underHead: z.literal(true).optional(),
   })
 );
 export type PreviewFrameOutput = z.output<typeof PreviewFrameShape>;

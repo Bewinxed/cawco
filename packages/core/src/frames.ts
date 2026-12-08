@@ -163,6 +163,15 @@ export interface PreviewFrame {
    * workspace retired or cut again, its files moved in or lost).
    */
   unavailable?: PreviewUnavailable;
+  /**
+   * Its page draws its own top beneath the panel's floating head: a decision
+   * page, whose document is CawCo's host (hub decision-program.ts, its root
+   * `data-cawco-head-room`), pads its own scroller by the head's room. The
+   * panel runs its frame to the card's top from the frame's first paint;
+   * learnt from the page once it had loaded, the frame grew under a page
+   * already laid out. Absent for any other page, which stands under the room.
+   */
+  underHead?: true;
 }
 
 /**

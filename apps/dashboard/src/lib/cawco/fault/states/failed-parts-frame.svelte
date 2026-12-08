@@ -101,10 +101,7 @@
     <Split
       active
       backLabel="Back to conversation"
-      keys={{
-        width: "cawco.failed-parts.width",
-        expanded: "cawco.failed-parts.expanded",
-      }}
+      keep="failed-parts"
       main={conversation}
       open={!closed}
       side={sideCard}

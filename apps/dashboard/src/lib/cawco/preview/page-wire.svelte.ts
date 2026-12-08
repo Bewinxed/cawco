@@ -271,9 +271,6 @@ export class PageWire {
       case "cawco:held":
         previewFrame.heardHeld(message);
         break;
-      case "cawco:head-room":
-        previewFrame.heardHeadRoom(message);
-        break;
       case "cawco:captured":
         previewFrame.heardCaptured(message);
         break;

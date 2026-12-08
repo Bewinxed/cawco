@@ -57,6 +57,13 @@ export interface ComposerBinding {
   /** Why the last send failed, or the last command; empty when nothing did. */
   readonly sendError: string;
   readonly sending: boolean;
+  /**
+   * A side surface stands open beside the transcript in a pane not measured
+   * yet (the server's paint): the surface's floor and the sheet's line are
+   * the stylesheet's then (Split `drawerFirst`), and so is the composer's
+   * width over what they leave the transcript.
+   */
+  readonly sideUnmeasured?: boolean;
   readonly suggest: { candidates: SuggestCandidate[] };
   /**
    * How much of the pane's width, from its leading edge, the transcript

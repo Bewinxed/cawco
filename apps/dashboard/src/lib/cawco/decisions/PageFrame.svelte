@@ -8,7 +8,8 @@
    * the page's document itself (the `cawco:hello` names it), so a pick here is
    * a pick in the panel and every other view, and a revision morphs in place.
    * It draws in the dashboard's theme and pads its foot for the docked
-   * composer (`inset.bottom`). It loads at once; turned away by its origin
+   * composer (`inset.bottom`), which its frame's name says before the page's
+   * first paint (core `framePlaceName`) as the hello says it after its load. It loads at once; turned away by its origin
    * (no pass yet, or one that ran out), it goes through the entry once,
    * which lands it where it was loading (preview/pass.ts `entryTo`). Loaded and in view, it tells the hub
    * that each session's panel showing this page has it on screen, as the
@@ -16,7 +17,7 @@
    * answers from it. Until its frame has loaded it waits as the frame's
    * bones, the frame mounted under them.
    */
-  import type { FrameSays } from "@cawco/core/page-wire";
+  import { type FrameSays, framePlaceName } from "@cawco/core/page-wire";
   import {
     PAGE_TOUCHED_MESSAGE,
     PREVIEW_LOCKED_MESSAGE,
@@ -366,6 +367,7 @@
       <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves itself under /__cawco, which needs scripts and its own origin to run, and with both a sandbox holds nothing back. -->
       <iframe
         class="block min-h-0 w-full flex-auto"
+        name={framePlaceName({ inset: { bottom: insetBottom } })}
         onload={hello}
         {src}
         title="Decision page: {title}"

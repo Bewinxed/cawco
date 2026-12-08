@@ -8,8 +8,11 @@ import { holdReadsWhileLeaving } from "#lib/cawco/leaving.js";
 import { claimRegionDrop } from "#lib/cawco/region-held.js";
 import { watchSkeletonHydration } from "#lib/components/ui/skeleton/hydration-check.js";
 import { RETIRED_PREFS } from "#lib/platform/prefs.js";
-import { unstore } from "#lib/platform/storage.js";
+import { storedKeys, unstore } from "#lib/platform/storage.js";
 import { version } from "$app/env";
+
+/** A split's width or expansion as it was kept before kept-split.svelte.ts: `cawco.preview.width.<id>`, `cawco.split-frame.expanded`. */
+const SPLIT_KEY_RETIRED = /^cawco\.[\w-]+\.(?:width|expanded)(?:\.|$)/u;
 
 export const init: ClientInit = () => {
   if (import.meta.env.DEV) {
@@ -23,6 +26,13 @@ export const init: ClientInit = () => {
   // The window size and insets a home-screen launch on iOS kept for the
   // next launch to stand on: a launch now stands on the window it is given.
   unstore("local", "cawco-launch-window");
+  // Each split's width and expansion under keys of their own, kept now in
+  // one document the server draws the first paint from (kept-split.svelte.ts).
+  for (const key of storedKeys("local")) {
+    if (SPLIT_KEY_RETIRED.test(key)) {
+      unstore("local", key);
+    }
+  }
   reportErrorsTo("dashboard", version);
 };
 
