@@ -409,11 +409,18 @@
     // The size is this page's own, held to the floor (`sideSize`): paneforge
     // refuses a resize under a pane's `minSize` outright rather than
     // clamping it, so the size asked for is one it takes.
+    // A collapse taken at once is a resize to nothing: paneforge's
+    // `collapse()` marks the pane collapsing (`data-pane-state`), which the
+    // stylesheet glides on whatever asked for it (app.css, a split's panes
+    // gliding while one collapses), so a phone's split, closed the frame its
+    // pane said it takes the sheet, slid shut over the conversation.
     const size = () => {
       if (opening) {
         pane.resize(full ? 100 : untrack(() => sideSize));
-      } else {
+      } else if (seen) {
         pane.collapse();
+      } else {
+        pane.resize(0);
       }
     };
     // A size taken at once is taken in this flush, so the frame it paints
