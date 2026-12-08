@@ -5004,7 +5004,8 @@ export const createServer = (
       routed: (asker, row, page) => settling.routed(asker, row, page),
       withdrawn: (artifactId, card, at) =>
         db.decides.markWithdrawn(artifactId, card, at),
-      settler: (settler, row, card) => settling.settler(settler, row, card),
+      settler: (settler, row, card, reading) =>
+        settling.settler(settler, row, card, reading),
       settled: (row, card, member, answer) =>
         settling.settled(row, card, member, answer),
       cited: (row, card) => settling.personWrote(row.id, [card.id]),

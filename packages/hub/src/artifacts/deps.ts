@@ -163,10 +163,12 @@ export interface ArtifactServiceDeps {
       member: Member,
       answer: { label: string; why: string }
     ) => void;
+    /** `reading`: the page is its maker's own reading (`meta.reading`), whose cards are its writer's. */
     settler: (
       settler: InstanceRow,
       row: ArtifactRow,
-      card: DecisionCard
+      card: DecisionCard,
+      reading: boolean
     ) => Promise<Settler>;
     /** A pick recorded on `card` from the person's own words: his, so the member it went to has it no more (settling.ts `personWrote`). */
     cited: (row: ArtifactRow, card: DecisionCard) => void;

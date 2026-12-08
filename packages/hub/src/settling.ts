@@ -783,19 +783,23 @@ export const createSettling = (deps: SettlingDeps) => {
      * it signs; its 403 refusal, in one sentence, when it may not: a card
      * the person decides is his alone; the asker's is its writer's; Caw's
      * is the conversation's; an agent member's, its session's in the
-     * ledger. The folder's refusal when the table does not read off it.
+     * ledger. A reading's card (`reading`, `meta.reading`) routed to no one
+     * is its writer's, as the asker's is. The folder's refusal when the
+     * table does not read off it.
      */
     settler: async (
       settler: InstanceRow,
       row: ArtifactRow,
-      card: DecisionCard
+      card: DecisionCard,
+      reading: boolean
     ): Promise<Settler> => {
       const fleet = deps.db.fleet();
       const routed = await routeOf(fleet, row, card);
       if (routed instanceof ElysiaStatus) {
         return routed;
       }
-      const { member, where } = routed;
+      const { where } = routed;
+      const member = reading ? BUILT_IN.asker : routed.member;
       const name = kindName(fleet, card.kind);
       const kept = deps.db.settling(row.id, card.id);
       const signed: Signing = {
