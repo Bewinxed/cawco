@@ -16,11 +16,20 @@
  * `watchEdgeFades`), as the app's root layout starts it: without it no
  * scroller in a story wears its fade, edge-fade.css drawing none on one it
  * isn't told runs past its box.
+ *
+ * The page's own answers, as the Shell lets go of the server's first paint
+ * once it mounts (Shell.svelte `firstRender.release()`): a story has no
+ * server paint and no Shell, so held, every store that draws through
+ * kept.svelte.ts `drawnFrom` (the sidebar's grouping and folds, pins,
+ * unfolded trees) drew the server's copy, which a story has none of, and
+ * took no write: Recent's day headers never folded.
  */
 import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
+import { firstRender } from "#lib/platform/first-render.svelte.js";
 import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
 
 watchEdgeFades();
+firstRender.release();
 
 export default {
   decorators: [() => ({ Component: TooltipProvider, props: {} })],
