@@ -39,6 +39,7 @@ import { queriesIn, userEventIn } from "@cawco/core/stage-play";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { firstNames } from "@cawco/providers/names";
 import { stillPage } from "./held-scroll";
+import { drawnWidth } from "./ink";
 import {
   deltaOf,
   drew,
@@ -635,7 +636,7 @@ export function readerOf(page: Page): Reader {
           {
             x: 0,
             y: at,
-            w: one.body.offsetWidth,
+            w: drawnWidth(one.body),
             h: one.body.offsetHeight,
           }
         ),
