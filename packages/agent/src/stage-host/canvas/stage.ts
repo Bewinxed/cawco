@@ -140,13 +140,14 @@ import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { firstNames } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
 import { differences, partsRead } from "./diff";
-import { inkWidth, tellHolder } from "./embed";
+import { tellHolder } from "./embed";
 import { forcedPlace } from "./forced";
 import { paintedBy } from "./ground";
 import { drawGuides, readLayout } from "./guides";
 import { harnessMarked, harnessWork } from "./harness";
 import { focusOfPage } from "./held-focus";
 import { stageScroll, stillPage } from "./held-scroll";
+import { drawnWidth as inkDrawnWidth } from "./ink";
 import {
   describe,
   drew,
@@ -2684,10 +2685,18 @@ export function bootStage(page: Page): Mode {
     }
     const rect = frame.getBoundingClientRect();
     const style = getComputedStyle(frame);
+    // As wide as what the story draws (ink.ts `drawnWidth`), from the frame's start.
+    const ownWidth = Number.parseFloat(style.width) || 0;
+    const width = Math.min(ownWidth, inkDrawnWidth(drawing));
     return {
-      rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
+      rect: {
+        x: rect.x,
+        y: rect.y,
+        w: rect.width - (ownWidth - width),
+        h: rect.height,
+      },
       own: {
-        w: Number.parseFloat(style.width) || 0,
+        w: width,
         h: Number.parseFloat(style.height) || 0,
       },
       scale: devicePixelRatio,
@@ -3353,17 +3362,11 @@ function bootColumn(page: Page): Mode {
         stories: () => [
           ...new Set(drawn().map((one) => one.target.story.name)),
         ],
-        // Each drawing as wide as what it draws (embed.ts `inkWidth`), up to its width; one that fills its screen, its screen's.
+        // Each drawing as wide as what it draws (ink.ts `drawnWidth`), up to its width.
         width: () => {
-          const widths = drawn().flatMap((one) => {
-            const width = widthOf(one);
-            if (width === null) {
-              return [];
-            }
-            return page.fills(one.target.section, one.target.story.name)
-              ? [width]
-              : [Math.min(width, inkWidth(one.body))];
-          });
+          const widths = drawn().flatMap((one) =>
+            widthOf(one) === null ? [] : [inkDrawnWidth(one.body)]
+          );
           return widths.length > 0 ? Math.max(...widths) : null;
         },
       })
