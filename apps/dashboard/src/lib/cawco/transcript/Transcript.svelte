@@ -1090,15 +1090,15 @@
      geometry: the ledger's gutters and columns,
      the rows as the list draws them, and the foot they stand on at the tail
      (`tailTop`: the parked room is past the tail, never under it), standing
-     on its bottom edge. A reversed column scrolls from its end, so it opens
-     on its last row with the scroll bar the list will have, if any. It goes
-     in the frame the list is drawn.
+     on its bottom edge when they fill the view, and at its top when they
+     don't, where the list draws a short conversation. A reversed column
+     scrolls from its end, so it opens on its last row with the scroll bar
+     the list will have, if any. It goes in the frame the list is drawn.
 
-     It is painted as the page's HTML brings it, and nothing in it moves as
-     more comes: its foot comes first, then its rows newest first, each a
-     reversed column's next child, which stands above the ones already there
-     (ServedRows). In reading order, the rows read top to bottom as drawn
-     (`reading-flow: flex-visual`). -->
+     Its foot comes first in the page's HTML, then its rows newest first,
+     each a reversed column's next child, which stands above the ones
+     already there (ServedRows). In reading order, the rows read top to
+     bottom as drawn (`reading-flow: flex-visual`). -->
 {#if servedRows}
   <div
     {@attach served.read}
@@ -1106,7 +1106,16 @@
     style:--foot-room={FOOT_ROOM}
     class="absolute inset-0 isolate flex flex-col-reverse overflow-y-auto anchor-none ps-space-6 pe-space-6 reading-visual max-desk:ps-space-4 max-desk:pe-space-4 tx-columns"
   >
-    <div aria-hidden="true" class="isolate h-(--foot-room) shrink-0"></div>
+    <!-- The foot's auto margin takes the room a short conversation leaves
+         under it, so its rows stand at the top, where the list draws them;
+         a first screen taller than the view has no room left, and stands on
+         its foot as the list's tail does. Held to the foot, a short one's
+         rows stood 148px lower than the list's on a phone, and moved there
+         as the list took their place. -->
+    <div
+      aria-hidden="true"
+      class="isolate mb-auto h-(--foot-room) shrink-0"
+    ></div>
     <!-- No room before these rows: the turns before them are the list's
          to bring, once it is drawn. The server's copy of the room drew a
          skeleton of turns above rows it had already drawn, every layer of

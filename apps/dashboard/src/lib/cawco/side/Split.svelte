@@ -64,10 +64,13 @@
     /** The name the surface's width and its expansion are kept under for this page (kept-split.svelte.ts). */
     keep: string;
     /**
-     * Before the split is measured (the server's paint), its surface stands
-     * away where the pane takes it as the sheet instead (`side-drawer:`, a
-     * conversation's: layout-policy.svelte.ts `sideDrawer`), so the first
-     * paint is the page whole there, as the measured split will be.
+     * The pane has not said yet whether it takes its surface as the sheet
+     * instead of the split (a conversation's, before its pane is measured:
+     * layout-policy.svelte.ts `sideDrawer`): meanwhile the surface stands
+     * away by the stylesheet where it will be the sheet (`side-drawer:`), so
+     * the server's paint, and every frame until the pane says, is the page
+     * whole there, as the split the pane settles on will be. The split's
+     * first size once both are known is taken at once.
      */
     drawerFirst?: boolean;
     /** What Expand's way back says: "Back to conversation", "Back to board". */
@@ -342,6 +345,8 @@
   });
   /** The split's width is measured: until then it stands as the server drew it. */
   const measured = $derived(laidWidth > DIVIDER);
+  /** The split stands where it will: measured, and its pane has said it splits or takes the sheet. */
+  const settled = $derived(measured && !drawerFirst);
   /** Whether the split had its measured size the last time it was sized: a size taken first from the measure is taken at once. */
   let sizedBefore = false;
   $effect(() => {
@@ -353,7 +358,7 @@
     // The split's first size with its width known (the first paint's, or a
     // pane shown after it stood unmeasured) stands where the split already
     // stood: what it was before is no place in front of the reader.
-    const sized = measured;
+    const sized = settled;
     const fromUnsized = !sizedBefore;
     sizedBefore = sized;
     // The handle reaching the edge or leaving it is the hand's own size, the
@@ -397,11 +402,24 @@
     // The size is this page's own, held to the floor (`sideSize`): paneforge
     // refuses a resize under a pane's `minSize` outright rather than
     // clamping it, so the size asked for is one it takes.
-    const frame = requestAnimationFrame(() => {
+    const size = () => {
       if (opening) {
         pane.resize(full ? 100 : untrack(() => sideSize));
       } else {
         pane.collapse();
+      }
+    };
+    // A size taken at once is taken in this flush, so the frame it paints
+    // in stands at it: put off to the next frame, the surface stood a frame
+    // at its last size (a phone's split, shown for the frame between its
+    // pane saying it takes the sheet and the collapse). A slide starts from
+    // the size laid out now, in the next frame.
+    if (!seen) {
+      size();
+    }
+    const frame = requestAnimationFrame(() => {
+      if (seen) {
+        size();
       }
       settle = requestAnimationFrame(() => {
         fromRow = false;
@@ -496,7 +514,7 @@
       collapsedSize={0}
       collapsible
       defaultSize={100 - sideSize}
-      drawer={drawerFirst && !measured ? "whole" : undefined}
+      drawer={drawerFirst ? "whole" : undefined}
       inert={expanded}
       look="split"
       minSize={MAIN_MIN}
@@ -514,7 +532,7 @@
       data-expanded={expanded || undefined}
       data-side-divider={open || !open || undefined}
       data-hidden={!open || undefined}
-      drawerAway={drawerFirst && !measured}
+      drawerAway={drawerFirst}
       look="split"
       onDraggingChange={(dragging) => {
         resizing = dragging;
@@ -537,7 +555,7 @@
       collapsedSize={0}
       collapsible
       defaultSize={sideSize}
-      drawer={drawerFirst && !measured ? "away" : undefined}
+      drawer={drawerFirst ? "away" : undefined}
       floored={!measured && sideSize > 0}
       look="split"
       maxSize={100}

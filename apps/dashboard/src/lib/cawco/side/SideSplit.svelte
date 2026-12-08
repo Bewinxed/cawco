@@ -384,7 +384,7 @@
   {active}
   after={sheets}
   backLabel="Back to conversation"
-  drawerFirst
+  drawerFirst={phone === null}
   keep="preview:{viewId}"
   landKey="preview:{viewId}"
   main={children}
