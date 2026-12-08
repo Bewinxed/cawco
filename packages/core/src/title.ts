@@ -9,6 +9,7 @@
  */
 
 import { derivedName } from "@cawco/providers/derived-name";
+import { shortId } from "./short-id";
 
 const COMMAND_OPEN = /<command-(?:message|name)>/u;
 const COMMAND_CLOSE = /<\/command-(?:message|name)>/gu;
@@ -71,4 +72,44 @@ export function deriveTitleFromFirstMessage(raw: string): string {
     .replace(WHITESPACE_RUN, " ")
     .trim();
   return derivedName(cleaned);
+}
+
+/**
+ * What a session is called, wherever it is named — the tab strip, the session
+ * header, the rail, the palette. One function so the tab and the header can
+ * never disagree about which conversation the reader clicked.
+ *
+ * In order: a real title somebody or the harness gave it, then what it was
+ * first asked to do, then the folder it works in. A session that has said
+ * anything at all is never "untitled".
+ */
+export function resolveSessionTitle(input: {
+  /** A named title: a custom one, or the harness's own summary. */
+  title?: string | null;
+  /** The first thing the session was asked, raw and still wrapped in markup. */
+  firstMessage?: string | null;
+  /** Where it works; its leaf names the session when nothing else can. */
+  cwd?: string | null;
+  /** The last resort, shortened — better than a word that says nothing. */
+  id?: string | null;
+}): string {
+  const named = input.title?.trim();
+  if (named) {
+    return named;
+  }
+
+  const first = input.firstMessage?.trim();
+  if (first) {
+    const derived = deriveTitleFromFirstMessage(first);
+    if (derived) {
+      return derived;
+    }
+  }
+
+  const leaf = (input.cwd ?? "").split("/").filter(Boolean).pop();
+  if (leaf) {
+    return leaf;
+  }
+
+  return input.id ? shortId(input.id) : "session";
 }

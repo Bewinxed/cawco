@@ -14,11 +14,11 @@ import {
   type WorkItemSummary,
 } from "@cawco/core/protocol";
 import type { SessionPull } from "@cawco/core/session-pulls";
+import { resolveSessionTitle } from "@cawco/core/title";
 import { sessionPullWords } from "@cawco/core/words/session-pulls";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
 import { type DelegateRecord, delegateRecord } from "../delegate-record";
-import { resolveSessionTitle } from "../links";
 import { activityFor } from "./asks.svelte";
 import { boardStore, rowById } from "./board.svelte";
 import { workItemsNow } from "./work-items.svelte";

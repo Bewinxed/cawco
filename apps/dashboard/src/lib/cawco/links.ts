@@ -1,8 +1,7 @@
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
-import { shortId } from "@cawco/core/short-id";
-import { deriveTitleFromFirstMessage } from "@cawco/core/title";
+import { resolveSessionTitle } from "@cawco/core/title";
 
 /**
  * A row the lists draw: a session's. Its `harness` is null where the row
@@ -85,53 +84,6 @@ export function conversationHref(
  * `instances` frame.
  */
 export const rowHref = (id: string): string => `/session/${id}`;
-
-/**
- * A session's first message as a title — the shared cleaning, so the name the
- * hub already derived for the row and the one the loaded transcript derives are
- * the same string and the label never changes under the reader.
- */
-const fromFirstMessage = deriveTitleFromFirstMessage;
-
-/**
- * What a session is called, wherever it is named — the tab strip, the session
- * header, the rail, the palette. One function so the tab and the header can
- * never disagree about which conversation the reader clicked.
- *
- * In order: a real title somebody or the harness gave it, then what it was
- * first asked to do, then the folder it works in. A session that has said
- * anything at all is never "untitled".
- */
-export function resolveSessionTitle(input: {
-  /** A named title: a custom one, or the harness's own summary. */
-  title?: string | null;
-  /** The first thing the session was asked, raw and still wrapped in markup. */
-  firstMessage?: string | null;
-  /** Where it works; its leaf names the session when nothing else can. */
-  cwd?: string | null;
-  /** The last resort, shortened — better than a word that says nothing. */
-  id?: string | null;
-}): string {
-  const named = input.title?.trim();
-  if (named) {
-    return named;
-  }
-
-  const first = input.firstMessage?.trim();
-  if (first) {
-    const derived = fromFirstMessage(first);
-    if (derived) {
-      return derived;
-    }
-  }
-
-  const leaf = (input.cwd ?? "").split("/").filter(Boolean).pop();
-  if (leaf) {
-    return leaf;
-  }
-
-  return input.id ? shortId(input.id) : "session";
-}
 
 /**
  * The same title, for a stored session the machine's catalog described. The

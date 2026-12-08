@@ -21,11 +21,11 @@
  */
 import { backoffWait } from "@cawco/core/backoff";
 import type { FindConversation } from "@cawco/core/find";
+import { resolveSessionTitle } from "@cawco/core/title";
 import { SvelteMap } from "svelte/reactivity";
 import { browser } from "$app/env";
 import { findSessions } from "./find/find-client";
 import { age, rowOf } from "./find/find-rows";
-import { resolveSessionTitle } from "./links";
 import { boardStore } from "./stores/board.svelte";
 import { continuationsStore } from "./stores/continuations.svelte";
 

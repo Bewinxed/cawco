@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Activity } from "@cawco/core/activity";
+  import { resolveSessionTitle } from "@cawco/core/title";
   import { cawOffWords } from "@cawco/core/words/caw-off";
   import { commonWords } from "@cawco/core/words/common";
   import type { EndWords } from "@cawco/core/words/project-ends";
@@ -94,7 +95,6 @@
   import { departBox, land } from "../platform/motion/share.svelte";
   import { STOPPED_LABEL, STOPPING_LABEL } from "./activity";
   import FromDiskBox from "./FromDiskBox.svelte";
-  import { resolveSessionTitle } from "./links";
   import RowFault from "./RowFault.svelte";
   import SessionMark from "./SessionMark.svelte";
   import StatusGlyph from "./StatusGlyph.svelte";

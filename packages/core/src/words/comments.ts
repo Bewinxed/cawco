@@ -169,7 +169,7 @@ export const commentWords = {
   // The page in a tab of its own, its comment tools the overlay's (preview overlay/alone.ts).
   /** A person's entry in a thread, as its speaker line names it. */
   you: "You",
-  /** An agent's reply in a thread, where the tab has no session to name it by. */
+  /** An agent's reply in a thread in a page's own tab whose session the hub didn't name (a session it no longer keeps). */
   agent: "Agent",
   /** The tab's link to the hub lost: what the person's comments wait for. */
   hubAway: "Can't reach the hub",

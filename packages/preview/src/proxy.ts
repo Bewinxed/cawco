@@ -145,7 +145,7 @@ export const keyedOverlayPath = async (
 export async function keyOverlay(
   answer: Response,
   parents: readonly string[],
-  named?: { id: string; kind: string }
+  named?: { id: string; kind: string; session: string | null }
 ): Promise<Response> {
   const at = await keyedOverlayPath(parents);
   const rewritten = new HTMLRewriter()
@@ -157,6 +157,9 @@ export async function keyOverlay(
         if (named && !element.hasAttribute("data-artifact")) {
           element.setAttribute("data-artifact", named.id);
           element.setAttribute("data-kind", named.kind);
+          if (named.session !== null) {
+            element.setAttribute("data-session", named.session);
+          }
         }
       },
     })

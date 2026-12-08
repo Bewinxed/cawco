@@ -4849,6 +4849,7 @@ if (alone && artifact.id() && !agentsPage()) {
     pinNumbered: (n) =>
       [...readPins(artifact.doc()).values()].find((one) => one.number === n),
     seen: (id) => seePin(artifact.doc(), id, new Date().toISOString()),
+    session: tag?.dataset.session ?? null,
     // A canvas comments on its ink alone, by its pen's menu: it has no mode to switch, as in the panel.
     modes: artifact.kind() !== "canvas",
   });

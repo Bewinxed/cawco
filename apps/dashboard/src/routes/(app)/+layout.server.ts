@@ -1,8 +1,8 @@
 import { harnessNamed } from "@cawco/core/harness/kinds";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
+import { resolveSessionTitle } from "@cawco/core/title";
 import { servedBoardOf } from "#lib/cawco/first-paint.js";
 import { askOpens, landingOf, type Wait } from "#lib/cawco/landing.js";
-import { resolveSessionTitle } from "#lib/cawco/links.js";
 import type { ProjectRow } from "#lib/cawco/projects.js";
 import type { ServedBoard } from "#lib/cawco/served-board.js";
 import type { ServedUsage } from "#lib/cawco/stores/accounts.svelte.js";
