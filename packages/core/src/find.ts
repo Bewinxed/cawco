@@ -208,9 +208,17 @@ export interface TranscriptTurnsQuery {
 export interface TranscriptTurn {
   author: TranscriptAuthor;
   docId: string;
-  /** The centre alone: each column's whole length in code points; a machine before pages gives none. */
-  lengths?: { output: number; text: number; thinking: number };
   output: string | null;
+  /**
+   * The centre alone: the page its words are, the code point they start at
+   * as the machine served them and each column's whole length in code
+   * points. A machine that reads no pages gives none, and its words start
+   * at the first.
+   */
+  page?: {
+    from: number;
+    lengths: { output: number; text: number; thinking: number };
+  };
   role: string;
   sidechain: boolean;
   text: string;

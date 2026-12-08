@@ -742,12 +742,15 @@ const turnAt = (turn: Turn): number | null =>
  * The page of the centre `record`'s words that `page` asks: the column a
  * cursor names from its code point, or the one {@link shownOf} shows from
  * its start; and where they go on past it. Null when nothing of it stands
- * there.
+ * there; `unserved`, where its machine's words started, when its machine
+ * served another page.
  */
 const pageOf = async (
   record: TranscriptTurn,
   page: { column?: WordsColumn; from: number }
-): Promise<{ next?: CentreFrom; text: string } | null> => {
+): Promise<
+  { next?: CentreFrom; text: string } | { unserved: number } | null
+> => {
   const shown = page.column
     ? { column: page.column, label: COLUMN_LABEL[page.column] }
     : shownOf(record, true);
@@ -757,6 +760,13 @@ const pageOf = async (
   if ("line" in shown) {
     return { text: shown.line };
   }
+  // A page its machine did not serve as asked (one that reads no pages
+  // serves the first, with no page) is shown as it came, its length
+  // unknown, so no cursor repeats it.
+  const served = record.page?.from === page.from ? record.page : undefined;
+  if (page.from > 0 && !served) {
+    return { unserved: record.page?.from ?? 0 };
+  }
   const raw = record[shown.column] ?? "";
   if (page.from > 0 && !raw) {
     return null;
@@ -764,7 +774,7 @@ const pageOf = async (
   const { text, next } = await centrePage(
     raw,
     page.from,
-    record.lengths?.[shown.column]
+    served?.lengths[shown.column]
   );
   return {
     text: `${shown.label}${text}`,
@@ -791,6 +801,11 @@ const told = async (
   }
   const centre =
     page && read.centre ? await pageOf(read.centre.record, page) : undefined;
+  if (centre && "unserved" in centre) {
+    return {
+      why: `its machine served the turn from character ${centre.unserved}, not ${page?.from}: it reads no pages; read the turn from its start, without cursor`,
+    };
+  }
   if (page && page.from > 0 && !centre) {
     return { why: `its turn has no words from character ${page.from} on` };
   }

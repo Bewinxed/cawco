@@ -13,6 +13,7 @@ import {
   check,
   custom,
   type GenericSchema,
+  type InferOutput,
   integer,
   is,
   literal,
@@ -258,10 +259,13 @@ const BrowserRelay = object({
 });
 const KeyArgs = object({ key: BrowserKey });
 
-/** Each control's arguments, as its schema: the table's, no more and no less. */
-const ARGS: {
-  readonly [K in ControlName]: GenericSchema<unknown, ControlArgs<K>>;
-} = {
+/**
+ * Each control's arguments, as its schema: the table's, no more and no less.
+ * An object schema drops a key it does not name, so a key of the table's
+ * that one leaves out never reaches its handler: the proof after it holds
+ * each schema to every key of its arguments.
+ */
+const SCHEMAS = {
   // A machine's accounts and their sign-ins.
   beginAccountLogin: tuple([text, AccountKind]),
   completeAccountLogin: tuple([nullable(text), text, maybe(AccountIdentity)]),
@@ -407,6 +411,7 @@ const ARGS: {
     object({
       at: optional(count),
       docId: optional(text),
+      page: optional(object({ chars: count, from: count })),
       sessions: texts,
       side: count,
     }),
@@ -817,7 +822,80 @@ const ARGS: {
   "relay.certify": tuple([object({ cloudflareToken: text, hostname: text })]),
   "relay.runtime": tuple([]),
   "relay.prove": tuple([object({ urls: texts })]),
+} satisfies {
+  readonly [K in ControlName]: GenericSchema<unknown, ControlArgs<K>>;
 };
+const ARGS: {
+  readonly [K in ControlName]: GenericSchema<unknown, ControlArgs<K>>;
+} = SCHEMAS;
+
+/** Every key any member of the union `T` has. */
+type AnyKey<T> = T extends unknown ? keyof T : never;
+/** `T`'s value at `K`, over each member of the union `T` that has it. */
+type ValueAt<T, K extends PropertyKey> = T extends unknown
+  ? K extends keyof T
+    ? T[K]
+    : never
+  : never;
+/** Each key of `Args` (at any depth: in a tuple, an object, an object in either) that `Read` has not, by its path from `at`. */
+type DroppedKeys<
+  Args,
+  Read,
+  At extends string,
+> = Args extends readonly unknown[]
+  ? {
+      [I in keyof Args & `${number}`]: DroppedKeys<
+        NonNullable<Args[I]>,
+        ValueAt<NonNullable<Read>, I>,
+        `${At}[${I}]`
+      >;
+    }[keyof Args & `${number}`]
+  : Args extends object
+    ? string extends keyof Args
+      ? never
+      : | `${At}.${Exclude<keyof Args & string, AnyKey<NonNullable<Read>>>}`
+        | {
+            [K in keyof Args & AnyKey<NonNullable<Read>> & string]: DroppedKeys<
+              NonNullable<Args[K]>,
+              ValueAt<NonNullable<Read>, K>,
+              `${At}.${K}`
+            >;
+          }[keyof Args & AnyKey<NonNullable<Read>> & string]
+    : never;
+/** Each key of the table's arguments its control's schema drops, as `control[index].key`: {@link prove}d to be {@link KnownDropped} alone below. */
+type Dropped = {
+  [K in ControlName]: DroppedKeys<
+    ControlArgs<K>,
+    InferOutput<(typeof SCHEMAS)[K]>,
+    K
+  >;
+}[ControlName];
+/**
+ * Keys the schemas dropped when the proof below came, each a value its sender
+ * sets that its handler never reads: named until a schema reads it, and
+ * named only while it is dropped.
+ */
+type KnownDropped =
+  | "artifactPicture[0].scheme"
+  | "artifactPicture[0].screen"
+  | "runCommand[4].landsOn"
+  | "stageRender[1].directions"
+  | "stageRender[1].parts"
+  | "stageRender[1].state.direction";
+/** Compiles only when every proof it is given holds; a call, so nothing need be exported for it. */
+const prove = <Proofs extends true[]>(): Proofs | undefined => undefined;
+// No schema drops a key of its control's arguments but those KnownDropped
+// names, and each of those it still drops.
+prove<
+  [
+    [Exclude<Dropped, KnownDropped>] extends [never]
+      ? true
+      : Exclude<Dropped, KnownDropped>,
+    [Exclude<KnownDropped, Dropped>] extends [never]
+      ? true
+      : Exclude<KnownDropped, Dropped>,
+  ]
+>();
 
 /**
  * What a machine answers that the hub passes on unread and a dashboard reads

@@ -472,8 +472,15 @@ interface PlaceList {
 export interface IndexedTurn {
   author: DocAuthor;
   docId: string;
-  /** The centre alone: each column's whole length, so a reader knows how much of it comes after the page it holds. */
-  lengths?: { output: number; text: number; thinking: number };
+  /**
+   * The centre alone: the page its words are, the code point they start at
+   * as served and each column's whole length, so its reader knows what it
+   * holds and how much comes after it.
+   */
+  page?: {
+    from: number;
+    lengths: { output: number; text: number; thinking: number };
+  };
   output: string | null;
   role: string;
   /** Said inside a subagent (a sidechain): a neighbour never is; only a centre can be. */
@@ -2523,10 +2530,13 @@ export class TranscriptIndex {
           output: row.output,
           ...(row.id === centre
             ? {
-                lengths: {
-                  text: row.text_chars,
-                  thinking: row.thinking_chars,
-                  output: row.output_chars,
+                page: {
+                  from: from - 1,
+                  lengths: {
+                    text: row.text_chars,
+                    thinking: row.thinking_chars,
+                    output: row.output_chars,
+                  },
                 },
               }
             : {}),
