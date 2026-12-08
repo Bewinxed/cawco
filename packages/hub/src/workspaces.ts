@@ -1652,8 +1652,14 @@ export const createWorkspaces = ({
     if (!settlable(workspace, items)) {
       return { kind: "none" };
     }
-    const [hold] = holdsOf(workspace, items);
+    const holds = holdsOf(workspace, items);
+    const [hold] = holds;
     if (hold) {
+      // Held only by its awake sessions, what they left running on the host
+      // ends meanwhile, as a clone's left work does: no boundary holds a
+      // host-scope delegate's leftovers, which stayed up past its item and
+      // had it sweep for them by hand.
+      endLeftWork(workspace, items, holds);
       return { kind: "deferred", hold: hold.words };
     }
     const stays = (reason: string): Settled => {

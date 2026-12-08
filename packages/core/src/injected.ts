@@ -335,8 +335,11 @@ export const withWorkspaceLine = (
 /**
  * The opening of a host-scope work item's session (hub work-items.ts
  * `startHost`): on `machine` itself in `cwd`, no clone and no boundary, so
- * its commands have what a session the person starts there has. Nothing it
- * does is landed; its report reaches its parent, and with it, in a project,
+ * its commands have what a session the person starts there has, every
+ * process in reach of its signals, so it stops only the ones it started (a
+ * sweep by name and age ended three workspaces' view holders on 2026-12-08),
+ * and what it leaves running ends with its item (agent boundary/work.ts
+ * `endSessionWork`, `finished`). Nothing it does is landed; its report reaches its parent, and with it, in a project,
  * the files it leaves in `$TMPDIR/outputs/`, copied to `assets` (core
  * protocol.ts `SpawnPayload.hostScratch`).
  */
@@ -348,7 +351,7 @@ export const withHostLine = (
 ): string =>
   afterMarker(
     text,
-    `You run on ${machine} itself, in ${cwd}, with host scope: no clone and no boundary. Your shell commands have what a session started on this machine has: its network and listening sockets, every process, the agent user's groups (docker and the like) and its files. Nothing you do is committed, pushed or landed: finish_item hands your report to your parent, so quote in it the real output of each command that proves the work. ${assets ? workWords.hostOutputsCopied(assets) : workWords.scratchOutputsNoProject}`
+    `You run on ${machine} itself, in ${cwd}, with host scope: no clone and no boundary. Your shell commands have what a session started on this machine has: its network and listening sockets, every process, the agent user's groups (docker and the like) and its files. Every process is yours to read, and only those you started are yours to stop: stop each by the pid you recorded as you started it (or a process group you started, a container you named); what your commands left running ends with your item once it is over. Nothing you do is committed, pushed or landed: finish_item hands your report to your parent, so quote in it the real output of each command that proves the work. ${assets ? workWords.hostOutputsCopied(assets) : workWords.scratchOutputsNoProject}`
   );
 
 /**

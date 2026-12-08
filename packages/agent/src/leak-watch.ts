@@ -664,6 +664,82 @@ let working: readonly string[] = [];
 /** The runs the sessions' processes are working on, as the leak watch last read them ({@link WORKING_SHARE}). */
 export const runsWorking = (): readonly string[] => working;
 
+/** Who each keeper child's leaks are told to, as the watch was started ({@link watchLeaks}). */
+let targeting: LeakOptions["targetOf"] | undefined;
+
+/**
+ * Linux: what session `instanceId` left running on the host, outside any
+ * workspace's boundary: in the cgroup the keeper gave a child that runs for
+ * that session alone (its harness, never a server several sessions share),
+ * each process whose parent has ended, as a leftover reads
+ * ({@link leftovers}, its grace aside), and everything below one. A
+ * double-forked server, a daemon's detached helper and what a stack the
+ * session ran let go of are found wherever they moved, cgroups being
+ * inherited; the harness itself and what it still runs are not. What a
+ * workspace's boundary holds is the boundary's to read (boundary/work.ts
+ * `sessionWork`). None where the keeper has no cgroups, or before the watch
+ * has started.
+ */
+export const leftBehind = async (
+  instanceId: string
+): Promise<ProcessLineage[]> => {
+  const target = targeting;
+  if (process.platform !== "linux" || !target) {
+    return [];
+  }
+  const lineage = await processLineage();
+  const rows = new Map(lineage.map((row) => [row.pid, row]));
+  const found = new Map<number, ProcessLineage>();
+  for (const child of await keeperChildren()) {
+    const touched = target(child.procId, child.pid);
+    const own =
+      !touched.workspace &&
+      touched.instanceIds.length === 1 &&
+      touched.instanceIds[0] === instanceId;
+    const group = own ? await ownGroup(child.procId, child.pid) : undefined;
+    if (group) {
+      for (const row of orphansIn(child.pid, await groupPids(group), rows)) {
+        found.set(row.pid, row);
+      }
+    }
+  }
+  return [...found.values()];
+};
+
+/**
+ * The processes among `pids` (a child's cgroup) whose parent has ended, child
+ * `root` aside, and every one of `pids` below one of them, from `rows`.
+ */
+const orphansIn = (
+  root: number,
+  pids: readonly number[],
+  rows: ReadonlyMap<number, ProcessLineage>
+): ProcessLineage[] => {
+  const members = new Set(pids);
+  const taken = new Set(
+    pids.filter((pid) => {
+      const row = rows.get(pid);
+      return (
+        row !== undefined &&
+        pid !== root &&
+        row.ppid !== 0 &&
+        !members.has(row.ppid)
+      );
+    })
+  );
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const pid of members) {
+      const row = rows.get(pid);
+      if (row && !taken.has(pid) && taken.has(row.ppid)) {
+        taken.add(pid);
+        grew = true;
+      }
+    }
+  }
+  return [...taken].flatMap((pid) => rows.get(pid) ?? []);
+};
+
 /**
  * Starts the watch: every {@link LOOK_MS}, each keeper child `targetOf`
  * names sessions for is read, and each leak found is handed to `tell` with
@@ -672,6 +748,7 @@ export const runsWorking = (): readonly string[] => working;
  * `sandboxOf`). Once per agent.
  */
 export const watchLeaks = (options: LeakOptions): void => {
+  targeting = options.targetOf;
   const watching: Watching = {
     climbs: new Map(),
     cpu: new Map(),

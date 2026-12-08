@@ -19,6 +19,7 @@ import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect } from "effect";
 import { membershipName } from "../boundary-policy";
 import { runPromise } from "../daemon-runtime";
+import { leftBehind } from "../leak-watch";
 import { fromPromise, type Rejected } from "../rejected";
 import { commandsOf } from "./exec";
 import type { Seen } from "./place-guard";
@@ -394,14 +395,34 @@ const stillRunning = async (ones: readonly Worker[]): Promise<Worker[]> => {
  * and given {@link WORK_GRACE_MS}; then everything of the session's still
  * there, what it started meanwhile included, is killed. Answers what was
  * ended and what was still running {@link KILL_WAIT_MS} after the kill.
+ *
+ * `finished`: the session's work item has ended (the hub's settle of its
+ * workspace, session.ts `endFinishedWork`), and on Linux what it left
+ * running on the host, outside any boundary, ends too (leak-watch.ts
+ * {@link leftBehind}): a host-scope delegate's leftovers, which no boundary
+ * holds, end with its item, so it never has to find its own by name. Never
+ * for an interrupt or a stop, nor a person's own session, which has no item.
  */
 export const endSessionWork = (
   instanceId: string,
-  workspace: string | undefined
+  workspace: string | undefined,
+  finished = false
 ): Promise<{ ended: number[]; left: number[] }> => {
   // The promise edge of the session's work ended (session.ts).
   if (process.platform !== "darwin") {
-    return runPromise(endWork(() => sessionWork(instanceId)));
+    return runPromise(
+      endWork(async () => {
+        const [inWorkspaces, onHost] = await Promise.all([
+          sessionWork(instanceId),
+          finished ? leftBehind(instanceId) : [],
+        ]);
+        const all = new Map(inWorkspaces.map((one) => [one.pid, one]));
+        for (const one of onHost) {
+          all.set(one.pid, one);
+        }
+        return [...all.values()];
+      })
+    );
   }
   if (!workspace || workspaceIdKindOf(workspace) === "place") {
     return Promise.resolve({ ended: [], left: [] });

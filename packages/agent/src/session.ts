@@ -4697,7 +4697,11 @@ export class SessionSupervisor {
       if (why === "stopped" && workspace) {
         await forgetFirstSession(workspace, instanceId);
       }
-      const { ended, left } = await endSessionWork(instanceId, workspace);
+      const { ended, left } = await endSessionWork(
+        instanceId,
+        workspace,
+        why === "finished"
+      );
       if (ended.length > 0) {
         console.info(
           `[agent] ${workWords.workEnded(instanceId, why, ended, left)}`
