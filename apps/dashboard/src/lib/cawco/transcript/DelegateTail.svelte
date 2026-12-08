@@ -36,9 +36,12 @@
   let {
     instanceId,
     note = null,
+    waits,
   }: {
     instanceId: string;
     note?: TailNote | null;
+    /** The command an ask waits on, its row marked (DelegateTailView `waits`). */
+    waits?: string;
   } = $props();
 
   /** A failed call's glyph ink, the transcript's (ToolGroup `.glyph.err`). */
@@ -373,6 +376,7 @@
     <DelegateTailView
       facts={answer ? sessionFacts(answer) : undefined}
       rows={shown.map((key) => ({ key, row: dataOf(key) }))}
+      {waits}
       bind:column
     />
   </SkeletonOf>

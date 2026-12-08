@@ -202,6 +202,8 @@ export { default as IconEyeClosed } from "~icons/solar/eye-closed-bold-duotone";
 export { default as IconDocument } from "~icons/solar/file-text-bold-duotone";
 /** What narrows a project's tasks (TaskFilterPopover). */
 export { default as IconFilter } from "~icons/solar/filter-bold-duotone";
+/** The rail's filter in Solar's linear cut, beside the sort glyph (the parts review's open filter-glyph call). */
+export { default as IconFilterLinear } from "~icons/solar/filter-linear";
 export { default as IconFire } from "~icons/solar/fire-bold-duotone";
 export { default as IconFiles } from "~icons/solar/folder-2-bold-duotone";
 export { default as IconFolder } from "~icons/solar/folder-bold-duotone";

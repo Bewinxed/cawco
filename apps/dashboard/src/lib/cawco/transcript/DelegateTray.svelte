@@ -66,12 +66,15 @@
   import HoverPanel from "../HoverPanel.svelte";
   import { conversationHref } from "../links";
   import { pressOutside } from "../press-outside";
+  import { reviewCalls } from "../review-calls.svelte";
   import { sessionTitle } from "../session-names.svelte";
   import { boardStore } from "../stores/board.svelte";
   import { delegatesStore, type TrayChild } from "../stores/delegates.svelte";
   import { needsStore } from "../stores/needs.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
-  import LinkStateGlyph from "../tasks/LinkStateGlyph.svelte";
+  import LinkStateGlyph, {
+    type LinkGlyph,
+  } from "../tasks/LinkStateGlyph.svelte";
   import { composerLayerOf } from "./composer-layer.svelte";
   import DelegateTail, { type TailNote } from "./DelegateTail.svelte";
   import { layoutScale } from "./grown";
@@ -139,10 +142,27 @@
   /** A request's ref's room in its chip as the fold counts it, in px; undefined for a delegate's chip. */
   const refRoom = (item: TrayChild): number | undefined =>
     item.pull ? labelWidth(item.title, LABEL) + REF_SLACK : undefined;
+  /**
+   * The widest a delegate's chip stands at its title's width (the open
+   * tray-width call's "fit"): two of today's chips.
+   */
+  // @limit asked: cawco:artifact/e1fac403-24ca-4672-ae5a-4419bd2ec3e7
+  const FIT_CAP = 2 * CHIP;
+  /** A delegate's chip at its words' width, its title and its note, up to the cap (the open tray-width call's "fit"). */
+  const fitOf = (chip: Chip): number => {
+    const note = noteWords(chip);
+    const words =
+      labelWidth(chip.item.title, LABEL) +
+      (note === null ? 0 : GAP + labelWidth(note, LABEL));
+    return Math.min(FIT_CAP, Math.ceil(REF_CHROME + words + REF_SLACK));
+  };
   /** A chip's width on the row, in px, as the fold counts it. */
-  const widthOf = (item: TrayChild): number => {
-    const room = refRoom(item);
-    return room === undefined ? CHIP : Math.ceil(REF_CHROME + room);
+  const widthOf = (chip: Chip): number => {
+    const room = refRoom(chip.item);
+    if (room !== undefined) {
+      return Math.ceil(REF_CHROME + room);
+    }
+    return reviewCalls.trayWidth === "fit" ? fitOf(chip) : CHIP;
   };
 
   /**
@@ -535,7 +555,7 @@
     chips.length > 1
       ? foldRules(
           foldId,
-          chips.map((chip) => widthOf(chip.item))
+          chips.map((chip) => widthOf(chip))
         )
       : ""
   );
@@ -583,6 +603,28 @@
       : `queued: owns ${item.queued.owns.join(", ")}`;
   };
   /** What its landing waits for (a shared machine slot, its turn to land), as its chip says it, with how long. */
+  /** The words after a chip's title, as its row draws them; null where it draws none. */
+  const noteWords = (chip: Chip): string | null => {
+    const { item, tone } = chip;
+    if (item.pull) {
+      return null;
+    }
+    if (item.queued) {
+      return queuedWords(item);
+    }
+    if (item.checkQueue) {
+      return checkQueueWords(item);
+    }
+    if (tone === "needs") {
+      if (reviewCalls.trayNote === "cut") {
+        return null;
+      }
+      return chip.questions > 0
+        ? questionWords(chip.questions)
+        : chip.cards.join(", ");
+    }
+    return tone === "failed" || tone === "cancelled" ? tone : null;
+  };
   const checkQueueWords = (item: TrayChild): string =>
     item.checkQueue
       ? `${item.checkQueue.words}, ${span(item.checkQueue.since, minute)}`
@@ -629,6 +671,23 @@
   const hrefOf = (item: TrayChild) =>
     item.pull?.url ??
     conversationHref(item.instanceId, boardStore.instanceIndex);
+  /**
+   * A request's mark: its state's glyph, or, where the open pull-glyph
+   * call draws its checks, an open request's checks (breathing while they
+   * run, failed when they fail, none while none runs or all passed).
+   */
+  const pullGlyphOf = (
+    pull: NonNullable<TrayChild["pull"]>
+  ): LinkGlyph | null => {
+    const state = pull.state ?? (pull.problem === null ? "pending" : "failed");
+    if (reviewCalls.pullGlyph === "ring" || state !== "open") {
+      return state;
+    }
+    if (pull.checks === "pending") {
+      return "pending";
+    }
+    return pull.checks === "red" ? "failed" : null;
+  };
   /** Whether a request's chip stands in the failure ink: its checks failed, or the hub could not read it. */
   const pullFailing = (item: TrayChild): boolean =>
     !!item.pull &&
@@ -1088,38 +1147,38 @@
 {#snippet mark(item: TrayChild, flies: boolean, tone?: Tone)}
   {@const agent =
     boardStore.instanceIndex.byId.get(item.instanceId)?.harness ?? "other"}
-  <span
-    data-slot="mark"
-    aria-hidden="true"
-    class="mark-icon grid size-icon-16 flex-none place-items-center mark-size-icon-16"
-    data-box
-    {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
-  >
-    {#if item.pull}
-      <!-- A request's mark is its state's glyph, as its task's link row
+  {@const pullMark = item.pull ? pullGlyphOf(item.pull) : null}
+  {#if !item.pull || pullMark !== null}
+    <span
+      data-slot="mark"
+      aria-hidden="true"
+      class="mark-icon grid size-icon-16 flex-none place-items-center mark-size-icon-16"
+      data-box
+      {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
+    >
+      {#if item.pull}
+        <!-- A request's mark is its state's glyph, as its task's link row
            draws it. -->
-      <LinkStateGlyph
-        glyph={item.pull.state ??
-          (item.pull.problem === null ? "pending" : "failed")}
-        size="md"
-      />
-    {:else if tone === undefined}
-      <AgentMark {agent} size="dot" state="idle" />
-    {:else}
-      <GlyphSwap shows={markSlotOf(tone)}>
-        {#snippet glyph(key: MarkSlot)}
-          {#if key === "done"}
-            <span class="text-success"><LiveDot size="md" status="done" /></span
-            >
-          {:else if key === "cancelled"}
-            <IconStop class="size-icon-16 block text-tx-2" />
-          {:else}
-            <AgentMark {agent} size="dot" state={key} />
-          {/if}
-        {/snippet}
-      </GlyphSwap>
-    {/if}
-  </span>
+        <LinkStateGlyph glyph={pullMark ?? "pending"} size="md" />
+      {:else if tone === undefined}
+        <AgentMark {agent} size="dot" state="idle" />
+      {:else}
+        <GlyphSwap shows={markSlotOf(tone)}>
+          {#snippet glyph(key: MarkSlot)}
+            {#if key === "done"}
+              <span class="text-success"
+                ><LiveDot size="md" status="done" /></span
+              >
+            {:else if key === "cancelled"}
+              <IconStop class="size-icon-16 block text-tx-2" />
+            {:else}
+              <AgentMark {agent} size="dot" state={key} />
+            {/if}
+          {/snippet}
+        </GlyphSwap>
+      {/if}
+    </span>
+  {/if}
 {/snippet}
 
 <!-- A state's glyph, in the chip's slot or the panel's state cell: 16px
@@ -1178,7 +1237,7 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-none max-w-full not-data-pull:w-30 status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip touch-hit flex-none max-w-full data-fixed:w-30 data-fit:w-(--chip-w) status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
     data-fold-chip={at}
@@ -1190,6 +1249,11 @@
     data-fly={flies || undefined}
     data-key={item.id}
     data-pull={item.pull ? "" : undefined}
+    data-fixed={(!item.pull && reviewCalls.trayWidth === "fixed") || undefined}
+    data-fit={(!item.pull && reviewCalls.trayWidth === "fit") || undefined}
+    style:--chip-w={!item.pull && reviewCalls.trayWidth === "fit"
+      ? `${fitOf(chip)}px`
+      : undefined}
     data-status={chip.item.stalled || pullFailing(item) ? "failed" : tone}
     onblur={() => {
       focusedKey = null;
@@ -1239,7 +1303,7 @@
           class="min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
           >{checkQueueWords(item)}</span
         >
-      {:else if tone === "needs"}
+      {:else if tone === "needs" && reviewCalls.trayNote === "keep"}
         <span
           data-slot="note"
           class="min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"

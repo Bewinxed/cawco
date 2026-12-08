@@ -14,7 +14,8 @@
     wrap = false,
     level,
   }: {
-    icon: Component;
+    /** Its glyph; none draws the label alone. */
+    icon?: Component;
     hue: string;
     label: string;
     right?: Snippet;
@@ -29,7 +30,9 @@
   data-wrap={wrap || undefined}
 >
   <div class="mark-line flex items-center gap-space-2">
-    <Icon class="size-icon-16 flex-none" data-box style={`color:${hue}`} />
+    {#if Icon}
+      <Icon class="size-icon-16 flex-none" data-box style={`color:${hue}`} />
+    {/if}
     {#if level}
       <svelte:element this={`h${level}`} class="m-0 type-label"
         >{label}</svelte:element

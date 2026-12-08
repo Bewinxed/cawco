@@ -21,12 +21,15 @@ import {
   IconBolt,
   IconCalendar,
   IconFileCode,
+  IconLandCommit,
+  IconPen,
   IconRefresh,
   IconTaskList,
   IconTerminal,
 } from "#lib/icons.js";
 import { ARTIFACT_GLYPH } from "./artifact-glyph";
 import type { ThingKind } from "./reference-things.svelte";
+import { reviewCalls } from "./review-calls.svelte";
 
 /** A kind's look on the shared inline chip. */
 export interface ReferenceLook {
@@ -95,11 +98,16 @@ export function markLook(mark: ReferenceMark): MarkLook {
       // A card is a question put to the person: the question mark (the owner's pin on a decision's chip).
       return { glyph: IconAsk };
     case "change":
-      return { glyph: IconRefresh };
+      return {
+        glyph: reviewCalls.changeGlyph === "edit" ? IconPen : IconRefresh,
+      };
     case "task":
       return { glyph: IconTaskList };
     case "commit":
-      return { glyph: IconTerminal };
+      return {
+        glyph:
+          reviewCalls.commitGlyph === "commit" ? IconLandCommit : IconTerminal,
+      };
     case "file":
       return { glyph: IconFileCode };
     case "routine":

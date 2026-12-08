@@ -27,6 +27,7 @@
    * Ported from the mock's `#q-card` (.hitl / .lede / .qopts; chips are the kit option chip).
    */
   import { CLI_REJECTED } from "../question";
+  import { reviewCalls } from "../review-calls.svelte";
   import type { Message } from "../types";
   import { useLedger } from "./arrivals.svelte";
 
@@ -341,9 +342,10 @@
               ms: dur("--duration-slow"),
             })}
           >
-            <Kbd data-box look="keycap">{at + 1}</Kbd><span
-              >{optionName(opt.label)}</span
-            >
+            {#if reviewCalls.answeredKeycap === "keep"}<Kbd
+                data-box
+                look="keycap">{at + 1}</Kbd
+              >{/if}<span>{optionName(opt.label)}</span>
           </span>
         {/each}
       {/if}

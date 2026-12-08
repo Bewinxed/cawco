@@ -41,8 +41,11 @@
   let {
     rows,
     facts,
+    waits,
     column = $bindable(),
   }: {
+    /** The command an ask waits on: the tool row that runs it is drawn in the needs ink. */
+    waits?: string;
     /** The rows on screen, by key; a row whose data is gone draws empty. */
     rows: { key: string; row: TailRow | undefined }[];
     /** Its facts as the hub has them, drawn where it has no rows. */
@@ -58,7 +61,11 @@
       <div
         data-slot="row"
         data-bones-row
-        class="mark-line flex-none h-(--row) flex items-center gap-space-2 min-w-0 type-meta whitespace-nowrap kind-ask:text-needs kind-asked:text-tx-2 kind-fail:text-danger"
+        class="group/row mark-line flex-none h-(--row) flex items-center gap-space-2 min-w-0 type-meta whitespace-nowrap kind-ask:text-needs kind-asked:text-tx-2 kind-fail:text-danger data-waits:text-needs"
+        data-waits={(waits !== undefined &&
+          row?.kind === "tool" &&
+          row.arg === waits) ||
+          undefined}
         data-delegate-tail-kind={row?.kind}
         data-kind={row?.kind}
       >
@@ -68,6 +75,7 @@
             class={[
               "flex-none size-icon-16 grid place-items-center",
               row.color,
+              "group-data-waits/row:text-needs",
               row.live && "breathe loops",
             ]}
             {@attach loopInStep}
@@ -78,7 +86,7 @@
           {/if}
           <span
             class={[
-              "flex-initial min-w-0 overflow-clip text-ellipsis text-tx-2",
+              "flex-initial min-w-0 overflow-clip text-ellipsis text-tx-2 group-data-waits/row:text-needs",
               row.code && "type-code",
             ]}>{row.arg}</span
           >

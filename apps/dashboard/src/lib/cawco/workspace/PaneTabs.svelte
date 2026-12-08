@@ -82,9 +82,9 @@
   import { page } from "$app/state";
   import AccountSubmenu from "../accounts/AccountSubmenu.svelte";
   import { ACTIVITY_LABEL, FAILED_LABEL, UNKNOWN_LABEL } from "../activity";
-
   import { continueInNewSession, continueSourceOf } from "../continue.svelte";
   import { conversationHref } from "../links";
+  import { reviewCalls } from "../review-calls.svelte";
   import { sessionName } from "../session-name";
   import { newSession } from "../spawn/new-session.svelte";
   import { asksStore } from "../stores/asks.svelte";
@@ -1410,33 +1410,35 @@
        outside the tablist (`startHere`). -->
   <!-- The "+": a tab's inner pad after the last tab's edge, centred on
        the tabs' row. -->
-  <div
-    data-slot="strip-new"
-    class="ms-(--strip-px) flex h-(--strip-item) flex-none items-center"
-  >
-    <Tooltip.Root>
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            aria-haspopup="dialog"
-            aria-label={spawnWords.startSession}
-            data-tnew
-            onclick={(event) => startHere(event.currentTarget)}
-            size="icon-xs"
-            tone="quiet"
-            variant="ghost"
-          >
-            <IconAddLine />
-          </Button>
-        {/snippet}
-      </Tooltip.Trigger>
-      <!-- 8px clear of the viewport's edges, as every tooltip (Tip). -->
-      <Tooltip.Content collisionPadding={8} side="bottom">
-        {spawnWords.startSession}
-      </Tooltip.Content>
-    </Tooltip.Root>
-  </div>
+  {#if reviewCalls.twoPlus === "both"}
+    <div
+      data-slot="strip-new"
+      class="ms-(--strip-px) flex h-(--strip-item) flex-none items-center"
+    >
+      <Tooltip.Root>
+        <Tooltip.Trigger>
+          {#snippet child({ props })}
+            <Button
+              {...props}
+              aria-haspopup="dialog"
+              aria-label={spawnWords.startSession}
+              data-tnew
+              onclick={(event) => startHere(event.currentTarget)}
+              size="icon-xs"
+              tone="quiet"
+              variant="ghost"
+            >
+              <IconAddLine />
+            </Button>
+          {/snippet}
+        </Tooltip.Trigger>
+        <!-- 8px clear of the viewport's edges, as every tooltip (Tip). -->
+        <Tooltip.Content collisionPadding={8} side="bottom">
+          {spawnWords.startSession}
+        </Tooltip.Content>
+      </Tooltip.Root>
+    </div>
+  {/if}
 </Tabs>
 
 <Popover.Root

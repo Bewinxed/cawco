@@ -1,4 +1,18 @@
 <script lang="ts">
+  import type { ParkedItem } from "@cawco/core/parked";
+  import { parkedWords as words } from "@cawco/core/words/parked";
+  import {
+    chipsVariants,
+    chipVariants,
+  } from "#lib/components/ui/chip/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
+  import { Kbd } from "#lib/components/ui/kbd/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
+  import { parkedHere } from "../parked/parked-queue.svelte";
   /**
    * An `artifact_create` call that put a pick to the person outside itself
    * (core parked.ts), where the agent made it: the call's own tool row, and
@@ -14,20 +28,7 @@
    * here but the call. The picks are the pane's (parked-queue.svelte.ts), as
    * the hub keeps them, by the artifact the call's answer names.
    */
-  import type { ParkedItem } from "@cawco/core/parked";
-  import { parkedWords as words } from "@cawco/core/words/parked";
-  import {
-    chipsVariants,
-    chipVariants,
-  } from "#lib/components/ui/chip/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
-  import { Kbd } from "#lib/components/ui/kbd/index.js";
-  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
-  import { parkedHere } from "../parked/parked-queue.svelte";
+  import { reviewCalls } from "../review-calls.svelte";
   import type { Message } from "../types";
   import ToolGroup from "./ToolGroup.svelte";
 
@@ -166,9 +167,10 @@
       >
         {#each picked as one (one.at)}
           <span class={chipVariants()} data-chosen data-slot="sel">
-            <Kbd data-box look="keycap">{one.at + 1}</Kbd><span
-              >{one.label}</span
-            >
+            {#if reviewCalls.answeredKeycap === "keep"}<Kbd
+                data-box
+                look="keycap">{one.at + 1}</Kbd
+              >{/if}<span>{one.label}</span>
           </span>
         {/each}
       </div>

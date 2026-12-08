@@ -13,6 +13,14 @@ export const askWords = {
   permissionFrom: (who: string) => `Permission request from ${who}`,
   questionFrom: (who: string) => `Question from ${who}`,
   browserAskFrom: (who: string) => `Browser ask from ${who}`,
+  /** A browser ask's title as the parts review's open browser-title call words it. */
+  needsYourHands: (who: string) => `${who} needs your hands`,
+  /** A browser ask's field as the open browser-field call words it. */
+  noteFor: (who: string) => `Note for ${who}…`,
+  /** A web fetch ask's "prompt" field, named as the open prompt-key call words it. */
+  asksThePage: "Asks the page",
+  /** A plan ask's lede, as the open plan-mode call words it. */
+  startOnThePlan: "Start on the plan",
   /** A browser ask, as Needs you names its kind. */
   browserAsk: "Browser ask",
   /** A browser ask's yes, and while it goes. */
@@ -42,7 +50,9 @@ export const askWords = {
   readWrite: "Read & write",
   /** Who keeps the sign-in, and for how long. */
   connectReach: (server: string) =>
-    `The hub keeps the sign-in for the fleet: every session with ${server} gets it until you remove it on the MCP page. No agent sees a password.`,
+    `The hub keeps the sign-in for the fleet: every session with ${server} gets it until you remove it on the MCP page.`,
+  /** Said after `connectReach` while the open password-line call keeps it. */
+  noPassword: "No agent sees a password.",
   /** Its yes, first asked and asked again, and its no, and while each goes. */
   connect: (server: string) => `Connect ${server}`,
   reconnect: (server: string) => `Reconnect ${server}`,

@@ -88,6 +88,7 @@
   import PaneSaidOver from "../PaneSaidOver.svelte";
   import { paneSaid } from "../pane-said.svelte";
   import { suggestedRule } from "../permission-summary";
+  import { reviewCalls } from "../review-calls.svelte";
   import { sessionAgentMark } from "../session-status";
   import { permissionAnswer } from "../stores/asks.svelte";
   import { boardStore, isStale } from "../stores/board.svelte";
@@ -98,6 +99,7 @@
     sessionsStore,
   } from "../stores/sessions.svelte";
   import AskSubject from "./AskSubject.svelte";
+  import { withReviewCalls } from "./review-calls-asks";
   import SetChangeTable from "./SetChangeTable.svelte";
 
   let {
@@ -186,7 +188,9 @@
   /** What the card is, as its title and a screen reader name it. */
   const cardLabel = $derived.by(() => {
     if (browserAsk) {
-      return askWords.browserAskFrom(asker);
+      return reviewCalls.browserTitle === "hands"
+        ? askWords.needsYourHands(asker)
+        : askWords.browserAskFrom(asker);
     }
     return questions
       ? askWords.questionFrom(asker)
@@ -214,7 +218,9 @@
           ]
         : null)
   );
-  const presentation = $derived(request.presentation);
+  const presentation = $derived(
+    withReviewCalls(request.presentation, request.toolName)
+  );
   /** The field a plan's approval carries its plan in (ExitPlanMode's input). */
   const PLAN_FIELD = "plan";
   /**
@@ -892,16 +898,20 @@
       </p>
       <!-- The person's own words for the agent, open under the origin:
            Deny sends them with the refusal. -->
-      <Input
-        data-other
-        aria-label={askWords.yourAnswerTo(browserAsk.reason)}
-        class="mt-space-2"
-        disabled={!answerable}
-        oninput={(event) => writeOther(asked?.[0], event.currentTarget.value)}
-        onkeydown={ownEnter}
-        placeholder={askWords.yourAnswer}
-        value={others[browserAsk.reason] ?? ""}
-      />
+      {#if reviewCalls.browserField !== "cut"}
+        <Input
+          data-other
+          aria-label={askWords.yourAnswerTo(browserAsk.reason)}
+          class="mt-space-2"
+          disabled={!answerable}
+          oninput={(event) => writeOther(asked?.[0], event.currentTarget.value)}
+          onkeydown={ownEnter}
+          placeholder={reviewCalls.browserField === "note"
+            ? askWords.noteFor(asker)
+            : askWords.yourAnswer}
+          value={others[browserAsk.reason] ?? ""}
+        />
+      {/if}
       <!-- What the answer reaches, before the person commits to it: the
            permission card's own line for that. -->
       <p data-slot="detail" class="mt-space-2 type-body text-tx-2">

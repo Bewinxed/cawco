@@ -85,6 +85,12 @@ export const transcriptWords = {
     full: "Message the agent… Type / for commands, @ to mention",
     short: "Message the agent…",
   },
+  /** The composer's hint naming its agent, in full (the parts review's open agent-name call). */
+  composerPlaceholderToFull: (agent: string) =>
+    // golar-ignore-next-line house/no-separator-glyph -- the slash is the key to type, named as itself
+    `Message ${agent}… Type / for commands, @ to mention`,
+  /** Its first part. */
+  composerPlaceholderToShort: (agent: string) => `Message ${agent}…`,
   /** A message's actions, on its speaker line. */
   copyMessage: "Copy message",
   editMessage: "Edit message",

@@ -10,6 +10,7 @@
    * name keeps the room and the reset is the breakdown's to say.
    */
   import { IconRefresh } from "#lib/icons.js";
+  import { reviewCalls } from "../review-calls.svelte";
   import Rings from "./Rings.svelte";
   import { fmt, type RingAccount } from "./rings";
 
@@ -26,6 +27,20 @@
   /** The share used of the window that binds an account, in whole percent. */
   const usedOf = (ring: RingAccount): number =>
     ring.state === "limit" ? 100 : Math.round(100 - (ring.binds?.left ?? 100));
+  /** The figure at the line's end, as the open usage-figure call draws it. */
+  const figureOf = (ring: RingAccount): string => {
+    const used = usedOf(ring);
+    switch (reviewCalls.usageFigure) {
+      case "bare":
+        return `${used}%`;
+      case "used":
+        return `${used}% used`;
+      case "left":
+        return `${100 - used}% left`;
+      default:
+        return reviewCalls.usageFigure satisfies never;
+    }
+  };
   /** How long until that window resets; at its limit, until it is back. */
   const resetOf = (ring: RingAccount): string | null => {
     const at =
@@ -65,7 +80,7 @@
         <span
           class="text-tx data-limit:text-danger"
           data-limit={line.ring.state === "limit" || undefined}
-          >{usedOf(line.ring)}%</span
+          >{figureOf(line.ring)}</span
         >
       </span>
     </span>

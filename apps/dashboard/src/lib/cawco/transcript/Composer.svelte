@@ -64,6 +64,7 @@
   import { carriesFiles } from "../internal-drag";
   import { type PaneSaid, paneSaid } from "../pane-said.svelte";
   import { measureRoom } from "../presence";
+  import { reviewCalls } from "../review-calls.svelte";
   import type { SendExtras } from "../send-store";
   import { skillsOf } from "../skill-chips";
   import {
@@ -341,7 +342,18 @@
   /** The field's hint: the full words where its own width holds them, else their first part. */
   const fieldHint = new FieldHint({
     label: () => label,
-    placeholder: () => (said?.lost ? paneSaidWords.waits : placeholder),
+    placeholder: () => {
+      if (said?.lost) {
+        return paneSaidWords.waits;
+      }
+      // The agent named in the hint (the open agent-name call).
+      return placeholder === undefined && reviewCalls.agentName === "name"
+        ? {
+            full: transcriptWords.composerPlaceholderToFull(agentName),
+            short: transcriptWords.composerPlaceholderToShort(agentName),
+          }
+        : placeholder;
+    },
   });
   /** The suggestion row, for Tab and Shift+Tab. */
   let chips = $state<ReturnType<ComposerFleet["SuggestionChips"]>>();

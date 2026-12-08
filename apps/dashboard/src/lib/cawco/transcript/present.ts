@@ -225,6 +225,11 @@ export function askQuestionsOf(input: Record<string, unknown>): string | null {
     : null;
 }
 
+/** A question ask's options' labels, every question's in order; empty for any other ask. */
+export function askOptionsOf(input: Record<string, unknown>): string[] {
+  return questionsOf(input).flatMap(({ options }) => options);
+}
+
 /**
  * An ask's one-line form: the tool plus its most telling argument, never raw
  * JSON — the first question where the ask is a question, and a reach ask's

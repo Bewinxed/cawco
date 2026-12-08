@@ -1,4 +1,31 @@
 <script lang="ts">
+  import type { ChoiceEntry } from "@cawco/core/choices";
+  import type {
+    ParkedDirection,
+    ParkedItem,
+    ParkedPick,
+  } from "@cawco/core/parked";
+  import { askWords } from "@cawco/core/words/asks";
+  import { parkedWords as words } from "@cawco/core/words/parked";
+  import { type Snippet, setContext, tick, untrack } from "svelte";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
+  import { Badge } from "#lib/components/ui/badge/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import {
+    OptionGroup,
+    OptionGroupItem,
+  } from "#lib/components/ui/option-group/index.js";
+  import { IconCheck, IconChevronDown } from "#lib/icons.js";
+  import { cardProps, isOptionNode } from "../decisions/host/card-props";
+  import Decision from "../decisions/host/Decision.svelte";
+  import Option from "../decisions/host/Option.svelte";
+  import {
+    DECISION_HOST,
+    type DecisionHost,
+  } from "../decisions/host/page.svelte";
+  import DirectionPick from "../graph/DirectionPick.svelte";
+  import { openDirection } from "../graph/direction-open.svelte";
   /**
    * A pick a session put to the person outside a tool call, parked in its
    * composer (core parked.ts), held in the composer's grown shape as a
@@ -31,33 +58,7 @@
    * foot come up with the shape one after another and sink back as it folds,
    * as the question's do (Prompt).
    */
-  import type { ChoiceEntry } from "@cawco/core/choices";
-  import type {
-    ParkedDirection,
-    ParkedItem,
-    ParkedPick,
-  } from "@cawco/core/parked";
-  import { askWords } from "@cawco/core/words/asks";
-  import { parkedWords as words } from "@cawco/core/words/parked";
-  import { type Snippet, setContext, tick, untrack } from "svelte";
-  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
-  import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import {
-    OptionGroup,
-    OptionGroupItem,
-  } from "#lib/components/ui/option-group/index.js";
-  import { IconCheck, IconChevronDown } from "#lib/icons.js";
-  import { cardProps, isOptionNode } from "../decisions/host/card-props";
-  import Decision from "../decisions/host/Decision.svelte";
-  import Option from "../decisions/host/Option.svelte";
-  import {
-    DECISION_HOST,
-    type DecisionHost,
-  } from "../decisions/host/page.svelte";
-  import DirectionPick from "../graph/DirectionPick.svelte";
-  import { openDirection } from "../graph/direction-open.svelte";
+  import { reviewCalls } from "../review-calls.svelte";
   import { sessionAgentMark } from "../session-status";
 
   let {
@@ -309,7 +310,7 @@
   /** The asking session's mark (core parked.ts `askedBy`): its agent, playing what it is doing. */
   const askingMark = $derived(sessionAgentMark(item.askedBy));
   const title = $derived(
-    item.kind === "directions"
+    item.kind === "directions" && reviewCalls.designPick === "keep"
       ? words.pickFrom(asker)
       : words.decisionFrom(asker)
   );

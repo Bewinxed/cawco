@@ -96,6 +96,7 @@
   import RailToggle from "./RailToggle.svelte";
   import RegionBoundary from "./RegionBoundary.svelte";
   import { RAIL_STAGES } from "./rail-build.svelte";
+  import { reviewCalls } from "./review-calls.svelte";
   import SessionSurface from "./SessionSurface.svelte";
   import Sidebar from "./Sidebar.svelte";
   import { runShellShortcut, shellShortcutsAre } from "./shell-shortcut";
@@ -1922,7 +1923,9 @@
             {/if}
             <TopBarItem
               controls="caw-column"
-              count={askCount(home.needs)}
+              count={reviewCalls.askCawCount === "hide-open" && cawOpen
+                ? 0
+                : askCount(home.needs)}
               label={projectWords.askCaw}
               onclick={() => {
                 cawOpen = !cawOpen;
