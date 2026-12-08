@@ -57,11 +57,7 @@
     <Table.Root aria-labelledby={captionId} layout="fit">
       <Table.Header>
         <Table.Row variant="band">
-          <Table.Head
-            edge={counted ? undefined : "end"}
-            size="rest"
-            variant="band">{words.columnItem}</Table.Head
-          >
+          <Table.Head size="rest" variant="band">{words.columnItem}</Table.Head>
           {#if counted}
             <Table.Head variant="band">{words.columnLastCall}</Table.Head>
             <Table.Head edge="end" variant="band"
@@ -73,12 +69,7 @@
       <Table.Body>
         {#each table.rows as row (`${row.kind}:${row.name}`)}
           <Table.Row data-set-row variant="unruled">
-            <Table.Cell
-              edge={counted ? undefined : "end"}
-              rule="top"
-              size="rest"
-              variant="ledger-wraps"
-            >
+            <Table.Cell rule="top" size="rest" variant="ledger-wraps">
               <!-- The name wraps whole where the column runs short, its kind
                    after its last line, or on a line of its own where that
                    has no room. -->

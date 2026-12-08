@@ -159,12 +159,14 @@
         aria-hidden="true"
         data-box
       >
-        <span
-          class="font-medium text-tx-2 tone-attn:text-needs tone-fail:text-danger tone-live:text-live"
-          data-tone={row.state.tone}>{stateWord}</span
-        >
-        {#each row.meta as word (word)}
-          <span class="ms-space-3">{word}</span>
+        {#if stateWord}
+          <span
+            class="font-medium text-tx-2 tone-attn:text-needs tone-fail:text-danger tone-live:text-live"
+            data-tone={row.state.tone}>{stateWord}</span
+          >
+        {/if}
+        {#each row.meta as word, i (word)}
+          <span class={[(stateWord || i > 0) && "ms-space-3"]}>{word}</span>
         {/each}
       </span>
     {/if}

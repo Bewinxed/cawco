@@ -133,8 +133,10 @@
         one(stage, '[data-slot="prompt-sec"]'),
         one(stage, '[data-slot="model"] [data-slot="head"]')
       ),
-    cardWorking: (stage) => around(stage.querySelectorAll("figure")[0]),
-    cardNeedsMe: (stage) => around(stage.querySelectorAll("figure")[3]),
+    cardWorking: (stage) =>
+      around(stage.querySelectorAll("figure")[0]?.firstElementChild),
+    cardNeedsMe: (stage) =>
+      around(stage.querySelectorAll("figure")[3]?.firstElementChild),
     // The empty composer, its hint in the field.
     composerEmpty: (stage) =>
       around(stage.querySelector("figure")?.firstElementChild),
@@ -145,12 +147,13 @@
     },
     // The @ menu's machine and project rows.
     atKinds: (stage) => {
-      const rows = options(stage);
-      const machine = rows.find((row) =>
-        row.textContent?.includes("build-box")
-      );
-      const project = rows.find((row) => row.textContent?.includes("cockpit"));
-      return around(machine, project);
+      const titled = (title: string) =>
+        options(stage).find(
+          (row) =>
+            row.querySelector('[data-slot="title"]')?.textContent?.trim() ===
+            title
+        );
+      return around(titled("build-box"), titled("cockpit"));
     },
     // The tray's row of chips over the composer's top.
     tray: (stage) => around(one(stage, "[data-fold-row]")),
