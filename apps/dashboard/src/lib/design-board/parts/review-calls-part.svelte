@@ -95,10 +95,22 @@
     recentHead: (stage) => {
       const recent = one(stage, '[data-slot="recent"]');
       const head = across(around(one(stage, "[data-filter-menu]")), recent);
-      // The head and the two rows under it.
-      return (
-        head && new DOMRect(head.left, head.top, head.width, head.height * 3)
-      );
+      if (!(head && recent)) {
+        return null;
+      }
+      // The head and the first two rows under it, to the second row's own foot.
+      const rows = [
+        ...recent.querySelectorAll("[data-recent-group], [data-bones-row]"),
+      ].filter((row) => row.getBoundingClientRect().top >= head.bottom - 1);
+      const foot = rows[1] ?? rows[0];
+      return foot
+        ? new DOMRect(
+            head.left,
+            head.top,
+            head.width,
+            foot.getBoundingClientRect().bottom - head.top
+          )
+        : head;
     },
     usage: (stage) => around(one(stage, '[data-slot="lines"]')),
     // The rail's foot: the avatar, Configure and the toggles beside it.
