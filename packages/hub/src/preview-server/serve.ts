@@ -93,6 +93,7 @@ import {
 import { reached as answered, dataOf, refusalText, succeeded } from "../client";
 import { ARTIFACTS_ROOT, PREVIEW_PORTS_TEXT } from "../config";
 import type { ArtifactDocumentRow } from "../db/artifact-documents";
+import { isLoadOrigin } from "../db/previews";
 import { decisionHostFile } from "../decision-host";
 import { DECISION_ASSETS } from "../decision-program";
 import { lockedResponse, type PassCheck, passOf } from "../preview-access";
@@ -234,6 +235,27 @@ const askedAsServiceWorker = (request: Request): boolean =>
   request.headers.get("service-worker") === "script";
 const noServiceWorker = (): Response =>
   new Response("A page's files register no service worker.", { status: 403 });
+
+/**
+ * Whether `request` may be ticketed on origin `key` for a page whose own
+ * script runs in it (an HTML page, a folder preview): a top-level load, or
+ * a frame on an origin of that load's own (db/previews.ts `loadOrigin`,
+ * which the dashboard frames each one on), never on an origin another
+ * frame of the same page could stand on in the same window.
+ */
+const ownLoad = (request: Request, key: string): boolean =>
+  request.headers.get("sec-fetch-dest") !== "iframe" || isLoadOrigin(key);
+
+/**
+ * {@link ownLoad} for a page: an HTML page's own script runs in it; a
+ * decision page's program (`programHash`) runs CawCo's host alone, on its
+ * project's origin.
+ */
+const pageOwnsLoad = (
+  request: Request,
+  key: string,
+  programHash: string | null
+): boolean => programHash !== null || ownLoad(request, key);
 
 /** The mark a ticketed document's answer carries to {@link framedBy}, which takes it off: framed by the dashboards alone. */
 const TICKETED_HEADER = "x-cawco-ticketed";
@@ -785,6 +807,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         headers: { "retry-after": "1" },
       });
     }
+    const keyed = ticketed && pageOwnsLoad(request, owner, row.programHash);
     const ports = await embedPorts(row);
     const overlayAt = await keyedOverlayPath(env.parents());
     const etag = documentEtag([
@@ -800,13 +823,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       env.portOf(owner) ?? null,
       env.hostPattern()?.domain ?? null,
     ]);
-    const headers = documentHeaders(
-      ticketed,
-      versioned !== null,
-      body.type,
-      etag
-    );
-    if (!ticketed && sameEtag(request.headers.get("if-none-match"), etag)) {
+    const headers = documentHeaders(keyed, versioned !== null, body.type, etag);
+    if (!keyed && sameEtag(request.headers.get("if-none-match"), etag)) {
       return new Response(null, { status: 304, headers });
     }
     const embedAt = embedsAt(owner, reachedAt, ports);
@@ -816,7 +834,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       overlayAt,
       pathname,
       versioned: versioned !== null,
-      writeTicket: ticketed ? writeTicketOf(artifactId) : null,
+      writeTicket: keyed ? writeTicketOf(artifactId) : null,
     });
     return new Response(composed.body, {
       headers: composed.links ? { ...headers, link: composed.links } : headers,
@@ -1287,7 +1305,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return servePage(request, row.id, pathname, key, url, ticketed);
     }
     if (isEmbed(key) && isFolderRow(row)) {
-      return serveFolder(request, row, url, ticketed);
+      return serveFolder(request, row, url, ticketed && ownLoad(request, key));
     }
     if (!(isEmbed(key) && servedByMachine(row))) {
       previewFailed(HOP, key, "its machine's preview is on its own origin");

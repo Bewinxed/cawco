@@ -43,8 +43,32 @@ const ARTIFACT_ORIGIN = "embed-";
 export const artifactOrigin = (origin: string): string =>
   `${ARTIFACT_ORIGIN}${origin}`;
 
-/** The artifact origin (`artifacts.origin`) a preview origin's key names; null for a session's or a project's. */
+/** What parts an artifact origin from one load of it ({@link loadOrigin}). */
+const LOAD_MARK = "~";
+
+/**
+ * An origin of artifact origin `origin` (`artifacts.origin`) for one load of
+ * it alone, named `load`: an HTML page's or a folder preview's frame in a
+ * dashboard (hub server.ts `artifactAddress`), whose script then shares its
+ * origin with no other window, another frame of the same page in the same
+ * dashboard included (core page-writes.ts). It serves what its artifact's
+ * own origin serves, and its port is kept, and taken back, as any origin's.
+ */
+export const loadOrigin = (origin: string, load: string): string =>
+  `${artifactOrigin(origin)}${LOAD_MARK}${load}`;
+
+/** Whether `key` is one load's own origin ({@link loadOrigin}). */
+export const isLoadOrigin = (key: string): boolean =>
+  key.startsWith(ARTIFACT_ORIGIN) && key.includes(LOAD_MARK);
+
+/** The artifact origin (`artifacts.origin`) a preview origin's key names, a load's ({@link loadOrigin}) its artifact's; null for a session's or a project's. */
 export const originOfKey = (key: string): string | null =>
+  key.startsWith(ARTIFACT_ORIGIN)
+    ? (key.slice(ARTIFACT_ORIGIN.length).split(LOAD_MARK)[0] ?? null)
+    : null;
+
+/** The port row's `origin` of key `key`: an artifact origin's, or one load's of it whole. */
+const portOriginOfKey = (key: string): string | null =>
   key.startsWith(ARTIFACT_ORIGIN) ? key.slice(ARTIFACT_ORIGIN.length) : null;
 
 /** The rows preview.ts keeps: each origin's port, and the fleet's mode. */
@@ -82,7 +106,7 @@ const owned = (key: string) => {
   if (projectId) {
     return eq(previewPorts.projectId, projectId);
   }
-  const origin = originOfKey(key);
+  const origin = portOriginOfKey(key);
   return origin
     ? eq(previewPorts.origin, origin)
     : eq(previewPorts.instanceId, key);
@@ -128,7 +152,7 @@ const ownerOf = (key: string) => {
   if (projectId) {
     return { projectId };
   }
-  const origin = originOfKey(key);
+  const origin = portOriginOfKey(key);
   return origin ? { origin } : { instanceId: key };
 };
 

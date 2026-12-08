@@ -149,14 +149,16 @@ export const openPreviewStore = (path = DB_PATH) => {
         return false;
       }
       // An HTML page on its own origin alone: no other page shares it.
+      // Its own origin is its artifact's, or one load's of it (db/previews.ts `loadOrigin`).
+      const ownOrigin = originOfKey(key) === row.origin;
       if (htmlPage(row)) {
-        return artifactOrigin(row.origin) === key;
+        return ownOrigin;
       }
       const project = pageProject(row);
       const own = project
         ? projectOrigin(project)
         : (row.instanceId ?? undefined);
-      if (own === key || artifactOrigin(row.origin) === key) {
+      if (own === key || ownOrigin) {
         return true;
       }
       const piece = row.heldFor ?? id;

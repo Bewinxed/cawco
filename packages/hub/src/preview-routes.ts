@@ -66,9 +66,11 @@ export const previewRoutes = (deps: {
   /**
    * The origin artifact `id`'s newest version is served on (a next version
    * held for its owner's panel included), its listener started when it has
-   * none: a machine's preview or sheet its own, anything else its session's
-   * or its project's. Undefined when no session or project holds it; the
-   * listeners' refusal when its origin does not open.
+   * none: an HTML page or a folder preview one of this load's own (db
+   * previews.ts `loadOrigin`), a machine's preview or sheet its own,
+   * anything else its session's or its project's. Undefined when no session
+   * or project holds it; the listeners' refusal when its origin does not
+   * open.
    */
   artifactAddress: (
     id: string
@@ -143,8 +145,10 @@ export const previewRoutes = (deps: {
       // The origin an artifact is served on (a machine's preview its own,
       // whatever its session's panel shows), its listener started when it
       // has none, or the refusal (every preview port in use). The
-      // dashboard's pane asks it when its frame names no origin (PreviewPane
-      // `hubSaid`); the app doesn't, so the apps' document leaves it out.
+      // dashboard asks it for each frame it loads of a page or a preview
+      // (PreviewPane `hubSaid`, page-source.ts), an HTML page's and a
+      // folder's on an origin of that load's own; the app doesn't, so the
+      // apps' document leaves it out.
       .post(
         "/api/artifacts/:artifact/preview-address",
         hidden,
