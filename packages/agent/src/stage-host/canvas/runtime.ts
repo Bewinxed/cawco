@@ -428,13 +428,10 @@ export function bootPage(
     ...document.styleSheets,
     ...document.adoptedStyleSheets,
   ];
-  /** A sheet the canvas writes for itself (its page style, the width probe): it answers the window. */
+  /** A sheet the canvas writes for itself (its page style): it answers the window. The width probe's stands in its own shadow root, apart from the page's sheets. */
   const canvasOwned = (sheet: CSSStyleSheet) => {
     const node = sheet.ownerNode;
-    return (
-      node instanceof HTMLElement &&
-      ["cawcoCanvas", "cawcoProbe"].some((key) => key in node.dataset)
-    );
+    return node instanceof HTMLElement && "cawcoCanvas" in node.dataset;
   };
   const rewriteAll = () => {
     for (const sheet of sheetsNow()) {
@@ -543,18 +540,28 @@ export function bootPage(
    * container (`cawco-probe`) set to that width, a rule per condition
    * marking its child, so every syntax a container query takes (ranges,
    * `and`, `or`) answers as the project's CSS does.
+   *
+   * The probe's sheet and container stand in a shadow root of their own,
+   * so a condition's rule added to that sheet restyles the probe alone. In
+   * the document's head, each rule added was a change to the page's sheets:
+   * WebKit rebuilt the page's rules and restyled every element before the
+   * probe answered, 17 to 70 ms a condition in a sidebar frame's draw on
+   * phone WebKit (its timeline's RecalculateStyles under `mediaWidth`).
    */
+  const probeHost = document.createElement("div");
+  probeHost.dataset.cawcoProbe = "";
+  probeHost.setAttribute("aria-hidden", "true");
+  probeHost.style.cssText =
+    "position: absolute; inset-block-start: 0; inset-inline-start: -100000px; block-size: 0; overflow: hidden; visibility: hidden; pointer-events: none;";
+  const probeRoot = probeHost.attachShadow({ mode: "open" });
   const probeStyle = document.createElement("style");
-  probeStyle.dataset.cawcoProbe = "";
-  document.head.append(probeStyle);
   const probeBox = document.createElement("div");
   probeBox.dataset.cawcoProbe = "";
-  probeBox.setAttribute("aria-hidden", "true");
-  probeBox.style.cssText =
-    "position: absolute; inset-block-start: 0; inset-inline-start: -100000px; block-size: 0; overflow: hidden; visibility: hidden; pointer-events: none; container: cawco-probe / inline-size;";
+  probeBox.style.cssText = "container: cawco-probe / inline-size;";
   const probeMark = document.createElement("i");
   probeBox.append(probeMark);
-  document.body.append(probeBox);
+  probeRoot.append(probeStyle, probeBox);
+  document.body.append(probeHost);
   const conditions = new Map<string, number | null>();
   /**
    * Each condition's answer at a width, by `<its rule>@<width>`: a width
