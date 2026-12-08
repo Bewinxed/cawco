@@ -40,7 +40,15 @@
   } from "#lib/platform/motion/share.svelte.js";
   import { type SideExpand, setSideExpand } from "./expand";
   import { SIDE_FLOOR_PX } from "./floor";
-  import { keepSplit, keptSplit } from "./kept-split.svelte";
+  import {
+    type KeptSplit,
+    keepSplit,
+    keptSplit,
+    keptWidthOf,
+    SPLIT_DEFAULT_WIDTH,
+    SPLIT_MAIN_MIN,
+    SPLIT_SIDE_MAX,
+  } from "./kept-split.svelte";
 
   let {
     open,
@@ -49,7 +57,7 @@
     backLabel,
     visible = true,
     active = true,
-    defaultWidth = 45,
+    defaultWidth = SPLIT_DEFAULT_WIDTH,
     landKey,
     onescape,
     share = $bindable(0),
@@ -101,18 +109,17 @@
     after?: Snippet;
   } = $props();
 
-  /**
-   * The page's narrowest share beside the surface. Dragged past it, the page
-   * collapses to nothing: the surface is expanded.
-   */
-  const MAIN_MIN = 30;
+  /** The page's narrowest share beside the surface: dragged past it, the page collapses to nothing and the surface is expanded. */
+  const MAIN_MIN = SPLIT_MAIN_MIN;
   /** The surface's widest share beside the page. */
-  // @limit measured: the whole split less the page's narrowest share, MAIN_MIN: 70 percent of the split
-  const SIDE_MAX = 100 - MAIN_MIN;
+  const SIDE_MAX = SPLIT_SIDE_MAX;
   let sidePane = $state<ReturnType<typeof Resizable.Pane>>();
-  /** The surface's width as `share`, in percent, held to the page's narrowest; the default where none is kept. */
-  const widthOf = (kept: { share: number } | null): number =>
-    kept ? Math.min(SIDE_MAX, kept.share) : untrack(() => defaultWidth);
+  /** The surface's width as `kept` says it, in percent, held to the page's narrowest; the default where none is kept. */
+  const widthOf = (kept: KeptSplit | null): number =>
+    keptWidthOf(
+      kept,
+      untrack(() => defaultWidth)
+    );
   /** The surface's kept state as the split is made: the server's copy while the first paint holds. */
   const keptAtStart = untrack(() => keptSplit(keep));
   /** The page's own width for the surface, in percent: read untracked. */

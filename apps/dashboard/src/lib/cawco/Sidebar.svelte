@@ -141,7 +141,7 @@
   import { projectsStore } from "./stores/projects.svelte";
   import TreeLine from "./TreeLine.svelte";
   import { type FlatRow, flatTree, lineAttrs } from "./tree-lines";
-  import UsageMeter, { LIMIT_LINES_SKETCH } from "./UsageMeter.svelte";
+  import UsageMeter, { limitLinesHeight } from "./UsageMeter.svelte";
   import { projectTab, tabOfPath } from "./workspace/tabs";
   import { workspace } from "./workspace/workspace.svelte";
 
@@ -247,15 +247,15 @@
    * lines, then the settings), where it grew up the rail a line and a button
    * at a time. The height is its own design's, nothing measured: its padding
    * either side, its settings row (`icon-sm` buttons, `control-sm`), and
-   * where the limits are shown the gap and their lines' skeleton as captured
-   * (UsageMeter's `usage:lines`, two lines), which is what stands in the
-   * first paint while the limits are read.
+   * where the limits are shown the gap and their lines at the height they
+   * draw (UsageMeter `limitLinesHeight`: a line per account, or the
+   * skeleton's two while the limits are read).
    */
   const footReserve = $derived(
     desk && firstRender.held
       ? `calc(2 * var(--spacing-space-2) + var(--spacing-control-sm)${
           home.limitsShown
-            ? ` + var(--spacing-space-2) + ${LIMIT_LINES_SKETCH}`
+            ? ` + var(--spacing-space-2) + ${limitLinesHeight()}`
             : ""
         })`
       : null
