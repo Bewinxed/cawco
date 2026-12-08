@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants/lite";
   import { chipsVariants } from "#lib/components/ui/chip/index.js";
   import { tv } from "#lib/utils.js";
 

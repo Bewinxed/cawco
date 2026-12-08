@@ -36,7 +36,7 @@
     LogoZhipu as IconZhipu,
   } from "@cawco/icons/marks";
   import type { Component } from "svelte";
-  import type { VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants/lite";
   import { tv } from "#lib/utils.js";
 
   /** Its size by where it stands (DESIGN.md, Icons, Sizes: "12px beside meta

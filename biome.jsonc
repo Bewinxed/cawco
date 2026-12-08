@@ -217,14 +217,19 @@
   "linter": {
     "rules": {
       "style": {
-        // Every import names the module that owns it (core has no index). An
+        // Every import names the module that owns it (core has no index).
+        // tailwind-variants' entries other than lite each ship a merger and
+        // its tables, a second one beside tailwind-merge's on every page. An
         // override's options replace these, so each noRestrictedImports
-        // override below restates this path.
+        // override below restates these paths.
         "noRestrictedImports": {
           "level": "error",
           "options": {
             "paths": {
               "@cawco/core": "Core has no index: import the module that owns the name, like @cawco/core/stage.",
+              "tailwind-variants": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+              "tailwind-variants/config": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+              "tailwind-variants/merge": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
             },
           },
         },
@@ -386,6 +391,9 @@
                 ],
                 "paths": {
                   "@cawco/core": "Core has no index: import the module that owns the name, like @cawco/core/stage.",
+                  "tailwind-variants": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/config": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/merge": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
                 },
               },
             },
@@ -439,6 +447,9 @@
                 ],
                 "paths": {
                   "@cawco/core": "Core has no index: import the module that owns the name, like @cawco/core/stage.",
+                  "tailwind-variants": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/config": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/merge": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
                 },
               },
             },
@@ -497,6 +508,9 @@
                 ],
                 "paths": {
                   "@cawco/core": "Core has no index: import the module that owns the name, like @cawco/core/stage.",
+                  "tailwind-variants": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/config": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/merge": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
                 },
               },
             },
@@ -570,6 +584,9 @@
                 ],
                 "paths": {
                   "@cawco/core": "Core has no index: import the module that owns the name, like @cawco/core/stage.",
+                  "tailwind-variants": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/config": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/merge": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
                 },
               },
             },
@@ -773,6 +790,9 @@
                   "$app/state": "The stage stubs $app/state; a story never needs it.",
                   "$app/stores": "The stage stubs $app/stores; a story never needs it.",
                   "@cawco/core": "Core has no index: import the module that owns the name, like @cawco/core/stage.",
+                  "tailwind-variants": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/config": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/merge": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
                 },
               },
             },
@@ -820,6 +840,9 @@
                   "$app/state": "The stage stubs $app/state; a story never needs it.",
                   "$app/stores": "The stage stubs $app/stores; a story never needs it.",
                   "@cawco/core": "Core has no index: import the module that owns the name, like @cawco/core/stage.",
+                  "tailwind-variants": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/config": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/merge": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
                 },
               },
             },
@@ -943,6 +966,9 @@
                 ],
                 "paths": {
                   "@cawco/core": "Core has no index: import the module that owns the name, like @cawco/core/stage.",
+                  "tailwind-variants": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/config": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/merge": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
                 },
               },
             },
@@ -998,6 +1024,9 @@
                 ],
                 "paths": {
                   "@cawco/core": "Core has no index: import the module that owns the name, like @cawco/core/stage.",
+                  "tailwind-variants": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/config": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/merge": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
                 },
               },
             },
@@ -1047,6 +1076,9 @@
                   "$app/state": "The stage stubs $app/state; a story never needs it.",
                   "$app/stores": "The stage stubs $app/stores; a story never needs it.",
                   "@cawco/core": "Core has no index: import the module that owns the name, like @cawco/core/stage.",
+                  "tailwind-variants": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/config": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
+                  "tailwind-variants/merge": "The page has one class merger, tailwind-merge's (#lib/utils `cn`, `tv`): import `tv` from #lib/utils and types from tailwind-variants/lite, whose entry ships no merger of its own.",
                 },
               },
             },

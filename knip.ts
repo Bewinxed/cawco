@@ -288,6 +288,8 @@ export default {
         "scripts/root-flip-check.ts",
         // scripts/check.ts
         "scripts/role-order.ts",
+        // scripts/check.ts
+        "scripts/utility-names-check.ts",
       ],
       project: [
         // Knip's default, with the extensions its Svelte and Tailwind compilers add here.

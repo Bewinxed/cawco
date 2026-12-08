@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants/lite";
   import { tv } from "#lib/utils.js";
 
   /* A key stands as the neutral badge does (ui/badge): one step above the

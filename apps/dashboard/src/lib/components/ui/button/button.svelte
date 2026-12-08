@@ -5,7 +5,7 @@
     HTMLButtonAttributes,
     SVGAttributes,
   } from "svelte/elements";
-  import type { VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants/lite";
   import type { GlyphSide } from "#lib/components/ui/glyph-swap/index.js";
   import { cn, tv, type WithElementRef } from "#lib/utils.js";
 

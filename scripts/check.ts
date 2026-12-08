@@ -584,6 +584,9 @@ const gated: Gated[] = [
   // bun.lock pins the Tailwind that judges it.
   bun("scripts/tailwind-draws-check.ts"),
   inDashboard("scripts/role-order.ts"),
+  // A house `@utility` named as a Tailwind utility over a house token sets
+  // nothing that utility sets: Tailwind writes both into one rule.
+  inDashboard("scripts/utility-names-check.ts"),
   inDashboard("scripts/build-variants.ts", "--check"),
   // Tailwind's Preflight, its box reset asked of each pseudo-element a rule
   // makes, as the CSS the house ships says them.

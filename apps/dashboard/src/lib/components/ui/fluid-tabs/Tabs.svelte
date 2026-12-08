@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants/lite";
   import { tv } from "#lib/utils.js";
 
   /** Its callers' looks: a root that draws no well of its own (no

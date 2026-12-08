@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import { createContext } from "svelte";
-  import type { VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants/lite";
   import { tv } from "#lib/utils.js";
 
   /**

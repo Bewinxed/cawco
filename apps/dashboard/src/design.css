@@ -907,10 +907,6 @@
   }
 }
 
-/* A field edited in place that spans its column, its box on the column's
-   edges with the rows beside it, while its words keep the reading measure:
-   its inline end padded by what the column has past the measure (never
-   less than the field's own inset). Its hover fill is the whole box. */
 /* A reversed column read in the order it is drawn, top to bottom: its
    children come newest first in the markup (Transcript's first screen), so
    each one the page's HTML brings stands above those already drawn. */
@@ -927,7 +923,14 @@
   grid-template-rows: minmax(0, 1fr) auto minmax(var(--composer-panel), auto);
 }
 
-@utility pe-measure {
+/* A field edited in place that spans its column, its box on the column's
+   edges with the rows beside it, while its words keep the reading measure:
+   its inline end padded by what the column has past the measure (never
+   less than the field's own inset). Its hover fill is the whole box. Its
+   name is none of Tailwind's `pe-<spacing>`: `pe-measure` is Tailwind's own
+   `padding-inline-end: var(--spacing-measure)` too, which Tailwind writes
+   into the same rule after this one's, where it wins. */
+@utility pe-to-measure {
   padding-inline-end: max(
     var(--spacing-space-3),
     calc(100% - var(--spacing-measure))

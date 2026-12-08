@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants/lite";
   import { tv } from "#lib/utils.js";
 
   /** Its callers' looks, each as they drew it: the mono face for what is
@@ -35,6 +35,10 @@
             ends in an ellipsis while the field hasn't the caret. */
         colour: { field: "text-ellipsis" },
       },
+      /** Its share of a row of code cells (`--code-flex`). */
+      flex: { code: { box: "flex-(--code-flex)" } },
+      /** Its width. After `flex`: a later `flex-*` replaces its `basis-*`,
+          so a key's width stands over a share's own basis. */
       measure: {
         shrink: { box: "min-w-0" },
         "cap-md": { box: "max-w-96" },
@@ -42,8 +46,6 @@
             fields), its column's. */
         key: { box: "basis-24" },
       },
-      /** Its share of a row of code cells (`--code-flex`). */
-      flex: { code: { box: "flex-(--code-flex)" } },
       /** A name edited where it stands in a list row (a setup's stage):
           the row's words at rest, with no edge, fill or shadow, and the
           field's edge only while it has the caret (theme.css `control-inline`), as the
