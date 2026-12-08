@@ -54,6 +54,8 @@ export const DOCUMENT_PATH = `${PREVIEW_SERVER_PREFIX}/document/`;
  * {@link RevivedAnswer}.
  */
 export const REVIVE_PATH = `${PREVIEW_SERVER_PREFIX}/revive/`;
+/** A design graph's build made current before a Preview's page of it is served (hub stage-builds.ts `fresh`): its stories' keys, or null where the hub holds none. */
+export const BUILT_FRESH_PATH = `${PREVIEW_SERVER_PREFIX}/built/`;
 
 /** The header every request from the preview server carries: {@link previewServerToken}. */
 export const TOKEN_HEADER = "x-cawco-preview-server";

@@ -23,9 +23,9 @@
   so nothing is cut off without a way to see it. A dev server's or a
   folder's preview or a sheet stands on an origin of its own the hub opened
   for it (hub server.ts `embedAt`), open in the panel or not, named in the
-  page's media, loaded on its turn among the page's embeds and alone in it
+  page's media, loaded on its turn among the page's frames and alone in it
   (one dashboard's load at a time, the one in view first, embed-turns.ts),
-  once its card is close to the view (`DRAW_MARGIN`), holding that turn
+  once its card is near the view (`NEAR_MARGIN`), holding that turn
   until its app has mounted (core `EMBED_DRAWN`), and shown once its frame
   has loaded and its app shows something (that same word: a dev server's
   app mounts seconds after its frame's load), its wait saying so until then,
@@ -33,19 +33,21 @@
   `EMBED_ARRIVING`) and the last second its server held a request of it
   (core `previewHeld`): a cold dev server still compiling, or holding the
   page's modules or data, is still opening, that it showed nothing. A
-  component canvas draws the stories its `stories` names (every one
-  when it names none) as the component alone, each at the width it names
-  (core `canvasEmbedUrl`), else at its own size, and
-  says how tall it stands and how wide its widest story is (runtime.ts
-  `sayShape`), so its frame is that wide and that tall; a page's canvases
-  load together, each telling its module graph before it fetches any of it,
-  fetching its share on its turn and the rest from the cache once another
-  frame fetched it, so each module is asked of the network once for the
-  page, the one in view or nearest it first (embed-turns.ts). A canvas's
-  frame mounts and fetches only as its card nears the page's view, and
-  draws only nearer still (`FETCH_MARGIN`, `DRAW_MARGIN`): a page of many
-  canvases runs only the ones near what the person sees, and once drawn a
-  frame stays, so what was done in it survives a scroll. Each stands in its well, which hugs it
+  design graph's Preview draws the stories its `stories` names (every one
+  when it names none) as the component alone, each at the width it names,
+  else at its own size, from the design's build (core stage-build.ts
+  `builtUrl`): content-hashed files the hub keeps and serves `immutable`, so
+  every frame after a page's first takes them from the browser's cache, its
+  machine asked nothing, and the build held shown while its machine is
+  away; its address names its stories' keys, so it loads again only when
+  one of them was built anew. While its first build is made it waits; one
+  that can't be made says why. A design folder's stage serves its pages
+  itself (core `canvasEmbedUrl`). It says how tall it stands and how wide
+  its widest story is (runtime.ts `sayShape`), so its frame is that wide and
+  that tall. A frame boots only as its card nears the page's view
+  (`NEAR_MARGIN`), on its turn: a few at once, the nearest first
+  (embed-turns.ts); once booted it stays until the page is left, so what
+  was done in it survives a scroll and a scroll back finds it drawn. Each stands in its well, which hugs it
   and scrolls it sideways where it is wider (Well.svelte). While a screen's
   origin is asked and its turn waited for, the well holds its shape as a
   skeleton for the whole wait; a canvas waiting its turn or loading holds its
@@ -61,11 +63,13 @@
   its server stopped, its session closed it, its server answered the page
   with an error status) or its overlay's word that the page threw before it
   loaded and shows nothing (`crashed`), a canvas that says it can't
-  draw what it names (core `CANVAS_EMBED_FAILED`), or one told to draw that
-  says neither its shape nor why within `DRAW_MS`. One the hub knows can't
+  draw what it names (core `CANVAS_EMBED_FAILED`), a design whose build
+  can't be made, or one whose frame loaded that says neither its shape nor
+  why within `DRAW_MS`. One the hub knows can't
   be shown now (the page's media name it `unavailable`: its machine away,
   its workspace retired, its version gone) draws that down state in its
-  place before any frame, and asks its origin nothing. One the hub no longer
+  place before any frame, and asks its origin nothing; a design graph's
+  build the hub holds is never one. One the hub no longer
   holds says so in words where it would stand.
 -->
 <script lang="ts">
@@ -85,10 +89,6 @@
   } from "@cawco/core/preview/reach";
   import {
     CANVAS_EMBED_FAILED,
-    CANVAS_EMBED_FETCHED,
-    CANVAS_EMBED_GO,
-    CANVAS_EMBED_GRAPH,
-    CANVAS_EMBED_READY,
     CANVAS_EMBED_SEEN,
     CANVAS_EMBED_SIZE,
     canvasEmbedUrl,
@@ -101,6 +101,7 @@
     screenHeight,
     storiesKey,
   } from "@cawco/core/stage";
+  import { builtUrl } from "@cawco/core/stage-build";
   import { commonWords } from "@cawco/core/words/common";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import {
@@ -244,12 +245,10 @@
       opening = false;
     }
   }
-  /** A component canvas's place among the page's canvases, which fetch their graphs together (embed-turns.ts): its share is held until it arrived, else until it says its shape. */
+  /** Its frame's place among the page's frames waiting to boot (embed-turns.ts), held until it says its shape, its app has drawn, or why it can't. */
   let turn: EmbedTurn | undefined;
-  /** Where its canvas's graph stands in the page's turns: told and waiting, fetching its share on its turn, or its share fetched whole. */
-  let turnState = $state<"waiting" | "fetching" | "fetched">("waiting");
-  /** Its frame's load now told its graph (core `CANVAS_EMBED_GRAPH`): its load then takes no turn for a page that told none. */
-  let graphHeard = false;
+  /** Where its frame stands among the page's boots: waiting its turn, booting, or booted. */
+  let turnState = $state<"waiting" | "booting" | "booted">("waiting");
 
   /**
    * The shape its canvas said at rest, told beside the page's own address
@@ -301,7 +300,7 @@
     // A whole screen's app has mounted (its overlay saw it show something of its own): the page's turn is the next screen's.
     if (type === EMBED_DRAWN) {
       appDrawn = true;
-      turnState = "fetched";
+      turnState = "booted";
       turn?.done();
       return true;
     }
@@ -334,26 +333,13 @@
         fail(why);
         return;
       }
-      // Its graph, told before it fetches any of it, by every load of its
-      // frame: each load fetches on a turn of its own.
-      if (said?.type === CANVAS_EMBED_GRAPH) {
-        graphHeard = true;
-        turnState = "waiting";
-        turn?.graph(said.urls);
-        return;
-      }
       if (heardScreen(event.data?.type)) {
-        return;
-      }
-      // Its share arrived: those modules are the page's, and the budget they held is free.
-      if (said?.type === CANVAS_EMBED_FETCHED) {
-        turnState = "fetched";
-        turn?.fetched();
         return;
       }
       if (said?.type === CANVAS_EMBED_SIZE) {
         tall = said.height;
         saidWidth = said.width;
+        turnState = "booted";
         turn?.done();
         if (said.rest === true) {
           tellShape({ h: tall, w: saidWidth });
@@ -455,25 +441,22 @@
         })
       : previewsNeedWords({ byHost: true, host: at.host });
   /**
-   * How near the page's view a component canvas's card comes before its
-   * frame mounts and fetches its graph ({@link FETCH_MARGIN}), and before it
-   * loads its stories and draws ({@link DRAW_MARGIN}): shares of its
-   * scroller's height above and below the view, so at a person's scroll the
-   * network is behind it by the time it draws, and it has drawn by the time
-   * it comes into view. Our calls, measured in canvas-cost's `decision` leg.
+   * How near the page's view its card comes before its frame takes its
+   * place among the page's boots ({@link NEAR_MARGIN}): a share of its
+   * scroller's height above and below the view, so at a person's scroll it
+   * has drawn by the time it comes into view. Our call, from canvas-cost's
+   * `decision` leg.
    */
-  const FETCH_MARGIN = "500% 0px";
-  const DRAW_MARGIN = "350% 0px";
+  const NEAR_MARGIN = "350% 0px";
   /**
-   * Its card came within {@link FETCH_MARGIN} of the view: its frame mounts
-   * and fetches its graph, and never goes while the Preview stands, so what
-   * the person did in it (a menu opened, a pin) survives a scroll. Until
-   * then its skeleton stands at its shape, and it asks nothing of its origin.
+   * Its card came within {@link NEAR_MARGIN} of the view: its frame boots
+   * on its turn (embed-turns.ts) and never goes while the Preview stands,
+   * so what the person did in it (a menu opened, a pin) survives a scroll,
+   * and a scroll back finds it drawn. Until then its skeleton stands at its
+   * shape, and it asks nothing of its origin.
    */
   let near = $state(false);
-  /** Its card came within {@link DRAW_MARGIN} of the view: its frame loads its stories and draws once its graph is in. */
-  let close = $state(false);
-  /** Its box stood in the view: a canvas told to draw has its frames from then (runtime.ts `settledHeight`), so its {@link DRAW_MS} runs from then. */
+  /** Its box stood in the view: a canvas has its frames from then (runtime.ts `settledHeight`), so its {@link DRAW_MS} runs from then. */
   let seen = $state(false);
   // A canvas's frame told its box stood in the view, once it has loaded: standing at no height until it says its shape, it can't see that itself.
   $effect(() => {
@@ -503,17 +486,8 @@
     if (!place || near || !embedAddress) {
       return;
     }
-    return watchNear(place, FETCH_MARGIN, () => {
+    return watchNear(place, NEAR_MARGIN, () => {
       near = true;
-    });
-  });
-  $effect(() => {
-    const place = box;
-    if (!place || close || !embedAddress) {
-      return;
-    }
-    return watchNear(place, DRAW_MARGIN, () => {
-      close = true;
     });
   });
   $effect(() => {
@@ -525,27 +499,11 @@
       seen = true;
     });
   });
-  /** The rest of its graph once every module of it is in (embed-turns.ts `ready`), held until its card is {@link close}; and the frame's origin to tell it to. */
-  // Raw: a structured clone takes no proxy (postMessage refuses one with a DataCloneError).
-  let rest = $state.raw<{ origin: string; urls: string[] } | null>(null);
-  /** Its frame was told to draw (`CANVAS_EMBED_READY`): its whole graph is in this browser, and it has {@link DRAW_MS} to say its shape or why it can't. */
-  let told = $state(false);
-  $effect(() => {
-    if (close && rest) {
-      frame?.contentWindow?.postMessage(
-        { type: CANVAS_EMBED_READY, urls: rest.urls } satisfies FrameSays,
-        rest.origin
-      );
-      rest = null;
-      told = true;
-    }
-  });
   /**
-   * How long a canvas told to draw may take, once its box has stood in the
-   * view, to say its shape or why it can't before its Preview says it didn't
-   * load: its graph is already in this browser by then, so what is left is
-   * evaluating it and mounting its stories (caw-panel's 839 modules drew
-   * 2.3 s after they arrived, stage host.ts). It says its shape once its
+   * How long a canvas may take, once its frame has loaded and its box has
+   * stood in the view, to say its shape or why it can't before its Preview
+   * says it didn't load: what is left is evaluating its build and mounting
+   * its stories. It says its shape once its
    * stories have settled over their frames (runtime.ts `settledHeight`),
    * which a browser gives a cross-origin frame off the page's screen only
    * once it is scrolled to, so the clock runs from {@link seen}. Our call:
@@ -568,8 +526,8 @@
    * nothing held; until then it is opening.
    */
   const DRAW_MS = 30_000;
-  /** Its draw's clock runs: a canvas told to draw, or a screen whose frame loaded, its box in the view ({@link seen}). */
-  const awaited = $derived(seen && (screen ? drawn : told));
+  /** Its draw's clock runs: its frame loaded, its box in the view ({@link seen}). */
+  const awaited = $derived(seen && drawn);
   $effect(() => {
     track(arrived);
     if (!awaited || shaped || failed) {
@@ -607,69 +565,63 @@
       clearTimeout(next);
     };
   });
-  $effect(() => {
+  /**
+   * The address its frame loads: a whole screen's origin; a design graph's
+   * build of the stories it names, at their keys (core stage-build.ts
+   * `builtUrl`), so it loads again only when one of them was built anew; a
+   * design folder's stage, which serves its pages itself. None while its
+   * build's first is being made, and a fault where it can't be made or
+   * holds none of its stories.
+   */
+  const frameAt = $derived.by((): { at: string } | { why: string } | null => {
     const embed = embedAddress;
+    if (!(embed && held)) {
+      return null;
+    }
+    if (held.kind !== "component") {
+      return { at: embed };
+    }
+    const { build } = held;
+    if (!build) {
+      return { at: canvasEmbedUrl(embed, stories, namedWidth) };
+    }
+    if (build.state === "building") {
+      return null;
+    }
+    if (build.state === "failed") {
+      return { why: build.why };
+    }
+    const at = builtUrl(embed, held.id, build.stories, stories, namedWidth);
+    return at === null ? { why: decisionsWords.previewUnbuilt } : { at };
+  });
+  $effect(() => {
+    const asked = frameAt;
     track(attempt);
     ready = null;
-    rest = null;
-    told = false;
     drawn = false;
     appDrawn = false;
     failed = null;
-    if (!embed) {
+    // Far from the view it waits as its skeleton, asking nothing.
+    if (!(asked && near)) {
       return;
     }
-    const canvas = held?.kind === "component";
-    // Far from the view it waits as its skeleton, asking nothing: a canvas
-    // until it is near (its graph fetched ahead), a whole screen until it is
-    // close (its load is its draw).
-    if (canvas ? !near : !close) {
+    if ("why" in asked) {
+      fail(asked.why);
       return;
     }
-    const address = canvas ? canvasEmbedUrl(embed, stories, namedWidth) : embed;
     let gone = false;
-    // Every embed of the page takes its place in its turns now, as it mounts, so every Preview of the page is in the queue before the first turn, the one in view first (embed-turns.ts). A canvas fetches its graph on its turn, its frame loading meanwhile, its skeleton standing; a whole screen loads on its turn, alone, which it tells as an empty graph: seven dashboards asked at once held every frame of the page white for most of a minute.
+    // Every frame of the page takes its place among its boots as it nears the view, the one in view first (embed-turns.ts); a whole screen boots alone.
     turnState = "waiting";
-    if (canvas) {
-      const { origin } = new URL(address);
-      // Each load of its frame takes a turn of its own (embed-turns.ts
-      // `graph`): its go, then its rest, told again for every load.
-      turn = embedTurn(() => box, {
-        go: (share) => {
-          if (!gone) {
-            turnState = "fetching";
-            frame?.contentWindow?.postMessage(
-              { type: CANVAS_EMBED_GO, urls: share } satisfies FrameSays,
-              origin
-            );
-          }
-        },
-        ready: (urls) => {
-          if (!gone) {
-            rest = { origin, urls };
-          }
-        },
-      });
-    } else {
-      turn = embedTurn(
-        () => box,
-        {
-          go: () => {
-            if (!gone) {
-              turnState = "fetching";
-              ready = address;
-            }
-          },
-          ready: () => undefined,
-        },
-        true
-      );
-    }
-    if (canvas) {
-      ready = address;
-    } else {
-      turn?.graph([]);
-    }
+    turn = embedTurn(
+      () => box,
+      () => {
+        if (!gone) {
+          turnState = "booting";
+          ready = asked.at;
+        }
+      },
+      held?.kind !== "component"
+    );
     return () => {
       gone = true;
       turn?.done();
@@ -732,11 +684,11 @@
   });
 
   /**
-   * Its draw has begun: once its card is {@link close}. A failure shows only
+   * Its draw has begun: once its card is {@link near}. A failure shows only
    * once this has outlasted the grace, so one held back farther from the view
-   * says why only once it comes close.
+   * says why only once it comes near.
    */
-  const drawing = $derived(!!embedAddress && close);
+  const drawing = $derived(!!embedAddress && near);
   $effect(() => {
     track(attempt);
     slow = false;
@@ -1031,14 +983,6 @@
             loading="lazy"
             onload={() => {
               drawn = true;
-              // A canvas's page that told no graph by its load has none to
-              // fetch (a stage's error page): it holds no turn. One that told
-              // it has its turn already; told again here, it would take a
-              // second.
-              if (!(screen || graphHeard)) {
-                turn?.graph([]);
-              }
-              graphHeard = false;
             }}
             src={ready}
             style:block-size={framedHeight}

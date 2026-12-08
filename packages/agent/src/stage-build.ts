@@ -1,0 +1,206 @@
+/**
+ * A design graph's build as the daemon keeps it (core stage-build.ts): what
+ * its stage wrote (stage-host host.ts `buildCanvas`) read back and keyed by
+ * content, and what the build read, each file's stamp as it stood once the
+ * build was done. A look at a build compares those stamps with the files as
+ * they stand now: one that moved, or that was written while the build ran,
+ * makes the build stale, and the next build makes it anew. Kept beside the
+ * build in the stage's own `.cawco/stage/builds/<artifact>/`, so a look needs
+ * no running stage and outlives the daemon.
+ */
+
+import { createHash } from "node:crypto";
+import { readFile, stat, writeFile } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
+import type {
+  BuiltStories,
+  CanvasBuildOutput,
+  StageBuilt,
+} from "@cawco/core/stage-build";
+import { z } from "zod";
+
+/** A build's folder under its toolchain root (host.ts `BUILDS_DIR`). */
+const buildFolder = (root: string, artifact: string): string =>
+  join(root, ".cawco/stage/builds", artifact);
+
+/** What the daemon keeps of a build: the build as the hub keeps it, the states files it was built from, and each file it read with its stamp. */
+interface BuildRecord {
+  built: StageBuilt;
+  files: string[];
+  stamps: Record<string, string>;
+}
+
+const RecordSchema = z.object({
+  built: z.custom<StageBuilt>(
+    (value) =>
+      typeof value === "object" &&
+      value !== null &&
+      "key" in value &&
+      "stories" in value
+  ),
+  files: z.array(z.string()),
+  stamps: z.record(z.string(), z.string()),
+});
+
+const recordPath = (root: string, artifact: string): string =>
+  join(buildFolder(root, artifact), "record.json");
+
+/** The record of artifact `artifact`'s build at toolchain root `root`; null where none is kept or it doesn't read. */
+export async function buildRecord(
+  root: string,
+  artifact: string
+): Promise<BuildRecord | null> {
+  try {
+    return RecordSchema.parse(
+      JSON.parse(await readFile(recordPath(root, artifact), "utf8"))
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** A stamp no file ever has: the build read it while it was being written, or it is gone. */
+const MOVED = "moved";
+
+/** A file's stamp: its inode, size and modification time; {@link MOVED} for one gone, or changed since `since` (ms since the epoch). */
+async function stampOf(file: string, since?: number): Promise<string> {
+  try {
+    const read = await stat(file);
+    return since !== undefined && read.mtimeMs >= since
+      ? MOVED
+      : `${read.ino}:${read.size}:${read.mtimeMs}`;
+  } catch {
+    return MOVED;
+  }
+}
+
+/** Whether record `record` still stands for states files `files`: the same files, and every file it read as it was. */
+export async function recordStands(
+  record: BuildRecord,
+  files: string[]
+): Promise<boolean> {
+  if (
+    record.files.length !== files.length ||
+    record.files.some((one, at) => one !== files[at])
+  ) {
+    return false;
+  }
+  const now = await Promise.all(
+    Object.entries(record.stamps).map(
+      async ([file, was]) => was !== MOVED && (await stampOf(file)) === was
+    )
+  );
+  return now.every(Boolean);
+}
+
+/** The import map a page carries (Vite's `chunkImportMap`): each chunk's name by its own, which a story's key leaves out ({@link keepBuild}). */
+const IMPORT_MAP = /<script type="importmap"[^>]*>[\s\S]*?<\/script>/u;
+
+/** sha256 of `parts`, hex: the first 16 characters name a key, enough for a build's files. */
+const hashOf = (...parts: string[]): string => {
+  const hash = createHash("sha256");
+  for (const part of parts) {
+    hash.update(part);
+    hash.update("\n");
+  }
+  return hash.digest("hex");
+};
+
+/**
+ * The build its stage answered (`output`, written into `folder`'s `out/`
+ * since `startedAt`), keyed by content and kept with what it read: the
+ * whole build's key, and each story's (the page's but its import map, the
+ * entry's files' and its own files' content), so a story whose code didn't
+ * change keeps its key and its Previews stay as they are.
+ */
+export async function keepBuild(
+  root: string,
+  artifact: string,
+  files: string[],
+  output: CanvasBuildOutput,
+  startedAt: number,
+  ms: number
+): Promise<StageBuilt> {
+  const out = join(buildFolder(root, artifact), "out");
+  const hashed = Object.fromEntries(
+    await Promise.all(
+      output.files.map(async (name) => {
+        const bytes = await readFile(join(out, name));
+        return [
+          name,
+          {
+            hash: createHash("sha256").update(bytes).digest("hex"),
+            size: bytes.length,
+          },
+        ] as const;
+      })
+    )
+  );
+  const contentOf = (names: string[]): string[] =>
+    names.map((name) => `${name} ${hashed[name]?.hash ?? ""}`);
+  // The page less its import map, which names every chunk of the build: a story's key moves with its own chunks' content, never another's.
+  const page = hashOf(
+    output.document.replace(IMPORT_MAP, ""),
+    ...contentOf(output.entry)
+  );
+  const stories: BuiltStories = Object.fromEntries(
+    Object.entries(output.stories).map(([file, own]) => [
+      file,
+      Object.fromEntries(
+        Object.entries(own).map(([story, names]) => [
+          story,
+          hashOf(page, file, story, ...contentOf(names)).slice(0, 16),
+        ])
+      ),
+    ])
+  );
+  const built: StageBuilt = {
+    at: Date.now(),
+    document: output.document,
+    files: hashed,
+    key: hashOf(page, ...contentOf(output.files)).slice(0, 16),
+    ms,
+    stories,
+  };
+  const stamps = Object.fromEntries(
+    await Promise.all(
+      output.inputs.map(
+        async (file) => [file, await stampOf(file, startedAt)] as const
+      )
+    )
+  );
+  await writeFile(
+    recordPath(root, artifact),
+    JSON.stringify({ built, files, stamps } satisfies BuildRecord)
+  );
+  return built;
+}
+
+/** Files `names` of the build at `root` whose key is `key`, each base64; none of a build that moved on, nor of a name outside its output. */
+export async function builtFiles(
+  root: string,
+  artifact: string,
+  key: string,
+  names: string[]
+): Promise<Record<string, string>> {
+  const record = await buildRecord(root, artifact);
+  if (record?.built.key !== key) {
+    return {};
+  }
+  const out = join(buildFolder(root, artifact), "out");
+  const read = await Promise.all(
+    names.map(async (name) => {
+      const file = resolve(out, name);
+      const inside = relative(out, file);
+      if (
+        !record.built.files[name] ||
+        inside.startsWith(`..${sep}`) ||
+        inside === ".."
+      ) {
+        return [];
+      }
+      return [[name, (await readFile(file)).toString("base64")] as const];
+    })
+  );
+  return Object.fromEntries(read.flat());
+}

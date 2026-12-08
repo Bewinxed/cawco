@@ -29,10 +29,6 @@ import { PREVIEW_LOCKED_MESSAGE } from "./preview/routes";
 import {
   CANVAS_AWAY,
   CANVAS_EMBED_FAILED,
-  CANVAS_EMBED_FETCHED,
-  CANVAS_EMBED_GO,
-  CANVAS_EMBED_GRAPH,
-  CANVAS_EMBED_READY,
   CANVAS_EMBED_SEEN,
   CANVAS_EMBED_SIZE,
   PAGE_EMBED_LAID,
@@ -163,8 +159,6 @@ export interface PageSaysBodies {
   "cawco:snap": { id: string };
   "cawco:undock": Bare;
   [CANVAS_EMBED_FAILED]: { why: string };
-  [CANVAS_EMBED_FETCHED]: Bare;
-  [CANVAS_EMBED_GRAPH]: { urls: string[] };
   /** A canvas embed's shape; `margin` is a drawn canvas's, `rest` a design graph's. */
   [CANVAS_EMBED_SIZE]: {
     height: number;
@@ -224,10 +218,6 @@ export interface FrameSaysBodies {
   "cawco:theme": { theme: Scheme };
   /** The pane's pane is away, or back: a canvas holds its animation frames while away. */
   [CANVAS_AWAY]: { away: boolean };
-  /** A canvas embed's share of its graph, the modules it fetches now. */
-  [CANVAS_EMBED_GO]: { urls: string[] };
-  /** The rest of an embed's graph, once every module of it is in. */
-  [CANVAS_EMBED_READY]: { urls: string[] };
   /** An embed's box has stood in the page's view. */
   [CANVAS_EMBED_SEEN]: Bare;
   /** A framed page is asked its layout, told back as {@link PAGE_EMBED_LAID} as it moves. */
@@ -269,9 +259,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const SCHEMES = ["light", "dark"] as const;
 const schemeOf = (value: unknown): Scheme | null =>
   SCHEMES.find((one) => one === value) ?? null;
-
-const urlsOf = (value: unknown): string[] | null =>
-  Array.isArray(value) ? value.map(String) : null;
 
 /** The frame's messages a canvas page reads off `postMessage` itself, the rest reaching it through the overlay. */
 export type FrameHeard = Extract<
@@ -333,8 +320,6 @@ export type PageHeard = Extract<
   {
     type:
       | typeof CANVAS_EMBED_FAILED
-      | typeof CANVAS_EMBED_FETCHED
-      | typeof CANVAS_EMBED_GRAPH
       | typeof CANVAS_EMBED_SIZE
       | typeof PAGE_EMBED_LAID
       | typeof PREVIEW_LOCKED_MESSAGE
@@ -371,12 +356,6 @@ export function pageSaid(value: unknown): PageHeard | null {
       return typeof value.why === "string"
         ? { type: CANVAS_EMBED_FAILED, why: value.why }
         : null;
-    case CANVAS_EMBED_FETCHED:
-      return { type: CANVAS_EMBED_FETCHED };
-    case CANVAS_EMBED_GRAPH: {
-      const urls = urlsOf(value.urls);
-      return urls ? { type: CANVAS_EMBED_GRAPH, urls } : null;
-    }
     case CANVAS_EMBED_SIZE:
       return typeof value.height === "number"
         ? {

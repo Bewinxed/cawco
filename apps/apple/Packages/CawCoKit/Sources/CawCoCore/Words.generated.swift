@@ -3116,10 +3116,13 @@ public enum Words {
             "This preview didn't load: \(why)"
         }
 
-        /// A canvas told to draw that said neither its shape nor why within `seconds`.
+        /// A canvas whose frame loaded and said neither its shape nor why within `seconds`.
         public static func previewLate(seconds: Int) -> String {
-            "its stage didn't draw it within \(seconds) s. Try again; if it stays empty, open the canvas in its session to see why."
+            "it didn't draw within \(seconds) s. Try again; if it stays empty, open the design in its session to see why."
         }
+
+        /// A design graph's build holds none of the stories a Preview names.
+        public static let previewUnbuilt = "none of the stories it names is in its design's build. Check the story names against the design's states files."
 
         /// A whole screen whose page loaded and showed nothing of its own within `seconds`.
         public static func previewBlank(seconds: Int) -> String {

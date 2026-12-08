@@ -26,6 +26,7 @@ import type {
   StageUnreached,
   StoryOp,
 } from "@cawco/core/stage";
+import type { MediaBuild } from "@cawco/core/stage-build";
 import type { MeasureAsk, MeasureRead } from "@cawco/core/stage-measure";
 import type { TuneKeep, TuneWritten } from "@cawco/core/stage-tune";
 import type { Operation } from "rfc6902";
@@ -68,6 +69,8 @@ export interface PageWas {
  * text node of it (a blind benchmark's arms were named there).
  */
 export interface ServedMedia {
+  /** A design graph's build, which its Previews are drawn from (core stage-build.ts); none for anything the hub builds nothing of. */
+  build?: MediaBuild;
   /** The version the page draws: the artifact's newest, a next version held for its owner's panel included (service `newestVersion`). */
   id: string;
   kind: ArtifactKind;

@@ -104,8 +104,10 @@ export const createArtifactDocuments = (deps: ArtifactDocumentsDeps) => {
     }
     const row = deps.row(held.id);
     // One the hub knows can't be shown is drawn so, its origin unopened:
-    // its Preview loads no frame (preview-unavailable.ts).
-    const unavailable = deps.unavailable(row);
+    // its Preview loads no frame (preview-unavailable.ts). A design graph's
+    // build the hub holds is shown whatever its machine does (stage-builds.ts).
+    const unavailable =
+      held.build?.state === "built" ? null : deps.unavailable(row);
     if (unavailable) {
       return { ...held, unavailable };
     }

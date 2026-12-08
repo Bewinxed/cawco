@@ -65,6 +65,7 @@ import {
   screenHeight,
   sectionName,
   sectionPlansOf,
+  storyRefOf,
   sweptFiles,
 } from "@cawco/core/stage";
 import { dialSetOf, type StageDials } from "@cawco/core/stage-graph";
@@ -73,7 +74,7 @@ import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
 import { fromRoot, pageError } from "./measure";
-import { ownModulesOf } from "./own";
+import { type OwnModules, ownModulesOf } from "./own";
 import {
   type BodyWidth,
   type BootOptions,
@@ -784,9 +785,10 @@ export function bootPage(
   ): Mounted | undefined {
     into.error = undefined;
     const unreached = section.own?.unreached.get(name);
-    if (unreached) {
+    const refused = section.own?.refused?.get(name);
+    if (unreached || refused) {
       into.error = {
-        message: stageRenderWords.seedUnreached(unreached),
+        message: refused ?? stageRenderWords.seedUnreached(unreached ?? ""),
         file: section.file,
         line: null,
         column: null,
@@ -1000,6 +1002,46 @@ export function bootPage(
   };
 
   /**
+   * A built page's own stories (core stage-build.ts): it has no module
+   * runner, so a story that seeds its own module state seeds the page's
+   * modules. Only the stories the page draws are seeded (a Preview's
+   * `story`s, else every one), and one of them at most: a second, drawn
+   * beside it, would read the first's seed, so it is refused in its frame.
+   * Null where no story the page draws seeds anything of its own.
+   */
+  function sharedSeeds(section: Section): OwnModules | undefined {
+    const stories = section.mod?.SHEET.stories ?? [];
+    const asked = new URLSearchParams(location.search)
+      .getAll("story")
+      .map(storyRefOf)
+      .filter((one) => one.file === undefined || one.file === section.file)
+      .map((one) => one.story);
+    const drawn = new Set(
+      asked.length === 0 ? stories.map((one) => one.name) : asked
+    );
+    const mod = section.mod?.module ?? {};
+    const seeding = stories.filter(
+      (one) => drawn.has(one.name) && !!csfOf(mod, one.name)?.beforeEach
+    );
+    if (seeding.length === 0 && drawn.size === stories.length) {
+      return;
+    }
+    return {
+      close: () => Promise.resolve(),
+      modules: new Map(),
+      unreached: new Map(),
+      refused: new Map(
+        seeding
+          .slice(1)
+          .map((one) => [one.name, stageRenderWords.seedShared] as const)
+      ),
+      skipped: new Set(
+        stories.filter((one) => !drawn.has(one.name)).map((one) => one.name)
+      ),
+    };
+  }
+
+  /**
    * Each story's `beforeEach` run, the meta's first, as Storybook runs them
    * before a story renders: once as its section loads, before any of its
    * frames mount, with the story's context. A story that imports a module
@@ -1011,13 +1053,21 @@ export function bootPage(
    */
   async function seeded(section: Section): Promise<void> {
     const was = section.own;
-    section.own =
-      (seeds(section)
-        ? await ownModulesOf(section.file, options.moduleRunner)
-        : null) ?? undefined;
+    const runner = options.moduleRunner;
+    if (runner) {
+      section.own =
+        (seeds(section) ? await ownModulesOf(section.file, runner) : null) ??
+        undefined;
+    } else {
+      section.own = sharedSeeds(section);
+    }
     await was?.close();
     for (const story of section.mod?.SHEET.stories ?? []) {
-      if (section.own?.unreached.has(story.name)) {
+      if (
+        section.own?.unreached.has(story.name) ||
+        section.own?.refused?.has(story.name) ||
+        section.own?.skipped?.has(story.name)
+      ) {
         continue;
       }
       const mod = moduleOf(section, story.name);

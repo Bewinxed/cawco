@@ -1827,3 +1827,188 @@ function moveStory(
   ]);
 }
 const BLANK = /^[ \t]*\n/u;
+
+/** Syntax that does something as a module loads: a statement holding one outside a function has an effect of its own. */
+const EFFECTFUL = new Set([
+  "AssignmentExpression",
+  "AwaitExpression",
+  "CallExpression",
+  "ImportExpression",
+  "NewExpression",
+  "OptionalCallExpression",
+  "TaggedTemplateExpression",
+  "UpdateExpression",
+  "YieldExpression",
+]);
+const FUNCTION_VALUE = new Set([
+  "ArrowFunctionExpression",
+  "FunctionExpression",
+]);
+
+/** Whether evaluating `node` does nothing but make a value: no call, write or await outside a function's body. */
+function inert(node: Node | null): boolean {
+  const queue = node ? [node] : [];
+  for (let at = queue.pop(); at; at = queue.pop()) {
+    if (EFFECTFUL.has(at.type)) {
+      return false;
+    }
+    if (!FUNCTION_VALUE.has(at.type)) {
+      queue.push(...nodesUnder(at));
+    }
+  }
+  return true;
+}
+
+/** Every name read anywhere under `node`, `left` and what is under it aside. */
+function namesUnder(node: Node, left?: Node): Set<string> {
+  const found = new Set<string>();
+  const queue = [node];
+  for (let at = queue.pop(); at; at = queue.pop()) {
+    if (at === left) {
+      continue;
+    }
+    if (at.type === "Identifier" || at.type === "JSXIdentifier") {
+      const name = textOf(at, "name");
+      if (name) {
+        found.add(name);
+      }
+    }
+    queue.push(...nodesUnder(at));
+  }
+  return found;
+}
+
+/** An object literal's own property `key`, as written (`key: …`). */
+const ownProperty = (object: Node | null, key: string): Node | undefined =>
+  children(object ?? { type: "" }, "properties").find(
+    (property) => property.type === "ObjectProperty" && keyOf(property) === key
+  );
+
+/**
+ * The meta's `component`, where story `story` names its own: the meta's is
+ * then never mounted for it, and left in, it would bring its whole
+ * component into the story's chunk.
+ */
+function metaComponentPassedBy(body: Node[], story: string): Node | undefined {
+  const scope = scopeOf(body);
+  const own = exportsOf(body).find((one) => one.name === story);
+  if (!ownProperty(own?.object ?? null, "component")) {
+    return;
+  }
+  return ownProperty(metaObject(body, scope), "component");
+}
+
+/** The names a top-level statement declares: its variables', its function's or class's, its imports' local ones. */
+function declaredBy(node: Node): string[] {
+  const inner = child(node, "declaration") ?? node;
+  if (inner.type === "VariableDeclaration") {
+    return children(inner, "declarations").flatMap((one) => [
+      ...namesUnder(child(one, "id") ?? { type: "" }),
+    ]);
+  }
+  if (inner.type === "ImportDeclaration") {
+    return children(inner, "specifiers").flatMap((one) => {
+      const name = identifier(child(one, "local"));
+      return name ? [name] : [];
+    });
+  }
+  const name = identifier(child(inner, "id"));
+  return name ? [name] : [];
+}
+
+/** Whether a top-level statement is one a story file may leave out once nothing reads what it declares: an import with names, a function, or a variable made with no effect. */
+function droppable(node: Node): boolean {
+  switch (node.type) {
+    case "ImportDeclaration":
+      return children(node, "specifiers").length > 0;
+    case "FunctionDeclaration":
+      return true;
+    case "VariableDeclaration":
+      return children(node, "declarations").every((one) =>
+        inert(child(one, "init"))
+      );
+    default:
+      return false;
+  }
+}
+
+/** Whether an `export` statement exports stories other than `story` alone, and nothing else. */
+function exportsOthersOnly(node: Node, story: string): boolean {
+  if (node.type !== "ExportNamedDeclaration" || node.exportKind === "type") {
+    return false;
+  }
+  const declaration = child(node, "declaration");
+  const names = declaration
+    ? declaredBy(node)
+    : children(node, "specifiers").flatMap((one) => {
+        const exported = child(one, "exported");
+        const name = textOf(exported, "name") ?? textOf(exported, "value");
+        return name ? [name] : [];
+      });
+  return (
+    names.length > 0 &&
+    names.every((name) => name !== story && name !== "__namedExportsOrder")
+  );
+}
+
+/** The names the statements of `kept` read, each one's own declarations and `left` aside. */
+function namesRead(kept: Set<Node>, left: Node | undefined): Set<string> {
+  const read = new Set<string>();
+  for (const node of kept) {
+    if (node.type === "ImportDeclaration") {
+      continue;
+    }
+    const own = new Set(droppable(node) ? declaredBy(node) : []);
+    for (const name of namesUnder(node, left)) {
+      if (!own.has(name)) {
+        read.add(name);
+      }
+    }
+  }
+  return read;
+}
+
+/** Each statement of `kept` that may go and declares nothing read, taken out of it ({@link droppable}); whether any was. */
+function dropUnread(kept: Set<Node>, left: Node | undefined): boolean {
+  const read = namesRead(kept, left);
+  let dropped = false;
+  for (const node of kept) {
+    if (droppable(node) && declaredBy(node).every((name) => !read.has(name))) {
+      kept.delete(node);
+      dropped = true;
+    }
+  }
+  return dropped;
+}
+
+/**
+ * Story file `file`'s text cut to its meta and one story, `story`: every
+ * other story's export left out, then each import, function and variable
+ * made with no effect that nothing left reads, until none is left: what a
+ * build's chunk of that story alone holds (host.ts `builtPlugin`), so a
+ * Preview of one story loads that story's components and no other's. A
+ * statement that does anything as the file loads stays, as does the meta.
+ */
+export function storyOnly(file: string, text: string, story: string): string {
+  const body = parsed(file, text);
+  const kept = new Set(body.filter((node) => !exportsOthersOnly(node, story)));
+  const passed = metaComponentPassedBy(body, story);
+  while (dropUnread(kept, passed)) {
+    // Each pass may leave a name read only by what it dropped.
+  }
+  const cuts = [
+    ...body.filter((node) => !kept.has(node)),
+    ...(passed ? [passed] : []),
+  ].sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+  let out = "";
+  let at = 0;
+  for (const node of cuts) {
+    out += text.slice(at, node.start ?? at);
+    at = node.end ?? at;
+    // A property cut takes its comma with it.
+    if (node === passed && text[at] === ",") {
+      at += 1;
+    }
+  }
+  return out + text.slice(at);
+}

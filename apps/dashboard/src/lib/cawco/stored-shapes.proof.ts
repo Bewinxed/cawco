@@ -161,6 +161,10 @@ import type {
   StageStatus as StageStatusType,
   StageToolchain as StageToolchainType,
 } from "@cawco/core/stage";
+import type {
+  BuiltStories as BuiltStoriesType,
+  MediaBuild as MediaBuildType,
+} from "@cawco/core/stage-build";
 import type { TailnetOrigin as TailnetOriginType } from "@cawco/core/tailnet-https";
 import type {
   BuiltOn as BuiltOnType,
@@ -266,6 +270,7 @@ import type {
   BrowserKeyOutput,
   BrowserStateOutput,
   BuiltOnOutput,
+  BuiltStoriesOutput,
   CalledArtifactOutput,
   CanvasShapesOutput,
   CheckMachineViewOutput,
@@ -325,6 +330,7 @@ import type {
   MayStartOutput,
   McpFieldsOutput,
   MediaArtifactOutput,
+  MediaBuildOutput,
   MemoryFieldsOutput,
   MemoryRoleOutput,
   MemoryScopeOutput,
@@ -566,6 +572,8 @@ prove<
     Same<McpFieldsOutput, McpFieldsType>,
     Same<EmbedShapeOutput, EmbedShapeType>,
     Same<CanvasShapesOutput, CanvasShapesType>,
+    Same<BuiltStoriesOutput, BuiltStoriesType>,
+    Same<MediaBuildOutput, MediaBuildType>,
     Same<DecisionMediaOutput, DecisionMediaType>,
     Same<MediaArtifactOutput, MediaArtifactType>,
     Same<MemoryRoleOutput, MemoryRoleType>,

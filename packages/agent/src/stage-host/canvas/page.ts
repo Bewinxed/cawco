@@ -11,7 +11,6 @@ import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { ViewScreen } from "@cawco/core/page-wire";
 import {
   type AnimationRead,
-  type CanvasGraph,
   type CanvasSpec,
   type FramePictureRead,
   type Interaction,
@@ -191,8 +190,8 @@ export interface BootOptions {
   faces: string;
   /** A section's module; `fresh`, past whatever the browser kept of an import of it that failed. */
   load: (file: string, fresh?: boolean) => Promise<SectionModule>;
-  /** Vite's `vite/module-runner`, from the Vite serving the page (host.ts `moduleRunnerModule`): loaded the first time a story needs a runner of its own. */
-  moduleRunner: () => Promise<RunnerModule>;
+  /** Vite's `vite/module-runner`, from the Vite serving the page (host.ts `moduleRunnerModule`): loaded the first time a story needs a runner of its own. None in a build (host.ts `builtEntry`), whose stories seed the page's own modules. */
+  moduleRunner?: () => Promise<RunnerModule>;
   /** The toolchain root, absolute: dev paths are made relative to it. */
   root: string;
   /**
@@ -509,8 +508,6 @@ declare global {
   interface Window {
     __cawcoCanvas?: CanvasState;
     __cawcoErrors?: { at: number; error: unknown }[];
-    /** The count of the page's preloads (host.ts `serveCanvas`). */
-    __cawcoGraph?: CanvasGraph;
     __cawcoSheetChosen?: string | null;
     /** Each section's sheet as last told the pane, by its file: the overlay tells a pane that says hello late every one. */
     __cawcoSheetsOnPage?: Record<string, SheetOnPage>;

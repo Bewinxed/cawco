@@ -1,8 +1,8 @@
 /**
  * What a decision page's Preview (`by=embed`) tells the page holding it
  * (core stage.ts `CANVAS_EMBED_*`; dashboard decisions host Preview.svelte
- * and embed-turns.ts): that its graph arrived, then its column's shape once
- * it has settled, or why it can't draw what the Preview names. The column
+ * and embed-turns.ts): its column's shape once it has settled, or why it
+ * can't draw what the Preview names. The column
  * of drawings is the stage's (stage.ts `bootColumn`); this says its shape.
  *
  * The shape is said once the column has settled: every states file drawn
@@ -36,10 +36,8 @@ import { readWithin } from "@cawco/core/bounded";
 import { frameSaid, type PageSays } from "@cawco/core/page-wire";
 import {
   CANVAS_EMBED_FAILED,
-  CANVAS_EMBED_FETCHED,
   CANVAS_EMBED_SEEN,
   CANVAS_EMBED_SIZE,
-  CANVAS_GRAPH_FETCHED,
 } from "@cawco/core/stage";
 
 /** Says `message` to the page holding the embed. */
@@ -87,26 +85,6 @@ function longMotionMs(): number {
 }
 
 /**
- * The page holding the embed hears its whole graph arrived
- * (`CANVAS_EMBED_FETCHED`), once its page's preloads have all answered,
- * before it is evaluated and drawn: its modules are the page's now, and the
- * budget they held is free for the embeds still waiting (embed-turns.ts).
- * Every page the stage serves carries its graph (host.ts `closureOf`).
- */
-function tellGraphFetched(): void {
-  const graph = window.__cawcoGraph;
-  if (!graph) {
-    throw new Error("[cawco] the embed's page carries no graph");
-  }
-  const tell = () => say({ type: CANVAS_EMBED_FETCHED });
-  if (graph.whole) {
-    tell();
-  } else {
-    addEventListener(CANVAS_GRAPH_FETCHED, tell, { once: true });
-  }
-}
-
-/**
  * The column's shape told the page holding it: `CANVAS_EMBED_SIZE` with
  * its height and its widest story's own width, every drawing at its own
  * size, 1 CSS px per px, never scaled; said again whenever it changes, and
@@ -125,7 +103,6 @@ function tellGraphFetched(): void {
  * {@link longMotionMs}, then says the height that held.
  */
 export function tellHolder(column: EmbedColumn): EmbedTeller {
-  tellGraphFetched();
   let saidShape = "";
   /** A shape has been said since the stories mounted: from then on each change is said as it lays out. */
   let settledOnce = false;

@@ -1159,6 +1159,23 @@ const CanvasShapesShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type CanvasShapesOutput = z.output<typeof CanvasShapesShape>;
 
+const BuiltStoriesShape = /* @__PURE__ */ builtOnUse(() =>
+  z.record(z.string(), z.record(z.string(), z.string()))
+);
+export type BuiltStoriesOutput = z.output<typeof BuiltStoriesShape>;
+
+const MediaBuildShape = /* @__PURE__ */ builtOnUse(() =>
+  z.union([
+    z.object({
+      state: z.literal("built"),
+      stories: BuiltStoriesShape.unwrap(),
+    }),
+    z.object({ state: z.literal("building") }),
+    z.object({ state: z.literal("failed"), why: z.string() }),
+  ])
+);
+export type MediaBuildOutput = z.output<typeof MediaBuildShape>;
+
 const DecisionMediaShape = /* @__PURE__ */ builtOnUse(() =>
   z
     .object({
@@ -1168,6 +1185,7 @@ const DecisionMediaShape = /* @__PURE__ */ builtOnUse(() =>
       kind: z.string(),
       revision: z.number(),
       shapes: CanvasShapesShape.unwrap().optional(),
+      build: MediaBuildShape.unwrap().optional(),
       unavailable: PreviewUnavailableShape.unwrap().optional(),
     })
     .nullable()

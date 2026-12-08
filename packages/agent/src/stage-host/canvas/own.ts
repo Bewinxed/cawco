@@ -51,6 +51,10 @@ export interface OwnModules {
   close: () => Promise<void>;
   /** Each own story's states file, as its runner evaluated it, by the story's export name. */
   modules: Map<string, Record<string, unknown>>;
+  /** Each story a built page draws beside another that seeds the page's modules (runtime.ts `sharedSeeds`), with why it is not drawn. */
+  refused?: Map<string, string>;
+  /** Each story a built page doesn't draw, whose seed is not run. */
+  skipped?: Set<string>;
   /** Each own story whose seed can't reach its component, with the component's file. */
   unreached: Map<string, string>;
 }

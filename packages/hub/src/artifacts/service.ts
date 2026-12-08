@@ -1473,7 +1473,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     // The version it stands at now, and whether it can be shown
     // (preview-unavailable.ts), so a move told twice is heard once.
     const now = newestVersion(artifact);
-    const at = `${id}@${now.id}:${now.revision}:${JSON.stringify(deps.unavailable(now))}`;
+    const at = `${id}@${now.id}:${now.revision}:${JSON.stringify(deps.unavailable(now))}:${JSON.stringify(deps.builtMedia(now.id) ?? null)}`;
     for (const page of pages.values()) {
       const meta = docMeta(docs.doc(page.id));
       if (meta.get("mediaAt") !== at) {
@@ -5008,6 +5008,26 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }
     },
 
+    /**
+     * The design graphs a decision page open on a screen now shows (its
+     * doc has a client), each in the version it draws: their builds are
+     * looked at while it is open (stage-builds.ts), so an edit reaches its
+     * Previews.
+     */
+    builtShown: (): string[] => {
+      const shown: string[] = [];
+      for (const [id, pages] of pagesShowing()) {
+        for (const page of pages) {
+          const row =
+            docs.viewers(page.id) > 0 ? mediaSeen(page, id) : undefined;
+          if (row?.kind === "component") {
+            shown.push(row.id);
+          }
+        }
+      }
+      return shown;
+    },
+
     /** Whether the person had artifact `id` on screen at or after `at` (ms epoch). */
     lookedSince: (id: string, at: number): boolean => {
       const row = db.get(id);
@@ -6154,7 +6174,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           kind: shownRow.kind,
           revision: shownRow.revision,
           ...(shownRow.kind === "component"
-            ? { shapes: shapesOf(shownRow) }
+            ? {
+                shapes: shapesOf(shownRow),
+                build: deps.builtMedia(shownRow.id),
+              }
             : {}),
         };
       }

@@ -159,6 +159,12 @@ import type {
   StageWarm,
   StageWritten,
 } from "./stage";
+import type {
+  StageBuild,
+  StageBuildAnswer,
+  StageBuildFiles,
+  StageBuildFilesAsk,
+} from "./stage-build";
 import type { TuneAsk, TuneTraced } from "./stage-tune";
 import type {
   RelayCertified,
@@ -520,6 +526,11 @@ interface ControlTable {
   >;
   sleep: Entry<[], SleepAnswer>;
   spinOffHeld: Entry<[instanceId: string], SpinOffHeld | null>;
+  stageBuild: Entry<[ref: WorkspaceRef, ask: StageBuild], StageBuildAnswer>;
+  stageBuildFiles: Entry<
+    [ref: WorkspaceRef, ask: StageBuildFilesAsk],
+    StageBuildFiles
+  >;
   stageComponents: Entry<
     [ref: WorkspaceRef, query?: DesignQuery | null],
     DesignMap

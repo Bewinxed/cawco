@@ -2,7 +2,6 @@ import { localDashboardPort } from "@cawco/core/ports";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
-import type { StageWarm } from "@cawco/core/stage";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect } from "effect";
@@ -107,12 +106,12 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
   /**
    * THE ONE READ OF WHAT THE HUB KEEPS UP FOR THE PERSON: each stage on a
    * machine in `online` that serves him an artifact waiting on him (itself,
-   * or a decision page showing it, {@link waitsOnPerson}), its maker awake
+   * or, a served preview, a decision page showing it, {@link waitsOnPerson}), its maker awake
    * ({@link makerAwake}), its workspace or place able to run it
    * ({@link runsIn}) and the stage live now (`stageLive`), by the stage's
    * key, with the use that keeps it up: a served preview's server ({@link serveFirst}), a sheet's stage (a
-   * design graph's, or a component a page's Preview shows) with its
-   * canvases compiled (agent stage.ts `warmStage`), each a use that restarts
+   * design graph's own, waiting on him in its panel) with its canvases
+   * compiled (agent stage.ts `warmStage`), each a use that restarts
    * the stage's idle time. Read off served previews alone, a design graph
    * waiting on the person slept under him where a preview did not. A stage
    * asleep is never woken here: one its machine put to sleep to stay within
@@ -134,7 +133,9 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
         row.machineId &&
         online.has(row.machineId) &&
         makerAwake(row) &&
-        (waitsOnPerson(row) || (pages.get(row.id) ?? []).some(waitsOnPerson)) &&
+        // A design graph a page shows is drawn there from its build, which needs no stage up: only its own panel waiting on him keeps its stage up.
+        (waitsOnPerson(row) ||
+          (!sheetOf(row) && (pages.get(row.id) ?? []).some(waitsOnPerson))) &&
         runsIn(workspace)
       ) {
         const kept = keptUp(row);
@@ -348,13 +349,12 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
     );
   };
   /**
-   * The stages decision page `page`'s Previews run on, warmed as the page
-   * goes out, so the person's first open finds them warm: a sheet's stage
-   * started or woken and every canvas shown on it compiled (agent stage.ts
-   * `warmStage`), one warm-up per stage (workspace and toolchain root); a
-   * served preview's server started or woken (`serveFirst`), once per
-   * server. Each is sent and not waited on, and one that fails is logged
-   * and changes nothing the page's write answers. A Canvas shows a drawing,
+   * What decision page `page`'s Previews draw, made ready as the page goes
+   * out, so the person's first open finds it ready: each design graph's
+   * build made current (stage-builds.ts, `ensureBuild`), each served
+   * preview's server started or woken (`serveFirst`), once per server.
+   * Each is sent and not waited on, and one that fails is logged and
+   * changes nothing the page's write answers. A Canvas shows a drawing,
    * which no stage serves.
    */
   const warmPreviews: WarmPreviews = (page, program) => {
@@ -363,19 +363,11 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
         .filter((one) => one.component === "Preview")
         .flatMap((one) => ctx.mediaSeen(page, one.id) ?? [])
     );
-    const sheets = new Map<string, { at: StageAt; warm: StageWarm }>();
     const servers = new Map<string, ArtifactRow>();
     for (const media of shown) {
-      const sheet = sheetOf(media);
       const served = servedOf(media);
-      if (sheet) {
-        const { key, at } = stageOf(sheet);
-        const one = sheets.get(key) ?? {
-          at,
-          warm: { by: `decision page ${page.name}`, canvases: [] },
-        };
-        one.warm.canvases.push(sheet.files);
-        sheets.set(key, one);
+      if (sheetOf(media)) {
+        deps.ensureBuild(media.id, `decision page ${page.name}`);
       } else if (served) {
         servers.set(`${served.workspace}@${served.port}`, media);
       }
@@ -386,12 +378,6 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
         console.warn(`[stage warm-up] failed: ${refused.response.detail}`);
       }
     };
-    for (const { at, warm } of sheets.values()) {
-      deps.lifetime.fork(
-        "stage warm-up",
-        Effect.tryPromise(() => deps.warmStage(at, warm).then(warmed))
-      );
-    }
     for (const media of servers.values()) {
       deps.lifetime.fork(
         "stage warm-up",

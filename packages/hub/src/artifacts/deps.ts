@@ -20,6 +20,7 @@ import type {
   StageWarm,
   StageWritten,
 } from "@cawco/core/stage";
+import type { MediaBuild } from "@cawco/core/stage-build";
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { problem } from "elysia";
@@ -134,6 +135,8 @@ export interface ArtifactServiceDeps {
    * a one-time entry and a pass of the session's own in host mode.
    */
   browse: (instance: InstanceRow, row: ArtifactRow) => Browsed | BrowseProblem;
+  /** What a decision page's media says of design graph `id`'s build (stage-builds.ts `media`); none for anything the hub builds nothing of. */
+  builtMedia: (id: string) => MediaBuild | undefined;
   /** Closes session `instanceId`'s panel: it shows nothing, and every view of it hears so. */
   close: (instanceId: string) => void;
   /**
@@ -220,6 +223,12 @@ export interface ArtifactServiceDeps {
   ) => Promise<PageFolderProblem | undefined>;
   /** Whether a session has ended or takes no input now (artifacts/taker.ts `takesNoInput`), so its marks are a trigger on the artifact. */
   ended: (instance: InstanceRow) => boolean;
+  /**
+   * Design graph `id`'s build for the views that only show it made current
+   * (stage-builds.ts `ensure`), let go: asked of its machine, its files
+   * pulled, the pages showing it told once it moved.
+   */
+  ensureBuild: (id: string, why: string) => void;
   /**
    * Whether a session's asks are over for good (Needs you's rule 4): it
    * finished, its workspace was archived or moved on, its conversation is

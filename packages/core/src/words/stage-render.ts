@@ -33,6 +33,8 @@ export const stageRenderWords = {
   /** A story whose drawing threw on a page, as the stage tells its agent: the story by its export, then the browser's error. */
   storyThrew: (story: string, message: string) =>
     `Story ${story} threw as it drew: ${message}`,
+  seedShared:
+    "This story seeds state of its own, and a preview drawing it beside another story that seeds its own can't keep the two apart. Show it in a preview of its own.",
   seedUnreached: (component: string) =>
     `This story's seed cannot reach ${component}: its beforeEach imports a module that ${component} does not import, so the component reads the page's store, not this story's. Import the store the component reads in beforeEach itself (\`const store = await import("…")\`) and seed it there.`,
   /** Where a sweep stood in a section, as the clause after "it was still". */
