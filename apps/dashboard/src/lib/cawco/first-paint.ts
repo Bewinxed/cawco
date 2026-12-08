@@ -11,6 +11,7 @@
  * Built here, on the server, by key: a field the first paint starts reading
  * is added to its list.
  */
+import type { PreviewFrame } from "@cawco/core/frames";
 import type {
   AgentRow,
   InstanceRow,
@@ -69,6 +70,7 @@ export function servedBoardOf<Project>(read: {
   areas: Area[];
   instances: InstanceRow[];
   machines: AgentRow[];
+  previews: PreviewFrame[];
   projects: Project[];
   pulses: Record<string, SessionPulse>;
   stored: StoredRecent;
@@ -85,6 +87,7 @@ export function servedBoardOf<Project>(read: {
       ),
       verdict: machineVerdict(machine, now),
     })),
+    previews: read.previews,
     projects: read.projects,
     pulses: read.pulses,
     stored: {

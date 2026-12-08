@@ -153,6 +153,7 @@ export const load: LayoutServerLoad = async ({
     projectsRead,
     areasRead,
     storedRead,
+    previewsRead,
     waitsRead,
     forecastRead,
     accountsRead,
@@ -165,6 +166,7 @@ export const load: LayoutServerLoad = async ({
     hubRead(hub.api.projects.get()),
     hubRead(hub.api.areas.get()),
     hubRead(hub.api.stored.get()),
+    hubRead(hub.api.previews.get()),
     lands ? readWaits(fetch) : null,
     // The fleet's usage, so the limits' lines (the desk rail's foot, the
     // phone home's strip) are drawn as they are from the first paint
@@ -190,13 +192,15 @@ export const load: LayoutServerLoad = async ({
     machinesRead.ok &&
     projectsRead.ok &&
     areasRead.ok &&
-    storedRead.ok
+    storedRead.ok &&
+    previewsRead.ok
       ? servedBoardOf({
           instances: rowsRead.value,
           pulses: pulsesRead.value,
           machines: machinesRead.value,
           projects: projectsRead.value,
           areas: areasRead.value.areas,
+          previews: previewsRead.value,
           stored: storedRead.value,
         })
       : null;

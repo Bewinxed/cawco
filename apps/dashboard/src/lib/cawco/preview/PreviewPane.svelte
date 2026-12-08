@@ -5,6 +5,7 @@
     previewMode,
   } from "@cawco/core/comments/model";
   import { named } from "@cawco/core/named";
+  import { framePlaceName } from "@cawco/core/page-wire";
   import { pinName } from "@cawco/core/pin-name";
   import { STAGE_READY_MS } from "@cawco/core/stage";
   import { browserWords } from "@cawco/core/words/browser";
@@ -1214,7 +1215,7 @@
         (previewFrame.loaded || previewFrame.standing !== null)) ||
         undefined}
       class="absolute start-0 top-(--page-top) block h-(--page-h) w-(--page-w) scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
-      style:--page-top={previewFrame.headRoomTaken || paneSheet.inGraph
+      style:--page-top={paneSubject.underHead || paneSheet.inGraph
         ? "0px"
         : "var(--side-room, 0px)"}
       style:--page-h="calc(100% - var(--page-top))"
@@ -1227,6 +1228,7 @@
         previewFrame.loadedFrame(key);
         previewFrame.announce();
       }}
+      name={framePlaceName(previewFrame.place)}
       {src}
       data-scheme={paneSubject.themedFrame ? theme.resolved : undefined}
       title={sideWords.preview}

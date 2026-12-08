@@ -135,6 +135,8 @@ export interface BoardShape {
   machineStatusMoved: (machineId: string) => void;
   /** Every machine whole, in the order they joined, as `GET /api/agents` answers them. */
   machines: () => AgentRow[];
+  /** Every open preview, as the board's `previews` list carries it, read now: what `GET /api/previews` answers. */
+  previews: () => BoardListValues["previews"];
   /** The board's rows, as every reader is handed them. */
   rows: () => BoardRow[];
   /** How many delegates of session `id` run, as the board last read them: no read of its own. */

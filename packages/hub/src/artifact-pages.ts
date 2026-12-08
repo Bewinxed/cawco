@@ -116,6 +116,10 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     ctx.db.artifacts.get(id)?.kind === "page" &&
     ctx.artifacts.program(id) === undefined;
 
+  /** Whether artifact `id` is a decision page: a page whose document is CawCo's host, drawing its program. */
+  const decisionPage = (id: string): boolean =>
+    ctx.db.artifacts.get(id)?.kind === "page" && !htmlPage(id);
+
   /** The key of the origin that serves artifact `id` (preview.ts `originOf`): an HTML page's own, a project's page its project's, else its session's. */
   const originKeyOf = (id: string): string | undefined => {
     if (htmlPage(id)) {
@@ -251,7 +255,8 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
       artifactIds(instanceId),
       ctx.artifacts.stageFor(target.artifact.id),
       pageProject(target.artifact.id),
-      ctx.previewUnavailable(ctx.db.artifacts.get(target.artifact.id))
+      ctx.previewUnavailable(ctx.db.artifacts.get(target.artifact.id)),
+      decisionPage(target.artifact.id)
     );
 
   const publishPreview = (
@@ -271,7 +276,8 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
       pageProject(target.artifact.id),
       state === "open"
         ? ctx.previewUnavailable(ctx.db.artifacts.get(target.artifact.id))
-        : null
+        : null,
+      decisionPage(target.artifact.id)
     );
     ctx.streams.sequence(instanceId, frame);
     ctx.artifactSessions.moved({ kind: "shown", instanceId });

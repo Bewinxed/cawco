@@ -2033,6 +2033,9 @@
     get transcriptShare() {
       return (100 - previewShare) / 100;
     },
+    get sideUnmeasured() {
+      return drawer === null && previewShare > 0;
+    },
     get delegatesOf() {
       return viewId;
     },

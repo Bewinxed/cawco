@@ -1173,6 +1173,7 @@ const make = ({
       schedule();
     },
     machineStatusMoved,
+    previews: () => readList.previews(),
     rows: () => {
       settle();
       return [...sessions.entries.values()];

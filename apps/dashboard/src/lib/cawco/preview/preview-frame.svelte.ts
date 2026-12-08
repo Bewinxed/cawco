@@ -3,7 +3,7 @@
  */
 
 import { type BackoffPolicy, backoffStep } from "@cawco/core/backoff";
-import type { FrameSays } from "@cawco/core/page-wire";
+import type { FramePlace, FrameSays } from "@cawco/core/page-wire";
 import type { PreviewDown, ShownFailure } from "@cawco/core/preview/protocol";
 import { PAGE_SILENT_MS, probePreview } from "@cawco/core/preview/reach";
 import { previewWords } from "@cawco/core/words/preview";
@@ -79,15 +79,6 @@ export class PreviewFrame {
   iframe = $state<HTMLIFrameElement>();
 
   connected = $state(false);
-
-  /**
-   * The page in the frame takes the head's room itself (overlay
-   * `cawco:head-room`): a document CawCo draws (a decision page, a canvas)
-   * whose own scroller pads its top by it, so the frame runs to the card's
-   * top beneath the head. Any other page stands under the room: its layout
-   * is not ours to push down.
-   */
-  headRoomTaken = $state(false);
 
   /**
    * The current frame's page stands drawn: it said it is ready, greeted
@@ -721,24 +712,33 @@ export class PreviewFrame {
     );
   }
 
-  /** Tells the page which artifact it is, where its doc is synced, and the dashboard's theme. */
+  /**
+   * Where the pane stands its page (core `FramePlace`): its head names the
+   * page by its title, so a page that says it too (a decision page's own
+   * title) leaves it out (overlay `data-cawco-headed`); it draws no
+   * scrollbar beside the page, so the page's own is left undrawn (overlay
+   * `data-cawco-bare-scroll`), as its rail's is; and its head's room over
+   * the page's top, px, which a document CawCo draws takes on its own
+   * scroller. Said in the frame's name, which the page reads before its
+   * first paint (core `framePlaceName`), and in the hello.
+   */
+  readonly place = $derived.by((): FramePlace => {
+    const inset = this.#deps.inset();
+    return {
+      headed: !inset,
+      bareScroll: !inset,
+      headRoom: inset ? 0 : (this.#deps.paneLayout.headRoom ?? 0),
+    };
+  });
+
+  /** Tells the page which artifact it is, where its doc is synced, the dashboard's theme, and where it stands. */
   announce() {
     this.connected = false;
     this.post(
       {
         type: "cawco:hello",
         theme: theme.resolved,
-        // The head names the page by its title: a page that says it too (a
-        // decision page's own title) leaves it out (overlay `data-cawco-headed`).
-        headed: !this.#deps.inset(),
-        // The panel draws no scrollbar beside the page: the page's own is
-        // left undrawn (overlay `data-cawco-bare-scroll`), as its rail's is.
-        bareScroll: !this.#deps.inset(),
-        // The head's room over the page's top, px: a document CawCo draws
-        // takes it on its own scroller and says so (`cawco:head-room`).
-        headRoom: this.#deps.inset()
-          ? 0
-          : (this.#deps.paneLayout.headRoom ?? 0),
+        ...this.place,
         ...(this.#deps.paneSubject.artifact
           ? {
               artifact: {
@@ -790,11 +790,6 @@ export class PreviewFrame {
   /** The page said whether it is held (`cawco:held`). */
   heardHeld(message: Record<string, unknown>) {
     this.pageHeld = message.held === true;
-  }
-
-  /** The page said whether it takes the head's room itself (`cawco:head-room`). */
-  heardHeadRoom(message: Record<string, unknown>) {
-    this.headRoomTaken = message.taken === true;
   }
 
   /** The page took its thumbnail (`cawco:captured`), or said why not. */

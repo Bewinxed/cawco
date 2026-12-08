@@ -189,8 +189,14 @@
     askedWas = now;
   });
 
-  /** The surface beside the transcript, on screen or not: a measured pane that splits. */
-  const desktopOpen = $derived(open && phone === false);
+  /**
+   * The surface beside the transcript, on screen or not: a pane that splits,
+   * or one not measured yet (the server's paint), where the split stands open
+   * and its surface stands away by the pane's width alone where the pane will
+   * take it as the sheet (Split `drawerFirst`), so the first paint is the
+   * layout the measured pane keeps.
+   */
+  const desktopOpen = $derived(open && phone !== true);
 
   /**
    * A sheet covers the conversation, so it rises only when asked for while
@@ -378,10 +384,8 @@
   {active}
   after={sheets}
   backLabel="Back to conversation"
-  keys={{
-    width: `cawco.preview.width.${viewId}`,
-    expanded: `cawco.preview.expanded.${viewId}`,
-  }}
+  drawerFirst
+  keep="preview:{viewId}"
   landKey="preview:{viewId}"
   main={children}
   onescape={(event) => previewPane?.parentEscape(event)}

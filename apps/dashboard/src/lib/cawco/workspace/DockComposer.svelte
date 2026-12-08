@@ -9,7 +9,10 @@
    * touch outside it through to the transcript, above the panes and under a
    * drop preview. A side surface expanded over the whole conversation
    * (SideSplit) leaves the transcript no share: the composer is put away
-   * with it.
+   * with it. Before its pane is measured (the server's paint) it sits over
+   * what the stylesheet leaves the transcript, as the split does (Split
+   * `drawerFirst`): beside the surface's floor, or the whole group where
+   * the surface will be the sheet.
    */
   import RegionBoundary from "../RegionBoundary.svelte";
   import Composer from "../transcript/Composer.svelte";
@@ -42,7 +45,8 @@
 <div
   data-slot="dock"
   data-pane-leaf-away={lent.transcriptShare === 0 || undefined}
-  class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--transcript-share) data-pane-leaf-away:invisible"
+  data-side-unmeasured={lent.sideUnmeasured || undefined}
+  class="pointer-events-none absolute inset-y-0 start-0 z-1 w-(--transcript-share) data-pane-leaf-away:invisible data-side-unmeasured:w-transcript-unmeasured data-side-unmeasured:side-drawer:visible data-side-unmeasured:side-drawer:w-full"
   inert={lent.transcriptShare === 0}
   style:--transcript-share="{lent.transcriptShare * 100}%"
 >

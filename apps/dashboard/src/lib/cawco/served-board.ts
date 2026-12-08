@@ -4,6 +4,7 @@
  * it (stores/board.svelte.ts), so neither imports the other.
  */
 
+import type { PreviewFrame } from "@cawco/core/frames";
 import type { HarnessCapabilities } from "@cawco/core/harness";
 import type {
   AgentRow,
@@ -145,6 +146,12 @@ export interface ServedBoard<Project> {
   areas: Area[];
   instances: FirstPaintRow[];
   machines: FirstPaintMachine[];
+  /**
+   * Every open preview, as the board's socket carries them (stores/previews
+   * `takeBoardPreviews`): a conversation's panel stands open beside it from
+   * the first paint, drawn until the socket's first frame.
+   */
+  previews: PreviewFrame[];
   projects: Project[];
   pulses: Record<string, SessionPulse>;
   /** Recent's stored transcripts as the hub keeps them, drawn until its first `stored` frame. */

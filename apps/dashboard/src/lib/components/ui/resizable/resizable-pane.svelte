@@ -21,6 +21,15 @@
       },
       /** Put away on the narrow side of the app's line (`narrow:`): a grid's group the deck does not show while the server's paint stands (PaneGrid `sides`). */
       narrowAway: { true: "narrow:hidden" },
+      /**
+       * Where its group takes the side surface as the sheet (`side-drawer:`),
+       * while the server's paint stands (Split `drawerFirst`): the surface's
+       * pane is put away (`away`), and the page's takes the whole split
+       * (`whole`) over the share paneforge writes on it.
+       */
+      drawer: { away: "side-drawer:hidden", whole: "side-drawer:grow!" },
+      /** Before its split is measured, a side surface's floor as its own width (Split's floor, `min-w-xs`), which `minSize` holds as a share once the width is known. */
+      floored: { true: "min-w-xs" },
     },
   });
 
@@ -36,6 +45,8 @@
     class: className,
     look,
     narrowAway,
+    drawer,
+    floored,
     ...restProps
   }: PaneProps & ResizablePaneLooks = $props();
 
@@ -52,7 +63,10 @@
 </script>
 
 <Pane
-  class={cn(resizablePaneVariants({ look, narrowAway }), className)}
+  class={cn(
+    resizablePaneVariants({ look, narrowAway, drawer, floored }),
+    className
+  )}
   data-slot="resizable-pane"
   bind:ref
   bind:this={pane}

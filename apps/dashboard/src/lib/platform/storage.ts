@@ -29,6 +29,16 @@ function areaOf(area: Area): Storage | null {
   }
 }
 
+/** Every key the area holds; none with no storage. */
+export function storedKeys(area: Area): string[] {
+  try {
+    const storage = areaOf(area);
+    return storage ? Object.keys(storage) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** What `key` holds, or null: nothing stored, or no storage. */
 export function stored(area: Area, key: string): string | null {
   try {

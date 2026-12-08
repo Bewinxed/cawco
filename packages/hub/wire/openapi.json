@@ -21158,6 +21158,33 @@
         }
       }
     },
+    "/api/previews": {
+      "get": {
+        "operationId": "getApiPreviews",
+        "responses": {
+          "200": {
+            "description": "getApiPreviews 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiPreviews200"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiPreviews 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiPreviews422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project-offers": {
       "get": {
         "operationId": "getApiProjectOffers",
@@ -58353,6 +58380,11 @@
           "unavailable": {
             "$ref": "#/components/schemas/PreviewUnavailable",
             "description": "Why the hub knows what it shows can't be shown now (hub\npreview-unavailable.ts): the pane draws it and loads no frame. Absent\nwhile the hub knows nothing in its way; the frame is published again,\nat the same revision, as that moves (its machine away or back, its\nworkspace retired or cut again, its files moved in or lost)."
+          },
+          "underHead": {
+            "description": "Its page draws its own top beneath the panel's floating head: a decision\npage, whose document is CawCo's host (hub decision-program.ts, its root\n`data-cawco-head-room`), pads its own scroller by the head's room. The\npanel runs its frame to the card's top from the frame's first paint;\nlearnt from the page once it had loaded, the frame grew under a page\nalready laid out. Absent for any other page, which stands under the room.",
+            "const": true,
+            "type": "boolean"
           }
         },
         "required": [
@@ -102789,6 +102821,48 @@
         ]
       },
       "getApiPreviewSettings422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiPreviews200": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/PreviewFrame"
+        }
+      },
+      "getApiPreviews422": {
         "type": "object",
         "properties": {
           "code": {
