@@ -1,6 +1,6 @@
 ---
 name: decision-page
-description: "Writes a decision page in CawCo: decision cards, one question each, every option with what it gets, what it costs and what it builds, one recommended, written as an OpenUI Lang program and read back with artifact_read. The one way a choice that is no design reaches the person, Caw's included. Triggers when the person must pick a name, a policy, a scope, an approach or a behaviour before work goes on, or when asked for options that are not designs."
+description: "Writes a decision page in CawCo: decision cards, one question each, every option with what it gets, what it costs and what it builds, one recommended, written as an OpenUI Lang program and read back with artifact_read. The one way a choice work waits on reaches the person, Caw's included. Triggers when the person must pick a name, a policy, a scope, an approach, a behaviour or a small change to a real element before work goes on, or when asked for options that are not a whole design."
 ---
 
 # Decision page
@@ -9,7 +9,7 @@ A decision page is an **interview**: one question per card, in the order the ans
 
 The page is a **page** artifact whose source is a program in OpenUI Lang over CawCo's decision library: [LIBRARY.md](LIBRARY.md) holds every component, its arguments, the syntax and the revision rules. You write the program, never markup. The `show` skill's step 1 comes first; the page opens with `does: "pick"`. Each pick is kept by its decision's id, and a revision keeps every pick whose id it still has. In a project the program is committed to `decisions/<name>/page.oui`; a decision's `after` naming another page's decision (`page#id`) links the two pages. A Send decides a project's page: the hub writes `decisions/<name>/record.json` and `log.md` from the picks (what was chosen, who settled it and why, the note), so read `log.md` for why a page was decided.
 
-Every choice that is no design is a card here, so it is in the Decisions tab, in the record, and something work can wait on: a page of one card (or a few, for one topic), and in a project's Caw thread a one-card page whose card the reply names by its link. A design, one direction or several, is on the design graph (the `show` skill).
+Every choice work waits on is a card here, so it is in the Decisions tab, in the record, and something work can wait on: a page of one card (or a few, for one topic), and in a project's Caw thread a one-card page whose card the reply names by its link. A question whose options are small changes to real elements (a size, a placement, one control's look) is a card too, each option the element live in a `Preview`. A design judged whole (a screen, a direction, one design or several) is on the design graph (the `show` skill).
 
 ## The card
 
@@ -22,7 +22,7 @@ Every choice that is no design is a card here, so it is in the Decisions tab, in
 - **Say what it changes**: the question or the `why` says what the pick changes; mark the option that stands today `current`. A card that depends on an earlier pick names that pick ("With Astro picked, …").
 - **Words first**: the question, lines and costs carry the meaning; media shows it. Name an icon in words ("Attach"). The house face, Geist, draws arrows, dashes, × ≠ ≤ ≥ and the like; write "Done" or "Command-K" for a check mark, a key symbol or an emoji, which the hub refuses.
 
-**Media is words, a diagram or a picture that is no UI.** A `Diagram` (a Mermaid `stateDiagram-v2`, each edge labelled by what the person does) goes in each option when the options differ in a sequence of states their words leave hard to follow. A picture that is no UI (a generated image, a logo, a photograph) is an `Image`: a file beside page.oui or a `generate_image` result by its absolute path. A drawing of what is no screen is a `Canvas`.
+**Media is words, a diagram, a picture or the real element live.** A `Diagram` (a Mermaid `stateDiagram-v2`, each edge labelled by what the person does) goes in each option when the options differ in a sequence of states their words leave hard to follow. A picture that is no UI (a generated image, a logo, a photograph) is an `Image`: a file beside page.oui or a `generate_image` result by its absolute path. A drawing of what is no screen is a `Canvas`. An option that changes a real element is a `Preview` of the design graph story that mounts the element with that option, so the person sees and operates the real thing in the card.
 
 **Fixes from the person's pins** are shown where they pinned: a page is revised with `artifact_update`, and each pin answered in its own thread with what changed (`comment_reply`).
 
@@ -42,7 +42,7 @@ When a pin of his on the page, or a message he typed to a session of the project
 
 1. **List the open choices.** Read the project's prior decisions first: each decided page's `decisions/<name>/log.md` (`folder_read` in a project); build on what they settled and name it in the `why` of any card that rests on it. One Decision per choice the person must make that those decisions, the brief, the code and the design system leave open, each decision and option with a lowercase id that will not change (`row-density`, `quiet`). Done when every open question has a card with its question, its options each with a get, a cost and a builds line, and one recommended with its reason.
 2. **Order them.** The choice others hang on comes first, and each later card names it in `after`. A card whose options change with an earlier answer waits off the page until that answer is in. Done when every card's `after` names only cards above it.
-3. **Make the media** a card needs: a `Diagram` in the program; a picture beside page.oui or by its absolute path; a canvas (`artifact_create` with `kind: "canvas"`, `does: "draw"`) shown with `Canvas`. Done when every Image names its file and every Canvas the id `artifact_create` answered.
+3. **Make the media** a card needs: a `Diagram` in the program; a picture beside page.oui or by its absolute path; a canvas (`artifact_create` with `kind: "canvas"`, `does: "draw"`) shown with `Canvas`; for options that change a real element, one design graph of it with a story per option (the `design-graph` skill), each option's media `Preview("<graph id>", caption, ["<its story>"])`. Done when every Image names its file, every Canvas and Preview the id `artifact_create` answered, and every Preview's story draws.
 4. **Write the program.** Read LIBRARY.md whole, then write `root = Decisions(…)` first, each Decision after it, its Options and its media; decisions that belong together go in a Section. With pictures beside it, write it as `page.oui` in a work folder of your own; without a shell (a project's Caw), write `decisions/<name>/page.oui` with `folder_write` and name pictures by their absolute paths. Done when every id is set, every statement is reachable from root, and the table below passes.
 5. **Publish.** `artifact_create({ kind: "page", name, title, does: "pick", ask, pick, program })` (or `dir` with your work folder in place of `program`; Caw: `kind`, `name`, `title`, `does`, `ask` and `pick` only). A component outside the library is dropped and named in `dropped`. Read the page as the person will see it: `artifact_read` with `png` at 600 and at 390. Done when the answer carries the page's `id`, its `decisions` and `opened: true` (a quick page: `why` says it waits in the composer), `dropped` is empty, and at 1440×790 and 390×844 each card's options are in view together with its question.
 6. **Read the answers.** End your turn. When every card is answered (or they send early), you hear "The page … has new responses since N": call `artifact_read` with that `id` and `since`. Woken by anything else (a pin, after a compaction), read `open_items` first: every question you and your delegates put to them, with each card's pick, note or none. Pass the `seq` it names as `since` next time. Sort each card:
@@ -61,9 +61,9 @@ Each row refuses the page until it is fixed.
 
 | Refuse | Fix |
 | --- | --- |
-| A design of the product's UI: a `Preview`, a wireframe, a mockup, a screenshot of a design | The design graph (the `show` skill), the pick made there |
+| A design judged whole (a screen, a direction), or a wireframe, a mockup or a screenshot standing for a real element | The design graph (the `show` skill), the pick made there; a small change to a real element is a `Preview` of its story |
 | One design under a yes or no | Its design graph to judge (the `show` skill); a go-ahead is `ask` |
-| A `look` card with an option lacking a picture | Every option an `Image` or `Canvas`; media every option shares goes once in the Decision's media |
+| A `look` card with an option lacking a picture | Every option an `Image`, a `Canvas` or a `Preview` of the element live; media every option shares goes once in the Decision's media |
 | A card with no question | The choice in the person's plain words, ending in "?" |
 | An option with no cost line | Its `cost`: what picking it takes away or makes harder |
 | Two Recommended on one card, or none | Exactly one, with its `why` |

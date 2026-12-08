@@ -36,7 +36,7 @@ Add `data-cawco-multiple` to the `[data-cawco-choice]` element; each click toggl
 
 ## How it works
 
-Put a figure last in the card, after the options, the note and the why, so every choice stands in the first screen however tall the figure; two side by side, or `dp-show solo` for one. Each figure explains an idea that is no screen (how a sync moves, what a limit does over a day); a design of the product's UI is on the design graph, never in a page:
+Put a figure last in the card, after the options, the note and the why, so every choice stands in the first screen however tall the figure; two side by side, or `dp-show solo` for one. Each figure explains an idea that is no screen (how a sync moves, what a limit does over a day). A real element is shown live by a program's `Preview` (SKILL.md, The card), and a design judged whole is on the design graph:
 
 ```html
 <div class="dp-show">

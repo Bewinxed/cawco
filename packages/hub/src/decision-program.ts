@@ -19,12 +19,9 @@
  *   and its own on the page, every option's its own in its decision, and an
  *   `after` on the same page names a decision the page has.
  * - Every decision names its kind (core decides.ts), and a `look` one gives
- *   each option a picture (Image or Canvas): a choice of how a picture
- *   looks reaches the person drawn, never told.
- * - It holds no design of the product's UI: a Preview, wherever it stands,
- *   is refused with the design graph named, where a design is judged and
- *   its directions open as one states file each. A page kept before these
- *   rules still loads ({@link readKept}); its next revision meets them.
+ *   each option a picture (Image, Canvas, or Preview of the real element
+ *   live): a choice of how something looks reaches the person drawn, never
+ *   told.
  * - A Dials piece's every control is one the panel draws (core
  *   dial-config.ts): a spring, a curve or any shape it doesn't read is
  *   refused, named with its panel, its path and its kind.
@@ -347,6 +344,7 @@ const cardProblems = (
 const PICTURES: ReadonlySet<string> = new Set<DecisionComponentName>([
   "Image",
   "Canvas",
+  "Preview",
 ]);
 
 /** Whether `value` holds a picture piece, in a Row or Column too. */
@@ -391,7 +389,7 @@ const lookProblems = (root: ElementNode | null): string[] =>
     }
     const ids = bare.map((option) => `"${String(option.props.id)}"`).join(", ");
     return [
-      `Decision "${String(props.id)}" is about how something looks: give each option a picture (Image or Canvas); ${ids} ${bare.length === 1 ? "has" : "have"} none. A picture on the Decision is media its options share. A design of the product's UI is judged on the design graph, not on this page.`,
+      `Decision "${String(props.id)}" is about how something looks: give each option a picture (Image, Canvas, or Preview of the element live); ${ids} ${bare.length === 1 ? "has" : "have"} none. A picture on the Decision is media its options share.`,
     ];
   });
 
@@ -418,18 +416,6 @@ const elementsNamed = (value: unknown, name: string): ElementNode[] => {
     ...Object.values(value.props).flatMap((one) => elementsNamed(one, name)),
   ];
 };
-
-/**
- * Each Preview in the page, wherever it stands (an option's media, the
- * Decision's, a Row's): a design of the product's UI, or a page or preview
- * standing for one, which a decision page never holds. Refused with where
- * it goes instead.
- */
-const designProblems = (root: ElementNode | null): string[] =>
-  elementsNamed(root, "Preview").map(
-    ({ props }) =>
-      `Preview("${String(props.artifact)}"): a decision page holds no design. A design is judged on the design graph (artifact_create kind "component", does "judge"), where their pins are the answer; two or more directions open in that one graph, one states file each, and they pick one with the graph's own pick; a block in your reply shows the design with Preview, its directions side by side with that same pick. A go-ahead is an ask.`
-  );
 
 /**
  * A Dials piece's controls the panel doesn't draw (core dial-config.ts,
@@ -788,7 +774,6 @@ const checkProgram = (
   const whole = wholeArtifacts(program, read, artifact);
   const ids = [
     ...idProblems(read, kinds),
-    ...designProblems(result.root),
     ...lookProblems(result.root),
     ...dialsProblems(result.root),
     ...whole.problems,

@@ -18,7 +18,7 @@ export const REFUSALS = [
   "Size or id captions",
   "Media outside a card",
   "More than one card for a choice already made",
-  "A design of the product's UI",
+  "A design judged whole",
   "One design under a yes or no",
 ] as const;
 

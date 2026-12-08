@@ -1,6 +1,6 @@
 # Mockup contract
 
-A mockup is a figure placed in a card with `{{MK:<id>}}`: a small animated one that explains an idea that is no screen at a glance (how a sync moves, what a limit does over a day). A design of the product's UI is on the design graph, never a mockup. The reader is visual: almost no text beyond what the figure itself shows.
+A mockup is a figure placed in a card with `{{MK:<id>}}`: a small animated one that explains an idea that is no screen at a glance (how a sync moves, what a limit does over a day). A real element is shown live by a program's `Preview`, and a design judged whole on the design graph; a mockup draws neither. The reader is visual: almost no text beyond what the figure itself shows.
 
 ## The fragment
 

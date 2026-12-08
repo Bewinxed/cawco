@@ -23,7 +23,7 @@ A CSS value on an element (a padding, a gap, a corner, a type size) is the perso
 ## Steps
 
 1. **Answer the ask.** Write three values:
-   - `does`: `judge` (use a real thing, live, and pin what reads wrong), `pick` (choose between options that are no design), `try` (run a flow and say whether it works), `draw` (draw or mark up).
+   - `does`: `judge` (use a real thing, live, and pin what reads wrong), `pick` (choose between options: a name, a policy, a behaviour, or small changes to a real element shown live), `try` (run a flow and say whether it works), `draw` (draw or mark up).
    - `ask`: one line, second person, the act and its object in their words: "Judge the three row directions, pick one, and pin what reads wrong"; "Try pairing this browser from the QR to the approved state".
    - `title`: a few plain words, sentence case, naming the thing as the person calls it ("Task row directions"). `name` is the slug for tools and URLs.
 
@@ -33,7 +33,7 @@ A CSS value on an element (a padding, a gap, a corner, a type size) is the perso
    | `does` | Build | Skill |
    | --- | --- | --- |
    | judge | The design graph (`kind: "component"`): one live story of the real piece in its context, fed mock data shaped like the product. With no project behind it, on a stack with no stage, or for a throwaway idea: a design folder (`html` or `dir`), marked with `content` for a document, chart or deck. In your reply instead of the panel: `inline: true` and `Preview("<name>")` in a block. | `design-graph`; `design-explore` for directions or a look value; `screen` for a whole screen |
-   | pick | A decision page, for a choice that is no design (a name, a policy, a scope, a behaviour) | `decision-page` |
+   | pick | A decision page, for a choice work waits on: a name, a policy, a scope, a behaviour, or small changes to real elements, each option a `Preview` of the element live. A design judged whole (a screen, a direction) is `judge`. | `decision-page` |
    | try | A preview of the running app at the flow's first screen: `port` with `serve` (`command`, `cwd`), or `dir` for a built or static app | the project's own run |
    | draw | A canvas (`kind: "canvas"`): a diagram of what is no screen, or an empty one for their sketch | none |
 
