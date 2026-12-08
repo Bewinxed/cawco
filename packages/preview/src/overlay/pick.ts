@@ -101,15 +101,19 @@ export function listenForPicks(
     "click",
     (event) => {
       // Only the person's own press picks: a click a script dispatched or
-      // called (`el.click()`) is never trusted (DOM `Event.isTrusted`).
+      // called (`el.click()`) is never trusted (DOM `Event.isTrusted`). The
+      // node it began on is its composed path's first: inside an open shadow
+      // root (a decision page's cards as a custom element) `target` is the
+      // root's host, which stands in no option.
+      const [pressed] = event.composedPath();
       if (!(
         event.isTrusted &&
         wiring.interacting() &&
-        event.target instanceof Element
+        pressed instanceof Element
       )) {
         return;
       }
-      const option = optionOf(event.target);
+      const option = optionOf(pressed);
       const holder = option && choiceOf(option);
       if (!(option && holder)) {
         return;
