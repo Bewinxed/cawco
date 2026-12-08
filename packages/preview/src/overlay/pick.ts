@@ -35,7 +35,7 @@ export interface PickWiring {
   interacting: () => boolean;
   /** The options a choice holds picked now. */
   picked: (choice: string) => readonly string[];
-  /** A refused write, which the host was already told of. */
+  /** A refused write, which the host and the page were already told of. */
   refused: () => void;
 }
 

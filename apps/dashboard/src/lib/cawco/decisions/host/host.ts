@@ -13,7 +13,7 @@ import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
 import { reportErrorsTo } from "../../error-report.js";
 import { relayAway } from "./away";
 import Host from "./Host.svelte";
-import { bridge, picks, sent, takeServed } from "./page.svelte.js";
+import { bridge, picks, refusal, sent, takeServed } from "./page.svelte.js";
 import { startReferenceFaces } from "./references.svelte.js";
 import { darkOn } from "./scheme.svelte.js";
 
@@ -29,6 +29,9 @@ bridge()?.on("picks", (next) => {
 });
 bridge()?.on("sent", (at) => {
   sent.at = at;
+});
+bridge()?.on("refused", (reason) => {
+  refusal.reason = reason;
 });
 relayAway();
 darkOn(document.documentElement);

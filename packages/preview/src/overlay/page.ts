@@ -942,8 +942,10 @@ function ready() {
  * markup — `data-cawco-choice="hero"` on the element (or a container),
  * `data-option="b"` on each option, `data-cawco-multiple` on the choice to
  * allow several — or calls `cawco.choose`, `cawco.note`, `cawco.set` and
- * `cawco.on("picks", …)`, and hears the person's last Send as the hub
- * keeps it with `cawco.on("sent", …)`; every named field of a page is kept too
+ * `cawco.on("picks", …)`, hears the person's last Send as the hub
+ * keeps it with `cawco.on("sent", …)`, and hears why a write of the
+ * person's was refused, by the bridge's bounds or the hub, with
+ * `cawco.on("refused", …)`; every named field of a page is kept too
  * (fields.ts). All of them read and write the doc's `state` directly; the
  * host relays nothing. The one thing the page asks its host is
  * `cawco.pickPlace`, which needs the host's own pickers. Each write and Send
@@ -957,6 +959,8 @@ function ready() {
 const listeners = new Set<(current: State) => void>();
 /** Who hears the hub's record of the person's last Send (`cawco.on("sent")`). */
 const sentListeners = new Set<(sentAt: string | null) => void>();
+/** Who hears why a write of the person's was refused (`cawco.on("refused")`). */
+const refusedListeners = new Set<(reason: string) => void>();
 /** The last Send each of them heard, so a meta change that is no send tells none. */
 let sentHeard: string | null | undefined;
 
@@ -983,13 +987,25 @@ function failed(
   post("cawco:error", { message: cutShort(message, 300), of });
 }
 
-/** Writes one change into the doc; refused with the bound's sentence, which the host also hears. */
+/**
+ * A write of the person's the page's bounds or the hub refused: the host
+ * hears it, and so does the page (`cawco.on("refused")`), which shows the
+ * picks the hub kept and says why where the person pressed.
+ */
+function refusedWrite(reason: string) {
+  failed("state", reason);
+  for (const listener of refusedListeners) {
+    listener(reason);
+  }
+}
+
+/** Writes one change into the doc; refused with the bound's sentence, which the host and the page also hear. */
 function change(entry: ChoiceChange): Promise<void> {
   const problem = artifact.write(entry);
   if (problem) {
     // A write no press of the person's made is refused to the page's script alone: the person did nothing to hear about.
     if (problem !== NOT_PRESSED) {
-      failed("state", problem);
+      refusedWrite(problem);
     }
     return Promise.reject(new Error(problem));
   }
@@ -1104,7 +1120,7 @@ artifact.watch({
     filesMoved();
     tellDoc();
   },
-  refused: (reason) => failed("state", reason),
+  refused: refusedWrite,
 });
 
 /** The host's theme, once it said one: "light" or "dark". */
@@ -1498,7 +1514,7 @@ function choose(
   return change({ choice, pageHash, options });
 }
 
-/** A refusal the host was already told of; the page stays as stored. */
+/** A refusal the host and the page were already told of (`refusedWrite`); the page stays as stored. */
 const toldHost = () => undefined;
 
 /** Writes the pick a press on an option makes: Comment mode's, which the page never hears. */
@@ -1569,6 +1585,8 @@ declare global {
         (event: "picks", listener: (picks: State) => void): () => void;
         /** When the person last pressed Send, ISO, as the hub keeps it (null before), told now and as it changes. */
         (event: "sent", listener: (sentAt: string | null) => void): () => void;
+        /** Why a write of the person's was refused, in the bounds' or the hub's words, as each is refused; the picks heard next are the ones kept. */
+        (event: "refused", listener: (reason: string) => void): () => void;
       };
       /**
        * Asks the person for a machine and a folder on it, with CawCo's own
@@ -1636,9 +1654,17 @@ Object.defineProperty(window, "cawco", {
       }
     },
     on: ((
-      event: "picks" | "sent",
-      listener: ((current: State) => void) | ((sentAt: string | null) => void)
+      event: "picks" | "sent" | "refused",
+      listener:
+        | ((current: State) => void)
+        | ((sentAt: string | null) => void)
+        | ((reason: string) => void)
     ) => {
+      if (event === "refused") {
+        const heard = listener as (reason: string) => void;
+        refusedListeners.add(heard);
+        return () => refusedListeners.delete(heard);
+      }
       if (event === "sent") {
         const heard = listener as (sentAt: string | null) => void;
         sentListeners.add(heard);

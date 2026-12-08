@@ -85,6 +85,24 @@ export function hearWidths(on?: MediaWidths): {
 /** The picks by decision id, as the hub keeps them now. */
 export const picks = $state<{ now: Record<string, ChoiceEntry> }>({ now: {} });
 
+/**
+ * Why a write of the person's was refused (the bridge's bounds, or the hub:
+ * an agent's browser writes no pick), in the refuser's words, said on the
+ * card they last pressed or typed in (`card`), or on the page when they
+ * pressed none; null while nothing is refused. The picks the page hears
+ * next are the ones the hub kept. A new press on a card takes it down.
+ */
+export const refusal = $state<{ card: string | null; reason: string | null }>({
+  card: null,
+  reason: null,
+});
+
+/** The person pressed or typed in card `card`: what was refused before is taken down, and a refusal now is said there. */
+export const pressedIn = (card: string): void => {
+  refusal.card = card;
+  refusal.reason = null;
+};
+
 /** When the person last pressed Send, ISO, as the hub keeps it (its doc's `meta.sentAt`); null before. */
 export const sent = $state<{ at: string | null }>({ at: null });
 
@@ -175,6 +193,8 @@ export interface Bridge {
       listener: (picks: Record<string, ChoiceEntry>) => void
     ): () => void;
     (event: "sent", listener: (sentAt: string | null) => void): () => void;
+    /** Why a write of the person's was refused, as each is (overlay page.ts `refusedWrite`). */
+    (event: "refused", listener: (reason: string) => void): () => void;
   };
   /** Opens an artifact where a chip of it opens (the host's `openReference`): the refusal's words, or null once it opened. */
   open: (artifact: string) => Promise<string | null>;

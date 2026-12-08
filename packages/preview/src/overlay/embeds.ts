@@ -340,14 +340,36 @@ export function answerEmbedder(deps: EmbeddedDeps): void {
 let laidTo: string | null = null;
 /** The layout last told, so one that didn't move is told once. */
 let laidSaid = "";
+/**
+ * The page's content's own height, whatever its frame's: the root's box
+ * (its height `auto`, so as tall as the body's margin box) with the root's
+ * own margins, or, taller, the farthest the body's content overflows it. The
+ * root's `scrollHeight` is never less than the frame's own height, so a frame
+ * sized by it could grow but never shrink to a short page. A page that sizes
+ * itself to its frame (`height: 100%`, `min-height: 100vh`) is as tall as
+ * the frame it stands in, as it asks.
+ */
+function contentHeight(): number {
+  const root = document.documentElement;
+  const rootStyle = getComputedStyle(root);
+  const box =
+    root.getBoundingClientRect().height +
+    Number.parseFloat(rootStyle.marginTop) +
+    Number.parseFloat(rootStyle.marginBottom);
+  const { body } = document;
+  const overflow = body
+    ? body.getBoundingClientRect().top + window.scrollY + body.scrollHeight
+    : 0;
+  return Math.ceil(Math.max(box, overflow));
+}
 const laidNow = () => {
-  const height = document.documentElement.scrollHeight;
+  const height = contentHeight();
   const top = window.scrollY;
   const laid = {
     type: PAGE_EMBED_LAID,
     height,
     above: top > 0,
-    below: top + window.innerHeight < height - 1,
+    below: top + window.innerHeight < document.documentElement.scrollHeight - 1,
   };
   const now = JSON.stringify(laid);
   if (laidTo && now !== laidSaid) {
@@ -357,12 +379,14 @@ const laidNow = () => {
 };
 /**
  * Tells the page holding this one, at `origin`, how this page is laid out
- * (core `PAGE_EMBED_LAID`): its document's height and whether more of it is
+ * (core `PAGE_EMBED_LAID`): its content's own height ({@link contentHeight})
+ * and whether more of it is
  * above or below what its frame shows, now and again as any of them moves.
  * A decision page's Preview of a page asks it (core `PAGE_EMBED_MEASURE`):
  * the page stands on an origin of its own, so its Preview reads none of it.
- * Its document's box is watched for a change of its height, which its
- * frame's height lays out again, and its scroll for what is past its edges.
+ * Its root's and its body's boxes are watched for a change of its height,
+ * which its frame's height lays out again, and its scroll for what is past
+ * its edges.
  */
 function tellLaid(origin: string): void {
   const watching = laidTo !== null;
@@ -371,7 +395,11 @@ function tellLaid(origin: string): void {
   laidSaid = "";
   laidNow();
   if (!watching) {
-    new ResizeObserver(laidNow).observe(document.documentElement);
+    const resized = new ResizeObserver(laidNow);
+    resized.observe(document.documentElement);
+    if (document.body) {
+      resized.observe(document.body);
+    }
     addEventListener("scroll", laidNow, { passive: true });
   }
 }
