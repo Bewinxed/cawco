@@ -268,6 +268,8 @@ let aloneTools: Alone | null = null;
 const aloneWaiting: Record<string, unknown>[] = [];
 /** The most of that kept, as a host's hello keeps (host-origin.ts). Our call: a page says a handful while it loads. */
 const ALONE_WAITING_MOST = 50;
+/** The page in its own tab stands drawn (`documentDrawn`): its foot bar is read from then, as a host's hello starts it. */
+let aloneDrawn = false;
 const seededId = artifact.id() ?? tag?.dataset.artifact ?? null;
 /** What the tag says the page is when no doc came with it: a folder's or a machine's page (hub preview-server/serve.ts). */
 const taggedKind = MADE_ARTIFACT_KINDS.find((one) => one === tag?.dataset.kind);
@@ -2661,12 +2663,13 @@ let pageFootAsked = false;
  * The page's foot read and told in the next frame the window's size holds
  * in (steady-frame.ts): read on each frame of a drag, it laid the page out
  * ahead of the frame's own layout. Read only once a host has said hello,
- * or the page's own tools stand in its tab (alone.ts): on a page nothing
- * floats over, it laid the whole page out as it mounted, for no one.
+ * or once a page with its own tools in its tab stands drawn (alone.ts): on
+ * a page nothing floats over, it laid the whole page out as it mounted, for
+ * no one.
  */
 function tellPageFoot() {
-  // No host has said hello, nor do the page's own tools stand (alone.ts): none floats anything over the page's foot to tell.
-  if (pageFootAsked || !(greeted || aloneTools)) {
+  // No host has said hello, nor does a page with its own tools stand drawn (alone.ts): none floats anything over the page's foot to tell.
+  if (pageFootAsked || !(greeted || aloneDrawn)) {
     return;
   }
   pageFootAsked = true;
@@ -4862,7 +4865,8 @@ if (alone && artifact.id() && !agentsPage()) {
     pinNumbered: (n) =>
       [...readPins(artifact.doc()).values()].find((one) => one.number === n),
     seen: (id) => seePin(artifact.doc(), id, new Date().toISOString()),
-    session: tag?.dataset.session ?? null,
+    // The doc's word, which a rename moves; the tag's, from the page's load, until the doc says it.
+    session: () => artifact.meta().session ?? tag?.dataset.session ?? null,
     // A canvas comments on its ink alone, by its pen's menu: it has no mode to switch, as in the panel.
     modes: artifact.kind() !== "canvas",
   });
@@ -4870,8 +4874,14 @@ if (alone && artifact.id() && !agentsPage()) {
   for (const message of aloneWaiting.splice(0)) {
     tools.heard(message);
   }
-  // The mode's capsule stands over the page's own foot bar (a decision page's Send).
-  tellPageFoot();
+  // The mode's capsule stands over the page's own foot bar (a decision
+  // page's Send), read once the page stands drawn, as a host's hello comes
+  // only once its frame loaded: read as the tools stood, before the page's
+  // scripts drew it, the bar was none, and the capsule moved up as it came.
+  documentDrawn.then(() => {
+    aloneDrawn = true;
+    tellPageFoot();
+  });
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const scheme = () => takeTheme(dark.matches ? "dark" : "light");
   scheme();

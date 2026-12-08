@@ -255,6 +255,8 @@ export interface ArtifactDocs {
   factsStamp: (id: string) => number;
   /** Artifact `to`'s doc made a copy of `from`'s whole, as one update of `to`'s, by the hub: a held next version's start. */
   fork: (from: string, to: string) => void;
+  /** The artifacts whose docs a client holds joined now. */
+  held: () => string[];
   /** Starts sending `client` every update another makes. */
   join: (id: string, client: ArtifactClient) => Doc;
   leave: (id: string, client: ArtifactClient) => void;
@@ -366,6 +368,8 @@ export const createArtifactDocs = (deps: {
   db: ArtifactsDb;
   /** The hub's lifetime: each doc's idle timer runs on it. */
   lifetime: HubLifetimeShape;
+  /** A client joined the artifact's doc: what the hub keeps current only while a view holds it is written now (server.ts `stampSession`). */
+  joined?: (id: string) => void;
   /** Any update the doc took, from anyone, and whose it was: what waits on the person in it may have moved (Needs you). */
   updated?: (id: string, by: CanvasAuthor) => void;
 }): ArtifactDocs => {
@@ -693,8 +697,13 @@ export const createArtifactDocs = (deps: {
       const entry = load(id);
       entry.clients.add(client);
       deps.lifetime.cancel(entry.idle);
+      deps.joined?.(id);
       return entry.doc;
     },
+    held: () =>
+      [...loaded].flatMap(([id, entry]) =>
+        entry.clients.size > 0 ? [id] : []
+      ),
     leave: (id, client) => {
       const entry = loaded.get(id);
       if (entry?.clients.delete(client)) {

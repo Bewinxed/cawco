@@ -30,7 +30,7 @@ import {
   here,
   mark,
   parentMark,
-  takeLinkedPlace,
+  takeOwnAddress,
   watchHistory,
   watchMedia,
 } from "./boot";
@@ -41,8 +41,8 @@ import { witness } from "./witness";
 // First, before any script of the page's asks for a frame or a timer.
 installHold();
 here.tag = document.currentScript as HTMLScriptElement | null;
-// Before the history watch and any script of the page's: the page never reads it as its own.
-here.linked = takeLinkedPlace();
+// Before the history watch and any script of the page's: the page never reads them as its own.
+here.linked = takeOwnAddress();
 watchHistory();
 watchMedia();
 

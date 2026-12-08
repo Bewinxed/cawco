@@ -22,13 +22,12 @@
 import { previewEnterUrl, previewRoute } from "@cawco/core/preview/routes";
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { previewWords } from "@cawco/core/words/preview";
-import { redirect } from "@sveltejs/kit";
 import { ownOrigin } from "#lib/cawco/own-origin.js";
 import { hubThrough } from "#lib/platform/hub.js";
 import { HUB_UNREACHABLE, hubAsk, hubRefusal } from "#lib/platform/hub-read.js";
 import type { RequestHandler } from "./$types";
 
-/** The places a link may name, as the overlay reads them off the address (overlay boot.ts `takeLinkedPlace`). */
+/** The places a link may name, as the overlay reads them off the address (overlay boot.ts `takeOwnAddress`). */
 const LINKED = ["pin", "card", "change"] as const;
 
 const HTML_ESCAPES: Record<string, string> = {
@@ -73,8 +72,17 @@ export const GET: RequestHandler = async (event) => {
   const hash = linked
     ? `#cawco-${linked}=${encodeURIComponent(url.searchParams.get(linked) ?? "")}`
     : "";
-  // The one origin the hub named is the only one this route sends a browser to.
-  redirect(302, previewEnterUrl(route.origin, ticket, `${place}${hash}`), {
-    external: [route.origin],
+  // The one origin the hub named is the only one this route sends a browser
+  // to, in a window no opener keeps: a page's script that opens this link
+  // holds no window the page loads in, so the load the entry marks as the
+  // person's (hub preview-access.ts `mintLoadMark`) gets the page's write
+  // key however it was followed, a link in a chat or a mail included.
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: previewEnterUrl(route.origin, ticket, `${place}${hash}`),
+      "cache-control": "no-store",
+      "cross-origin-opener-policy": "same-origin",
+    },
   });
 };

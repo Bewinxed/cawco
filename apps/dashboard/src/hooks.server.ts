@@ -104,10 +104,13 @@ export const handle: Handle = async ({ event, resolve }) => {
   // the browser whether the page is going by loading a data image
   // (lib/cawco/leaving.ts, `loadsRefused`), and a refused ask holds the read.
   response.headers.set("content-security-policy", "frame-ancestors 'self'");
-  response.headers.set(
-    "cross-origin-opener-policy",
-    "same-origin-allow-popups"
-  );
+  // A route that keeps no opener at all (an artifact's own tab, routes/artifact) says so itself.
+  if (!response.headers.has("cross-origin-opener-policy")) {
+    response.headers.set(
+      "cross-origin-opener-policy",
+      "same-origin-allow-popups"
+    );
+  }
   return event.isSubRequest
     ? response
     : await compressAnswer(event.request, response);

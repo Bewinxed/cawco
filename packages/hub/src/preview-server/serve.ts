@@ -41,6 +41,7 @@ import {
 } from "@cawco/core/preview/reach";
 import {
   DASHBOARD_COOKIE,
+  LOAD_MARK_PARAM,
   OVERLAY_PATH,
   PREVIEW_ENTER_PATH,
   PREVIEW_ERRORS_PATH,
@@ -97,7 +98,12 @@ import type { ArtifactDocumentRow } from "../db/artifact-documents";
 import { isLoadOrigin } from "../db/previews";
 import { decisionHostFile } from "../decision-host";
 import { DECISION_ASSETS } from "../decision-program";
-import { lockedResponse, type PassCheck, passOf } from "../preview-access";
+import {
+  lockedResponse,
+  type PassCheck,
+  passOf,
+  spendLoadMark,
+} from "../preview-access";
 import { type HostPattern, labelOf, originFor } from "../preview-hosts";
 import {
   type FolderRow,
@@ -233,6 +239,51 @@ const ticketedLoad = (request: Request, dashboards: string[]): boolean => {
   } catch {
     return false;
   }
+};
+
+/**
+ * Whether `request` is a load a person's entry mark may ticket (core
+ * `LOAD_MARK_PARAM`, preview-access.ts `spendLoadMark`): a browser's
+ * navigation, never one the page's own origin started. The mark rides on
+ * the one address the entry sent the browser to, minted by the dashboard's
+ * signed-in redirect, whose answer keeps no opener's window, so no script
+ * of the page's origin holds the window it loads in.
+ */
+const markedLoad = (request: Request): boolean =>
+  navigated(request) && request.headers.get("sec-fetch-site") !== "same-origin";
+
+/**
+ * Whether `request` on origin `key` is a load the page's write key is
+ * ticketed to: the person's load of a page ({@link ticketedLoad}), or one
+ * their entry marked (`mark`, a link followed from any site,
+ * {@link markedLoad}); never a session's pass's.
+ */
+const personsLoad = (
+  request: Request,
+  mark: string | null,
+  lock: PassCheck,
+  key: string,
+  dashboards: string[]
+): boolean => {
+  const pass = passOf(request, lock, key);
+  return (
+    !pass?.instanceId &&
+    (ticketedLoad(request, dashboards) ||
+      (mark !== null && markedLoad(request) && spendLoadMark(mark, pass)))
+  );
+};
+
+/** `received` with the person's load mark (core `LOAD_MARK_PARAM`) taken off its address, and the mark; null when it carries none. */
+const withoutLoadMark = (
+  received: Request
+): { mark: string | null; request: Request } => {
+  const url = new URL(received.url);
+  const mark = url.searchParams.get(LOAD_MARK_PARAM);
+  if (mark === null) {
+    return { mark, request: received };
+  }
+  url.searchParams.delete(LOAD_MARK_PARAM);
+  return { mark, request: new Request(url, received) };
 };
 
 /**
@@ -1412,12 +1463,14 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
 
   /** One request to origin `key`, past the lock; `direct`: it came to an origin's own port, which no CDN stands before. */
   async function serveOrigin(
-    request: Request,
+    received: Request,
     server: Server<ListenerSocket>,
     key: string,
     lock: PassCheck,
     direct: boolean
   ): Promise<Response | undefined> {
+    // The person's load mark is the hub's: what serves the page never sees it.
+    const { request, mark } = withoutLoadMark(received);
     const url = new URL(request.url);
     const { pathname } = url;
     if (pathname === PREVIEW_PING_PATH) {
@@ -1442,12 +1495,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     ) {
       return toHub(request, server, key, lock);
     }
-    // The person's load of a page is ticketed for its write key; a
-    // session's pass none. No file of a page or a folder is served as a
-    // service worker's script.
-    const ticketed =
-      ticketedLoad(request, env.parents()) &&
-      !passOf(request, lock, key)?.instanceId;
+    // No file of a page or a folder is served as a service worker's script.
+    const ticketed = personsLoad(request, mark, lock, key, env.parents());
     if (askedAsServiceWorker(request) && !machineServes(key)) {
       return noServiceWorker();
     }

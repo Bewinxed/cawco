@@ -45,8 +45,8 @@ export interface AloneDeps {
   pinOf: (id: string) => Pin | undefined;
   /** The person looked at pin `id`'s thread (core `seePin`). */
   seen: (id: string) => void;
-  /** What the person calls the session that made the page, as the hub named it on the overlay's tag (`data-session`); null where it named none. */
-  session: string | null;
+  /** What the person calls the session that made the page, as the hub names it (its doc's `meta.session`, else the overlay tag's `data-session`); null where it named none. */
+  session: () => string | null;
   /** The overlay's shadow root, the house tokens already in it (radial.ts `inkChrome`). */
   shadow: ShadowRoot;
 }
@@ -565,7 +565,7 @@ export function startAlone(deps: AloneDeps): Alone {
         "",
         entry.by === "person"
           ? commentWords.you
-          : (deps.session ?? commentWords.agent)
+          : (deps.session() ?? commentWords.agent)
       )
     );
     const when = whenOf(entry.at);
@@ -754,6 +754,8 @@ export function startAlone(deps: AloneDeps): Alone {
       const px = typeof message.px === "number" ? message.px : 0;
       foot = Math.max(0, px);
       bar.style.setProperty("--a-foot", `${foot}px`);
+      // Its first paint is where it stands: unseen until the page's foot was read.
+      bar.style.removeProperty("visibility");
     },
   };
 
@@ -769,6 +771,8 @@ export function startAlone(deps: AloneDeps): Alone {
   });
 
   drawMode();
+  // Laid out but unseen until the page's foot bar is read (page.ts `tellPageFoot`, said as the tools stand), so it never moves once drawn.
+  bar.style.setProperty("visibility", "hidden");
   drawBar();
   root.append(sheet, bar, composer, card);
   deps.shadow.append(root);

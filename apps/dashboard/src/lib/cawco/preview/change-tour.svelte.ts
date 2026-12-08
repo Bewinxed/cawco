@@ -8,6 +8,7 @@ import { untrack } from "svelte";
 import { z } from "zod";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
+import { track } from "#lib/platform/track.js";
 import { askAgain } from "./artifact-doc";
 import type { ChangeLine } from "./ChangeLines.svelte";
 import type { PaneDoc } from "./pane-doc.svelte";
@@ -60,8 +61,14 @@ export class ChangeTour {
   /** Changed since you looked, over the page at the well's foot: told to the page as what covers it. */
   changesTag = $state<HTMLFieldSetElement>();
 
-  /** How tall the page's own foot bar stands over its viewport's foot, px (`cawco:page-foot`): the tools stand above it. */
-  pageFoot = $state(0);
+  /**
+   * How tall the page's own foot bar stands over its viewport's foot, px
+   * (`cawco:page-foot`): the tools stand above it. Null until the page shown
+   * said it, the tools unshown meanwhile (PreviewPane), so they first paint
+   * where they stand and never move once drawn (no layout shift); a new
+   * artifact in the pane is a new page, unsaid again.
+   */
+  pageFoot = $state<number | null>(null);
 
   /** The page's tools over the well's foot (PreviewTools), px tall: Changed since you looked stands above them. */
   toolsHeight = $state(0);
@@ -254,6 +261,13 @@ export class ChangeTour {
   };
   constructor(deps: ChangeTourDeps) {
     this.#deps = deps;
+    $effect(() => {
+      // Read for its change alone: another artifact's page says its own foot.
+      track(this.#deps.paneSubject.artifactId);
+      untrack(() => {
+        this.pageFoot = null;
+      });
+    });
     // Ringed on the page only while the tour is on (ChangesTag turned on).
     $effect(() => {
       const anchors = this.tour

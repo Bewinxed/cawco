@@ -1799,7 +1799,8 @@
       </Alert>
     </div>
   {/if}
-  {#if !(paneSubject.isCanvas || paneSubject.isBrowser || paneSheet.inGraph)}
+  <!-- Drawn once the page said its own foot bar, where it stands from its first paint. -->
+  {#if !(paneSubject.isCanvas || paneSubject.isBrowser || paneSheet.inGraph) && changeTour.pageFoot !== null}
     <PreviewTools
       lift={changeTour.pageFoot}
       bind:height={changeTour.toolsHeight}
