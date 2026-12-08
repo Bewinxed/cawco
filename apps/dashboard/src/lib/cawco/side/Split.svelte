@@ -72,13 +72,15 @@
     /** The name the surface's width and its expansion are kept under for this page (kept-split.svelte.ts). */
     keep: string;
     /**
-     * The pane has not said yet whether it takes its surface as the sheet
-     * instead of the split (a conversation's, before its pane is measured:
-     * layout-policy.svelte.ts `sideDrawer`): meanwhile the surface stands
-     * away by the stylesheet where it will be the sheet (`side-drawer:`), so
-     * the server's paint, and every frame until the pane says, is the page
-     * whole there, as the split the pane settles on will be. The split's
-     * first size once both are known is taken at once.
+     * The pane does not split for certain: it has not said yet whether it
+     * takes its surface as the sheet instead (a conversation's, before its
+     * pane is measured: layout-policy.svelte.ts `sideDrawer`), or it takes
+     * the sheet. Meanwhile the surface stands away by the stylesheet wherever
+     * it is the sheet (`side-drawer:`, the same line by the group's width),
+     * so the server's paint, every frame until the pane says, and the frame
+     * it says the sheet are the page whole, the surface never drawn at the
+     * split's share between them. The split's first size once it splits is
+     * taken at once.
      */
     drawerFirst?: boolean;
     /** What Expand's way back says: "Back to conversation", "Back to board". */
@@ -352,7 +354,7 @@
   });
   /** The split's width is measured: until then it stands as the server drew it. */
   const measured = $derived(laidWidth > DIVIDER);
-  /** The split stands where it will: measured, and its pane has said it splits or takes the sheet. */
+  /** The split stands where it will: measured, and its pane has said it splits. */
   const settled = $derived(measured && !drawerFirst);
   /** Whether the split had its measured size the last time it was sized: a size taken first from the measure is taken at once. */
   let sizedBefore = false;
