@@ -1559,6 +1559,8 @@ export interface Story {
   column: number;
   /** The story's own component, from the toolchain root, when it names one apart from the meta's. */
   component: string | null;
+  /** The element its frame shows (`parameters.crop`, the story's, else the meta's; {@link StoryCrop}); null for the whole drawing. */
+  crop: StoryCrop | null;
   /** Its CSF `name`, the name it is shown by where its export can't hold it (an apostrophe); null when it writes none. */
   display: string | null;
   /** Its form, from `parameters.viewport` (the story's, else the meta's); null when it names none. */
@@ -1587,6 +1589,35 @@ export interface Story {
   records: string | null;
   /** Its CSF `tags`, as the file writes them (`failure`: an error state). */
   tags: string[];
+}
+
+/**
+ * What a story's frame shows of its drawing (`parameters.crop`): the story
+ * is laid out at its own width, as on its screen, and its frame cut
+ * exactly to the border box of the element `selector` names (several: the
+ * box round all of them), `pad` px round it for its shadow or what stands
+ * beside it. Every reading of the frame is that box: the design graph, a
+ * Preview, the render report, the picture. A selector that finds nothing
+ * draws the whole story.
+ */
+export interface StoryCrop {
+  pad: number;
+  selector: string[];
+}
+
+/** A story's `parameters.crop` as its states file writes it, read; null where it is no crop (`{ selector: string | string[], pad?: number }`). */
+export function storyCropOf(value: unknown): StoryCrop | null {
+  if (typeof value !== "object" || value === null || !("selector" in value)) {
+    return null;
+  }
+  const named = value.selector;
+  const selector = (Array.isArray(named) ? named : [named]).filter(
+    (one): one is string => typeof one === "string" && one.trim() !== ""
+  );
+  const pad = "pad" in value ? value.pad : 0;
+  return selector.length > 0
+    ? { selector, pad: typeof pad === "number" && pad > 0 ? pad : 0 }
+    : null;
 }
 
 /** What a story file's default export says every story shares: its args, and the component each mounts unless it names its own. */

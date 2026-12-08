@@ -143,6 +143,7 @@
       args: one.args ?? {},
       code: {},
       component: null,
+      crop: null,
       form:
         one.parameters?.viewport === undefined
           ? null

@@ -39779,8 +39779,16 @@
           "reopened"
         ]
       },
+      "BuiltSizes": {
+        "description": "Each story's size as its build draws it at its own width, cropped\n(core stage.ts `StoryCrop`), measured once on its machine as the build is\nmade: by states file, then story. `w` is null for a story of no width of\nits own, which takes its Preview's. What every view of the story stands\nat from its first paint (reserved-shape.ts `reservedShape`).",
+        "type": "object"
+      },
       "BuiltStories": {
         "description": "Each states file of a build (from the toolchain root), each of its\nstories by its export name with its key: the content of the page, the\nentry's files and the story's own. A Preview loads its stories at their\nkeys, so it loads again only when one of them was built anew.",
+        "type": "object"
+      },
+      "BuiltWidths": {
+        "description": "Each story's own width, px (`parameters.viewport`), by states file then story; null for one with none, which takes its view's.",
         "type": "object"
       },
       "CallerKind": {
@@ -62616,6 +62624,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "sizes": {
+                    "$ref": "#/components/schemas/BuiltSizes",
+                    "description": "Each story's size as its build draws it at its own width, cropped\n(core stage.ts `StoryCrop`), measured once on its machine as the build is\nmade: by states file, then story. `w` is null for a story of no width of\nits own, which takes its Preview's. What every view of the story stands\nat from its first paint (reserved-shape.ts `reservedShape`)."
+                  },
                   "state": {
                     "type": "string",
                     "enum": [
@@ -62624,6 +62636,10 @@
                   },
                   "stories": {
                     "$ref": "#/components/schemas/BuiltStories"
+                  },
+                  "widths": {
+                    "$ref": "#/components/schemas/BuiltWidths",
+                    "description": "Each story's own width, px (`parameters.viewport`), by states file then story; null for one with none, which takes its view's."
                   }
                 },
                 "required": [
@@ -65117,6 +65133,10 @@
             "description": "The story's own component, from the toolchain root, when it names one apart from the meta's.",
             "type": "string"
           },
+          "crop": {
+            "description": "The element its frame shows (`parameters.crop`, the story's, else the meta's; {@link StoryCrop}); null for the whole drawing.",
+            "$ref": "#/components/schemas/StoryCrop"
+          },
           "display": {
             "description": "Its CSF `name`, the name it is shown by where its export can't hold it (an apostrophe); null when it writes none.",
             "type": "string"
@@ -65183,6 +65203,25 @@
           "name",
           "play",
           "tags"
+        ]
+      },
+      "StoryCrop": {
+        "description": "What a story's frame shows of its drawing (`parameters.crop`): the story\nis laid out at its own width, as on its screen, and its frame cut\nexactly to the border box of the element `selector` names (several: the\nbox round all of them), `pad` px round it for its shadow or what stands\nbeside it. Every reading of the frame is that box: the design graph, a\nPreview, the render report, the picture. A selector that finds nothing\ndraws the whole story.",
+        "type": "object",
+        "properties": {
+          "pad": {
+            "type": "number"
+          },
+          "selector": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "pad",
+          "selector"
         ]
       },
       "StrategyChoice": {

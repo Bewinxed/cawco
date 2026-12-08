@@ -27,6 +27,7 @@ import {
   STORY_NAME,
   type Story,
   type StoryOp,
+  storyCropOf,
 } from "@cawco/core/stage";
 import { type NamedStory, shownName } from "@cawco/core/stage-graph";
 import { storyReadWords as reasons } from "@cawco/core/words/story-read";
@@ -1002,6 +1003,7 @@ export function readStoryFile(file: string, text: string): StaticSheet {
     one: Export
   ): Pick<
     Story,
+    | "crop"
     | "display"
     | "form"
     | "formUnread"
@@ -1019,7 +1021,11 @@ export function readStoryFile(file: string, text: string): StaticSheet {
     const own = formOf(reading, parametersOf(reading, one));
     const read =
       "why" in own || own.form ? own : formOf(reading, metaParameters);
+    const crop =
+      storyCropOf(valueAt(reading, parametersOf(reading, one), "crop")) ??
+      storyCropOf(valueAt(reading, metaParameters, "crop"));
     return {
+      crop,
       label: labelOf(text, one.statement),
       form: "why" in read ? null : read.form,
       formUnread:

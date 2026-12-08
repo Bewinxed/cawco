@@ -469,6 +469,21 @@ const StageBuiltSchema = z.object({
   key: z.string(),
   ms: z.number(),
   stories: z.record(z.string(), z.record(z.string(), z.string())),
+  sizes: z
+    .record(
+      z.string(),
+      z.record(
+        z.string(),
+        z.object({
+          h: z.number(),
+          w: z.number().nullable(),
+        })
+      )
+    )
+    .optional(),
+  widths: z
+    .record(z.string(), z.record(z.string(), z.number().nullable()))
+    .optional(),
 });
 
 /** What the daemon answers a build: the hub's still stands, a new one, or why none could be made. */

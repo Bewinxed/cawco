@@ -56,6 +56,8 @@ export interface CanvasBuildOutput {
   inputs: string[];
   /** Each states file's stories, by their export names, each with its own files: its chunk, what it imports statically, and their sheets. */
   stories: Record<string, Record<string, string[]>>;
+  /** Each states file's stories' own widths (`parameters.viewport`); null for one with none. */
+  widths: Record<string, Record<string, number | null>>;
 }
 
 /** The daemon's control method that builds a design graph, or answers that the build the hub holds still stands ({@link StageBuild}). */
@@ -81,9 +83,31 @@ export interface StageBuilt {
   key: string;
   /** How long the build took, ms. */
   ms: number;
+  /** Each story's size as its build draws it ({@link BuiltSizes}); none where nothing could draw it (no browser on its machine). */
+  sizes?: BuiltSizes;
   /** Each states file's stories ({@link BuiltStories}). */
   stories: BuiltStories;
+  /** Each story's own width (`parameters.viewport`), by states file then story; null for one with none. None in a build kept before it was written. */
+  widths?: BuiltWidths;
 }
+
+/**
+ * Each story's size as its build draws it at its own width, cropped
+ * (core stage.ts `StoryCrop`), measured once on its machine as the build is
+ * made: by states file, then story. `w` is null for a story of no width of
+ * its own, which takes its Preview's. What every view of the story stands
+ * at from its first paint (reserved-shape.ts `reservedShape`).
+ */
+export type BuiltSizes = Record<string, Record<string, BuiltSize>>;
+
+/** A story's drawn size, CSS px, laid out at its own width ({@link BuiltWidths}). */
+export interface BuiltSize {
+  h: number;
+  w: number | null;
+}
+
+/** Each story's own width, px (`parameters.viewport`), by states file then story; null for one with none, which takes its view's. */
+export type BuiltWidths = Record<string, Record<string, number | null>>;
 
 /**
  * Each states file of a build (from the toolchain root), each of its
@@ -154,7 +178,12 @@ export const builtFilesBase = (artifact: string): string =>
  * newer one is made, and when one fails.
  */
 export type MediaBuild =
-  | { state: "built"; stories: BuiltStories }
+  | {
+      sizes?: BuiltSizes;
+      state: "built";
+      stories: BuiltStories;
+      widths?: BuiltWidths;
+    }
   | { state: "building" }
   | { state: "failed"; why: string };
 
@@ -178,7 +207,7 @@ export const withArgs = (
 };
 
 /** Each story `stories` names (`Story` or `file:Story`; none: every one) as the build holds it, by its states file, in the build's order. */
-const storiesHeld = (
+export const storiesHeld = (
   built: BuiltStories,
   stories: readonly string[]
 ): { file: string; key: string; story: string }[] =>

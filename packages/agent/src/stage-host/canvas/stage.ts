@@ -149,7 +149,7 @@ import { drawGuides, readLayout } from "./guides";
 import { harnessMarked, harnessWork } from "./harness";
 import { focusOfPage } from "./held-focus";
 import { stageScroll, stillPage } from "./held-scroll";
-import { drawnWidth as inkDrawnWidth } from "./ink";
+import { cropHeld, holdCrop, drawnWidth as inkDrawnWidth } from "./ink";
 import {
   describe,
   drew,
@@ -495,6 +495,8 @@ function mountDrawing(
   dress: () => void
 ): Live {
   was?.mounted?.unmount();
+  uncrops.get(drawing.body)?.();
+  uncrops.delete(drawing.body);
   drawing.body.replaceChildren();
   dress();
   drawing.frame.hidden = false;
@@ -506,8 +508,16 @@ function mountDrawing(
     target.args,
     into
   );
+  // Its frame cut to the element its story names (ink.ts `holdCrop`).
+  const { crop } = target.story;
+  if (crop && !into.error) {
+    uncrops.set(drawing.body, holdCrop(drawing.frame, drawing.body, crop));
+  }
   return { ...target, mounted, into };
 }
+
+/** Each drawing body's crop held, by its body: let go as the body mounts anew. */
+const uncrops = new WeakMap<HTMLElement, () => void>();
 
 /** The component threw as it mounted: the error formula's card, its own Try again (`again`), the error and where it threw under Show details. */
 function faultCard(
@@ -3287,6 +3297,8 @@ function bootColumn(page: Page): Mode {
       if (one.live === live && !one.fault) {
         one.heard = new ResizeObserver(() => laidOut(one));
         one.heard.observe(one.body);
+        // Its frame too: a crop that finds its element (ink.ts `holdCrop`) cuts the frame, never the body.
+        one.heard.observe(one.frame);
       }
     });
   }
@@ -3388,6 +3400,13 @@ function bootColumn(page: Page): Mode {
         stories: () => [
           ...new Set(drawn().map((one) => one.target.story.name)),
         ],
+        uncut: () =>
+          drawn().flatMap((one) => {
+            const { crop, name } = one.target.story;
+            return crop && !one.fault && !cropHeld(one.body)
+              ? [{ selector: crop.selector, story: name }]
+              : [];
+          }),
         // Each drawing as wide as what it draws (ink.ts `drawnWidth`), up to its width.
         width: () => {
           const widths = drawn().flatMap((one) =>

@@ -89,6 +89,7 @@
     probePreview,
     unreachedOf,
   } from "@cawco/core/preview/reach";
+  import { reservedShape, storiesRoom } from "@cawco/core/reserved-shape";
   import {
     CANVAS_EMBED_FAILED,
     CANVAS_EMBED_SEEN,
@@ -167,39 +168,14 @@
   /** A component canvas's widest story, as it says it: its frame is that wide. */
   let saidWidth = $state<number | null>(null);
   /**
-   * Its picture's loading shape, from the page's media (core
-   * `CanvasShapes`), so its skeleton stands at the picture's own shape from
-   * its first paint: the shape an embed of these stories said, as any
-   * browser's Preview heard it; else each story it names as the stage drew
-   * it at the width named (any, where it names none), one under another with the embed's own gap (agent canvas chrome.ts
-   * `cawco-embed`: `--spacing-space-3`). Null where none has been drawn anywhere:
-   * the kit's picture stands in.
+   * Its picture's shape from its first paint, from the page's media, by the
+   * one rule every view of a design reserves by (core reserved-shape.ts
+   * `reservedShape`): each story as its build drew it, else as a view last
+   * said it, else as the stage last drew it; the frame and its skeleton
+   * stand at it, so nothing moves when it draws. Null where none has been
+   * drawn anywhere: the kit's picture stands in.
    */
-  const known = $derived.by(
-    (): {
-      parts: { h: number; w: number | null }[];
-      w: number | null;
-    } | null => {
-      const shapes = held?.shapes;
-      const said = shapes?.said[shapeKey];
-      if (said) {
-        return { parts: [said], w: said.w };
-      }
-      // The stage drew each story at its own width: a shape of another width than the one named is none of this picture's.
-      const parts: { h: number; w: number }[] = [];
-      for (const one of stories) {
-        const shape = shapes?.drawn[one];
-        if (!shape || (namedWidth !== null && shape.w !== namedWidth)) {
-          return null;
-        }
-        parts.push(shape);
-      }
-      if (parts.length === 0) {
-        return null;
-      }
-      return { parts, w: Math.max(...parts.map((one) => one.w)) };
-    }
-  );
+  const known = $derived(reservedShape(held, stories, namedWidth, args));
   /**
    * The design's own width, px: the program's `width`, or the canvas's
    * widest story (as it says it, else as the page's media knows it) where
@@ -215,6 +191,21 @@
     ];
     const widest = Math.max(...widths);
     return framed && widest > 0 ? widest : undefined;
+  });
+  /**
+   * The width its frame's window stands at, px, where that is wider than its
+   * picture (core reserved-shape.ts `storiesRoom`): its stories lay out at their
+   * own width, and the box shows the part of the window its picture is, the
+   * crop's (core stage.ts `StoryCrop`). A frame as narrow as its crop laid a
+   * dialog's popover out against a 530px window, 443px wide and 40px taller
+   * than it draws at its own 1440. Null: the frame is its picture's width.
+   */
+  const room = $derived.by(() => {
+    const at =
+      held?.kind === "component"
+        ? storiesRoom(held, stories, namedWidth)
+        : null;
+    return at !== null && picture !== undefined && at > picture ? at : null;
   });
   /** A page taller than its frame: more is above or below what it shows (the edge fade's cue). */
   let more = $state({ above: false, below: false });
@@ -236,18 +227,22 @@
     pageSized && picture !== undefined ? screenHeight(picture) : null
   );
   /**
-   * A canvas's frame's height until it says its own: a screen's at its
-   * width, under its skeleton and clipped to its box, so it boots in a
-   * viewport like a screen's. At no height it drew in a viewport 0 tall: a
-   * story sized to `100dvh` until it measures itself (the calls page's
-   * crop) was judged one that fills its screen and stood 900px tall, and
-   * the browser holds a frame of no area's animation frames.
+   * A canvas's frame's height until it says its own: the shape it reserves
+   * ({@link known}), which it draws at, so nothing moves; with none known,
+   * a screen's at its width, under its skeleton and clipped to its box, so
+   * it boots in a viewport like a screen's. At no height it drew in a
+   * viewport 0 tall, and the browser holds a frame of no area's animation
+   * frames.
    */
-  const bootHeight = $derived(
-    screen
-      ? undefined
-      : `${screenHeight(namedWidth ?? known?.w ?? FORMS.desk)}px`
-  );
+  const bootHeight = $derived.by(() => {
+    if (screen) {
+      return;
+    }
+    if (known) {
+      return `calc(${known.parts.reduce((all, part) => all + part.h, 0)}px + ${known.parts.length - 1} * var(--spacing-space-3))`;
+    }
+    return `${screenHeight(namedWidth ?? FORMS.desk)}px`;
+  });
   /** The frame's height: its screen's own, or as tall as it says it is; none until then, its class's 16:10. */
   const framedHeight = $derived.by(() => {
     const height = screenTall ?? tall;
@@ -907,7 +902,12 @@
         "relative",
         picture === undefined ? "w-full" : "flex-none",
         reserved && (heldHeight === null ? "aspect-16/10" : "min-h-(--held-h)"),
-        !(screen || tall !== null) && "overflow-clip",
+        (room !== null || !(screen || tall !== null)) && "overflow-clip",
+        // A frame wider than its box draws its edge on the box, the part it shows: on the frame, its far side stood cut off.
+        room !== null &&
+          drawn &&
+          shaped &&
+          "rounded-xs outline-1 -outline-offset-1 outline-tx/10",
       ]}
       data-cawco-embed-place={id}
       style:--held-h={reserved ? heldHeight : undefined}
@@ -969,12 +969,15 @@
         </div>
       {:else}
         {#if ready}
+          <!-- It loads the moment its turn starts (embed-turns.ts), never lazily: a lazy frame below the view stayed blank while it held one of the page's few boot places until its boot ran out, and every frame after it waited. -->
           <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load says the frame is drawn, so the wait stands until then. -->
           <!-- biome-ignore lint/security/useIframeSandbox: the previewed app runs on its own origin (the preview proxy's), which is the boundary; a sandbox would take the forms, popups and downloads it is being tried with. -->
           <iframe
             bind:this={frame}
             class={[
-              "block w-full rounded-xs border-0 bg-bg outline-1 -outline-offset-1 outline-tx/10 transition-opacity duration-(--duration-base)",
+              "block rounded-xs border-0 bg-bg transition-opacity duration-(--duration-base)",
+              room === null &&
+                "w-full outline-1 -outline-offset-1 outline-tx/10",
               tall === null &&
                 screenTall === null &&
                 (screen
@@ -987,12 +990,12 @@
             data-shape={shape}
             data-slot="embed"
             data-turn={turnState}
-            loading="lazy"
             onload={() => {
               drawn = true;
             }}
             src={ready}
             style:block-size={framedHeight ?? bootHeight}
+            style:inline-size={room === null ? undefined : `${room}px`}
             title={named()}
             {@attach (node) => {
               if (!(drawn && shaped)) {

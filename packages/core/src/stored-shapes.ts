@@ -6280,6 +6280,15 @@ const SheetMetaShape = /* @__PURE__ */ builtOnUse(() =>
   )
 );
 
+const StoryCropShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ pad: z.number(), selector: z.array(z.string()) }),
+    "StoryCrop",
+    "packages/core/src/stage.ts"
+  )
+);
+export type StoryCropOutput = z.output<typeof StoryCropShape>;
+
 const FormNameShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.enum(["phone", "tablet", "desk"]),
@@ -6308,6 +6317,7 @@ const StoryShape = /* @__PURE__ */ builtOnUse(() =>
       code: z.record(z.string(), z.string()),
       column: z.number(),
       component: z.string().nullable(),
+      crop: StoryCropShape.unwrap().nullable(),
       display: z.string().nullable(),
       form: FormShape.unwrap().nullable(),
       formUnread: z.string().nullable(),

@@ -2341,7 +2341,17 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
     for (const file of loaded ? [loaded.path, ...loaded.dependencies] : []) {
       read.inputs.add(resolve(root, file));
     }
-    return builtOf(read, stories);
+    return {
+      ...builtOf(read, stories),
+      widths: Object.fromEntries(
+        Object.entries(plans).map(([file, plan]) => [
+          file,
+          Object.fromEntries(
+            plan.stories.map((story) => [story.name, story.width])
+          ),
+        ])
+      ),
+    };
   } finally {
     if (nodeEnv === undefined) {
       delete process.env.NODE_ENV;
@@ -2355,7 +2365,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
 function builtOf(
   read: BuiltRead,
   stories: Record<string, string[]>
-): CanvasBuildOutput {
+): Omit<CanvasBuildOutput, "widths"> {
   if (read.document === null) {
     throw new Error("The build wrote no canvas page.");
   }
