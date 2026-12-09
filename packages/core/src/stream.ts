@@ -631,12 +631,15 @@ import type { TailnetServing } from "./tailnet-https";
  *    sent goes (`POST /api/projects/:id/suggestions/sent`); the starters
  *    (`starters.changed`, `POST …/starters/outcome`) are gone. A page built
  *    for 125 reads starters, so it reloads first.
+ * 127: a story no longer carries `judgeAt`: the design graph switches to
+ *    every story's own width as he steps to it. A page built for 126
+ *    reads it, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 126;
+export const WIRE_PROTOCOL = 127;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

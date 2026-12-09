@@ -539,21 +539,6 @@ export interface Form {
 }
 
 /**
- * How the design graph's panel meets the width a story is written for
- * (`parameters.judgeAt`), on a story that names one (`parameters.viewport`)
- * and is drawn at a width meant for another device: `switch` sets the
- * view's width to the story's as he steps to it and puts his own back as
- * he steps away; `suggest` leaves his width and marks the story's own on
- * the View's Width, one press away. A story that writes neither is met by
- * `suggest`.
- */
-export const JUDGE_AT = ["switch", "suggest"] as const;
-export type JudgeAt = (typeof JUDGE_AT)[number];
-/** `value` as one of the {@link JUDGE_AT}, or undefined when it is none. */
-export const judgeAtOf = (value: unknown): JudgeAt | undefined =>
-  JUDGE_AT.find((one) => one === value);
-
-/**
  * What the stage's own page drew of one frame: `unseen` until it drew it
  * since its file last changed; `empty` a frame that drew nothing.
  */
@@ -1591,8 +1576,6 @@ export interface Story {
   formUnread: string | null;
   /** The story its flow move starts from (`from`), when it declares one with a `play`. */
   from: string | null;
-  /** How the panel meets its form's width ({@link JudgeAt}, `parameters.judgeAt`, the story's, else the meta's); null when it writes none or has no form. */
-  judgeAt: JudgeAt | null;
   /** Its doc comment in plain words, the frame's label; null when it has none (`unnamed`). */
   label: string | null;
   line: number;

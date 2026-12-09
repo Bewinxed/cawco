@@ -59,7 +59,6 @@
     directionKey,
     distinctDirections,
     GRAPH_WIDTHS,
-    type JudgeAt,
     type PropMeta,
     STORY_FILE,
   } from "@cawco/core/stage";
@@ -1424,32 +1423,29 @@
   /**
    * The widths the stage is drawn at, each a device's glyph and its name
    * ("Phone, 390"): the story's own first where no listed width is it (a
-   * desk story at 1280), under its nearest device's glyph, so one press
-   * draws it at its own as it does at a listed one. The story's own is
-   * `suggested` while the stage is drawn for another device (`suggest`).
+   * desk story at 1280), under its nearest device's glyph, so it shows lit
+   * as the panel switches to it.
    */
   const widths = $derived.by(() => {
-    const own = judged?.width ?? null;
     const listed = GRAPH_WIDTHS.map((one) => ({
       value: one.value,
       icon: DEVICE_ICONS[one.device],
       label: words.widthOf(words[one.device], figure(one.value)),
     }));
-    const all =
-      own === null || GRAPH_WIDTHS.some((one) => one.value === own)
-        ? listed
-        : [
-            {
-              value: own,
-              icon: DEVICE_ICONS[deviceNearest(own)],
-              label: words.widthOf(words[deviceNearest(own)], figure(own)),
-            },
-            ...listed,
-          ];
-    return all.map((one) => ({
-      ...one,
-      suggested: one.value === suggestedWidth,
-    }));
+    return ownWidth === null ||
+      GRAPH_WIDTHS.some((one) => one.value === ownWidth)
+      ? listed
+      : [
+          {
+            value: ownWidth,
+            icon: DEVICE_ICONS[deviceNearest(ownWidth)],
+            label: words.widthOf(
+              words[deviceNearest(ownWidth)],
+              figure(ownWidth)
+            ),
+          },
+          ...listed,
+        ];
   });
   /** The stepper's name swap: it slides the way the step went (motion/list-swap). */
   const stepSwap = new ListSwap<never>();
@@ -1574,12 +1570,11 @@
 
   /**
    * The width the story the stage stands at is written for (its
-   * `parameters.viewport`) and how it asks to be met there (core stage.ts
-   * `JudgeAt`, suggest where it writes none); null for content, a state
-   * that names no width, or one drawn as its own story at the width picked
-   * (its phone twin at 390).
+   * `parameters.viewport`); null for content, a state that names no width,
+   * or one drawn as its own story at the width picked (its phone twin at
+   * 390).
    */
-  const judged = $derived.by((): { judgeAt: JudgeAt; width: number } | null => {
+  const ownWidth = $derived.by((): number | null => {
     if (content || !keptState) {
       return null;
     }
@@ -1590,29 +1585,17 @@
     ) {
       return null;
     }
-    const width = keptVariant?.width ?? keptState.width;
-    if (width === null) {
-      return null;
-    }
-    return {
-      width,
-      judgeAt: keptVariant?.judgeAt ?? keptState.judgeAt ?? "suggest",
-    };
+    return keptVariant?.width ?? keptState.width;
   });
-  /** A story `width` px wide drawn at `pick` stands for another device than it is written for (the graph's width nearest each): Adapt draws at the stage's own width. A story drawn at a width of its own device says nothing: a desk story under Adapt on a desk-wide stage. */
-  const apart = (width: number, pick: "adapt" | number): boolean => {
-    const drawnAt = pick === "adapt" ? stageAcross : pick;
-    return drawnAt > 0 && deviceNearest(width) !== deviceNearest(drawnAt);
-  };
   /**
-   * A switch the panel made for a story set to `switch`: the width he had
+   * A switch the panel made for a story written for one width: the width he had
    * before it, put back as he steps away, and the width it moved to. Null
    * once he picks a width himself: his pick stands.
    */
   let switched: { back: "adapt" | number; to: number } | null = null;
   /** The story the stage stood at when the width was last judged, by its file, state and variant. */
   let judgedAt: string | null = null;
-  // Stepping to a story set to `switch` draws it at its own width, and
+  // Stepping to a story written for one width draws it at that width, and
   // stepping away puts his width back; a width he picks in between stands.
   // Judged on each step alone, never as he picks a width.
   $effect(() => {
@@ -1626,18 +1609,14 @@
       const had =
         switched && widthPick === switched.to ? switched.back : widthPick;
       switched = null;
-      if (judged?.judgeAt === "switch" && had !== judged.width) {
-        switched = { back: had, to: judged.width };
-        widthPick = judged.width;
+      if (ownWidth !== null && had !== ownWidth) {
+        switched = { back: had, to: ownWidth };
+        widthPick = ownWidth;
       } else {
         widthPick = had;
       }
     });
   });
-  /** The story's own width, while it is drawn for another device: the Width marks it, one press away. */
-  const suggestedWidth = $derived(
-    judged && apart(judged.width, widthPick) ? judged.width : null
-  );
   /** A scale as a figure, under 1:1; null at 1:1. */
   const percentOf = (scale: number | undefined) =>
     scale !== undefined && scale < SCALED_UNDER
@@ -2133,9 +2112,7 @@
               ></DropdownMenu.RadioItem
             >
             {#each widths as one (one.value)}
-              <DropdownMenu.RadioItem
-                data-suggested={one.suggested || undefined}
-                value={String(one.value)}
+              <DropdownMenu.RadioItem value={String(one.value)}
                 ><one.icon data-box /><span>{one.label}</span
                 ></DropdownMenu.RadioItem
               >
@@ -2221,7 +2198,6 @@
           value: String(one.value),
           icon: one.icon,
           label: one.label,
-          suggested: one.suggested,
         })),
       ]}
       value={widthValue}
