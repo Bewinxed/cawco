@@ -44,7 +44,7 @@
     keys?: string;
     /** Its name, for the screen reader and in its tooltip. */
     label: string;
-    /** The one the switch suggests (what its content is meant for), while another is chosen: its symbol in the brand ink a recommended option's tag wears (BarItem `brand`). A symbol segment's alone. */
+    /** The one the switch suggests (what its content is meant for), while another is chosen: hollow in a muted ring where the chosen one is filled, its symbol in the brand ink a recommended option's tag wears (BarItem `brand`). A symbol segment's alone. */
     suggested?: boolean;
     /** Its tooltip's words, where they say more than its name. */
     tip?: string;
