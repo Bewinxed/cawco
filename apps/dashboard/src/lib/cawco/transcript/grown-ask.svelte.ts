@@ -71,6 +71,13 @@ export interface ParkedAsk extends AskCommon {
     card: string,
     change: { options: string[] } | { note: string }
   ) => string | null;
+  /**
+   * Its design opened at full size on its graph, at direction `key` (none:
+   * as it stands), on the panel of the conversation the composer writes to,
+   * whichever session made the design: the card's open and each option's
+   * expand. Why it was not opened, in words, else null.
+   */
+  onopen: (key: string | null) => Promise<string | null>;
   onpick: (file: string) => string | null;
   /** Answered in the person's own words, with no pick; a sentence when it was not kept. */
   onwords: (words: string) => string | null;

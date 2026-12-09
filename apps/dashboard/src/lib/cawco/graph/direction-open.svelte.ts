@@ -12,15 +12,22 @@ import { openReference } from "../reference-open.svelte";
 /** The direction each artifact's graph is asked to bring in front, by its key (core `directionKey`), until it has. */
 export const directionsAsked = new SvelteMap<string, string>();
 
-/** Design `artifactId` opened at full size on its graph, at direction `key` (none: as it stands); why it was not, in words, else null. */
+/**
+ * Design `artifactId` opened at full size on its graph, at direction `key`
+ * (none: as it stands), on the panel of `here`, the conversation the pick
+ * stands in: a delegate's design opens beside its parent's conversation on
+ * screen, not on the delegate's own panel off screen. Why it was not, in
+ * words, else null.
+ */
 export function openDirection(
   artifactId: string,
-  key: string | null
+  key: string | null,
+  here: string
 ): Promise<string | null> {
   if (key === null) {
     directionsAsked.delete(artifactId);
   } else {
     directionsAsked.set(artifactId, key);
   }
-  return openReference(artifactId, { top: true });
+  return openReference(artifactId, { top: true }, here);
 }

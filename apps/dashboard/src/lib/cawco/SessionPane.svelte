@@ -64,6 +64,7 @@
   import { findIn } from "./find/conversation-find.svelte";
   import DirectionDrawing from "./graph/DirectionDrawing.svelte";
   import { followDrawing, tellDrawnShape } from "./graph/design-drawing";
+  import { openDirection } from "./graph/direction-open.svelte";
   import HarnessBlock from "./HarnessBlock.svelte";
   import { harnessBlockOf } from "./harness-block.svelte";
   import CawFace from "./home/CawFace.svelte";
@@ -1562,6 +1563,7 @@
     onchoose: (card, change) => parkedQueue.choose(item, card, change),
     onwords: (words) => parkedQueue.answerInWords(item, words),
     onanswered: () => parkedQueue.answered(item),
+    onopen: (key) => openDirection(item.artifact.id, key, viewId),
   });
   /** One ask the composer grows into: a parked row or a pick, and the delegate whose pick it is, by name; null for its own. */
   interface ComposerEntry {
