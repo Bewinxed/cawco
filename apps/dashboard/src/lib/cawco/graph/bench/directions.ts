@@ -112,6 +112,7 @@ export const traySheet = (
     form: null,
     formUnread: null,
     from: null,
+    judgeAt: null,
     play: false,
     readOnly: null,
     records: null,

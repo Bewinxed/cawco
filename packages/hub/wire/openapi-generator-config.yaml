@@ -229,6 +229,7 @@ typeOverrides:
     StageToolchain: OpenEnums.StageToolchain
     StagesSource: OpenEnums.StagesSource
     StagesTemplate: OpenEnums.StagesTemplate
+    StoryJudgeAt: OpenEnums.StoryJudgeAt
     StreamRelayState: OpenEnums.StreamRelayState
     SuggestionGlyph: OpenEnums.SuggestionGlyph
     SuggestionPlace: OpenEnums.SuggestionPlace

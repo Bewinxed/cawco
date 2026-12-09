@@ -20,6 +20,7 @@ import {
 import {
   type ComponentDoc,
   type Form,
+  judgeAtOf,
   type PropKind,
   type PropMeta,
   type SheetOnPage,
@@ -459,6 +460,7 @@ function storyOf(value: unknown): Story | null {
     form: formOf(raw.form),
     formUnread: text(raw.formUnread, SHEET_BOUNDS.text),
     from: nameText(raw.from),
+    judgeAt: judgeAtOf(raw.judgeAt) ?? null,
     play: raw.play === true,
     display: text(raw.display, SHEET_BOUNDS.text),
     records: nameText(raw.records),

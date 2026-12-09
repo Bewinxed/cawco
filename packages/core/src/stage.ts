@@ -499,6 +499,16 @@ export const GRAPH_WIDTHS = [
   { value: 1440, device: "desk" },
   { value: 1920, device: "wide" },
 ] as const;
+/** A device the design graph's View draws at ({@link GRAPH_WIDTHS}). */
+export type GraphDevice = (typeof GRAPH_WIDTHS)[number]["device"];
+/** The device a frame `width` px wide is drawn for: the graph's width nearest it. */
+export const deviceNearest = (width: number): GraphDevice =>
+  GRAPH_WIDTHS.reduce((best, one) =>
+    Math.abs(one.value - width) < Math.abs(best.value - width) ? one : best
+  ).device;
+/** The device `width` is the width of: one of the graph's widths, or a preset's ({@link FORMS}); undefined for a width of its own. */
+export const deviceNamed = (width: number): GraphDevice | undefined =>
+  GRAPH_WIDTHS.find((one) => one.value === width)?.device ?? formNamed(width);
 /** The design graph's widths as a sentence names them: "390, 768, 1440, 1920". */
 export const GRAPH_WIDTHS_SAID = GRAPH_WIDTHS.map((one) => one.value).join(
   ", "
@@ -530,6 +540,21 @@ export interface Form {
   name: FormName | "custom";
   width: number;
 }
+
+/**
+ * How the design graph's panel meets the width a story is written for
+ * (`parameters.judgeAt`), on a story that names one (`parameters.viewport`)
+ * and is drawn at a width meant for another device: `switch` sets the
+ * view's width to the story's as he steps to it and puts his own back as
+ * he steps away; `suggest` leaves his width and says the story is meant for
+ * its own, with one press that switches. A story that writes neither is
+ * met by `suggest`.
+ */
+export const JUDGE_AT = ["switch", "suggest"] as const;
+export type JudgeAt = (typeof JUDGE_AT)[number];
+/** `value` as one of the {@link JUDGE_AT}, or undefined when it is none. */
+export const judgeAtOf = (value: unknown): JudgeAt | undefined =>
+  JUDGE_AT.find((one) => one === value);
 
 /**
  * What the stage's own page drew of one frame: `unseen` until it drew it
@@ -1569,6 +1594,8 @@ export interface Story {
   formUnread: string | null;
   /** The story its flow move starts from (`from`), when it declares one with a `play`. */
   from: string | null;
+  /** How the panel meets its form's width ({@link JudgeAt}, `parameters.judgeAt`, the story's, else the meta's); null when it writes none or has no form. */
+  judgeAt: JudgeAt | null;
   /** Its doc comment in plain words, the frame's label; null when it has none (`unnamed`). */
   label: string | null;
   line: number;
