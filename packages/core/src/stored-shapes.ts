@@ -1847,6 +1847,7 @@ const NeutralOriginShape = /* @__PURE__ */ builtOnUse(() =>
             "peer-send-message",
             "projects-relay",
             "session-inbox",
+            "external-event",
           ])
           .optional(),
       }),

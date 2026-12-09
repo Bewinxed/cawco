@@ -485,7 +485,8 @@ export type NeutralOrigin =
         | "scheduled-trigger"
         | "peer-send-message"
         | "projects-relay"
-        | "session-inbox";
+        | "session-inbox"
+        | "external-event";
     }
   | { kind: "coordinator" }
   | { kind: "unclassified" }

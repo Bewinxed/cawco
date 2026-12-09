@@ -6379,6 +6379,7 @@ public enum OpenEnums {
 
     /// `#/components/schemas/NeutralOriginSubkind`.
     public enum NeutralOriginSubkind: OpenEnum {
+        case externalEvent
         case peerSendMessage
         case projectsRelay
         case scheduledTrigger
@@ -6388,6 +6389,7 @@ public enum OpenEnums {
 
         public init(rawValue: String) {
             switch rawValue {
+            case "external-event": self = .externalEvent
             case "peer-send-message": self = .peerSendMessage
             case "projects-relay": self = .projectsRelay
             case "scheduled-trigger": self = .scheduledTrigger
@@ -6398,6 +6400,7 @@ public enum OpenEnums {
 
         public var rawValue: String {
             switch self {
+            case .externalEvent: "external-event"
             case .peerSendMessage: "peer-send-message"
             case .projectsRelay: "projects-relay"
             case .scheduledTrigger: "scheduled-trigger"
@@ -6410,7 +6413,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.peerSendMessage, .projectsRelay, .scheduledTrigger, .sessionInbox]
+        public static let allCases: [Self] = [.externalEvent, .peerSendMessage, .projectsRelay, .scheduledTrigger, .sessionInbox]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

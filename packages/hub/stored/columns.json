@@ -12960,7 +12960,8 @@
                   "scheduled-trigger",
                   "peer-send-message",
                   "projects-relay",
-                  "session-inbox"
+                  "session-inbox",
+                  "external-event"
                 ]
               }
             },
@@ -13701,7 +13702,8 @@
                           "scheduled-trigger",
                           "peer-send-message",
                           "projects-relay",
-                          "session-inbox"
+                          "session-inbox",
+                          "external-event"
                         ]
                       }
                     },
