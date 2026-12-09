@@ -27,9 +27,7 @@
    * least wide or wider, folded on a phone's, until he chooses); each line
    * a link to its ring on the stage, its mark the ring's own, solid for
    * what came in or changed, dashed for what went. Two states that don't
-   * differ say so in the glass. A story drawn at a width meant for
-   * another device than its own says the one it is meant for, with a
-   * press that switches the view's width to it (`meant`).
+   * differ say so in the glass.
    */
   import type { StageDifferences } from "@cawco/core/stage-graph";
   import { graphWords as words } from "@cawco/core/words/graph";
@@ -50,7 +48,6 @@
     stale = false,
     frame,
     compare = null,
-    meant = null,
     lang,
     onflip,
     ondifference,
@@ -74,12 +71,6 @@
       name: string;
       read: StageDifferences | null;
     } | null;
-    /**
-     * The story is meant for another device than the width it is drawn at
-     * (core stage.ts `JudgeAt`): what it is meant for in words, the
-     * switch's name, and the switch.
-     */
-    meant?: { label: string; onswitch: () => void; said: string } | null;
     /** The page's language, for its figures. */
     lang: string | undefined;
     /** The state compared with pressed: shown in the kept one's place, or back. */
@@ -156,7 +147,7 @@
        glass under the panel's head (The Title Bars Follow Liquid Glass
        Rule): it takes no room, so the drawing stays where it stands.
        Nothing between its glasses takes a press from the drawing. -->
-  {#if stale || compare || variant || meant}
+  {#if stale || compare || variant}
     <div
       class="pointer-events-none absolute inset-x-0 top-(--notices-top) z-2 flex min-w-0 flex-col items-start gap-space-2 px-space-3 [&>*]:pointer-events-auto"
       data-slot="stage-notices"
@@ -178,20 +169,6 @@
               >{words.staleShort}</span
             >
           </p>
-        </BarGlass>
-      {/if}
-      {#if meant}
-        <BarGlass form="group">
-          <span
-            class="min-w-0 truncate px-space-2 type-label text-tx-2"
-            data-slot="stage-meant">{meant.said}</span
-          >
-          <BarItem
-            data-slot="stage-meant-switch"
-            form="words"
-            label={meant.label}
-            onclick={meant.onswitch}>{words.switchWidth}</BarItem
-          >
         </BarGlass>
       {/if}
       {#if compare || variant}

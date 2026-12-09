@@ -84,14 +84,6 @@ const KIND_NAMES: Record<string, string> = {
   other: "Other",
 };
 
-/** Each device of the design graph's widths as a sentence names it ("Meant for a phone"). */
-const MEANT_DEVICE = {
-  phone: "a phone",
-  tablet: "a tablet",
-  desk: "a desktop",
-  wide: "a wide screen",
-} as const;
-
 export const graphWords = {
   /** What the pane left out of a message to or from the page, each for being past a bound: the few it names by their start. */
   leftOut: (
@@ -379,10 +371,6 @@ export const graphWords = {
   /** The stage's view. */
   stageView: "View options",
   width: "Width",
-  ownWidth: (px: Figure) => `Component's own width, ${px}`,
-  /** A listed width that is also the component's own. */
-  ownListed: (device: string, px: Figure) =>
-    `${device}, ${px}, the component's own width`,
   /** The stage drawn at the room it has: the width's default. */
   adapt: "Adapt",
   phone: "Phone",
@@ -390,17 +378,6 @@ export const graphWords = {
   desk: "Desktop",
   wide: "Wide",
   widthOf: (device: string, px: Figure) => `${device}, ${px}`,
-  /** A story drawn at a width meant for another device than its own (core stage.ts `JudgeAt`, `suggest`): the device it is written for, else its width alone. */
-  meantFor: (
-    device: "phone" | "tablet" | "desk" | "wide" | null,
-    px: Figure
-  ) =>
-    device === null
-      ? `Meant for ${px} wide`
-      : `Meant for ${MEANT_DEVICE[device]} (${px})`,
-  /** The press beside it that draws the story at its own width; its name and tooltip say the width. */
-  switchWidth: "Switch",
-  switchWidthTo: (px: Figure) => `Switch the width to ${px}`,
   scheme: "Appearance",
   light: "Light",
   dark: "Dark",

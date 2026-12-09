@@ -55,7 +55,6 @@
   import type { ViewScreen } from "@cawco/core/page-wire";
   import {
     type CanvasSpec,
-    deviceNamed,
     deviceNearest,
     directionKey,
     distinctDirections,
@@ -1423,33 +1422,34 @@
     wide: IconWideLinear,
   } as const;
   /**
-   * The widths the stage is drawn at, each a device's glyph and its name:
-   * the story's own first while the stage is drawn at it and no listed
-   * width is it (a desk story at 1280, switched to), so a switch shows on
-   * the Width as it does to a listed one; a listed width that is the
-   * story's own says so.
+   * The widths the stage is drawn at, each a device's glyph and its name
+   * ("Phone, 390"): the story's own first where no listed width is it (a
+   * desk story at 1280), under its nearest device's glyph, so one press
+   * draws it at its own as it does at a listed one. The story's own is
+   * `suggested` while the stage is drawn for another device (`suggest`).
    */
   const widths = $derived.by(() => {
     const own = judged?.width ?? null;
-    const drawnAtOwn = own !== null && widthPick === own;
     const listed = GRAPH_WIDTHS.map((one) => ({
       value: one.value,
       icon: DEVICE_ICONS[one.device],
-      label:
-        one.value === own
-          ? words.ownListed(words[one.device], figure(one.value))
-          : words.widthOf(words[one.device], figure(one.value)),
+      label: words.widthOf(words[one.device], figure(one.value)),
     }));
-    return !drawnAtOwn || GRAPH_WIDTHS.some((one) => one.value === own)
-      ? listed
-      : [
-          {
-            value: own,
-            icon: DEVICE_ICONS[deviceNearest(own)],
-            label: words.ownWidth(figure(own)),
-          },
-          ...listed,
-        ];
+    const all =
+      own === null || GRAPH_WIDTHS.some((one) => one.value === own)
+        ? listed
+        : [
+            {
+              value: own,
+              icon: DEVICE_ICONS[deviceNearest(own)],
+              label: words.widthOf(words[deviceNearest(own)], figure(own)),
+            },
+            ...listed,
+          ];
+    return all.map((one) => ({
+      ...one,
+      suggested: one.value === suggestedWidth,
+    }));
   });
   /** The stepper's name swap: it slides the way the step went (motion/list-swap). */
   const stepSwap = new ListSwap<never>();
@@ -1634,17 +1634,9 @@
       }
     });
   });
-  /** The story is meant for another device than the width it is drawn at: the panel says so, with one press that switches. */
-  const meant = $derived(
-    judged && apart(judged.width, widthPick)
-      ? {
-          words: words.meantFor(
-            deviceNamed(judged.width) ?? null,
-            figure(judged.width)
-          ),
-          width: judged.width,
-        }
-      : null
+  /** The story's own width, while it is drawn for another device: the Width marks it, one press away. */
+  const suggestedWidth = $derived(
+    judged && apart(judged.width, widthPick) ? judged.width : null
   );
   /** A scale as a figure, under 1:1; null at 1:1. */
   const percentOf = (scale: number | undefined) =>
@@ -2141,7 +2133,9 @@
               ></DropdownMenu.RadioItem
             >
             {#each widths as one (one.value)}
-              <DropdownMenu.RadioItem value={String(one.value)}
+              <DropdownMenu.RadioItem
+                data-suggested={one.suggested || undefined}
+                value={String(one.value)}
                 ><one.icon data-box /><span>{one.label}</span
                 ></DropdownMenu.RadioItem
               >
@@ -2227,6 +2221,7 @@
           value: String(one.value),
           icon: one.icon,
           label: one.label,
+          suggested: one.suggested,
         })),
       ]}
       value={widthValue}
@@ -2295,15 +2290,6 @@
           : null}
         {frame}
         {lang}
-        meant={meant
-          ? {
-              said: meant.words,
-              label: words.switchWidthTo(figure(meant.width)),
-              onswitch: () => {
-                widthPick = meant.width;
-              },
-            }
-          : null}
         bind:room={stageRoom}
         ondifference={showDifference}
         onflip={() => {

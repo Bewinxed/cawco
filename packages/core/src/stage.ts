@@ -506,9 +506,6 @@ export const deviceNearest = (width: number): GraphDevice =>
   GRAPH_WIDTHS.reduce((best, one) =>
     Math.abs(one.value - width) < Math.abs(best.value - width) ? one : best
   ).device;
-/** The device `width` is the width of: one of the graph's widths, or a preset's ({@link FORMS}); undefined for a width of its own. */
-export const deviceNamed = (width: number): GraphDevice | undefined =>
-  GRAPH_WIDTHS.find((one) => one.value === width)?.device ?? formNamed(width);
 /** The design graph's widths as a sentence names them: "390, 768, 1440, 1920". */
 export const GRAPH_WIDTHS_SAID = GRAPH_WIDTHS.map((one) => one.value).join(
   ", "
@@ -546,9 +543,9 @@ export interface Form {
  * (`parameters.judgeAt`), on a story that names one (`parameters.viewport`)
  * and is drawn at a width meant for another device: `switch` sets the
  * view's width to the story's as he steps to it and puts his own back as
- * he steps away; `suggest` leaves his width and says the story is meant for
- * its own, with one press that switches. A story that writes neither is
- * met by `suggest`.
+ * he steps away; `suggest` leaves his width and marks the story's own on
+ * the View's Width, one press away. A story that writes neither is met by
+ * `suggest`.
  */
 export const JUDGE_AT = ["switch", "suggest"] as const;
 export type JudgeAt = (typeof JUDGE_AT)[number];
