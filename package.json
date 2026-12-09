@@ -68,7 +68,7 @@
     "@types/bun": "^1.4.3",
     "golar": "https://github.com/Bewinxed/golar/releases/download/v0.1.11-cawco.7/golar-0.1.11-cawco.7.tgz",
     "oniguruma-to-es": "^4.3.6",
-    "vite": "^8.3.5"
+    "vite": "^8.4.2"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.5",

@@ -146,7 +146,7 @@ import type {
 import { runPromise, runSync } from "../daemon-runtime";
 import { PACKAGE_TREES } from "../package-trees";
 import { fromPromise, type Rejected } from "../rejected";
-import { propsOf } from "./docgen";
+import { holdCheckers, propsOf } from "./docgen";
 import { framedCss } from "./framed-css";
 import {
   codeWordOf,
@@ -228,6 +228,8 @@ interface DevServer {
         getModulesByFile: (file: string) => Set<ModuleNode> | undefined;
         idToModuleMap: Map<string, ModuleNode>;
         invalidateModule: (mod: ModuleNode, ...rest: unknown[]) => void;
+        /** Every module's served code let go of (each through `invalidateModule`), as a dependency rebuild lets go of it; the graph's nodes stay. */
+        invalidateAll: () => void;
         /** What Vite does with a file its watcher saw change: each of its modules, and their importers, let go of. */
         onFileChange: (file: string) => void;
       };
@@ -892,6 +894,26 @@ const pageSections = new Map<object, Set<string>>();
  */
 const heldSections = new Map<string, number>();
 
+/** The open pages' hold on the docgen's checkers (docgen.ts `holdCheckers`), from the first section held to the last let go ({@link noPageHolds}): a save's props read again while a graph is open reuses them. */
+let checkersHeld: (() => void) | undefined;
+
+/**
+ * The last open page closed: what the stage kept to serve pages is let go,
+ * so its memory follows what it serves now. The docgen's checkers (a
+ * dashboard component's Svelte program held 0.9 GB), and the code of every
+ * module Vite served (its graph's `invalidateAll`, as a dependency rebuild
+ * lets go of it), which rekeys the stage and with it lets go of the keyed
+ * copies ({@link keyedServed}): 0.2 GB and 0.1 GB of heap after the
+ * dashboard's InlineBlock, AskParts and ShellParts graphs. The graph's
+ * nodes stay, as Vite keeps them; the next page's modules are transformed
+ * again, as a cold stage's are.
+ */
+function noPageHolds(): void {
+  checkersHeld?.();
+  checkersHeld = undefined;
+  server?.environments.client.moduleGraph.invalidateAll();
+}
+
 /** Page `page` loaded the section of `file`. */
 function holdSection(page: object, file: string): void {
   const own = pageSections.get(page) ?? new Set<string>();
@@ -901,6 +923,7 @@ function holdSection(page: object, file: string): void {
   }
   own.add(file);
   heldSections.set(file, (heldSections.get(file) ?? 0) + 1);
+  checkersHeld ??= holdCheckers();
 }
 
 /**
@@ -946,6 +969,9 @@ function releasePage(page: object): void {
     }
   }
   pageSections.delete(page);
+  if (heldSections.size === 0) {
+    noPageHolds();
+  }
 }
 
 /** A kept read's time to live in its {@link Cache}: a read that answered is kept until it is let go; a failed one is read again on the next ask. */
@@ -4751,7 +4777,20 @@ async function stageHotUpdate(
 function cawcoStage() {
   return {
     name: "cawco:stage",
-    resolveId(id: string) {
+    resolveId(
+      this: {
+        resolve: (
+          source: string,
+          importer: string,
+          options: { skipSelf: boolean }
+        ) => Promise<unknown>;
+      },
+      id: string,
+      importer: string | undefined
+    ) {
+      if (importer === RUNNER_ID && runnerFile) {
+        return this.resolve(id, runnerFile, { skipSelf: true });
+      }
       return id.startsWith(VIRTUAL) || id.startsWith(VIRTUAL_STAGE)
         ? `\0${id}`
         : null;
@@ -5236,14 +5275,22 @@ async function ownAnswer(dev: DevServer, file: string): Promise<OwnAnswer> {
 /** An `import()` of anything but a literal: Vite's import analysis warns of each that says no `@vite-ignore`. */
 const VARIABLE_IMPORT = /\bimport\((?!\s*["'`]|\s*\/\*)/gu;
 
+/** Where the Vite serving the page keeps its `vite/module-runner` ({@link moduleRunnerModule}), once read. */
+let runnerFile: string | undefined;
+
+/** The stage's own copy of Vite's module runner (`cawco:stage/module-runner.js`), as Vite's graph names it. */
+const RUNNER_ID = `\0${VIRTUAL_STAGE}module-runner.js`;
+
 /**
  * Vite's `ModuleRunner`, from the Vite serving the page: its
  * `vite/module-runner` export (its runner and evaluator, the runtime's
  * half of the code its `ssrTransform` writes), read from the package
  * its client (`/@vite/client`) is served from, whatever toolchain started
- * it. Served as the stage's `cawco:stage/module-runner.js`; it imports
- * nothing, and its evaluator's `import()` of each module a runner hands the
- * page is marked as one Vite leaves be.
+ * it. Served as the stage's `cawco:stage/module-runner.js`, its imports
+ * resolved from where Vite keeps it (the plugin's `resolveId`: Vite 8.4's
+ * imports `rolldown/experimental/runtime`, a dependency of Vite's that the
+ * project's own root does not resolve), and its evaluator's `import()` of
+ * each module a runner hands the page marked as one Vite leaves be.
  */
 async function moduleRunnerModule(dev: DevServer): Promise<string> {
   const client =
@@ -5258,8 +5305,9 @@ async function moduleRunnerModule(dev: DevServer): Promise<string> {
           ? entryOf(manifest, "./module-runner")
           : undefined;
       if (entry) {
+        runnerFile = join(dir, entry);
         // Its evaluator's `import(filepath)` is the page's own import of a module the runner hands it: said so, Vite's analysis passes it by quietly.
-        return readFileSync(join(dir, entry), "utf8").replace(
+        return readFileSync(runnerFile, "utf8").replace(
           VARIABLE_IMPORT,
           "import(/* @vite-ignore */ "
         );

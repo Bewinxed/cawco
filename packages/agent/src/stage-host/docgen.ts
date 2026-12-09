@@ -232,6 +232,16 @@ const SLOT_TYPE = /^(?:Snippet|ReactNode|ReactElement|JSX\.Element|VNode)\b/u;
 
 /* --- Svelte: svelte2tsx and TypeScript's checker --------------------- */
 
+/**
+ * The Svelte checker's state between reads, while it is held
+ * ({@link holdCheckers}): the program last built, which the next one is
+ * built from (`oldProgram`), and the sources it was built of, by name. A
+ * source is reused only as the same object, so TypeScript reuses the
+ * structure around it. Only the last program's sources are kept: one read
+ * of a dashboard component's props builds a program of some 3,600 files,
+ * and a cache of every source any read ever parsed held 0.9 GB of a
+ * stage's heap long after the graph that asked had closed.
+ */
 interface SvelteCache {
   files: Map<string, { at: number; source: TS.SourceFile }>;
   options?: TS.CompilerOptions;
@@ -476,6 +486,12 @@ async function svelteDoc(
     oldProgram: svelteCache.program,
   });
   svelteCache.program = program;
+  const built = new Set(program.getSourceFiles().map((one) => one.fileName));
+  for (const name of svelteCache.files.keys()) {
+    if (!built.has(name)) {
+      svelteCache.files.delete(name);
+    }
+  }
   const checker = program.getTypeChecker();
   const source = program.getSourceFile(target);
   const render = source?.statements.find(
@@ -520,6 +536,7 @@ async function svelteDoc(
 /* --- Vue: vue-component-meta --------------------------------------- */
 
 type Checker = ReturnType<typeof import("vue-component-meta").createChecker>;
+/** Each tsconfig's vue-component-meta checker (a TypeScript language service of its own), while the checkers are held ({@link holdCheckers}). */
 const vueCheckers = new Map<string, Checker>();
 
 /** An enum schema's literal members (vue-component-meta's `PropertyMetaSchema`), `undefined` left out; null when it is no enum of literals. */
@@ -1132,6 +1149,36 @@ export function propsOf(
   ).then(withTokenNames);
 }
 
+/** How many hold the checkers ({@link holdCheckers}). */
+let checkerHolds = 0;
+
+/**
+ * A hold on the checkers the docgen builds (Svelte's program, Vue's
+ * language services), answered with its release: they stand while anyone
+ * holds them and are let go as the last hold is released, so the next read
+ * builds them again. A read holds them while it runs; the stage holds them
+ * while a page holds a section (host.ts `holdSection`), so a save's read
+ * again reuses them. Kept between reads with nothing open, one Svelte
+ * program held 0.9 GB of a stage's heap for as long as it ran.
+ */
+export function holdCheckers(): () => void {
+  checkerHolds += 1;
+  let held = true;
+  return () => {
+    if (!held) {
+      return;
+    }
+    held = false;
+    checkerHolds -= 1;
+    if (checkerHolds === 0) {
+      svelteCache.files.clear();
+      svelteCache.program = undefined;
+      svelteCache.options = undefined;
+      vueCheckers.clear();
+    }
+  };
+}
+
 /** Component `file`'s props read by its framework's docgen; a read that fails says why in `note`. */
 async function docOf(
   file: string,
@@ -1139,6 +1186,7 @@ async function docOf(
   text: string
 ): Promise<ComponentDoc> {
   let read: Omit<ComponentDoc, "file" | "name">;
+  const release = holdCheckers();
   try {
     if (SVELTE.test(file)) {
       read = await svelteDoc(file);
@@ -1153,6 +1201,8 @@ async function docOf(
       types: "unknown",
       note: `Its props could not be read: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
     };
+  } finally {
+    release();
   }
   return { file: relative(root, file), name, ...read };
 }
