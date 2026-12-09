@@ -24,7 +24,6 @@ import {
   type FormName,
   formNamed,
   formNameOf,
-  judgeAtOf,
   STORY_NAME,
   type Story,
   type StoryOp,
@@ -1009,7 +1008,6 @@ export function readStoryFile(file: string, text: string): StaticSheet {
     | "form"
     | "formUnread"
     | "from"
-    | "judgeAt"
     | "label"
     | "play"
     | "records"
@@ -1026,13 +1024,8 @@ export function readStoryFile(file: string, text: string): StaticSheet {
     const crop =
       storyCropOf(valueAt(reading, parametersOf(reading, one), "crop")) ??
       storyCropOf(valueAt(reading, metaParameters, "crop"));
-    const judgeAt =
-      judgeAtOf(valueAt(reading, parametersOf(reading, one), "judgeAt")) ??
-      judgeAtOf(valueAt(reading, metaParameters, "judgeAt")) ??
-      null;
     return {
       crop,
-      judgeAt: "why" in read || !read.form ? null : judgeAt,
       label: labelOf(text, one.statement),
       form: "why" in read ? null : read.form,
       formUnread:
@@ -1172,7 +1165,7 @@ function drawnOf(
 /**
  * What story `story` draws apart from its width: every key its object
  * builds but its CSF `name` (the name it is shown by), its `parameters`
- * without `viewport` and `judgeAt` (how the panel meets it), and its `Story.x = …` assignments (`later`). Null for
+ * without `viewport`, and its `Story.x = …` assignments (`later`). Null for
  * a function story, or one the reader can't follow whole.
  */
 function drawnApartFromWidth(
@@ -1197,7 +1190,7 @@ function drawnApartFromWidth(
       : drawnOf(
           reading,
           { node: one.value, env: one.env },
-          key === "parameters" ? new Set(["viewport", "judgeAt"]) : new Set()
+          key === "parameters" ? new Set(["viewport"]) : new Set()
         )
   );
   if (said === null) {

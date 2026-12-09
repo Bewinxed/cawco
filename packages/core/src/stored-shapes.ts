@@ -72,7 +72,7 @@ import type { SendWithdrawal as SendWithdrawalType } from "./session/controls";
 import { FLEET_MCP_CHANGE_KINDS } from "./session/controls";
 import type { SendMode as SendModeType } from "./session-messages";
 import { HARNESS_BLOCK_TYPES } from "./session-messages";
-import { INTERACTIONS, JUDGE_AT, STAGE_TOOLCHAINS } from "./stage";
+import { INTERACTIONS, STAGE_TOOLCHAINS } from "./stage";
 import {
   MEASURE_FAULTS,
   MEASURE_PRESSES,
@@ -6310,11 +6310,6 @@ const FormShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type FormOutput = z.output<typeof FormShape>;
 
-const JudgeAtShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(z.enum(JUDGE_AT), "JudgeAt", "packages/core/src/stage.ts")
-);
-export type JudgeAtOutput = z.output<typeof JudgeAtShape>;
-
 const StoryShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -6327,7 +6322,6 @@ const StoryShape = /* @__PURE__ */ builtOnUse(() =>
       form: FormShape.unwrap().nullable(),
       formUnread: z.string().nullable(),
       from: z.string().nullable(),
-      judgeAt: JudgeAtShape.unwrap().nullable(),
       label: z.string().nullable(),
       line: z.number(),
       name: z.string(),

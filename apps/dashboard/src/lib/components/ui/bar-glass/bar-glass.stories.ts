@@ -10,9 +10,8 @@
  * menu opened from a glass's item (bar-menu-frame), drawn at whatever
  * width the canvas picks: risen out of the top of a glass floating over a
  * drawing's foot, short and long, and hung from one over its top beside
- * them. Then a design graph's Width (bar-group-frame `widths`): the
- * story's own width marked while another is chosen. The meta's args are
- * every story's; a story's own args are what it changes.
+ * them. The meta's args are every story's; a story's own args are what it
+ * changes.
  */
 import BarGlassFrame from "./bar-glass-frame.svelte";
 import BarGroupFrame from "./bar-group-frame.svelte";
@@ -272,18 +271,4 @@ export const MenuRisesLong = {
 export const MenuHangs = {
   component: BarMenuFrame,
   args: { stands: "top", label: "Pages", rows: PAGES, width: "wide" },
-};
-
-/** A design graph's Width, Phone chosen while the story is written for the desk: Desktop, 1440 marked, one press away. */
-export const WidthDeskMarked = {
-  component: BarGroupFrame,
-  args: { holds: "widths", picked: 390, suggested: 1440 },
-  parameters: { viewport: 1440 },
-};
-
-/** The Width, Desktop chosen while the story is written for the phone: Phone, 390 marked. */
-export const WidthPhoneMarked = {
-  component: BarGroupFrame,
-  args: { holds: "widths", picked: 1440, suggested: 390 },
-  parameters: { viewport: 1440 },
 };

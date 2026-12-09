@@ -59,12 +59,6 @@
         muted: "[&>[data-slot=bar-symbol]]:text-tx-2",
         attn: "[&>[data-slot=bar-symbol]]:text-caution",
         fail: "[&>[data-slot=bar-symbol]]:text-danger",
-        /* The one its control suggests while another is chosen (a design
-           graph's story's own width, BarSegments `suggested`): hollow where
-           the chosen one is filled, in the muted ring a held count wears
-           (Badge `held`), never focus's coral edge; its symbol in the brand
-           ink a recommended option's tag wears (Badge `brand`). */
-        brand: "edge-flat edge-ink-tx-2 [&>[data-slot=bar-symbol]]:text-accent",
       },
       /** Drawn only from the phone breakpoint up (`wide`), or only on the desk's glass, gone from the phone's (`desk`: the shell container's desk line). */
       layout: {

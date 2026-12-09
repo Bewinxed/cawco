@@ -34,16 +34,12 @@ import { tv } from "#lib/utils.js";
  * half-ink layer was near-black too, so a filled shape (Copy's two
  * squares, Stop, Archive) read as one solid dark square (Files' surface brief, Files:
  * "read as a half-ink square"). A destructive row's red, and a chosen
- * row's tick or dot in the row's own ink, stand over it. A row its menu
- * suggests while another is chosen (`data-suggested`, a design graph's
- * story's own width) wears its glyph in the brand ink a recommended
- * option's tag wears (Badge `brand`), as its segment does (BarSegments
- * `suggested`).
+ * row's tick or dot in the row's own ink, stand over it.
  */
 export { markMenuEnds } from "./ends.js";
 
 export const menuItemVariants = tv({
-  base: "data-menu-first:sc-t-concentric-xs data-menu-last:sc-b-concentric-xs mark-box min-h-control-sm [border-radius:var(--radius-xs)] mark-h-control-sm transition-control coarse:min-h-control-lg coarse:mark-h-control-lg [&>:where(svg,.icon-swap):first-child]:text-tx-2 data-suggested:[&>:where(svg,.icon-swap):first-child]:text-accent",
+  base: "data-menu-first:sc-t-concentric-xs data-menu-last:sc-b-concentric-xs mark-box min-h-control-sm [border-radius:var(--radius-xs)] mark-h-control-sm transition-control coarse:min-h-control-lg coarse:mark-h-control-lg [&>:where(svg,.icon-swap):first-child]:text-tx-2",
 });
 
 /**
