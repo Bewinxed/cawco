@@ -510,11 +510,16 @@ export function readerOf(page: Page): Reader {
     state.sweepAt = { file: section.file, step, ...(story ? { story } : {}) };
   };
 
-  /** The column a section's stories are read in: the view's scheme, its width picked or each story's own. */
-  const rigColumn = (): Column => ({
+  /**
+   * The column `story` is read in: the view's scheme, at the width it is
+   * judged at: its own where it names one (`parameters.viewport`), so a
+   * phone story's frames read at 390 whatever width the view picked; else
+   * the view's width picked, else its own.
+   */
+  const rigColumn = (story: Story): Column => ({
     interaction: "rest",
     scheme: view.scheme === "both" ? "light" : view.scheme,
-    width: view.widths?.[0] ?? "own",
+    width: story.form ? "own" : (view.widths?.[0] ?? "own"),
   });
 
   /** A story mounted in the rig, in a body of its own dressed as the drawing would be: in a direction, with its args over the story's. */
@@ -525,7 +530,12 @@ export function readerOf(page: Page): Reader {
   ) {
     const body = document.createElement("div");
     body.className = "cawco-frame-body";
-    page.dressBody(body, rigColumn(), story, page.fills(section, story.name));
+    page.dressBody(
+      body,
+      rigColumn(story),
+      story,
+      page.fills(section, story.name)
+    );
     rig.append(body);
     const into: { error?: PageError } = {};
     const mounted = page.mountInto(
@@ -618,7 +628,7 @@ export function readerOf(page: Page): Reader {
       await nextTask();
       page.rewriteAll();
       if (page.fillsScreen(section, story, one.body)) {
-        page.dressBody(one.body, rigColumn(), story, true);
+        page.dressBody(one.body, rigColumn(story), story, true);
       }
       const reached = reachedIn(one.body);
       const all = into.reachedOf.get(story.name) ?? new Set<Interaction>();
@@ -631,7 +641,7 @@ export function readerOf(page: Page): Reader {
         ...frameOf(
           story,
           one.body,
-          { ...rigColumn(), interaction },
+          { ...rigColumn(story), interaction },
           one.into.error,
           {
             x: 0,

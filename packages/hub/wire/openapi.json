@@ -65794,6 +65794,10 @@
             "description": "The story its flow move starts from (`from`), when it declares one with a `play`.",
             "type": "string"
           },
+          "judgeAt": {
+            "$ref": "#/components/schemas/StoryJudgeAt",
+            "description": "How the panel meets its form's width ({@link JudgeAt}, `parameters.judgeAt`, the story's, else the meta's); null when it writes none or has no form."
+          },
           "label": {
             "description": "Its doc comment in plain words, the frame's label; null when it has none (`unnamed`).",
             "type": "string"
@@ -65863,6 +65867,13 @@
         "required": [
           "pad",
           "selector"
+        ]
+      },
+      "StoryJudgeAt": {
+        "type": "string",
+        "enum": [
+          "suggest",
+          "switch"
         ]
       },
       "StrategyChoice": {

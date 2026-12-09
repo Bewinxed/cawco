@@ -37,7 +37,7 @@ export const Desk = {
 /** On a phone: the list open, every kind waiting, the question's bar beside the chip. */
 export const Phone = {
   args: { asked: ASKED, height: 780 },
-  parameters: { viewport: 390 },
+  parameters: { viewport: 390, judgeAt: "suggest" },
 };
 
 /** Nothing waiting: no chip, the plan's ring alone at the row's end (desk). */
@@ -103,7 +103,7 @@ export const CawDesk = {
 /** Caw's panel as the phone's sheet: his list open. */
 export const CawPhone = {
   args: { caw: true, rows: STATES.delegate, height: 780 },
-  parameters: { viewport: 390 },
+  parameters: { viewport: 390, judgeAt: "switch" },
 };
 
 /** On the widest desk (2529): the list open, every kind waiting. */

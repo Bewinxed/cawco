@@ -92,6 +92,7 @@ const sheetOf = (file: string): SheetOnPage => {
     form: null,
     formUnread: null,
     from: null,
+    judgeAt: null,
     label: null,
     line: 0,
     name: PAGE_STORY,

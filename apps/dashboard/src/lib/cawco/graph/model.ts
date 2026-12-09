@@ -33,6 +33,7 @@
 import {
   type CanvasEdge,
   type CanvasSpec,
+  type JudgeAt,
   type SheetOnPage,
   type Story,
   sectionName,
@@ -49,6 +50,8 @@ import { type Figure, graphWords as words } from "@cawco/core/words/graph";
 /** A way a state is drawn other than as written: a story grouped under it at its width, or a record set. */
 interface Variant {
   id: string;
+  /** How the panel meets its width (core stage.ts `JudgeAt`); null where its story writes none. */
+  judgeAt: JudgeAt | null;
   name: string;
   note: string | null;
   /** How the page draws it from its state's story. */
@@ -61,6 +64,8 @@ interface GraphState {
   /** Its story's `from`, when it plays one. */
   from: string | null;
   id: string;
+  /** How the panel meets its width (core stage.ts `JudgeAt`); null where its story writes none. */
+  judgeAt: JudgeAt | null;
   /** 1-based line of its export in the states file. */
   line: number;
   machine: string;
@@ -151,6 +156,7 @@ function recordSets(
     name,
     note: null,
     width: state.width,
+    judgeAt: state.judgeAt,
     variant: { records: RECORD_SETS[key] },
   });
   return [
@@ -188,6 +194,7 @@ function stateOf(
     machine,
     line: story.line,
     width: story.form?.width ?? null,
+    judgeAt: story.judgeAt,
     failure: story.tags.includes("failure"),
     from: story.from && names.has(story.from) ? story.from : null,
     play: story.play,
@@ -254,7 +261,7 @@ function groupOf(file: string, spec: CanvasSpec): Record<string, string> {
   return group;
 }
 
-/** A phone's width, px: a phone twin's when its story names none (the view's Width, DesignGraph `WIDTHS`). */
+/** A phone's width, px: a phone twin's when its story names none (the view's Width, DesignGraph `widths`). */
 const PHONE_WIDTH = 390;
 
 /** Each story grouped under a state, a phone twin under its own: that state at another width, or a variant of it at its own. */
@@ -279,6 +286,7 @@ function holdUnder(
       name: shownName(story, sheet.stories),
       note: story.label,
       width,
+      judgeAt: story.judgeAt,
       variant: { story: story.name },
     });
   }
