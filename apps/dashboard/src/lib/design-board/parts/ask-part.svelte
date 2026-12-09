@@ -89,6 +89,7 @@
         onchoose: nothing,
         onwords: nothing,
         onanswered: () => undefined,
+        onopen: () => Promise.resolve(null),
       };
     }
     const made: AskMade = COMPOSER_ASKS[of]();

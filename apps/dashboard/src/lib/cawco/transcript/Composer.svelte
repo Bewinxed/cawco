@@ -1306,6 +1306,7 @@
                 item={drawn.item}
                 onanswered={drawn.onanswered}
                 onchoose={drawn.onchoose}
+                onopen={drawn.onopen}
                 onwords={drawn.onwords}
                 onminimize={() => grown.minimizeAsk()}
                 onpick={drawn.onpick}

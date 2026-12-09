@@ -57,7 +57,6 @@
     type DecisionHost,
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
-  import { openDirection } from "../graph/direction-open.svelte";
   import { sessionAgentMark } from "../session-status";
 
   let {
@@ -72,6 +71,7 @@
     onchoose,
     onwords,
     onanswered,
+    onopen,
     onminimize,
   }: {
     /** The item, as the hub listed it. */
@@ -98,6 +98,8 @@
     onwords: (words: string) => string | null;
     /** Answered here: the composer folds back and the next comes in. */
     onanswered: () => void;
+    /** Its design opened at full size on its graph, at a direction or as it stands, on the panel of the conversation on screen; a sentence when it was not. */
+    onopen: (key: string | null) => Promise<string | null>;
     /** Folds it down to its bar over the composer, answering nothing. */
     onminimize?: () => void;
   } = $props();
@@ -116,7 +118,7 @@
 
   /** The pick opened at full size on its graph, at direction `key` (none: as it stands): the card's one open and each option's expand. Why it didn't open stands under the card. */
   async function openOn(key: string | null) {
-    const why = await openDirection(item.artifact.id, key);
+    const why = await onopen(key);
     if (why) {
       refused = why;
     }

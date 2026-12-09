@@ -231,6 +231,8 @@
           return null;
         },
         onanswered: () => answer(first),
+        // The fixture has no panel: an open is answered with nothing.
+        onopen: () => Promise.resolve(null),
       };
     }
     if (!questionWaits) {
