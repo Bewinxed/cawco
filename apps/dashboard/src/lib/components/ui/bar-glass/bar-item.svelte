@@ -59,6 +59,11 @@
         muted: "[&>[data-slot=bar-symbol]]:text-tx-2",
         attn: "[&>[data-slot=bar-symbol]]:text-caution",
         fail: "[&>[data-slot=bar-symbol]]:text-danger",
+        /* The one its control suggests while another is chosen (a design
+           graph's story's own width, BarSegments `suggested`): the brand
+           ink a recommended option's tag wears (Badge `brand`), on its
+           symbol alone, so the chosen one keeps the wash. */
+        brand: "[&>[data-slot=bar-symbol]]:text-accent",
       },
       /** Drawn only from the phone breakpoint up (`wide`), or only on the desk's glass, gone from the phone's (`desk`: the shell container's desk line). */
       layout: {
