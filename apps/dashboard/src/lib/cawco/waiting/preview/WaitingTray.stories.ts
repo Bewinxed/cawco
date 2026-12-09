@@ -106,12 +106,6 @@ export const CawPhone = {
   parameters: { viewport: 390, judgeAt: "switch" },
 };
 
-/** On the widest desk (2529): the list open, every kind waiting. */
-export const Wide = {
-  args: { asked: ASKED },
-  parameters: { viewport: 2529 },
-};
-
 /** A card's row pressed (desk): its page opens beside the conversation at that card, the list still open over the composer. */
 export const CardOpenedDesk = {
   args: { rows: STATES.several, asked: ASKED, landed: "card" },
