@@ -5,6 +5,6 @@ export {
   default as DrawerContent,
 } from "./drawer-content.svelte";
 export { default as Description } from "./drawer-description.svelte";
+export { type DrawerRow, default as Rows } from "./drawer-rows.svelte";
 
 export { default as Trigger } from "./drawer-trigger.svelte";
-export { sheetScroller as scroller } from "./sheet-head.js";

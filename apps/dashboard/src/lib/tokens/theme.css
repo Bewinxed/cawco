@@ -557,6 +557,10 @@
   --font-heading: var(--font-sans);
   --font-mono:
     "CawCo Mono", "CawCo Mono Fallback", ui-monospace, "SF Mono", monospace;
+  /* A key's cap (ui/kbd): its symbol (⌘ ⇧ ⌥ ⌃ ⌫ ⌦ and the arrows) in the
+     house sans's own glyphs in every set (core house-faces.ts
+     `KEYS_FAMILY`), its word in the set's sans. */
+  --font-keys: "CawCo Keys", var(--font-sans);
   /* The house sans's cap height, of the em, from its file (OS/2 sCapHeight
      over unitsPerEm: Source Sans 3's 660 of 1000), which a menu's text inset
      reads (`--menu-text`); IBM Plex's 0.698 and Atkinson's 0.668 stand that
@@ -1142,6 +1146,49 @@
   box-shadow: var(--edge), var(--sunk);
   --ring: var(--lift-ring, var(--edge-ink));
   @apply steps-down;
+}
+
+/* An on/off pick (a checkbox, an option's mark, a radio's ring) is a key
+   (the owner's pick, ask_e614e7f6, 2026-12-10): off, it stands a step
+   above the surface it is on, the `lift`'s ground and shadow; on
+   (`data-on="true"`), it is pressed in a step below it, filled with the
+   accent, its inner shade even all round (`--edge-contact-press`, where a
+   well's `--sunk` is lit from above). Its shadow lists keep one inset
+   layer in the same place in both states, so the press animates between
+   them; the fill turns on the hover's clock. */
+@utility pick-key {
+  --surface-ground: var(--ground-up);
+  @apply steps-up;
+  background-color: var(--surface-ground);
+  @apply edge-ring;
+  --ring: var(--edge-ink);
+  box-shadow:
+    var(--edge),
+    inset 0 0 #0000,
+    var(--lift-shadow);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    scale var(--duration-fast) var(--ease-out);
+  &[data-on="true"] {
+    --surface-ground: var(--ground-down);
+    @apply steps-down;
+    background-color: var(--color-accent);
+    color: var(--color-on-accent);
+    box-shadow: var(--edge), var(--edge-contact-press);
+  }
+}
+
+/* A key's cap (ui/kbd): its words in the meta role, its symbol in the
+   house sans's own glyph whatever the set (`--font-keys`). */
+@utility key-face {
+  --type-meta-face: var(--font-keys);
+}
+/* A key's symbol raised by `--key-rise` (ui/kbd keys.ts `rise`), so its
+   ink stands centred on the capitals as a word's does. */
+@utility key-glyph {
+  position: relative;
+  top: calc(var(--key-rise, 0em) * -1);
 }
 
 /* A code well (a tool's output, a markdown fence, a diff, a command's
@@ -2099,6 +2146,9 @@
     --edge-contact-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));
     --edge-contact: 0 1px 2px var(--edge-contact-ink);
     --edge-contact-in: inset 0 1px 2px var(--edge-contact-ink);
+    /* A small control pressed in (`pick-key`): the contact's shade inside
+       its edge, even on every side. */
+    --edge-contact-press: inset 0 0 2px var(--edge-contact-ink);
     --edge-step: 0 2px 4px var(--edge-step-ink);
     /* The rule's stacks in the edge ink, whole, for a sheet that draws a
        box the kit's classes cannot reach (a vendor's editor or calendar,
