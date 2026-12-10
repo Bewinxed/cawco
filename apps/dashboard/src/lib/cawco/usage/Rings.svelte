@@ -121,7 +121,7 @@
   style:--c={ring.color}
 >
   <circle
-    class="fill-ui-2 origin-center -rotate-90 data-spent:fill-tx-2/55"
+    class="fill-ui-2 origin-center -rotate-90 data-spent:fill-tx-3"
     cx="12"
     cy="12"
     data-spent={ring.limitOn === "5h" || undefined}
@@ -140,7 +140,7 @@
     style:stroke-dashoffset={off(disc)}
   />
   <circle
-    class="fill-none stroke-ui-2 origin-center -rotate-90 data-spent:stroke-tx-2/55"
+    class="fill-none stroke-ui-2 origin-center -rotate-90 data-spent:stroke-tx-3"
     cx="12"
     cy="12"
     data-spent={ring.limitOn === "week" || undefined}
