@@ -154,3 +154,4 @@ scripts/lint/fixtures/design/planted-house-classes.svelte:18:30 house/one-corner
 scripts/lint/fixtures/design/planted-house-classes.svelte:17:13 design/no-unknown-classes
 scripts/lint/fixtures/design/planted-house-classes.svelte:17:27 design/no-unknown-classes
 scripts/lint/fixtures/design/planted-house-classes.svelte:18:16 design/no-unknown-classes
+scripts/lint/fixtures/design/planted-house-elements.svelte:6:1 house/kbd-from-kit
