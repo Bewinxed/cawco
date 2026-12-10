@@ -2220,7 +2220,7 @@
 
 <div
   data-slot="design-graph"
-  class="flex h-full min-h-0 min-w-0 flex-col bg-bg contain-layout"
+  class="flex h-full min-h-0 min-w-0 flex-col contain-layout"
   data-arriving={arriving || reading || undefined}
   {lang}
   {@attach frameSize(

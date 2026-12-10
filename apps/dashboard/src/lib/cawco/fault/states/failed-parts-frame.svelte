@@ -46,12 +46,12 @@
 </script>
 
 {#snippet stand()}
-  <div class="size-full bg-bg-2"></div>
+  <div class="size-full"></div>
 {/snippet}
 
 {#snippet transcript(pill = true)}
   <div
-    class="flex min-h-0 flex-1 flex-col justify-end gap-space-4 bg-bg-2 px-space-6 pb-space-4"
+    class="flex min-h-0 flex-1 flex-col justify-end gap-space-4 px-space-6 pb-space-4"
   >
     <p class="m-0 max-w-measure text-pretty text-tx type-body">
       The side panel crash: your console shows a list that got two items with
@@ -91,7 +91,7 @@
 
 <div
   data-slot="failed-parts"
-  class="relative flex h-(--frame-h) w-(--frame-w) min-w-0 flex-col overflow-hidden bg-bg-2 text-tx"
+  class="relative flex h-(--frame-h) w-(--frame-w) min-w-0 flex-col overflow-hidden text-tx"
   style:--frame-h="{height}px"
   style:--frame-w="{width}px"
 >

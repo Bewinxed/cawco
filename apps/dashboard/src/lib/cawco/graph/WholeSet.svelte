@@ -410,7 +410,7 @@
           openMove(id);
         }
       })}
-    class="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-bg"
+    class="relative min-h-0 min-w-0 flex-1 overflow-hidden"
     style:--xy-edge-stroke="var(--color-tx-2)"
   >
     <SvelteFlowProvider>

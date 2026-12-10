@@ -221,7 +221,7 @@
   <span
     data-slot="thumb"
     aria-hidden="true"
-    class="pointer-events-none absolute top-0 left-0 sc-concentric-sm bg-bg edge-flow motion-safe:data-placed:transition-[transform,width,height] motion-safe:data-placed:duration-(--duration-base) motion-safe:data-placed:ease-in-out"
+    class="pointer-events-none absolute top-0 left-0 sc-concentric-sm surface-flow motion-safe:data-placed:transition-[transform,width,height] motion-safe:data-placed:duration-(--duration-base) motion-safe:data-placed:ease-in-out"
     data-placed={placed || undefined}
     style:height={thumbBox ? `${thumbBox.h}px` : undefined}
     style:opacity={thumbBox ? 1 : 0}
