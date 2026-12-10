@@ -120,8 +120,8 @@
     DrawerContentLooks & {
       /**
        * The sheet's name. The kit draws the recipe's one header with it
-       * (the grabber, then the title in the title role, its actions, and
-       * Close last at the trailing end), so no sheet
+       * (the grabber, then Close at the leading edge, the title in the
+       * title role and its actions), so no sheet
        * stands without a name or a way to put it away. A hosted sheet's
        * host draws its head and its Close; the name is read out only. A
        * name that changes morphs in place (MorphText, DESIGN.md, The Steady
@@ -129,10 +129,10 @@
        */
       title: string;
       /** The name read out but not drawn, on a sheet whose content names
-          itself on screen; Close still ends the header. */
+          itself on screen; Close still leads the header. */
       titleHidden?: boolean;
       /** The content draws the sheet's one bar itself, right under the
-          grabber, with its Close ending it (a BarItem in a glass group of
+          grabber, with its Close in it (a BarItem in a glass group of
           its own, as the kit's header draws it): the kit reads the name out
           only. */
       ownHead?: boolean;
@@ -405,20 +405,24 @@
     >
       {@render grabbed()}
       <div class={head.head()} data-slot="drawer-header">
-        <DrawerPrimitive.Title
-          class={cn(head.title(), "me-auto", titleHidden && "sr-only")}
-          data-slot="drawer-title"
-          ><MorphText text={title} wrap /></DrawerPrimitive.Title
-        >
-        <div class={head.trail()}>
-          {@render actions?.()}
-          <!-- The kit's one Close, last, after the actions. -->
+        <!-- The kit's one Close, first, at the leading edge. -->
+        <div class={head.lead()}>
           <DrawerPrimitive.Close>
             {#snippet child({ props })}
               <LayerClose {props} />
             {/snippet}
           </DrawerPrimitive.Close>
         </div>
+        <DrawerPrimitive.Title
+          class={cn(head.title(), "me-auto", titleHidden && "sr-only")}
+          data-slot="drawer-title"
+          ><MorphText text={title} wrap /></DrawerPrimitive.Title
+        >
+        {#if actions}
+          <div class={head.trail()}>
+            {@render actions()}
+          </div>
+        {/if}
       </div>
     </div>
   {:else}
