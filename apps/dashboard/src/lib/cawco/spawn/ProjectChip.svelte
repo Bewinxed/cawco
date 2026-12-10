@@ -111,12 +111,12 @@
       <!-- Its hit area the house's: 24px under a mouse, 44px under a finger
            (DESIGN.md, The 24 Pointer Rule; The 44 Touch Rule), over the chip
            it ends: a layer over the trigger's own touch area (its
-           `touch-hit`, drawn after it), which covered it under a finger, so
+           `hitbox`, drawn after it), which covered it under a finger, so
            a tap on the ✕ opened the popover instead. -->
       <!-- biome-ignore lint/a11y/useSemanticElements: the clear control sits inside the chip trigger, which is already a button; buttons cannot nest -->
       <span
         data-slot="clear"
-        class="ns-check pointer-hit touch-hit select-none relative z-1 -mr-space-1 inline-flex size-space-4 items-center justify-center rounded-xs text-tx-2 transition-[background-color,color] duration-(--duration-fast) ease-out hover:bg-ui hover:text-tx"
+        class="ns-check hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area select-none relative z-1 -mr-space-1 inline-flex size-space-4 items-center justify-center rounded-xs text-tx-2 transition-[background-color,color] duration-(--duration-fast) ease-out hover:bg-ui hover:text-tx"
         onclick={(event) => {
           event.stopPropagation();
           onclear();

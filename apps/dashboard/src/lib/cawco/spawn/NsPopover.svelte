@@ -220,7 +220,10 @@
       aria-expanded={open}
       aria-haspopup="dialog"
       aria-label={label}
-      class={cn("touch-hit select-none", triggerClass)}
+      class={cn(
+        "hitbox pointer-coarse:hitbox:touch-area select-none",
+        triggerClass
+      )}
       {...triggerData}
       data-state={open ? "open" : "closed"}
       {id}
@@ -236,7 +239,10 @@
     {#if trigger}
       <PopoverPrimitive.Trigger
         aria-label={label}
-        class={cn("touch-hit select-none", triggerClass)}
+        class={cn(
+          "hitbox pointer-coarse:hitbox:touch-area select-none",
+          triggerClass
+        )}
         {...triggerData}
         {id}
       >

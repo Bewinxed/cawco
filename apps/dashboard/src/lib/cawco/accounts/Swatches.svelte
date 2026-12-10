@@ -22,7 +22,7 @@
     <button
       aria-checked={value === swatch.hue}
       aria-label={swatch.name}
-      class="touch-hit select-none size-space-6 rounded-sm bg-(--c) transition-[box-shadow,scale] duration-(--duration-fast) ease-out focus-halo aria-checked:shadow-(--swatch-on) motion-safe:active:scale-(--press-scale)"
+      class="hitbox pointer-coarse:hitbox:touch-area select-none size-space-6 rounded-sm bg-(--c) transition-[box-shadow,scale] duration-(--duration-fast) ease-out focus-halo aria-checked:shadow-(--swatch-on) motion-safe:active:scale-(--press-scale)"
       onclick={() => {
         value = swatch.hue;
       }}

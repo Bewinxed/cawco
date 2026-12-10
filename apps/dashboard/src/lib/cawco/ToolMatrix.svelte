@@ -412,7 +412,7 @@
             <a
               data-box
               aria-label="{spec.name} homepage"
-              class="pointer-hit touch-hit pressable text-tx-2 transition-colors hover:text-tx"
+              class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area pressable text-tx-2 transition-colors hover:text-tx"
               href={spec.homepage}
               rel="noreferrer"
               target="_blank"

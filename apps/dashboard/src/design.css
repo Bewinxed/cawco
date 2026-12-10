@@ -1670,6 +1670,11 @@
 @utility grid-cols-auto-fluid {
   grid-template-columns: auto minmax(0, 1fr);
 }
+/* A part at its own width before words at theirs, which shrink before it
+   does (a suggestion's glyph and words). */
+@utility grid-cols-auto-shrink {
+  grid-template-columns: auto minmax(0, auto);
+}
 /* As many equal columns as fit at a least width each (never wider than
    the grid), the rest shared: `grid-cols-fit-48`. */
 @utility grid-cols-fit-* {
@@ -2940,35 +2945,6 @@
 @utility pointer-area {
   @apply touch-area;
   --hit-size: var(--spacing-space-6);
-}
-
-/* The app screens' own tap area, the same rule on their own ::after:
-   `touch-hit` under a finger, `pointer-hit` under a mouse. Kept only until
-   the app pass moves the app screens onto the package's `hitbox`, where
-   they are deleted; the kit uses neither. */
-@utility touch-hit {
-  @media (pointer: coarse) {
-    :where(&) {
-      position: relative;
-    }
-    :where(&)::after {
-      content: "";
-      position: absolute;
-      @apply touch-area;
-    }
-  }
-}
-@utility pointer-hit {
-  @media (pointer: fine) {
-    :where(&) {
-      position: relative;
-    }
-    :where(&)::after {
-      content: "";
-      position: absolute;
-      @apply pointer-area;
-    }
-  }
 }
 
 /* The mark line (DESIGN.md, The Mark Line Rule): a mark and the words set

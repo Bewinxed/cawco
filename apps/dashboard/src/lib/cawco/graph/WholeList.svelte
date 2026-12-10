@@ -76,7 +76,7 @@
                        opens on the Animation face, as the map's arrow does. -->
                   <button
                     type="button"
-                    class="pointer-hit touch-hit relative -mx-space-1 flex min-w-0 flex-wrap gap-x-space-2 rounded-xs px-space-1 text-start type-meta transition-control can-hover:hover:bg-ui"
+                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area relative -mx-space-1 flex min-w-0 flex-wrap gap-x-space-2 rounded-xs px-space-1 text-start type-meta transition-control can-hover:hover:bg-ui"
                     onclick={() => onmove(move.from, move.to)}
                   >
                     {#if move.label}
