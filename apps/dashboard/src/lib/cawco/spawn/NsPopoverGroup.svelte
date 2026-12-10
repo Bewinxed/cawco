@@ -238,6 +238,7 @@
           <div
             {...layer}
             class={seen ? undefined : "invisible content-visibility-hidden"}
+            data-offscreen={!seen || undefined}
             data-anchor-glide={morphing || undefined}
             inert={!seen}
             style:pointer-events={pressable(open)}
