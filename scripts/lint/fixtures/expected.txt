@@ -112,9 +112,3 @@ scripts/lint/fixtures/design/planted-hand-rolled.svelte:25:6 house/no-style-sums
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:27:6 house/no-level-by-hand
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:28:6 house/no-level-by-hand
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:29:13 house/no-level-by-hand
-scripts/lint/fixtures/design/planted-deferred-load.svelte:3:17 house/no-deferred-load
-scripts/lint/fixtures/design/planted-deferred-load.svelte:9:9 house/no-deferred-load
-scripts/lint/fixtures/design/planted-deferred-load.ts:6:1 house/no-deferred-load
-scripts/lint/fixtures/design/planted-deferred-load.ts:16:28 house/no-deferred-load
-scripts/lint/fixtures/design/planted-deferred-load.ts:17:23 house/no-deferred-load
-scripts/lint/fixtures/design/planted-deferred-load.ts:19:28 house/no-deferred-load

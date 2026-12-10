@@ -172,6 +172,9 @@ export class PinComposer {
     if (!kept?.target?.anchor || this.composing) {
       return;
     }
+    if (!kept.parked) {
+      this.#deps.commentKit.loadKit();
+    }
     this.#deps.previewFrame.post({
       type: "cawco:compose-restore",
       target: { ...kept.target, point: kept.point, inkId: kept.inkId },

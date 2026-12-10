@@ -44,9 +44,7 @@ import workingStill from "#lib/assets/brand/tab-icon-working.png";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { home } from "../home/home-state.svelte";
 import { pageVisible } from "../page-visible.svelte";
-// The clock's script is in the page (a blob made from it), never fetched as
-// Caw starts to wave (house/no-deferred-load).
-import Ticker from "./ticker.ts?worker&inline";
+import Ticker from "./ticker.ts?worker";
 
 /** Drawings a second: Caw's loops are held on twos of 24. */
 const PACE = 12;

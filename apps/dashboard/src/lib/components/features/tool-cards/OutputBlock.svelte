@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { detach } from "@cawco/core/detach";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   /**
    * The one code surface the console opens into — a tool result's output and a
@@ -8,14 +9,32 @@
    * without tokenizing a line again; a grammar Highlights has no lexer for
    * falls back to a plain mono well.
    */
-  import { agentCodeLanguage, tokenize } from "./agent-code";
+  import {
+    agentCodeLanguage,
+    highlightsLoaded,
+    loadHighlights,
+    tokenize,
+  } from "./agent-code";
 
   let { text, language }: { text: string; language?: string | null } = $props();
 
-  // Every block is tokenized on the frame it has its text, so a streaming
-  // block never falls back to plain.
+  // Plain until Highlights has loaded; after that every block is tokenized on
+  // the frame it has its text, so a streaming block never falls back to plain.
+  let ready = $state(highlightsLoaded());
+
+  $effect(() => {
+    if (language && !ready) {
+      detach(
+        loadHighlights().then(() => {
+          ready = true;
+        }),
+        "load highlights"
+      );
+    }
+  });
+
   const lines = $derived.by(() => {
-    const lang = agentCodeLanguage(language);
+    const lang = ready ? agentCodeLanguage(language) : null;
     return lang ? tokenize(text, lang) : null;
   });
 </script>

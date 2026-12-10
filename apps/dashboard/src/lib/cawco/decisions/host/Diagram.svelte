@@ -40,7 +40,6 @@
 <script lang="ts">
   import { CANVAS_DIAGRAMS } from "@cawco/core/decisions";
   import { decisionsWords } from "@cawco/core/words/decisions";
-  import { detectType, PeleError, render } from "pele";
   import { Button } from "#lib/components/ui/button/index.js";
   import { fontsReady } from "#lib/platform/fonts-ready.js";
   import { hubRefusal, refusedOf } from "#lib/platform/hub-read.js";
@@ -123,12 +122,13 @@
     }
     let gone = false;
     (async () => {
+      const pele = await import("pele/lazy");
       // Pele measures labels in the font it is given: the house face, loaded.
       await fontsReady();
       if (gone) {
         return;
       }
-      type = detectType(source);
+      type = pele.detectType(source);
       try {
         const labels = Number.parseFloat(getComputedStyle(element).fontSize);
         const options = {
@@ -139,10 +139,10 @@
           fontFamily: getComputedStyle(element).fontFamily,
           fontSize: labels,
         };
-        let drawing = render(source, options);
+        let drawing = await pele.renderAsync(source, options);
         if (cap !== undefined && drawing.width > cap) {
           // Wider than its room: laid out again at it, and in a block turned top to bottom at any width (Pele turns one only under its breakpoint).
-          drawing = render(source, {
+          drawing = await pele.renderAsync(source, {
             ...options,
             maxWidth: cap,
             ...(block && {
@@ -168,7 +168,7 @@
           drawn = null;
         }
       } catch (error) {
-        if (!(error instanceof PeleError)) {
+        if (!(error instanceof pele.PeleError)) {
           throw error;
         }
         element.textContent = "";

@@ -9,7 +9,7 @@
    * `value` stays a plain markdown string, so everything upstream (dirty
    * tracking, the save contract, the conflict diff) is unchanged.
    *
-   * Crepe reaches for `document` when it is constructed, so it is made
+   * Crepe reaches for `document` when it is constructed, so it is imported
    * inside `onMount`: this editor never runs on the server.
    */
   // Crepe's structure, in its layer (lib/vendor-css/crepe.css), and only for
@@ -19,7 +19,6 @@
   // rules, anchored under `data-slot="crepe-host"`, so none is imported.
   import "#lib/vendor-css/crepe.css";
   import { detach } from "@cawco/core/detach";
-  import { Crepe } from "@milkdown/crepe";
   import { onMount } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -59,10 +58,11 @@
   let editor: { destroy: () => Promise<unknown> } | null = null;
   let dropped = false;
 
-  /** Makes the editor over `host`; a create that fails says why, with a retry. */
+  /** Makes the editor over `host`; a failure says why, with a retry. */
   const load = async () => {
     failed = null;
     try {
+      const { Crepe } = await import("@milkdown/crepe");
       if (dropped || !host) {
         return;
       }
@@ -103,7 +103,7 @@
   });
 </script>
 
-<!-- A failed create fades up in place (--duration-fast), with a retry. -->
+<!-- A failure fades up in place (--duration-fast), with a retry. -->
 {#if failed}
   <div
     data-slot="failed"

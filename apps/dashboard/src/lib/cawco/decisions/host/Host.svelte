@@ -21,7 +21,7 @@
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import {
     describeShots,
-    photoSwipe,
+    loadPhotoSwipe,
     slideOf,
   } from "../../lightbox/photoswipe";
   import { fileAt, provideBlockMedia } from "../../views/openui/block-media";
@@ -40,7 +40,8 @@
       const href = served.files[file];
       return href ? fileAt(href) : null;
     },
-    open: (shots, index) => {
+    open: async (shots, index) => {
+      const photoSwipe = await loadPhotoSwipe();
       const opened = photoSwipe({
         dataSource: shots.map(slideOf),
         index,

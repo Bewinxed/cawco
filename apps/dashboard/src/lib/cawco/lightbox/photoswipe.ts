@@ -3,8 +3,9 @@
  * house's glyphs, clock and chrome (`cawco-pswp`, lightbox/photoswipe.css),
  * one setup for every page that opens a picture large: the dashboard's
  * Lightbox and a decision page's Image (decisions/host/Image.svelte).
- * PhotoSwipe loads with the page; its own sheet comes with the page that
- * opens it (Lightbox imports it, the decision host's sheet carries it).
+ * PhotoSwipe loads the first time a picture is opened; its own sheet comes
+ * with the page that opens it (Lightbox imports it, the decision host's
+ * sheet carries it).
  *
  * Its slides are pictures, and drawings shown as they stand (a diagram's
  * SVG, on the house's diagram look, `[data-slot=diagram]`): PhotoSwipe's
@@ -14,7 +15,8 @@
  * original, and, for a slide that is an option of a question still asked,
  * the option's own press (`pick`), which answers and closes the viewer.
  */
-import PhotoSwipe, { type PhotoSwipeOptions, type SlideData } from "photoswipe";
+import type PhotoSwipe from "photoswipe";
+import type { PhotoSwipeOptions, SlideData } from "photoswipe";
 import { type Component, mount, unmount } from "svelte";
 import {
   IconChevronLeft,
@@ -80,24 +82,29 @@ export const slideOf = (shot: ViewerShot): SlideData =>
       };
 
 /**
- * A viewer on the house's look, `options` over it. The viewer is made, not
- * opened: its caller hears its events, then calls `init()`.
+ * PhotoSwipe, loaded: a maker of a viewer on the house's look, `options`
+ * over it. The viewer is made, not opened: its caller hears its events,
+ * then calls `init()`.
  */
-export function photoSwipe(options: PhotoSwipeOptions): PhotoSwipe {
-  return new PhotoSwipe({
-    mainClass: "cawco-pswp",
-    bgOpacity: 1,
-    showHideAnimationType: motionOk.current ? "zoom" : "none",
-    showAnimationDuration: dur("--duration-slow"),
-    hideAnimationDuration: dur("--duration-base"),
-    easing: ease("--ease-drawer"),
-    closeTitle: "Close image",
-    closeSVG: markup(IconClose),
-    arrowPrevSVG: markup(IconChevronLeft),
-    arrowNextSVG: markup(IconChevronRight),
-    zoomSVG: markup(IconZoomIn),
-    ...options,
-  });
+export async function loadPhotoSwipe(): Promise<
+  (options: PhotoSwipeOptions) => PhotoSwipe
+> {
+  const { default: PhotoSwipeCore } = await import("photoswipe");
+  return (options) =>
+    new PhotoSwipeCore({
+      mainClass: "cawco-pswp",
+      bgOpacity: 1,
+      showHideAnimationType: motionOk.current ? "zoom" : "none",
+      showAnimationDuration: dur("--duration-slow"),
+      hideAnimationDuration: dur("--duration-base"),
+      easing: ease("--ease-drawer"),
+      closeTitle: "Close image",
+      closeSVG: markup(IconClose),
+      arrowPrevSVG: markup(IconChevronLeft),
+      arrowNextSVG: markup(IconChevronRight),
+      zoomSVG: markup(IconZoomIn),
+      ...options,
+    });
 }
 
 /** A viewer made of `shots` (its `dataSource`, `slideOf` each) draws each one's description bar under it. */

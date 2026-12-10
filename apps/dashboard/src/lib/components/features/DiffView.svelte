@@ -11,11 +11,7 @@
    * height tweens. A diff that fails to draw says why in the box, with a
    * retry.
    */
-  import {
-    type FileDiffMetadata,
-    isHighlighterLoaded,
-    parseDiffFromFile,
-  } from "@pierre/diffs";
+  import type { FileDiffMetadata } from "@pierre/diffs";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import pickersDiffBones from "#lib/components/ui/skeleton/bones/pickers-diff.bones.json";
@@ -30,7 +26,7 @@
   import DiffModal from "./DiffModal.svelte";
   import { fileName, languageOf } from "./diff-language";
   import { type DiffStyle, diffLayout } from "./diff-layout.svelte";
-  import { houseDiff } from "./diff-theme.svelte";
+  import { diffLibrary } from "./diff-library";
 
   interface Props {
     /** How tall the rows stand before they scroll, as a CSS length; the transcript's cap when not given. */
@@ -54,6 +50,8 @@
     cap = "calc(var(--spacing) * 100)",
     named = true,
   }: Props = $props();
+  const { houseDiff, isHighlighterLoaded, parseDiffFromFile } =
+    await diffLibrary();
   let showModal = $state(false);
   /**
    * The rows are in the box. With the highlighter loaded (every diff after
