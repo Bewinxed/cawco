@@ -21,9 +21,15 @@
 // `startsWith` looks for, a TypeScript literal type) is no text shown, and
 // is left; so is a call to `console`, which a person never reads, the
 // text of a `<code>`, `<pre>`, `<kbd>` or `<samp>` and a backticked code
-// span in words, which show code as it is, a masked secret's dots, and a
-// string that is a dash alone, a value not known, which joins nothing. A site that shows a mark as itself (a keyboard key's name, a glyph in
-// a picker) says why in a `golar-ignore-next-line` comment.
+// span in words, which show code as it is. What a tool printed, shown as
+// it printed (a mock transcript's output), is a recording: a file of its
+// own, imported with `?raw`, never a string of code.
+//
+// A mark that joins nothing stands: a masked secret's dots, a string that
+// is a dash alone (a value not known), a list's bullet that opens a line
+// before a space (after a line feed, or after the line's indent written as
+// an interpolation: `${indent}• ${item}`), and a mark alone as a property's
+// value, a glyph named in a table (`{ disc: "\u2022" }`).
 import { eachNode, parentOf } from "./model.mjs";
 
 /** Marks that only ever mean a seam between two pieces. */
@@ -39,6 +45,16 @@ const MASK = /[\u2022\u25CF]{3,}/gu;
 const CODE_SPAN = /`[^`\n]*`/gu;
 /** A string that is a dash alone: a value not known, which joins nothing. */
 const LONE_DASH = /^[\u2013\u2014]$/u;
+/** A string that is one seam's mark alone, which joins nothing by itself. */
+const LONE_MARK = new RegExp(`^${SEAM.source}$`, "u");
+/** A list's bullet after a line feed, before a space (`\n• first item`). */
+const BULLET = /\n[^\S\n]*[\u2022\u2219][^\S\n]/gu;
+/**
+ * A list's bullet opening a template's piece flush, before a space: it
+ * follows the line's indent (`${indent}• `). A seam stands between spaces
+ * (`${a} • ${b}`).
+ */
+const BULLET_OPENING = /^[\u2022\u2219][^\S\n]/u;
 
 /** Elements whose text shows code as it is. */
 const VERBATIM = new Set(["code", "pre", "kbd", "samp", "script", "style"]);
@@ -214,6 +230,26 @@ function joinSeparator(model, node) {
 
 /** Whether `text` holds a seam's mark, a masked secret's dots aside. */
 const hasSeam = (text) => SEAM.test(text.replace(MASK, ""));
+/**
+ * Whether a template's piece opens a line: the line before it holds only an
+ * interpolation (`${indent}• ${item}`), the piece before it empty or ending
+ * in a line feed.
+ */
+function opensLine(model, node) {
+  if (node.type !== "TemplateElement") {
+    return false;
+  }
+  const { quasis } = parentOf(model, node);
+  const at = quasis.indexOf(node);
+  const before = at > 0 ? textOf(quasis[at - 1]) : null;
+  return before !== null && (before === "" || before.endsWith("\n"));
+}
+
+/** What `node`'s text says past its list's bullets. */
+function pastBullets(model, node, text) {
+  const past = text.replace(BULLET, "\n");
+  return opensLine(model, node) ? past.replace(BULLET_OPENING, "") : past;
+}
 /** Whether `text` holds a spaced dash, slash or pipe outside its code spans. */
 const hasSpaced = (text) => SPACED.test(text.replace(CODE_SPAN, ""));
 
@@ -239,8 +275,17 @@ function stringFinding(model, node, words) {
   if (node.type === "Literal" && LONE_DASH.test(text)) {
     return null;
   }
+  const holder = parentOf(model, node);
+  if (
+    LONE_MARK.test(text) &&
+    holder?.type === "Property" &&
+    holder.value === node
+  ) {
+    return null;
+  }
   const spacedCounts = words || inMarkup(model, node);
-  return hasSeam(text) || (spacedCounts && hasSpaced(text))
+  return hasSeam(pastBullets(model, node, text)) ||
+    (spacedCounts && hasSpaced(text))
     ? { at: node, what: "This string" }
     : null;
 }

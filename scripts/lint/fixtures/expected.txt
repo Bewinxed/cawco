@@ -86,6 +86,8 @@ scripts/lint/fixtures/separators/planted.svelte:22:17 house/no-separator-glyph
 scripts/lint/fixtures/separators/planted.svelte:23:13 house/no-separator-glyph
 scripts/lint/fixtures/separators/planted.ts:7:14 house/no-separator-glyph
 scripts/lint/fixtures/separators/planted.ts:8:63 house/no-separator-glyph
+scripts/lint/fixtures/separators/planted.ts:21:21 house/no-separator-glyph
+scripts/lint/fixtures/separators/planted.ts:22:62 house/no-separator-glyph
 scripts/lint/fixtures/separators/words/planted.ts:8:49 house/no-separator-glyph
 scripts/lint/fixtures/separators/words/planted.ts:9:9 house/no-separator-glyph
 scripts/lint/fixtures/separators/words/planted.ts:10:9 house/no-separator-glyph
