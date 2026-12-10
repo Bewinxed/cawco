@@ -7,7 +7,7 @@
    * into its own layer, so switching cross-fades the new one in over the
    * old over --duration-fast instead of redrawing in place.
    */
-  import type { FileDiffMetadata } from "@pierre/diffs";
+  import { type FileDiffMetadata, parseDiffFromFile } from "@pierre/diffs";
   import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
@@ -16,7 +16,7 @@
   import DiffLayoutSwitch from "./DiffLayoutSwitch.svelte";
   import { fileName, languageOf } from "./diff-language";
   import { diffLayout } from "./diff-layout.svelte";
-  import { diffLibrary } from "./diff-library";
+  import { houseDiff } from "./diff-theme.svelte";
 
   interface Props {
     fileDiff?: FileDiffMetadata;
@@ -27,7 +27,6 @@
   }
 
   let { filePath, oldContent, newContent, onClose, fileDiff }: Props = $props();
-  const { houseDiff, parseDiffFromFile } = await diffLibrary();
   // The parent unmounts us on `onClose`, so the close runs through the
   // dialog first and only hands back once its exit has finished.
   let open = $state(true);

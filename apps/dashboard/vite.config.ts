@@ -641,6 +641,10 @@ export default defineConfig(({ command }) => {
         // workspace's checkout had it), the first server render ends in
         // "Cannot find package '~icons'".
         "@cawco/icons",
+        // Caw's runtime is a UMD build (rive.js, `main` alone): node's ESM
+        // loader finds none of its named exports ("does not provide an
+        // export named 'RuntimeLoader'"), where vite's bundler reads them.
+        "@rive-app/canvas",
       ],
     },
   };

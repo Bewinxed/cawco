@@ -6,8 +6,8 @@
  * minimized question's face, the recall wheel, the canvas, the skill chips
  * and the suggestion chips. Every composer in the app is handed it
  * (Composer `fleet`), so each part is in its first frame. Composer imports
- * its type alone, so a comment's reply (the artifact page's comment kit, a
- * comment card) loads none of it.
+ * its type alone, so a comment's reply (a pane's comment composer, a
+ * comment card) is handed none of it.
  */
 
 import { mcpSignInIntent, signInToMcp } from "../fleet";
@@ -46,7 +46,7 @@ import {
   watchReplace,
   writesTo,
 } from "./lift.svelte";
-import ParkedPrompt from "./ParkedPromptLater.svelte";
+import ParkedPrompt from "./ParkedPrompt.svelte";
 import Prompt from "./Prompt.svelte";
 import RecallWheel from "./RecallWheel.svelte";
 import SuggestionChips from "./SuggestionChips.svelte";

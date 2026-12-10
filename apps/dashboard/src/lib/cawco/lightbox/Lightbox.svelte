@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Dialog as DialogPrimitive } from "bits-ui";
   import type PhotoSwipe from "photoswipe";
+  import "photoswipe/style.css";
   import { onDestroy } from "svelte";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -14,8 +15,7 @@
    * What a thumbnail opens into, one entry point (lightbox-state) for both
    * kinds of attachment.
    *
-   * Pictures open in the house's PhotoSwipe (photoswipe.ts), loaded the
-   * first time one is opened: the picture zooms out of the thumbnail that
+   * Pictures open in the house's PhotoSwipe (photoswipe.ts): the picture zooms out of the thumbnail that
    * was clicked and back into it on close, and the pictures of one message
    * are one gallery to swipe through.
    *
@@ -32,9 +32,10 @@
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
   import { hold } from "#lib/platform/page-marks.js";
+  import MessageBody from "../MessageBody.svelte";
   import { extensionOf } from "./extension";
   import { type LightboxView, lightbox } from "./lightbox-state.svelte";
-  import { describeShots, loadPhotoSwipe, slideOf } from "./photoswipe";
+  import { describeShots, photoSwipe, slideOf } from "./photoswipe";
 
   onDestroy(lightbox.close);
 
@@ -42,17 +43,7 @@
 
   let gallery: PhotoSwipe | undefined;
 
-  async function showPictures(
-    view: Extract<LightboxView, { kind: "image" }>
-  ): Promise<void> {
-    const [photoSwipe] = await Promise.all([
-      loadPhotoSwipe(),
-      import("photoswipe/style.css"),
-    ]);
-    // Closed again while PhotoSwipe was on its way.
-    if (lightbox.current !== view) {
-      return;
-    }
+  function showPictures(view: Extract<LightboxView, { kind: "image" }>): void {
     const opened = photoSwipe({
       dataSource: view.shots.map(slideOf),
       index: view.index,
@@ -237,11 +228,7 @@
           class="min-h-0 overflow-auto overscroll-contain"
         >
           {#if extension === "md" || extension === "markdown"}
-            <!-- The markdown loads when a document needs it: an artifact's own
-               tab mounts the lightbox and seldom opens a document. -->
-            {#await import("../MessageBody.svelte") then { default: Body }}
-              <Body source={doc.content} />
-            {/await}
+            <MessageBody source={doc.content} />
           {:else if extension === "json"}
             <OutputBlock language="json" text={pretty(doc.content)} />
           {:else}

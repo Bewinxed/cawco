@@ -69,6 +69,7 @@
   import { browserHead } from "./browser-head";
   import ChangeLines from "./ChangeLines.svelte";
   import ChangesTag from "./ChangesTag.svelte";
+  import CommentComposer from "./CommentComposer.svelte";
   import CommentRail from "./CommentRail.svelte";
   import CommentsButton from "./CommentsButton.svelte";
   import CommentsCard from "./CommentsCard.svelte";
@@ -79,6 +80,7 @@
   import FrameDown from "./FrameDown.svelte";
   import ModeButton from "./ModeButton.svelte";
   import ModeSwitch from "./ModeSwitch.svelte";
+  import PinCard from "./PinCard.svelte";
   import PinFloat from "./PinFloat.svelte";
   import PlacePick from "./PlacePick.svelte";
   import PreviewTools from "./PreviewTools.svelte";
@@ -98,6 +100,7 @@
   import { PaneSubject } from "./pane-subject.svelte";
   import { PinComposer } from "./pin-composer.svelte";
   import { PinHover } from "./pin-hover.svelte";
+  import { pinQuestions } from "./pin-questions";
   import { PinThread } from "./pin-thread.svelte";
   import { PreviewFrame } from "./preview-frame.svelte";
   import { PreviewReach } from "./preview-reach.svelte";
@@ -219,7 +222,6 @@
   });
   const commentKit = new CommentKit({
     paneSubject,
-    previewFrame,
     cardPin: () => pinThread.cardPin,
   });
   const pinComposer = new PinComposer({
@@ -373,7 +375,6 @@
     previewFrame,
     paneDoc,
     paneSheet,
-    commentKit,
     pinComposer,
     paneMode,
     pinHover,
@@ -921,9 +922,8 @@
      comment asked from the rail beside the page, hung from the rail's glass
      (CommentRail `pageComposer`). -->
 {#snippet composerBody()}
-  {#if pinComposer.composing && commentKit.kit && commentKit.nextDraft}
-    {@const Composer = commentKit.kit.CommentComposer}
-    <Composer
+  {#if pinComposer.composing && commentKit.nextDraft}
+    <CommentComposer
       action="Comment"
       chain={pinComposer.composing.chain.map((one) =>
         pinName({ anchor: one.anchor, elements: one.elements })
@@ -946,7 +946,7 @@
 <!-- The composer beside its pill, in a room `w` by `h`: the pane's over a
      page, or one over a canvas's own layer. -->
 {#snippet composerCard(w: number, h: number)}
-  {#if pinComposer.composing && commentKit.kit && commentKit.nextDraft}
+  {#if pinComposer.composing && commentKit.nextDraft}
     <PinFloat
       bare
       box={pinComposer.composing.at?.box ?? null}
@@ -966,52 +966,49 @@
      one card; `pushed`, opened in the Comments sheet over its list, Back
      leading. -->
 {#snippet thread(pin: Pin, draft: ComposerDraft, pushed = false, sheet = false)}
-  {#if commentKit.kit}
-    {@const Card = commentKit.kit.PinCard}
-    {@const asked = commentKit.kit.pinQuestions(pin)}
-    <Card
-      agentName={paneSubject.ownerName}
-      changes={(paneDoc.view?.activity[pin.id]?.length ?? 0) > 0
-        ? threadChanges
-        : undefined}
-      marked={!!pinThread.drawnAt?.mark}
-      session={paneSubject.owner ? instanceId : null}
-      {draft}
-      link={pinThread.pinLink(pin.number)}
-      live={pinThread.live.has(pin.id)}
-      name={pin.movedAt
-        ? commentWords.offPage(paneDoc.awayOf(pin.id))
-        : pinName(pin)}
-      away={paneDoc.awayOf(pin.id)}
-      back={pushed
-        ? { to: commentWords.comments, onback: pinThread.backToList }
-        : undefined}
-      onclose={pushed
-        ? () => paneMode.showList(false)
-        : () => pinThread.closeCard()}
-      sheet={pushed || sheet}
-      ondelete={pinThread.deleteOpenPin}
-      ondraft={() => commentKit.drafts?.changed(pin.id)}
-      onfind={() => pinThread.focusPin(pin.id, true)}
-      onplace={paneMode.placeElsewhere}
-      onshowmade={paneSheet.showMadeOf(pin, paneDoc.awayOf(pin.id))}
-      onhold={(text) => pinThread.reply(text, true)}
-      onreply={(text) => pinThread.reply(text)}
-      onresolve={(resolved) => pinThread.resolvePin(resolved)}
-      onretry={() => paneSend.retryPin(pin.id)}
-      parent={pinThread.cardParent?.id === pin.id
-        ? pinThread.cardParent.name
-        : null}
-      {pin}
-      onanswer={asked.onanswer}
-      questions={asked.questions}
-      placing={paneMode.placing === pin.id}
-      problem={pinThread.cardError}
-      sending={pinThread.replying}
-      retrying={paneSend.pinsRetrying.has(pin.id)}
-      whyNotSent={paneSend.notSentWhy(pin)}
-    />
-  {/if}
+  {@const asked = pinQuestions(pin)}
+  <PinCard
+    agentName={paneSubject.ownerName}
+    changes={(paneDoc.view?.activity[pin.id]?.length ?? 0) > 0
+      ? threadChanges
+      : undefined}
+    marked={!!pinThread.drawnAt?.mark}
+    session={paneSubject.owner ? instanceId : null}
+    {draft}
+    link={pinThread.pinLink(pin.number)}
+    live={pinThread.live.has(pin.id)}
+    name={pin.movedAt
+      ? commentWords.offPage(paneDoc.awayOf(pin.id))
+      : pinName(pin)}
+    away={paneDoc.awayOf(pin.id)}
+    back={pushed
+      ? { to: commentWords.comments, onback: pinThread.backToList }
+      : undefined}
+    onclose={pushed
+      ? () => paneMode.showList(false)
+      : () => pinThread.closeCard()}
+    sheet={pushed || sheet}
+    ondelete={pinThread.deleteOpenPin}
+    ondraft={() => commentKit.drafts?.changed(pin.id)}
+    onfind={() => pinThread.focusPin(pin.id, true)}
+    onplace={paneMode.placeElsewhere}
+    onshowmade={paneSheet.showMadeOf(pin, paneDoc.awayOf(pin.id))}
+    onhold={(text) => pinThread.reply(text, true)}
+    onreply={(text) => pinThread.reply(text)}
+    onresolve={(resolved) => pinThread.resolvePin(resolved)}
+    onretry={() => paneSend.retryPin(pin.id)}
+    parent={pinThread.cardParent?.id === pin.id
+      ? pinThread.cardParent.name
+      : null}
+    {pin}
+    onanswer={asked.onanswer}
+    questions={asked.questions}
+    placing={paneMode.placing === pin.id}
+    problem={pinThread.cardError}
+    sending={pinThread.replying}
+    retrying={paneSend.pinsRetrying.has(pin.id)}
+    whyNotSent={paneSend.notSentWhy(pin)}
+  />
 {/snippet}
 <!-- The open thread, joined to the comments card's leading edge (CommentsCard `thread`, `hungPin`). -->
 {#snippet hungThread()}
@@ -1045,9 +1042,7 @@
       onOpenChange={(open) => paneMode.showList(open)}
       open={paneMode.listOpen && paneLayout.listShown}
       panel={paneLayout.section}
-      thread={pinThread.hungPin && commentKit.kit && commentKit.drafts
-        ? hungThread
-        : null}
+      thread={pinThread.hungPin && commentKit.drafts ? hungThread : null}
       threadKey={pinThread.hungPin?.id}
       threadLabel={pinThread.hungPin
         ? commentWords.numbered(pinThread.hungPin.number)
@@ -1650,14 +1645,13 @@
       onmoved={() => pageCover.sayCovered?.()}
       flush={pinThread.threadPushed &&
         !!pinThread.cardPin &&
-        !!commentKit.kit &&
         !!commentKit.replyDraft}
       open={pinThread.railSheetOpen}
       short={pinThread.railShort}
       tall={sheet && !pinThread.railShort}
       bind:surface={pinThread.railSurface}
     >
-      {#if pinThread.threadPushed && pinThread.cardPin && commentKit.kit && commentKit.replyDraft}
+      {#if pinThread.threadPushed && pinThread.cardPin && commentKit.replyDraft}
         {#key pinThread.cardPin.id}
           {@render thread(pinThread.cardPin, commentKit.replyDraft, true, true)}
         {/key}
@@ -1710,7 +1704,7 @@
          mounted and only its `open` holds. Where an open thread stands in
          the Comments card or sheet instead (`threadHung`, `threadPushed`),
          the hover is drawn here until it commits. -->
-    {#if pinThread.cardPin && commentKit.kit && commentKit.replyDraft && !pinThread.threadPushed && !(pinThread.threadHung && pinThread.openPin)}
+    {#if pinThread.cardPin && commentKit.replyDraft && !pinThread.threadPushed && !(pinThread.threadHung && pinThread.openPin)}
       {#key pinThread.cardPin.id}
         {#if paneLayout.floatSheet}
           <!-- On a phone and under a finger, the thread is the well's

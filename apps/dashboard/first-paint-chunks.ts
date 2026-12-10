@@ -26,10 +26,10 @@
  * page under the inner layout loads the outer one too. What two or more pages
  * under a nested layout (`(app)/config`, below the shell) share counts as
  * that layout's: a settings section's pages share their rows and forms, which
- * came out as a dozen chunks of a few KB each. A page's own modules, what
- * pages directly under a group's layout share, and every dynamic import stay
- * with the automatic splitting, so routes still load lazily and a lazy editor
- * or diagram library is fetched only when drawn. The `/dev/*` routes are no
+ * came out as a dozen chunks of a few KB each. A page's own modules and what
+ * pages directly under a group's layout share stay with the automatic
+ * splitting, so each route's node loads with its route; the dashboard's own
+ * code imports nothing later (house/no-deferred-load). The `/dev/*` routes are no
  * family: they load whatever they share, the shell included.
  *
  * A module's dependencies are loaded by every page that loads it, so each

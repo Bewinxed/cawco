@@ -17,26 +17,16 @@
  * artifact where a chip of it opens (`openReference`), from the panel of
  * `here`; a reference or an artifact outside the page's links is refused
  * with a sentence.
- *
- * The registry loads once the page names a reference, and the opener on a
- * press: the artifact's own tab never reaches the conversation's code
- * (page-imports-check.ts), and a page that names none never loads it.
  */
 import { isRecord } from "@cawco/core/is-record";
 import { type PageLinks, REFERENCE_FACES } from "@cawco/core/reference-faces";
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { untrack } from "svelte";
 import { artifactLinks } from "../artifact-api";
+import { openReference } from "../reference-open.svelte";
+import { followReference, referenceFace } from "../references";
 import { besideHere } from "../tasks/beside-here";
 import { previewOpenArtifact, previewOpenReference } from "./wire";
-
-type Registry = typeof import("../references");
-
-let loading: Promise<Registry> | null = null;
-const registry = (): Promise<Registry> => {
-  loading ??= import("../references");
-  return loading;
-};
 
 /** What the frame says that asks for the links to be read again: its overlay joined, its doc changed. */
 const READ_AGAIN = new Set(["cawco:ready", "cawco:doc"]);
@@ -52,7 +42,6 @@ interface Opening {
 export class FrameLinks {
   /** The page's links, for the artifact they were read for. */
   #links = $state.raw<(PageLinks & { artifact: string }) | null>(null);
-  #registry = $state.raw<Registry | null>(null);
   /** The faces last said, as JSON: the same faces are not said twice. */
   #said = "";
   /** Whether a read of the links is out, and whether another was asked meanwhile. */
@@ -85,13 +74,12 @@ export class FrameLinks {
       }
     });
     $effect(() => {
-      const read = this.#registry;
       const links = this.#links;
-      if (!(read && links) || links.artifact !== this.#artifact()) {
+      if (!links || links.artifact !== this.#artifact()) {
         return;
       }
       const faces = Object.fromEntries(
-        links.references.map((href) => [href, read.referenceFace(href)])
+        links.references.map((href) => [href, referenceFace(href)])
       );
       const said = JSON.stringify(faces);
       if (said === this.#said) {
@@ -118,9 +106,6 @@ export class FrameLinks {
       // A frame loaded again hears every face again.
       this.#said = "";
       this.#links = { ...links, artifact };
-      if (links.references.length > 0) {
-        this.#registry = await registry();
-      }
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
       console.error(`[cawco] reading ${artifact}'s links failed: ${why}`);
@@ -141,12 +126,8 @@ export class FrameLinks {
         id: reference.id,
         linked: (links) => links.references.includes(reference.href),
         refusal: decisionsWords.referenceNotOnPage,
-        open: async () =>
-          (await registry()).followReference(
-            reference.href,
-            this.#here(),
-            this.#beside?.()
-          ),
+        open: () =>
+          followReference(reference.href, this.#here(), this.#beside?.()),
       };
     }
     const artifact = previewOpenArtifact(data);
@@ -155,12 +136,8 @@ export class FrameLinks {
         id: artifact.id,
         linked: (links) => links.artifacts.includes(artifact.artifact),
         refusal: decisionsWords.artifactNotOnPage,
-        open: async () =>
-          (await import("../reference-open.svelte")).openReference(
-            artifact.artifact,
-            { top: true },
-            this.#here()
-          ),
+        open: () =>
+          openReference(artifact.artifact, { top: true }, this.#here()),
       };
     }
     return null;
