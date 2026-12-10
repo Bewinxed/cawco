@@ -295,6 +295,7 @@
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
   import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
+  import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { store } from "#lib/platform/storage.js";
 
@@ -508,10 +509,7 @@
   {@attach relayInFrames}
   {@attach keepFloat}
 >
-  <div
-    data-slot="leaf"
-    class="@container/leaf level-pane relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden bg-(--ground)"
-  >
+  <LadderRoot data-slot="leaf">
     <PaneTabs {leaf} />
     <div
       data-slot="stack"
@@ -550,5 +548,5 @@
         />
       </div>
     {/if}
-  </div>
+  </LadderRoot>
 </div>
