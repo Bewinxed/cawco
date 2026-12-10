@@ -151,16 +151,8 @@
     >
       {#snippet heads()}
         <Table.Head variant="band">{words.toolHead}</Table.Head>
-        <Table.Head
-          class="w-(--w)"
-          style="--w: calc(var(--spacing) * 24)"
-          variant="band">{words.versionHead}</Table.Head
-        >
-        <Table.Head
-          class="w-(--w)"
-          style="--w: calc(var(--spacing) * 64)"
-          variant="band">{words.stateHead}</Table.Head
-        >
+        <Table.Head class="w-24" variant="band">{words.versionHead}</Table.Head>
+        <Table.Head class="w-64" variant="band">{words.stateHead}</Table.Head>
       {/snippet}
       {#snippet cells(row: Row, online: boolean)}
         {@const state = row.behind.state}

@@ -2235,16 +2235,16 @@
        Glass Rule). -->
   <div data-slot="graph-page" class="flex min-h-0 min-w-0 flex-1 overflow-clip">
     <div
-      class="relative flex min-h-0 min-w-0 flex-1 flex-col pe-(--tune-room)"
+      class={[
+        "relative flex min-h-0 min-w-0 flex-1 flex-col",
+        tuneUp && rising === "dials" && !narrow && "pe-tune-room",
+      ]}
       {@attach frameSize(
         (node: HTMLElement) => node.clientWidth,
         (value) => {
           stageAcross = value;
         }
       )}
-      style:--tune-room={tuneUp && rising === "dials" && !narrow
-        ? "calc(min(var(--spacing) * 72, 50%) + 2 * var(--spacing-space-3))"
-        : "0px"}
     >
       <StagePane
         compare={againstState

@@ -80,8 +80,7 @@
   data-share={share}
   data-stale={held || undefined}
   style:--peek-glyph="var(--spacing-icon-16)"
-  style:--peek-ink={"calc((var(--spacing-space-6) - var(--peek-glyph)) / 2 + var(--peek-glyph) * 1.25 / 24)"}
-  style:--peek-room={"calc(var(--spacing-space-6) - var(--peek-ink) + var(--spacing-space-2))"}
+  style:--peek-ink={"var(--spacing-needs-row-peek-ink)"}
   style:--row-cols="auto minmax(0, 1fr) auto"
 >
   <!-- The whole row opens it; the panel closes. A choice opens nothing:
@@ -129,13 +128,13 @@
       titleWraps
         ? "text-pretty wrap-anywhere"
         : "overflow-clip text-ellipsis whitespace-nowrap",
-      wait === null && "group-data-peek/row:pe-(--peek-room)",
+      wait === null && "group-data-peek/row:pe-peek-room",
     ]}>{title}</span
   >
   {#if wait !== null}
     <span
       data-slot="wait"
-      class="mark-text pointer-events-none relative col-3 row-1 self-center type-meta num text-tx-2 group-data-peek/row:me-(--peek-room) group-data-wraps/row:self-start"
+      class="mark-text pointer-events-none relative col-3 row-1 self-center type-meta num text-tx-2 group-data-peek/row:me-peek-room group-data-wraps/row:self-start"
       >{wait}</span
     >
   {/if}

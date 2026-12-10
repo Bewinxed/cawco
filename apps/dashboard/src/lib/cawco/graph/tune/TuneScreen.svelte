@@ -386,7 +386,7 @@
       dark === false && "scheme-light",
     ]}
   >
-    <div aria-hidden="true" class="h-(--stage-room,0px)"></div>
+    <div aria-hidden="true" class="h-stage-room"></div>
     <!-- The overlay's marks: their own layer over the stage page, under
          what the graph floats over the stage (its room, its drawer), as the
          overlay's shadow root stands in the stage page's frame. -->
@@ -423,8 +423,7 @@
 {/snippet}
 
 <div
-  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-(--top) [&>*]:flex-1 max-phone:p-0 max-phone:pt-(--stage-room,0px)"
-  style:--top="calc(var(--spacing-space-2) + var(--stage-room, 0px))"
+  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-tune-screen-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room"
 >
   <SideSurface
     label="Preview"

@@ -40,7 +40,7 @@
   data-layer-frame
   class={[
     "relative w-full overflow-clip contain-strict",
-    band === undefined ? "h-190" : "h-(--band)",
+    band === undefined ? "h-190" : "h-band",
   ]}
   style:--band={band}
   {@attach opens === undefined ? undefined : pressShown(opens)}

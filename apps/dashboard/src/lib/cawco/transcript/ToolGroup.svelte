@@ -546,7 +546,7 @@
         <!-- What the call changed on the page, or the comment it answered: each a chip that opens it there. -->
         <p
           data-slot="call-chips"
-          class="flex flex-wrap items-baseline gap-x-space-1 gap-y-space-1 m-0 ms-(--x-hang) mt-space-1 mb-space-2 type-body"
+          class="flex flex-wrap items-baseline gap-x-space-1 gap-y-space-1 m-0 ms-x-hang mt-space-1 mb-space-2 type-body"
         >
           {#each pointedBy(m) as pointed (pointed.href)}
             {@const drawn = referenceOf(pointed.href)}
@@ -721,9 +721,8 @@
                         data-slot="pin-exchange"
                         class={wellVariants({
                           class:
-                            "flex flex-col gap-space-3 m-0 mt-space-1 mb-space-3 ms-(--fields-start) list-none",
+                            "flex flex-col gap-space-3 m-0 mt-space-1 mb-space-3 ms-tool-group-fields-start list-none",
                         })}
-                        style:--fields-start={"calc(var(--x-hang) - var(--spacing-space-3))"}
                       >
                         {#each exchange as said (said.key)}
                           {@const Speaker =
@@ -769,14 +768,13 @@
                        frame reaching out past it by its 1px border and its
                        header's inset (`--spacing-space-3`). -->
                       <div
-                        class="flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-(--diffs-start)"
-                        style:--diffs-inset={"calc(var(--spacing-space-3) + var(--border-w))"}
-                        style:--diffs-start={"calc(var(--x-hang) - var(--diffs-inset))"}
+                        class="flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-diffs-start"
+                        style:--diffs-inset={"var(--spacing-tool-group-diffs-inset)"}
                       >
                         {#if refusal}
                           <p
                             data-slot="refusal"
-                            class="ms-(--diffs-inset) type-body text-danger wrap-anywhere"
+                            class="ms-diffs-inset type-body text-danger wrap-anywhere"
                           >
                             {refusal}
                           </p>
@@ -801,9 +799,8 @@
                       <div
                         class={wellVariants({
                           class:
-                            "flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-(--fields-start)",
+                            "flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-tool-group-fields-start",
                         })}
-                        style:--fields-start={"calc(var(--x-hang) - var(--spacing-space-3))"}
                       >
                         <div
                           data-slot="tool-group-field"
@@ -819,7 +816,7 @@
                            it: prose at the text column, with no well around
                            them. -->
                       <div
-                        class="mt-space-1 mb-space-3 ms-(--x-hang) max-w-measure"
+                        class="mt-space-1 mb-space-3 ms-x-hang max-w-measure"
                       >
                         <ToolProse source={proseOf(toolInput)} />
                       </div>
@@ -827,9 +824,8 @@
                       <div
                         class={wellVariants({
                           class:
-                            "flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-(--fields-start)",
+                            "flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-tool-group-fields-start",
                         })}
-                        style:--fields-start={"calc(var(--x-hang) - var(--spacing-space-3))"}
                       >
                         {#each fields as f (f.key)}
                           <div
@@ -877,7 +873,7 @@
               {@const shown = typeof caption === "string" ? caption : undefined}
               <div
                 data-slot="shots"
-                class="flex flex-wrap gap-space-2 ms-(--x-hang) mt-space-2"
+                class="flex flex-wrap gap-space-2 ms-x-hang mt-space-2"
               >
                 <Shot
                   alt={shown ?? pathLeaf(path)}
@@ -894,7 +890,7 @@
           {#if machine && !failed && sentAttachments(m).length}
             <div
               data-slot="shots"
-              class="flex flex-wrap gap-space-2 ms-(--x-hang) mt-space-2"
+              class="flex flex-wrap gap-space-2 ms-x-hang mt-space-2"
               data-gallery
             >
               {#each sentAttachments(m) as path (path)}
@@ -929,7 +925,7 @@
           {#if m.metadata?.resultImages?.length}
             <div
               data-slot="shots"
-              class="flex flex-wrap gap-space-2 ms-(--x-hang) mt-space-2"
+              class="flex flex-wrap gap-space-2 ms-x-hang mt-space-2"
               data-gallery
             >
               {#each m.metadata.resultImages as image, i (i)}
