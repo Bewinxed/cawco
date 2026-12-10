@@ -3,7 +3,7 @@
   the transcript's top edge blur progressively toward it, up to
   `--spacing-space-1` at the edge over `--spacing-space-6`, and dissolve into the
   chosen tab's sheet (`--ground`, the pane's own ground, where the chosen tab
-  stands: tab-strips), so
+  stands: fluid-tabs strips), so
   at the edge they have become the tab's fill and the transcript and its tab
   read as one sheet (owner: "it should not just be a blur, but it should blur
   into the color of the highlighted tab"). A pane draws it beside FootFade, in
