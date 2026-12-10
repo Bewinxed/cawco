@@ -26,7 +26,7 @@
 //   `--ground-down` the grounds either side, each read from where the piece
 //   stands (tokens.css, the ladder's style query). A level is CSS alone
 //   (the owner, 2026-12-09: "we do not need js for this!"); the pane's root
-//   says its own (`level-pane`), held to its count.
+//   says its own (`level-pane`), in the kit's LadderRoot alone.
 import { calleeName, sitesOf } from "./classes.mjs";
 import { eachNode } from "./model.mjs";
 import { hasRawColor, rawLengths } from "./raw-values.mjs";
@@ -214,8 +214,8 @@ function helperImports(node) {
   });
 }
 
-/** Each place the file names a ladder level by hand or decides one in script. */
-export function levelsByHand(model) {
+/** Each place the file names a ladder level by hand or decides one in script; the pane's root (ui/ladder-root, `paneRoot`) says its own. */
+export function levelsByHand(model, { paneRoot = false } = {}) {
   const findings = [];
   eachNode(model, (node) => {
     findings.push(...levelAttributes(node), ...helperImports(node));
@@ -229,7 +229,8 @@ export function levelsByHand(model) {
   });
   for (const site of sitesOf(model, { follow: false })) {
     for (const entry of site.entries) {
-      if (LEVEL_CLASS.test(splitVariants(entry.name).base)) {
+      const { base } = splitVariants(entry.name);
+      if (LEVEL_CLASS.test(base) && !(paneRoot && base === "level-pane")) {
         findings.push({
           start: entry.start,
           end: entry.end,
