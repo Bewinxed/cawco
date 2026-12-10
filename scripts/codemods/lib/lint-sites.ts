@@ -23,6 +23,8 @@ export const rawValues = await load("raw-values.mjs");
 /** The house class rules' finders (house-classes.mjs). */
 export const house = await load("house-classes.mjs");
 export const { focusByHand, hitAreas, iconScales, rhythmOffSteps } = house;
+/** The house element rules' finders (house-elements.mjs). */
+export const elements = await load("house-elements.mjs");
 
 export const DASHBOARD = join(ROOT, "apps/dashboard");
 
