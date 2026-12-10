@@ -202,7 +202,7 @@
     class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto bg-bg-2 px-space-4 pt-(--output-head) pb-space-3 scroll-timeline-transcript-head"
   >
     {#if failed}
-      <p class="m-0 type-meta text-red">
+      <p class="m-0 type-meta text-danger">
         The output couldn't be read. {failed}
       </p>
     {/if}

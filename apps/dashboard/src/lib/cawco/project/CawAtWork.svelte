@@ -71,7 +71,7 @@
   >
     <span data-slot="rail-cell" class="rail-cell">
       {#if waiting}
-        <IconNeedsYou class="size-icon-16 text-orange" />
+        <IconNeedsYou class="size-icon-16 text-needs" />
       {:else if present}
         <LiveDot />
       {/if}

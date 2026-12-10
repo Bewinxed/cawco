@@ -828,7 +828,7 @@
       type="button"
     >
       <NeedsYou
-        class="flex-none size-icon-16 text-orange"
+        class="flex-none size-icon-16 text-needs"
         aria-hidden="true"
         data-box
       />

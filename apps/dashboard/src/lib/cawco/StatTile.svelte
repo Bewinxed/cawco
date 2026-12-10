@@ -60,7 +60,7 @@
       <span
         data-slot="num"
         data-stat-value
-        class="num min-h-lh type-kpi text-tx group-tone-live:text-cyan group-tone-attn:text-orange group-tone-done:text-green group-tone-fail:text-red group-tone-caution:text-orange group-tone-bad:text-red max-desk:type-title"
+        class="num min-h-lh type-kpi text-tx group-tone-live:text-live group-tone-attn:text-needs group-tone-done:text-success group-tone-fail:text-danger group-tone-caution:text-needs group-tone-bad:text-danger max-desk:type-title"
         ><MorphText steady text={String(value)} /></span
       >
       {#if unit}

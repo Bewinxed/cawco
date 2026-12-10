@@ -462,7 +462,7 @@ body {
 .canvas-unlinked-line {
   max-width: 60ch;
   margin: 0;
-  color: var(--color-red);
+  color: var(--color-danger);
   font: var(--font-weight-normal) var(--text-base) / var(--leading-base)
     var(--font-sans);
   text-align: center;
@@ -566,7 +566,7 @@ body {
 
 .canvas-change {
   fill: none;
-  stroke: var(--color-green);
+  stroke: var(--color-label-green);
   stroke-width: 2px;
 
   &[data-leaving] {
@@ -578,7 +578,7 @@ body {
    heavy as the ring's whatever its scale; none with less motion. */
 .canvas-change-ping {
   fill: none;
-  stroke: var(--color-green);
+  stroke: var(--color-label-green);
   stroke-width: 2px;
   vector-effect: non-scaling-stroke;
   transform-box: fill-box;
