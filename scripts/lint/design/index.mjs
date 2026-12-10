@@ -36,6 +36,7 @@ import {
   rawDurationReads,
   scrollIntoViews,
 } from "./restricted.mjs";
+import { rowPrimaries } from "./row-primary.mjs";
 import { separatorGlyphs } from "./separators.mjs";
 import {
   arbitraryValues,
@@ -394,6 +395,7 @@ const FIND = {
   "house/mono-in-code-role": monoInCodeRole,
   "house/no-raw-motion": rawMotion,
   "house/tooltip-provider-at-root": tooltipProviderAtRoot,
+  "house/row-primary-yields": rowPrimaries,
   "house/typed-property-read": typedPropertyReads,
   "house/no-arbitrary-length": arbitraryLengths,
   "house/no-color-share": colorShares,

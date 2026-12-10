@@ -100,7 +100,13 @@
   import AddConnectionForm from "./AddConnectionForm.svelte";
   import AppFields from "./AppFields.svelte";
 
-  const primary = claimPrimary();
+  /**
+   * A row's own act (its Set app's Save, its Set key's Save): each row of
+   * the list carries the same act, and one row's form can stand open beside
+   * another's or the add form, so it yields: the first standing draws the
+   * primary, and the add form's own steps it down (ui/button primary-seat).
+   */
+  const primary = claimPrimary({ yields: true });
 
   const section = sectionOf("connections");
 

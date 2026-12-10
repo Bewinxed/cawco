@@ -1,7 +1,7 @@
 /**
  * The surface ladder's rules written in for the pieces that step, where a
  * stylesheet built on the house's design layer enters its build: the
- * dashboard's app.css (its Vite config, `ladderStepsByRule`) and the
+ * dashboard's app.css (its vite/app-css.ts, `appCssRewritten`) and the
  * decision host's host.css (hub decision-host.ts). A module of its own with
  * no relative imports, so the dashboard's Vite config loads it under Node as
  * written; PostCSS is loaded on the first sheet, so the standalone binary

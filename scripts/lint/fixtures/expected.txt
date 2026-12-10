@@ -63,6 +63,12 @@ scripts/lint/fixtures/design/planted-tooltip.svelte:14:1 house/tooltip-provider-
 scripts/lint/fixtures/design/planted-tooltip.svelte:17:1 house/tooltip-provider-at-root
 scripts/lint/fixtures/design/planted-tooltip-bare-root.svelte:1:1 house/tooltip-provider-at-root
 scripts/lint/fixtures/design/planted-tooltip-mount.ts:10:50 house/tooltip-provider-at-root
+scripts/lint/fixtures/design/planted-row-primary.svelte:15:24 house/row-primary-yields
+scripts/lint/fixtures/design/planted-row-primary.svelte:23:24 house/row-primary-yields
+scripts/lint/fixtures/design/planted-row-primary.svelte:24:24 house/row-primary-yields
+scripts/lint/fixtures/design/planted-row-primary.svelte:25:24 house/row-primary-yields
+scripts/lint/fixtures/design/planted-row-primary.svelte:26:24 house/row-primary-yields
+scripts/lint/fixtures/design/planted-row-primary.svelte:35:26 house/row-primary-yields
 scripts/lint/fixtures/eden-answers.ts:17:39 house/eden-answers-read
 scripts/lint/fixtures/eden-answers.ts:18:30 house/eden-answers-read
 scripts/lint/fixtures/eden-answers.ts:19:36 house/eden-answers-read

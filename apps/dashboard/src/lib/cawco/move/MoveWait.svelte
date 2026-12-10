@@ -68,7 +68,12 @@
   import { workspace } from "../workspace/workspace.svelte";
   import MoveAskBody from "./MoveAsk.svelte";
 
-  const primary = claimPrimary();
+  /**
+   * A step row's own act (the ask's Move it, a failed step's Try again):
+   * each row of the steps carries it, so it yields, and the first row
+   * standing draws the primary (ui/button primary-seat).
+   */
+  const primary = claimPrimary({ yields: true });
 
   let { job, phone = false }: { job: MoveJob; phone?: boolean } = $props();
 

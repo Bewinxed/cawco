@@ -12,7 +12,7 @@
  * tab (tab-return 1c's pointerup: "Invalidation set invalidates subtree on
  * DIV.group/session-row (by [data-current])", "… on SPAN.group/ff-tab (by
  * [data-tab-item-selected])"). So, where the rules enter the build
- * (vite.config.ts `groupNegationsByClass`), its universal is written as the
+ * (vite/app-css.ts `appCssRewritten`), its universal is written as the
  * compound's own class, weightless: `X:not(:is(A :where(.x)))`. It matches
  * what it matched (X carries `.x`, so "not under A" and "not under A with
  * `.x`" are the same for it) at the same weight, and Chrome keys it to `.x`.

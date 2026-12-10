@@ -6,7 +6,7 @@
  * The page (app/index.html, main.js, Preview.svelte) is the dashboard's own
  * components live: Suggestions, StarterCards, the kit's fluid tabs and its
  * segmented toggle group, on the dashboard's own stylesheet (app.css, with
- * the two rewrites the dashboard's build makes of it). Vite and its plugins
+ * the rewrites the dashboard's build makes of it). Vite and its plugins
  * are the dashboard's, resolved from apps/dashboard; the house faces are
  * written first, as the dashboard's build writes them. It writes
  * `index.html` and `assets/` beside `caw/`, so the folder is served as it is
@@ -33,9 +33,7 @@ const { placedIcons } = await fromDashboard("@cawco/icons/compiler");
 const { writeHouseFaces } = await import(
   join(DASHBOARD, "scripts/house-faces.ts")
 );
-const { groupNegationsByClass, proseNotByClass } = await import(
-  join(DASHBOARD, "vite.config.ts")
-);
+const { appCssRewrites } = await import(join(DASHBOARD, "vite/app-css.ts"));
 const { CSS_TARGET } = await import(
   join(DASHBOARD, "../../packages/core/src/css-target.ts")
 );
@@ -63,8 +61,7 @@ const config = {
   logLevel: "warn",
   plugins: [
     tailwindcss(),
-    proseNotByClass(),
-    groupNegationsByClass(),
+    appCssRewrites(),
     svelte({
       preprocess: vitePreprocess(),
       compilerOptions: { experimental: { async: true } },

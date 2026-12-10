@@ -579,6 +579,7 @@ const gated: Gated[] = [
   bun("apps/dashboard/scripts/lib-import-check.ts"),
   bun("apps/dashboard/scripts/svelte-unused-css.ts"),
   // The release build's layers guard, over the house's sheets unbundled.
+  bun("apps/dashboard/scripts/ladder-steps-check.ts"),
   bun("apps/dashboard/scripts/css-layers-check.ts"),
   // A class stock Tailwind draws and the house theme draws nothing for;
   // bun.lock pins the Tailwind that judges it.
