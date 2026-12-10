@@ -104,7 +104,7 @@
    * The header floats over the content (DESIGN.md, The Title Bars Follow
    * Liquid Glass Rule; as the kit Drawer's): the content runs to the
    * sheet's top beneath it, its scroller padding its top and its scroll by
-   * the header's height (`--sheet-room`, `scroller` in the kit's index) and
+   * the header's height (`--sheet-room`, drawer/sheet-head `sheetScroller`) and
    * naming the scroll timeline the header's scroll edge effect plays on
    * (HeadFade: the ground whole under the header, the fade below it).
    */
