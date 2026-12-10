@@ -44,7 +44,7 @@
 
 <section
   aria-label="Home"
-  class="flex min-h-full min-w-0 flex-auto flex-col bg-(--ground) px-space-4 pt-space-4"
+  class="flex min-h-full min-w-0 flex-auto flex-col ground-here px-space-4 pt-space-4"
   data-shape="tabs"
 >
   <div class="flex min-h-0 w-full flex-auto flex-col gap-space-4 pb-space-4">

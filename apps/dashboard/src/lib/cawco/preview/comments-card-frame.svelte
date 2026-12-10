@@ -12,6 +12,7 @@
    */
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChat, IconRefresh } from "#lib/icons.js";
   import CommentsCard from "./CommentsCard.svelte";
 
@@ -26,7 +27,7 @@
   let open = $state(true);
 </script>
 
-<div class="@container/shell w-full bg-bg-2 p-space-4 contain-layout">
+<div class="@container/shell w-full p-space-4 contain-layout">
   <section
     bind:this={panel}
     style:--side-room="var(--spacing-bar-band)"
@@ -65,6 +66,6 @@
         </CommentsCard>
       </BarGlass>
     </div>
-    <div class="min-h-0 flex-1 bg-bg-2"></div>
+    <div class={wellVariants({ flush: true, class: "min-h-0 flex-1" })}></div>
   </section>
 </div>

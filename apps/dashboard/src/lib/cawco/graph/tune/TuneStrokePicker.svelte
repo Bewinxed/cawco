@@ -175,7 +175,7 @@
   <div
     aria-label="{label} width"
     class={[
-      "flex h-row-compact flex-1 items-center gap-space-1 rounded-sm border border-transparent bg-bg-2 p-space-1 transition duration-(--duration-slow) ease-out",
+      "flex h-row-compact flex-1 items-center gap-space-1 rounded-sm border border-transparent control control-field p-space-1 transition duration-(--duration-slow) ease-out",
       widthDisabled && "pointer-events-none opacity-45",
     ]}
     onpointerleave={() => onpointWidth(null)}
@@ -226,7 +226,7 @@
               {...props}
               aria-label="{label} colour: {colorName || swatchPaint}"
               class={[
-                "focus-inset flex h-row-compact flex-none cursor-pointer items-center gap-space-1 rounded-sm border border-transparent bg-bg-2 px-space-2 transition duration-(--duration-slow) ease-out",
+                "focus-inset flex h-row-compact flex-none cursor-pointer items-center gap-space-1 rounded-sm border border-transparent control control-field px-space-2 transition duration-(--duration-slow) ease-out",
                 colorDisabled && widthDisabled
                   ? "pointer-events-none opacity-45"
                   : "can-hover:hover:border-ui-2",

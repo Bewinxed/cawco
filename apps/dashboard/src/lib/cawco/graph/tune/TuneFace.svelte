@@ -12,6 +12,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconArrowDownDuotone,
     IconArrowUpDuotone,
@@ -84,7 +85,11 @@
             >
               {element.selection.name}
             </h3>
-            <div class="flex flex-none items-center rounded-sm bg-bg-2">
+            <div
+              class={wellVariants({
+                class: "flex flex-none items-center rounded-sm p-0",
+              })}
+            >
               {@render stepButton("parent")}
               <span aria-hidden="true" class="h-space-3 w-px bg-ui"></span>
               {@render stepButton("child")}
@@ -112,7 +117,11 @@
     >
       <span
         aria-hidden="true"
-        class="flex size-control-md items-center justify-center rounded-pill bg-bg-2 text-tx-2"
+        class={wellVariants({
+          flush: true,
+          class:
+            "flex size-control-md items-center justify-center rounded-pill text-tx-2",
+        })}
       >
         <IconTune class="size-icon-16" />
       </span>

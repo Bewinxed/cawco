@@ -36,7 +36,7 @@
 </script>
 
 <div
-  class="flex h-dvh items-start justify-end bg-bg px-space-3 pt-tune-face-bench-top pb-space-3"
+  class="flex h-dvh items-start justify-end ground-here px-space-3 pt-tune-face-bench-top pb-space-3"
 >
   <div
     class={[
