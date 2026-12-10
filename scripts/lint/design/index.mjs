@@ -27,6 +27,7 @@ import { iconSizes } from "./icon-size.mjs";
 import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
 import { monoInCodeRole } from "./mono-face.mjs";
+import { chipsByHand } from "./one-chip.mjs";
 import { rawMotion } from "./raw-motion.mjs";
 import { rawClassValues } from "./raw-values.mjs";
 import { renderDomReads } from "./render-dom.mjs";
@@ -243,7 +244,7 @@ const INLINE_STYLES = {
   "src/lib/cawco/usage/History.svelte": ["animation"],
   "src/lib/cawco/usage/Relay.svelte": ["flex-grow", "inset-inline-start"],
   "src/lib/cawco/usage/Rings.svelte": ["stroke-dashoffset"],
-  "src/lib/cawco/usage/SessionsChip.svelte": ["min-block-size"],
+  "src/lib/cawco/usage/SessionsCount.svelte": ["min-block-size"],
   "src/lib/cawco/usage/WeekMark.svelte": ["stroke-dashoffset"],
   "src/lib/cawco/usage/WhereItGoes.svelte": ["animation", "opacity"],
   "src/lib/cawco/views/canvas/TaskEdgeLine.svelte": [
@@ -361,6 +362,7 @@ function optionsFor(rule, file) {
     case "house/no-hand-ground":
     case "house/no-hand-control-layer":
     case "house/no-recipe-outside-kit":
+    case "house/one-chip":
       return { file };
     case "house/no-raw-duration-read":
       return file === "src/lib/platform/motion/curves.svelte.ts" ? null : {};
@@ -429,6 +431,7 @@ const FIND = {
   "house/one-corner-system": cornersOffSystem,
   "house/kbd-from-kit": kbdByHand,
   "house/no-native-pick": nativePicks,
+  "house/one-chip": chipsByHand,
   "house/status-role": statusHues,
   "house/z-layer": zByHand,
   "house/no-border-over-lift": bordersOverLift,
