@@ -32,6 +32,9 @@
  *   the ground they are drawn on;
  * - a glass's ground: the ground at 72%, at the level (`--glass`) and a
  *   step up (`--glass-up`);
+ * - the ground fully clear (`--ground-clear`), what a fade into the ground
+ *   runs to from it: the ground's own colour at no strength, so the
+ *   gradient between them stays the ground's and passes through no grey;
  * - the ring of a float opened at a level (`--float-ring`), which stands
  *   two up: by night its share 0.064 more at level 2, 0.05 more each level
  *   up;
@@ -297,6 +300,7 @@ const levelDecls = (level: number, names: Names): string[] => {
     `--ground-float: light-dark(${paper}, ${night(level + 2)});`,
     "--glass: color-mix(in oklab, var(--ground) 72%, transparent);",
     "--glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);",
+    "--ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);",
     ...(Object.keys(UI) as Ui[]).map(
       (role) =>
         `--color-${role}: light-dark(var(--day-${role}), ${lit(uiNightCss(role, level), "dark")});`

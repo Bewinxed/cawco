@@ -277,7 +277,7 @@ Small pieces draw Solar's bold duotone; only a bar's items keep the linear cut (
 
 **Drain:** design.css:610, :1438, :2188, app.css:1143 and lightbox/photoswipe.css:95, by hand.
 
-## no-color-share over `color-mix()` (C2: 12)
+## no-color-share over `color-mix()` (C2: 12 → 0)
 
 Extend `house/no-color-share` to a `color-mix(` in a component's style strings, and `no-raw-css-values.grit` to `color-mix(` over a role outside `src/lib/tokens/`.
 
@@ -289,8 +289,10 @@ Extend `house/no-color-share` to a `color-mix(` in a component's style strings, 
 
 **Drain:**
 
-- FootFade's, SuggestionChips' and Composer's are the same foot fade, which takes its role (`--color-veil` or a new `--color-foot-fade`).
-- accounts/figure.ts:379 builds an identity hue at a share, so it takes the label's `-tint`.
+- FootFade's, SuggestionChips' and Composer's are the same foot fade: each runs from `--ground` to the ladder's `--ground-clear` (scripts/tokens.ts, at every level).
+- accounts/figure.ts:379 mixed a lane's ink at 0% for the end of its pulse: it fades to `transparent`, as its track rests (a label's `-tint` would leave a faint ring on the last frame, which holds).
+- The sheets' seven (design.css's suggestion tints and week arc, app.css's scrimmed edges and tab rim) are theme.css roles: `bg-suggest-tint`, `bg-suggest-tint-hover`, `arc-week`, `edge-under-scrim`, `tab-rim-ink`.
+- Applied by scripts/codemods/mixes-to-roles.ts.
 
 ## One primary per surface (C5: 19 files): a type, not a lint
 
