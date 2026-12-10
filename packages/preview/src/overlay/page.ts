@@ -1287,7 +1287,7 @@ function takeTheme(said: unknown) {
     // What the overlay paints with tokens read as it is drawn, the pills
     // (pins.ts paintOf: their inks and their breath's floor), the ink's
     // strokes (ink.ts, `--color-accent`) and the changes' rings (changes.ts,
-    // `--color-green`), is drawn again in the new scheme.
+    // `--color-label-green`), is drawn again in the new scheme.
     if (said !== drawnIn) {
       drawnIn = said;
       pins.draw();

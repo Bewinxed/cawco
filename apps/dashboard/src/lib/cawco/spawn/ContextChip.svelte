@@ -27,14 +27,14 @@
       name: spawnWords.context.full,
       desc: spawnWords.context.fullDesc,
       icon: Layers,
-      hue: "var(--color-cyan)",
+      hue: "var(--color-label-cyan)",
     },
     {
       value: true,
       name: spawnWords.context.clean,
       desc: spawnWords.context.cleanDesc,
       icon: Leaf,
-      hue: "var(--color-yellow)",
+      hue: "var(--color-label-yellow)",
     },
   ];
 </script>

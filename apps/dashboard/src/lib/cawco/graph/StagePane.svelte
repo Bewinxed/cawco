@@ -243,7 +243,7 @@
             aria-hidden="true"
             data-box
             class={[
-              "inline-block size-space-3 flex-none rounded-xs border-2 border-green",
+              "inline-block size-space-3 flex-none rounded-xs border-2 border-label-green",
               line.kind === "went" && "border-dashed",
             ]}
           ></span>
@@ -278,7 +278,7 @@
   <span
     aria-hidden="true"
     data-box
-    class="inline-block size-space-3 flex-none rounded-xs border-2 border-green"
+    class="inline-block size-space-3 flex-none rounded-xs border-2 border-label-green"
   ></span>
   <span class="num"
     >{words.differenceCount(found.length, figureOf(found.length, lang))}</span

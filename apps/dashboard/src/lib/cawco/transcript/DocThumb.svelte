@@ -79,7 +79,7 @@
       <span
         data-slot="meta"
         data-doc-thumb-failed
-        class="type-meta tabular-nums text-red whitespace-nowrap"
+        class="type-meta tabular-nums text-danger whitespace-nowrap"
         >Couldn't upload</span
       >
     {:else}

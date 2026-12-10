@@ -715,11 +715,11 @@
 
   /** Each kind's swatch in the key: its bar's wash and edge. */
   const BAR: Record<ClipKind, string> = {
-    size: "bg-cyan/22 border-cyan",
-    move: "bg-blue/22 border-blue",
-    fade: "bg-orange/22 border-orange",
-    tint: "bg-purple/22 border-purple",
-    effect: "bg-green/22 border-green",
+    size: "bg-label-cyan-tint border-label-cyan",
+    move: "bg-label-blue-tint border-label-blue",
+    fade: "bg-label-orange-tint border-label-orange",
+    tint: "bg-label-purple-tint border-label-purple",
+    effect: "bg-label-green-tint border-label-green",
     other: "bg-tx-2/22 border-tx-2",
   };
   /** The drawer's head line while the move has no rows to play. */
