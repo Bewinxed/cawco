@@ -19,6 +19,7 @@
   import { getAllContexts, untrack } from "svelte";
   import type { TransitionConfig } from "svelte/transition";
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import {
     dur,
     ease,
@@ -472,9 +473,9 @@
      page's, level 0) in both schemes, so it reads as the one raised surface
      between the rail and Caw's column, and what is lifted in it (the
      reader's run, a chip, a control) stands a real step above it. -->
-<section
+<LadderRoot
+  as="section"
   data-slot="leaf"
-  class="@container/leaf level-pane relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden bg-(--ground)"
   data-leaf={leaf.id}
   onfocusincapture={() => workspace.focus(leaf.id)}
   onpointerdowncapture={() => workspace.focus(leaf.id)}
@@ -662,4 +663,4 @@
     served={servedDock ?? Promise.resolve(null)}
     part="composer-root"
   />
-</section>
+</LadderRoot>
