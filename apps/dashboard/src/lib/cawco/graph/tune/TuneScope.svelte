@@ -8,7 +8,7 @@
   import type { TuneScope } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
-  import { IconLayersLinear } from "#lib/icons.js";
+  import { IconLayers } from "#lib/icons.js";
   import type { TuneReachSum } from "./tune-session.svelte";
 
   let {
@@ -84,7 +84,7 @@
     <p
       class="mark-line m-0 flex min-w-0 items-start gap-space-1 pt-space-1 type-meta text-tx-3 text-pretty"
     >
-      <IconLayersLinear class="size-icon-16 flex-none" data-box />
+      <IconLayers class="size-icon-16 flex-none" data-box />
       <span class="min-w-0 truncate">{beyond}</span>
     </p>
   {/if}

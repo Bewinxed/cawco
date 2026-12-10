@@ -15,7 +15,7 @@
   import {
     IconArrowDownDuotone,
     IconArrowUpDuotone,
-    IconTuneLinear,
+    IconTune,
   } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import TuneFoot from "./TuneFoot.svelte";
@@ -114,7 +114,7 @@
         aria-hidden="true"
         class="flex size-control-md items-center justify-center rounded-pill bg-bg-2 text-tx-2"
       >
-        <IconTuneLinear class="size-icon-16" />
+        <IconTune class="size-icon-16" />
       </span>
       <p class="m-0 max-w-48 type-meta text-tx-2 text-pretty">
         {tuneFaceWords.empty}
