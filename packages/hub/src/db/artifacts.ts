@@ -289,6 +289,8 @@ export interface ArtifactsDb {
   readonly ofMaker: (instanceId: string) => ArtifactRow[];
   /** A project's artifacts, any of its sessions', newest first. */
   readonly ofProject: (projectId: string) => ArtifactRow[];
+  /** Every decision page (kind `page`), none a held next version: what shows other artifacts as its pieces. */
+  readonly pages: () => ArtifactRow[];
   /** Every page whose `state` took a change: the docs that may hold picks. */
   readonly picked: () => ArtifactRow[];
   /**
@@ -693,6 +695,13 @@ export const artifactsDb = (
           )
         )
       )
+      .all()
+      .map(artifactOf),
+  pages: () =>
+    db
+      .select()
+      .from(artifacts)
+      .where(and(eq(artifacts.kind, "page"), isNull(artifacts.heldFor)))
       .all()
       .map(artifactOf),
   ofProject: (projectId) =>
