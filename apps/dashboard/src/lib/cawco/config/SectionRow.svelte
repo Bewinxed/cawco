@@ -99,7 +99,7 @@
 >
   <div
     data-slot="row"
-    class="group/row relative row-cells lead-axis min-h-control-lg gap-y-space-1 rounded-sm lead-room-control-lg transition-control has-link-active:bg-ui light:has-link-active:bg-ui-2 light:has-link-active:inks-strong"
+    class="group/row relative row-cells lead-axis focus-fill-within min-h-control-lg gap-y-space-1 rounded-sm lead-room-control-lg transition-control has-link-active:bg-ui light:has-link-active:bg-ui-2 light:has-link-active:inks-strong"
     data-off={enabled === false || undefined}
   >
     <IconTile
@@ -129,7 +129,7 @@
       >
         {#if href}
           <a
-            class="truncate text-inherit no-underline outline-off after:absolute after:inset-0 after:rounded-inherit focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent focus-visible:after:outline-solid in-data-mono:type-code"
+            class="truncate text-inherit no-underline outline-off after:absolute after:inset-0 after:rounded-inherit in-data-mono:type-code"
             data-link
             data-share="title:{href}"
             {href}
@@ -137,7 +137,7 @@
           >
         {:else if onpress}
           <button
-            class="truncate text-start text-inherit outline-off after:absolute after:inset-0 after:rounded-inherit focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent focus-visible:after:outline-solid"
+            class="truncate text-start text-inherit outline-off after:absolute after:inset-0 after:rounded-inherit"
             data-link
             onclick={onpress}
             type="button">{name}</button

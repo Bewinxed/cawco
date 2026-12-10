@@ -35,7 +35,7 @@
     {#if own.length > 0}
       <button
         aria-disabled={asking || undefined}
-        class="text-accent underline underline-offset-2 can-hover:hover:not-aria-disabled:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs aria-disabled:text-tx-2"
+        class="text-accent underline underline-offset-2 can-hover:hover:not-aria-disabled:text-accent focus-halo rounded-xs aria-disabled:text-tx-2"
         onclick={() => {
           if (!asking) {
             onputback();
