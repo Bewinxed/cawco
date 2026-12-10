@@ -63,6 +63,17 @@ export function holdsAtRoot(value: string, seen = new Set<string>()): boolean {
   });
 }
 
+/** Whether a theme token is an alias of a variable: declared once, as `var(<variable>)` or with a fallback. */
+export const aliases = (token: string, variable: string) => {
+  const list = declared.get(token);
+  return (
+    list?.length === 1 &&
+    new RegExp(`^var\\(\\s*${variable}\\s*[,)]`, "u").test(
+      list[0]?.value.trim() ?? ""
+    )
+  );
+};
+
 /** Whether the theme declares a variable at all (in any sheet). */
 export const isThemeVariable = (name: string) => declared.has(name);
 
