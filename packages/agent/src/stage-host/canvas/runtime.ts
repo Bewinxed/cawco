@@ -123,6 +123,29 @@ import "./window-events";
 
 /** How long a section's failed import waits for the stage's words. Our call: Vite sends them before it answers the request. */
 const STAGE_SAYS_MS = 1000;
+/** How often a page whose import the stage never answered asks whether it answers again: Vite's client pings a restarted server each second (its `waitForSuccessfulPing`). */
+const STAGE_PING_MS = 1000;
+
+/**
+ * Settles once the stage serving the page at `base` answers: Vite's own
+ * ping, an HTTP ask with `Accept: text/x-vite-ping` that its server
+ * answers 204 (`viteHMRPingMiddleware`) in front of every other route.
+ */
+async function stageAnswers(base: string): Promise<void> {
+  for (;;) {
+    const answered = await fetch(`${base}/`, {
+      headers: { accept: "text/x-vite-ping" },
+      cache: "no-store",
+    }).then(
+      (answer) => answer.ok,
+      () => false
+    );
+    if (answered) {
+      return;
+    }
+    await new Promise((done) => setTimeout(done, STAGE_PING_MS));
+  }
+}
 
 /** A section module's address as an HMR update names it: `/@id/__x00__cawco:sheet/<the states file, encoded>.js`. */
 const SECTION_PATH = /cawco:sheet\/([^?]+)\.js(?:\?|$)/u;
@@ -361,11 +384,8 @@ export function bootPage(
   });
   const saidSince = (since: number): SectionFailure | null =>
     stageSaid && stageSaid.at >= since ? stageSaid.failure : null;
-  /** Why a section's import that began at `since` failed: the stage's words heard since, or within {@link STAGE_SAYS_MS}; else the page's own error. */
-  async function loadFailure(
-    error: unknown,
-    since: number
-  ): Promise<SectionFailure> {
+  /** The stage's words for an import that began at `since` and failed: heard since, or within {@link STAGE_SAYS_MS}; null when it said none. */
+  async function stageWords(since: number): Promise<SectionFailure | null> {
     if (!saidSince(since)) {
       await new Promise<void>((done) => {
         const finish = () => {
@@ -377,13 +397,42 @@ export function bootPage(
         stageHeard.add(finish);
       });
     }
+    return saidSince(since);
+  }
+  /** Why a section's import that began at `since` failed: the stage's words for it; else the page's own error. */
+  async function loadFailure(
+    error: unknown,
+    since: number
+  ): Promise<SectionFailure> {
     return (
-      saidSince(since) ?? {
+      (await stageWords(since)) ?? {
         kind: "page",
         frame: null,
         error: pageError(error, root, base),
       }
     );
+  }
+  /**
+   * `load`'s modules, loaded again once the stage answers when the stage
+   * said nothing of their failure: a request it never answered (it was
+   * starting again, or the page's way to it was let go) is no failure of
+   * the section's, and the browser fetches a module that failed so again
+   * (Chromium 159, measured: a second `import()` of a URL that answered 500
+   * fetched it anew and loaded). A load the stage worded, or that fails again with
+   * the stage answering, fails as it did. Vite's client reloads the page
+   * once its server is back, which a load waiting here lets happen.
+   */
+  async function fromStage<T>(load: () => Promise<T>): Promise<T> {
+    const since = performance.now();
+    try {
+      return await load();
+    } catch (error) {
+      if (await stageWords(since)) {
+        throw error;
+      }
+      await stageAnswers(base);
+      return await load();
+    }
   }
   /** A promise the page does not wait on: what it throws is a page error, never lost. */
   const quietly = (promise: Promise<unknown>) => {
@@ -401,18 +450,18 @@ export function bootPage(
    */
   let preview: { decorators?: unknown; parameters?: unknown } = {};
   const sharedSince = performance.now();
-  const shared: Promise<{ failure: SectionFailure } | null> = options
-    .shared()
-    .then(
-      (loaded) => {
-        preview = loaded;
-        return null;
-      },
-      async (error: unknown) => {
-        heard(error);
-        return { failure: await loadFailure(error, sharedSince) };
-      }
-    );
+  const shared: Promise<{ failure: SectionFailure } | null> = fromStage(() =>
+    options.shared()
+  ).then(
+    (loaded) => {
+      preview = loaded;
+      return null;
+    },
+    async (error: unknown) => {
+      heard(error);
+      return { failure: await loadFailure(error, sharedSince) };
+    }
+  );
   for (const one of window.__cawcoErrors ?? []) {
     heard(one.error);
   }
@@ -979,9 +1028,14 @@ export function bootPage(
       section.loadedFrom = Date.now();
       let loaded: SectionModule;
       try {
-        loaded = namedOnly(await options.load(section.file, !!section.failure));
-        section.mod = loaded;
-        await seeded(section);
+        loaded = await fromStage(async () => {
+          const mod = namedOnly(
+            await options.load(section.file, !!section.failure)
+          );
+          section.mod = mod;
+          await seeded(section);
+          return mod;
+        });
       } catch (error) {
         heard(error);
         section.failure = await loadFailure(error, since);
@@ -1346,7 +1400,7 @@ export function bootPage(
     section.probes.clear();
     const since = performance.now();
     quietly(
-      seeded(section).then(
+      fromStage(() => seeded(section)).then(
         () => {
           // A save that broke it was said after this update began: it stays said until the next.
           if (
