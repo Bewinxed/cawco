@@ -68,6 +68,7 @@
     standing,
     WORDS_FROM,
   } from "./head";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     label,
@@ -145,6 +146,8 @@
     /** The well's content. */
     children: Snippet;
   } = $props();
+  /** A side panel is a surface of its own: it holds one primary (ui/button primary-seat). */
+  provideSeat();
   /** The split's Expand, on a desk; none in a sheet or the artifact's own tab. */
   const expand = sideExpand();
   const expanded = $derived(!!expand?.expanded);

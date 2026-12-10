@@ -43,7 +43,7 @@
   import { type Snippet, untrack } from "svelte";
   import { presenceDocked } from "#lib/cawco/presence.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import {
@@ -202,6 +202,7 @@
   import { layoutPolicy } from "./workspace/layout-policy.svelte";
   import { rebuildScheduler } from "./workspace/scheduler.svelte";
   import { workspace } from "./workspace/workspace.svelte";
+  const primary = claimPrimary();
 
   let {
     viewId,
@@ -2250,7 +2251,7 @@
           block={fix.block}
           machineId={fix.machineId}
           online={fix.online}
-          variant={look.variant}
+          primary={look.seat}
         />
       {/snippet}
     </EmptyState>
@@ -2308,7 +2309,7 @@
               onclick={() =>
                 detach(readBeside(projectId), "read the task beside")}
               size="sm"
-              variant="primary">{commonWords.tryAgain}</Button
+              seat={primary}>{commonWords.tryAgain}</Button
             >
           </AlertDescription>
         </Alert>

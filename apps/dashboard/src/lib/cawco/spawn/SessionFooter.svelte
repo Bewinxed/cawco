@@ -8,8 +8,9 @@
    * continue's job, a press being sent). Lifetime lives in the composer's
    * chips.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  const primary = claimPrimary();
 
   let {
     oncancel,
@@ -61,7 +62,7 @@
   <!-- Pending, it takes no press and says so (the kit Button's own
        `pending`, `aria-busy` and idle guard). -->
   <Button
-    variant="primary"
+    seat={primary}
     aria-describedby={held ? "session-start-held" : undefined}
     class="min-w-24"
     data-share="session:new"

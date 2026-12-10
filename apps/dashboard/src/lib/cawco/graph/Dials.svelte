@@ -31,7 +31,7 @@
   import { graphWords } from "@cawco/core/words/graph";
   import { MediaQuery } from "svelte/reactivity";
   import { BarSegments } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconReset,
@@ -54,6 +54,7 @@
     type ContentCaseName,
     wordsOf,
   } from "./prop-dials";
+  const primary = claimPrimary();
 
   const words = graphWords;
   /** Each case's glyph in the switch: the saved words, then the cases. */
@@ -431,7 +432,7 @@
             variant="ghost"
           />
           <Button
-            variant="primary"
+            seat={primary}
             data-slot="save"
             disabled={!!stateProps.saving}
             label={words.dials.save}

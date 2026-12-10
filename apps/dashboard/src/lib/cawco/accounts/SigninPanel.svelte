@@ -17,13 +17,14 @@
    * and the outcome once signed in, never the page's body.
    */
   import { accountsWords } from "@cawco/core/words/accounts";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconArrowUpRight, IconWarningTriangle } from "#lib/icons.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { quotedScreen } from "../signin-screen";
   import type { PasteSignin } from "./signin.svelte";
+  const primary = claimPrimary();
 
   let {
     flow,
@@ -128,9 +129,9 @@
         bind:ref={link}
         pendingLabel={words.opening}
         size="sm"
-        variant={flow.phase === "idle" || flow.phase === "opening"
-          ? "primary"
-          : "neutral"}
+        seat={flow.phase === "idle" || flow.phase === "opening"
+          ? primary
+          : undefined}
       />
     {/if}
     <span class="type-meta text-tx-2"
@@ -173,7 +174,7 @@
       pending={flow.phase === "checking"}
       pendingLabel={words.checking}
       type="submit"
-      variant={flow.url === null ? "neutral" : "primary"}
+      seat={flow.url === null ? undefined : primary}
     />
   </form>
   {#if flow.problem && flow.url !== null}

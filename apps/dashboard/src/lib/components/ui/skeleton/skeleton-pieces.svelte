@@ -91,7 +91,11 @@
   import { commonWords } from "@cawco/core/words/common";
   import { connectWords } from "@cawco/core/words/connect";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    claimPrimary,
+    PrimarySurface,
+  } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
@@ -107,6 +111,7 @@
    * states file draws them as the content that lands.
    */
   import { IconFolder, IconKey, IconServer } from "#lib/icons.js";
+  const primary = claimPrimary();
 
   let {
     piece,
@@ -191,10 +196,13 @@
     </div>
     <p class="text-tx-2 type-body">{session.summary}</p>
     <div class="flex gap-space-2">
-      <!-- Open is the card's one primary act; Stop ends a running session,
+      <!-- Open is the card's one primary act, the card a surface of its
+           own among the cards of its grid; Stop ends a running session,
            the neutral button in red ink (DESIGN.md: a destructive button is
            never filled; the owner's pins 38 and 39). -->
-      <Button variant="primary" size="sm">Open</Button>
+      <PrimarySurface>
+        <Button seat={primary} size="sm">Open</Button>
+      </PrimarySurface>
       <Button size="sm" variant="destructive">Stop</Button>
     </div>
   </div>

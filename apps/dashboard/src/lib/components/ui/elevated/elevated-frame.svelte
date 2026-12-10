@@ -4,9 +4,10 @@
    * file's): each look holding what the product puts in it, on the page's
    * ground, so its step above that ground reads against it.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Well } from "#lib/components/ui/well/index.js";
   import Elevated from "./elevated.svelte";
+  const primary = claimPrimary();
 
   let {
     look = "panel",
@@ -44,7 +45,7 @@
           <Well look="code">https://lfs.build-box.tailnet/cockpit</Well>
           <div class="flex justify-end gap-space-2">
             <Button size="sm" variant="neutral">Cancel</Button>
-            <Button variant="primary" size="sm">Save</Button>
+            <Button seat={primary} size="sm">Save</Button>
           </div>
         </Elevated>
       {/if}

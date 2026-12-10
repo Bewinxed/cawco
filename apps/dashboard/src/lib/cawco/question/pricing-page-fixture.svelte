@@ -35,12 +35,13 @@
    * element stood in carries its name (`data-ask-place`).
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
   import type { QuestionWalk } from "./questions.svelte";
+  const primary = claimPrimary();
 
   let {
     billingSwitch = true,
@@ -159,7 +160,7 @@
               {...askedAs(plan.key)}
               class="mt-auto"
               label={wornBy(plan.key, TODAY.studioCta)}
-              variant="primary"
+              seat={primary}
             />
           {:else}
             <Button class="mt-auto" label={TODAY.studioCta} variant="neutral" />

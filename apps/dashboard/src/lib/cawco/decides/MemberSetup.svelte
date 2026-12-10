@@ -28,7 +28,7 @@
   import CawLeadSwitch from "#lib/cawco/project/CawLeadSwitch.svelte";
   import { folderFileHref } from "#lib/cawco/project-tasks.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -49,6 +49,7 @@
   import PicturePicker from "./PicturePicker.svelte";
   import SetupRow from "./SetupRow.svelte";
   import { NEW, type RowId, readOnly, type Setup } from "./setup.svelte";
+  const primary = claimPrimary();
 
   let {
     who,
@@ -731,7 +732,7 @@
               aria-busy={setup.saving || undefined}
               onclick={press}
               size="sm"
-              variant={removeAsked ? "neutral" : "primary"}
+              seat={removeAsked ? undefined : primary}
             >
               <span
                 class="grid grid-cols-1 grid-rows-1 [&>*]:col-start-1 [&>*]:row-start-1"
@@ -755,7 +756,7 @@
               pending={setup.saving}
               pendingLabel={decidesWords.saving}
               size="sm"
-              variant={removeAsked ? "neutral" : "primary"}
+              seat={removeAsked ? undefined : primary}
             />
           {/if}
         </div>

@@ -380,29 +380,27 @@ Needs is yellow, apart from Claude's orange (the owner's pick of 2026-11-30, the
 - `src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte:395 text-orange`
 - `src/routes/(app)/config/subagents/+page.svelte:282 text-orange`
 
-## Files that draw more than one primary button (19)
+## Files that draw more than one primary button (19, read 2026-12-10)
 
-One primary per surface (860cc033af; DESIGN.md Colour). Many are branches where only one shows; each needs reading.
+One primary per surface (860cc033af; DESIGN.md Colour). Every `variant="primary"` is now a claim (`seat={primary}`, scripts/codemods/one-primary.ts); a surface that drew two at once took the reading below, which the codemod applies (`READINGS`), and the dev throw names any surface that still draws two.
 
-- `src/lib/cawco/tasks/NewTaskForm.svelte × 2`
-- `src/lib/cawco/tasks/TaskNeeds.svelte × 2`
-- `src/lib/cawco/tasks/TaskReview.svelte × 2`
-- `src/lib/cawco/config/ConnectionsSection.svelte × 4`
-- `src/lib/cawco/move/MoveWait.svelte × 2`
-- `src/lib/cawco/relay/RelayJourney.svelte × 8`
-- `src/lib/cawco/usage/ProjectSpend.svelte × 2`
-- `src/lib/cawco/connect/ReachStep.svelte × 2`
-- `src/lib/cawco/connect/OutcomeStep.svelte × 2`
-- `src/lib/cawco/PairingScreen.svelte × 3`
-- `src/lib/cawco/accounts/DevicePanel.svelte × 2`
-- `src/lib/cawco/project/settings/TasksEnter.svelte × 2`
-- `src/lib/cawco/project/settings/PlaceStep.svelte × 2`
-- `src/lib/cawco/transcript/ProjectOffer.svelte × 2`
-- `src/lib/cawco/transcript/Prompt.svelte × 4`
-- `src/lib/cawco/PeekPane.svelte × 2`
-- `src/lib/design-board/parts/home-shapes/PricingHeroStandIn.svelte × 2`
-- `src/lib/design-board/parts/glass-controls-part.svelte × 5`
-- `src/routes/(app)/config/updates/+page.svelte × 2`
+- `src/lib/cawco/tasks/NewTaskForm.svelte × 2`: branches. The open form's Add task holds the form's claim; the closed Add task holds the empty's claim when the form is a first-use empty's one action (`primary` is that claim now, not a boolean).
+- `src/lib/cawco/tasks/TaskNeeds.svelte × 2`: drawn together. Each blocked ask's Answer is a row of a list (yields: the first ask's draws), and a failed attempt's Try again outdraws them, being the task's act while it stands.
+- `src/lib/cawco/tasks/TaskReview.svelte × 2`: branches.
+- `src/lib/cawco/config/ConnectionsSection.svelte × 4`: drawn together. The head's Sign in is the section's act and takes the section's yielding claim; each GitHub sign-in row's Connect takes the neutral (a row's act); Save app and Save key are each an open row form's act and keep the claim. Both forms can stand open at once (`appFor` and `keying` are apart), which the dev throw would name: left for a person, below.
+- `src/lib/cawco/move/MoveWait.svelte × 2`: a row asking and a row failed, in one loop; a move runs one step at a time, so one shows.
+- `src/lib/cawco/relay/RelayJourney.svelte × 8`: one step's body stands open at a time (`index === open`), its primaries branches of it, and the entry, start and summary faces are branches.
+- `src/lib/cawco/usage/ProjectSpend.svelte × 2`: each in its own popover (cap, budget), each popover a surface.
+- `src/lib/cawco/connect/ReachStep.svelte × 2`, `connect/OutcomeStep.svelte × 2`, `PairingScreen.svelte × 3`, `accounts/DevicePanel.svelte × 2`, `project/settings/PlaceStep.svelte × 2`, `transcript/ProjectOffer.svelte × 2`, `design-board/parts/home-shapes/PricingHeroStandIn.svelte × 2`: branches.
+- `src/lib/cawco/project/settings/TasksEnter.svelte × 2`: two opened forms (leaving the tie, setting it up), each its act; both open at once would be named by the dev throw: left for a person, below.
+- `src/lib/cawco/transcript/Prompt.svelte × 4`: branches, or exclusive by their conditions (the on-screen answer and Answer never stand together).
+- `src/lib/cawco/PeekPane.svelte × 2`: each parked request's press is a row of a list (yields).
+- `src/lib/design-board/parts/glass-controls-part.svelte × 5`: specimens, each its own surface (`PrimarySurface`; the two panel heads are SideSurfaces, which give their own).
+- `src/routes/(app)/config/updates/+page.svelte × 2`: Reset is the section head's action (the section's yielding claim) and steps down while the policy's own switch stands.
+
+Found beyond the 19 by the stage's dev throw, and read: the kit board's skeleton card (each card of a grid holds its Open, a `PrimarySurface`), the button on a panel (the page and the panel each a surface), New Session's location popover (NsPopover gives its seat, so Use this folder and Start session stand apart), Home on a phone (Start session yields to first run's next step).
+
+Left for a person: ConnectionsSection's two row forms and TasksEnter's two opened forms can each stand open together. Which one is the act then is a look decision; the dev throw names it when it happens.
 
 ## Chips drawn outside the kit's one chip (5 listed, 3 found, read 2026-12-10)
 

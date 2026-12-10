@@ -7,11 +7,12 @@
   import type { TuneCovers } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import { slide } from "svelte/transition";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconMonitor, IconReset, IconWarningTriangle } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import type { TuneStatus } from "./tune-session.svelte";
+  const primary = claimPrimary();
 
   let {
     covers,
@@ -83,7 +84,7 @@
           pending={keeping}
           pendingLabel={tuneFaceWords.keeping}
           size="sm"
-          variant="primary"
+          seat={primary}
         />
       </div>
     {/if}

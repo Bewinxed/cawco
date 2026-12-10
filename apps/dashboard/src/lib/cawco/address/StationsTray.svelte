@@ -13,7 +13,7 @@
   import { andList } from "@cawco/providers/names";
   import { LEDGE_LINE } from "#lib/cawco/home/Caw.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
@@ -59,6 +59,7 @@
     stateWords,
     type TrayProps,
   } from "./words";
+  const primary = claimPrimary();
 
   let { tray, form, ref = $bindable(null) }: TrayProps = $props();
 
@@ -455,7 +456,7 @@
           <AddressList {tray} />
           <div class={form === "desk" ? "flex justify-end" : "grid"}>
             <Button
-              variant="primary"
+              seat={primary}
               data-tray-primary
               label="Done"
               onclick={() => tray.finish()}
