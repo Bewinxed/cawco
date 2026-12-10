@@ -6,7 +6,7 @@
 
   /** Peek and Archive: the row's end actions, one recipe. */
   const ROW_ACTION =
-    "touch-hit focus-inset inline-grid flex-none place-items-center size-control-xs me-space-2 border-none border-current rounded-xs bg-transparent text-tx-2 transition-control can-hover:absolute can-hover:inset-y-0 can-hover:end-session-action-end can-hover:my-auto can-hover:me-0 can-hover:bg-ui can-hover:opacity-0 can-hover:group-data-current/session-row:bg-ui group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 hover:not-group-data-current/session-row:text-tx group-data-swiping/session-row:translate-x-(--swipe-x) light:hover:not-group-data-current/session-row:bg-ui-2 dark:hover:not-group-data-current/session-row:bg-ui group-not-data-swiping/session-row:transition-control-slide";
+    "hitbox pointer-coarse:hitbox:touch-area focus-inset inline-grid flex-none place-items-center size-control-xs me-space-2 border-none border-current rounded-xs bg-transparent text-tx-2 transition-control can-hover:absolute can-hover:inset-y-0 can-hover:end-session-action-end can-hover:my-auto can-hover:me-0 can-hover:bg-ui can-hover:opacity-0 can-hover:group-data-current/session-row:bg-ui group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 hover:not-group-data-current/session-row:text-tx group-data-swiping/session-row:translate-x-(--swipe-x) light:hover:not-group-data-current/session-row:bg-ui-2 dark:hover:not-group-data-current/session-row:bg-ui group-not-data-swiping/session-row:transition-control-slide";
 
   /**
    * The selection pill for a list of these rows (highlight): it sits under
@@ -656,7 +656,7 @@
         {#snippet children(tip)}
           <!-- A fine pointer finds it on hover or focus; a touch screen
                always shows it, in the row's flow at its end, with the
-               house's 44px of touch area (`touch-hit`), its glyph the
+               house's 44px of touch area (`hitbox`), its glyph the
                house's touch size (`icon-20`, the bar's symbols): at 16px its
                duotone read faint at arm's length. A phone has no peek: the
                button is never drawn there (peek.svelte.ts), and the narrow

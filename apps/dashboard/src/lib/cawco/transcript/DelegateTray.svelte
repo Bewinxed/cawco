@@ -1222,7 +1222,7 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-none max-w-full not-data-pull:not-data-bare:max-w-60 status-failed:text-danger motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip flex-none max-w-full not-data-pull:not-data-bare:max-w-60 status-failed:text-danger motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
     data-fold-chip={at}
@@ -1377,7 +1377,7 @@
             aria-label="{count} more delegates"
             class={chipVariants({
               variant: "tray",
-              class: "touch-hit flex-none min-w-0 w-13 justify-center num",
+              class: "flex-none min-w-0 w-13 justify-center num",
             })}
             data-tray-chip
             data-key="more"
@@ -1417,14 +1417,13 @@
           aria-label="More delegates"
           class={floatingSurface({
             class:
-              "absolute start-0 -end-ring-room bottom-(--shelf-foot) z-1 flex flex-col max-h-(--shelf-room) p-0 overflow-clip origin-bottom pointer-events-auto",
+              "absolute start-0 -end-ring-room bottom-delegate-tray-shelf-foot z-1 flex flex-col max-h-(--shelf-room) p-0 overflow-clip origin-bottom pointer-events-auto",
           })}
           data-side="top"
           data-state="open"
           id={shelfId}
           inert={held}
           onkeydown={onshelfkey}
-          style:--shelf-foot="var(--spacing-delegate-tray-shelf-foot)"
           style:--shelf-room="{shelfRoom}px"
           bind:this={shelfEl}
           {@attach morph({ rows: true })}

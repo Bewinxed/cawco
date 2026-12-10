@@ -303,7 +303,7 @@
          the room a row leaves under its mark plus the gap between rows), so
          it takes no press meant for the row below. --reach is how far the
          dot stands out of the tile. Under a finger it is the kit's touch
-         target (.touch-hit, up to 44px, centred on the tile), stopped where a
+         target (the hitbox area, up to 44px, centred on the tile), stopped where a
          tap would be the row's own or the next row's: sideways at the name
          (--mark-hit-gap), up and down at the midpoint of the gap between
          rows (--mark-hit-max, less half that gap). -->
@@ -312,7 +312,7 @@
       data-slot="hit"
       aria-expanded={open}
       aria-label={label}
-      class="touch-hit absolute -inset-x-0.75 -top-0.75 bottom-(--hit-foot) z-4 rounded-xs focus-inset select-none touch-callout-none coarse:-bottom-0.75 coarse:hit-gap-x-(--hit-stop-x) coarse:hit-gap-y-(--hit-stop-y)"
+      class="hitbox pointer-coarse:hitbox:touch-area absolute -inset-x-0.75 -top-0.75 bottom-(--hit-foot) z-4 rounded-xs focus-inset select-none touch-callout-none coarse:-bottom-0.75 coarse:hit-gap-x-(--hit-stop-x) coarse:hit-gap-y-(--hit-stop-y)"
       style:--reach="var(--spacing-tree-mark-reach)"
       style:--hit-max={"var(--mark-hit-max, calc(var(--spacing-space-1) + var(--spacing-space-1)))"}
       style:--hit-foot={"calc(-1 * min(var(--n) * var(--deck-step) + var(--reach), var(--hit-max)))"}
