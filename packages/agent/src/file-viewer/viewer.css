@@ -98,7 +98,7 @@ body {
   inline-size: 100%;
   overflow: clip;
   background: var(--color-bg);
-  box-shadow: var(--edge-flow-shadow);
+  box-shadow: var(--edge-flat-shadow), var(--lift-shadow);
 }
 .page-canvas {
   display: block;
@@ -115,7 +115,7 @@ body {
   display: block;
   max-inline-size: 100%;
   block-size: auto;
-  box-shadow: var(--edge-flow-shadow);
+  box-shadow: var(--edge-flat-shadow), var(--lift-shadow);
 }
 
 /* Text: its lines on one sheet at the reading measure, each numbered. */
@@ -167,7 +167,7 @@ body {
   padding: var(--spacing-space-4);
   background: var(--color-bg);
   border-radius: var(--radius-lg);
-  box-shadow: var(--edge-flow-shadow);
+  box-shadow: var(--edge-flat-shadow), var(--lift-shadow);
 }
 .file-kind {
   margin: 0;

@@ -195,7 +195,14 @@ const STYLE = `
     --lg-rim-mid:light-dark(rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.24));
     --lg-caustic-dark:light-dark(rgb(0 0 0 / 0.10), rgb(0 0 0 / 0.36));
     --lg-caustic-light:light-dark(rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.16));
-    --lg-drop:light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.46));
+    /* The glass's own material, inside its edge: its specular rim, and a
+       handle's lens with its caustics. No shadow: what lifts a piece off
+       the page is the surface ladder's (--lift-shadow, --float-shadow, the
+       house tokens this shadow root carries). */
+    --glass-rim:inset 0 0 0 1px var(--lg-rim-mid), inset 0 1.5px 1px var(--lg-rim-hi);
+    --glass-rim-lifted:inset 0 0 0 1.5px var(--lg-rim-hi), inset 0 2px 1px var(--lg-rim-hi);
+    --glass-lens:var(--glass-rim), inset 1.5px 4px 10px var(--lg-caustic-dark), inset -1.5px -4px 10px var(--lg-caustic-light);
+    --glass-lens-lifted:inset 0 0 0 1.5px var(--lg-rim-hi), inset 0 2px 1.5px var(--lg-rim-hi), inset 2px 6px 14px var(--lg-caustic-dark), inset -2px -6px 14px var(--lg-caustic-light);
     --lg-dur:var(--duration-slow, 320ms);
     --lg-ease:var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
     --tune-ink:var(--color-tx, light-dark(#171715, #cecdc3));
@@ -219,7 +226,6 @@ const STYLE = `
     opacity:0;
     background:light-dark(rgb(28 27 25 / 0.024), rgb(255 255 255 / 0.036));
     box-shadow:0 0 0 1px light-dark(rgb(28 27 25 / 0.08), rgb(255 255 255 / 0.13)),
-      0 0 14px 2px light-dark(rgb(28 27 25 / 0.08), rgb(255 255 255 / 0.10)),
       inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.09));
     transition:opacity var(--lg-dur) var(--lg-ease);
   }
@@ -227,8 +233,7 @@ const STYLE = `
   .hover[data-snap="true"] { transition:none; }
 
   .reach {
-    box-shadow:0 0 0 1px light-dark(rgb(28 27 25 / 0.06), rgb(255 255 255 / 0.10)),
-      0 0 12px 1px light-dark(rgb(28 27 25 / 0.06), rgb(255 255 255 / 0.07));
+    box-shadow:0 0 0 1px light-dark(rgb(28 27 25 / 0.06), rgb(255 255 255 / 0.10));
     transition:opacity var(--lg-dur) var(--lg-ease);
   }
 
@@ -236,8 +241,6 @@ const STYLE = `
     opacity:0;
     background:light-dark(rgb(28 27 25 / 0.018), rgb(255 255 255 / 0.028));
     box-shadow:0 0 0 1px light-dark(rgb(28 27 25 / 0.14), rgb(255 255 255 / 0.22)),
-      0 2px 18px 2px light-dark(rgb(28 27 25 / 0.12), rgb(255 255 255 / 0.13)),
-      0 0 28px 4px light-dark(rgb(28 27 25 / 0.05), rgb(255 255 255 / 0.06)),
       inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.12));
     transition:opacity var(--lg-dur) var(--lg-ease),
       box-shadow var(--lg-dur) var(--lg-ease);
@@ -246,8 +249,6 @@ const STYLE = `
   .edge[data-snap="true"] { transition:none; }
   .edge[data-engaged="true"] {
     box-shadow:0 0 0 1px light-dark(rgb(28 27 25 / 0.22), rgb(255 255 255 / 0.34)),
-      0 4px 24px 3px light-dark(rgb(28 27 25 / 0.16), rgb(255 255 255 / 0.17)),
-      0 0 32px 4px light-dark(rgb(28 27 25 / 0.07), rgb(255 255 255 / 0.08)),
       inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.18));
   }
 
@@ -279,20 +280,17 @@ const STYLE = `
   .glass {
     border:0;
     background:var(--lg-glass);
-    box-shadow:0 8px 24px var(--lg-drop),
-      0 1px 2px rgb(0 0 0 / 0.06),
+    box-shadow:var(--float-shadow),
       0 0 0 0.5px var(--lg-edge),
-      inset 0 0 0 1px var(--lg-rim-mid),
-      inset 0 1.5px 1px var(--lg-rim-hi),
-      inset 0 -1px 2px var(--lg-caustic-dark);
+      var(--glass-rim);
     backdrop-filter:blur(14px) brightness(1.04) saturate(1.7);
     -webkit-backdrop-filter:blur(14px) brightness(1.04) saturate(1.7);
   }
   @media (prefers-reduced-transparency: reduce) {
-    .glass { background:var(--tune-bg); box-shadow:0 4px 16px rgb(0 0 0 / 0.14), 0 0 0 1px var(--tune-ui-3); backdrop-filter:none; -webkit-backdrop-filter:none; }
+    .glass { background:var(--tune-bg); box-shadow:var(--float-shadow), 0 0 0 1px var(--tune-ui-3); backdrop-filter:none; -webkit-backdrop-filter:none; }
   }
   @media (prefers-contrast: more) {
-    .glass { background:var(--tune-bg); box-shadow:0 4px 16px rgb(0 0 0 / 0.16), 0 0 0 1px var(--tune-ui-3); }
+    .glass { background:var(--tune-bg); box-shadow:var(--float-shadow), 0 0 0 1px var(--tune-ui-3); }
   }
 
   .tag {
@@ -321,10 +319,9 @@ const STYLE = `
     -webkit-backdrop-filter:blur(10px) brightness(1.06) saturate(1.7);
     font:var(--tune-type-meta); font-weight:500; font-variant-numeric:tabular-nums;
     white-space:nowrap;
-    box-shadow:0 6px 18px var(--lg-drop),
+    box-shadow:var(--float-shadow),
       0 0 0 0.5px var(--lg-edge),
-      inset 0 0 0 1px var(--lg-rim-mid),
-      inset 0 1.5px 1px var(--lg-rim-hi);
+      var(--glass-rim);
     translate:-50% calc(-100% - 12px);
     opacity:0;
     scale:0.94;
@@ -345,17 +342,15 @@ const STYLE = `
     background:var(--lg-glass-lifted);
     backdrop-filter:blur(8px) brightness(1.10) saturate(1.85);
     -webkit-backdrop-filter:blur(8px) brightness(1.10) saturate(1.85);
-    box-shadow:0 8px 22px var(--lg-drop),
+    box-shadow:var(--float-shadow),
       0 0 0 0.5px color-mix(in oklab, var(--tune-ink) 32%, transparent),
-      inset 0 0 0 1.5px var(--lg-rim-hi),
-      inset 0 2px 1px var(--lg-rim-hi);
+      var(--glass-rim-lifted);
   }
   .pill[data-tone="warn"] {
     color:var(--tune-caution);
-    box-shadow:0 6px 18px var(--lg-drop),
+    box-shadow:var(--float-shadow),
       0 0 0 0.5px color-mix(in oklab, var(--tune-caution) 65%, transparent),
-      inset 0 0 0 1px var(--lg-rim-mid),
-      inset 0 1.5px 1px var(--lg-rim-hi);
+      var(--glass-rim);
   }
 
   /* Glisse-inspired Liquid Glass handles: clear refractive droplets with specular rim & optical lift */
@@ -364,12 +359,9 @@ const STYLE = `
     pointer-events:none; touch-action:none; border-radius:var(--radius-pill);
     background:var(--lg-glass-lens);
     border:0;
-    box-shadow:0 3px 10px var(--lg-drop),
+    box-shadow:var(--lift-shadow),
       0 0 0 0.5px var(--lg-edge),
-      inset 0 0 0 1px var(--lg-rim-mid),
-      inset 0 1.5px 1px var(--lg-rim-hi),
-      inset 1.5px 4px 10px var(--lg-caustic-dark),
-      inset -1.5px -4px 10px var(--lg-caustic-light);
+      var(--glass-lens);
     backdrop-filter:blur(2.5px) brightness(1.12) saturate(1.65);
     -webkit-backdrop-filter:blur(2.5px) brightness(1.12) saturate(1.65);
     translate:-50% -50%;
@@ -409,10 +401,9 @@ const STYLE = `
   .grip[data-changed="true"][data-reveal="true"]::after { opacity:0.85; }
 
   .grip[data-off="true"][data-reveal="true"] {
-    box-shadow:0 3px 10px var(--lg-drop),
+    box-shadow:var(--lift-shadow),
       0 0 0 0.75px var(--tune-caution),
-      inset 0 0 0 1px var(--lg-rim-mid),
-      inset 0 1.5px 1px var(--lg-rim-hi);
+      var(--glass-rim);
   }
   .grip[data-blocked="true"][data-reveal="true"] { opacity:0.5; }
 
@@ -426,12 +417,9 @@ const STYLE = `
     background:var(--lg-glass-lifted);
     backdrop-filter:blur(1.5px) brightness(1.18) saturate(1.85);
     -webkit-backdrop-filter:blur(1.5px) brightness(1.18) saturate(1.85);
-    box-shadow:0 6px 20px var(--lg-drop),
+    box-shadow:var(--float-shadow),
       0 0 0 0.5px color-mix(in oklab, var(--tune-ink) 32%, transparent),
-      inset 0 0 0 1.5px var(--lg-rim-hi),
-      inset 0 2px 1.5px var(--lg-rim-hi),
-      inset 2px 6px 14px var(--lg-caustic-dark),
-      inset -2px -6px 14px var(--lg-caustic-light);
+      var(--glass-lens-lifted);
   }
   .grip[data-state="held"]::after,
   .grip[data-open="true"]::after { opacity:0.9; }
