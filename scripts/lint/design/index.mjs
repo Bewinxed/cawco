@@ -15,6 +15,7 @@ import {
   rhythmOffSteps,
   statusHues,
   typeOffRole,
+  zByHand,
 } from "./house-classes.mjs";
 import { kbdByHand, nativePicks } from "./house-elements.mjs";
 import { iconSizes } from "./icon-size.mjs";
@@ -420,6 +421,7 @@ const FIND = {
   "house/kbd-from-kit": kbdByHand,
   "house/no-native-pick": nativePicks,
   "house/status-role": statusHues,
+  "house/z-layer": zByHand,
   "house/shadow-from-ladder": shadowsFromLadder,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,
