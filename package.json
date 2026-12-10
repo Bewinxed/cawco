@@ -29,7 +29,6 @@
     "postinstall": "bun scripts/record-install.ts",
     "knip": "knip",
     "lint:fix": "ultracite fix && bun scripts/fmt.ts",
-    "lint:held": "node scripts/lint/design/held.mjs",
     "machine-paths:check": "bun scripts/machine-paths-check.ts",
     "outro-reads:check": "bun apps/dashboard/scripts/outro-reads-check.ts",
     "prepare": "bun scripts/git-hooks/install.ts",

@@ -451,15 +451,11 @@
           settle="top"
         >
           {#snippet heads()}
-            <Table.Head
-              class="w-(--w)"
-              style="--w: calc(var(--spacing) * 24)"
-              variant="band">{toolUpdateWords.versionHead}</Table.Head
+            <Table.Head class="w-24" variant="band"
+              >{toolUpdateWords.versionHead}</Table.Head
             >
-            <Table.Head
-              class="w-(--w)"
-              style="--w: calc(var(--spacing) * 64)"
-              variant="band">{toolUpdateWords.stateHead}</Table.Head
+            <Table.Head class="w-64" variant="band"
+              >{toolUpdateWords.stateHead}</Table.Head
             >
           {/snippet}
           {#snippet cells(machine: Machine, online: boolean)}

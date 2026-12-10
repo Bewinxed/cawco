@@ -221,8 +221,7 @@
       <span
         bind:this={markRow}
         aria-hidden="true"
-        class="@container relative block h-(--marks-h) type-meta num text-tx-2"
-        style:--marks-h={"calc(var(--spacing-space-1) + var(--leading-sm))"}
+        class="@container relative block h-marks-h type-meta num text-tx-2"
       >
         {#each marks as mark (mark.at)}
           <!-- mark-line: the hairline stands above its label, not beside it -->

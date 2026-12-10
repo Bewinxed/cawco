@@ -83,7 +83,7 @@
     IconTick,
   } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { dur } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, staggered } from "#lib/platform/motion/curves.svelte.js";
   import { sessionProjectName } from "../home/home-state.svelte";
   import { hubSeam } from "../hub-live";
   import Markdown from "../Markdown.svelte";
@@ -810,8 +810,7 @@
       seated && "mb-space-2",
       "mark-line flex items-center gap-space-2 type-label text-tx opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
     ]}
-    style:--part="0"
-    style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+    style:--part-delay={staggered(0)}
   >
     <!-- The asking session's own mark, as every session is drawn: the
          title's words say what kind of ask it is. -->
@@ -877,7 +876,7 @@
   aria-label={cardLabel}
   class={[
     "group/hitl flex flex-col",
-    seated ? "pt-space-2" : "max-h-(--ask-max) pt-space-3",
+    seated ? "pt-space-2" : "max-h-ask-max pt-space-3",
   ]}
   ontouchcancel={() => {
     swipe = null;
@@ -899,8 +898,7 @@
         bodyFoot,
         "relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
-      style:--part="1"
-      style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+      style:--part-delay={staggered(1)}
     >
       <p
         data-slot="lede"
@@ -943,8 +941,7 @@
         footRow,
         "opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
-      style:--part="2"
-      style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+      style:--part-delay={staggered(2)}
     >
       <!-- A refusal stands over the pair: the card grows upward from the
            composer's pill, so nothing under the thumb moves as it appears. -->
@@ -1004,13 +1001,11 @@
         partInset,
         bodyScroll,
         bodyFoot,
-        seated ? "coarse:pb-(--hit-reach)" : "coarse:pb-space-4",
+        seated ? "coarse:pb-hit-reach" : "coarse:pb-space-4",
         "group/body relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
       data-railed={questions.length > 1 || undefined}
-      style:--hit-reach={"calc((var(--spacing-control-lg) - var(--spacing-control-sm)) / 2)"}
-      style:--part="1"
-      style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+      style:--part-delay={staggered(1)}
     >
       <!-- The live question's rail, on its lede's inline edge. -->
       {#if rail}
@@ -1227,8 +1222,7 @@
           footRow,
           "opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
         ]}
-        style:--part="2"
-        style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+        style:--part-delay={staggered(2)}
       >
         {#if !(pressAnswers || onScreen)}
           <!-- Several questions or picks: the one act sends them. -->
@@ -1263,8 +1257,7 @@
         bodyFoot,
         "relative flex-auto min-h-0 min-w-0 opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
-      style:--part="1"
-      style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+      style:--part-delay={staggered(1)}
     >
       <!-- What will happen, in the title's weight: the line the grant is
            made on. What it acts on, where it is one thing (a page, a file,
@@ -1411,8 +1404,7 @@
         footRow,
         "opacity-0 blur-(length:--spacing-space-1) transition-fade-blur motion-safe:translate-y-space-2 group-data-prompt-shown/hitl:opacity-100 group-data-prompt-shown/hitl:translate-none group-data-prompt-shown/hitl:filter-none motion-safe:transition-fade-slide-blur group-data-prompt-shown/hitl:delay-(--part-delay)",
       ]}
-      style:--part="2"
-      style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
+      style:--part-delay={staggered(2)}
     >
       <!-- JOURNEY §Triage: the full row width sits between grant and
            refusal. At --spacing-space-2 the two sat 7px apart, close enough that a

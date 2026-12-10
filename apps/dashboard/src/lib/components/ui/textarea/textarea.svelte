@@ -123,7 +123,7 @@
       // Its first line stands where an input's one line stands: the room a
       // field of the control height leaves round its line inside its edge,
       // as a mark box of that height reckons it (design.css `mark-h-*`).
-      "flex min-h-16 w-full resize-none mark-h-control-md py-(--mark-py)",
+      "flex min-h-16 w-full resize-none mark-h-control-md py-mark-py",
       "px-space-3 text-tx",
       "type-body placeholder:text-tx-2",
       // Under a coarse pointer, 16px: iOS zooms the page into a smaller field.

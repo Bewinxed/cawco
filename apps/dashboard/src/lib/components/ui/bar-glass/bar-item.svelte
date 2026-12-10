@@ -47,7 +47,7 @@
            ring over his own box, as the sidebar toggle's is, and a finger's
            44px area from the glass's leading edge across the bar's margin to
            the screen's edge, as the toggle's starts at the other. */
-        head: "grid w-glass-item place-items-center p-0 tap-highlight-none @max-desk/shell:focus-inset @max-desk/shell:coarse:after:start-0 @max-desk/shell:coarse:after:end-auto @max-desk/shell:coarse:after:top-(--caw-hit-top) @max-desk/shell:coarse:after:bottom-auto @max-desk/shell:coarse:after:size-control-lg",
+        head: "grid w-glass-item place-items-center p-0 tap-highlight-none @max-desk/shell:focus-inset @max-desk/shell:coarse:after:start-0 @max-desk/shell:coarse:after:end-auto @max-desk/shell:coarse:after:top-caw-hit-top @max-desk/shell:coarse:after:bottom-auto @max-desk/shell:coarse:after:size-control-lg",
       },
       /** A title's lines: one, the bar item's height, or two (`two`, the title over its description), its box growing with them and its corners a card's, never a tall capsule. */
       lines: {
@@ -194,12 +194,6 @@
    * the top bar's, 4px under the window's top), so the badge is drawn whole.
    * With no room said, the lift is the corner form's.
    */
-  const COUNT_FOOT =
-    "max(calc(-1 * var(--spacing-glass-pad) / 2), calc(var(--spacing-icon-16) / 2 - var(--spacing-glass-pad) - var(--bar-room, var(--spacing-icon-16))))";
-
-  /** Caw's head on the phone's glass: its finger's area centred on the glass's height. */
-  const CAW_HIT_TOP =
-    "calc((var(--spacing-control-sm) - var(--spacing-control-lg)) / 2)";
 
   const counted = $derived(count !== undefined && count !== null && count > 0);
   const lit = $derived(Boolean(pressed) || marked);
@@ -245,11 +239,9 @@
     data-box
     {...mergeProps(tipProps, props, rest, own, { onclick })}
     aria-label={label}
-    class={look}
+    class={[look, "bar-count-foot"]}
     {href}
-    style:--count-foot={COUNT_FOOT}
     style:--count-glyph="var(--spacing-icon-20)"
-    style:--caw-hit-top={form === "head" ? CAW_HIT_TOP : undefined}
     type={href ? undefined : "button"}
     bind:this={ref}
   >

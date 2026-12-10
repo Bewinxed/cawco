@@ -291,9 +291,9 @@
 {#snippet slot(inRow: boolean)}
   <GlyphSwap
     class={[
-      "w-(--btn-icon) flex-none",
+      "w-btn-icon flex-none",
       inRow
-        ? "ms-(--slot-trim) me-[calc(var(--slot-trim)+var(--btn-gap))] [--slot-trim:calc((1cap-var(--btn-icon))/2)]"
+        ? "ms-slot-trim me-slot-trim-end"
         : "data-over:absolute data-over:inset-0 data-over:w-auto",
     ]}
     data-over={!beside || undefined}
@@ -307,18 +307,18 @@
         <!-- A rest icon, the slot's key: one that leaves stays drawn in
              its cell while it goes (GlyphSwap keeps each glyph it showed). -->
         {@const Rest = key}
-        <Rest class="size-(--btn-icon)" />
+        <Rest class="size-btn-icon" />
       {:else if key === "spinner"}
         <Spinner
           aria-hidden="true"
-          class="size-(--btn-icon)"
+          class="size-btn-icon"
           role="presentation"
           status={pendingGlyph}
         />
       {:else if key === "ring"}
         <svg
           aria-hidden="true"
-          class="size-(--btn-icon)"
+          class="size-btn-icon"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -343,12 +343,12 @@
           data-slot="tick"
           class={[
             tickVariants({ clock: "morph" }),
-            "size-(--btn-icon) motion-safe:starting:[&_path]:[stroke-dashoffset:1.1]",
+            "size-btn-icon motion-safe:starting:[&_path]:[stroke-dashoffset:1.1]",
           ]}
           data-on={shows === "done"}
         />
       {:else}
-        <IconClose class="size-(--btn-icon) text-danger" data-slot="cross" />
+        <IconClose class="size-btn-icon text-danger" data-slot="cross" />
       {/if}
     {/snippet}
     {#if arrivals}
@@ -372,7 +372,7 @@
        mark), `--btn-gap` from the words. Where the words meet a round end
        (always at the end; at the start with no slot beside them) they take
        the corner the curve takes from them (design.css `--mark-optical`). -->
-  <span class={["pe-(--mark-optical)", !beside && "ps-(--mark-optical)"]}
+  <span class={["pe-mark-optical", !beside && "ps-mark-optical"]}
     ><span
       data-slot="label-text"
       class="transition-[opacity] duration-(--duration-base) ease-out covered-true:opacity-0"
@@ -393,7 +393,7 @@
               aria-hidden="true"
               class={[
                 "invisible col-start-1 row-start-1",
-                beside && "ps-[calc(1cap+var(--btn-gap))]",
+                beside && "ps-slot-room",
               ]}>{one.text}</span
             >{/each}<span
             class="col-start-1 row-start-1 flex items-baseline justify-center transition-[translate] duration-(--duration-slow) ease-spring contain-inline-size motion-reduce:transition-off data-slot-empty:-translate-x-[calc((1cap+var(--btn-gap))/2)] rtl:data-slot-empty:translate-x-[calc((1cap+var(--btn-gap))/2)]"

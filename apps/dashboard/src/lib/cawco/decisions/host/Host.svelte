@@ -97,15 +97,15 @@
 <TooltipProvider>
   {#if block}
     <main
-      class="decision-page-insets grid h-dvh min-w-0 pb-(--page-inset-bottom)"
+      class="decision-page-insets grid h-dvh min-w-0 pb-page-inset-bottom"
       data-slot="block-page"
     >
       <div
-        class="kit-edge-fade-block min-h-0 overflow-y-auto overscroll-y-contain pt-(--page-inset-top) scrollbar-gutter-stable max-phone:no-scrollbar in-data-cawco-bare-scroll:no-scrollbar"
+        class="kit-edge-fade-block min-h-0 overflow-y-auto overscroll-y-contain pt-page-inset-top scrollbar-gutter-stable max-phone:no-scrollbar in-data-cawco-bare-scroll:no-scrollbar"
         data-slot="page-scroll"
       >
         <div
-          class="mx-auto flex w-full min-w-0 max-w-(--column-w) flex-col overflow-x-clip px-(--page-in) py-(--page-in) @container"
+          class="mx-auto flex w-full min-w-0 max-w-column-w flex-col overflow-x-clip px-page-in py-page-in @container"
           data-block-gallery
           data-slot="page-column"
         >
