@@ -31,49 +31,17 @@
  * The card's top is cut at its anchor's foot (HangCard), so the picture
  * starts at the card's top edge and has nothing above it. A card shorter
  * than its top and bottom runs together (a 12px corner and its shadow's
- * reach, about 30px for a level-2 float's) has no stretch along its sides, and the
+ * reach) has no stretch along its sides, and the
  * border-image draws its slices that much smaller (CSS Backgrounds,
  * border-image-width: all of them scale down until they fit): the shadow
  * is drawn up to that much tighter round it, under a surface that is the
  * card's own box whatever its height.
  */
 
-/** One shadow of a box-shadow list, as computed: px. */
-interface Cast {
-  blur: number;
-  color: string;
-  spread: number;
-  x: number;
-  y: number;
-}
+import { type Cast, castsAt, type LadderShadow } from "./ladder-cast";
 
 /** A card's corner radii, px: top-left, top-right, bottom-right, bottom-left. */
 export type Corners = [number, number, number, number];
-
-/** The commas between a list's items, not those inside a color's parentheses. */
-const ITEMS = /,(?![^(]*\))/u;
-/** A computed shadow: its color (a function or a word), then its lengths. */
-const CAST = /^\s*((?:[a-z-]+\([^)]*\))|#[\da-f]+|[a-z]+)\s+(.+)$/iu;
-/** The gaps between a shadow's lengths. */
-const SPACES = /\s+/u;
-
-/** A computed `box-shadow` (color first, as engines serialize it), its outer shadows. */
-function casts(computed: string): Cast[] {
-  if (computed === "none") {
-    return [];
-  }
-  return computed.split(ITEMS).flatMap((item) => {
-    const m = CAST.exec(item);
-    if (!m || m[2].includes("inset")) {
-      return [];
-    }
-    const [x = 0, y = 0, blur = 0, spread = 0] = m[2]
-      .trim()
-      .split(SPACES)
-      .map((n) => Number.parseFloat(n));
-    return [{ color: m[1], x, y, blur, spread }];
-  });
-}
 
 /** How far above the canvas, px, the card that casts each shadow is drawn. */
 const ABOVE = 10_000;
@@ -91,17 +59,11 @@ let drawnFor = "";
  */
 export async function hangShadow(
   selector: string,
-  token: string,
+  token: LadderShadow,
   corners: Corners
 ): Promise<void> {
-  // The token as the page's scheme resolves it, read off an element that is
-  // never drawn.
-  const probe = document.createElement("i");
-  probe.hidden = true;
-  probe.style.boxShadow = `var(${token})`;
-  document.body.append(probe);
-  const list = casts(getComputedStyle(probe).boxShadow);
-  probe.remove();
+  // The token as the page's scheme resolves it where the page stands.
+  const list = castsAt(document.body, token);
   const ratio = devicePixelRatio;
   const look = JSON.stringify([selector, list, corners, ratio]);
   if (look === drawnFor) {

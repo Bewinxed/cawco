@@ -1,0 +1,6 @@
+/* The recess's inner shades, named; any other shadow here is refused. */
+:root {
+  --sunk-top: inset 0 1px 2px var(--sunk-ink);
+  --sunk-even: inset 0 0 2px var(--sunk-ink);
+  --edge-step: 0 2px 4px var(--sunk-ink);
+}
