@@ -131,10 +131,10 @@
 </script>
 
 <!-- What stands in the glass takes its contour by where it stands
-     (design.css `concentric-row`): the glass marks each item it draws
+     (design.css `glass-row`, `glass-at`): the glass marks each item it draws
      leading, middle, trailing or only (`placeItems`), and a BarItem or a
      kit part there (a Button, a Toggle: the `glass-item:` variant,
-     `concentric-at`; a segmented control in glass is BarSegments, whose
+     `glass-at`; a segmented control in glass is BarSegments, whose
      glass is its list and each segment a BarItem) takes the capsule's radius less
      the pad on the corners facing the glass's ends and `radius-xs` on those
      facing a neighbour. A title draws no glass, so its control keeps its
@@ -158,7 +158,7 @@
     // (`--bar-room`: centred in the bar on a desk, `--tools-top` down on a
     // phone), where a counted item's badge stops its lift (BarItem).
     form === "bar" &&
-      "[--bar-room:var(--spacing-top-bar-glass)] @max-desk/shell:[--bar-room:var(--tools-top)] @max-desk/shell:self-start @max-desk/shell:h-control-sm @max-desk/shell:mt-tools-top @max-desk/shell:p-0 @max-desk/shell:rounded-s-tools-round @max-desk/shell:rounded-e-none @max-desk/shell:caw-neck-(--tools-neck) @max-desk/shell:[--r-inner:var(--tools-round)] @max-desk/shell:[&_[data-bar-item]]:rounded-e-none @max-desk/shell:[&_[data-bar-item]]:w-control-sm @max-desk/shell:[&_[data-bar-item]]:min-w-control-sm @max-desk/shell:[&_[data-bar-item]]:h-control-sm",
+      "[--bar-room:var(--spacing-top-bar-glass)] @max-desk/shell:[--bar-room:var(--tools-top)] @max-desk/shell:self-start @max-desk/shell:h-control-sm @max-desk/shell:mt-tools-top @max-desk/shell:p-0 @max-desk/shell:rounded-tools-round @max-desk/shell:rounded-e-none @max-desk/shell:caw-neck-(--tools-neck) @max-desk/shell:[&_[data-bar-item]]:rounded-e-none @max-desk/shell:[&_[data-bar-item]]:w-control-sm @max-desk/shell:[&_[data-bar-item]]:min-w-control-sm @max-desk/shell:[&_[data-bar-item]]:h-control-sm",
   ]}
   bind:this={node}
   {@attach (glass) => (form === "title" ? undefined : placeItems(glass))}
@@ -188,7 +188,7 @@
     data-slot="join"
     aria-hidden="true"
     class={[
-      "absolute pointer-events-none opacity-0 bg-ui-2 clip-path-(--join-edge) transition-[opacity] duration-(--duration-base) ease-out [--r:var(--r-outer)] group-data-joined/tools:opacity-100 group-data-joined/tools:duration-(--duration-slow) before:absolute before:inset-0 before:bg-(--ground-up) before:clip-join",
+      "absolute pointer-events-none opacity-0 bg-ui-2 clip-path-(--join-edge) transition-[opacity] duration-(--duration-base) ease-out [--r:var(--glass-round)] group-data-joined/tools:opacity-100 group-data-joined/tools:duration-(--duration-slow) before:absolute before:inset-0 before:bg-(--ground-up) before:clip-join",
       flare === "start" ? "-start-3 end-0" : "start-0 -end-3 -scale-x-100",
       joinRises
         ? "-inset-bs-px inset-be-0 -scale-y-100"
