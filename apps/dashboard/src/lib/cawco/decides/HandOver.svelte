@@ -16,6 +16,7 @@
    */
   import type { Kind, Member } from "@cawco/core/decides";
   import { Facts } from "#lib/components/ui/facts/index.js";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import MemberFace from "./MemberFace.svelte";
   import { ROSTER_WORDS, type RosterWords } from "./roster-words";
 
@@ -46,7 +47,10 @@
   } = $props();
 </script>
 
-<div class="flex flex-col gap-space-1">
+<div
+  class="flex flex-col gap-space-1"
+  {@attach highlight({ rows: "li > button" })}
+>
   <p class="px-space-2 pt-space-1 text-pretty text-tx-2 type-meta" id={headId}>
     {said.handTo(kind.name)}
   </p>
@@ -64,7 +68,7 @@
     {#each members as member (member.id)}
       <li class="min-w-0">
         <button
-          class="flex min-h-control-lg w-full items-start gap-x-space-2 sc-concentric-xs p-space-2 text-start transition-control can-hover:hover:bg-ui focus-inset"
+          class="press-tint flex min-h-control-lg w-full items-start gap-x-space-2 sc-concentric-xs p-space-2 text-start transition-control focus-inset"
           onclick={() => onpick(member.id)}
           type="button"
         >
