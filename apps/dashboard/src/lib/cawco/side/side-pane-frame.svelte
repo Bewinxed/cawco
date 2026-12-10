@@ -36,7 +36,7 @@
       {title}
     >
       <div
-        class="flex size-full flex-col gap-space-2 bg-bg p-space-6 pt-(--side-room)"
+        class="flex size-full flex-col gap-space-2 bg-bg p-space-6 pt-side-room"
       >
         <p class="m-0 type-title text-tx">This week</p>
         <p class="m-0 type-body text-tx-2">

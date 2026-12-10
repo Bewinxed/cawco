@@ -2253,3 +2253,921 @@
     }
   }
 }
+
+/* Component lengths (scripts/codemods/lengths-to-tokens.ts): each a length a component reads that varies where it stands (a share of its box or the screen, a font's unit, a token declared again under a query, a safe area) or a slot a part sets for what stands in it, named once so a utility reads it. Inline, so each resolves where it is read, as the variable did. */
+@theme inline {
+  /* components/ui/segmented/segmented.ts */
+  --radius-segmented-shape: max(0px, calc(var(--radius-pill) - var(--pad)));
+  /* components/ui/fluid-tabs/TabItem.svelte */
+  --radius-tab-item-shape: var(--shape);
+  /* components/ui/fluid-tabs/TabsList.svelte */
+  --radius-tabs-list-shape: var(--shape);
+  /* components/ui/bar-glass/bar-glass.svelte */
+  --radius-tools-round: calc(var(--spacing-control-sm) / 2);
+  /* cawco/tasks/TaskFields.svelte */
+  --spacing-add-edge: calc((var(--spacing) * 2 + var(--hit-edge)) * -1);
+  /* cawco/files/ArtifactCards.svelte */
+  --spacing-artifact-cards-gutter: calc(
+    var(--lead-glyph-pad) - var(--spacing-space-1)
+  );
+  /* cawco/AskHere.svelte */
+  --spacing-ask-end-in: var(--ask-end-in);
+  /* cawco/AskHere.svelte */
+  --spacing-ask-indent-in: var(--ask-indent-in);
+  /* cawco/transcript/ParkedPrompt.svelte, cawco/transcript/Prompt.svelte */
+  --spacing-ask-max: var(--ask-max);
+  /* cawco/project/ProjectPage.svelte */
+  --spacing-ask-w: min(
+    calc(var(--spacing) * 95),
+    calc(100vw - 2 * var(--spacing-space-3))
+  );
+  /* cawco/shell-screen.svelte, components/ui/scroll-edge/head-fade.svelte */
+  --spacing-band: var(--band);
+  /* cawco/project/ProjectPage.svelte, cawco/project/settings/settings-live.svelte */
+  --spacing-bar-reach: calc(var(--composer-top) + var(--spacing-space-3));
+  /* cawco/fault/FaultBoundary.svelte */
+  --spacing-bar-room: var(--bar-room, 0px);
+  /* cawco/plan/PlanPane.svelte */
+  --spacing-body-top: calc(var(--spacing-control-lg) + var(--spacing-space-3));
+  /* cawco/Shell.svelte */
+  --spacing-brand-w: calc(
+    var(--brand-rail, var(--rail-w, var(--spacing-rail))) +
+      env(safe-area-inset-left, 0px) -
+      calc(calc(var(--spacing-control-xs) + 2 * var(--spacing-space-2)))
+  );
+  /* cawco/transcript/MessageRow.svelte, components/ui/button/pending-content.svelte, components/ui/icon-toggle/icon-toggle.svelte */
+  --spacing-btn-icon: var(--btn-icon);
+  /* cawco/tasks/BulkBar.svelte */
+  --spacing-bulk-bar-off-bottom-phone: calc(
+    var(--composer-top) + var(--spacing-space-2)
+  );
+  /* components/ui/button/button.svelte */
+  --spacing-button-end: var(--end);
+  /* components/ui/button/button.svelte */
+  --spacing-button-toggle-start: var(--toggle-start);
+  /* cawco/home/CawFace.svelte, cawco/home/CawMark.svelte */
+  --spacing-canvas-inset: calc(var(--bleed) * -1);
+  /* cawco/home/CawFace.svelte, cawco/home/CawMark.svelte */
+  --spacing-canvas-side: calc(var(--side) + 2 * var(--bleed));
+  /* cawco/usage/ProjectSpend.svelte */
+  --spacing-cap-max-w: calc(100vw - 2 * var(--spacing-space-4));
+  /* components/ui/button/button.svelte */
+  --spacing-capsule-min-w: var(--capsule-min-w);
+  /* cawco/updates/ChannelCards.svelte */
+  --spacing-cards-w: min(
+    100%,
+    calc(calc(calc(var(--spacing) * 70)) * 2 + var(--spacing-space-3))
+  );
+  /* cawco/TreeMark.svelte */
+  --spacing-cast-h: calc(var(--deck-step) * 1.5);
+  /* components/ui/bar-glass/bar-glass.svelte */
+  --spacing-caw-neck: var(--caw-neck);
+  /* cawco/updates/ChannelCards.svelte */
+  --spacing-caw-peek-rise: calc(var(--spacing) * 22.75);
+  /* cawco/address/StationsTray.svelte */
+  --spacing-caw-start: calc(
+    var(--radius-xl) - var(--radius-lg) + var(--spacing-space-4)
+  );
+  /* components/ui/chip/chip.svelte */
+  --spacing-chip-lead: var(--chip-lead);
+  /* cawco/transcript/AskSubject.svelte */
+  --spacing-chip-mark: var(--chip-mark);
+  /* components/ui/chip/variants.ts */
+  --spacing-chip-pad: max(0px, calc((1lh - var(--leading-base)) / 2));
+  /* cawco/find/FindLine.svelte */
+  --spacing-cin-pad: var(--cin-pad);
+  /* cawco/routines/RoutineDetail.svelte */
+  --spacing-clamp-h: calc(4 * 1lh);
+  /* cawco/NeedsCaw.svelte */
+  --spacing-clip-inset: calc(var(--bleed) * -1);
+  /* cawco/NeedsCaw.svelte */
+  --spacing-clip-side: calc(var(--side) + 2 * var(--bleed));
+  /* cawco/decisions/host/Decisions.svelte, cawco/decisions/host/Host.svelte */
+  --spacing-column-w: var(--column-w);
+  /* cawco/project/ConversationHero.svelte */
+  --spacing-composer-clearance: var(--composer-clearance);
+  /* cawco/decisions/DecisionPage.svelte, cawco/fault/states/failed-parts-frame.svelte, cawco/project/ProjectConversation.svelte, cawco/side/split-frame.svelte */
+  --spacing-composer-w: var(--composer-w);
+  /* cawco/Shell.svelte */
+  --spacing-content-end: env(safe-area-inset-right, 0px);
+  /* cawco/Shell.svelte */
+  --spacing-content-start: env(safe-area-inset-left, 0px);
+  /* cawco/Shell.svelte */
+  --spacing-crumb-in: calc(
+    var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) -
+      var(--spacing-control-xs) - 2 * var(--spacing-space-2) +
+      var(--spacing-space-6)
+  );
+  /* cawco/tasks/TaskReview.svelte */
+  --spacing-decide-end: max(
+    var(--spacing-space-3),
+    env(safe-area-inset-bottom)
+  );
+  /* cawco/transcript/DelegateTailView.svelte */
+  --spacing-delegate-tail-view-row: var(--row);
+  /* cawco/transcript/ToolGroup.svelte */
+  --spacing-diffs-inset: calc(var(--spacing-space-3) + var(--border-w));
+  /* cawco/transcript/ToolGroup.svelte */
+  --spacing-diffs-start: calc(
+    var(--x-hang) - calc(calc(var(--spacing-space-3) + var(--border-w)))
+  );
+  /* cawco/graph/bench/DirectionsBench.svelte */
+  --spacing-directions-bench-top: calc(
+    var(--spacing-space-2) + var(--stage-room, 0px)
+  );
+  /* cawco/decisions/DecisionPage.svelte */
+  --spacing-dock-bottom: var(--float-foot);
+  /* cawco/fault/FaultBoundary.svelte */
+  --spacing-dock-foot: var(--float-foot);
+  /* cawco/project/SetupDraft.svelte */
+  --spacing-draft-bleed-end: var(--draft-bleed-end);
+  /* cawco/project/SetupDraft.svelte */
+  --spacing-draft-bleed-start: var(--draft-bleed-start);
+  /* components/ui/drawer/drawer-content.svelte */
+  --spacing-drawer-max-height: var(--drawer-max-height);
+  /* cawco/ScreenEdges.svelte */
+  --spacing-edge-top: max(var(--spacing-icon-16), env(safe-area-inset-top));
+  /* components/ui/elevated/elevated.svelte */
+  --spacing-elevated-pad: var(--pad);
+  /* cawco/home/NoticeRow.svelte */
+  --spacing-end-edge: calc(
+    var(--spacing-space-3) -
+      calc(
+        calc(
+          (var(--spacing-space-6) - var(--spacing-icon-16)) / 2 +
+            var(--spacing-icon-16) * 5.25 / 24
+        )
+      )
+  );
+  /* cawco/preview/PreviewPane.svelte */
+  --spacing-face-top: calc(var(--side-room, 0px) + var(--spacing-space-3));
+  /* cawco/home/UpdateCard.svelte, components/ui/fluid-tabs/TabsList.svelte */
+  --spacing-fade-len: var(--fade-len);
+  /* cawco/RowFault.svelte */
+  --spacing-fault-end: var(--fault-end);
+  /* cawco/RowFault.svelte */
+  --spacing-fault-indent: var(--fault-indent);
+  /* cawco/workspace/SessionDetails.svelte */
+  --spacing-feedback-min: calc(var(--spacing-space-2) + 1lh);
+  /* cawco/transcript/Composer.svelte */
+  --spacing-field-pad: calc((var(--spacing-control-md) - 1lh) / 2);
+  /* cawco/project/NewProject.svelte: the inset that stands words on a
+     centred composer's drawn start edge, from the box it is centred in: its
+     column (--composer-w) centred, plus half its desk nudge (space-1),
+     which the centring halves; its 100% resolves against the box the words
+     stand in (DESIGN.md, The Alignment Rule) */
+  --spacing-composer-edge: calc(
+    (100% - var(--composer-w) + var(--spacing-space-1)) / 2
+  );
+  /* cawco/preview/PinFloat.svelte */
+  --spacing-float-w: min(
+    clamp(calc(var(--spacing) * 70), 40cqi, calc(var(--spacing) * 120)),
+    calc(100% - 2 * var(--spacing-space-2))
+  );
+  /* cawco/config/StickyFoot.svelte */
+  --spacing-foot-pb: calc(var(--spacing-space-6) + var(--safe-bottom));
+  /* cawco/transcript/Transcript.svelte */
+  --spacing-foot-room: var(
+    --composer-clearance,
+    calc(var(--spacing-space-8) * 3)
+  );
+  /* cawco/transcript/RecallWheel.svelte */
+  --spacing-ghost-pad: calc((var(--spacing-control-md) - 1lh) / 2);
+  /* cawco/graph/bench/GraphBench.svelte */
+  --spacing-graph-bench-top: calc(
+    var(--spacing-space-2) + var(--stage-room, 0px)
+  );
+  /* cawco/project/ConversationHero.svelte */
+  --spacing-hero-px: calc(
+    (100% - var(--composer-w) + var(--spacing-space-1)) / 2
+  );
+  /* cawco/transcript/Prompt.svelte */
+  --spacing-hit-reach: calc(
+    (var(--spacing-control-lg) - var(--spacing-control-sm)) / 2
+  );
+  /* cawco/home/Home.svelte */
+  --spacing-home-dock-foot: calc(var(--spacing-space-3) + var(--safe-bottom));
+  /* cawco/home/shapes/HomeTabs.svelte */
+  --spacing-home-tabs-dock-foot: calc(
+    var(--spacing-space-3) + var(--safe-bottom)
+  );
+  /* cawco/side/SideSheet.svelte */
+  --spacing-host-top: env(safe-area-inset-top, 0px);
+  /* components/ui/thinking-indicator/thinking-indicator.svelte */
+  --spacing-indicator-gap: var(--indicator-gap);
+  /* cawco/files/FilesList.svelte */
+  --spacing-lead-pad: var(--lead-glyph-pad);
+  /* cawco/AskItems.svelte */
+  --spacing-lead-size: var(--mark-size, var(--spacing-space-4));
+  /* cawco/project/ProjectConversation.svelte */
+  --spacing-lead-w: min(
+    calc(var(--spacing) * 104),
+    calc(100vw - var(--spacing-space-6))
+  );
+  /* cawco/GlassCard.svelte, cawco/home/CawPanel.svelte */
+  --spacing-list-max: min(
+    calc(var(--spacing) * 140),
+    calc(100dvh - calc(var(--spacing) * 30))
+  );
+  /* cawco/GlassCard.svelte, cawco/home/CawPanel.svelte */
+  --spacing-list-max-phone: calc(
+    100dvh - var(--spacing-control-lg) - var(--spacing-space-3) -
+      var(--safe-bottom) - calc(var(--spacing) * 24)
+  );
+  /* cawco/Shell.svelte */
+  --spacing-lone-start: calc(
+    var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) -
+      var(--spacing-control-xs) - 2 * var(--spacing-space-2)
+  );
+  /* components/ui/button/button.svelte, components/ui/option-group/option-tiles.svelte */
+  --spacing-mark-gap: var(--mark-gap);
+  /* components/ui/button/pending-content.svelte */
+  --spacing-mark-optical: var(--mark-optical);
+  /* components/ui/textarea/textarea.svelte */
+  --spacing-mark-py: var(--mark-py);
+  /* components/ui/tabs/tabs-trigger.svelte, components/ui/toggle-group/toggle-group-item.svelte */
+  --spacing-mark-size: var(--mark-size);
+  /* cawco/routines/ScheduleStrip.svelte */
+  --spacing-marks-h: calc(var(--spacing-space-1) + var(--leading-sm));
+  /* components/ui/dropdown-menu/dropdown-menu-label.svelte, components/ui/menu-item/index.ts */
+  --spacing-menu-text: var(--menu-text);
+  /* components/ui/dropdown-menu/dropdown-menu-label.svelte, components/ui/menu-item/index.ts */
+  --spacing-menu-text-coarse: var(--menu-text-coarse);
+  /* cawco/find/FindPeek.svelte */
+  --spacing-moment-w: calc(100% + 2 * var(--spacing-space-1));
+  /* components/ui/button/button.svelte */
+  --spacing-more-px: var(--more-px);
+  /* cawco/home/MovedLogin.svelte */
+  --spacing-moved-login-hang: calc(-1 * var(--spacing-icon-16) * 8.25 / 24);
+  /* cawco/NeedsCaw.svelte */
+  --spacing-needs-caw-side: var(--side);
+  /* cawco/graph/StagePane.svelte */
+  --spacing-notices-top: calc(var(--side-room, 0px) + var(--spacing-space-2));
+  /* cawco/project/ProjectConversation.svelte, cawco/project/ViewBar.svelte */
+  --spacing-off-bottom: var(--float-foot);
+  /* cawco/aligned-places-frame.svelte */
+  --spacing-pad-top: calc(var(--spacing-page-top) + var(--stage-room, 0px));
+  /* cawco/decisions/host/Decisions.svelte, cawco/decisions/host/Host.svelte */
+  --spacing-page-in: var(--page-in);
+  /* cawco/decisions/host/Decisions.svelte, cawco/decisions/host/Host.svelte */
+  --spacing-page-inset-bottom: var(--page-inset-bottom);
+  /* cawco/decisions/host/Decisions.svelte, cawco/decisions/host/Host.svelte */
+  --spacing-page-inset-top: var(--page-inset-top);
+  /* cawco/tasks/TaskDetails.svelte, cawco/tasks/TaskReview.svelte */
+  --spacing-pane-inline: var(--pane-inline);
+  /* cawco/home/NeedsRow.svelte */
+  --spacing-peek-room: calc(
+    var(--spacing-space-6) -
+      calc(
+        calc(
+          (var(--spacing-space-6) - var(--spacing-icon-16)) / 2 +
+            var(--spacing-icon-16) * 1.25 / 24
+        )
+      ) +
+      var(--spacing-space-2)
+  );
+  /* cawco/transcript/Transcript.svelte */
+  --spacing-pills-step: var(--pills-step);
+  /* cawco/plan/PlanTree.svelte */
+  --spacing-plan-tree-band-start: var(--band-start);
+  /* cawco/decides/MemberSetup.svelte, components/ui/popover/popover-content.svelte */
+  --spacing-pop-max-h: var(--pop-max-h);
+  /* components/ui/popover/popover-content.svelte */
+  --spacing-pop-w: var(--pop-w);
+  /* cawco/spawn/PromptEditor.svelte */
+  --spacing-prompt-lh: calc(var(--leading-base));
+  /* cawco/spawn/ModelSection.svelte */
+  --spacing-rail-gap: calc(var(--rail-step) - var(--spacing-control-md));
+  /* cawco/Shell.svelte */
+  --spacing-rail-notch: env(safe-area-inset-left, 0px);
+  /* cawco/spawn/RepoPicker.svelte */
+  --spacing-repo-picker-item: var(--item);
+  /* cawco/aligned-places-frame.svelte */
+  --spacing-reserved: calc(var(--composer-top) + var(--spacing-space-2));
+  /* cawco/Shell.svelte, cawco/project/ProjectPage.svelte, components/ui/dialog/dialog-content.svelte, components/ui/drawer/drawer-content.svelte */
+  --spacing-safe-bottom: var(--safe-bottom);
+  /* cawco/ScreenEdges.svelte */
+  --spacing-edge-bottom: max(
+    var(--spacing-icon-16),
+    env(safe-area-inset-bottom)
+  );
+  /* components/ui/native-select/native-select.svelte */
+  --spacing-select-reach: max(
+    calc((var(--spacing-control-md) - var(--spacing-control-lg)) / 2),
+    calc(var(--hit-gap-y,var(--spacing-control-lg)) / -2)
+  );
+  /* cawco/preview/ThreadSheet.svelte */
+  --spacing-sheet-pb: calc(
+    var(--spacing-space-3) + env(safe-area-inset-bottom, 0px)
+  );
+  /* cawco/UsageMeter.svelte, cawco/address/TrayBody.svelte, cawco/files/FilesSheet.svelte, cawco/spawn/NewSessionForm.svelte */
+  --spacing-sheet-room: var(--sheet-room);
+  /* cawco/Shell.svelte */
+  --spacing-shelf-end: calc(var(--radius-sm) + env(safe-area-inset-right, 0px));
+  /* cawco/preview/ThreadSheet.svelte, cawco/project/FolderFile.svelte, cawco/side/FailedSurface.svelte, cawco/side/side-pane-frame.svelte, cawco/tasks/TaskPane.svelte, cawco/waiting/preview/SessionWaitingFixture.svelte */
+  --spacing-side-room: var(--side-room, 0px);
+  /* components/ui/scroll-edge/head-fade.svelte */
+  --spacing-solid: var(--solid);
+  /* cawco/decides/MemberCard.svelte */
+  --spacing-stand-in: calc(calc(var(--spacing) * 12) + var(--spacing-space-3));
+  /* cawco/StopTrayView.svelte */
+  --spacing-stat-away-indent: calc(
+    var(--mark-size, var(--spacing-space-4)) + var(--spacing-space-2)
+  );
+  /* cawco/workspace/PaneTabs.svelte */
+  --spacing-strip-item: var(--strip-item);
+  /* cawco/workspace/PaneTabs.svelte */
+  --spacing-strip-px: var(--strip-px);
+  /* cawco/transcript/Subagent.svelte */
+  --spacing-subagent-inner-start: calc(var(--x-hang) - var(--spacing-space-1));
+  /* cawco/transcript/SuggestionChips.svelte */
+  --spacing-suggest-bottom: calc(100% + var(--spacing-space-2));
+  /* cawco/transcript/SystemLine.svelte */
+  --spacing-system-line-well-x: calc(var(--x-hang) - var(--spacing-space-3));
+  /* components/ui/fluid-tabs/TabItem.svelte */
+  --spacing-tab-item-item: var(--item);
+  /* cawco/tasks/TaskBoard.svelte */
+  --spacing-task-board-w: min(calc(var(--spacing) * 88), 80%);
+  /* cawco/usage/Relay.svelte */
+  --spacing-ticks-h: calc(var(--spacing-space-1) + var(--leading-sm));
+  /* cawco/SessionRow.svelte */
+  --spacing-title-w: calc(100% + var(--spacing-space-1) * 2);
+  /* cawco/transcript/ToolGroup.svelte */
+  --spacing-tool-group-fields-start: calc(
+    var(--x-hang) - var(--spacing-space-3)
+  );
+  /* components/ui/bar-glass/bar-glass.svelte */
+  --spacing-tools-top: calc(
+    var(--top-bar-tabs) - var(--spacing-control-sm) / 2
+  );
+  /* cawco/Shell.svelte */
+  --spacing-top-end: calc(
+    var(--spacing-space-6) + env(safe-area-inset-right, 0px)
+  );
+  /* cawco/Shell.svelte */
+  --spacing-top-inset-end: calc(
+    var(--spacing-space-3) + env(safe-area-inset-right, 0px)
+  );
+  /* cawco/Shell.svelte */
+  --spacing-top-inset-start: env(safe-area-inset-left, 0px);
+  /* cawco/transcript/Composer.svelte */
+  --spacing-tray-row: var(--tray-row);
+  /* cawco/TreeMark.svelte */
+  --spacing-tree-mark-size: var(--mark-size, var(--spacing-icon-16));
+  /* cawco/graph/tune/TuneFaceBench.svelte */
+  --spacing-tune-face-bench-top: calc(
+    var(--spacing-space-3) + var(--stage-room, 0px)
+  );
+  /* cawco/graph/tune/TuneScreen.svelte */
+  --spacing-tune-screen-top: calc(
+    var(--spacing-space-2) + var(--stage-room, 0px)
+  );
+  /* cawco/UsageMeter.svelte */
+  --spacing-usage-pop-w: min(
+    calc(var(--spacing) * 95),
+    calc(100vw - 2 * var(--spacing-space-2))
+  );
+  /* cawco/project/ViewBar.svelte */
+  --spacing-view-bar-list-max: calc(100vw - 2 * var(--spacing-space-3));
+  /* cawco/move/MoveWait.svelte */
+  --spacing-wait-pad-end: calc(
+    var(--spacing-space-4) + env(safe-area-inset-bottom)
+  );
+  /* cawco/turn/Who.svelte */
+  --spacing-well-x: var(--well-x);
+  /* cawco/Sidebar.svelte */
+  --spacing-wordmark-h: var(--leading-base);
+  /* cawco/transcript/Delegate.svelte, cawco/transcript/ToolGroup.svelte */
+  --spacing-x-hang: var(--x-hang);
+  /* cawco/transcript/CompactionDivider.svelte */
+  --spacing-x-rail: var(--x-rail);
+  /* cawco/accounts/RebalanceNotices.svelte, cawco/connect/InstallNotice.svelte, cawco/home/ArtifactNoticeRow.svelte, cawco/home/MovedLogin.svelte, cawco/home/MovedLogins.svelte, cawco/home/UpdateCard.svelte */
+  --spacing-x-room: var(--x-room);
+  /* cawco/transcript/AccountMoveDivider.svelte, cawco/transcript/CompactionDivider.svelte, cawco/transcript/NoticeRun.svelte */
+  --spacing-x-text: var(--x-text);
+  /* cawco/files/ArtifactCardBody.svelte */
+  --spacing-dot-at: var(--dot-at);
+  /* cawco/HoverPanel.svelte: the room its host gives (SessionChipPanel, SkillChip), the narrow container's by default */
+  --spacing-hover-room: var(--room, var(--container-xs));
+  /* cawco/ProjectEndTray.svelte, cawco/StopTrayView.svelte: the indent a host sets for its asks (AskHere's `--ask-indent`), none by default */
+  --spacing-ask-indent: var(--ask-indent, 0);
+  /* cawco/ProjectEndTray.svelte, cawco/StopTrayView.svelte: the end inset a host sets for its asks (`--ask-end`), none by default */
+  --spacing-ask-end: var(--ask-end, 0);
+  /* components/ui dropdown-menu and context-menu items: an inset item's words stand where a marked item's do (its mark's room, a cap's width, its gap) */
+  --spacing-menu-inset: calc(var(--mark-px) + 1cap + var(--mark-gap));
+  /* components/ui/dialog/dialog-content.svelte: Close centred on the title's first line, the title a space-4 down */
+  --spacing-dialog-close-top: calc(
+    var(--spacing-space-4) + (var(--leading-lg) - var(--spacing-control-md)) / 2
+  );
+  /* components/ui/dialog/dialog-content.svelte: the same on a phone's sheet, under its grabber */
+  --spacing-dialog-close-top-phone: calc(
+    var(--spacing-space-2) * 2 + var(--spacing) * 1.5 +
+      (var(--leading-lg) - var(--spacing-control-md)) / 2
+  );
+  /* components/ui/dialog/dialog-content.svelte: the room a head keeps at its end for Close */
+  --spacing-dialog-close-room: calc(
+    var(--spacing-control-md) + var(--spacing-space-3)
+  );
+  /* components/ui/dialog/dialog-header.svelte: a phone sheet's head under its grabber */
+  --spacing-dialog-head-top-phone: calc(
+    var(--spacing-space-2) * 2 + var(--spacing) * 1.5
+  );
+  /* components/ui/dialog/dialog-header.svelte: a head's words stop clear of Close */
+  --spacing-dialog-head-end: calc(
+    var(--spacing-space-4) + var(--spacing-control-md) + var(--spacing-space-3)
+  );
+  /* components/ui/drawer/sheet-head.ts: a sheet's title centred on its controls' line */
+  --spacing-head-title-drop: calc(
+    (var(--spacing-control-md) - var(--leading-lg)) / 2
+  );
+  /* components/ui dropdown-menu, glide-popover; cawco ViewBar: a float on a phone, the screen less a space-3 each side */
+  --spacing-float-phone-w: calc(100vw - 2 * var(--spacing-space-3));
+  /* components/ui/glide-popover: the most a float stands wide, the screen less a space-4 each side */
+  --spacing-float-room-w: calc(100vw - var(--spacing-space-8));
+  /* components/ui/glide-popover: its width, New session's popover's or 320, never past the room */
+  --spacing-glide-w: min(
+    var(--ns-pop-width, calc(var(--spacing) * 80)),
+    calc(100vw - var(--spacing-space-8))
+  );
+  /* components/ui/glide-popover: a fitted popover's least width */
+  --spacing-glide-min-w-fit: min(
+    var(--ns-pop-width, calc(var(--spacing) * 80)),
+    calc(100vw - 2 * var(--spacing-space-3))
+  );
+  /* components/ui/glide-popover: its height on a phone */
+  --spacing-glide-max-h-phone: min(calc(var(--spacing) * 105), 55dvh);
+  /* components/ui/edit-trigger; cawco SessionRow, FindPeek: a box a space-1 past its column on each side */
+  --spacing-bleed-space-1: calc(100% + 2 * var(--spacing-space-1));
+  /* components/ui/resizable/resizable-handle.svelte: a split's grip, a space-4 past the handle's middle */
+  --spacing-split-grip-at: calc(50% + var(--spacing-space-4));
+  /* components/ui/skeleton/skeleton-of.svelte: a piece's pane, a space-1 round its captured box */
+  --spacing-sketch-pane-h: calc(var(--sketch-h) + var(--spacing) * 2);
+  /* components/ui/skeleton/skeleton-of.svelte: the same across */
+  --spacing-sketch-pane-w: calc(var(--sketch-w) + var(--spacing) * 2);
+  /* components/ui/fluid-tabs/TabsList.svelte: a tab list's track pad, its look's (`--pad`) */
+  --spacing-tabs-pad: var(--pad);
+  /* components/ui/native-select: the select's drawn box inside its reach under a finger */
+  --spacing-select-drawn-h: calc(var(--select-h) - 2 * var(--select-reach));
+  /* components/ui/badge: a count's sides, space-2, space-1 where its figures run tight */
+  --spacing-badge-count-px: clamp(
+    var(--spacing-space-1),
+    calc(var(--spacing-space-2) - var(--tight, 0px) * 1000),
+    var(--spacing-space-2)
+  );
+  /* components/ui/badge: a corner count centred on its glyph's foot */
+  --spacing-badge-corner-top: calc(
+    var(--count-foot, 0%) - var(--spacing-icon-16) / 2
+  );
+  /* components/ui/badge: a corner count centred on its glyph's end */
+  --spacing-badge-corner-start: calc(
+    50% + var(--count-glyph) / 2 - var(--spacing-icon-16) / 2
+  );
+  /* components/ui/button/pending-content.svelte: a button's glyph slot trimmed to the cap height */
+  --spacing-slot-trim: calc((1cap - var(--btn-icon)) / 2);
+  /* components/ui/button/pending-content.svelte: the same, with the gap to its words */
+  --spacing-slot-trim-end: calc((1cap - var(--btn-icon)) / 2 + var(--btn-gap));
+  /* components/ui/button/pending-content.svelte: the room a glyph beside the words keeps */
+  --spacing-slot-room: calc(1cap + var(--btn-gap));
+  /* components/ui/button/rim-countdown.svelte: the countdown's rim over the button's border on each side */
+  --spacing-rim-box: calc(100% + 2 * var(--border-w));
+  /* components/ui/chip/variants.ts: an inline chip's corner, concentric with what its pad holds */
+  --radius-chip-inline: calc(var(--radius-xs) + var(--chip-pad));
+  /* components/ui/fluid-tabs/TabItem.svelte: a tab with a trailing act, its pad less the act's room */
+  --spacing-tab-end-pad: calc(var(--px) - var(--spacing-space-2));
+  /* components/ui/fluid-tabs/TabItem.svelte: a tab's hit area's gap */
+  --spacing-tab-hit-gap: calc(var(--gap) + var(--spacing-space-1));
+  /* components/ui/fluid-tabs/TabItem.svelte: a tab's start pad, its list's */
+  --spacing-tab-hit-ps: var(--px-start, var(--px));
+  /* components/ui/fluid-tabs/TabItem.svelte: a tab's label on its item's height */
+  --leading-tab-item: var(--item);
+  /* components/ui/drawer/drawer-content.svelte: the head fade's band, the sheet's room and a space-6 */
+  --spacing-drawer-fade-band: calc(var(--sheet-room) + var(--spacing-space-6));
+  /* components/ui/bar-glass/bar-item.svelte: Caw's head on the phone's glass, its finger's area centred on the glass's height */
+  --spacing-caw-hit-top: calc(
+    (var(--spacing-control-sm) - var(--spacing-control-lg)) / 2
+  );
+  /* components/ui/thinking-indicator: its mark's box, the large icon unless its caller sets --thinking-icon-size */
+  --spacing-thinking-icon: var(--thinking-icon-size, var(--spacing-icon-20));
+  /* components/ui/thinking-indicator: the same, compact */
+  --spacing-thinking-icon-compact: var(
+    --thinking-icon-size,
+    var(--spacing-icon-16)
+  );
+  /* components/ui/hang-card/hang-card.svelte: where its neck starts, its anchor's measured start less its flare */
+  --spacing-neck-from: calc(var(--neck-start) - var(--neck-flare-start, 0px));
+  /* components/ui/hang-card/hang-card.svelte: its neck across its anchor, flare to flare */
+  --spacing-neck-width: calc(
+    var(--neck-end) + var(--neck-flare-end, 0px) - var(--neck-start) +
+      var(--neck-flare-start, 0px)
+  );
+  /* components/ui/hang-card/hang-card.svelte: a neck flush with the card's start, from its border */
+  --spacing-neck-width-start-flush: calc(
+    var(--neck-end) + var(--neck-flare-end, 0px) - var(--border-w)
+  );
+  /* components/ui/hang-card/hang-card.svelte: a neck flush with the card's end, short of its ring */
+  --spacing-neck-width-end-flush: calc(
+    var(--neck-end) - var(--ring-w) - var(--neck-start) +
+      var(--neck-flare-start, 0px)
+  );
+  /* cawco/SessionRow.svelte: where a row's end acts stand (`session-row-ends`) */
+  --spacing-session-action-end: var(--action-end);
+  /* cawco/SessionRow.svelte: Archive beside Peek, a space-1 past it */
+  --spacing-session-archive-end: calc(
+    var(--action-end) + var(--action-size) + var(--spacing-space-1)
+  );
+  /* cawco/decides/KindsOfChoice.svelte: its popover's width, inside the screen less the kit's gutter each side */
+  --spacing-kinds-of-choice-pop-w: min(
+    calc(var(--spacing) * 176),
+    calc(100vw - 2 * var(--kit-gutter))
+  );
+  /* cawco/decides/SetupPopover.svelte: its popover's width, inside the screen less the kit's gutter each side */
+  --spacing-setup-popover-pop-w: min(
+    calc(var(--spacing) * 208),
+    calc(100vw - 2 * var(--kit-gutter))
+  );
+  /* cawco/graph/DesignGraph.svelte: the room the tune face takes beside the stage, a space-3 either side */
+  --spacing-tune-room: calc(
+    min(var(--spacing) * 72, 50%) + 2 * var(--spacing-space-3)
+  );
+  /* cawco/graph/dials-card-frame.svelte: the dials card, its two columns, their gap and pads, and its edge */
+  --spacing-dials-card-w: min(
+    var(--spacing-measure),
+    calc(
+      calc(var(--spacing) * 48) + calc(var(--spacing) * 64) +
+        var(--spacing-space-6) + 4 * var(--spacing-space-3) + 2 *
+        var(--border-w)
+    )
+  );
+  /* cawco/home/MovedLogins.svelte: how far its toggle hangs past the row's end, its edge, its pad and the chevron's side bearing */
+  --spacing-moved-logins-hang: calc(
+    var(--border-w) + 1.5 * var(--spacing) + var(--spacing-icon-16) * 4.25 / 24
+  );
+  /* cawco/home/NoticeRow.svelte: the trailing cell on its first line's middle */
+  --spacing-notice-end-top: calc(
+    var(--spacing-space-3) + (1lh - var(--spacing-space-6)) / 2
+  );
+  /* cawco/home/NoticeRow.svelte: the same, in a group's entry */
+  --spacing-notice-end-top-nested: calc(
+    var(--spacing-space-1) + (1lh - var(--spacing-space-6)) / 2
+  );
+  /* cawco/home/UpdateCard.svelte: Configure hangs by its edge and the row's space-3 */
+  --spacing-update-settings-hang: calc(
+    var(--border-w) + var(--spacing-space-3)
+  );
+  /* cawco/preview/PreviewPane.svelte: the page in a frame, as tall as the well less the head's room */
+  --spacing-page-under-head: calc(100% - var(--side-room, 0px));
+  /* cawco/preview/PreviewPane.svelte: the page beside the tune face, the face's width and a space-3 either side */
+  --spacing-page-beside-tune: calc(
+    100% - var(--spacing) * 72 - 2 * var(--spacing-space-3)
+  );
+  /* cawco/project/ProjectPage.svelte: a phone pane's floor, half its column */
+  --spacing-project-pane-min: 50cqb;
+  /* cawco/project/ProjectPage.svelte: the same, with a sheet docked under it */
+  --spacing-project-pane-min-docked: calc(50cqb + 85vh);
+  /* cawco/project/TemplateCards.svelte: the card's action, a space-4 in from its edge */
+  --spacing-template-action-off: calc(var(--spacing-space-4) + var(--border-w));
+  /* cawco/spawn/NewSessionForm.svelte: a sheet's body clear of its head, a space-3 under its room */
+  --spacing-ns-body-top: calc(var(--sheet-room) + var(--spacing-space-3));
+  /* cawco/spawn/repo-columns.ts: where a row's trailing ink ends, the path field's and Browse's edges and insets, less the scrollbar's gutter */
+  --spacing-repo-end: calc(
+    var(--spacing-space-2) + var(--spacing-space-3) + 2 * var(--border-w) -
+      var(--gutter)
+  );
+  /* cawco/tasks/PostCard.svelte: the joint up to the card above, its gap and edge */
+  --spacing-post-joint-reach: calc(var(--spacing-space-2) + var(--border-w));
+  /* cawco/tasks/PostCard.svelte: the joint on the author mark's middle */
+  --spacing-post-joint-x: calc(
+    var(--spacing-space-4) + var(--spacing-row-compact) / 2 -
+      var(--spacing-space-1) / 2
+  );
+  /* cawco/tasks/TaskTable.svelte: the pick column, a box and a space-3 either side */
+  --spacing-task-pick-col: calc(
+    var(--spacing-icon-16) + 2 * var(--spacing-space-3)
+  );
+  /* cawco/transcript/Composer.svelte: the ground under an open layer reaches down to the pane's foot, under the dock's own */
+  --spacing-dock-ground-under: calc(-1 * var(--dock-foot, 0px));
+  /* cawco/transcript/Composer.svelte: as tall as the foot, the composer and the step to the layer, and its dissolve */
+  --spacing-dock-ground-h: calc(
+    var(--dock-foot, 0px) + var(--layer-foot) + var(--spacing-space-8)
+  );
+  /* cawco/transcript/DelegateTray.svelte: the room the plan's chip takes at the tray row's end (Composer `--ring-room`), none without one */
+  --spacing-ring-room: var(--ring-room, 0px);
+  /* cawco/transcript/QuestionCard.svelte, ParkedRecord.svelte: the card's content on the glyph column, inside its edge */
+  --spacing-hitl-start: calc(var(--x-glyph) - var(--x-rail) - var(--border-w));
+  /* cawco/transcript/Transcript.svelte: the room iOS WebKit keeps above the transcript for older turns, twenty of the largest viewport */
+  --spacing-older-room: calc(20 * 100lvh);
+  /* cawco/transcript/Transcript.svelte: the pills' dock, on the latest row's inset, else over the foot's room and a parked prompt */
+  --spacing-transcript-dock-bottom: var(
+    --latest-inset,
+    calc(
+      var(--foot-room) - var(--spacing-space-4) + var(--spacing-space-2) +
+        var(--parked-room, 0px)
+    )
+  );
+  /* cawco/turn/Who.svelte: a grouped clock's line, the words' leading where a host floats it beside prose, else the body's */
+  --spacing-who-line-h: var(--who-lead, var(--leading-base));
+  /* cawco/updates/ChannelCards.svelte: the frame over one of the two cards, half the row and half its gap in from the other side */
+  --spacing-channel-half: calc(50% + var(--spacing-space-3) / 2);
+  /* cawco/updates/ChannelCards.svelte: Caw over the first card's middle */
+  --spacing-channel-caw-first: calc(
+    (100% - var(--spacing-space-3)) / 4 -
+      var(--spacing-channel-cards-caw-peek) / 2
+  );
+  /* cawco/updates/ChannelCards.svelte: Caw over the second card's middle */
+  --spacing-channel-caw-second: calc(
+    100% - (100% - var(--spacing-space-3)) / 4 -
+      var(--spacing-channel-cards-caw-peek) / 2
+  );
+  /* the benches and their stages: the room the graph's head floats over (`--stage-room`, StagePane), none where none stands */
+  --spacing-stage-room: var(--stage-room, 0px);
+  /* cawco/preview: the room a raised keyboard takes at the screen's foot (measured), none without one */
+  --spacing-keyboard-lift: var(--keyboard-lift, 0px);
+  /* cawco/graph: the room the tune face's host keeps over its lists (`--face-top`), none where none is set */
+  --spacing-face-room: var(--face-top, 0px);
+  /* the New Session popover's groups: the gap its host sets, none by default */
+  --spacing-ns-pop-gap: var(--ns-pop-gap, 0px);
+  /* components/ui/fluid-tabs: the last tab's end pad, its list's end pad where it sets one, else its pad */
+  --spacing-tab-px-end: var(--px-end, var(--px));
+  /* cawco/turn/Who.svelte: the words' leading where a host floats the clock beside prose, else the body's */
+  --leading-who-line: var(--who-lead, var(--leading-base));
+  /* components/ui/dialog: where a dialog's words start, past an icon tile's lead column where its head has one, else at its edge */
+  --spacing-dialog-text-edge: var(--dialog-text-edge, 0px);
+}
+
+/* Component lengths a component hands on as a variable (a slot its part
+   reads, `style:--pop-w="var(--spacing-…)"`), each worked out from the
+   system's tokens alone, so the root's one value holds wherever it is read
+   (scripts/codemods/lengths-to-tokens.ts). */
+@theme static {
+  /* components/ui/bar-glass/bar-glass.svelte */
+  --spacing-bar-glass-tools-neck: calc(
+    (var(--spacing-control-md) - var(--spacing-control-sm)) / 2
+  );
+  /* components/ui/bar-glass/bar-glass.svelte */
+  --spacing-bar-glass-tools-round: calc(var(--spacing-control-sm) / 2);
+  /* components/ui/bar-glass/bar-glass.svelte */
+  --spacing-bar-glass-tools-top: calc(
+    var(--top-bar-tabs) - var(--spacing-control-sm) / 2
+  );
+  /* cawco/tasks/BulkBar.svelte */
+  --spacing-bulk-bar-min-h: calc(
+    var(--spacing-control-sm) + var(--spacing-space-2)
+  );
+  /* cawco/updates/ChannelCards.svelte */
+  --spacing-channel-cards-caw-peek: calc(var(--spacing) * 40);
+  /* cawco/updates/ChannelCards.svelte */
+  --spacing-channel-cards-caw-peek-rise: calc(var(--spacing) * 22.75);
+  /* cawco/updates/ChannelCards.svelte */
+  --spacing-channel-cards-channel-card-max: calc(var(--spacing) * 70);
+  /* cawco/transcript/CompactionDivider.svelte */
+  --spacing-compaction-divider-room: calc(
+    (var(--spacing-icon-16) + var(--spacing-space-1)) / 2
+  );
+  /* cawco/transcript/Composer.svelte */
+  --spacing-composer-field-pad: calc((var(--spacing-control-md) - 1lh) / 2);
+  /* cawco/transcript/DelegateTail.svelte */
+  --spacing-delegate-tail-row: calc(var(--spacing) * 6);
+  /* cawco/transcript/DelegateTray.svelte */
+  --spacing-delegate-tray-shelf-foot: calc(100% + var(--spacing-space-2));
+  /* cawco/fault/FaultBoundary.svelte */
+  --spacing-fault-boundary-bar-room: calc(
+    var(--spacing-top-bar) + var(--spacing-space-3)
+  );
+  /* cawco/files/FilesList.svelte */
+  --spacing-files-list-cards-floor: calc(
+    var(--spacing-control-sm) + 4 * var(--spacing-control-lg)
+  );
+  /* cawco/files/FilesList.svelte */
+  --spacing-files-list-row-end: calc(
+    var(--spacing-space-6) + var(--spacing-space-2)
+  );
+  /* cawco/files/FilesList.svelte */
+  --spacing-files-list-row-floor: calc(
+    var(--spacing-control-sm) + var(--spacing-control-lg)
+  );
+  /* cawco/files/FilesList.svelte */
+  --spacing-files-list-rows-floor: calc(
+    var(--spacing-control-sm) + 2 * var(--spacing-control-lg)
+  );
+  /* cawco/find/MentionField.svelte */
+  --spacing-mention-field-tip-shift-y: calc(-100% - var(--spacing-space-2));
+  /* cawco/spawn/ModelSection.svelte */
+  --spacing-model-section-rail-step-fine: calc(
+    var(--spacing-control-md) + var(--spacing-space-1)
+  );
+  /* cawco/home/NeedsRow.svelte */
+  --spacing-needs-row-peek-ink: calc(
+    (var(--spacing-space-6) - var(--spacing-icon-16)) / 2 +
+      var(--spacing-icon-16) * 1.25 / 24
+  );
+  /* cawco/spawn/NewSessionPopover.svelte */
+  --spacing-new-session-popover-pop-w: min(
+    calc(var(--spacing) * 142.25),
+    100vw - var(--spacing-space-8) * 1.5
+  );
+  /* cawco/home/NoticeRow.svelte */
+  --spacing-notice-row-x-ink: calc(
+    (var(--spacing-space-6) - var(--spacing-icon-16)) / 2 +
+      var(--spacing-icon-16) * 5.25 / 24
+  );
+  /* cawco/home/NoticeRow.svelte */
+  --spacing-notice-row-x-room: calc(
+    var(--spacing-space-6) -
+      calc(
+        calc(
+          (var(--spacing-space-6) - var(--spacing-icon-16)) / 2 +
+            var(--spacing-icon-16) * 5.25 / 24
+        )
+      ) +
+      var(--spacing-space-2)
+  );
+  /* cawco/OlderRows.svelte */
+  --spacing-older-rows-line-root-gap: calc(var(--spacing-space-1) / 2);
+  /* cawco/workspace/PaneTabs.svelte */
+  --spacing-pane-tabs-pop-max-h: min(calc(var(--spacing) * 190), 85vh);
+  /* cawco/workspace/PaneTabs.svelte */
+  --spacing-pane-tabs-pop-w: calc(var(--spacing) * 104);
+  /* cawco/preview/PinFloat.svelte */
+  --spacing-pin-float-sheet-pb: calc(
+    var(--spacing-space-3) + env(safe-area-inset-bottom, 0px)
+  );
+  /* cawco/plan/PlanPane.svelte */
+  --spacing-plan-pane-plan-foot: calc(100% + var(--spacing-space-2));
+  /* cawco/project/ProjectConversation.svelte */
+  --spacing-project-conversation-pop-max-h: min(
+    calc(var(--spacing) * 190),
+    85vh
+  );
+  /* cawco/routines/RoutineDetail.svelte */
+  --spacing-routine-detail-fade-from: calc(100% - 1lh);
+  /* components/ui/segmented/segmented.ts */
+  --spacing-segmented-pad: var(--spacing-space-1);
+  /* cawco/Shell.svelte */
+  --spacing-shell-brand-start: calc(
+    var(--spacing-control-xs) + 2 * var(--spacing-space-2)
+  );
+  /* components/ui/fluid-tabs/TabsList.svelte */
+  --spacing-tabs-list-px: calc(var(--spacing) * 3);
+  /* cawco/transcript/ToolGroup.svelte */
+  --spacing-tool-group-diffs-inset: calc(
+    var(--spacing-space-3) + var(--border-w)
+  );
+  /* cawco/TreeMark.svelte */
+  --spacing-tree-mark-reach: calc(calc(var(--spacing) * 1.5) / 2);
+  /* cawco/graph/tune/TuneInkPicker.svelte */
+  --spacing-tune-ink-picker-pop-w: calc(var(--spacing) * 56);
+  /* cawco/graph/tune/TuneShadowPicker.svelte */
+  --spacing-tune-shadow-picker-pop-w: calc(var(--spacing) * 56);
+  /* cawco/graph/tune/TuneStrokePicker.svelte */
+  --spacing-tune-stroke-picker-pop-w: calc(var(--spacing) * 56);
+  /* cawco/graph/tune/TuneTypePicker.svelte */
+  --spacing-tune-type-picker-pop-w: calc(var(--spacing) * 56);
+  /* cawco/waiting/WaitingCard.svelte */
+  --spacing-waiting-card-waiting-foot: calc(100% + var(--spacing-space-2));
+  /* components/ui/dialog/dialog-content.svelte: a head led by an icon tile starts its words past the tile's lead column */
+  --spacing-dialog-text-edge-tile: calc(
+    var(--spacing-lead) + var(--spacing-space-3)
+  );
+  /* components/ui/bar-glass/bar-glass.svelte: where the glass's join edge meets its foot, its ring's width up */
+  --spacing-join-h: calc(100% - var(--ring-w));
+  /* components/ui/segmented/segmented.ts */
+  --spacing-segmented-shape: max(
+    0px,
+    calc(var(--radius-pill) - var(--spacing-space-1))
+  );
+  /* cawco/TreeMark.svelte, cawco/files/ArtifactCardBody.svelte: the hole a status dot cuts at a mark's corner, the dot's radius and its ring */
+  --spacing-dot-hole: calc(var(--spacing) * 1.5 / 2 + var(--spacing) * 0.375);
+  /* cawco/files/ArtifactCards.svelte: the narrowest an artifact card stands, as many columns as hold it */
+  --spacing-artifact-card-min: calc(var(--spacing) * 37);
+  /* cawco/files/FilesList.svelte: the seam between its regions, a rule and a space-2 each side */
+  --spacing-region-seam: calc(var(--border-w) + 2 * var(--spacing-space-2));
+  /* cawco/files/FilesList.svelte: a region's floor, its head over the seam */
+  --spacing-seam-head-floor: calc(
+    var(--spacing-control-sm) + var(--spacing-region-seam)
+  );
+  /* cawco/files/FilesList.svelte: a region's floor, its head and a row over the seam */
+  --spacing-seam-one-floor: calc(
+    var(--spacing-control-sm) + var(--spacing-control-lg) +
+      var(--spacing-region-seam)
+  );
+  /* cawco/files/FilesList.svelte: a region's floor, its head and two rows over the seam */
+  --spacing-seam-two-floor: calc(
+    var(--spacing-control-sm) + 2 * var(--spacing-control-lg) +
+      var(--spacing-region-seam)
+  );
+  /* cawco/home/UpdateCard.svelte: Show changes' end pad, hung by space-3 past its edge and the chevron's side bearing */
+  --spacing-update-toggle-end: calc(
+    var(--spacing-space-3) - var(--border-w) - var(--spacing-icon-16) * 4.25 /
+      24
+  );
+  /* cawco/home/UpdateCard.svelte: its start pad, taking what its end gave up */
+  --spacing-update-toggle-start: calc(
+    var(--spacing-space-3) + var(--spacing-space-2) -
+      var(--spacing-update-toggle-end)
+  );
+  /* cawco/views/canvas/TaskEdgeLine.svelte: a landed or live edge's stroke on the canvas */
+  --spacing-edge-stroke: calc(var(--spacing) * 0.375);
+}
+
+/* Slots a component sets on its element from that element's own variables (a
+   host's room, a part's pad, an anchor's measured neck), each read by the
+   parts that stand in it: a utility named for what it sets, since a sum
+   over the element's own variables has no value at the root. */
+/* cawco/transcript/Delegate.svelte: where its transcript's well stands, a space-1 out from the hang */
+@utility delegate-well-at {
+  --well-at: calc(var(--x-hang) - var(--spacing-space-1));
+}
+/* cawco/project/ProjectPage.svelte: a phone page's foot clear of its views bar, and where its fade starts */
+@utility project-page-reach {
+  --bar-reach: calc(var(--composer-top) + var(--spacing-space-3));
+  --bar-fade-inset: var(--composer-top);
+}
+/* cawco/preview/PreviewPane.svelte: the tune face beside the page stands clear of the bar band, its lists' rows too */
+@utility preview-face-top {
+  --face-top: calc(var(--side-room, 0px) + var(--spacing-space-3));
+}
+/* cawco/spawn/ModelSection.svelte: the gap between its rail's steps */
+@utility model-rail-gap {
+  --rail-gap: calc(var(--rail-step) - var(--spacing-control-md));
+}
+/* components/ui/chip/variants.ts: an inline chip's pad, so it keeps its line's height, and the room round its mark */
+@utility chip-inline-room {
+  --chip-pad: max(0px, calc((1lh - var(--leading-base)) / 2));
+  --chip-room: calc(
+    var(--chip-pad) + (var(--leading-base) - var(--chip-mark)) / 2
+  );
+}
+/* components/ui/native-select: how far a select's area reaches past its drawn box under a finger */
+@utility select-reach {
+  --select-reach: max(
+    calc((var(--select-h) - var(--spacing-control-lg)) / 2),
+    calc(var(--hit-gap-y, var(--spacing-control-lg)) / -2)
+  );
+}
+/* components/ui/bar-glass/bar-item.svelte: a bar item's count on its glyph's foot, inside the glass */
+@utility bar-count-foot {
+  --count-foot: max(
+    calc(-1 * var(--spacing-glass-pad) / 2),
+    calc(
+      var(--spacing-icon-16) / 2 - var(--spacing-glass-pad) -
+        var(--bar-room, var(--spacing-icon-16))
+    )
+  );
+}
+/* cawco/SessionRow.svelte: a session row's end padding, the gap before its trail, and where its end acts stand centred on its glyphs' column; tighter when compact */
+@utility session-row-ends {
+  --action-size: var(--spacing-control-xs);
+  --row-end: var(--spacing-space-3);
+  --end-gap: var(--spacing-space-1);
+  --action-end: calc(
+    var(--row-end) - (var(--action-size) - var(--spacing-icon-16)) / 2
+  );
+  &[data-compact] {
+    --row-end: var(--spacing-space-2);
+    --end-gap: var(--spacing-space-2);
+  }
+}
+/* cawco/SessionRow.svelte: how far under its mark a row's mark switch reaches (TreeMark), the room the row leaves under it */
+@utility session-row-hit {
+  --mark-hit-max: calc(
+    (var(--spacing-control-lg) - var(--spacing-icon-16)) / 2 +
+      var(--spacing-space-1)
+  );
+  --mark-hit-gap: var(--spacing-space-2);
+  :where([data-compact]) & {
+    --mark-hit-max: calc(
+      (var(--spacing-row-compact) - var(--mark-size, var(--spacing-icon-16))) /
+        2 + var(--spacing-space-1)
+    );
+  }
+}
+/* cawco/SessionRow.svelte: where what stands under a row (its fault, note and question) starts and ends, where its title does */
+@utility session-row-under {
+  --fault-indent: calc(
+    var(--spacing-space-3) + var(--spacing-space-4) + var(--spacing-space-2)
+  );
+  --fault-end: var(--spacing-space-3);
+  --ask-indent: var(--fault-indent);
+  --ask-end: var(--fault-end);
+  &[data-compact] {
+    --fault-indent: calc(
+      var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-icon-16))
+    );
+    --fault-end: var(--spacing-space-2);
+  }
+}
+/* cawco/side/SideSurface.svelte: a sheet's head room, the bar band and a space-3 over it */
+@utility side-room-sheet {
+  --side-room: calc(var(--spacing-bar-band) + var(--spacing-space-3));
+}
+/* cawco/side/SideSurface.svelte: a panel's head room, the bar band */
+@utility side-room-bar {
+  --side-room: var(--spacing-bar-band);
+}
+/* components/ui/drawer: a bottom sheet capped at the visible area (measured, `--visible-height`) less the room under the screen's top */
+@utility drawer-visible-cap {
+  --drawer-max-height: calc(
+    var(--visible-height, 100dvh) -
+      max(env(safe-area-inset-top), var(--spacing-space-6))
+  );
+}

@@ -86,11 +86,10 @@
         class={elevatedVariants({
           look: "inset",
           class:
-            "relative flex flex-col gap-space-2 group-data-compact:px-space-3 group-data-compact:py-space-2 not-first:before:absolute not-first:before:start-(--joint-x) not-first:before:bottom-full not-first:before:h-(--joint-reach) not-first:before:w-space-1 not-first:before:bg-ui-2",
+            "relative flex flex-col gap-space-2 group-data-compact:px-space-3 group-data-compact:py-space-2 not-first:before:absolute not-first:before:start-post-joint-x not-first:before:bottom-full not-first:before:h-post-joint-reach not-first:before:w-space-1 not-first:before:bg-ui-2",
         })}
         data-slot="post-card-card"
         data-part={index}
-        style="--joint-reach: calc(var(--spacing-space-2) + 1px); --joint-x: {'calc(var(--spacing-space-4) + var(--spacing-row-compact) / 2 - var(--spacing-space-1) / 2)'}"
       >
         <div
           data-slot="who"

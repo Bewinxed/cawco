@@ -94,7 +94,7 @@
      on (HeadFade). -->
 {#snippet body()}
   <div
-    class="flex min-h-0 flex-1 flex-col overflow-y-auto pt-(--side-room) scroll-timeline-transcript-head"
+    class="flex min-h-0 flex-1 flex-col overflow-y-auto pt-side-room scroll-timeline-transcript-head"
     data-folder-file={path}
   >
     <div class="flex flex-col gap-space-2 p-space-4">

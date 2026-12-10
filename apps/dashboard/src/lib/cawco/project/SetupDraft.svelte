@@ -164,7 +164,7 @@
        scrollbar stands clear of the cards, a field's hover never meets its
        edge, and what passes under the bar fades under the house edge. -->
   <div
-    class="kit-edge-fade-block -ms-(--draft-bleed-start) -me-(--draft-bleed-end) flex min-h-0 flex-auto flex-col gap-space-4 overflow-y-auto ps-(--draft-bleed-start) pe-(--draft-bleed-end) pb-space-6"
+    class="kit-edge-fade-block -ms-draft-bleed-start -me-draft-bleed-end flex min-h-0 flex-auto flex-col gap-space-4 overflow-y-auto ps-draft-bleed-start pe-draft-bleed-end pb-space-6"
     data-slot="draft-scroll"
   >
     {@render questions?.()}

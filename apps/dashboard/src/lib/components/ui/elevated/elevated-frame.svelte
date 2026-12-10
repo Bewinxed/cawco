@@ -105,7 +105,7 @@
     <div>
       {#each ["Make the board's cards one step up", "And the wells one step down", "Keep the chips as they are"] as words, index (words)}
         <Elevated
-          class="px-(--pad) py-space-2 type-body [--pad:var(--spacing-space-3)]"
+          class="px-space-3 py-space-2 type-body"
           data-grouped={index > 0 || undefined}
           data-runs-on={index < 2 || undefined}
           look="run">{words}</Elevated

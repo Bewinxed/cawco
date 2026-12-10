@@ -290,10 +290,10 @@
     <pre
       class={wellVariants({
         look: "code",
-        class: "mt-space-2 ms-(--well-x) overflow-x-auto whitespace-pre-wrap",
+        class:
+          "mt-space-2 ms-system-line-well-x overflow-x-auto whitespace-pre-wrap",
       })}
-      data-slot="well"
-      style="--well-x: calc(var(--x-hang) - var(--spacing-space-3))">{message?.content}</pre>
+      data-slot="well">{message?.content}</pre>
   </div>
 {:else if isInterrupted}
   <!-- One quiet word for a deliberate act. The colour budget is for things
@@ -419,10 +419,9 @@
             class={wellVariants({
               look: "code",
               class:
-                "mt-space-2 ms-(--well-x) overflow-x-auto whitespace-pre-wrap",
+                "mt-space-2 ms-system-line-well-x overflow-x-auto whitespace-pre-wrap",
             })}
-            data-slot="well"
-            style="--well-x: calc(var(--x-hang) - var(--spacing-space-3))">{foldCommand}</pre>
+            data-slot="well">{foldCommand}</pre>
         {:else if foldBody}
           <div class="mt-space-3 rail-hang">
             <MessageBody source={foldBody} />

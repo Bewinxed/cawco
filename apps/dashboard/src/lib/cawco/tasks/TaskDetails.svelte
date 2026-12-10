@@ -131,7 +131,7 @@
 
 <div
   data-slot="task-body"
-  class="flex flex-auto flex-col gap-space-4 pt-space-3 px-(--pane-inline) pb-space-6 border-t border-t-ui"
+  class="flex flex-auto flex-col gap-space-4 pt-space-3 px-pane-inline pb-space-6 border-t border-t-ui"
 >
   <TaskNeeds
     ended={false}

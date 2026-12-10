@@ -55,9 +55,9 @@
       <Input
         aria-label="{legend} value"
         autocomplete="off"
-        class="grow-(--value-grow) basis-(--value-basis)"
+        class="grow-(--value-grow) basis-0"
         face="mono"
-        style="--value-basis: 0%; --value-grow: 2"
+        style=" --value-grow: 2"
         oninput={settle}
         placeholder={row.held ? mcpWords.secretSet : valuePlaceholder}
         spellcheck="false"

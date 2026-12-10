@@ -327,7 +327,7 @@
   import RepoImage from "./RepoImage.svelte";
   import RepoPrivate from "./RepoPrivate.svelte";
   import RepoRow from "./RepoRow.svelte";
-  import { LEAD, REPO_COLS, REPO_END } from "./repo-columns";
+  import { LEAD, REPO_COLS } from "./repo-columns";
 
   let {
     machineId,
@@ -973,7 +973,7 @@
           type="single"
         >
           <div
-            class="flex h-(--item) min-w-0 flex-1 flex-wrap gap-x-space-1 overflow-clip"
+            class="flex h-repo-picker-item min-w-0 flex-1 flex-wrap gap-x-space-1 overflow-clip"
             {@attach frameSize(lineOf, (read) => {
               line = read;
             })}
@@ -1107,7 +1107,6 @@
     id={`${uid}-list`}
     role="listbox"
     style:--repo-cols={REPO_COLS}
-    style:--repo-end={REPO_END}
     style:--gutter={`${gutter}px`}
     style:--owner-track={owner ? "0fr" : "1fr"}
     style:--owner-ink={owner ? 0 : 1}
@@ -1187,7 +1186,7 @@
          rows are drawn. -->
     <span
       aria-hidden="true"
-      class="invisible col-start-4 row-start-1 grid h-0 overflow-hidden ps-space-3 pe-(--repo-end) whitespace-nowrap type-meta num"
+      class="invisible col-start-4 row-start-1 grid h-0 overflow-hidden ps-space-3 pe-repo-end whitespace-nowrap type-meta num"
       >{#each AGE_WIDEST as words (words)}<span class="col-start-1 row-start-1"
           >{words}</span
         >{/each}</span

@@ -140,14 +140,14 @@
        style attribute is written whole, which wiped the transform vaul writes
        on the node while a finger drags it, and a sheet swiped down jumped
        back up before it slid out. -->
-  <!-- It stands at its cap from its first frame (`height="cap"`), the
+  <!-- It stands at its cap from its first frame (`height="visible"`), the
        visible area less the room under the screen's top, so its head and
        prompt stand where they end and a keyboard rising lifts its foot
        alone. -->
   <DrawerContent
     data-session-card
     data-ns-dialog
-    height="cap"
+    height="visible"
     look="new-session"
     onCloseAutoFocus={(event) => {
       event.preventDefault();
@@ -169,7 +169,6 @@
         card?.focus({ preventScroll: true });
       }
     }}
-    style="--drawer-max-height: calc(var(--visible-height, 100dvh) - max(env(safe-area-inset-top), var(--spacing-space-6)))"
     title={form?.title() ?? commonWords.newSession}
     bind:ref={card}
   >

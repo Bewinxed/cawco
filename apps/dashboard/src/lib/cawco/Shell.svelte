@@ -1591,10 +1591,9 @@
     data-led={railed !== false || undefined}
     data-over-rail={(railed !== false && !railHidden) || undefined}
     class={[
-      "min-w-0 truncate ps-space-6 data-led:ps-space-1 desk:data-over-rail:ps-(--crumb-in) me-space-3 max-desk:ps-0 coarse:portrait:ps-0",
+      "min-w-0 truncate ps-space-6 data-led:ps-space-1 desk:data-over-rail:ps-crumb-in me-space-3 max-desk:ps-0 coarse:portrait:ps-0",
       side,
     ]}
-    style:--crumb-in={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-control-xs) - 2 * var(--spacing-space-2) + var(--spacing-space-6))"}
     in:riseIn
     out:crossOut
   >
@@ -1670,11 +1669,7 @@
       data-under-wide={underSides?.wide || undefined}
       data-under-drawer={underSides?.drawer || undefined}
       data-under-upright={underSides?.upright || undefined}
-      class="group/top peer/top @container/top data-hosting:steps-down relative h-top-bar shrink-0 flex data-peek-beside:me-96 data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
-      style:--top-end={"calc(var(--spacing-space-6) + env(safe-area-inset-right, 0px))"}
-      style:--shelf-end={"calc(var(--radius-sm) + env(safe-area-inset-right, 0px))"}
-      style:--top-inset-start="env(safe-area-inset-left, 0px)"
-      style:--top-inset-end={"calc(var(--spacing-space-3) + env(safe-area-inset-right, 0px))"}
+      class="group/top peer/top @container/top data-hosting:steps-down relative h-top-bar shrink-0 flex data-peek-beside:me-96 data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-top-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-space-6 max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
       {@attach reflow()}
       bind:this={topBar}
     >
@@ -1692,11 +1687,10 @@
       <button
         data-slot="burger"
         aria-label={sidebarWords.openNavigation}
-        class="select-none desk:hidden size-control-lg -ms-space-2 grid place-items-center border-none border-current bg-transparent rounded-sm text-tx transition-[background] duration-(--duration-fast) ease-in-out hover:bg-ui motion-safe:active:scale-(--press-scale) max-desk:self-start max-desk:ms-0 max-desk:ps-space-3 max-desk:justify-items-start max-desk:focus-inset max-desk:pt-(--burger-drop) max-desk:text-tx-2 max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto"
+        class="select-none desk:hidden size-control-lg -ms-space-2 grid place-items-center border-none border-current bg-transparent rounded-sm text-tx transition-[background] duration-(--duration-fast) ease-in-out hover:bg-ui motion-safe:active:scale-(--press-scale) max-desk:self-start max-desk:ms-0 max-desk:ps-space-3 max-desk:justify-items-start max-desk:focus-inset max-desk:pt-space-2 max-desk:text-tx-2 max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto"
         onclick={() => {
           railOpen = true;
         }}
-        style:--burger-drop={"calc(2 * (var(--top-bar-tabs) - var(--spacing-top-bar) / 2))"}
         type="button"
         bind:this={burger}
       >
@@ -1726,11 +1720,10 @@
              icon is misaligned with the rest of the tab bar"). The phone's
              sheet carries its own (Sidebar). -->
         <div
-          class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:w-(--brand-w) data-railed:pe-rail-pad-x"
+          class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-10 data-railed:z-1 data-railed:w-brand-w data-railed:pe-rail-pad-x"
           data-railed={!railHidden || undefined}
           data-slot="brand"
-          style:--brand-start={"calc(var(--spacing-control-xs) + 2 * var(--spacing-space-2))"}
-          style:--brand-w={"calc(var(--brand-rail, var(--rail-w, var(--spacing-rail))) + env(safe-area-inset-left, 0px) - var(--brand-start))"}
+          style:--brand-start={"var(--spacing-shell-brand-start)"}
           bind:this={brand}
         >
           <a
@@ -1817,7 +1810,7 @@
                    The script then writes the same box. -->
               <div
                 data-slot="col"
-                class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line) data-lone:start-(--lone-start) data-lone:w-(--lone-w)"
+                class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line) data-lone:start-lone-start data-lone:w-(--lone-w)"
                 data-col={leaf.id}
                 data-lone={(barLeaves.length === 1 && !railHidden) || undefined}
                 style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-control-xs) - 2 * var(--spacing-space-2))"}
@@ -1978,11 +1971,10 @@
         data-under-wide={underSides?.wide || undefined}
         data-under-drawer={underSides?.drawer || undefined}
         data-under-upright={underSides?.upright || undefined}
-        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-notch) under:pt-top-bar"
+        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-rail-notch under:pt-top-bar"
         style="--sidebar-width: var(--rail-w, {firstWidth === null
           ? 'var(--spacing-rail)'
           : `${firstWidth}px`})"
-        style:--rail-notch="env(safe-area-inset-left, 0px)"
         bind:this={railBox}
       >
         <!-- A root of its own (DeskRail): the server draws it on every
@@ -2163,13 +2155,11 @@
             data-under-wide={underSides?.wide || undefined}
             data-under-drawer={underSides?.drawer || undefined}
             data-under-upright={underSides?.upright || undefined}
-            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line desk:data-grip-lit:border-tx-2 motion-safe:transition-[border-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out under:pt-top-bar under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-(--ground) max-desk:data-floating:to-(--ground) max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
+            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line desk:data-grip-lit:border-tx-2 motion-safe:transition-[border-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out under:pt-top-bar under:scroll-timeline-transcript-head pe-content-end max-desk:ps-content-start coarse:data-safe:pb-safe-bottom max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-(--ground) max-desk:data-floating:to-(--ground) max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
             data-safe={!onSession || undefined}
             data-safe-bottom
             id="main-content"
             bind:this={content}
-            style:--content-end="env(safe-area-inset-right, 0px)"
-            style:--content-start="env(safe-area-inset-left, 0px)"
             style:--shelf-band-size="100% var(--spacing-top-bar)"
           >
             <!-- The page is keyed on its route, so a navigation swaps one page for

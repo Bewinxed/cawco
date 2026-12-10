@@ -25,7 +25,7 @@
         heading:
           "block max-w-full overflow-hidden rounded-xs border border-transparent px-space-1 text-ellipsis text-inherit font-inherit",
         title:
-          "block w-[calc(100%+var(--spacing-space-1)*2)] -mx-space-1 rounded-sm p-space-1 type-title text-balance",
+          "block w-bleed-space-1 -mx-space-1 rounded-sm p-space-1 type-title text-balance",
         cell: "min-w-0 flex-auto rounded-sm px-space-2 py-space-1 type-body wrap-anywhere",
         /* A to-do's words beside its checkbox: a done one muted and struck
            through (`data-done`), with what it became after it. */

@@ -60,8 +60,7 @@
         cell: "min-h-6 mark-h-6",
         "cell-tall":
           "h-auto min-h-6 mark-py-space-1 items-start whitespace-normal text-start",
-        count:
-          "pointer-events-none px-[clamp(var(--spacing-space-1),calc(var(--spacing-space-2)_-_var(--tight,0px)_*_1000),var(--spacing-space-2))] tabular-nums",
+        count: "pointer-events-none px-badge-count-px tabular-nums",
         /** A count standing in its row (a filter's, a section's faults): at least square, its figures in tabular widths, centred, with the room round them every badge's words have (`mark-box`). */
         tally: "min-w-icon-20 tabular-nums",
         /**
@@ -87,7 +86,7 @@
          * as a held row's pill is.
          */
         corner:
-          "pointer-events-none absolute top-[calc(var(--count-foot,0%)_-_var(--spacing-icon-16)_/_2)] start-[calc(50%_+_var(--count-glyph)_/_2_-_var(--spacing-icon-16)_/_2)] h-icon-16 min-w-icon-16 rounded-pill bg-tx px-space-1 type-label text-bg tabular-nums data-[look=attn]:bg-bg-2 data-[look=attn]:text-caution data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:bg-bg data-[look=held]:text-tx",
+          "pointer-events-none absolute top-badge-corner-top start-badge-corner-start h-icon-16 min-w-icon-16 rounded-pill bg-tx px-space-1 type-label text-bg tabular-nums data-[look=attn]:bg-bg-2 data-[look=attn]:text-caution data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:bg-bg data-[look=held]:text-tx",
       },
       /** Its figures in tabular widths (DESIGN.md, The Tabular Figure Rule). */
       figures: { tabular: "tabular-nums" },
