@@ -11,8 +11,10 @@
     type TuneStep,
     validManualValue,
   } from "@cawco/core/stage-tune";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconChevronDown } from "#lib/icons.js";
   import type { TuneFieldView } from "./tune-session.svelte";
@@ -156,55 +158,49 @@
     selected
       ? `ring-2 ${colorView.changed ? "ring-accent" : "ring-tx"} ring-offset-1 ring-offset-bg`
       : "can-hover:hover:ring-2 can-hover:hover:ring-ui-3 ring-offset-1 ring-offset-bg";
-
-  const presetTone = (active: boolean) => {
-    if (!active) {
-      return "text-tx-2 can-hover:hover:text-tx";
-    }
-    return widthView.changed
-      ? "bg-bg font-medium text-accent ring-1 ring-ui-2"
-      : "bg-bg font-medium text-tx ring-1 ring-ui";
-  };
 </script>
 
 <div
   class="flex min-w-0 items-center gap-space-1"
   data-tune-field={widthView.key}
 >
-  <!-- biome-ignore lint/a11y/useSemanticElements: compact inline segmented control -->
-  <div
+  <!-- One width of the house's: the kit's segmented pick across the row,
+       each width previewed on the page while the pointer or the focus is
+       on it. -->
+  <ToggleGroup.Root
     aria-label="{label} width"
-    class={[
-      "flex h-row-compact flex-1 items-center gap-space-1 rounded-sm border border-transparent control control-field p-space-1 transition duration-(--duration-slow) ease-out",
-      widthDisabled && "pointer-events-none opacity-45",
-    ]}
+    disabled={widthDisabled}
+    fill
     onpointerleave={() => onpointWidth(null)}
-    role="group"
+    bind:value={
+      () =>
+        WIDTH_PRESETS.find(
+          (preset) =>
+            Math.abs(committedPx - Number.parseFloat(preset.value)) < 0.05
+        )?.value ?? "",
+      (next) => {
+        onpointWidth(null);
+        // A press on the chosen width keeps it chosen.
+        if (next) {
+          onsetWidth(manualStep(next));
+        }
+      }
+    }
+    type="single"
   >
     {#each WIDTH_PRESETS as preset (preset.value)}
-      {@const presetPx = Number.parseFloat(preset.value)}
-      {@const active = Math.abs(committedPx - presetPx) < 0.05}
-      <button
+      <ToggleGroup.Item
         aria-label="{label} {preset.value}"
-        aria-pressed={active}
-        class={[
-          "focus-inset flex h-full min-w-0 flex-1 cursor-pointer items-center justify-center rounded-xs type-meta num transition duration-(--duration-slow) ease-out",
-          presetTone(active),
-        ]}
-        disabled={widthDisabled}
+        class="grow"
         onblur={() => onpointWidth(null)}
-        onclick={() => {
-          onpointWidth(null);
-          onsetWidth(manualStep(preset.value));
-        }}
         onfocus={() => onpointWidth(manualStep(preset.value))}
         onpointerenter={() => onpointWidth(manualStep(preset.value))}
-        type="button"
+        value={preset.value}
       >
-        {preset.label}
-      </button>
+        <span class="num">{preset.label}</span>
+      </ToggleGroup.Item>
     {/each}
-  </div>
+  </ToggleGroup.Root>
 
   <Popover.Root
     onOpenChange={(next) => {
@@ -295,13 +291,9 @@
             spellcheck="false"
             text="meta"
           />
-          <button
-            class="focus-inset h-control-xs flex-none cursor-pointer rounded-sm bg-highlight px-space-2 type-meta font-medium text-tx transition duration-(--duration-slow) ease-out disabled:pointer-events-none disabled:opacity-40 can-hover:hover:bg-ui"
-            disabled={widthDraftValid === null}
-            type="submit"
-          >
+          <Button size="xs" disabled={widthDraftValid === null} type="submit">
             Set
-          </button>
+          </Button>
         </form>
       {/if}
 
@@ -351,13 +343,9 @@
             spellcheck="false"
             text="meta"
           />
-          <button
-            class="focus-inset h-control-xs flex-none cursor-pointer rounded-sm bg-highlight px-space-2 type-meta font-medium text-tx transition duration-(--duration-slow) ease-out disabled:pointer-events-none disabled:opacity-40 can-hover:hover:bg-ui"
-            disabled={colorDraftValid === null}
-            type="submit"
-          >
+          <Button size="xs" disabled={colorDraftValid === null} type="submit">
             Set
-          </button>
+          </Button>
         </form>
 
         <!-- biome-ignore lint/a11y/useSemanticElements: compact swatch group -->

@@ -57,10 +57,10 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import { Rail } from "#lib/components/ui/rail/index.js";
   import artifactRowsBones from "#lib/components/ui/skeleton/bones/files-artifact-rows.bones.json";
   import attachmentRowsBones from "#lib/components/ui/skeleton/bones/files-attachment-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconChevronDown,
     IconLayers,
@@ -78,7 +78,6 @@
     revealOut,
   } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
-  import Rail from "#lib/platform/motion/Rail.svelte";
   import { searchArtifacts } from "../artifact-api";
   import FindField from "../find/FindField.svelte";
   import { excerptParts } from "../find/find-rows";
@@ -694,10 +693,7 @@
   {#if artifacts && artifacts.length > 0}
     <Rail
       axis="x"
-      class={wellVariants({
-        class: "flex flex-none gap-space-1 rounded-sm p-space-1",
-      })}
-      itemClass="hitbox pointer-coarse:hitbox:touch-area press-tint grid size-space-6 place-items-center"
+      look="well"
       items={VIEWS}
       label={filesWords.artifactsView}
       onpick={(id) => {
