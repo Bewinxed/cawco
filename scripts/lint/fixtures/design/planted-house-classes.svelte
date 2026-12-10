@@ -1,3 +1,7 @@
+<script lang="ts">
+  import { IconChevronDown } from "#lib/icons.js";
+</script>
+
 <!-- The house's class rules' planted mistakes (scripts/lint/design/house-classes.mjs), one a line, each with the way the system writes it beside it. -->
 <button class="touch-hit" type="button">x</button>
 <button class="hitbox pointer-coarse:hitbox:touch-area" type="button">x</button>
@@ -5,3 +9,5 @@
 <a class="focus-halo" href="/">x</a>
 <div class="flex gap-2 px-3"></div>
 <div class="flex gap-space-2 px-space-3"></div>
+<IconChevronDown class="transition-[scale] group-aria-expanded:-scale-y-100" />
+<IconChevronDown class="transition-[rotate] group-aria-expanded:rotate-180" />
