@@ -624,7 +624,7 @@
         <MemberFace member={face} size={56} />
         <span
           class={[
-            "absolute -end-space-1 -bottom-space-1 grid size-6 place-items-center rounded-full bg-bg text-tx",
+            "absolute -end-space-1 -bottom-space-1 grid size-6 place-items-center rounded-pill bg-bg text-tx",
             edgeVariants({ rise: "flow" }),
           ]}
         >
