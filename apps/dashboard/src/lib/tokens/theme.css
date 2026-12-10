@@ -1150,7 +1150,11 @@
 
 /* An on/off pick (a checkbox, an option's mark, a radio's ring) is a key
    (the owner's pick, ask_e614e7f6, 2026-12-10): off, it stands a step
-   above the surface it is on, the `lift`'s ground and shadow; on
+   above the surface it is on, the `lift`'s ground and shadow, its ring in
+   the controls' strong edge ink (tx-2, as a focused control's), which
+   carries its boundary at 3:1 or more against its own fill and the surface
+   it stands on, by day as by night (WCAG 2.2 SC 1.4.11;
+   token-contrast-check's pick-key pairs); on
    (`data-on="true"`), it is pressed in a step below it, filled with the
    accent, its inner shade even all round (`--edge-contact-press`, where a
    well's `--sunk` is lit from above). Its shadow lists keep one inset
@@ -1161,7 +1165,7 @@
   @apply steps-up;
   background-color: var(--surface-ground);
   @apply edge-ring;
-  --ring: var(--edge-ink);
+  --ring: var(--color-tx-2);
   box-shadow:
     var(--edge),
     inset 0 0 #0000,
@@ -1175,6 +1179,9 @@
     @apply steps-down;
     background-color: var(--color-accent);
     color: var(--color-on-accent);
+    /* The accent fill carries its boundary; its ring is the neutral edge
+       round it, never a halo of its own colour (pins 112, 113). */
+    --ring: var(--edge-ink);
     box-shadow: var(--edge), var(--edge-contact-press);
   }
 }
