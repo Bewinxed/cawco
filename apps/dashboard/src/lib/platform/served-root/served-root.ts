@@ -178,6 +178,51 @@ export function claimIn(host: HTMLElement): HTMLElement | null {
   return box;
 }
 
+/** An element as a path step names it: its tag and its `data-slot`. */
+const stepOf = (el: Element): string => {
+  const slot = el.getAttribute("data-slot");
+  return slot ? `${el.localName}[${slot}]` : el.localName;
+};
+
+/**
+ * Where the client's draw of a region first parts from the server's nodes,
+ * as a path of elements from the box: the first element that differs in
+ * its tag or slot, or the first whose children differ in number. Svelte
+ * says where a hydration failed only in its dev build (`hydration_mismatch`),
+ * so a production page's report names the place itself. Elements alone:
+ * the comments are Svelte's markers, and words move with the clock.
+ */
+function partingOf(server: Node, client: Node): string {
+  // Both trees walked in step, depth first: the first pair that differs.
+  const walk: { a: Element; b: Element; path: string[] }[] = [
+    { a: server as Element, b: client as Element, path: [] },
+  ];
+  for (let next = walk.pop(); next; next = walk.pop()) {
+    const ours = [...next.a.children];
+    const theirs = [...next.b.children];
+    const count = Math.max(ours.length, theirs.length);
+    for (let i = 0; i < count; i += 1) {
+      const a = ours[i];
+      const b = theirs[i];
+      if (!(a && b) || stepOf(a) !== stepOf(b)) {
+        return [
+          ...next.path,
+          `child ${i}: the server drew ${a ? stepOf(a) : "nothing"}, the client ${b ? stepOf(b) : "nothing"}`,
+        ].join(" > ");
+      }
+    }
+    for (let i = count - 1; i >= 0; i -= 1) {
+      const a = ours[i] as Element;
+      walk.push({
+        a,
+        b: theirs[i] as Element,
+        path: [...next.path, `${stepOf(a)}:${i}`],
+      });
+    }
+  }
+  return "no element parts";
+}
+
 /** A region the page owns: live from the server's nodes, or built in its box. */
 export interface TakenRoot {
   readonly destroy: () => void;
@@ -213,8 +258,15 @@ export function takeRoot<Props extends Record<string, unknown>>(
 ): TakenRoot {
   let root: Record<string, unknown> | null = null;
   let hydrated = false;
+  /** The server's nodes of a region that did not hydrate, to say where the client's draw parts from them. */
+  let refused: { error: unknown; nodes: Node } | null = null;
   if (served) {
     const drawing = { now: true };
+    // A failed hydration has repaired some of the server's nodes and
+    // dropped others by the time it throws (its root's effect is destroyed
+    // with what it holds), so they are copied before it: 0.5 to 0.9 ms for
+    // the desk rail's 938 elements, measured in Chromium at 1440.
+    const nodes = box.cloneNode(true);
     try {
       root = hydrate(component, {
         context: drawingContext(context, drawing),
@@ -224,13 +276,19 @@ export function takeRoot<Props extends Record<string, unknown>>(
       } as Parameters<typeof hydrate<Props, Record<string, unknown>>>[1]);
       hydrated = true;
     } catch (error) {
-      failed(error, `${about}: the server's region did not hydrate`);
+      refused = { error, nodes };
       box.replaceChildren();
     } finally {
       drawing.now = false;
     }
   }
   root ??= mount(component, { context, props, target: box });
+  if (refused) {
+    failed(
+      refused.error,
+      `${about}: the server's region did not hydrate (${partingOf(refused.nodes, box)})`
+    );
+  }
   box.removeAttribute("data-held");
   replayHeld();
   const live = root;

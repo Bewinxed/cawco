@@ -4195,6 +4195,20 @@
       min-block-size: 0;
     }
   }
+
+  /* Until it is placed (`data-placing`, anchored.svelte.ts) it takes no
+     press: a layer open as it mounts names its anchor in its first frame's
+     delivery, and until then it stands unseen where a fixed box with no
+     anchor falls, the viewport's top corner. A context menu opened by a
+     right press stood there over the rail's top rows, and the press's
+     release, on the item under the pointer, chose that item (bits-ui
+     selects on a pointerup with no pointerdown on the item) and shut the
+     menu. Its box and its surface carry `pointer-events` inline
+     (floating-presence `pressable`), which yields only to an important one. */
+  [data-kit-layer][data-placing],
+  [data-kit-layer][data-placing] * {
+    pointer-events: none !important;
+  }
 }
 
 /* A floating surface's widest: the viewport less its layer's gutter each
