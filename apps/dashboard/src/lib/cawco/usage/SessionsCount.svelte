@@ -13,7 +13,7 @@
    * 350ms of rest and closes 300ms after the pointer leaves both it and the
    * list, so a pointer crossing the gap keeps it open.
    *
-   * The list hangs a pitch under the row the chip sits on (its nearest
+   * The list hangs a pitch under the row the count sits on (its nearest
    * `[data-flyover-anchor]`, a cell of the usage popover's dial wall), as
    * wide as the row: where the cell stands in a wall (`[data-flyover-span]`)
    * the row is the wall's whole width at the cell's height, so a session's
@@ -44,7 +44,7 @@
     onopen,
   }: {
     sessions: InstanceRow[];
-    /** The account's name, for the chip's label. */
+    /** The account's name, for the count's label. */
     account: string;
     /** Its name as its cell shows it, for the card's head. */
     name?: string;
@@ -168,7 +168,7 @@
     aria-label={label}
     badge
     class="flex-none"
-    data-sessions-chip
+    data-sessions-count
     look="count"
     onkeydown={() => {
       byPointer = false;
@@ -200,7 +200,7 @@
     style={reach > 0 ? `min-block-size: ${reach}px` : undefined}
     trapFocus={!byPointer}
   >
-    <div data-slot="sessions-chip-card" class="flex flex-col" bind:this={card}>
+    <div data-slot="sessions-count-card" class="flex flex-col" bind:this={card}>
       <p
         data-slot="head"
         class="px-space-3 pt-space-2 pb-space-1 text-tx type-meta font-medium"
