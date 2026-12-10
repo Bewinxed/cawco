@@ -8,7 +8,8 @@
  * left above. Its fill says where it stands: hollow while the session
  * hasn't heard it (no number yet while it is being written), filled once
  * sent, recessed when resolved, which is drawn only while its thread is
- * open. A 2px raised ring and the xs shadow lift it off the page; a pin
+ * open. A 2px raised ring and the surface ladder's lift (`--lift-shadow`,
+ * read off the page as every token is) lift it off the page; a pin
  * reached by the keyboard (the host's J and K, a row taken by keys) adds a
  * second ring in the focus ink, until a press; an open pin is marked by its
  * open card, never by a ring (DESIGN.md, The One Ring Rule); a dot on its
@@ -212,7 +213,7 @@ cawco-pin {
   background: var(--cawco-pin-face);
   box-shadow:
     0 0 0 2px var(--cawco-pin-raised),
-    0 1px 2px 2px var(--cawco-pin-shadow);
+    var(--cawco-pin-lift);
   color: var(--cawco-pin-ink);
   font: var(--cawco-pin-font);
   font-variant-numeric: tabular-nums;
@@ -253,7 +254,7 @@ cawco-pin {
   &[data-keyed] {
     box-shadow:
       0 0 0 2px var(--cawco-pin-raised),
-      0 1px 2px 2px var(--cawco-pin-shadow),
+      var(--cawco-pin-lift),
       0 0 0 4px var(--cawco-pin-focus);
   }
 
@@ -755,6 +756,7 @@ export function startPins(deps: PinsDeps): Pins {
       focus: ["--color-accent"],
       dot: ["--color-cyan"],
       attn: ["--color-orange"],
+      lift: ["--lift-shadow", "box-shadow"],
       fontFamily: ["--font-sans", "font-family"],
       fontSize: ["--text-base", "font-size"],
       height: ["--spacing-row-compact", "width"],
@@ -775,7 +777,8 @@ export function startPins(deps: PinsDeps): Pins {
       recessed: read.recessed,
       strong: read.strong,
       focus: read.focus,
-      shadow: "color-mix(in srgb, currentColor 18%, transparent)",
+      // A page with no ladder lifts nothing: the list stays one to drop.
+      lift: read.lift && read.lift !== "none" ? read.lift : "0 0 #0000",
       dot: read.dot,
       attn: read.attn,
       font: `500 ${read.fontSize || "14px"} ${read.fontFamily || "sans-serif"}`,
@@ -803,7 +806,7 @@ export function startPins(deps: PinsDeps): Pins {
       ["recessed", paint.recessed],
       ["strong", paint.strong],
       ["focus", paint.focus],
-      ["shadow", paint.shadow],
+      ["lift", paint.lift],
       ["dot", paint.dot],
       ["attn", paint.attn],
       ["font", paint.font],
