@@ -142,6 +142,7 @@ export default {
         "scripts/codemods/corners.ts",
         "scripts/codemods/kbd-from-kit.ts",
         "scripts/codemods/hue-to-role.ts",
+        "scripts/codemods/border-to-ring.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts
