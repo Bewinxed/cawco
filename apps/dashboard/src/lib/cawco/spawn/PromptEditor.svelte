@@ -371,7 +371,7 @@
 
 <div
   data-slot="editor-wrap"
-  class="relative prompt-fs-(--text-base) max-phone:prompt-fs-(--text-input-floor) coarse:prompt-fs-(--text-input-floor)"
+  class="relative"
   data-keeps-draft
   style:--prompt-lh="var(--leading-base)"
 >
@@ -380,7 +380,7 @@
     data-slot="editor"
     aria-label={spawnWords.prompt}
     aria-multiline="true"
-    class="fai-scroll h-control-lg data-grown:h-30 max-phone:h-30 w-full overflow-auto rounded-t-lg bg-transparent px-space-4 pt-space-3 pb-space-2 font-sans text-(length:--prompt-fs) leading-base font-normal whitespace-pre-wrap break-word text-tx max-phone:overscroll-contain motion-safe:phone:transition-[height] motion-safe:phone:duration-(--duration-slow) motion-safe:phone:ease-in-out"
+    class="fai-scroll h-control-lg data-grown:h-30 max-phone:h-30 w-full overflow-auto rounded-t-lg bg-transparent px-space-4 pt-space-3 pb-space-2 type-body max-phone:text-input-floor coarse:text-input-floor whitespace-pre-wrap break-word text-tx max-phone:overscroll-contain motion-safe:phone:transition-[height] motion-safe:phone:duration-(--duration-slow) motion-safe:phone:ease-in-out"
     contenteditable="true"
     id="session-prompt"
     onblur={closeMenu}
@@ -400,7 +400,7 @@
          be cut, never ending mid-hint. -->
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-space-4 top-space-3 flex h-prompt-lh flex-wrap gap-x-space-1 overflow-hidden font-sans text-(length:--prompt-fs) leading-base font-normal text-tx-2"
+      class="pointer-events-none absolute inset-x-space-4 top-space-3 flex h-prompt-lh flex-wrap gap-x-space-1 overflow-hidden type-body max-phone:text-input-floor coarse:text-input-floor text-tx-2"
       ><span class="min-w-0 truncate">{spawnWords.form.promptPlaceholder}</span>
       <span class="whitespace-nowrap max-phone:hidden"
         >{spawnWords.form.promptKeys}</span

@@ -100,9 +100,8 @@
     <div class="flex flex-col gap-space-2 p-space-4">
       <!-- Its path, which the bar names by the file alone: words to read
            and copy, wrapping where it runs long. -->
-      <bdi
-        data-slot="page-path"
-        class="type-code leading-sm wrap-anywhere text-tx-2">{path}</bdi
+      <bdi data-slot="page-path" class="type-code wrap-anywhere text-tx-2"
+        >{path}</bdi
       >
       {#if media}
         <TaskOutput

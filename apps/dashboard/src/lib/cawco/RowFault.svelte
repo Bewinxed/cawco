@@ -220,7 +220,7 @@
         <p
           id={detailsId}
           data-slot="details"
-          class="m-0 ps-fault-indent pe-fault-end pb-space-1 type-code leading-sm whitespace-pre-wrap wrap-anywhere text-tx-2"
+          class="m-0 ps-fault-indent pe-fault-end pb-space-1 type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
           transition:unfold
         >
           {details}
