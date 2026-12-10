@@ -130,7 +130,7 @@
 
 <div
   data-layer-frame
-  class="relative flex min-h-(--frame-h) flex-col items-end bg-bg p-space-4 contain-layout"
+  class="relative flex min-h-(--frame-h) flex-col items-end ground-here p-space-4 contain-layout"
   style:--frame-h={`${height}px`}
   bind:this={layer}
 >

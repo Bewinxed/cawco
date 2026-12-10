@@ -39,6 +39,7 @@
    */
   import type { Snippet } from "svelte";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import RegionHeld from "../RegionHeld.svelte";
   import type { FaultCaw } from "./caw";
   import LineFault from "./LineFault.svelte";
@@ -138,7 +139,10 @@
       {:else if face === "strip"}
         <div
           data-bar-over={barOver || undefined}
-          class="relative z-1 flex min-h-control-md min-w-0 flex-none items-center bg-bg-2 px-space-3 max-desk:data-bar-over:pt-bar-room"
+          class={wellVariants({
+            class:
+              "relative z-1 flex min-h-control-md min-w-0 flex-none items-center px-space-3 max-desk:data-bar-over:pt-bar-room",
+          })}
           style:--bar-room={"var(--spacing-fault-boundary-bar-room)"}
         >
           <div class="min-w-0 flex-1">
