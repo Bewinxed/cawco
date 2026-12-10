@@ -32,7 +32,6 @@
     {
       role: "mono",
       label: "Mono",
-      // golar-ignore-next-line house/mono-in-code-role -- the specimen of the mono face itself, at the size it is judged at
       glyphs: "type-title font-(family-name:--font-mono)",
       phrase: "⌘ K, ⇧ ⌘ N, build-box ↵",
       words: "type-code",
