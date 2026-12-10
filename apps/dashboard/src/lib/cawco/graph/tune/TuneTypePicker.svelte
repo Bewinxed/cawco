@@ -11,6 +11,7 @@
     validManualValue,
   } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
+  import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconChevronDown, IconTick, IconTypeSize } from "#lib/icons.js";
@@ -250,22 +251,22 @@
         class="mb-space-1 flex items-center gap-space-1 border-b border-ui pb-space-2"
         onsubmit={commitDraft}
       >
-        <input
+        <Input
           aria-label="Manual font size"
           autocomplete="off"
           bind:value={draft}
-          class={[
-            "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta text-tx num transition duration-(--duration-slow) ease-out",
-            draft.trim() && draftValid === null
-              ? "border-caution"
-              : "border-ui-2",
-          ]}
+          aria-invalid={Boolean(draft.trim() && draftValid === null) ||
+            undefined}
+          area={false}
+          class="min-w-0 flex-1"
+          face="mono"
+          look="cell"
           inputmode="decimal"
           oninput={previewDraft}
           onkeydown={manualKey}
           placeholder="15px"
           spellcheck="false"
-          type="text"
+          text="meta"
         />
         <button
           class="focus-inset h-control-xs flex-none cursor-pointer rounded-sm bg-highlight px-space-2 type-meta font-medium text-tx transition duration-(--duration-slow) ease-out disabled:pointer-events-none disabled:opacity-40 can-hover:hover:bg-ui"
