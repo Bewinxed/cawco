@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { bringIntoView } from "@cawco/core/bring-into-view";
   /**
    * Find (docs/tom/find-and-mention-chosen.md, Option 1 with its must-fixes):
@@ -1115,17 +1116,16 @@
       aria-hidden="true"
     >
       {#if finder.view === "waiting"}
-        <span><kbd class="font-sans text-tx-2">↵</kbd> open</span><span
-          ><kbd class="font-sans text-tx-2">←</kbd> back</span
-        ><span><kbd class="font-sans text-tx-2">esc</kbd></span>
+        <span><Kbd name="↵" /> open</span><span><Kbd name="←" /> back</span
+        ><span><Kbd name="Esc" /></span>
       {:else}
         {#if finder.stops.length > 0}
-          <span><kbd class="font-sans text-tx-2">↵</kbd> {enterHint}</span>
+          <span><Kbd name="↵" /> {enterHint}</span>
           {#if peekable}
-            <span><kbd class="font-sans text-tx-2">→</kbd> peek</span>
+            <span><Kbd name="→" /> peek</span>
           {/if}
         {/if}
-        <span><kbd class="font-sans text-tx-2">esc</kbd></span>
+        <span><Kbd name="Esc" /></span>
       {/if}
     </div>
   {/if}
