@@ -20,8 +20,8 @@ export const tailwind = await load("tailwind.mjs");
 export const handRolled = await load("hand-rolled.mjs");
 export const shadcn = await load("shadcn.mjs");
 export const rawValues = await load("raw-values.mjs");
-/** house/hit-area's finder. */
-export const { hitAreas } = await load("house-classes.mjs");
+/** The house class rules' finders (house-classes.mjs). */
+export const { focusByHand, hitAreas } = await load("house-classes.mjs");
 
 export const DASHBOARD = join(ROOT, "apps/dashboard");
 

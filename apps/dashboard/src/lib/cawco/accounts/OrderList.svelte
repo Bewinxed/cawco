@@ -149,7 +149,7 @@
           )}
           aria-roledescription={words.draggable}
           class={[
-            "type-label relative flex min-h-space-8 w-full cursor-grab touch-none items-center gap-space-3 rounded-sm bg-ui px-space-3 text-start text-tx select-none group-data-held:cursor-grabbing group-data-held:bg-bg focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2 coarse:min-h-control-lg",
+            "type-label relative flex min-h-space-8 w-full cursor-grab touch-none items-center gap-space-3 rounded-sm bg-ui px-space-3 text-start text-tx select-none group-data-held:cursor-grabbing group-data-held:bg-bg focus-halo coarse:min-h-control-lg",
             held === account.id && edgeVariants(),
           ]}
           data-id={account.id}
