@@ -54,7 +54,7 @@ Its message cites e3f4a9f604: "feature code names no surface utility".
 
 **Drain:** person-reads.md. Each becomes the kit part that draws it (a Badge for a lifted status, a Button or Input for `control*`, Elevated or Well for the rest). 13 of the `control` and `control-field` uses are in `spawn/`: New session's chips and fields.
 
-## house/no-border-over-lift (L6: 9)
+## house/no-border-over-lift (L6: 9 listed, 2 found → 0)
 
 **Matches:** one class list that carries a border colour that draws (a `border-<colour>` other than `transparent` or `current`) together with a lifted or shadowed recipe (`lift`, `recess`, `surface*`, `edge-*`, `control*`, `pick-key`, `tip`, or a `shadow-*` that is not `shadow-none`). A control's transparent 1px border, which keeps its layout and is what forced colours draw (theme.css `control`), passes.
 
@@ -162,7 +162,7 @@ The page's stacking is four layers (DESIGN.md System: `bar`, `sheet`, `float`, `
 - graph/bench GraphBench:565 `z-10` and :655 `z-20`;
 - EdgePull:50 and ScreenEdges:131,141 `--z` sums.
 
-## house/one-corner-system (R1: 16 helper uses, 15 radii by hand, 6 `rounded-full`)
+## house/one-corner-system (R1: 16 helper uses, 15 radii by hand, 6 `rounded-full` → 0; then 8 hand radii in theme.css → 0)
 
 **Matches:**
 
@@ -248,7 +248,7 @@ When the count is zero, the helpers go from design.css. The 15 radii worked out 
 
 **Codemod:** `kbd-from-kit.ts` turns a run of adjacent `<kbd>` into `<Kbd keys={[…]} />`. Its 6 are all in `find/Finder.svelte:1119-1124`.
 
-## house/icon-cut (I3: 4)
+## house/icon-cut (I3: 4 listed, 6 found → 0)
 
 **Matches:**
 
@@ -261,15 +261,15 @@ Small pieces draw Solar's bold duotone; only a bar's items keep the linear cut (
 
 **Drain:** RailToggle, graph/tune TuneScope, TuneFace and TuneFoot, by hand.
 
-## house/one-chip (P1: 5)
+## house/one-chip (P1: 5 listed, 3 found → 0)
 
-**Matches:** a component file named `*Chip.svelte` outside the kit that imports neither `ui/chip` nor another kit-chip component. The rule reads its imports.
+**Matches:** in feature code, a component named a chip (`*Chip.svelte`, `*Chips.svelte`) that draws no kit chip: it imports nothing from ui/chip, gives no kit trigger a chip look (popover-trigger.svelte's looks drawn by `chipVariants`, read from the kit), and renders no component of its own that does (followed through its imports). Anywhere in feature code, the chip recipe's pieces written by hand: `chip-lead`, `chip-trail`, `chip-inline-room`, `rounded-chip-inline`, `data-chip`.
 
-**Fixture:** a `PlantedChip.svelte` that renders a Button.
+**Fixture:** `PlantedChip.svelte` renders a Button; `planted-one-chip.svelte` writes a hand lead and the chip's mark; `PlantedKitChip.svelte` and `PlantedWrappedChip.svelte` (which renders the former) pass.
 
-**Drain:** person-reads.md (5).
+**Drain:** person-reads.md (the five read). The kit chip gains `state` (RolloutChip's); `scripts/codemods/one-chip.ts` renames the two that are no chip (NeedsYouFilter, SessionsCount). The chips' 4 hand hovers and presses (house/no-hand-control-layer) are the kit's: `chipParts.remove`, the tray chip's wash, the kit's highlight.
 
-## Mono face alone in a stylesheet (T4: 5)
+## Mono face alone in a stylesheet (T4: 5 → 0)
 
 `house/mono-in-code-role` reads classes only. Its grit twin, `scripts/lint/mono-in-code-role.grit`, refuses `font-family: var(--font-mono)` in a rule that does not also take the code role's size (`font: var(--type-code…)` or `@apply type-code`).
 
@@ -294,14 +294,14 @@ Extend `house/no-color-share` to a `color-mix(` in a component's style strings, 
 - The sheets' seven (design.css's suggestion tints and week arc, app.css's scrimmed edges and tab rim) are theme.css roles: `bg-suggest-tint`, `bg-suggest-tint-hover`, `arc-week`, `edge-under-scrim`, `tab-rim-ink`.
 - Applied by scripts/codemods/mixes-to-roles.ts.
 
-## One primary per surface (C5: 19 files): a type, not a lint
+## One primary per surface (C5: 19 files, 114 `variant="primary"` → 0): a type, not a lint
 
-The kit's `primary-seat.svelte.ts` already holds one surface's primary between its head and an empty state. Make it the only way to the primary:
+- Button's `variant` has no `"primary"`; `buttonVariants` draws none.
+- A Button draws the primary through `seat={primary}`, `const primary = claimPrimary()`: a branded `PrimaryClaim` only `claimPrimary` makes (`primaryLook(claim)` for a toast's action, which sonner renders). A primary written any other way is a type error.
+- A surface gives its seat (`provideSeat`, or `<PrimarySurface>` in markup): the root layout, PaneLeaf, the kit's dialog, sheet, drawer and popover contents, SideSurface, CawPanel, NsPopover, the lightbox, SectionFrame, and the board's specimens. A Button holding a claim stands on the nearest seat while mounted; in development a second primary on one seat throws, naming both.
+- A claim that yields (`{ yields: true }`) steps down for any other primary on its surface, and of several that yield the first to stand draws: SectionFrame's head action under a panel's empty, Home's phone Start session under first run's next step, a list whose rows each carry the act.
 
-- Button's `variant` type drops `"primary"`.
-- A Button takes `seat={claimPrimary()}`. `claimPrimary` (primary-seat) returns a branded `PrimaryClaim` and throws in development when a second live claim stands on one surface.
-
-The 19 files that draw two or more `variant="primary"` (person-reads.md) are mostly branches where one shows. A codemod rewrites each `variant="primary"` to the claim; the dev throw then names any surface that really draws two.
+**Codemod:** `scripts/codemods/one-primary.ts` rewrites each `variant="primary"` to `seat={primary}` with the file's claim, and applies the readings of the surfaces that drew two at once (person-reads.md): a row's act takes the neutral or the list's yielding claim. The 29 primaries the type check then named (ternaries, a variant handed through a prop, the empty state's look, the update toast) were moved by hand.
 
 ## Shadows (L7): in progress
 
