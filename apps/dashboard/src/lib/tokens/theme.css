@@ -3344,3 +3344,65 @@
       max(env(safe-area-inset-top), var(--spacing-space-6))
   );
 }
+
+/* Colours at a share that a sheet laid by hand, declared here as roles
+   (the decisions ledger, C2; scripts/codemods/mixes-to-roles.ts). */
+/* A suggestion chip's tint, a mix per chip (`--tint`), mixed in sRGB so the
+   accent reads as if laid over the surface. */
+@utility bg-suggest-tint {
+  background: color-mix(
+    in srgb,
+    var(--color-accent) var(--tint),
+    var(--color-bg)
+  );
+}
+
+@utility bg-suggest-tint-hover {
+  background: color-mix(
+    in srgb,
+    var(--color-accent) calc(var(--tint) + 6%),
+    var(--color-bg)
+  );
+}
+
+/* A usage ring's week arc, its account ink moved toward the week's, and the
+   ground it is cut from. */
+@utility arc-week {
+  stroke: light-dark(
+    color-mix(in oklch, var(--c), oklch(from var(--color-tx) 0% 0 0) 40%),
+    color-mix(
+      in oklch,
+      var(--c),
+      oklch(from var(--color-on-accent) 100% 0 0) 70%
+    )
+  );
+}
+
+/* The screen edges while a scrim is open: the page's ground at the scrim's
+   strength over what stands under each edge. */
+@utility edge-under-scrim {
+  --edge-top-background: color-mix(
+    in srgb,
+    var(--color-bg) 72%,
+    var(--edge-top-under)
+  );
+  --edge-bottom-background: color-mix(
+    in srgb,
+    var(--color-bg) 72%,
+    var(--edge-bottom-under)
+  );
+}
+
+/* A tab's rim's ink at the strength it wears it now, between its rest and
+   its full strength by how picked it is (`--pick`), over the interface grey. */
+@utility tab-rim-ink {
+  --hang-rim: color-mix(
+    in oklab,
+    var(--rim-ink)
+      calc(
+        (var(--rim-rest) + (var(--rim-full) - var(--rim-rest)) * var(--pick)) *
+          100%
+      ),
+    var(--color-ui-2)
+  );
+}
