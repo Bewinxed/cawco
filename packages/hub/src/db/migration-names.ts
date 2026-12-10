@@ -32,3 +32,5 @@ export const FILE_HASHES = `file_hashes:${FILE_HASH_SCHEME}`;
 export const ARTIFACT_HISTORIES_SHED = "artifact_histories_shed:held";
 /** pull-owners-backfill.ts, once each machine's transcripts answered: this, `:`, the machine's id. Past `pull_owners_transcripts`, which read the shell's opens alone, and `pull_owners_opened`, which passed over a shell create whose call failed after it printed and one run in the background. */
 export const PULL_OWNERS_TRANSCRIPTS = "pull_owners_reread";
+/** server.ts's start step, artifacts/stored-logs.ts `compactStoredLogs`: its first sweep of every artifact log past 1 MB, each doc's draws moved out of it. */
+export const ARTIFACT_LOGS_SWEPT = "artifact_logs_swept";

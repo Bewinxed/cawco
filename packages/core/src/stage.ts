@@ -651,6 +651,18 @@ export interface SectionRender {
 }
 
 /**
+ * One states file's last draw as the hub keeps it past the stage (hub
+ * db/schema.ts `artifactDraws`, artifacts/component.ts `drawsHeld`): the
+ * section, when and by whom, and the page's errors with it.
+ */
+export interface DrawnKept {
+  at: string;
+  by: RenderedBy;
+  errors: PageError[];
+  section: SectionRender;
+}
+
+/**
  * Which page drew a canvas's report: the stage's own (`by=stage`, the
  * daemon's headless page of the canvas), the one page that reads and
  * posts. No page a person uses posts a report.

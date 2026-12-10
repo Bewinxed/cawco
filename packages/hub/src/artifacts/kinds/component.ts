@@ -229,7 +229,7 @@ const picklessOf = (
     : {};
 };
 
-/** A design graph: a states file's stories drawn live on its machine's stage, the draws and the sheet the hub keeps of them in the doc, and a read that waits for what a browser drew. */
+/** A design graph: a states file's stories drawn live on its machine's stage, the draws the hub keeps of them beside the doc and the sheet in it, and a read that waits for what a browser drew. */
 export const createComponentKind = (ctx: ComponentKindContext) => {
   const {
     db,
@@ -353,20 +353,16 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   /**
    * The stage's report of design graph `row` with its last draws held
    * past the stage (component.ts `drawsHeld`): what a browser drew is kept
-   * in the canvas's doc (`meta.drawn`), so a stage that slept, restarted or
-   * was made again never reads as nothing drawn. Only a new draw changes
-   * it; a Send, the person's or the hub's, never touches it. Every report
-   * the hub takes from a stage comes through here.
+   * beside the canvas's doc (db artifact-draws.ts), so a stage that slept,
+   * restarted or was made again never reads as nothing drawn. Only a new
+   * draw changes it; a Send, the person's or the hub's, never touches it.
+   * Every report the hub takes from a stage comes through here.
    */
   const drawnHeld = (row: ArtifactRow, from: RenderReport): RenderReport => {
-    const meta = docMeta(docs.doc(row.id));
-    const had = meta.get("drawn") ?? {};
-    const { kept, report } = drawsHeld(from, had);
-    if (!Bun.deepEquals(kept, had)) {
-      docs.transact(row.id, "hub", (written) => {
-        setMeta(written, "drawn", kept);
-      });
-    }
+    const { kept, report } = drawsHeld(from, (file) =>
+      db.draws.drawOf(row.id, file)
+    );
+    db.draws.keep(row.id, kept);
     drawnWritten(row, report);
     // The person's graph loads the stories its agent named and their moves alone (core `namedKept`).
     return namedReport(report, sheetOf(row)?.spec.named);

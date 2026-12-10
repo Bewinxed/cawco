@@ -117,17 +117,20 @@ import {
   OnCapSchema,
   OpenCodeGoLimitsSchema,
   OwedMoveWaitSchema,
+  PageErrorSchema,
   ParkedAskShape,
   ProjectNoteSchema,
   ProjectOfferReasonSchema,
   ReadingRoomSchema,
   RefusalReachSchema,
   RelayReachSchema,
+  RenderedBySchema,
   RoutineMadeBySchema,
   RuleMatchKindSchema,
   RuleTimingSchema,
   RuleWatchSchema,
   ScratchWorktreeSchema,
+  SectionRenderSchema,
   SendModeSchema,
   SendPayloadShape,
   SessionCommandsSchema,
@@ -6276,6 +6279,34 @@ export const artifactUpdates = sqliteTable(
     update: yjsUpdate("update").notNull(),
   },
   (table) => [primaryKey({ columns: [table.artifactId, table.seq] })]
+);
+
+/**
+ * A design graph's last draw of each states file, kept past its stage
+ * (artifacts/component.ts `drawsHeld`): a stage that slept or restarted
+ * answers every frame unseen, and a file drawn before whose content is the
+ * same reads as this draw. A reading the stage makes again, so it stands
+ * beside the artifact's doc, never in it: each draw replaces its file's row
+ * whole, where a value set in the doc would append it to the update log
+ * for good (72653e85's log held 291 updates, 214 MB, of a 2.4 MB doc,
+ * 2026-12-10). Goes with its artifact.
+ */
+export const artifactDraws = sqliteTable(
+  "artifact_draws",
+  {
+    artifactId: text("artifact_id")
+      .notNull()
+      .references(() => artifacts.id, { onDelete: "cascade" }),
+    /** The states file, as the stage's report names its section. */
+    file: text("file").notNull(),
+    /** When a browser drew it, as the stage stamped it. */
+    at: text("at").notNull(),
+    by: storedEnum(RenderedBySchema)("by").notNull(),
+    /** The page's errors with it: its newest draw's alone. */
+    errors: storedJson(z.array(PageErrorSchema))("errors").notNull(),
+    section: storedJson(SectionRenderSchema)("section").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.artifactId, table.file] })]
 );
 
 /**

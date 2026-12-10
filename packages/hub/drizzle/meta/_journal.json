@@ -3620,6 +3620,13 @@
       "when": 1796883550321,
       "tag": "0524_step_waits",
       "breakpoints": true
+    },
+    {
+      "idx": 525,
+      "version": "6",
+      "when": 1796888907817,
+      "tag": "0525_artifact_draws",
+      "breakpoints": true
     }
   ]
 }

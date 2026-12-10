@@ -72,6 +72,7 @@ import type { SendWithdrawal as SendWithdrawalType } from "./session/controls";
 import { FLEET_MCP_CHANGE_KINDS } from "./session/controls";
 import type { SendMode as SendModeType } from "./session-messages";
 import { HARNESS_BLOCK_TYPES } from "./session-messages";
+import type { RenderedBy as RenderedByType } from "./stage";
 import { INTERACTIONS, STAGE_TOOLCHAINS } from "./stage";
 import {
   MEASURE_FAULTS,
@@ -4678,6 +4679,21 @@ export const OwedMoveWaitSchema: z.ZodLazy<z.ZodType<OwedMoveWaitType>> =
   OwedMoveWaitShape;
 export type OwedMoveWaitOutput = z.output<typeof OwedMoveWaitShape>;
 
+const PageErrorShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      column: z.number().nullable(),
+      file: z.string().nullable(),
+      line: z.number().nullable(),
+      message: z.string(),
+    }),
+    "PageError",
+    "packages/core/src/stage.ts"
+  )
+);
+export const PageErrorSchema = PageErrorShape;
+export type PageErrorOutput = z.output<typeof PageErrorShape>;
+
 const PagesLookedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({ errors: z.array(StageErrorShape.unwrap()) }),
@@ -5110,21 +5126,9 @@ export type PolicyOutput = z.output<typeof PolicyShape>;
 const RenderedByShape = /* @__PURE__ */ builtOnUse(() =>
   declared(z.literal("stage"), "RenderedBy", "packages/core/src/stage.ts")
 );
+export const RenderedBySchema: z.ZodLazy<z.ZodType<RenderedByType>> =
+  RenderedByShape;
 export type RenderedByOutput = z.output<typeof RenderedByShape>;
-
-const PageErrorShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      column: z.number().nullable(),
-      file: z.string().nullable(),
-      line: z.number().nullable(),
-      message: z.string(),
-    }),
-    "PageError",
-    "packages/core/src/stage.ts"
-  )
-);
-export type PageErrorOutput = z.output<typeof PageErrorShape>;
 
 const AnimationReadShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -5246,6 +5250,7 @@ const SectionRenderShape = /* @__PURE__ */ builtOnUse(() =>
     "packages/core/src/stage.ts"
   )
 );
+export const SectionRenderSchema = SectionRenderShape;
 export type SectionRenderOutput = z.output<typeof SectionRenderShape>;
 
 const RenderReportShape = /* @__PURE__ */ builtOnUse(() =>
