@@ -80,6 +80,13 @@ import { tv } from "#lib/utils.js";
  *   `data-slot="chip-label"`; its chevron is `data-slot="chevron"`. A button
  *   chip hovers and scales on press; a static one does neither.
  *
+ * - `state`: a state that opens what it reports (where a fleet row has
+ *   landed, "2/2 machines", RolloutChip): its live mark, its count and its
+ *   words at the meta size in the muted ink, on the recess, 24px tall. A
+ *   refusal (`data-fail`) takes the fail pair; its fill and ink settle over
+ *   --duration-slow (`transition-chip-settle`) as the state turns over.
+ *   It hovers and scales on press, as a compact control does.
+ *
  * `size` (setting chips): `regular`, or `compact` for the session card's
  * settings group (the session tabs' surface brief, Session card: "the four settings (model,
  * effort, permission, account) as one group of equal chips `--spacing-space-1`
@@ -102,6 +109,8 @@ export const chipVariants = tv({
       tray: "pointer-events-auto hitbox relative isolate mark-box h-row-compact touch-manipulation border-0 bg-transparent transition-[color] duration-(--duration-fast) ease-out select-none [--chip-lead:var(--spacing-icon-20)] [--tray-chip-wash:transparent] mark-h-row-compact touch-callout-none not-has-[[data-slot=lead]]:ps-space-2 before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:lift before:[background-image:linear-gradient(var(--tray-chip-wash),var(--tray-chip-wash))] aria-pressed:[--tray-chip-wash:var(--color-ui-2)] motion-safe:transition-[color,transform] motion-safe:active:[transform:scale(var(--press-scale))] can-hover:hover:[--tray-chip-wash:var(--color-ui)] pointer-coarse:hitbox:touch-area",
       inline:
         "-my-chip-pad max-w-full gap-space-1 rounded-chip-inline lift [background-image:linear-gradient(var(--chip-wash),var(--chip-wash))] px-space-1 py-chip-pad align-baseline whitespace-nowrap chip-inline-room [--chip-lead:var(--chip-mark)] [--chip-mark:var(--spacing-icon-16)] [--chip-wash:transparent] has-[>[data-slot=trail]]:pe-chip-pad has-[[data-slot=lead]]:ps-chip-pad motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:[--chip-wash:var(--color-ui)] can-hover:has-[[data-slot=body]:hover]:[--chip-wash:var(--color-ui)]",
+      state:
+        "mark-box mark-h-space-6 [--mark-size:var(--spacing-icon-16)] type-meta h-space-6 whitespace-nowrap bg-bg-2 text-tx-2 transition-chip-settle not-data-fail:hover:bg-ui data-fail:bg-bg-2 data-fail:text-danger motion-safe:pressed:scale-(--press-scale)",
       setting:
         "control hitbox mark-box h-control-sm max-w-full leading-none whitespace-nowrap hit-edge-hair mark-h-control-sm not-has-[[data-slot=lead]]:ps-space-2 aria-disabled:opacity-50 variant-static:control-static pointer-coarse:hitbox:touch-area [&_[data-slot=chip-label]]:min-w-0 [&_[data-slot=chip-label]]:overflow-hidden [&_[data-slot=chip-label]]:text-ellipsis [&>[data-slot=chevron]]:text-tx-2 [&>[data-slot=chevron]]:[--mark-size:var(--spacing-icon-16)]",
     },

@@ -110,7 +110,7 @@ export function moduleFile(specifier, from) {
 }
 
 /** The `.svelte` file a specifier names, in this repo, or null. */
-function svelteFile(specifier, from) {
+export function svelteFile(specifier, from) {
   if (!SVELTE_FILE.test(specifier)) {
     return null;
   }
