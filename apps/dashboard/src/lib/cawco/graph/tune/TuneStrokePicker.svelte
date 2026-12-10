@@ -280,7 +280,7 @@
               "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta num text-tx transition duration-(--duration-slow) ease-out",
               widthDraft.trim() && widthDraftValid === null
                 ? "border-caution"
-                : "border-ui-2 focus:border-accent",
+                : "border-ui-2",
             ]}
             oninput={() => {
               const valid = validManualValue(widthView.property, widthDraft);
@@ -330,7 +330,7 @@
               "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
               colorDraft.trim() && colorDraftValid === null
                 ? "border-caution"
-                : "border-ui-2 focus:border-accent",
+                : "border-ui-2",
             ]}
             oninput={() => {
               const valid = validManualValue(colorView.property, colorDraft);
