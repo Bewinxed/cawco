@@ -845,11 +845,11 @@
   {:else if item.t === "head"}
     <div
       data-slot="head"
-      class="flex-none h-7 px-space-3 type-meta font-medium tracking-caps leading-7 uppercase text-tx-2 truncate"
+      class="flex flex-none h-7 items-center px-space-3 type-meta font-medium tracking-caps uppercase text-tx-2"
       data-flip
       role="presentation"
     >
-      {item.label}
+      <span class="min-w-0 truncate">{item.label}</span>
     </div>
   {:else if item.t === "chips"}
     {@render whoChips()}

@@ -118,7 +118,7 @@
       >
         <span
           data-slot="name"
-          class="flex-none type-code leading-sm text-tx whitespace-nowrap"
+          class="flex-none type-code text-tx whitespace-nowrap"
           >{branch.subagentType}</span
         >
         <!-- The disclosure affordance: one glyph in currentColor, rotated by
@@ -177,7 +177,7 @@
          running is said by its hue and the pill, not a loop. -->
     {#if view.running}
       <p
-        class="rail-line items-start mt-space-1 mb-0 type-meta text-tx leading-base max-w-measure"
+        class="rail-line items-start mt-space-1 mb-0 type-meta text-tx max-w-measure"
       >
         <span data-slot="rail-cell" aria-hidden="true" class="rail-cell h-lh"
           ><LiveDot /></span
@@ -186,14 +186,14 @@
     {:else if failed && branch.error}
       <p
         data-slot="now"
-        class="rail-hang mt-space-1 mb-0 items-box-start type-meta text-red leading-base max-w-measure"
+        class="rail-hang mt-space-1 mb-0 items-box-start type-meta text-red max-w-measure"
       >
         {headline(branch.error)}
       </p>
     {:else if view.report}
       <p
         data-slot="now"
-        class="rail-hang mt-space-1 mb-0 items-box-start type-meta text-tx leading-base max-w-measure"
+        class="rail-hang mt-space-1 mb-0 items-box-start type-meta text-tx max-w-measure"
       >
         {headline(view.report)}
       </p>

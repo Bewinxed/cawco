@@ -50,4 +50,4 @@
 <span class="font-mono type-meta">id-12</span>
 <span class="data-mono:font-(family-name:--font-mono)">src/app.ts</span>
 <input class="font-mono type-body" aria-label="Path" />
-<code class="type-code leading-sm">tsk-12</code>
+<code class="type-code">tsk-12</code>

@@ -182,7 +182,7 @@
                 {#snippet children(tip)}
                   <span
                     {...tip}
-                    class="flex min-w-0 items-center gap-space-1 type-code leading-sm text-caution"
+                    class="flex min-w-0 items-center gap-space-1 type-code text-caution"
                   >
                     <span
                       aria-hidden="true"
@@ -313,7 +313,7 @@
           >
             <span
               class={[
-                "min-w-0 truncate leading-base text-(length:--sample)",
+                "min-w-0 truncate type-body text-(length:--sample)",
                 optionTone(selected),
               ]}
               style:--sample="{samplePx(one.value)}px">{one.name}</span
