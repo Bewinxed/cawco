@@ -53,8 +53,8 @@ const READINGS: Record<
 
 /** Text files that may name a component: sources, scripts, notes. */
 const NAMING = /\.(?:svelte|ts|mjs|css|swift|html|md)$/u;
-/** The ledger keeps its readings as they were found. */
-const KEPT = /^design\/ledger\//u;
+/** The ledger keeps its readings as they were found; the held app (apps/apple/PAUSED) is left as it is. */
+const KEPT = /^(?:design\/ledger|apps\/apple)\//u;
 
 const tally = new Tally();
 const moves: { from: string; to: string; names: [string, string][] }[] = [];

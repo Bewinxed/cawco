@@ -42,6 +42,7 @@
     IconClose,
     IconTrash,
   } from "#lib/icons.js";
+
   const primary = claimPrimary();
 
   let {

@@ -24,6 +24,7 @@
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { quotedScreen } from "../signin-screen";
   import type { PasteSignin } from "./signin.svelte";
+
   const primary = claimPrimary();
 
   let {

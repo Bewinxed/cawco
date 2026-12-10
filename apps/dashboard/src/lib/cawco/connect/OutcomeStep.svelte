@@ -36,6 +36,7 @@
   import PasswordField from "./PasswordField.svelte";
   import StepMark from "./StepMark.svelte";
   import { keysLeft, machineWord, problemWords } from "./words";
+
   const primary = claimPrimary();
 
   let { install }: { install: Install } = $props();

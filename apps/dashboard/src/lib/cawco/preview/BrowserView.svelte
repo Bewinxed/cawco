@@ -96,6 +96,7 @@
   import CoverState from "./CoverState.svelte";
   import { SINK_PAD, sinkKeyRole, typedBetween } from "./keyboard-sink";
   import PasskeyQr from "./PasskeyQr.svelte";
+
   const primary = claimPrimary();
 
   /** The layout a take-over's page is in: a phone's or the desktop's. */

@@ -17,6 +17,7 @@
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import NsPopover from "./NsPopover.svelte";
   import type { ProjectItem } from "./ns-types";
+
   const primary = claimPrimary();
 
   let {

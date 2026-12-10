@@ -101,6 +101,7 @@
   import TreeLine from "./TreeLine.svelte";
   import type { MarkStatus } from "./TreeMark.svelte";
   import { flatTree, lineAttrs } from "./tree-lines";
+
   const primary = claimPrimary();
 
   let {

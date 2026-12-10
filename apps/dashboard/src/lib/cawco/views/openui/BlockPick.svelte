@@ -41,6 +41,7 @@
   import { providePick } from "./block-pick";
   import { MEASURE_ROOM } from "./block-size";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
+
   const primary = claimPrimary();
 
   let {

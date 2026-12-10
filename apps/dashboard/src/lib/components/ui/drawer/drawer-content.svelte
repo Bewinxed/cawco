@@ -67,6 +67,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { Drawer as DrawerPrimitive } from "vaul-svelte";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
   import { pressable } from "#lib/components/ui/floating-presence.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -80,7 +81,6 @@
   import DrawerOverlay from "./drawer-overlay.svelte";
   import { holdStyle } from "./hold-style.js";
   import { sheetHeadVariants } from "./sheet-head.js";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     ref = $bindable(null),
