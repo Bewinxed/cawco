@@ -147,3 +147,10 @@ scripts/lint/fixtures/design/planted-deferred-load.ts:6:1 house/no-deferred-load
 scripts/lint/fixtures/design/planted-deferred-load.ts:16:28 house/no-deferred-load
 scripts/lint/fixtures/design/planted-deferred-load.ts:17:23 house/no-deferred-load
 scripts/lint/fixtures/design/planted-deferred-load.ts:19:28 house/no-deferred-load
+scripts/lint/fixtures/design/planted-house-classes.svelte:17:13 house/one-corner-system
+scripts/lint/fixtures/design/planted-house-classes.svelte:17:27 house/one-corner-system
+scripts/lint/fixtures/design/planted-house-classes.svelte:18:16 house/one-corner-system
+scripts/lint/fixtures/design/planted-house-classes.svelte:18:30 house/one-corner-system
+scripts/lint/fixtures/design/planted-house-classes.svelte:17:13 design/no-unknown-classes
+scripts/lint/fixtures/design/planted-house-classes.svelte:17:27 design/no-unknown-classes
+scripts/lint/fixtures/design/planted-house-classes.svelte:18:16 design/no-unknown-classes

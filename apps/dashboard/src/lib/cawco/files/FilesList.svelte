@@ -694,7 +694,7 @@
   {#if artifacts && artifacts.length > 0}
     <Rail
       axis="x"
-      class="flex flex-none gap-space-1 rounded-sm concentric-in r-outer-sm r-inset-space-1 bg-bg-2 p-space-1"
+      class="flex flex-none gap-space-1 rounded-sm bg-bg-2 p-space-1"
       itemClass="hitbox pointer-coarse:hitbox:touch-area press-tint grid size-space-6 place-items-center"
       items={VIEWS}
       label={filesWords.artifactsView}
