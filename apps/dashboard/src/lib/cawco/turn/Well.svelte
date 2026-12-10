@@ -63,7 +63,7 @@
   class={elevatedVariants({
     look: "run",
     class: cn(
-      "flow-root ms-(--well-x) px-(--pad) py-space-2 data-headed:pt-0 data-lifted:py-0 motion-safe:transition-[padding-block] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer",
+      "flow-root ms-well-x px-well-pad py-space-2 data-headed:pt-0 data-lifted:py-0 motion-safe:transition-[padding-block] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer",
       extra
     ),
   })}

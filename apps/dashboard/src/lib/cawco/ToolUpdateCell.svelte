@@ -218,7 +218,7 @@
             <button
               aria-controls="tool-output-{machineId}-{spec.id}"
               aria-expanded={outputShown}
-              class="pointer-hit self-start rounded-xs type-meta text-accent hover:text-accent"
+              class="hitbox pointer-fine:hitbox:pointer-area self-start rounded-xs type-meta text-accent hover:text-accent"
               onclick={() => {
                 outputShown = !outputShown;
               }}
