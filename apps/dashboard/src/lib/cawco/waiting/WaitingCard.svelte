@@ -82,11 +82,10 @@
   aria-labelledby={titleId}
   class={floatingSurface({
     class:
-      "absolute start-0 end-0 bottom-(--waiting-foot) z-1 flex flex-col max-h-(--waiting-room) p-0 overflow-clip origin-bottom-right rtl:origin-bottom-left pointer-events-auto",
+      "absolute start-0 end-0 bottom-waiting-card-waiting-foot z-1 flex flex-col max-h-waiting-room p-0 overflow-clip origin-bottom-right rtl:origin-bottom-left pointer-events-auto",
   })}
   data-side="top"
   data-state="open"
-  style:--waiting-foot="var(--spacing-waiting-card-waiting-foot)"
   bind:this={section}
   {@attach room}
   out:popOut|global={{ side: "top" }}

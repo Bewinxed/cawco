@@ -54,7 +54,7 @@
 >
   <button
     aria-expanded={open}
-    class="select-none flex items-center gap-space-3 w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 focus-inset touch-hit"
+    class="select-none flex items-center gap-space-3 w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 focus-inset hitbox pointer-coarse:hitbox:touch-area"
     onclick={() => disclosed.set(!open)}
     type="button"
   >

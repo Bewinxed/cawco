@@ -7,6 +7,7 @@ import { defineRule } from "golar/unstable";
 import { clipWithMove } from "./clip-move.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
 import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
+import { hitAreas } from "./house-classes.mjs";
 import { iconSizes } from "./icon-size.mjs";
 import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
@@ -97,10 +98,10 @@ const PLACEMENT = [
   "max-inline-size",
   // Markers that style nothing themselves: a group or peer named for a
   // descendant or sibling to read (each entry matches the marker and its
-  // `/<name>`, tailwind.mjs `isMarkerClass`), and the hit areas, a transparent box
-  // round the part that draws nothing (DESIGN.md, The 44 Touch Rule, The 24
-  // Pointer Rule).
-  ...["group", "peer", "touch-hit", "touch-hit-always", "pointer-hit"],
+  // `/<name>`, tailwind.mjs `isMarkerClass`), and the hit area, a transparent
+  // box round the part that draws nothing (the hitbox package, sized by the
+  // house's rule: DESIGN.md, The 44 Touch Rule, The 24 Pointer Rule).
+  ...["group", "peer", "hitbox", "touch-area", "pointer-area"],
 ];
 
 // A value that changes while its element is mounted is written inline as
@@ -363,9 +364,9 @@ const PLACEMENT_CLASSES = PLACEMENT.filter(
     [
       "group",
       "peer",
-      "touch-hit",
-      "touch-hit-always",
-      "pointer-hit",
+      "hitbox",
+      "touch-area",
+      "pointer-area",
       "flex-1",
       "flex-auto",
       "flex-none",
@@ -391,6 +392,7 @@ const FIND = {
   "house/no-color-share": colorShares,
   "house/no-level-by-hand": levelsByHand,
   "house/no-style-sums": styleSums,
+  "house/hit-area": hitAreas,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,
   "design/no-restyle": restyle,
