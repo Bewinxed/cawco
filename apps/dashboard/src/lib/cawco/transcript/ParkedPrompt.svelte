@@ -42,7 +42,7 @@
   import { type Snippet, setContext, tick, untrack } from "svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     OptionGroup,
@@ -59,6 +59,7 @@
   } from "../decisions/host/page.svelte";
   import DirectionPick from "../graph/DirectionPick.svelte";
   import { sessionAgentMark } from "../session-status";
+  const primary = claimPrimary();
 
   let {
     item,
@@ -481,7 +482,7 @@
     <div class="flex flex-wrap items-center gap-space-2">
       {#if ownAnswer || (item.kind === "card" && item.card.multiple && chosen.length > 0)}
         <Button
-          variant="primary"
+          seat={primary}
           fit="prompt"
           icon={IconCheck}
           label={words.answer}

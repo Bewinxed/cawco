@@ -15,7 +15,11 @@
   import { waitWords } from "@cawco/core/words/waits";
   import { type Snippet, untrack } from "svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
+  import {
+    claimPrimary,
+    type PrimaryClaim,
+    provideSeat,
+  } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import viewsConfigRowsBones from "#lib/components/ui/skeleton/bones/views-config-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -47,17 +51,18 @@
     ready?: boolean;
     problem?: string | null;
     /** Receives why writes are blocked, or null: the primary is disabled on it
-        and says it as its title; and the look the section's prominent action
-        takes: the primary, or the neutral while a panel's empty under it
-        holds the primary (ui/button primary-seat). */
-    actions?: Snippet<[string | null, "primary" | "neutral"]>;
+        and says it as its title; and the section's claim on the primary for
+        its prominent action, which yields: the neutral while a panel's empty
+        under it holds the primary (ui/button primary-seat). */
+    actions?: Snippet<[string | null, PrimaryClaim]>;
     toolbar?: Snippet;
     children: Snippet;
   } = $props();
 
   const down = $derived(hubDown());
   /** The section's one primary: its head's prominent action, or its empty's way on while that stands. */
-  const seat = provideSeat();
+  provideSeat();
+  const headPrimary = claimPrimary({ yields: true });
   /** The section this page is: `/config/<section>`, its list or an editor under it. */
   const sectionOf = (path: string) => `/config/${path.split("/")[2] ?? ""}`;
   const store = configStore();
@@ -137,7 +142,7 @@
           data-slot="actions"
           class="flex flex-wrap items-center gap-space-2"
         >
-          {@render actions(down, seat.look)}
+          {@render actions(down, headPrimary)}
         </div>
       {/if}
     </div>

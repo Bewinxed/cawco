@@ -4,9 +4,10 @@
    * hint names, one cap each; with `button`, the keys a primary button
    * wears after its label, as a decision page's Send does.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import Kbd from "./kbd.svelte";
   import KbdGroup from "./kbd-group.svelte";
+  const primary = claimPrimary();
 
   let {
     keys,
@@ -20,7 +21,7 @@
 </script>
 
 {#if button}
-  <Button variant="primary"
+  <Button seat={primary}
     >{button}<KbdGroup aria-hidden="true" data-box
       >{#each keys as key (key)}<Kbd name={key} />{/each}</KbdGroup
     ></Button
