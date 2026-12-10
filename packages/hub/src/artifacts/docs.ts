@@ -312,6 +312,8 @@ export interface ArtifactDocs {
     origin: ChangeOrigin,
     change: (doc: Doc) => void
   ) => void;
+  /** The artifacts a view is joined to now ({@link viewers} above none). */
+  viewed: () => string[];
   /** How many views (a page's overlay, a pane, a canvas's host) are joined to the artifact now. */
   viewers: (id: string) => number;
 }
@@ -747,6 +749,10 @@ export const createArtifactDocs = (deps: {
       [...(loaded.get(id)?.clients ?? [])].filter((client) => client.screen)
         .length,
     viewers: (id) => loaded.get(id)?.clients.size ?? 0,
+    viewed: () =>
+      [...loaded].flatMap(([id, entry]) =>
+        entry.clients.size > 0 ? [id] : []
+      ),
     seed: (id) => {
       const { doc } = load(id);
       return {

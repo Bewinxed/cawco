@@ -5,12 +5,13 @@
 import { z } from "zod";
 
 /**
- * A loop held this long ends its process (loop-watch-worker.ts): the watch
- * says why, keeps what it read in `record`, and kills the process, whose
- * supervisor starts it again.
+ * A hold whose own share reaches this ends its process (loop-watch-worker.ts:
+ * the time the main thread ran its own code or waited at its own asking,
+ * never the machine's): the watch says why, keeps what it read in `record`,
+ * and kills the process, whose supervisor starts it again.
  */
 export interface LoopEnd {
-  /** How long the loop may be held before the process is ended, in ms. */
+  /** How much of a hold may be the process's own before the process is ended, in ms. */
   afterMs: number;
   /** Where what the watch read goes, for the next process to say ({@link LoopEnded}). */
   record: string;
@@ -73,15 +74,24 @@ export const readDoing = (buffer: SharedArrayBuffer): string => {
 export const CLOCK_TICKS = 100;
 
 /**
- * A thread's state and the CPU time it has taken (user and system, in
- * {@link CLOCK_TICKS}), from its `/proc/<pid>/task/<tid>/stat`: after the
- * command's closing paren, its state, then ten fields to `utime` and
- * `stime` (proc(5)).
+ * A thread's state and the CPU time it has taken, from its
+ * `/proc/<pid>/task/<tid>/stat`: after the command's closing paren, its
+ * state, then ten fields to `utime` and `stime` (proc(5): "Amount of time
+ * that this process has been scheduled in user mode … in kernel mode,
+ * measured in clock ticks"). `user` is the thread's own code; `kernel` is
+ * the kernel's work on its behalf, a page fault's and memory reclaim's
+ * among it; `ticks` both, in {@link CLOCK_TICKS}.
  */
-export const threadStat = (stat: string): { state: string; ticks: number } => {
+export const threadStat = (
+  stat: string
+): { kernel: number; state: string; ticks: number; user: number } => {
   const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+  const user = Number(fields[11]);
+  const kernel = Number(fields[12]);
   return {
+    kernel,
     state: fields[0] ?? "?",
-    ticks: Number(fields[11]) + Number(fields[12]),
+    ticks: user + kernel,
+    user,
   };
 };

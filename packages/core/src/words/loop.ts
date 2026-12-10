@@ -17,9 +17,13 @@ export const loopWords = {
   /** The end of a stall said while it lasted. */
   answersAgain: (who: string, seconds: number) =>
     `[loop] the ${who}'s loop answers again after ${seconds} s`,
-  /** The main thread on the CPU, with its share of a core since the last look when known. */
-  onCpu: (share?: number) =>
-    `its main thread is on the CPU${share === undefined ? "" : ` (${share}% of a core since the last look)`}`,
+  /**
+   * The main thread on the CPU, with how its time since the last look went
+   * when known: the share in its own code, and the share in the kernel on
+   * its behalf (a page fault, memory reclaim).
+   */
+  onCpu: (share?: { kernel: number; user: number }) =>
+    `its main thread is on the CPU${share === undefined ? "" : ` (since the last look: ${share.user}% in its own code, ${share.kernel}% in the kernel)`}`,
   /**
    * The main thread in uninterruptible sleep (`D`): a disk's answer, or a
    * kernel lock (build-box's of 2026-10-25 was the NVIDIA driver's, taken in
@@ -36,8 +40,30 @@ export const loopWords = {
   heldSeen: (who: string, seconds: number) =>
     `[loop] the ${who}'s loop was held about ${seconds} s; its main thread, as the watch's looks found it`,
   /** The main thread asleep in the kernel. */
-  asleep: (state: string, where: string, share?: number) =>
-    `its main thread sleeps in the kernel (state ${state}${where ? `, ${where}` : ""}${share === undefined ? "" : `, ${share}% of a core since the last look`})`,
+  asleep: (
+    state: string,
+    where: string,
+    share?: { kernel: number; user: number }
+  ) =>
+    `its main thread sleeps in the kernel (state ${state}${where ? `, ${where}` : ""}${share === undefined ? "" : `; since the last look: ${share.user}% in its own code, ${share.kernel}% in the kernel`})`,
+  /**
+   * Where a hold's time went (loop-watch-worker.ts `Spent`), in ms: its own
+   * (its code, and the waits it asked for), and the machine's: the kernel's
+   * work on its behalf, the wait for a CPU, and uninterruptible sleep.
+   */
+  heldSplit: (spent: {
+    blocked: number;
+    kernel: number;
+    own: number;
+    waiting: number;
+  }) =>
+    `${Math.round(spent.own / 1000)} s of it its own (its code, or a wait it asked for), ${Math.round((spent.kernel + spent.waiting + spent.blocked) / 1000)} s the machine's (${Math.round(spent.kernel / 1000)} s in the kernel for it: page faults, memory reclaim; ${Math.round(spent.waiting / 1000)} s waiting for a CPU; ${Math.round(spent.blocked / 1000)} s in uninterruptible sleep)`,
+  /** A held loop whose own share has not reached its bound: when the process is ended. */
+  endsAtOwn: (who: string, seconds: number) =>
+    `the ${who} is ended once ${seconds} s of a hold are its own; the machine's time never counts`,
+  /** The machine's pressure (Linux PSI, "some avg10"): the share of the last 10 s some task stalled on each. */
+  pressure: (share: { cpu: number; io: number; memory: number }) =>
+    `the machine's pressure over the last 10 s: memory ${share.memory}%, I/O ${share.io}%, CPU ${share.cpu}%`,
   /** The marked section entered last, and whether it was left. */
   lastSection: (name: string, left: boolean) =>
     `the last marked section entered: ${name}${left ? "" : " (not left)"}`,
@@ -90,8 +116,11 @@ export const loopWords = {
    * thread so its supervisor starts it again (systemd's `Restart=`,
    * launchd's `KeepAlive`): said once, as the last line it writes.
    */
-  ending: (who: string, seconds: number) =>
-    `[loop] the ${who}'s loop has been held ${seconds} s, past its bound: the ${who} is ended now (SIGKILL), and its service starts it again`,
+  ending: (who: string, seconds: number, ownSeconds: number) =>
+    `[loop] the ${who}'s loop has been held ${seconds} s, ${ownSeconds} s of it its own, past its bound: the ${who} is ended now (SIGKILL), and its service starts it again`,
+  /** A phase of a process's start ended (core loop-watch.ts `phase`): how long it took, and how long since the process began. */
+  phaseEnded: (who: string, name: string, ms: number, sinceStartMs: number) =>
+    `[${who}] ${name}: done in ${(ms / 1000).toFixed(1)} s, ${(sinceStartMs / 1000).toFixed(1)} s since the process began`,
   /** What the process before this one kept as its watch ended it, said once as this one starts. */
   endedBefore: (who: string, at: string, seconds: number, read: string) =>
     `[loop] the ${who} before this one was ended by its watch at ${at}: its loop had been held ${seconds} s; ${read}`,

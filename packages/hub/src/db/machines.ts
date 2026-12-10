@@ -207,6 +207,14 @@ export interface MachinesDb {
     state: BinaryUpdateState;
   }[];
   /**
+   * What the machine can do, as its last report said
+   * ({@link machineInventory}'s `machineCapabilities` alone): read without
+   * its fleet, its tools and its harnesses, for a look that wants only this.
+   */
+  readonly machineCapabilities: (
+    machineId: string
+  ) => MachineCapabilities | undefined;
+  /**
    * Every machine's facts (core `MachineFacts`, `hostsHub` aside), in the
    * order they joined: core `machineCalled` numbers machines that share a
    * name by it. Small columns only: no machine's tools, harness reports or
@@ -914,6 +922,19 @@ export const machinesDb = (core: DbCore): MachinesDb => {
             }
           : {}),
       };
+    },
+    machineCapabilities: (machineId) => {
+      const row = db
+        .select({
+          os: agents.os,
+          machineCapabilities: agents.machineCapabilities,
+        })
+        .from(agents)
+        .where(eq(agents.machineId, machineId))
+        .get();
+      return row?.machineCapabilities
+        ? capabilitiesOf(row.machineCapabilities, row.os)
+        : undefined;
     },
     harnessesOn: (machineIds) => {
       if (machineIds === undefined) {

@@ -1,3 +1,5 @@
+import { nextTurn } from "./lifetime";
+
 /**
  * The hub's wiring parts: a port for a dependency cycle's edge, filled once
  * by the service built later.
@@ -33,9 +35,26 @@ export interface BootStep {
   run: () => void;
 }
 
-/** Starts the serving hub's boot path, each step in the list's order. */
-export const runBootSteps = (steps: readonly BootStep[]): void => {
-  for (const { run } of steps) {
-    run();
+/**
+ * Starts the serving hub's work once it listens, each step in the list's
+ * order and on a turn of the loop of its own (lifetime.ts `nextTurn`), so
+ * the requests and frames waiting are answered between them; settles once
+ * every step has begun. A step that throws is said with its name, and the
+ * steps after it still begin, as a timer's failed run is (lifetime.ts).
+ * On a copy of the live database (2026-12-10) these steps held the loop
+ * 7.6 s in one piece before the hub listened, out of its 11.5 s start.
+ */
+export const runBootSteps = async (
+  steps: readonly BootStep[]
+): Promise<void> => {
+  for (const { name, run } of steps) {
+    await nextTurn();
+    try {
+      run();
+    } catch (error) {
+      console.error(
+        `[hub] the start's step "${name}" failed, and only it: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`
+      );
+    }
   }
 };

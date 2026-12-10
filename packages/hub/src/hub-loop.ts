@@ -11,7 +11,9 @@
  * named work (`doing`) and marked section that held it longest, and a
  * watch on a thread of its own says a hold while it lasts (at 10, 30 and 60
  * s) with the work the hub started last (core `doing`), and ends the hub
- * once the hold reaches {@link HUB_HELD_END_MS}: it keeps what it read in
+ * once the hold's own share reaches {@link HUB_HELD_END_MS} (its code, and
+ * the waits it asked for; the machine's reclaim, page faults and wait for a
+ * CPU never count, core loop-watch-worker.ts): it keeps what it read in
  * {@link loopRecord}, and kills the process. The hub's service starts it
  * again on every end, Linux and macOS alike (cli service.ts: systemd's
  * `Restart=always`, launchd's `KeepAlive` true), and the hub after it says
@@ -46,7 +48,8 @@ import type { HubLifetimeShape } from "./lifetime";
 const HUB_LATE_MS = 250;
 
 /**
- * A hold that ends the hub. Twelve of the hub's 10 s read deadlines, so
+ * The share of a hold that is the hub's own (core loop-watch-worker.ts
+ * `Spent`) at which the hub is ended. Twelve of the hub's 10 s read deadlines, so
  * every caller has long given up on it, and past the longest hold of a
  * process's loop the fleet has seen end by itself (the agent's ~75 s as it
  * reattached 369 sessions, core loop-watch.ts); the watch's lines at 10, 30

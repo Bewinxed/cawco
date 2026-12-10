@@ -360,7 +360,7 @@ import { createBlockStills } from "./block-stills";
 import { blockRoutes, createBlocks } from "./blocks";
 import { Board } from "./board";
 import { bodyLimitRefusal } from "./body-limits";
-import { portOf, runBootSteps } from "./boot";
+import { type BootStep, portOf, runBootSteps } from "./boot";
 import { answered as browserAnswered } from "./browser-answered";
 import { browserPassRoutes } from "./browser-passes";
 import { browserStreamRoutes, createBrowserStream } from "./browser-routes";
@@ -4423,9 +4423,11 @@ export const createServer = (
    */
   const relayMachines = () =>
     db.namedMachines().map((agent) => {
-      const capabilities = db.machineInventory(
-        agent.machineId
-      )?.machineCapabilities;
+      // Its capabilities alone: the whole inventory (its fleet, its fleet's
+      // items, every harness report) was read and decoded for each machine
+      // on every look of the relay's journey, every 2 s, 4.7 s of a 25 s
+      // start on a copy of the live database (2026-12-10).
+      const capabilities = db.machineCapabilities(agent.machineId);
       // A machine the hub reaches through its own SSH forward is seen at no
       // address of its own: its agent's connection comes from this hub's
       // loopback, and what the registry names it by is the SSH target the
@@ -8493,8 +8495,14 @@ export const createServer = (
       connectAsks.signedIn(name);
     },
   });
-  /** The fleet's URL servers settled by a serving hub's startup discovery: what the fleet's reads wait on. */
-  let mcpReady: Promise<unknown> = Promise.resolve();
+  /**
+   * The fleet's URL servers settled by a serving hub's startup discovery:
+   * what the fleet's reads wait on. Its discovery begins once the hub
+   * listens (`startWork`), so a register heard before then waits for it; a
+   * hub built only to be read settles it at once.
+   */
+  const mcpDiscovered = Promise.withResolvers<unknown>();
+  const mcpReady: Promise<unknown> = mcpDiscovered.promise;
   onPermissionAnswer(pending, answerPendingPermission);
 
   /**
@@ -13170,228 +13178,240 @@ export const createServer = (
   const frameStages = frameStagesOf(ctx);
   const machineReturnSteps = machineReturnStepsOf(ctx);
 
-  // Everything is made: a hub that serves starts its work off the boot path.
-  // One built only to be read starts none of it. Before it listens, each
-  // known machine's fleet items are hashed (fleet-sync.ts `warmHashes`), so
-  // no machine's register is the one that hashes the fleet's files.
-  if (serves) {
-    runBootSteps([
-      { name: "fleet hashes warmed", run: warmFleetHashes },
-      {
-        name: "ssh tunnels",
-        run: () => {
-          sshTunnels.start();
-        },
-      },
-      {
-        name: "due refusals",
-        run: () => {
-          checkDueRefusals();
-          lifetime.every("due refusals", REFUSAL_LOOK_MS, checkDueRefusals);
-        },
-      },
-      // `cawco pairing off` while this hub runs: its request, taken and answered
-      // here, so the hub stays its database's one writer (pairing-requests.ts).
-      {
-        name: "pairing requests watch",
-        run: () =>
-          watchPairingRequests(
-            DB_PATH,
-            () => hubAuth.pairingOff(true),
-            lifetime
-          ),
-      },
-      {
-        name: "stream relay watch",
-        run: () => {
-          streamRelay.watch();
-        },
-      },
-      // Marks the person wrote just before the hub went down still go.
-      { name: "artifact marks", run: () => artifacts.resumeMarks() },
-      // Readings whose maker's item ended while the hub was down, or before they went with it.
-      { name: "ended readings", run: () => artifacts.readingsLeft() },
-      { name: "tool releases", run: () => toolReleases.start() },
-      {
-        name: "relay journey watch",
-        run: () => {
-          relayJourney.watch();
-        },
-      },
-      // Named first, so a plugin re-resolved below is looked up under its row's
-      // current name. An update check follows when one is due, then one every
-      // six hours.
-      {
-        name: "marketplace names",
-        run: () =>
-          detach(
-            nameMarketplacesByManifest()
-              .then(reresolveFailed)
-              .then(() => (checkDue() ? checkSources() : undefined)),
-            "fleet marketplace names, source re-resolve and update check"
-          ),
-      },
-      // Startup discovery settles the fleet's URL servers; what it moved goes to
-      // the machines then, as any change does. A hub built only to be read
-      // dials none of them.
-      {
-        name: "fleet MCP probes",
-        run: () => {
-          mcpReady = Promise.all(
-            db.fleetConfig().mcp.map((row) => fleetMcp.probe(row.name))
-          );
-          detach(
-            mcpReady.then(() =>
-              fleetChanged("the hub's MCP discovery finished")
-            ),
-            "fleet MCP discovery"
-          );
-        },
-      },
-      {
-        name: "project moves and watches",
-        run: () => {
-          // Moves go on from their records: an approval is asked again, every
-          // other step waits for its machine's register.
-          moves.resume();
-          folderMoves.resume();
-        },
-      },
-      {
-        name: "project templates",
-        run: () => detach(recordTemplates(), "project templates"),
-      },
-      {
-        // Each project's memory inbox and nightly run cut once (memory-cut.ts),
-        // then its rules read for the sessions it launches, and the open
-        // delegate type proposals parked again.
-        name: "memory and type proposals",
-        run: () => {
-          proposalsParked = cutProjectMemory(memoryCut)
-            .then(() => projectMemory.start())
-            .then(() => typeProposals.start());
-          detach(proposalsParked, "memory and type proposals");
-        },
-      },
-      // Pages sent before a Send decided them are decided once, from their sent picks.
-      {
-        name: "decisions sent",
-        run: () => {
-          for (const project of db.listProjects()) {
-            detach(decisions.decideSent(project.id), "sent pages decided");
-          }
-        },
-      },
-      {
-        name: "dispatcher and work watches",
-        run: () => {
-          // The dispatcher's safety net: a slow look at every dispatching project.
-          dispatcher.watch();
-          // Stage holds (`until:`, `after:`) over: their tasks move on (waits.ts).
-          waits.start();
-          // Runs a stopped hub left live settle, then the catch-up: each routine's
-          // newest missed slot, once.
-          detach(routines.start(), "routines start");
-          // Off the boot path: projects that share a repository are folded into
-          // its oldest (project-merge.ts), then a folder edited while the hub was
-          // down is re-read once.
-          detach(
-            mergeSameRemote(merging)
-              .then(() => tasks.syncAll())
-              .then((refused) => {
-                if (refused) {
-                  console.warn(
-                    `[project merge and task catch-up] failed: ${refused.response.detail}`
-                  );
-                }
-              })
-              .then(() => renameViewTaskTables(viewTaskTables))
-              .then(() => moveKeptBlocks(keptBlocks))
-              .then(() =>
-                carryDoneRoutes({
-                  owed: () => db.decides.doneRoutesOwed(),
-                  carried: (projectId) => {
-                    db.decides.doneRouteCarried(projectId);
-                    tasks.touched(projectId);
-                  },
-                  fleet: () => db.decides.fleet(),
-                  fileWith: decidesFileWith,
-                  write: async (projectId, content, message) => {
-                    const written = await writeFolderFile(
-                      projectId,
-                      DECIDES_FILE,
-                      content,
-                      { author: { name: "hub" }, message }
-                    );
-                    return written instanceof ElysiaStatus
-                      ? written
-                      : undefined;
-                  },
-                })
+  // Everything is made. Before it listens, each known machine's fleet items
+  // are hashed (fleet-sync.ts `warmHashes`), so no machine's register is the
+  // one that hashes the fleet's files. A hub that serves starts the rest of
+  // its work once it listens (`startWork`, index.ts), each step on a turn of
+  // its own, so a request is answered between them; one built only to be
+  // read starts none of it.
+  const boot: { before: () => void; steps: readonly BootStep[] } = serves
+    ? {
+        before: warmFleetHashes,
+        steps: [
+          {
+            name: "ssh tunnels",
+            run: () => {
+              sshTunnels.start();
+            },
+          },
+          {
+            name: "due refusals",
+            run: () => {
+              checkDueRefusals();
+              lifetime.every("due refusals", REFUSAL_LOOK_MS, checkDueRefusals);
+            },
+          },
+          // `cawco pairing off` while this hub runs: its request, taken and answered
+          // here, so the hub stays its database's one writer (pairing-requests.ts).
+          {
+            name: "pairing requests watch",
+            run: () =>
+              watchPairingRequests(
+                DB_PATH,
+                () => hubAuth.pairingOff(true),
+                lifetime
               ),
-            "project merge, task catch-up, the views' task tables, kept blocks and marking tasks done"
-          );
-        },
-      },
-      { name: "design system", run: () => designSystem.start() },
-      { name: "design verify", run: () => designVerify.start() },
-      { name: "acceptance check", run: () => acceptanceCheck.start() },
-      {
-        name: "connections and pollers",
-        run: () => {
-          // Each connection looked at once, off the boot path: its tools for sessions' lists.
-          connections.start();
-          // The events a stopped hub left unprocessed run again, then the
-          // poll loop picks up from the cursors it kept.
-          intake.start();
-          clock.start();
-          // The receiver listens and the relays' wanted state is applied.
-          relays.start();
-          // A call a stopped hub left under way becomes unknown, never re-run;
-          // then due approved actions run.
-          actions.start();
-        },
-      },
-      // Last off the boot path, once every ask the hub parks again as it starts
-      // is parked (design proposals at once, type proposals once read): the
-      // waits the person was told of whose asks are parked no more ended with
-      // the hub that held them (a browser or connect ask's call, refused as it
-      // went) and never settled. Their marks go here (db `askPushes`), and a
-      // parent told one waits hears it ended, once (delegate-waits.ts).
-      {
-        name: "parked ask pushes",
-        run: () =>
-          detach(
-            proposalsParked.then(() => {
-              const left = db.askPushes.keepOnly(
-                pending
-                  .list()
-                  .flatMap((one) => (one.requestId ? [one.requestId] : []))
+          },
+          {
+            name: "stream relay watch",
+            run: () => {
+              streamRelay.watch();
+            },
+          },
+          // Marks the person wrote just before the hub went down still go.
+          {
+            name: "artifact marks",
+            run: () => detach(artifacts.resumeMarks(), "artifact marks"),
+          },
+          // Readings whose maker's item ended while the hub was down, or before they went with it.
+          { name: "ended readings", run: () => artifacts.readingsLeft() },
+          { name: "tool releases", run: () => toolReleases.start() },
+          {
+            name: "relay journey watch",
+            run: () => {
+              relayJourney.watch();
+            },
+          },
+          // Named first, so a plugin re-resolved below is looked up under its row's
+          // current name. An update check follows when one is due, then one every
+          // six hours.
+          {
+            name: "marketplace names",
+            run: () =>
+              detach(
+                nameMarketplacesByManifest()
+                  .then(reresolveFailed)
+                  .then(() => (checkDue() ? checkSources() : undefined)),
+                "fleet marketplace names, source re-resolve and update check"
+              ),
+          },
+          // Startup discovery settles the fleet's URL servers; what it moved goes to
+          // the machines then, as any change does. A hub built only to be read
+          // dials none of them.
+          {
+            name: "fleet MCP probes",
+            run: () => {
+              mcpDiscovered.resolve(
+                Promise.all(
+                  db.fleetConfig().mcp.map((row) => fleetMcp.probe(row.name))
+                )
               );
-              if (left.length > 0) {
-                console.log(
-                  `[push] ${left.length} ask(s) told before this start and parked no more: their marks dropped`
-                );
+              detach(
+                mcpReady.then(() =>
+                  fleetChanged("the hub's MCP discovery finished")
+                ),
+                "fleet MCP discovery"
+              );
+            },
+          },
+          {
+            name: "project moves and watches",
+            run: () => {
+              // Moves go on from their records: an approval is asked again, every
+              // other step waits for its machine's register.
+              moves.resume();
+              folderMoves.resume();
+            },
+          },
+          {
+            name: "project templates",
+            run: () => detach(recordTemplates(), "project templates"),
+          },
+          {
+            // Each project's memory inbox and nightly run cut once (memory-cut.ts),
+            // then its rules read for the sessions it launches, and the open
+            // delegate type proposals parked again.
+            name: "memory and type proposals",
+            run: () => {
+              proposalsParked = cutProjectMemory(memoryCut)
+                .then(() => projectMemory.start())
+                .then(() => typeProposals.start());
+              detach(proposalsParked, "memory and type proposals");
+            },
+          },
+          // Pages sent before a Send decided them are decided once, from their sent picks.
+          {
+            name: "decisions sent",
+            run: () => {
+              for (const project of db.listProjects()) {
+                detach(decisions.decideSent(project.id), "sent pages decided");
               }
-              for (const requestId of left) {
-                const told = db.sendRecord(waitNoticeUuid(requestId, "waits"));
-                const about =
-                  told &&
-                  parseDelegateWaitNotice(userTurnText(told.body) ?? "");
-                if (about?.delegate) {
-                  delegateWaits.endedWithHub(
-                    about.delegate,
-                    requestId,
-                    about.what ?? requestId
+            },
+          },
+          {
+            name: "dispatcher and work watches",
+            run: () => {
+              // The dispatcher's safety net: a slow look at every dispatching project.
+              dispatcher.watch();
+              // Stage holds (`until:`, `after:`) over: their tasks move on (waits.ts).
+              waits.start();
+              // Runs a stopped hub left live settle, then the catch-up: each routine's
+              // newest missed slot, once.
+              detach(routines.start(), "routines start");
+              // Off the boot path: projects that share a repository are folded into
+              // its oldest (project-merge.ts), then a folder edited while the hub was
+              // down is re-read once.
+              detach(
+                mergeSameRemote(merging)
+                  .then(() => tasks.syncAll())
+                  .then((refused) => {
+                    if (refused) {
+                      console.warn(
+                        `[project merge and task catch-up] failed: ${refused.response.detail}`
+                      );
+                    }
+                  })
+                  .then(() => renameViewTaskTables(viewTaskTables))
+                  .then(() => moveKeptBlocks(keptBlocks))
+                  .then(() =>
+                    carryDoneRoutes({
+                      owed: () => db.decides.doneRoutesOwed(),
+                      carried: (projectId) => {
+                        db.decides.doneRouteCarried(projectId);
+                        tasks.touched(projectId);
+                      },
+                      fleet: () => db.decides.fleet(),
+                      fileWith: decidesFileWith,
+                      write: async (projectId, content, message) => {
+                        const written = await writeFolderFile(
+                          projectId,
+                          DECIDES_FILE,
+                          content,
+                          { author: { name: "hub" }, message }
+                        );
+                        return written instanceof ElysiaStatus
+                          ? written
+                          : undefined;
+                      },
+                    })
+                  ),
+                "project merge, task catch-up, the views' task tables, kept blocks and marking tasks done"
+              );
+            },
+          },
+          { name: "design system", run: () => designSystem.start() },
+          { name: "design verify", run: () => designVerify.start() },
+          { name: "acceptance check", run: () => acceptanceCheck.start() },
+          {
+            name: "connections and pollers",
+            run: () => {
+              // Each connection looked at once, off the boot path: its tools for sessions' lists.
+              connections.start();
+              // The events a stopped hub left unprocessed run again, then the
+              // poll loop picks up from the cursors it kept.
+              intake.start();
+              clock.start();
+              // The receiver listens and the relays' wanted state is applied.
+              relays.start();
+              // A call a stopped hub left under way becomes unknown, never re-run;
+              // then due approved actions run.
+              actions.start();
+            },
+          },
+          // Last off the boot path, once every ask the hub parks again as it starts
+          // is parked (design proposals at once, type proposals once read): the
+          // waits the person was told of whose asks are parked no more ended with
+          // the hub that held them (a browser or connect ask's call, refused as it
+          // went) and never settled. Their marks go here (db `askPushes`), and a
+          // parent told one waits hears it ended, once (delegate-waits.ts).
+          {
+            name: "parked ask pushes",
+            run: () =>
+              detach(
+                proposalsParked.then(() => {
+                  const left = db.askPushes.keepOnly(
+                    pending
+                      .list()
+                      .flatMap((one) => (one.requestId ? [one.requestId] : []))
                   );
-                }
-              }
-            }),
-            "ask push marks"
-          ),
-      },
-    ]);
-  }
+                  if (left.length > 0) {
+                    console.log(
+                      `[push] ${left.length} ask(s) told before this start and parked no more: their marks dropped`
+                    );
+                  }
+                  for (const requestId of left) {
+                    const told = db.sendRecord(
+                      waitNoticeUuid(requestId, "waits")
+                    );
+                    const about =
+                      told &&
+                      parseDelegateWaitNotice(userTurnText(told.body) ?? "");
+                    if (about?.delegate) {
+                      delegateWaits.endedWithHub(
+                        about.delegate,
+                        requestId,
+                        about.what ?? requestId
+                      );
+                    }
+                  }
+                }),
+                "ask push marks"
+              ),
+          },
+        ],
+      }
+    : { before: () => mcpDiscovered.resolve(), steps: [] };
+  boot.before();
   // The hub's HTTP routes after the plugins above, in the order the generated
   // OpenAPI document lists its paths (`hub.routes`' order is the contract: a
   // family moved out of this order moves a path in openapi.json). Built across
@@ -14994,6 +15014,11 @@ export const createServer = (
     {
       previews: previewListeners,
       profiler,
+      /**
+       * The serving hub's work begun once it listens, each step on a turn of
+       * its own (boot.ts `runBootSteps`); settles when every step has begun.
+       */
+      startWork: () => runBootSteps(boot.steps),
       tailnet: tailnetHttps,
       // Routines made before routines were tasks, filed (routine-carry.ts):
       // the boot's own pass, and a check's on a copy of a hub's database.

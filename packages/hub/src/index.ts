@@ -5,9 +5,11 @@ import { DatabaseHeld, lockDatabase } from "@cawco/core/db-lock";
 import { detach } from "@cawco/core/detach";
 import { sayFetchCap } from "@cawco/core/fetch-cap";
 import { keepFoldersPrivate } from "@cawco/core/folders";
+import { phase } from "@cawco/core/loop-watch";
 import { unknownMigrations } from "@cawco/core/migration-state";
 import { hubStoppedPath } from "@cawco/core/paths/hub";
 import { writeStateFile } from "@cawco/core/state-file";
+import { loopWords } from "@cawco/core/words/loop";
 import { Effect, Layer } from "effect";
 import { BIND_HOST, DB_PATH, HUB_PORT, HUB_VERSION } from "./config";
 import { Db, DbLayer } from "./db";
@@ -19,11 +21,35 @@ import { Registry, RegistryLayer } from "./registry";
 import { createServer } from "./server";
 import { backfillUsage } from "./usage-count";
 
+/**
+ * The hub's start, phase by phase: each named to its loop's watch as it
+ * begins (core loop-watch.ts `phase`, which every hold it says carries), and
+ * said in the journal as it ends, with how long it took. The hub listens as
+ * soon as it is built; the work no request waits on begins after
+ * (server.ts `startWork`), and the hub is `running` once all of it has.
+ */
+const startPhases = () => {
+  let current: { at: number; name: string } | undefined;
+  return (next: string): void => {
+    const now = performance.now();
+    if (current) {
+      console.info(
+        // `performance.now()` counts from the process's start (its time origin).
+        loopWords.phaseEnded("hub", current.name, now - current.at, now)
+      );
+    }
+    current = { at: now, name: next };
+    phase(next);
+  };
+};
+const startPhase = startPhases();
+
 const main = Effect.gen(function* () {
   const registry = yield* Registry;
   const db = yield* Db;
   const pending = yield* Pending;
   const lifetime = yield* HubLifetime;
+  startPhase("building");
   // `idleTimeout` past Bun's 10s default: a request that waits on a machine
   // (an adopt reads its skill with a 10s timeout of its own) is silent that
   // whole time. A download from the internet is none of these: a skill,
@@ -59,6 +85,7 @@ const main = Effect.gen(function* () {
   // HTTPS on the machine's tailnet name, once its preview listeners stand.
   server.tailnet.start();
   yield* Effect.log(`cawco hub ${HUB_VERSION} listening on :${HUB_PORT}`);
+  startPhase("listening, its start's work beginning");
   // Its loop watched from here on: a hold that never ends ends the hub, and
   // its service starts it again; a run of holds profiles it (hub-loop.ts).
   lifetime.onClose(
@@ -68,6 +95,11 @@ const main = Effect.gen(function* () {
     })
   );
   advertise(HUB_PORT, lifetime);
+  // What no request waits on, begun once it listens, a step a turn.
+  detach(
+    server.startWork().then(() => startPhase("running")),
+    "the hub's start's work"
+  );
   // Off the boot path: a month of transcripts is read once, then never again.
   detach(backfillUsage(db), "usage backfill");
 });
@@ -76,6 +108,7 @@ const main = Effect.gen(function* () {
 export const startHub = async (): Promise<void> => {
   // Started without the fetch cap (by hand): the streams it relays can hold
   // its other requests back, and it says so (core fetch-cap.ts).
+  startPhase("opening its database");
   sayFetchCap("hub");
   // CawCo's own folders, the hub's data dir among them, are this user's
   // alone, an install made under a looser umask included (core folders.ts).
