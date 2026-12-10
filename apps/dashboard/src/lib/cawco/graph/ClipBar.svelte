@@ -330,7 +330,7 @@
     fade: "bg-label-orange-tint border-label-orange",
     tint: "bg-label-purple-tint border-label-purple",
     effect: "bg-label-green-tint border-label-green",
-    other: "bg-tx-2/22 border-tx-2",
+    other: "bg-label-neutral-tint border-tx-2",
   };
   /** Each kind's ink: an end's mark. */
   const INK: Record<ClipKind, string> = {

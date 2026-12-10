@@ -167,7 +167,7 @@
       return "text-accent";
     }
     if (offWarn) {
-      return "type-code leading-sm text-caution";
+      return "type-code text-caution";
     }
     return "text-tx";
   });

@@ -91,7 +91,7 @@ function layered(svg: string): string {
     .replace(LABEL, "")
     .replace("<svg ", '<svg aria-hidden="true" ');
   const layer = (inner: string, motion = "") =>
-    `${motion ? bare.replace('class="iso-svg"', `class="iso-svg ${motion}"`) : bare}${inner}</svg>`;
+    `${motion ? bare.replace('class="iso-svg"', `class="${motion}"`) : bare}${inner}</svg>`;
   const moving = (part: string) =>
     GLOW.test(part)
       ? layer(part.replace("fig-glow loops", "fig-glow"), "fig-breath loops")
