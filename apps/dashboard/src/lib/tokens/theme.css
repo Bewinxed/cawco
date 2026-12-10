@@ -236,7 +236,7 @@
      corner's capsule and a head's room line up by reading the same one:
      - `glass-pad`: a glass's pad round the items it holds (the Concentric
        Rule's inset; a glass holding one item has none, design.css
-       `concentric-row`).
+       `glass-row`).
      - `bar-inset`: a floating bar's glass from its surface's top and sides,
        alike, so a capsule in a rounded corner sits even in it (the owner's
        pin 42 on the screen frame).
@@ -284,7 +284,7 @@
 
   /* The room an inline block keeps at its trailing side for its acts'
      glass (InlineBlock): the capsule, one item and so the item's own
-     control-md (design.css `concentric-row`, a glass holding one item has
+     control-md (design.css `glass-row`, a glass holding one item has
      no pad), and space-2 from the block. */
   --spacing-block-acts: calc(
     var(--spacing-control-md) + var(--spacing-space-2)
@@ -2272,7 +2272,7 @@
      no @theme tokens:
      - `glass-round`: a glass capsule's end (BarGlass, a player's row) as
        a length, never the pill's 999px, which a box with a small corner
-       beside it scales to nothing (design.css `concentric-row`).
+       beside it scales to nothing (design.css `glass-row`).
      - `top-bar-tabs`: on a phone, the line the top bar's tabs centre on,
        the glass's own centre line had it stood at the bar's foot, where
        Caw's tab and the sidebar toggle's glyph centre too. */
