@@ -91,7 +91,7 @@ const CHROME = `
     display: grid; place-items: center;
     border: 0; border-radius: 50%;
     background: var(--color-bg); color: var(--color-tx);
-    box-shadow: var(--edge-float-shadow); cursor: pointer; pointer-events: auto;
+    box-shadow: var(--edge-flat-shadow), var(--float-shadow); cursor: pointer; pointer-events: auto;
     touch-action: none;
   }
   .ink-icon:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
@@ -161,6 +161,7 @@ export const durationMs = (value: string): number =>
 
 /** The property a token is read through: what makes its value computed (a colour resolved, a length in px). */
 type TokenProperty =
+  | "box-shadow"
   | "color"
   | "font"
   | "font-family"
