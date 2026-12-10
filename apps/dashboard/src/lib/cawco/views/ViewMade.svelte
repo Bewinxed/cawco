@@ -68,9 +68,7 @@
           onopen(task.id);
         }}
       >
-        <span data-slot="id" class="type-code leading-sm text-tx-2"
-          >{task.id}</span
-        >
+        <span data-slot="id" class="type-code text-tx-2">{task.id}</span>
         <span data-slot="title" class="type-label truncate text-tx"
           >{task.title}</span
         >

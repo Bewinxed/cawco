@@ -493,7 +493,7 @@
              than the verb beside it. -->
         <span
           class={[
-            d.objectIsMono && "type-code leading-sm",
+            d.objectIsMono && "type-code",
             "text-tx-2 overflow-clip text-ellipsis whitespace-nowrap min-w-0 flex-1",
           ]}
           title={[d.object, d.detail].filter(Boolean).join(" ") || undefined}
@@ -645,7 +645,7 @@
                     /></span
                   ><span
                     data-slot="artifact-path"
-                    class="truncate text-tx-2 contain-inline-size type-code leading-sm"
+                    class="truncate text-tx-2 contain-inline-size type-code"
                     >{preview?.source
                       ? previewPlace(preview.source)
                       : (called?.kind ?? "")}</span
