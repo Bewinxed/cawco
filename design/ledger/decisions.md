@@ -249,7 +249,7 @@ When a later pick replaced an earlier one, the later one stands and the earlier 
 ### T4 The mono face comes with the code role
 
 - **Where:** the tool row's path (2026-12-06, mono-face.mjs).
-- **Enforced:** `house/mono-in-code-role` over classes, and its grit twin `scripts/lint/mono-in-code-role.grit` over the stylesheets (e195dfab06).
+- **Enforced:** `house/mono-in-code-role` over feature code's classes, as the house's other class rules read it (the kit and the board's foundations draw the system, and their specimens show a face as a sample: the board's type specimen, the kit skeleton's Braille rows), with no suppression; and its grit twin `scripts/lint/mono-in-code-role.grit` over the stylesheets (e195dfab06).
 - **Breaks:** 0. The twin found 5 (design.css's code and pre, prose code and `mono-figure`, app.css's event time, photoswipe.css's path), each onto the code role or gone with `mono-figure`.
 
 ### T5 Markdown takes the house's type from the typography plugin's configuration
