@@ -333,7 +333,7 @@
         <button
           aria-busy={opening}
           data-slot="aname"
-          class="select-none hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area py-0 px-0 text-tx underline decoration-line underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 focus-visible:rounded-xs hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
+          class="select-none hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area py-0 px-0 text-tx underline decoration-line underline-offset-2 focus-halo focus-visible:rounded-xs hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
           onclick={openResponses}
           title="Open {responses.title}"
           type="button"

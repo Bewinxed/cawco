@@ -1581,6 +1581,13 @@
     background-color: var(--color-ui);
   }
 }
+/* The same fill on a row a covering link opens (its ::after spans the
+   row): the link holds the focus and draws nothing, the row shows it. */
+@utility focus-fill-within {
+  &:has(:focus-visible) {
+    background-color: var(--color-ui);
+  }
+}
 
 /* Off, a dashed edge in place of the ring: a tile that cannot be picked.
    Its border, transparent at rest, draws the dashes; the ring goes. */

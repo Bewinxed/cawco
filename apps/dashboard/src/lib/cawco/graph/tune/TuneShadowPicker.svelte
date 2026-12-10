@@ -281,7 +281,7 @@
             "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
             draft.trim() && draftValid === null
               ? "border-caution"
-              : "border-ui-2 focus:border-accent",
+              : "border-ui-2",
           ]}
           oninput={previewDraft}
           onkeydown={(event) => {
