@@ -216,7 +216,7 @@ export class OlderPages {
     const at = performance.now();
     const last = this.#last;
     this.#last = { at, top };
-    if (this.#host.rowBuild.built.before && !this.roomHeld) {
+    if (this.strip === "room" && !this.roomHeld) {
       this.roomHeld = true;
     }
     if (!last || at <= last.at) {
@@ -242,8 +242,31 @@ export class OlderPages {
    * iOS is moving. So a scroll that began while the room stood keeps it
    * (the markup) until virtua's scroll end, which never comes while a finger
    * is down.
+   *
+   * A scroll holds the room only where the room stands. Where the page
+   * before could not be read, the strip says why instead; a scroll there
+   * holding the room swapped the line for the room, several screens taller,
+   * and its rest swapped them back. At the tail the line's return clamped
+   * the view, that clamp's scroll held the room again, the pin wrote the
+   * view down to the tail past it, and that write's rest brought the line
+   * back: 0.6 of layout shift every 316ms for as long as the reader sat at
+   * the bottom (the owner's trace, 2026-12-10).
    */
   roomHeld = $state(false);
+
+  /**
+   * What the strip before the list shows (the markup): why the page before
+   * these could not be read, the room it comes into, or nothing.
+   */
+  readonly strip = $derived.by((): "fault" | "room" | null => {
+    if (this.#host.rowDraw.renderedRows.length === 0) {
+      return null;
+    }
+    if (this.#host.session.olderFault && !this.roomHeld) {
+      return "fault";
+    }
+    return this.#host.rowBuild.built.before || this.roomHeld ? "room" : null;
+  });
 
   /**
    * THE ROWS HELD IN FRONT STAND IN THE ROOM BEFORE THE LIST.

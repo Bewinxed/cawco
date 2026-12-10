@@ -807,7 +807,7 @@
     bind:this={pin.headStrip}
     {@attach older.keepPlace}
   >
-    {#if rowDraw.renderedRows.length > 0 && session.olderFault && !older.roomHeld}
+    {#if older.strip === "fault" && session.olderFault}
       <p data-slot="transcript-empty" class="type-meta text-tx-2 py-space-4">
         {#if session.olderFault.reason !== "offline"}
           The turns before these couldn't be read:
@@ -826,7 +826,7 @@
       >
         {commonWords.tryAgain}
       </Button>
-    {:else if rowDraw.renderedRows.length > 0 && (rowBuild.built.before || older.roomHeld)}
+    {:else if older.strip === "room"}
       {@render olderRoom(older.held)}
     {/if}
   </div>
