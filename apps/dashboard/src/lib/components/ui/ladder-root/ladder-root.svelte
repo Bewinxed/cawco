@@ -11,6 +11,7 @@
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { cn, type WithElementRef } from "#lib/utils.js";
+  import { PANE_LEVEL } from "./pane-level";
 
   let {
     ref = $bindable(null),
@@ -29,7 +30,7 @@
   this={as}
   bind:this={ref}
   class={cn(
-    "@container/leaf level-pane relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden bg-(--ground)",
+    `@container/leaf ${PANE_LEVEL} relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden bg-(--ground)`,
     className
   )}
   {...rest}>{@render children?.()}</svelte:element

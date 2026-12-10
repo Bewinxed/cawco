@@ -3119,6 +3119,37 @@
   --spacing-drawer-top-room: calc(var(--spacing) * 24);
   /* components/ui/switch: the track holds its thumb this far clear on every side */
   --spacing-switch-inset: calc(var(--spacing) * 0.5);
+  /* components/ui/hang-card/hang-card.svelte */
+  --spacing-frame-h: var(--frame-h);
+  /* components/ui/hang-card/hang-card.svelte */
+  --spacing-frame-w: var(--frame-w);
+  /* lib/components/ui/hang-card/hang-card.svelte */
+  --spacing-frame-w-narrow: var(--frame-w-narrow);
+  /* lib/components/ui/hang-card/hang-card.svelte */
+  --spacing-hang-details-h: min(calc(var(--spacing) * 190), 85vh);
+  /* lib/components/ui/hang-card/hang-card.svelte */
+  --spacing-hang-details-h-phone: min(
+    calc(
+      var(--shell-h) - var(--spacing-control-lg) - 2 * var(--spacing-space-3) -
+        var(--safe-bottom)
+    ),
+    85vh
+  );
+  /* lib/cawco/spawn/PromptEditor.svelte */
+  --spacing-prompt-chip: calc(var(--prompt-lh) - 2 * var(--border-w));
+  /* lib/components/ui/fluid-tabs/strips.ts */
+  --spacing-strip-pe-bar: calc(
+    var(--spacing) * 2 + var(--spacing-control-sm) + var(--spacing-space-3) +
+      env(safe-area-inset-right, 0px)
+  );
+  /* lib/components/ui/fluid-tabs/strips.ts */
+  --spacing-strip-ps: var(--strip-ps);
+  /* lib/components/ui/fluid-tabs/strips.ts */
+  --spacing-strip-pt-bar: calc(var(--spacing-control-lg) - var(--strip-item));
+  /* lib/components/ui/fluid-tabs/strips.ts */
+  --spacing-strip-scroll-ps: calc(var(--strip-ps) + var(--fade-len));
+  /* lib/components/ui/fluid-tabs/strips.ts */
+  --spacing-strip-scroll-ps-bar: calc(var(--strip-ps) + var(--fade-len) * 1.5);
 }
 
 /* Component lengths a component hands on as a variable (a slot its part
@@ -3289,6 +3320,10 @@
   );
   /* cawco/views/canvas/TaskEdgeLine.svelte: a landed or live edge's stroke on the canvas */
   --spacing-edge-stroke: calc(var(--spacing) * 0.375);
+  /* lib/components/ui/fluid-tabs/strips.ts */
+  --spacing-strip-ps-bar: calc(var(--spacing-space-3) + var(--spacing) * 4.5);
+  /* components/ui/fluid-tabs/strips.ts */
+  --spacing-strips-strip-fade: calc(var(--spacing) * 4);
 }
 
 /* Slots a component sets on its element from that element's own variables (a
@@ -3406,6 +3441,16 @@
     var(--color-accent) var(--tint),
     var(--color-bg)
   );
+}
+
+/* An account lane's headroom and its ghost bar (accounts figure.ts): the
+   lane's own colour (`--c`) washed over the ground it stands on, the
+   headroom at 42%, the ghost, a bar not yet filled, at 22%. */
+@utility bg-lane-headroom {
+  background-color: color-mix(in oklab, var(--c) 42%, transparent);
+}
+@utility bg-lane-ghost {
+  background-color: color-mix(in oklab, var(--c) 22%, transparent);
 }
 
 /* A usage ring's week arc, its account ink moved toward the week's, and the

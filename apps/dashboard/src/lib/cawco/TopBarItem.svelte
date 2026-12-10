@@ -2,7 +2,7 @@
   /**
    * An item standing bare on the desk's top bar beside the session tabs (a
    * word action, Ask Caw): the tabs' own height (`--spacing-top-bar-item`,
-   * tab-strips' `--strip-item`), centred on the bar as they are, words in
+   * fluid-tabs strips' `--strip-item`), centred on the bar as they are, words in
    * the muted ink at the body size, the kit's quiet ghost button under the
    * pointer. What waits behind it is counted after its words in the
    * attention ink, inside its height. Every item the bar holds outside a
