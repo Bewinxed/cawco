@@ -24,12 +24,12 @@
     $props();
 
   const TONE: Record<LinkGlyph, string> = {
-    open: "text-cyan",
+    open: "text-live",
     draft: "text-tx-2",
-    merged: "text-green",
+    merged: "text-success",
     closed: "text-tx-2",
     canceled: "text-tx-2",
-    failed: "text-red",
+    failed: "text-danger",
     pending: "text-tx-2 breathe loops",
   };
 </script>

@@ -38,9 +38,9 @@ const DRAWN: Partial<Record<PermissionMode, { icon: Component; hue: string }>> =
     default: { icon: Shield, hue: "var(--color-tx-2)" },
     plan: { icon: Notes, hue: "var(--color-tx-2)" },
     acceptEdits: { icon: Pen, hue: "var(--color-tx-2)" },
-    auto: { icon: IconEye, hue: "var(--color-orange)" },
-    bypassPermissions: { icon: Danger, hue: "var(--color-orange)" },
-    fullSend: { icon: IconShield, hue: "var(--color-orange)" },
+    auto: { icon: IconEye, hue: "var(--color-caution)" },
+    bypassPermissions: { icon: Danger, hue: "var(--color-caution)" },
+    fullSend: { icon: IconShield, hue: "var(--color-caution)" },
   };
 
 export const permissionLook = (

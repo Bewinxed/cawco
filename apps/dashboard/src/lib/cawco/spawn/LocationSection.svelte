@@ -494,7 +494,7 @@
           <span class={LEAD}
             ><FolderOpen
               data-location-section-lead
-              class="size-icon-16 text-orange"
+              class="size-icon-16 text-label-orange"
             /></span
           >
           <input
@@ -630,7 +630,7 @@
                 {:else if listError}
                   <div
                     data-slot="location-section-empty"
-                    class="px-space-2 py-space-6 text-center wrap-anywhere text-red type-meta"
+                    class="px-space-2 py-space-6 text-center wrap-anywhere text-danger type-meta"
                     role="alert"
                   >
                     {listError}
@@ -647,7 +647,7 @@
                     >
                       <Folder
                         class="size-icon-16 flex-none"
-                        style={`color:${folder.name.startsWith(".") ? "var(--color-tx-2)" : "var(--color-orange)"}`}
+                        style={`color:${folder.name.startsWith(".") ? "var(--color-tx-2)" : "var(--color-label-orange)"}`}
                       />
                       <span data-slot="name" class="min-w-0 flex-1 truncate"
                         >{folder.name}</span

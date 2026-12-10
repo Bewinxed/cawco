@@ -38,7 +38,7 @@
     <p class="mark-line m-0 flex items-center gap-space-2">
       <IconSuccess
         aria-hidden="true"
-        class="size-icon-16 flex-none text-green"
+        class="size-icon-16 flex-none text-success"
       />
       <span class="type-label text-tx">{setupWords.isSetUp(name)}</span>
     </p>

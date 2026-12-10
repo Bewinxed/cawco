@@ -128,7 +128,7 @@
 </script>
 
 {#snippet effortChip()}
-  <Tuning class="text-orange" />
+  <Tuning class="text-label-orange" />
   <span data-slot="chip-label" class="capitalize"
     >{tools.effort ?? spawnWords.effort.default}</span
   >
@@ -143,7 +143,7 @@
       data-variant={readonly ? "static" : undefined}
       title={effortOff.reason}
     >
-      <Tuning class="text-orange" />
+      <Tuning class="text-label-orange" />
       <span data-slot="chip-label">{effortOff.label}</span>
       <span class="sr-only">: {effortOff.reason}</span>
     </span>

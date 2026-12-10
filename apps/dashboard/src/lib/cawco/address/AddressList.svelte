@@ -65,7 +65,7 @@
         {#if row.secure}
           <IconLock
             aria-label="Secure"
-            class="size-icon-16 flex-none text-green"
+            class="size-icon-16 flex-none text-success"
           />
         {/if}
         <code

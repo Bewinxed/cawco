@@ -33,37 +33,37 @@ export interface TemplateCard {
 const CARDS: Record<TemplateName, Omit<TemplateCard, "template">> = {
   code: {
     icon: IconFileCode,
-    hue: "var(--color-cyan)",
+    hue: "var(--color-label-cyan)",
     name: "Code",
     meta: "Tasks worked on, reviewed by you, then landed",
   },
   launch: {
     icon: IconRocket,
-    hue: "var(--color-orange)",
+    hue: "var(--color-label-orange)",
     name: "Launch campaign",
     meta: "Pieces planned, made, reviewed and sent live",
   },
   seo: {
     icon: IconSearch,
-    hue: "var(--color-yellow)",
+    hue: "var(--color-label-yellow)",
     name: "SEO program",
     meta: "Topics briefed, drafted, published and measured",
   },
   brand: {
     icon: IconPalette,
-    hue: "var(--color-orange)",
+    hue: "var(--color-label-orange)",
     name: "Brand kit",
     meta: "Voice, colour and type drawn from a source",
   },
   design: {
     icon: IconPenLine,
-    hue: "var(--color-cyan)",
+    hue: "var(--color-label-cyan)",
     name: "Design",
     meta: "Variants explored, one picked and built",
   },
   social: {
     icon: IconChat,
-    hue: "var(--color-yellow)",
+    hue: "var(--color-label-yellow)",
     name: "Social",
     meta: "Posts drafted, reviewed, scheduled and measured",
   },
