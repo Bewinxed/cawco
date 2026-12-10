@@ -278,9 +278,7 @@
             <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
               {#each running as task (task.id)}
                 <li class="flex min-w-0 items-baseline gap-space-2">
-                  <span class="flex-none type-code leading-sm text-tx-2"
-                    >{task.id}</span
-                  >
+                  <span class="flex-none type-code text-tx-2">{task.id}</span>
                   <span class="min-w-0 truncate type-label text-tx"
                     >{task.title}</span
                   >
