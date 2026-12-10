@@ -236,7 +236,7 @@
   >
     <!-- mark-line: the glyph, age and link-out stand in cells one title line tall, on the title's first line, beside words that wrap -->
     <div
-      class="group/row relative isolate col-span-full grid grid-cols-subgrid items-start gap-y-space-1 px-space-2 py-space-2 before:absolute before:inset-0 before:-z-1 before:rounded-sm before:transition-[background-color] before:duration-(--duration-fast) before:ease-in-out hover:not-active:before:bg-ui active:before:bg-ui-2"
+      class="group/row relative isolate col-span-full grid grid-cols-subgrid items-start focus-fill-within gap-y-space-1 px-space-2 py-space-2 before:absolute before:inset-0 before:-z-1 before:rounded-sm before:transition-[background-color] before:duration-(--duration-fast) before:ease-in-out hover:not-active:before:bg-ui active:before:bg-ui-2"
       data-slot="link-line"
     >
       <span class="mark-cell type-title" data-slot="glyph"
@@ -245,7 +245,7 @@
       <div class="flex min-w-0 flex-col gap-space-1" data-slot="link-main">
         <a
           aria-label={nameOf(link)}
-          class="block min-w-0 type-title text-tx no-underline after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-solid focus-visible:after:outline-accent focus-visible:after:-outline-offset-2"
+          class="block min-w-0 type-title text-tx no-underline after:absolute after:inset-0 after:rounded-sm outline-off"
           data-slot="link-title"
           href={link.url}
           rel="noreferrer"
