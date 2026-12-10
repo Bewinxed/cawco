@@ -122,7 +122,7 @@
           <div
             class={dockShellVariants({
               class:
-                "pointer-events-auto w-(--composer-w) min-w-0 px-space-3 max-desk:mx-space-3 max-desk:w-auto max-desk:flex-1",
+                "pointer-events-auto w-composer-w min-w-0 px-space-3 max-desk:mx-space-3 max-desk:w-auto max-desk:flex-1",
             })}
           >
             <LineFault

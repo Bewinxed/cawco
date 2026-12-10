@@ -41,7 +41,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MEASURED } from "../lint/design/measured.mjs";
-import { holdsAtRoot, isThemeVariable, lengthOf } from "./lib/css-length";
+import {
+  aliases,
+  holdsAtRoot,
+  isThemeVariable,
+  lengthOf,
+} from "./lib/css-length";
 import {
   classes,
   DASHBOARD,
@@ -510,7 +515,11 @@ for (const file of dashboardFiles().filter(scoped)) {
           ? variable
           : `--${RADIUS.test(utility) ? "radius" : "spacing"}-${slot}`;
         if (token === variable || isThemeVariable(token)) {
-          if (token !== variable && !additions.has(token)) {
+          if (
+            token !== variable &&
+            !additions.has(token) &&
+            !aliases(token, variable)
+          ) {
             tally.leave(place, `the theme already names ${token}`);
             continue;
           }
@@ -538,11 +547,17 @@ for (const file of dashboardFiles().filter(scoped)) {
         // A prop the component hands on, or a variable its callers set: a
         // slot, named as itself.
         const token = `--${isRadius ? "radius" : "spacing"}-${variable.slice(2)}`;
-        if (!(additions.has(token) || !isThemeVariable(token))) {
+        if (!(
+          additions.has(token) ||
+          aliases(token, variable) ||
+          !isThemeVariable(token)
+        )) {
           tally.leave(place, `the theme already names ${token}`);
           continue;
         }
-        if (!hoist(token, `var(${variable})`, file)) {
+        if (!(
+          aliases(token, variable) || hoist(token, `var(${variable})`, file)
+        )) {
           tally.leave(place, `cannot name ${token}`);
           continue;
         }
