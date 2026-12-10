@@ -178,3 +178,17 @@ scripts/lint/fixtures/design/planted-house-classes.svelte:36:16 house/no-hand-co
 scripts/lint/fixtures/design/planted-house-classes.svelte:37:14 house/no-recipe-outside-kit
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:39:18 house/no-color-share
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:39:6 house/no-style-sums
+scripts/lint/fixtures/design/PlantedTone.svelte:6:17 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:35:15 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:9:28 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:11:20 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:13:38 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:36:20 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:15:20 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:16:22 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:17:30 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:18:29 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:19:30 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:20:30 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.svelte:21:25 house/rhythm-steps
+scripts/lint/fixtures/design/planted-class-reach.ts:3:44 house/rhythm-steps
