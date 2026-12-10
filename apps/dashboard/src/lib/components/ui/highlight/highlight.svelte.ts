@@ -67,8 +67,8 @@ import { watchRendered } from "#lib/platform/rendered.js";
  * and the rows over it went missing for that frame (6ecede8b5). Held there,
  * the page's layers are the same at rest, mid-glide and after. A surface
  * that does not yet stand in view (a sheet resting or on its way in, ui/sheet
- * SheetFrame) sets `--surface-will-change` to `auto`, which the layers
- * inherit through the shadow root: lifted while the sheet slid in from off
+ * SheetFrame `data-layers-held`) says `--layers-held` on each host, which
+ * the layers read by a style query on the host: lifted while the sheet slid in from off
  * screen, the layers, and the rows above them that WebKit lifts with them,
  * were painted only at a later commit, and the phone's sidebar slid in
  * with its Recent rows missing for 6 to 8 frames (iOS 27.2 Simulator,
@@ -115,11 +115,17 @@ const LAYERS = `
   z-index: -1;
   box-sizing: border-box;
   opacity: 0;
-  will-change: var(--surface-will-change, opacity);
+  will-change: opacity;
   background-color: var(--color-ui);
 }
 :is([data-slot="highlight-ghost"], [data-slot="highlight-pill"]) {
-  will-change: var(--surface-will-change, opacity, translate);
+  will-change: opacity, translate;
+}
+@container style(--layers-held: held) {
+  [data-slot^="highlight-"],
+  :is([data-slot="highlight-ghost"], [data-slot="highlight-pill"]) {
+    will-change: auto;
+  }
 }
 [data-slot="highlight-ghost"] {
   display: none;

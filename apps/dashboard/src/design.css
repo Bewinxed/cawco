@@ -51,6 +51,18 @@
   initial-value: 0px;
 }
 
+/* A surface not yet standing in view holds its lists' highlight layers off
+   the compositor (ui/sheet SheetFrame `data-layers-held`; highlight.svelte.ts
+   `LAYERS`): said on each highlight host alone, never inherited, and read
+   by the layers in the host's shadow root through a style query. Set on
+   the sheet's root and inherited instead, its each change restyled every
+   element of the phone's sidebar (944 at its open and again as its slide
+   ended, 125-194ms at 4x CPU in Chromium). */
+@property --layers-held {
+  syntax: "*";
+  inherits: false;
+}
+
 /* How far down the box fixed elements stand in the app's shell stands while
    iOS pans the visible area to a field (Shell, platform/visible-viewport
    `visible.top`): written on the shell at each pan and read by its own
@@ -2851,6 +2863,11 @@
   :where([data-highlight]),
   :where([data-reflow]) {
     position: relative;
+  }
+  /* A sheet resting or on its way in holds its lists' highlight layers off
+     the compositor (`--layers-held`, above). */
+  :where([data-layers-held]) :where([data-highlight]) {
+    --layers-held: held;
   }
 }
 
