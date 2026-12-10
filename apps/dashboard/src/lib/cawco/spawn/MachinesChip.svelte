@@ -28,12 +28,20 @@
     open,
     onchange,
     ontoggle,
+    pressed = false,
   }: {
     machines: MachineItem[];
     selected: string[];
     open: boolean;
     onchange: (open: boolean) => void;
     ontoggle: (id: string) => void;
+    /**
+     * Start was pressed (NewSessionForm `pressed`): with no machine picked
+     * the chip then reads failed, beside the foot's line saying why. Before
+     * a press it stands as every other setting chip does: a field not yet
+     * filled is no mistake.
+     */
+    pressed?: boolean;
   } = $props();
   const picked = $derived(machines.filter((row) => selected.includes(row.id)));
   const label = $derived.by(() => {
@@ -75,7 +83,7 @@
   rows="[data-fh]"
   triggerClass={chipVariants({
     variant: "setting",
-    tone: picked.length ? undefined : "fail",
+    tone: pressed && picked.length === 0 ? "fail" : undefined,
     // Never wider than its row: a long name ends in its ellipsis.
     class: "min-w-0",
   })}
@@ -108,7 +116,7 @@
         presence={presenceOf(row)}
       />
       <Check
-        class="size-icon-md flex-none text-tx in-aria-pressed:text-accent transition-[opacity] duration-(--duration-base) ease-out"
+        class="size-icon-16 flex-none text-tx in-aria-pressed:text-accent transition-[opacity] duration-(--duration-base) ease-out"
         style={`opacity:${on ? 1 : 0}`}
       />
     </button>
@@ -140,7 +148,7 @@
     type="button"
   >
     <span data-slot="tile" class={iconTileVariants({ empty: true })}
-      ><Add class="size-icon-md" /></span
+      ><Add class="size-icon-16" /></span
     >
     <span class="type-label">{spawnWords.machines.connect}</span>
   </button>

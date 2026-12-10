@@ -12,21 +12,14 @@
 -->
 <script lang="ts">
   import { shellWords } from "@cawco/core/words/shell";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { rise } from "#lib/platform/motion/curves.svelte.js";
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const floatLevel = above("float");
 </script>
 
 <!-- Comes and goes as "Jump to latest" does, which shares its dock. -->
 <div
   aria-busy="true"
-  data-level={floatLevel}
   class={elevatedVariants({
     look: "note",
     class: "mark-line inline-flex items-center gap-space-2 type-label text-tx",

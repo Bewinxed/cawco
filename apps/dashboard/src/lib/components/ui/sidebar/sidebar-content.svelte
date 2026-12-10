@@ -3,9 +3,10 @@
   import { tv } from "#lib/utils.js";
 
   /** Its callers' looks: the rail's content, its sections set by their own
-      pads with no gap between them, a hairline at each end. */
+      pads with no gap between them, its foot fading under the rail's foot
+      while more stands below (design.css `scroll-edge-foot`). */
   const sidebarContentVariants = tv({
-    variants: { pad: { rail: "gap-0 py-space-1" } },
+    variants: { pad: { rail: "gap-0 scroll-edge-foot" } },
   });
 
   type SidebarContentLooks = VariantProps<typeof sidebarContentVariants>;

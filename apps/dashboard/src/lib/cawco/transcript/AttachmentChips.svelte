@@ -17,7 +17,7 @@
   import { humanSize } from "@cawco/core/attachments";
   import type { Component } from "svelte";
   import { pressVariants } from "#lib/components/ui/button/index.js";
-  import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { Chip as KitChip } from "#lib/components/ui/chip/index.js";
   import { IconArtifactCanvas, IconClose } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
@@ -44,7 +44,7 @@
   const folded = $derived(draft.canvas?.folded ? draft.canvas : null);
 
   /** One attachment as its chip draws it. */
-  interface Chip {
+  interface Attached {
     failed?: string;
     key: string;
     /** The lead: a picture's thumb (under the upload's ring while it goes up), the kind's glyph, or the upload's ring. */
@@ -61,7 +61,7 @@
   }
 
   const share = $props.id();
-  const chips = $derived<Chip[]>([
+  const chips = $derived<Attached[]>([
     ...draft.images.map((img, i) => ({
       key: `image:${img.name}:${i}`,
       name: img.name,
@@ -135,72 +135,18 @@
   const REMOVE = pressVariants({
     press: "scale",
     class:
-      "select-none grid place-items-center size-icon-lg rounded-xs text-tx-2 flex-none hover:bg-bg-2 hover:text-tx touch-hit pointer-hit",
+      "select-none grid place-items-center size-icon-20 rounded-xs text-tx-2 flex-none hover:bg-bg-2 hover:text-tx touch-hit pointer-hit",
   });
-  const CHIP = chipVariants({
-    variant: "tray",
-    class:
-      "gap-space-2 max-w-full ps-space-1 pe-space-1 type-label text-tx mark-line hit-gap-x-space-2 coarse:hit-gap-x-space-3",
-  });
-  const BODY =
-    "select-none inline-flex items-center gap-space-2 min-w-0 h-full p-0 text-start text-tx rounded-xs touch-hit pointer-hit mark-line";
 </script>
-
-{#snippet face(chip: Chip)}
-  <span
-    aria-hidden="true"
-    class="grid place-items-center size-icon-lg flex-none text-tx-2"
-    data-box
-  >
-    {#if chip.lead.kind === "thumb"}
-      <img
-        alt=""
-        class="col-start-1 row-start-1 size-icon-lg rounded-xs object-cover data-uploading:opacity-25"
-        data-uploading={chip.lead.progress !== undefined || undefined}
-        src={chip.lead.src}
-      />
-      {#if chip.lead.progress !== undefined}
-        <UploadRing
-          class="col-start-1 row-start-1 size-icon-md text-tx"
-          progress={chip.lead.progress}
-        />
-      {/if}
-    {:else if chip.lead.kind === "ring"}
-      <UploadRing class="size-icon-md" progress={chip.lead.progress} />
-    {:else}
-      {@const Glyph = chip.lead.glyph}
-      <Glyph class="size-icon-md" />
-    {/if}
-  </span>
-  {@const parts = nameParts(chip.name)}
-  <span class="flex min-w-0 items-baseline gap-space-1">
-    <span data-slot="att-name" class="flex min-w-0 whitespace-nowrap"
-      ><!-- The head is drawn only when there is one: an empty clipping box has
-           no text to stand on, and the name would align on its foot, not
-           its words' baseline. -->{#if parts.head}<span
-          class="min-w-0 truncate">{parts.head}</span
-        >{/if}<span class="flex-none">{parts.tail}</span></span
-    >
-    {#if chip.meta}
-      <span
-        data-slot="att-meta"
-        class={[
-          "flex-none whitespace-nowrap type-meta tabular-nums",
-          chip.failed ? "text-danger" : "text-tx-2",
-        ]}>{chip.meta}</span
-      >
-    {/if}
-  </span>
-{/snippet}
 
 {#if folded || chips.length > 0}
   <!-- In the composer's dock the row takes the pointer the composer does not;
        while the canvas stands, it stands in the grown shape over the field,
        above its surface; while an ask holds the composer it steps aside with
-       the rest. Its chips stand on the composer's edge, as the delegate
-       tray's do (the same tray chip), a step of room above and below; the
-       row wraps and never clips, so their rings and removes' touch areas
-       stand whole. -->
+       the rest. It stands as the delegate tray's row does: its chips start
+       on the composer's edge, a step of room above and below, and it wraps
+       rather than scrolls, so no clip cuts a chip's ring or its remove's
+       touch area. -->
   <div
     data-atts
     class="flex flex-wrap gap-space-2 py-space-2 pointer-events-auto transition-fade-show group-data-drawing/dock:relative group-data-drawing/dock:z-2 group-data-asking/dock:opacity-0 group-data-asking/dock:invisible group-data-asking/dock:transition-fade-hide"
@@ -209,42 +155,18 @@
   >
     {#if folded}
       <!-- The canvas, folded: a tap opens it again out of this box. -->
-      <span
-        data-slot="canvas-chip"
-        class={[CHIP, "data-canvas-hidden:invisible"]}
-        data-artifact={folded.id}
-        data-canvas-hidden={canvasHidden || undefined}
-        data-flip="pop"
-        bind:this={canvasChip}
-      >
-        <button
-          data-slot="canvas-open"
-          aria-label="Open the canvas"
-          class={["mark-line", pressVariants({ press: "scale", class: BODY })]}
-          onclick={onopencanvas}
-          type="button"
-        >
-          <span
-            data-box
-            aria-hidden="true"
-            class="grid place-items-center size-icon-lg flex-none text-tx-2"
-          >
-            {#if folded.thumb}
-              <img
-                alt=""
-                class="size-icon-lg rounded-xs object-cover"
-                src="data:image/png;base64,{folded.thumb}"
-              />
-            {:else}
-              <IconArtifactCanvas class="size-icon-md" />
-            {/if}
-          </span>
-          <span
-            data-slot="att-name"
-            class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-            >Canvas</span
-          >
-        </button>
+      {#snippet canvasLead()}
+        {#if folded.thumb}
+          <img
+            alt=""
+            class="size-icon-20 rounded-xs object-cover"
+            src="data:image/png;base64,{folded.thumb}"
+          />
+        {:else}
+          <IconArtifactCanvas class="size-icon-16 text-tx-2" />
+        {/if}
+      {/snippet}
+      {#snippet canvasRemove()}
         <button
           aria-label="Remove the canvas"
           class={REMOVE}
@@ -252,45 +174,64 @@
           onclick={onremovecanvas}
           type="button"
         >
-          <IconClose class="size-icon-md" />
+          <IconClose class="size-icon-16" />
         </button>
-      </span>
+      {/snippet}
+      <KitChip
+        data-artifact={folded.id}
+        data-canvas-hidden={canvasHidden || undefined}
+        unseen={canvasHidden}
+        data-flip="pop"
+        data-slot="canvas-chip"
+        lead={canvasLead}
+        name="Canvas"
+        onpress={onopencanvas}
+        pressLabel="Open the canvas"
+        trail={canvasRemove}
+        variant="tray"
+        bind:ref={canvasChip}
+      />
     {/if}
     {#each chips as chip (chip.key)}
-      <span
-        class={CHIP}
-        aria-busy={chip.lead.kind === "ring" ||
-          (chip.lead.kind === "thumb" && chip.lead.progress !== undefined) ||
-          undefined}
-        data-flip="pop"
-        title={chip.failed ? `${chip.name}: ${chip.failed}` : chip.name}
-      >
-        {#if chip.press}
-          <button
-            aria-label={chip.press.label}
-            class={pressVariants({
-              press: "scale",
-              class: [BODY, "press-tint hover:bg-ui"],
-            })}
-            data-box
-            onclick={chip.press.run}
-            type="button"
-          >
-            {@render face(chip)}
-          </button>
-        {:else if chip.lead.kind === "ring" || (chip.lead.kind === "thumb" && chip.lead.progress !== undefined)}
-          <span
-            aria-label={`Uploading ${chip.name}`}
-            class="inline-flex items-center gap-space-2 min-w-0"
-            data-box
-            role="status"
-          >
-            {@render face(chip)}
-          </span>
+      {@const uploading =
+        chip.lead.kind === "ring" ||
+        (chip.lead.kind === "thumb" && chip.lead.progress !== undefined)}
+      {#snippet lead()}
+        {#if chip.lead.kind === "thumb"}
+          <img
+            alt=""
+            class="col-start-1 row-start-1 size-icon-20 rounded-xs object-cover data-uploading:opacity-25"
+            data-uploading={chip.lead.progress !== undefined || undefined}
+            src={chip.lead.src}
+          />
+          {#if chip.lead.progress !== undefined}
+            <UploadRing
+              class="col-start-1 row-start-1 size-icon-16 text-tx"
+              progress={chip.lead.progress}
+            />
+          {/if}
+        {:else if chip.lead.kind === "ring"}
+          <UploadRing
+            class="size-icon-16 text-tx-2"
+            progress={chip.lead.progress}
+          />
         {:else}
-          <span class="inline-flex items-center gap-space-2 min-w-0" data-box>
-            {@render face(chip)}
-          </span>
+          {@const Glyph = chip.lead.glyph}
+          <Glyph class="size-icon-16 text-tx-2" />
+        {/if}
+      {/snippet}
+      {#snippet trail()}
+        {#if uploading}
+          <span class="sr-only" role="status">Uploading {chip.name}</span>
+        {/if}
+        {#if chip.meta}
+          <span
+            data-slot="att-meta"
+            class={[
+              "whitespace-nowrap type-meta tabular-nums",
+              chip.failed ? "text-danger" : "text-tx-2",
+            ]}>{chip.meta}</span
+          >
         {/if}
         <button
           aria-label={`Remove ${chip.name}`}
@@ -299,9 +240,21 @@
           onclick={chip.onremove}
           type="button"
         >
-          <IconClose class="size-icon-md" />
+          <IconClose class="size-icon-16" />
         </button>
-      </span>
+      {/snippet}
+      <KitChip
+        aria-busy={uploading || undefined}
+        data-flip="pop"
+        keep={nameParts(chip.name).tail}
+        {lead}
+        name={chip.name}
+        onpress={chip.press?.run}
+        pressLabel={chip.press?.label}
+        title={chip.failed ? `${chip.name}: ${chip.failed}` : chip.name}
+        {trail}
+        variant="tray"
+      />
     {/each}
   </div>
 {/if}

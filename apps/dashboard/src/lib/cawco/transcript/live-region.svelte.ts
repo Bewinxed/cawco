@@ -99,10 +99,6 @@ export class LiveRegion {
 
   readonly announced = new Set<string>();
 
-  // The delegate tray's news: a delegate started, finished or failed (polite),
-  // or has a question for the reader (assertive, cleared once it is said).
-  trayAlert = $state("");
-
   wasBusy: boolean;
 
   /**
@@ -287,18 +283,12 @@ export class LiveRegion {
       if (!(news && this.#host.active && this.#host.landed)) {
         return;
       }
+      // The delegate tray's news: a delegate started, finished or failed.
       untrack(() => {
         if (news.polite) {
           this.announcement = news.polite;
         }
-        this.trayAlert = news.assertive;
       });
-      if (news.assertive) {
-        const clear = setTimeout(() => {
-          this.trayAlert = "";
-        }, 5000);
-        return () => clearTimeout(clear);
-      }
     });
 
     $effect(() => {

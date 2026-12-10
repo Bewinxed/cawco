@@ -71,7 +71,7 @@
       type="button"
     >
       <span data-slot="tile" class={iconTileVariants()} style:color={item.hue}
-        ><Icon class="size-icon-md" /></span
+        ><Icon class="size-icon-16" /></span
       >
       <span
         data-slot="trigger-menu-label"

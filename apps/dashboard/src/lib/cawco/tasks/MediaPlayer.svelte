@@ -48,10 +48,7 @@
   import { track } from "#lib/platform/track.js";
   import MediaButton from "./MediaButton.svelte";
   import "./media-elements";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import type { PlayerElement } from "./media-elements";
   import { mediaProblem } from "./media-problem";
 
@@ -167,9 +164,6 @@
       ? { label: madeWords.exitFullScreen, icon: IconExitFullScreenLinear }
       : { label: madeWords.fullScreen, icon: IconFullScreenLinear }
   );
-
-  /** The row's capsule, a panel on the ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 {#snippet scrubber()}
@@ -285,7 +279,6 @@
         look: "panel",
         class: "glass-row rounded-pill p-glass-pad h-control-md w-full min-w-0",
       })}
-      data-level={panelLevel}
       data-glass
       {@attach placeItems}
       in:reveal

@@ -103,7 +103,7 @@
 <li
   class="@container/arow flex min-h-control-lg min-w-0 flex-col border-t border-t-ui"
   data-flip
-  style:--link-cols={"var(--spacing-space-3) minmax(0, 1fr) var(--spacing-icon-md)"}
+  style:--link-cols={"var(--spacing-space-3) minmax(0, 1fr) var(--spacing-icon-16)"}
 >
   <a
     data-setup={account.setupStep}
@@ -139,7 +139,7 @@
         <span
           aria-hidden="true"
           class="flex h-lh flex-none items-center"
-          data-box><IconWarningTriangle class="size-icon-sm flex-none" /></span
+          data-box><IconWarningTriangle class="size-icon-16 flex-none" /></span
         >
         <span><MorphText text={problem} /></span>
       </span>
@@ -148,7 +148,7 @@
       data-slot="chev"
       aria-hidden="true"
       class="col-(--area) row-(--area) flex text-tx-2 @max-sm/arow:row-1"
-      style:--area="chev"><IconChevronRight class="size-icon-md" /></span
+      style:--area="chev"><IconChevronRight class="size-icon-16" /></span
     >
   </a>
   {#if checkable}

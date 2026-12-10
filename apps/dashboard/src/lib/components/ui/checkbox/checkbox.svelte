@@ -69,23 +69,23 @@
      ticked, the neutral ring round its fill stands (pins 112, 113). -->
 <CheckboxPrimitive.Root
   class={cn(
-    "peer relative flex size-icon-lg coarse:size-6 shrink-0 items-center",
+    "peer relative flex size-icon-20 coarse:size-6 shrink-0 items-center",
     "justify-center rounded-xs border border-transparent focus-halo [--focus-border:transparent]",
     /* Drawn at 20px under a pointer and 24px under a finger, matching Switch's
        20px/24px thumb and HIG proportions, with a 16px/20px glyph; its hit
        area reaches 44px under a finger and 24px under a fine pointer
        (DESIGN.md, The 44 Touch Rule, The 24 Pointer Rule). */
     "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area hit-edge-hair",
-    /* A box that takes a tick: the edge rule's field (theme.css
-       `edge-field`), its ring over the contact shadow, recessed by night;
-       ticked or part ticked it fills with the accent inside the same
-       neutral ring. Under the pointer the box tints, under a press it tints
+    /* A box that takes a tick: cut into the surface it stands on, the
+       ladder's recess one step down from it, its ring over the sunk shadow
+       (theme.css `recess`; the owner's ruling, 2026-12-09: "it should always
+       be the current level - 1"); ticked or part ticked it fills with the
+       accent inside the same neutral ring. Under the pointer the box tints, under a press it tints
        further and shrinks (DESIGN.md, Motion: a compact control shrinks);
        a filled box lightens under the pointer. Its transparent border is
        what forced colours draw. */
-    "bg-bg edge-field",
+    "recess",
     "transition-[background-color,scale] duration-(--duration-fast) ease-out",
-    "dark:data-unchecked:bg-bg-2",
     "hover:not-disabled:data-unchecked:bg-ui",
     "active:not-disabled:data-unchecked:bg-ui-2",
     "hover:not-disabled:not-data-unchecked:bg-accent-surface-hover",
@@ -107,7 +107,7 @@
   {#snippet children({ checked, indeterminate })}
     <div
       data-grid
-      class="grid place-content-center text-current [&>svg]:size-icon-md coarse:[&>svg]:size-icon-lg"
+      class="grid place-content-center text-current [&>svg]:size-icon-16 coarse:[&>svg]:size-icon-20"
       data-slot="checkbox-indicator"
     >
       <!-- Both glyphs stay mounted in one cell: the dash fades in and out on

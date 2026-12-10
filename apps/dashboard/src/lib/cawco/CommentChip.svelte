@@ -36,13 +36,13 @@
   import { pinReference } from "@cawco/core/references";
   import { commentWords } from "@cawco/core/words/comments";
   import { previewWords } from "@cawco/core/words/preview";
-  import { Portal } from "bits-ui";
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { Chip } from "#lib/components/ui/chip/index.js";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import { IconArrowUpRight } from "#lib/icons.js";
+  import { IconArrowUpRight, IconComment } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import { ARTIFACT_GLYPH } from "./artifact-glyph";
@@ -61,7 +61,7 @@
   } from "./preview/artifact-doc";
   import { commentAttachments } from "./preview/comment-rows";
   import PinCard from "./preview/PinCard.svelte";
-  import PinMark, { markState } from "./preview/PinMark.svelte";
+  import { markState } from "./preview/PinMark.svelte";
   import { pinQuestions } from "./preview/pin-questions";
   import ThreadSheet from "./preview/ThreadSheet.svelte";
   import RowFault from "./RowFault.svelte";
@@ -136,7 +136,7 @@
   /** A mouse: resting on the chip opens it too. */
   const fine = new MediaQuery("(hover: hover) and (pointer: fine)");
 
-  let chip = $state<HTMLButtonElement>();
+  let chip = $state<HTMLElement>();
   let open = $state(false);
   /**
    * The phone's sheet, put away and still sliding down: it stays drawn until
@@ -428,7 +428,7 @@
     data-slot="thread-where"
   >
     <span class="mark-line flex min-w-0 flex-1 items-center gap-space-1">
-      <Glyph aria-hidden="true" class="size-icon-sm flex-none" data-box />
+      <Glyph aria-hidden="true" class="size-icon-16 flex-none" data-box />
       <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
         >{page?.title ?? ""}</span
       >
@@ -467,93 +467,95 @@
   />
 {/snippet}
 
-<!-- The chip stands in a line of text as a word does (ui/chip `inline`). -->
-<button
+<!-- The chip stands in a line of text as a word does (ui/chip `inline`):
+     the pin's numbered mark in its lead, its words, and an answered pin's
+     state in its trail. -->
+{#snippet pinLead()}
+  <!-- The comment glyph in the chip's raised lead, as any chip's mark
+       stands; the pin's number is its status,
+       in the trail (the owner's pin on the pin chip: "put the count in
+       status and the comment icon in the first slot"). -->
+  <IconComment class="block size-full" data-lead-glyph />
+{/snippet}
+{#snippet pinTrail()}
+  <span class="num text-tx-2" data-slot="state">{named?.number ?? ""}</span>
+  {#if answer}
+    <span class="text-tx-2">{stateWord}</span>
+  {/if}
+{/snippet}
+<Chip
   aria-controls={panelId}
   aria-expanded={open}
   aria-haspopup="dialog"
   aria-label={title}
-  class={chipVariants({ variant: "inline", class: "ps-space-1" })}
+  as="button"
   data-comment-chip={id}
   data-pin-chip={answer ? undefined : id}
   data-state={pin ? markState(pin) : undefined}
   data-unread={unread || undefined}
+  lead={pinLead}
+  name={words}
   onclick={press}
   onpointerenter={rest}
   onpointerleave={() => clearTimeout(restTimer)}
+  trail={pinTrail}
   type="button"
-  bind:this={chip}
->
-  <span data-slot="mark" class="inline-flex flex-none" data-box>
-    <PinMark
-      dot={unread ? "unread" : null}
-      gone={!!pin?.movedAt}
-      number={named?.number ?? null}
-      size="inline"
-      state={pin ? markState(pin) : "sent"}
-    />
-  </span>
-  <span data-slot="label">{words}</span>
-  {#if answer}
-    <span class="ms-space-1 flex-none text-tx-2" data-slot="state"
-      >{stateWord}</span
-    >
-  {/if}
-</button><RowFault
+  variant="inline"
+  bind:ref={chip}
+/><RowFault
   again={openWhere}
   class="inline-block max-w-full align-baseline"
   data-reference-refused
   reason={refusals.reason(refKey)}
-/><Portal>
-  {#if pin && phone.current}
-    <!-- A phone: the thread's bottom sheet, over the conversation, standing on a keyboard. -->
-    <div
-      class="pointer-events-none fixed inset-0 z-(--layer-float)"
-      data-comment-chip-panel={panelId}
-      id={panelId}
-      style:--keyboard-lift="{lift}px"
-    >
-      {#if open || sheetClosing}
-        <ThreadSheet
-          label={words}
-          onclose={() => close(false)}
-          onclosed={() => {
-            if (!open) {
-              sheetClosing = false;
-            }
-          }}
-          flush
-          {open}
-          tall
-        >
-          {@render thread(pin, true)}
-        </ThreadSheet>
-      {/if}
-    </div>
-  {:else if pin}
-    <HoverPanel
-      aria-label={words}
-      data-comment-chip-panel={panelId}
-      edge={place.edge}
-      flush
-      id={panelId}
-      key={open ? id : null}
-      onclose={() => close(false)}
-      role="dialog"
-      side="right"
-      style="--x: {place.x}px; --y: {place.y}; --origin: 0px; --room: {place.room}; --span: {place.span}px"
-    >
-      {#snippet children()}
-        <div
-          class="flex min-h-0 min-w-0 w-(--thread-w) max-h-(--thread-h) flex-col gap-space-2"
-          data-slot="thread-panel"
-          style:--thread-h="calc(var(--room) - 2 * var(--spacing-space-3) - 2px)"
-          style:--thread-w="calc(min(calc(var(--spacing) * 110), {place.span}px)
-          - 2px)"
-        >
-          {@render thread(pin)}
-        </div>
-      {/snippet}
-    </HoverPanel>
-  {/if}
-</Portal>
+/>{#if pin && phone.current}
+  <!-- A phone: the thread's bottom sheet, over the conversation, standing on a keyboard. -->
+  <div
+    class="pointer-events-none fixed inset-0 z-(--layer-float)"
+    data-comment-chip-panel={panelId}
+    id={panelId}
+    style:--keyboard-lift="{lift}px"
+    {@attach topLayer}
+  >
+    {#if open || sheetClosing}
+      <ThreadSheet
+        label={words}
+        onclose={() => close(false)}
+        onclosed={() => {
+          if (!open) {
+            sheetClosing = false;
+          }
+        }}
+        flush
+        {open}
+        tall
+      >
+        {@render thread(pin, true)}
+      </ThreadSheet>
+    {/if}
+  </div>
+{:else if pin}
+  <HoverPanel
+    aria-label={words}
+    data-comment-chip-panel={panelId}
+    edge={place.edge}
+    flush
+    id={panelId}
+    key={open ? id : null}
+    onclose={() => close(false)}
+    role="dialog"
+    side="right"
+    style="--x: {place.x}px; --y: {place.y}; --origin: 0px; --room: {place.room}; --span: {place.span}px"
+  >
+    {#snippet children()}
+      <div
+        class="flex min-h-0 min-w-0 w-(--thread-w) max-h-(--thread-h) flex-col gap-space-2"
+        data-slot="thread-panel"
+        style:--thread-h="calc(var(--room) - 2 * var(--spacing-space-3) - 2px)"
+        style:--thread-w="calc(min(calc(var(--spacing) * 110), {place.span}px) -
+        2px)"
+      >
+        {@render thread(pin)}
+      </div>
+    {/snippet}
+  </HoverPanel>
+{/if}

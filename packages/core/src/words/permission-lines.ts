@@ -2,9 +2,12 @@
 
 import type { PermissionPresentation } from "../permission-presentation";
 
-/** Who asks and where, as an ask's head names them: "Caw · cockpit". */
-export const askerLine = (presentation: PermissionPresentation): string =>
-  presentation.project
+/** Who asks and where, as an ask's head names them ("Caw in cockpit"): the project left out where it is the conversation's own (`here`). */
+export const askerLine = (
+  presentation: PermissionPresentation,
+  here?: string
+): string =>
+  presentation.project && presentation.project !== here
     ? `${presentation.asker} in ${presentation.project}`
     : presentation.asker;
 

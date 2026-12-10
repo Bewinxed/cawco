@@ -22,3 +22,17 @@ export const ARTIFACT_SESSION_REFUSED = {
   /** The artifact was deleted, or the session that made it was. */
   gone: 4404,
 } as const;
+
+/**
+ * The tab's answer to a question an agent asked on its artifact's elements
+ * (core element-asks.ts): the person's picks, by each question's text, sent
+ * on this socket as the dashboard's socket sends any answer of his. The hub
+ * takes it from the person's own tab alone, for a question on that tab's
+ * artifact.
+ */
+export const ARTIFACT_ANSWER = "artifact.answer";
+export interface ArtifactAnswer {
+  answers: Record<string, string>;
+  requestId: string;
+  type: typeof ARTIFACT_ANSWER;
+}

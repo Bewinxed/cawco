@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * The kit's Toaster in a frame of its own (its states file's): its layer
-   * held in a box (`contain: layout`, so the fixed layer stands in the
-   * frame), holding the toasts the mock sends it, each kept on screen. The
+   * held in a box that keeps it out of the top layer (`data-layer-frame`,
+   * ui/top-layer) and holds its fixed box (`contain: layout`), so the toasts
+   * stand in the frame, holding the toasts the mock sends it, each kept on screen. The
    * toaster takes its own id, so its toasts reach it alone. They go up
    * through the dashboard's one toast call, as the app's do.
    */
@@ -52,6 +53,7 @@
 
 <div
   class="relative h-(--frame-h) w-sm max-w-full overflow-clip contain-layout"
+  data-layer-frame
   style:--frame-h={`${height}px`}
 >
   <Toaster expand {id} position="bottom-right" visibleToasts={toasts.length} />

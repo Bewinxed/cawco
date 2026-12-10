@@ -52,7 +52,7 @@
       {#each INSTALL_CHECKS as check (check)}
         <li
           data-check-chip={check}
-          class="mark-line inline-flex h-icon-lg items-center gap-space-1 rounded-xs recess px-space-2 type-label text-tx"
+          class="mark-line inline-flex h-icon-20 items-center gap-space-1 rounded-xs recess px-space-2 type-label text-tx"
         >
           <StepMark state="future" size="sm" />
           <span>{CHECK_WORDS[check]}</span>

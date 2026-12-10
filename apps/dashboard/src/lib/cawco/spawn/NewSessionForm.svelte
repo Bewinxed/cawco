@@ -71,8 +71,6 @@
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import {
-    IconBolt as Bolt,
-    IconTranscript as Chat,
     IconToolFiles as Files,
     IconChevronLeft,
     IconKey,
@@ -2412,11 +2410,6 @@
             onclick={back}
           />
         </BarGlass>
-      {:else}
-        <span
-          class="inline-flex size-space-6 flex-none items-center justify-center rounded-xs bg-tx text-bg"
-          ><Bolt class="size-icon-sm" /></span
-        >
       {/if}
       <!-- Step 2's title is the move's question, "Move ~/code/chip to
          build-box?": it wraps whole, so its destination is never the part an
@@ -2482,8 +2475,7 @@
       <div class="group-data-stepped:hidden">
         <SectionHeader
           hue="var(--color-cyan)"
-          icon={Chat}
-          label={continueFrom ? spawnWords.nextStep : spawnWords.firstPrompt}
+          label={continueFrom ? spawnWords.nextStep : spawnWords.prompt}
         />
       </div>
       <div
@@ -2514,6 +2506,7 @@
             }}
             ontoggle={toggleMachine}
             open={popover === "machines"}
+            {pressed}
             selected={machineIds}
           />
           {#if sourceProject}

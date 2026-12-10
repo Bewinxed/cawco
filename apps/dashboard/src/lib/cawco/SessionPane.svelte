@@ -13,7 +13,6 @@
   import type { PermissionResult } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
   import { commonWords } from "@cawco/core/words/common";
-  import { conversationWords } from "@cawco/core/words/project-conversation";
   import { CONTINUED_IN } from "@cawco/core/words/relaunch";
   import { toolUpdateWords } from "@cawco/core/words/tool-updates";
   import { transcriptWords } from "@cawco/core/words/transcript";
@@ -51,6 +50,7 @@
     crossIn,
     crossOut,
     crossOutWith,
+    dur,
   } from "#lib/platform/motion/curves.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import { track } from "#lib/platform/track.js";
@@ -80,6 +80,7 @@
   import { minimizedAsks } from "./minimized-asks.svelte";
   import MoveWait from "./move/MoveWait.svelte";
   import { moveOf } from "./move.svelte";
+  import { paneSaid } from "./pane-said.svelte";
   import { ParkedQueue, provideParked } from "./parked/parked-queue.svelte";
   import { onPhone } from "./person.svelte";
   import { planProgress, planShows } from "./plan";
@@ -186,6 +187,12 @@
   import { SessionWaiting } from "./waiting/session-waiting.svelte";
   import WaitingCard from "./waiting/WaitingCard.svelte";
   import WaitingChip from "./waiting/WaitingChip.svelte";
+  import ConnectionWave, {
+    CONNECTION_WAVE,
+    CONNECTION_WAVE_NIGHT,
+    CONNECTION_WAVE_TINT,
+  } from "./wave/ConnectionWave.svelte";
+  import { DistortionWave } from "./wave/distortion-wave.svelte";
   import {
     type ComposerBinding,
     composerBindings,
@@ -1965,6 +1972,21 @@
       (!!firstAsk && minimizedAsks.has(askIdOf(firstAsk)))
   );
   /**
+   * The conversation's connection (pane-said.svelte.ts): while it cannot
+   * reach its agent, a distortion wave rises from under the composer and
+   * holds, and comes back once it can.
+   */
+  const said = $derived(paneSaid(session ?? undefined));
+  const wave = new DistortionWave(() => ({
+    out: said?.lost ?? false,
+    from: "bottom",
+    outMs: dur("--duration-loop") * 2,
+    backMs: dur("--duration-loop"),
+    numbers: CONNECTION_WAVE,
+    night: CONNECTION_WAVE_NIGHT,
+    tint: CONNECTION_WAVE_TINT,
+  }));
+  /**
    * The room this pane's transcript keeps clear at its foot for the
    * composer standing over it: the composer's rows as last drawn over this
    * conversation (Composer's `rows`: its panel with a minimized question's
@@ -2315,7 +2337,6 @@
   <Composer
     fleet={composerFleet}
     {agentName}
-    placeholder={caw ? conversationWords.placeholder : undefined}
     note={storedNote}
     ask={composerAsk}
     busy={session?.busy ?? false}
@@ -2363,6 +2384,7 @@
         "relative isolate flex min-h-0 flex-auto flex-col overflow-hidden",
         !docked && "timeline-scope-transcript-head",
       ]}
+      {@attach wave.attach}
     >
       <!-- A named state, not an empty pane: what happened, in one line,
                and the one thing that can be done about it. -->
@@ -2427,6 +2449,7 @@
       {#if writable}
         <FootFade />
       {/if}
+      <ConnectionWave {wave} />
     </div>
 
     <!-- The group draws the composer (PaneLeaf), on the server too. -->
@@ -2471,7 +2494,7 @@
 <div
   data-slot="pane"
   data-find-view={viewId}
-  class="relative flex min-h-0 min-w-0 flex-auto flex-col @container bg-bg-2"
+  class="relative flex min-h-0 min-w-0 flex-auto flex-col @container bg-(--ground)"
   {@attach measurePane}
 >
   {#if prestart}

@@ -9,10 +9,8 @@ import { tv } from "#lib/utils.js";
  * surface where transparency is reduced (DESIGN.md, Materials). Its inset
  * and its row are its caller's. Its controls are concentric with it
  * (tailwind-super-corners' `sc-concentric-*`): its 12px less their inset.
- * It is a level of its own: its caller sets `data-level` from
- * `above("panel")` on it, so its glass stands one step above what it
- * docks over and its controls one step above the glass (theme.css
- * `glass-ground`).
+ * Its glass stands one step above what it docks over and its controls one
+ * step above the glass (theme.css `glass-ground`).
  */
 export const dockShellVariants = tv({
   base: "reduced-transparency:backdrop-filter-none rounded-lg glass-ground edge-flow backdrop-blur-glass backdrop-saturate-160",

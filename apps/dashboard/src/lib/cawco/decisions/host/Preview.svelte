@@ -141,6 +141,12 @@
     stories?: unknown;
     width?: unknown;
   }> = $props();
+  /**
+   * The kit's image edge (theme.css `image-edge`), drawn inside the box:
+   * on the frame, or on its box where the frame is wider than the box and
+   * its far side would stand cut off.
+   */
+  const IMAGE_EDGE = "outline-1 -outline-offset-1 outline-image-edge";
   /** Where it finds what it draws and tells its shape: the decision page's media, or a reply's block's (page.svelte.ts `PreviewSource`). */
   const source = previewSourceHere();
   const id = $derived(String(props.artifact ?? ""));
@@ -857,7 +863,8 @@
       <iframe
         bind:this={frame}
         class={[
-          "block rounded-xs border-0 bg-bg outline-1 -outline-offset-1 outline-tx/10 transition-opacity duration-(--duration-base) not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)",
+          IMAGE_EDGE,
+          "block rounded-xs border-0 bg-bg transition-opacity duration-(--duration-base) not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)",
           screenTall === null && "max-h-vb-80",
           picture === undefined ? "w-full" : "flex-none",
           tall === null && screenTall === null && "aspect-16/10",
@@ -921,10 +928,7 @@
         reserved && (heldHeight === null ? "aspect-16/10" : "min-h-(--held-h)"),
         (room !== null || !(screen || tall !== null)) && "overflow-clip",
         // A frame wider than its box draws its edge on the box, the part it shows: on the frame, its far side stood cut off.
-        room !== null &&
-          drawn &&
-          shaped &&
-          "rounded-xs outline-1 -outline-offset-1 outline-tx/10",
+        room !== null && drawn && shaped && ["rounded-xs", IMAGE_EDGE],
       ]}
       data-cawco-embed-place={id}
       style:--held-h={reserved ? heldHeight : undefined}
@@ -993,8 +997,7 @@
             bind:this={frame}
             class={[
               "block rounded-xs border-0 bg-bg transition-opacity duration-(--duration-base)",
-              room === null &&
-                "w-full outline-1 -outline-offset-1 outline-tx/10",
+              room === null && ["w-full", IMAGE_EDGE],
               tall === null &&
                 screenTall === null &&
                 (screen

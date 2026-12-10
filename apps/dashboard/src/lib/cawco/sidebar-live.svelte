@@ -8,121 +8,41 @@
 </script>
 
 <script lang="ts">
-  import { Elevated } from "#lib/components/ui/elevated/index.js";
   /**
-   * The app's sidebar as it ships (Sidebar.svelte), fed a fleet shaped like
-   * the product's (sidebar-fixture.ts), in the corner of the shell that
-   * holds it:
-   *
-   * - `desk`: the rail at its default width beside the page, the desk's
-   *   sidebar toggle over its brand row (RailToggle).
-   * - `away`: the rail put away, as the shell's top bar stands then: the
-   *   toggle in its glass in the shell's corner, and the bar hosting the
-   *   conversation's tabs after it (PaneTabs, hosted), on its shelf over
-   *   the pane.
-   * - `sheet`: a phone, the sidebar open as its sheet from the leading edge
-   *   over its scrim, drawn in place (the portal off) in a phone-wide box
-   *   that holds its fixed surface (`contain: layout`).
-   *
-   * Every press does what it does in the app, the stage's navigation
-   * stubbed.
+   * The app's sidebar as it ships, fed a fleet shaped like the product's
+   * (sidebar-fixture.ts), in the real Shell at the frame's width
+   * (shell-screen.svelte): on a desk the Shell's rail (DeskRail, Sidebar) on
+   * the page's ground, its toggle over the brand row (RailToggle); on a
+   * phone the Shell's bar with the sidebar opened as its sheet, pressed open
+   * from the bar's toggle as a person opens it. `away`: the rail put away
+   * (the Shell's `railHidden`), the frame the screen's top band: the toggle
+   * in the bar's corner, the bar hosting the conversation's tabs; on a
+   * phone the bar alone, the sheet shut. Every press does what it does in
+   * the app, the stage's navigation stubbed.
    */
-  import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
-  import * as Sheet from "#lib/components/ui/sheet/index.js";
-  import RailToggle from "./RailToggle.svelte";
-  import Sidebar from "./Sidebar.svelte";
+  import ShellScreen from "./shell-screen.svelte";
   import { idOf } from "./sidebar-fixture";
-  import PaneTabs from "./workspace/PaneTabs.svelte";
-  import type { LeafNode } from "./workspace/workspace.svelte.js";
+  import { workspace } from "./workspace/workspace.svelte.js";
 
   let {
-    at,
+    away = false,
   }: {
-    /** Where the sidebar stands: the desk's rail, put away, or the phone's sheet. */
-    at: "desk" | "away" | "sheet";
+    /** The sidebar put away behind its toggle. */
+    away?: boolean;
   } = $props();
 
-  /** The rail is put away: where the story stands it, until the toggle is pressed. */
-  let away = $derived(at === "away");
-
-  /** The conversation open in front and two more beside it, as the bar hosts them. */
-  const drawing = $props.id();
-  const leaf = $state<LeafNode>({
-    id: `rail-away-${drawing}`,
-    t: "l",
-    tabs: [idOf(1), idOf(2), idOf(4)],
-    active: idOf(1),
-  });
-  const layer = provideHangLayer(drawing);
+  // The conversation open in front and two more beside it, as the bar
+  // hosts them.
+  for (const n of [2, 4, 1]) {
+    workspace.reveal(idOf(n));
+  }
 </script>
 
-{#if at === "sheet"}
-  <!-- A phone's screen: 390 wide, as the graph's phone width. -->
-  <div
-    class="relative h-190 w-97.5 max-w-full overflow-clip bg-bg-2 contain-layout"
-  >
-    <Sheet.Root open>
-      <Sheet.Content
-        class="w-rail-sheet"
-        escapeKeydownBehavior="ignore"
-        interactOutsideBehavior="ignore"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        pad="none"
-        portalProps={{ disabled: true }}
-        side="left"
-        title="Navigation"
-        titleHidden
-        trapFocus={false}
-      >
-        <Sidebar narrow onsearch={() => undefined} sheet />
-      </Sheet.Content>
-    </Sheet.Root>
-  </div>
+{#if away}
+  <ShellScreen
+    band="calc(var(--spacing-top-bar) + var(--spacing-space-8))"
+    railHidden
+  />
 {:else}
-  <!-- The shell's corner: the rail on the page's ground, as the Shell lays
-       them out (its `rail` aside), the toggle over both. -->
-  <div
-    class={[
-      "relative flex w-(--frame-w) max-w-full overflow-clip bg-bg-2",
-      away ? "h-(--away-h) flex-col" : "h-190",
-    ]}
-    data-hang-layer={layer.id}
-    data-slot="shell"
-    style:--frame-w="calc(var(--spacing-rail) + var(--spacing-board-column))"
-    style:--away-h="calc(var(--spacing-top-bar) + var(--spacing-space-8))"
-  >
-    {#if away}
-      <!-- The top bar hosting the tabs: the toggle's room, then the strip,
-           on the shelf (Shell `top`), the pane's ground under it. -->
-      <header
-        class="flex h-top-bar shrink-0 items-center shelf-hairline"
-        data-slot="top"
-      >
-        <div
-          aria-hidden="true"
-          class="box-content h-control-md w-control-md flex-none ps-space-2"
-          data-slot="rail-show"
-        ></div>
-        <div class="flex min-w-0 flex-1 self-stretch">
-          <PaneTabs hosted {leaf} />
-        </div>
-      </header>
-      <div class="level-pane flex-auto bg-(--ground)"></div>
-    {:else}
-      <aside
-        class="box-content flex w-rail min-w-0 flex-none p-bar-inset pe-0"
-        data-slot="rail"
-      >
-        <Elevated as="div" class="min-w-0 flex-1" flush look="panel">
-          <Sidebar narrow={false} toggleRoom />
-        </Elevated>
-      </aside>
-    {/if}
-    <RailToggle
-      {away}
-      onclick={() => {
-        away = !away;
-      }}
-    />
-  </div>
+  <ShellScreen opens={'[data-slot="burger"]'} />
 {/if}

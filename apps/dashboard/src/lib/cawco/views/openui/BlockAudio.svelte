@@ -40,7 +40,7 @@
       })}
       data-slot="sound-still"
     >
-      <IconAudio class="size-icon-md flex-none" />
+      <IconAudio class="size-icon-16 flex-none" />
       <span class="min-w-0 type-meta wrap-anywhere">
         {caption || name}
         <span class="sr-only">({transcriptWords.blockAudioStill})</span>

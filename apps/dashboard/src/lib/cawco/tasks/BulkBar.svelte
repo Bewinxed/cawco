@@ -32,10 +32,7 @@
   import TaskRing from "#lib/cawco/TaskRing.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
@@ -111,9 +108,6 @@
       onlabel(next);
     }
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const floatLevel = above("float");
 </script>
 
 <div
@@ -121,7 +115,6 @@
   data-slot="bulk"
   data-safe-bottom
   aria-label="Selected tasks"
-  data-level={floatLevel}
   class={elevatedVariants({
     look: "float",
     class:

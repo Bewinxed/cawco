@@ -141,6 +141,13 @@
   syntax: "*";
   inherits: false;
 }
+/* How long a scroller's foot fades over (scroll-edge-foot): the band while
+   more stands below, nothing at its end. Registered so the scroll can run it. */
+@property --foot-run {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 /* How far a stretch of a nesting line is cut back from its right and from
    its foot while the line draws (.kit-tree-line, motion/branch), registered so the
    fold can move them. At rest neither cuts: well clear of the stretch. */
@@ -164,37 +171,6 @@
   syntax: "<number>";
   inherits: false;
   initial-value: 0;
-}
-/* How chosen a folder tab is (components/ui/fluid-tabs TabItem, `--pick`),
-   typed so a choice interpolates the one number and everything drawn from
-   it follows on its clock. Set on the tab and handed down only along the
-   path to the three that read it (the sheet, the rim, the strong ink:
-   `pick-inherit`): inherited by every element under the tab, each frame of
-   a choice restyled all of them, ~50 a tab. */
-@property --pick {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0;
-}
-/* The fluid track's come-forward clock (TabsList, `tab-come-forward`): a
-   number the run carries from 0 to 1, which nothing draws. And a tab's rank
-   in the stack (`--z`, the track's; `--z-rest`, from the order and the value
-   until the track ranks it), read only on the box that carries it. Not
-   inherited: as plain custom properties each new rank restyled everything
-   its tab holds, 430 elements a choice. No initial value (`*`), so a box the
-   track has not ranked yet still falls back to its rest rank. */
-@property --forward {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0;
-}
-@property --z {
-  syntax: "*";
-  inherits: false;
-}
-@property --z-rest {
-  syntax: "*";
-  inherits: false;
 }
 
 /* The custom properties script reads as numbers (parseFloat of
@@ -237,7 +213,32 @@
   inherits: true;
   initial-value: 0px;
 }
+@property --focus-ring-w {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --spacing-measure {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --spacing-tile-px {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --spacing-tile-picture-compact {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 @property --spacing-row-compact {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --spacing-glass-item {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
@@ -308,14 +309,9 @@
   inherits: true;
   initial-value: 1.45;
 }
-@property --tab-rim-taper {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 32;
-}
-/* A folder tab track's shape (fluid-tabs TabsList, tab-strips), read by
-   its tabs and the cards that hang from them; a bar glass's join sets its
-   own --flare. Unset, each reads 0px, as each read's fallback was. */
+/* A tab track's shape (fluid-tabs TabsList, tab-strips), read by the
+   cards that hang from its tabs; a bar glass's join sets its own --flare.
+   Unset, each reads 0px, as each read's fallback was. */
 @property --flare {
   syntax: "<length>";
   inherits: true;
@@ -357,13 +353,6 @@
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
-}
-/* A tab rim's weight (tab-rim-w); 1 where none is set, as the rim's band
-   (clip-tab-rim) reads it. */
-@property --rim-w {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 1;
 }
 
 @layer base {
@@ -563,6 +552,21 @@
     --safe-bottom: 0px;
   }
 
+  /* A float in the top layer (ui/top-layer) is a popover to the platform,
+     which draws nothing round it and places it nowhere: its own recipe
+     and its layer's box do both. */
+  [popover] {
+    inset: auto;
+    inline-size: auto;
+    block-size: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    color: inherit;
+    background: none;
+  }
+
   /* The body's background is the screen's bottom edge (cawco/ScreenEdges). */
   body {
     @apply text-tx;
@@ -571,11 +575,14 @@
   }
 
   /* The mono face never ligates: here for code, and in the `font-mono`
-     utility (the behaviours, below) for everything else set in it. */
+     utility (the behaviours, below) for everything else set in it. Its
+     features are the code role's (theme.css `--type-code-features`: a
+     slashed zero where the mono draws one). */
   code,
   pre {
     font-family: var(--font-mono);
     font-variant-ligatures: none;
+    font-feature-settings: var(--type-code-features);
   }
 
   /* Headings balance their lines, a heading drawn as a div by its
@@ -636,18 +643,18 @@
     }
     &::-webkit-slider-thumb {
       appearance: none;
-      inline-size: var(--spacing-icon-md);
-      block-size: var(--spacing-icon-md);
+      inline-size: var(--spacing-icon-16);
+      block-size: var(--spacing-icon-16);
       margin-block-start: calc(
-        (var(--spacing-space-1) - var(--spacing-icon-md)) / 2
+        (var(--spacing-space-1) - var(--spacing-icon-16)) / 2
       );
       border: none;
       border-radius: var(--radius-pill);
       background: var(--color-accent);
     }
     &::-moz-range-thumb {
-      inline-size: var(--spacing-icon-md);
-      block-size: var(--spacing-icon-md);
+      inline-size: var(--spacing-icon-16);
+      block-size: var(--spacing-icon-16);
       border: none;
       border-radius: var(--radius-pill);
       background: var(--color-accent);
@@ -736,8 +743,8 @@
      Solar's icons and the local glyphs are drawn at width="1.2em", which
      would size them off the text beside them; this replaces it. */
   svg[width="1.2em"] {
-    width: var(--spacing-icon-md);
-    height: var(--spacing-icon-md);
+    width: var(--spacing-icon-16);
+    height: var(--spacing-icon-16);
   }
 
   /* Numbers that sit in columns line up. Anywhere else a changing figure
@@ -994,7 +1001,7 @@
    `@max-desk/shell`). Set by the stylesheet, so his box and its offsets
    stand at their size from the first paint, before the script has read it. */
 @utility caw-head-side {
-  --side: var(--spacing-icon-md);
+  --side: var(--spacing-icon-16);
   /* `@max-desk/shell`: the shell container under the desk width. */
   @container shell (width < --theme(--container-desk)) {
     --side: var(--spacing-space-6);
@@ -1104,19 +1111,6 @@
 /* No transition, as `transition: none` writes it: every longhand back to its
    initial value. Tailwind's `transition-none` sets only the property, and
    leaves a duration and curve the element set elsewhere. */
-/* The folder tab's `--pick` taken from the parent: each element on the path
-   from the tab to a reader of it (TabItem; `@property --pick` above does not
-   inherit). */
-@utility pick-inherit {
-  --pick: inherit;
-}
-/* A chosen folder tab's muted name going out as its strong copy comes in, on
-   the choice's clock (`--pick`): the text swap's other half, so a chosen
-   tab reads in the strong ink alone, never the muted one under it. */
-@utility pick-out {
-  opacity: calc(1 - var(--pick, 0));
-}
-
 @utility transition-off {
   transition: none;
 }
@@ -1182,7 +1176,6 @@
 /* The muted and subtle inks gone strong inside a control (press-tint sets
    these two and two more). */
 @utility inks-strong {
-  --color-tx-2: var(--color-tx);
   --color-tx-2: var(--color-tx);
 }
 /* Custom properties a component reads, each set from another under a
@@ -1271,6 +1264,12 @@
 @utility max-h-inherit {
   max-height: inherit;
 }
+/* A question's background (transcript/Prompt `context`): half the card's
+   room (`--ask-max`, the composer's), so the question and its options under
+   it stay where they are answered while it scrolls. */
+@utility max-h-ask-context {
+  max-height: calc(var(--ask-max) / 2);
+}
 /* A clamp taken off as the source wrote it: Tailwind's `line-clamp-none`
    also sets overflow, display and orientation. */
 @utility line-clamp-undo {
@@ -1350,6 +1349,18 @@
   &[data-state="closed"] {
     animation: fade-out var(--duration-fast) var(--ease-out) both;
   }
+}
+
+/* A run of words that fades out at its end under a control standing over
+   it (a tab's close, TabItem `over`): whole up to a step before the
+   control, gone where it stands. */
+@utility fade-under-end {
+  mask-image: linear-gradient(
+    to right,
+    var(--color-tx)
+      calc(100% - var(--spacing-control-xs) - var(--spacing-space-4)),
+    transparent calc(100% - var(--spacing-control-xs))
+  );
 }
 
 /* The thinking indicator's light: three words wide, ink-strong at its
@@ -1484,6 +1495,75 @@
   grid-template-columns: subgrid;
   align-items: center;
 }
+/* An inline chip's raised section (ui/chip `chipSections`): its lead or its
+   trail, one step above the chip (`lift`) with no ring of its own, the chip
+   alone drawing the edge; it fills the chip's height, holds what it holds
+   centred, and parts from the name by a soft divider on its inner side. The
+   chip's hover wash (`--chip-wash`) lies over it as over the rest, so the
+   chip hovers as one piece. A section holding a mark (a glyph, a status
+   glyph) is square, the room round the mark the same on every side
+   (`--chip-room`); one holding words takes a step of room either side. */
+@utility chip-section {
+  @apply lift flex-none self-stretch border-ui;
+  --lift-ring: transparent;
+  box-sizing: content-box;
+  background-image: linear-gradient(var(--chip-wash), var(--chip-wash));
+  padding: var(--chip-room);
+  &:not(:has(> svg, > [data-slot="live-dot"], > [data-slot="agent-mark"])) {
+    padding-block: 0;
+    padding-inline: var(--spacing-space-1);
+  }
+}
+@utility chip-lead {
+  @apply chip-section grid place-items-center rounded-s-xs border-e;
+  /* Its glyph (`data-lead-glyph`) a piece standing on the slot's step, in
+     the opposite scheme (the owner's pick of the raised lead, 2026-12-07):
+     the ground of the level it stands at (two steps up from the chip's
+     surface: the chip and the slot each lift) as the other scheme draws it, its own `color-scheme` flipped so the token's light-dark()
+     takes the other side (the kit's `dark` variant, which reads a frame's
+     `data-scheme` as well as the root's class), with the lift's contact and
+     step shadows under it. */
+  & > svg[data-lead-glyph] {
+    color-scheme: dark;
+    @variant dark {
+      color-scheme: light;
+    }
+    color: var(--ground);
+    filter: drop-shadow(var(--edge-contact)) drop-shadow(var(--edge-step));
+  }
+}
+@utility chip-trail {
+  @apply chip-section flex items-center justify-center gap-space-1 rounded-e-xs border-s;
+}
+
+/* Cards of mixed heights in lanes (ui/bento): CSS Grid Lanes, each card
+   under the one before it in the shortest lane, as many lanes as the box
+   takes at an ask card's width; `display: grid` stands where the browser
+   has no grid lanes until the polyfill (ui/bento lanes.ts, which reads
+   `--grid-lanes-polyfill` and the template as computed) lays it out. A
+   card marked `data-wide` spans two lanes while the box holds two
+   (`data-pairs`, lanes.ts). */
+@utility bento {
+  --grid-lanes-polyfill: 1;
+  --grid-template-columns: repeat(
+    auto-fill,
+    minmax(var(--spacing-ask-card), 1fr)
+  );
+  display: grid;
+  display: grid-lanes;
+  grid-template-columns: var(--grid-template-columns);
+  align-items: start;
+  gap: var(--spacing-space-3);
+  &[data-pairs] > [data-wide] {
+    grid-column: span 2;
+  }
+}
+/* Words or lanes that take the rest of the row beside a column an ask
+   card wide (Home's needs beside Moving and Came back, home/shapes
+   NeedGrid). */
+@utility grid-cols-fluid-card {
+  grid-template-columns: minmax(0, 1fr) var(--spacing-ask-card);
+}
 /* Rows of three pickers (model, mode, account) on fixed shares of the row,
    never their contents' widths, so a pick or a reset coming in changes its
    own chip and moves no other; a long name truncates in its chip. */
@@ -1575,428 +1655,6 @@
   &[data-playing] > [data-caw-face] {
     visibility: hidden;
   }
-}
-
-/* A folder tab's drawn parts (fluid-tabs TabItem): the sheet's fill picked
-   in by `--pick`, its hover fill, the status rim's strength, glow, stroke
-   and ink, and the chosen tab's square-shouldered hit with its flared foot. */
-@utility rim-strength {
-  opacity: calc(
-    var(--rim-rest, 0) + (var(--rim-full, 0) - var(--rim-rest, 0)) * var(--pick)
-  );
-}
-@utility rim-glow {
-  filter: drop-shadow(
-    0 0 calc(var(--spacing) * 1.5)
-      color-mix(in oklab, var(--rim-ink, transparent) 50%, transparent)
-  );
-}
-/* A rim's width (`tab-rim-width`), whole under Increase Contrast and reduced
-   transparency: a folder tab's (TabsList) and a comment pin's alike. */
-@utility tab-rim-w {
-  --rim-w: var(--tab-rim-width, 1);
-
-  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-    --rim-w: 1;
-  }
-}
-@utility clip-tab-foot {
-  clip-path: shape(
-    from 0 100%,
-    arc to var(--flare) calc(100% - var(--flare)) of var(--flare) ccw,
-    line to var(--flare) 0,
-    line to calc(100% - var(--flare)) 0,
-    line to calc(100% - var(--flare)) calc(100% - var(--flare)),
-    arc to 100% 100% of var(--flare) ccw,
-    close
-  );
-}
-
-/* A folder tab's outline, fold-path.ts's in CSS, on a box one flare wider
-   than the tab each side (TabItem `fold`): from the start foot's tip on the
-   shelf, round the flare up to the tab's edge, up the side (brought in at the
-   top by its slope), round the shoulder, across the top and down the other
-   side to the end foot's tip. Drawn at any width by the stylesheet alone, so
-   the server's HTML has each tab's shape with nothing measured. Its pose:
-   each side's spread (`--spread-start`, `--spread-end`: 1 flared, 0 folded
-   under its neighbour) and tuck (`--tuck-start`, `--tuck-end`, px), and
-   `--fold-in` px in from the edge all round where a hang's stroke stands on
-   it (motion/hang-shape `HALF`). */
-@utility tab-fold-geometry {
-  --fold-d: var(--fold-in, 0px);
-  --fold-l: calc(var(--flare) + var(--fold-d) + var(--tuck-start, 0px));
-  --fold-r: calc(100% - var(--flare) - var(--fold-d) - var(--tuck-end, 0px));
-  --fold-t0: calc((var(--flare) + var(--fold-d)) * var(--spread-start, 1));
-  --fold-t1: calc((var(--flare) + var(--fold-d)) * var(--spread-end, 1));
-  --fold-y0: calc(100% + var(--fold-d) * max(var(--spread-start, 1), 0));
-  --fold-y1: calc(100% + var(--fold-d) * max(var(--spread-end, 1), 0));
-  --fold-foot: calc(100% - var(--flare));
-  --fold-shoulder: calc(var(--radius) - var(--fold-d));
-  --fold-rim: calc(var(--rim-w, 1) * 1px);
-}
-@utility clip-tab-fold {
-  clip-path: shape(
-    from calc(var(--fold-l) - var(--fold-t0)) var(--fold-y0),
-    curve to var(--fold-l) var(--fold-foot) with
-      calc(var(--fold-l) - var(--fold-t0) + 0.5523 * var(--fold-t0))
-      var(--fold-y0) / var(--fold-l)
-      calc(var(--fold-foot) + 0.5523 * var(--fold-t0)),
-    line to calc(var(--fold-l) + var(--slope-start)) var(--radius),
-    arc to calc(var(--fold-l) + var(--slope-start) + var(--fold-shoulder))
-      var(--fold-d) of var(--fold-shoulder) cw,
-    line to calc(var(--fold-r) - var(--slope-end) - var(--fold-shoulder))
-      var(--fold-d),
-    arc to calc(var(--fold-r) - var(--slope-end)) var(--radius) of
-      var(--fold-shoulder) cw,
-    line to var(--fold-r) var(--fold-foot),
-    curve to calc(var(--fold-r) + var(--fold-t1)) var(--fold-y1) with
-      var(--fold-r) calc(var(--fold-foot) + 0.5523 * var(--fold-t1)) /
-      calc(var(--fold-r) + var(--fold-t1) - 0.5523 * var(--fold-t1))
-      var(--fold-y1),
-    close
-  );
-}
-/* The rim: the band `--rim-w` wide inside the outline (`clip-tab-fold`),
-   the outline and the same outline stepped in by it, the shoulders' radius
-   less it and each foot's turn more, filled between them. */
-@utility clip-tab-rim {
-  --fold-s0: calc(
-    var(--fold-l) - var(--fold-t0) + var(--fold-rim) *
-      (1 - var(--spread-start, 1))
-  );
-  --fold-s1: calc(
-    var(--fold-r) + var(--fold-t1) - var(--fold-rim) *
-      (1 - var(--spread-end, 1))
-  );
-  clip-path: shape(
-    evenodd from calc(var(--fold-l) - var(--fold-t0)) var(--fold-y0),
-    curve to var(--fold-l) var(--fold-foot) with
-      calc(var(--fold-l) - var(--fold-t0) + 0.5523 * var(--fold-t0))
-      var(--fold-y0) / var(--fold-l)
-      calc(var(--fold-foot) + 0.5523 * var(--fold-t0)),
-    line to calc(var(--fold-l) + var(--slope-start)) var(--radius),
-    arc to calc(var(--fold-l) + var(--slope-start) + var(--fold-shoulder))
-      var(--fold-d) of var(--fold-shoulder) cw,
-    line to calc(var(--fold-r) - var(--slope-end) - var(--fold-shoulder))
-      var(--fold-d),
-    arc to calc(var(--fold-r) - var(--slope-end)) var(--radius) of
-      var(--fold-shoulder) cw,
-    line to var(--fold-r) var(--fold-foot),
-    curve to calc(var(--fold-r) + var(--fold-t1)) var(--fold-y1) with
-      var(--fold-r) calc(var(--fold-foot) + 0.5523 * var(--fold-t1)) /
-      calc(var(--fold-r) + var(--fold-t1) - 0.5523 * var(--fold-t1))
-      var(--fold-y1),
-    close,
-    move to var(--fold-s0) calc(var(--fold-y0) + var(--fold-rim)),
-    curve to calc(var(--fold-l) + var(--fold-rim)) var(--fold-foot) with
-      calc(
-        var(--fold-s0) + 0.5523 *
-          (var(--fold-l) + var(--fold-rim) - var(--fold-s0))
-      )
-      calc(var(--fold-y0) + var(--fold-rim)) /
-      calc(var(--fold-l) + var(--fold-rim))
-      calc(
-        var(--fold-foot) + 0.5523 *
-          (var(--fold-y0) + var(--fold-rim) - var(--fold-foot))
-      ),
-    line to calc(var(--fold-l) + var(--slope-start) + var(--fold-rim))
-      var(--radius),
-    arc to calc(var(--fold-l) + var(--slope-start) + var(--fold-shoulder))
-      calc(var(--fold-d) + var(--fold-rim)) of
-      calc(var(--fold-shoulder) - var(--fold-rim)) cw,
-    line to calc(var(--fold-r) - var(--slope-end) - var(--fold-shoulder))
-      calc(var(--fold-d) + var(--fold-rim)),
-    arc to calc(var(--fold-r) - var(--slope-end) - var(--fold-rim))
-      var(--radius) of calc(var(--fold-shoulder) - var(--fold-rim)) cw,
-    line to calc(var(--fold-r) - var(--fold-rim)) var(--fold-foot),
-    curve to var(--fold-s1) calc(var(--fold-y1) + var(--fold-rim)) with
-      calc(var(--fold-r) - var(--fold-rim))
-      calc(
-        var(--fold-foot) + 0.5523 *
-          (var(--fold-y1) + var(--fold-rim) - var(--fold-foot))
-      ) /
-      calc(
-        var(--fold-s1) - 0.5523 *
-          (var(--fold-s1) - var(--fold-r) + var(--fold-rim))
-      )
-      calc(var(--fold-y1) + var(--fold-rim)),
-    close
-  );
-}
-/* The rim's ink tapering up from each foot's tip (fold-path.ts
-   `taperStops`): at a height, the ink of the stroke that far along it from
-   the tip, `1 - (1 - s/taper)^6` (`tab-rim-taper`), round the flare at
-   `flare + rim / 2` and up the side past it, whole at the taper's end or
-   the shoulder, whichever comes first. The flare is read as a number (its
-   angle's tangent, `atan2(flare, 1px)`), the stops sampled along the
-   stroke; the mask reads only each stop's alpha. */
-@utility mask-tab-taper {
-  --fold-flare: calc(
-    sin(atan2(var(--flare), 1px)) / cos(atan2(var(--flare), 1px))
-  );
-  --fold-mid: calc(var(--fold-flare) + var(--rim-w, 1) / 2);
-  --fold-turn: calc(var(--fold-mid) * pi / 2);
-  --fold-run: max(0, var(--tab-rim-taper) - var(--fold-turn));
-  --fold-whole: calc(100% - var(--radius));
-  mask-image: linear-gradient(
-    to top,
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(1 - min(1, var(--fold-mid) * 0 / var(--tab-rim-taper)), 6)
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) * 0, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 - min(1, var(--fold-mid) * 0.2618 / var(--tab-rim-taper)),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) * 0.03407, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 - min(1, var(--fold-mid) * 0.5236 / var(--tab-rim-taper)),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) * 0.13397, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 - min(1, var(--fold-mid) * 0.7854 / var(--tab-rim-taper)),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) * 0.29289, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 - min(1, var(--fold-mid) * 1.0472 / var(--tab-rim-taper)),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) * 0.5, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 - min(1, var(--fold-mid) * 1.309 / var(--tab-rim-taper)),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) * 0.74118, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 - min(1, var(--fold-mid) * 1.5708 / var(--tab-rim-taper)),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) * 1, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 -
-                      min(
-                        1,
-                        (var(--fold-turn) + 0.16667 * var(--fold-run)) /
-                          var(--tab-rim-taper)
-                      ),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) + 0.16667 * var(--fold-run) * 1px, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 -
-                      min(
-                        1,
-                        (var(--fold-turn) + 0.33333 * var(--fold-run)) /
-                          var(--tab-rim-taper)
-                      ),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) + 0.33333 * var(--fold-run) * 1px, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 -
-                      min(
-                        1,
-                        (var(--fold-turn) + 0.5 * var(--fold-run)) /
-                          var(--tab-rim-taper)
-                      ),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) + 0.5 * var(--fold-run) * 1px, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 -
-                      min(
-                        1,
-                        (var(--fold-turn) + 0.66667 * var(--fold-run)) /
-                          var(--tab-rim-taper)
-                      ),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) + 0.66667 * var(--fold-run) * 1px, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 -
-                      min(
-                        1,
-                        (var(--fold-turn) + 0.83333 * var(--fold-run)) /
-                          var(--tab-rim-taper)
-                      ),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) + 0.83333 * var(--fold-run) * 1px, var(--fold-whole)),
-    color-mix(
-        in srgb,
-        var(--color-tx)
-          calc(
-            100% *
-              (
-                1 -
-                  pow(
-                    1 -
-                      min(
-                        1,
-                        (var(--fold-turn) + 1 * var(--fold-run)) /
-                          var(--tab-rim-taper)
-                      ),
-                    6
-                  )
-              )
-          ),
-        transparent
-      )
-      min(var(--flare) + 1 * var(--fold-run) * 1px, var(--fold-whole)),
-    var(--color-tx) var(--fold-whole)
-  );
-}
-
-/* A tab's sheet, chosen and under the pointer; either gives way to the
-   press fill its tab hands it while its hit is held (`--sheet-press`,
-   fluid-tabs TabItem). Then the rim's ink. */
-@utility bg-tab-sheet {
-  background-color: var(
-    --sheet-press,
-    color-mix(
-      in oklab,
-      var(--sheet) calc(var(--pick) * 100%),
-      var(--tab-fill, var(--color-bg-2))
-    )
-  );
-}
-@utility bg-tab-hover {
-  background-color: var(--sheet-press, var(--tab-hover, var(--color-ui)));
-}
-@utility bg-rim-ink {
-  background-color: var(--rim-ink, transparent);
 }
 
 /* The compaction line's dash, `--run` long with twice its gap. */
@@ -2184,7 +1842,7 @@
 @utility tx-columns {
   --x-rail: 0px;
   --x-glyph: calc(var(--x-rail) + var(--spacing-space-3));
-  --w-glyph: var(--spacing-icon-md);
+  --w-glyph: var(--spacing-icon-16);
   --x-text: calc(var(--x-glyph) + var(--w-glyph) + var(--spacing-space-2));
   /* How far a hung body sits from the rail row's content edge (the glyph
      column): the text column, relative. */
@@ -2232,13 +1890,15 @@
   );
 }
 /* The shelf hosted session tabs stand on (Shell), its hairline one
-   background layer over it: the tabs' floor (`--pane-floor`), a step under
-   the unchosen tabs, which sit a step under the chosen one (tab-strips). */
+   background layer over it: a step under the page the bar stands on
+   (`--ground-down`; what stands in the hosting bar stands there too, Shell
+   `steps-down`), one step under the unchosen tabs, which stand a step
+   under the chosen tab at the pane's ground (tab-strips). */
 @utility shelf-hairline {
   background:
     linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100% 1px
       no-repeat,
-    var(--pane-floor);
+    var(--ground-down);
 }
 /* The bar's glass, a step blurrier than the panel material (Shell). */
 @utility glass-backdrop {
@@ -2336,35 +1996,10 @@
 /* ---- Recipes: custom properties a component's states rewrite, each as its
    source wrote them. */
 
-/* A pane tab's end pads (PaneTabs), set on the tab so `--px` and
-   `--overlap` resolve there: a pixel short of the kit's at the end, and on
-   the phone's row a title's room at each end that clears the overlap. */
+/* A pane tab's end pad (PaneTabs), set on the tab so `--px` resolves
+   there: a pixel short of the kit's. */
 @utility pane-tab-pads {
   --px-end: calc(var(--px) - 1px);
-
-  @media (width < --theme(--breakpoint-desk)) {
-    --px-start: calc(var(--overlap) + var(--spacing-space-3));
-    --px-end: calc(var(--overlap) + var(--radius-lg) - 1px);
-  }
-}
-/* The strengths a pane tab's rim takes (PaneTabs `RIM`), solid under
-   Increase Contrast and reduced transparency. Read on the tab, so an
-   ancestor's `--tab-rim-mix-*` (the folder proof page) still reaches it. */
-@utility pane-tab-rims {
-  --rim-subtle: var(--tab-rim-mix-subtle, 0.5);
-  --rim-chosen: 0.97;
-  --rim-idle: 0.86;
-
-  @variant dark {
-    --rim-chosen: 0.78;
-    --rim-idle: 0.62;
-  }
-
-  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-    --rim-subtle: 1;
-    --rim-chosen: 1;
-    --rim-idle: 1;
-  }
 }
 /* The compaction divider's chevron clock and line ink (CompactionDivider),
    which every part of the row reads. How far in the chevron is: 0 away, 1
@@ -2516,10 +2151,11 @@
 
 /* A measured figure among the sans face's words (a time, a share left, a
    count, an hour tick): the mono face at its line's size, ligatures off,
-   tabular. Geist Mono draws its capitals and figures at Geist's cap height
-   (both 0.71 of the em, their files' OS/2), so the figure stands as tall as
-   the words beside it at the line's whole pixel size, with no size adjusted
-   to a cap height. Put it on the figure's own span: a role's `font`
+   tabular. Each font set's mono draws its capitals and figures at its
+   sans's cap height (their files' OS/2: Source 0.66, IBM Plex 0.698,
+   Atkinson Hyperlegible 0.668), so the figure stands as tall as the words
+   beside it at the line's whole pixel size, with no size adjusted to a cap
+   height. Put it on the figure's own span: a role's `font`
    shorthand on the same element would reset the face. */
 @utility mono-figure {
   font-family: var(--font-mono);
@@ -2585,21 +2221,6 @@
 @utility mask-head-tint {
   /* Its stops (tokens.css `--head-tint-mask`): a mask reads alpha alone. */
   mask-image: var(--head-tint-mask);
-}
-/* A tab's cast on the tab behind it: the edge rule's tier ink, sideways. */
-@utility shadow-tab-start {
-  box-shadow: -2px 0 calc(var(--spacing) * 1.25) -1px var(--edge-tier-ink);
-}
-@utility shadow-tab-end {
-  box-shadow: 2px 0 calc(var(--spacing) * 1.25) -1px var(--edge-tier-ink);
-}
-@utility shadow-tab-start-chosen {
-  box-shadow: -2px 0 calc(var(--spacing) * 1.25) -1px
-    light-dark(var(--edge-tier-ink), transparent);
-}
-@utility shadow-tab-end-chosen {
-  box-shadow: 2px 0 calc(var(--spacing) * 1.25) -1px
-    light-dark(var(--edge-tier-ink), transparent);
 }
 /* A drawn shape's step shadow (an svg pill's), as a filter: the edge rule's
    contact and step. */
@@ -3233,6 +2854,20 @@
   }
 }
 
+/* ---- An icon's size ------------------------------------------------------
+   Every icon (`data-house-icon`: the house's icons, packages/icons
+   compiler.ts, and its local glyphs) given no size of its own draws at the icon step its
+   words take (theme.css `--type-icon`, 16 outside any type role), never at
+   the 1.2em an icon is drawn at by default, which off the 16px body size
+   is off the scale. Any utility or recipe that sizes it, the kit's
+   `--mark-size` among them, outranks this from a later layer. */
+@layer base {
+  :where([data-house-icon]) {
+    inline-size: var(--type-icon, var(--spacing-icon-16));
+    block-size: var(--type-icon, var(--spacing-icon-16));
+  }
+}
+
 /* ---- Behaviours --------------------------------------------------------
    The behaviours the whole app names, one custom utility each
    (tailwindcss.com/docs/adding-custom-styles#adding-custom-utilities), so a
@@ -3357,9 +2992,10 @@
 }
 /* The mark box: a kit box that leads with a mark beside its words (owner's
    pick, 2026-11-25, after Diego Haz's rule). Its words keep their whole
-   line boxes, untrimmed, in every browser. Geist's ascent stands above its
-   cap height by exactly its descent (1005 - 710 = 295 units of 1000, and
-   Geist Mono's the same), so a line
+   line boxes, untrimmed, in every browser. Every set's faces stand their
+   ascent above the cap height by exactly their descent (their rules'
+   `ascent-override` and `descent-override`, core house-faces.ts
+   `centredLines`), so a line
    box's middle is the middle of its capitals at any line-height, and the
    room above the capitals is the room below the baseline: the box's block
    padding plus half of what the line has over the cap height. The box's
@@ -3425,8 +3061,12 @@
   /* A box of words is never a mark; the selector says so, and is its own. */
   :where(&:not(.mark-icon)) {
     --mark-py: 0px;
-    --mark-size: var(--spacing-icon-md);
-    --mark-px: calc(var(--mark-py) + (1lh - 1cap) / 2);
+    /* Its words' icon step (theme.css `--type-icon`): a box of title words
+       holds a 20 mark, one of label words a 16. */
+    --mark-size: var(--type-icon, var(--spacing-icon-16));
+    /* `--box-px`, where a box sets it (a capsule given `--capsule-px`,
+       ui/button), stands in for the even room. */
+    --mark-px: var(--box-px, calc(var(--mark-py) + (1lh - 1cap) / 2));
     --mark-gap: calc(var(--mark-px) + var(--box-edge, 0px));
     --mark-pill: calc(var(--mark-py) + 1lh / 2);
     --mark-round: min(var(--mark-r, 0px), var(--mark-pill));
@@ -3462,10 +3102,9 @@
    container width, less the room an inline block keeps at its trailing side
    for its acts' glass where it keeps one (`block-acts-room`), so a piece that
    asks the whole width never stands under its acts (the owner on a pick at
-   a phone's width, 2026-12-01: "the buttons should adapt somehow"). Past the
-   phone line only (InlineBlock): on a phone the block takes the whole width
-   and its acts float over its top trailing corner, as agreed on the board's
-   pin 23. */
+   a phone's width, 2026-12-01: "the buttons should adapt somehow"), at
+   every width, a phone's too (InlineBlock; the owner's pick, 2026-12-04:
+   "Beside the block"). */
 @utility block-acts-room {
   padding-inline-end: var(--spacing-block-acts);
   --block-room: calc(100cqi - var(--spacing-block-acts));
@@ -3476,29 +3115,19 @@
 @utility max-w-block-room {
   max-inline-size: var(--block-room, 100cqi);
 }
-/* A reply's Preview frame: its padding, and how far a bare option under a
-   drawing reaches past its own box toward the frame (theme.css
-   `tile-bleed`), so its pick's highlight stands `pick-inset` inside the
-   frame's edge (the owner on the preview pick, 2026-12-01: "the highlighted
-   frame should be 4px away from the frame"). */
+/* A reply's Preview frame: its padding. */
+/* A conversation's scroller: what covers its foot (`--foot-cover`, set by
+   the transcript: the composer's clearance, the dock's lines and the ask
+   risen past the composer) is its scroll padding, so whatever is brought
+   into view in it stops above the composer, never under it. */
+@utility scroll-foot-cover {
+  scroll-padding-block-end: var(--foot-cover);
+}
 @utility preview-frame {
   padding: var(--spacing-preview-frame);
   /* Told to tailwind-super-corners as a `p-*` tells it, so a well in the
      frame takes the frame's corner less this (`sc-concentric-*`). */
   --sc-gap: var(--spacing-preview-frame);
-  --tile-bleed: var(--spacing-tile-bleed);
-}
-/* A bare option reaching `--tile-bleed` past its box above and below, its
-   words held where they stood by as much padding: its pick's highlight
-   keeps that room over its name and under its line, and a badge on its
-   name's line stands inside it (its top, into the picture's gap). Across,
-   it keeps the picture's own edges, never wider than the well over it (the
-   owner's pin 44, 2026-12-03: "the highlight shouldn't bleed past the
-   above container"). */
-@utility tile-bleed {
-  margin-block: calc(var(--tile-bleed, 0px) * -1);
-  --mark-px: var(--spacing-tile-bare-px);
-  padding-block: calc(var(--mark-py) + var(--tile-bleed, 0px));
 }
 /* A box whose sides take a spacing step of their own in place of the even
    room's (`--mark-px`): an option tile, padded alike on every side (the
@@ -3506,9 +3135,10 @@
 @utility mark-px-* {
   --mark-px: --value(--spacing-*, [*]);
 }
-/* A mark of its own size in a mark box (a live agent mark's 18px tile in a
-   chip): the size its box's room and its own pull into it are worked from,
-   in place of the box's icon-md. */
+/* A mark of its own step in a mark box (a glyph-only control's 20, a
+   live agent mark's 16px tile in a chip): the size its box's room and its
+   own pull into it are worked from, in place of its words' step. Only a
+   step of the icon scale (`mark-size-icon-16`): house/icon-size. */
 @utility mark-size-* {
   --mark-size: --value(--spacing-*, [*]);
   --mark-size: calc(var(--spacing) * --value(number));
@@ -4108,6 +3738,30 @@
   );
 }
 
+/* A scroller whose list runs on under what stands at its foot (the rail's
+   content over its limits and account row): its last band fades out while
+   more stands below, so a row is never cut sharp mid-line, and the band
+   runs out as the scroll reaches its end. On its own scroll timeline, so a
+   list that fits has no timeline and no fade. */
+@utility scroll-edge-foot {
+  mask-image: linear-gradient(
+    to top,
+    transparent,
+    var(--color-tx) var(--foot-run)
+  );
+  animation: foot-run linear both;
+  animation-timeline: scroll(self);
+  animation-range: calc(100% - var(--spacing-space-6)) 100%;
+}
+@keyframes foot-run {
+  from {
+    --foot-run: var(--spacing-space-6);
+  }
+  to {
+    --foot-run: 0px;
+  }
+}
+
 /* ---- App recipes -------------------------------------------------------
    The app's shared behaviours as Tailwind utilities
    (tailwindcss.com/docs/adding-custom-styles#adding-custom-utilities). The
@@ -4116,9 +3770,10 @@
    ui/icon-card. */
 
 /* Nesting: children hang off their parent on a hairline rail that leaves
-   the bottom edge of the parent's glyph, under its centre; each child joins
-   it with an elbow that curves (--radius-sm) from the rail into an arm
-   ending at the child's glyph, and the last child's elbow ends the rail. One
+   a little air (--line-air) under the parent's glyph, under its centre;
+   each child joins it with a square turn into a straight tick that ends the
+   same air short of the child's glyph, and the last child's turn ends the
+   rail. One
    primitive for every tree (a group → its projects or sessions, session →
    delegates, delegate → its own, run → steps), each level --tree-step in,
    mark to mark, and its rows --line-gap apart.
@@ -4167,17 +3822,22 @@
      level steps in from. */
   --line-root: calc(
     var(--tree-inset, var(--spacing-space-2)) +
-      var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2
+      var(--tree-glyph, var(--mark-size, var(--spacing-icon-20))) / 2
   );
   /* A rail to the edge of the glyph one level in: a tree mark's step less
      half the mark, so a narrower glyph stands closer in. */
-  --line-arm: calc(
-    var(--spacing-space-6) - var(--mark-size, var(--spacing-icon-lg)) / 2
+  --line-arm: var(
+    --tree-arm,
+    calc(var(--spacing-space-6) - var(--mark-size, var(--spacing-icon-20)) / 2)
   );
+  /* The air the line keeps from every glyph it leaves or reaches: under a
+     parent's glyph before its rail starts, and before a child's glyph where
+     its tick ends. */
+  --line-air: var(--tree-air, var(--spacing-space-1));
   /* Glyph centre to glyph centre, one level in. */
   --line-step: calc(
     var(--line-arm) +
-      var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2
+      var(--tree-glyph, var(--mark-size, var(--spacing-icon-20))) / 2
   );
   position: relative;
   min-width: 0;
@@ -4188,7 +3848,7 @@
   }
   &[data-roots-tall] {
     --line-root: calc(
-      var(--spacing-space-3) + var(--mark-size, var(--spacing-icon-lg)) / 2
+      var(--spacing-space-3) + var(--mark-size, var(--spacing-icon-20)) / 2
     );
   }
 }
@@ -4200,7 +3860,7 @@
   padding-inline-start: calc(
     var(--line-depth) * var(--line-step) + var(--line-root) -
       var(--tree-inset, var(--spacing-space-2)) -
-      var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2
+      var(--tree-glyph, var(--mark-size, var(--spacing-icon-20))) / 2
   );
   &[data-line-depth="0"] {
     margin-block-start: var(--line-root-gap);
@@ -4214,6 +3874,17 @@
    floor tall under a finger (SessionRow, GroupParent, a project's row). */
 @utility kit-tree-rail {
   --tree-y: calc(var(--spacing-row-compact) / 2);
+  /* A level in is its parent's mark and the row's gap after it: a child's
+     mark stands where its parent's words start, the same column down the
+     whole tree (owner, on the reference layout: "this is not aligned with
+     the icon above at all"). The line keeps its air up to the row's own
+     box (its inset before the glyph), so a row's hover and its pill never
+     stand over the line that reaches it. Its glyph is the tree mark's box
+     (TreeMark, 16px), so every rail and arm is placed from the box the
+     rows draw. */
+  --tree-glyph: var(--spacing-icon-16);
+  --tree-arm: calc(var(--tree-glyph) / 2 + var(--spacing-space-2));
+  --tree-air: var(--tree-inset, var(--spacing-space-2));
   @variant coarse {
     --tree-y: calc(var(--spacing-control-lg) / 2);
   }
@@ -4234,7 +3905,7 @@
 /* A plan's steps (PlanTree): each row's mark an icon wide and a label line
    tall, at the row's own start and top. */
 @utility kit-tree-plan {
-  --tree-glyph: var(--spacing-icon-md);
+  --tree-glyph: var(--spacing-icon-16);
   --tree-inset: 0px;
   --tree-y: calc(var(--leading-base) / 2);
   --tree-foot: var(--tree-y);
@@ -4242,13 +3913,13 @@
 /* A row whose mark stands at the top of a first line as tall as the mark
    (an away row on a narrow stop tray, its status on a second line). */
 @utility kit-tree-on-mark {
-  --tree-y: calc(var(--mark-size, var(--spacing-icon-lg)) / 2);
+  --tree-y: calc(var(--mark-size, var(--spacing-icon-20)) / 2);
 }
 @utility kit-tree-line {
   --line-y: var(--tree-y, calc(var(--spacing-row-compact) / 2));
   --line-foot: var(
     --tree-foot,
-    calc(var(--tree-glyph, var(--mark-size, var(--spacing-icon-lg))) / 2)
+    calc(var(--tree-glyph, var(--mark-size, var(--spacing-icon-20))) / 2)
   );
   /* The row's whole box, from its own start: right to left mirrors it. */
   position: absolute;
@@ -4285,22 +3956,23 @@
     top: calc(-1 * var(--line-gap));
     bottom: 0;
   }
-  /* The elbow: down the rail through the gap above, round the curve, and
-     out along the arm to the row's glyph. */
+  /* The elbow: down the rail through the gap above, a square turn, and a
+     straight tick toward the row's glyph, ending the line's air short of it. */
   & > [data-line-elbow] {
     top: calc(-1 * var(--line-gap));
-    width: round(calc(var(--line-arm) + var(--tree-line) / 2), var(--dpx, 1px));
+    width: round(
+      calc(var(--line-arm) - var(--line-air) + var(--tree-line) / 2),
+      var(--dpx, 1px)
+    );
     height: round(
       calc(var(--line-y) + var(--line-gap) + var(--tree-line) / 2),
       var(--dpx, 1px)
     );
     border-bottom-width: var(--tree-line);
-    border-end-start-radius: var(--radius-sm);
   }
-  /* The rail on past the row to its next sibling, from where the elbow
-     starts to curve away. */
+  /* The rail on past the row to its next sibling, from the turn. */
   & > [data-line-on] {
-    top: calc(var(--line-y) - var(--radius-sm));
+    top: round(calc(var(--line-y) - var(--tree-line) / 2), var(--dpx, 1px));
     bottom: 0;
   }
   /* The line's start, from the glyph's foot to the row's own, while its
@@ -4315,7 +3987,10 @@
      group's own rules after these. */
   & > [data-line-down] {
     display: var(--line-start-shown, none);
-    top: calc(var(--line-y) + var(--line-foot));
+    top: round(
+      calc(var(--line-y) + var(--line-foot) + var(--line-air)),
+      var(--dpx, 1px)
+    );
     bottom: 0;
     --nest-cut-b: var(--line-start-held) var(--past-box);
   }
@@ -4477,8 +4152,38 @@
    opened it: `position-visibility`'s initial value in every engine
    (Chromium and WebKit spell it `anchor-visible`, Firefox
    `anchors-visible`), so it is left unwritten. Its surface fills it as a column, so a cap on the box (the
-   fallbacks below) caps the surface, which scrolls what it holds. */
+   fallbacks below) caps the surface, which scrolls what it holds. It
+   renders where it opens, in the top layer (ui/top-layer). */
 @layer components {
+  /* What a float's words start from: the page's, as the body sets them. A
+     float renders where it opens (ui/top-layer), so it takes the level, the
+     grounds and the scheme of the surface it opened in, and would take its
+     words' look too (a heading's weight, a row's nowrap, a bar's dropped
+     pointer); it starts from
+     the body's instead, as it did in the body. Under every utility, so its
+     own recipe's words and pointer stand. */
+  :where(:popover-open, [data-kit-layer]) {
+    font: var(--font-weight-normal) var(--text-base) / var(--leading-base)
+      var(--font-sans);
+    font-feature-settings: normal;
+    font-variation-settings: normal;
+    color: var(--color-tx);
+    letter-spacing: normal;
+    word-spacing: normal;
+    text-transform: none;
+    text-align: start;
+    text-indent: 0;
+    text-shadow: none;
+    white-space: normal;
+    text-wrap-style: auto;
+    word-break: normal;
+    overflow-wrap: normal;
+    hyphens: manual;
+    list-style: none;
+    cursor: auto;
+    pointer-events: auto;
+  }
+
   [data-kit-layer] {
     position: fixed;
     z-index: var(--layer-float);
@@ -4513,6 +4218,32 @@
   margin: var(--kit-gutter) var(--kit-gutter) var(--kit-gutter)
     var(--kit-offset);
   max-block-size: calc(100% - 2 * var(--kit-gutter));
+}
+/* Beside what the layer points at (anchored.svelte.ts `beside`): at its end
+   side, its top on that element's, spanning down; where the room below
+   is short, centred along it and kept inside its room. Then the start
+   side, the same two ways. */
+@position-try --kit-beside-end {
+  position-anchor: var(--kit-aim);
+  position-area: right span-bottom;
+  margin: 0 var(--kit-gutter) var(--kit-gutter) var(--kit-offset);
+}
+@position-try --kit-beside-end-kept {
+  position-anchor: var(--kit-aim);
+  position-area: right span-all;
+  margin: var(--kit-gutter) var(--kit-gutter) var(--kit-gutter)
+    var(--kit-offset);
+}
+@position-try --kit-beside-start {
+  position-anchor: var(--kit-aim);
+  position-area: left span-bottom;
+  margin: 0 var(--kit-offset) var(--kit-gutter) var(--kit-gutter);
+}
+@position-try --kit-beside-start-kept {
+  position-anchor: var(--kit-aim);
+  position-area: left span-all;
+  margin: var(--kit-gutter) var(--kit-offset) var(--kit-gutter)
+    var(--kit-gutter);
 }
 @position-try --kit-below {
   position-area: bottom span-all;

@@ -4,6 +4,8 @@
  * The app's layout sets it for every pane under it.
  */
 
+import { askedOn } from "@cawco/core/element-asks";
+import { answeredQuestionInput } from "@cawco/core/question";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import type { FolderReader } from "#lib/components/features/DirectoryPicker.svelte";
 import { didntAnswer } from "../hub/control";
@@ -11,8 +13,10 @@ import { conversationHref } from "../links";
 import { asksStore } from "../stores/asks.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { browsersStore } from "../stores/browsers.svelte";
+import { submitCommand } from "../stores/commands.svelte";
 import { machineFs } from "../stores/machines";
 import { closePreview, previewsStore } from "../stores/previews.svelte";
+import { sessionsState } from "../stores/sessions.svelte";
 import { storedStore } from "../stores/stored.svelte";
 import { paneDrafts } from "../transcript/composer-draft.svelte";
 import { speakerName } from "../transcript/speaker";
@@ -49,6 +53,41 @@ const machines = $derived<PaneMachine[]>(
 );
 
 export const fleetPane: PaneFleet = {
+  // Every ask the person holds is the asks store's; one on an artifact's
+  // elements is answered as any of his answers is.
+  questions: (artifactId) =>
+    asksStore.blocked.flatMap(({ instanceId, request }) =>
+      askedOn(request.input.on)?.artifact === artifactId
+        ? [
+            {
+              instanceId,
+              requestId: request.requestId,
+              input: request.input,
+              ...(request.raisedAt === undefined
+                ? {}
+                : { raisedAt: request.raisedAt }),
+            },
+          ]
+        : []
+    ),
+  answerQuestion: (question, answers) => {
+    const machineId =
+      boardStore.instanceIndex.byId.get(question.instanceId)?.machineId ??
+      sessionsState.sessions[question.instanceId]?.machineId;
+    if (!machineId) {
+      return;
+    }
+    submitCommand(question.instanceId, machineId, {
+      kind: "permission.answer",
+      intent: {
+        requestId: question.requestId,
+        result: {
+          behavior: "allow",
+          updatedInput: answeredQuestionInput(question.input, answers),
+        },
+      },
+    });
+  },
   // A browser artifact's key is its page (core `ArtifactKind`), on the
   // session's machine: the hub's artifact-session frame reads it the same way.
   browser: (instanceId) => {

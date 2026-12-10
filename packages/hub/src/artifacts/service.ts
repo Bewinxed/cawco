@@ -96,6 +96,7 @@ import {
   Gone,
   type Unanswered,
 } from "@cawco/core/effect/bounded";
+import type { AskedElement } from "@cawco/core/element-asks";
 import {
   excerptOf,
   field,
@@ -165,6 +166,7 @@ import { DAY_MS } from "@cawco/core/time";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { commentsFull } from "@cawco/core/words/comment-lines";
 import { decidesWords } from "@cawco/core/words/decides";
+import { elementAskWords } from "@cawco/core/words/element-asks";
 import { designArtifactOf, workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { pageHash } from "@cawco/preview/proxy";
 import { Effect, Option } from "effect";
@@ -283,7 +285,7 @@ import {
   type WorkFolder,
 } from "./shapes";
 import { routeOf } from "./sync";
-import { LIST_PAGE } from "./tools";
+import { type ElementAskInput, LIST_PAGE } from "./tools";
 import { createVersions } from "./versions";
 import { warned } from "./warned";
 
@@ -4416,6 +4418,73 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     return { items: rows.flatMap((row) => parkedOn(row, every)) };
   };
 
+  /**
+   * `artifact_ask`'s questions as the agent gave them, checked: every
+   * option a set or none, no set on the whole layout, and each element on
+   * the artifact's page as the panel draws it now (deps `findOn`), where
+   * one it doesn't have is refused in words the agent asks again from.
+   * Where each found element stands (`nearOf`), for a question to ask
+   * there should the page no longer have it; none where the page can't be
+   * read now, the question asked unchecked.
+   */
+  const elementsChecked = async (
+    instance: InstanceRow,
+    row: ArtifactRow,
+    asked: ElementAskInput
+  ) => {
+    const mixed = asked.questions.find(
+      (one) =>
+        new Set(one.options.map((option) => option.set === undefined)).size > 1
+    );
+    if (mixed) {
+      return problem(400, {
+        code: "artifact-ask-mixed",
+        detail: `"${mixed.question}" gives some options a set and some none: give every option a set, or none.`,
+      });
+    }
+    const wholeWithSets = asked.questions.find(
+      (one) => !one.element && one.options.some((option) => option.set)
+    );
+    if (wholeWithSets) {
+      return problem(400, {
+        code: "artifact-ask-set-whole",
+        detail: `"${wholeWithSets.question}" asks about the whole layout, which takes no set: name its element, or give its options as words.`,
+      });
+    }
+    // Each element looked for on the page as the panel draws it now: one
+    // it doesn't have is the agent's to name again, and where each stands
+    // is kept, for the question to ask there if it goes later.
+    const elements = asked.questions.flatMap((one) =>
+      one.element ? [one.element] : []
+    );
+    const found =
+      elements.length > 0
+        ? await deps.findOn(
+            instance,
+            row,
+            elements,
+            new AbortController().signal
+          )
+        : null;
+    const missing = elements.flatMap((element, at) => {
+      const one = found?.found[at];
+      return one && "like" in one ? [{ ...element, like: one.like }] : [];
+    });
+    if (missing.length > 0) {
+      return problem(409, {
+        code: "artifact-ask-no-element",
+        detail: elementAskWords.noSuchElement(row.name, missing),
+      });
+    }
+    const nearOf = (element: AskedElement) => {
+      const one = found?.found[elements.indexOf(element)];
+      return one && "near" in one && one.near.length > 0
+        ? { near: one.near }
+        : {};
+    };
+    return { nearOf };
+  };
+
   /** `artifact_show`'s show ({@link show}): a quick pick waits in the composer alone, so the agent's show of one leaves the panel as it is. */
   const shownOrParked = async (
     row: ArtifactRow,
@@ -7384,6 +7453,72 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       });
       const comments: CommentRead = { artifacts, at: readAt };
       return comments;
+    },
+
+    /**
+     * The agent asks the person about elements of an artifact's screen, or
+     * its whole layout (`artifact_ask`, core element-asks.ts): recorded as
+     * its session's question standing on that artifact (deps
+     * `elementQuestion`), drawn on the artifact's live preview wherever it
+     * is open, and answered only by his own press there; an artifact of its
+     * own comes to the front of its panel, as `artifact_show` brings it, so
+     * the question opens on the screen it asks about. An artifact with no
+     * page to draw it on (a canvas, the browser) asks nothing.
+     */
+    elementAsk: async (instanceId: string, asked: ElementAskInput) => {
+      const instance = sessionOf(instanceId);
+      if (instance instanceof ElysiaStatus) {
+        return instance;
+      }
+      const row = readTarget(instance, asked.artifact);
+      if (row instanceof ElysiaStatus) {
+        return row;
+      }
+      if (row.kind === "canvas" || row.kind === "browser") {
+        return problem(409, {
+          code: "artifact-ask-no-page",
+          detail: `${row.name} is a ${row.kind}: a question stands on a page, a preview or a design graph's story.`,
+        });
+      }
+      const checked = await elementsChecked(instance, row, asked);
+      if (checked instanceof ElysiaStatus) {
+        return checked;
+      }
+      const { nearOf } = checked;
+      const { blocks, meanwhile, task } = asked;
+      const question = deps.elementQuestion(instance, {
+        kind: "question",
+        questions: asked.questions.map((one) => ({
+          question: one.question,
+          header: one.header,
+          multiSelect: false,
+          options: one.options.map((option) => ({
+            label: option.label,
+            description: option.description ?? "",
+          })),
+        })),
+        blocks,
+        ...(blocks ? { waiting: asked.waiting } : { meanwhile }),
+        ...(task ? { task } : {}),
+        on: {
+          artifact: row.id,
+          asks: asked.questions.map((one) => ({
+            ...(one.element
+              ? { element: one.element, ...nearOf(one.element) }
+              : {}),
+            ...(one.options.every((option) => option.set)
+              ? { sets: one.options.map((option) => option.set ?? {}) }
+              : {}),
+          })),
+        },
+      });
+      if (row.instanceId !== instance.id) {
+        return question;
+      }
+      const shown = await show(row, instance.id);
+      return shown.opened
+        ? question
+        : { ...question, words: `${question.words} ${shown.why}` };
     },
 
     /**

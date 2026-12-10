@@ -23,7 +23,7 @@
    * rare moment, nothing looping).
    */
   import { regionFaultWords } from "@cawco/core/words/region-fault";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { appearOnMount } from "#lib/platform/motion/curves.svelte.js";
   import type { FaultCaw } from "./caw";
   import FaultActions from "./FaultActions.svelte";
@@ -60,13 +60,9 @@
   /** Side of his still's box. */
   const SIZE = { card: 96, panel: 136, page: 176 } as const;
   const card = $derived(room === "card");
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("panel");
 </script>
 
 <div
-  data-level={card ? ownLevel : undefined}
   class={card
     ? elevatedVariants({
         look: "panel",

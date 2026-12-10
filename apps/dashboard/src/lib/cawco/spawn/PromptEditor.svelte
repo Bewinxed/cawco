@@ -190,7 +190,7 @@
     // margin each side, so a line holding chips keeps the prompt's leading.
     chip.className = `m-px inline-flex h-[calc(var(--prompt-lh)-2px)] items-center gap-space-1 rounded-sm bg-ui ps-space-1 pe-space-2 align-top font-sans type-label leading-none font-medium whitespace-nowrap text-tx select-all ${edgeVariants({ rise: "flat" })}`;
     const mark = document.createElement("span");
-    mark.className = "inline-flex [&>svg]:size-icon-sm";
+    mark.className = "inline-flex [&>svg]:size-icon-16";
     mark.style.color = item.hue ?? "";
     chip.append(mark);
     chips.set(chip, mount(item.icon, { target: mark, props: item.props }));
@@ -378,7 +378,7 @@
   <!-- biome-ignore lint/a11y/useSemanticElements: a contenteditable is the only element that can hold inline chips; textarea cannot -->
   <div
     data-slot="editor"
-    aria-label={spawnWords.firstPrompt}
+    aria-label={spawnWords.prompt}
     aria-multiline="true"
     class="fai-scroll h-control-lg data-grown:h-30 max-phone:h-30 w-full overflow-auto rounded-t-lg bg-transparent px-space-4 pt-space-3 pb-space-2 font-sans text-(length:--prompt-fs) leading-(--prompt-lh) font-normal whitespace-pre-wrap break-word text-tx max-phone:overscroll-contain motion-safe:phone:transition-[height] motion-safe:phone:duration-(--duration-slow) motion-safe:phone:ease-in-out"
     contenteditable="true"
@@ -395,11 +395,14 @@
     bind:this={element}
   ></div>
   {#if promptEmpty}
+    <!-- The placeholder, then its keys where the line holds them whole: one
+         line tall, the keys wrap under it and out of sight when they would
+         be cut, never ending mid-hint. -->
     <span
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-space-4 top-space-3 truncate font-sans text-(length:--prompt-fs) leading-(--prompt-lh) font-normal text-tx-2"
-      >{spawnWords.form.promptPlaceholder}
-      <span class="text-tx-2 max-phone:hidden"
+      class="pointer-events-none absolute inset-x-space-4 top-space-3 flex h-(--prompt-lh) flex-wrap gap-x-space-1 overflow-hidden font-sans text-(length:--prompt-fs) leading-(--prompt-lh) font-normal text-tx-2"
+      ><span class="min-w-0 truncate">{spawnWords.form.promptPlaceholder}</span>
+      <span class="whitespace-nowrap max-phone:hidden"
         >{spawnWords.form.promptKeys}</span
       ></span
     >

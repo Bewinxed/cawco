@@ -1,33 +1,29 @@
 <script lang="ts">
   /**
-   * A diff's layout, unified or split, as the kit's segmented control in
-   * the diff's head: the inline diff's and the full view's alike, the one
-   * choice every diff reads (diff-layout.svelte.ts).
+   * A diff's layout, unified or split, as one bar item in the glass of the
+   * diff's acts: the inline diff's and the full view's alike, the one
+   * choice every diff reads (diff-layout.svelte.ts). On, it draws the diff
+   * side by side; its tooltip says what a press does. A phone's width
+   * holds no two columns, so it is not drawn there (DESIGN.md's phone
+   * breakpoint).
    */
-  import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
-  import { IconAlignLeft, IconColumns } from "#lib/icons.js";
+  import { BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import { IconColumns } from "#lib/icons.js";
   import { diffLayout } from "./diff-layout.svelte";
 
-  let { class: className }: { class?: string } = $props();
-
   $effect(() => diffLayout.load());
+
+  const split = $derived(diffLayout.style === "split");
 </script>
 
-<ToggleGroup.Root
-  aria-label="Diff layout"
-  class={className}
-  onValueChange={(next) => {
-    if (next === "unified" || next === "split") {
-      diffLayout.style = next;
-    }
-  }}
-  type="single"
-  value={diffLayout.style}
->
-  <ToggleGroup.Item value="unified"
-    ><IconAlignLeft /><span>Unified</span></ToggleGroup.Item
-  >
-  <ToggleGroup.Item value="split"
-    ><IconColumns /><span>Split</span></ToggleGroup.Item
-  >
-</ToggleGroup.Root>
+<span class="hidden phone:contents">
+  <BarItem
+    icon={IconColumns}
+    label="Side by side"
+    onclick={() => {
+      diffLayout.style = split ? "unified" : "split";
+    }}
+    pressed={split}
+    tip={split ? "Show unified" : "Show side by side"}
+  />
+</span>

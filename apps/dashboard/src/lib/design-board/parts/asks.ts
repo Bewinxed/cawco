@@ -248,7 +248,7 @@ export const COMPOSER_ASKS = {
           "ssh nimbus-build-02 sqlite3 ~/.cawco/hub.db 'select version from schema_version'",
         description: "Read the schema version of the hub on nimbus-build-02",
       },
-      { asker: DELEGATE_TITLE, instanceId: DELEGATES.needs }
+      { asker: DELEGATE_TITLE, instanceId: DELEGATES.asking }
     ),
     more: 0,
     asker: DELEGATE_TITLE,
@@ -318,11 +318,11 @@ export const DELEGATE_CALL: Message = {
     },
     toolStatus: "success",
     handoffKind: "delegate",
-    delegateInstanceId: DELEGATES.needs,
+    delegateInstanceId: DELEGATES.asking,
     delegateTitle: DELEGATE_TITLE,
     handoffBrief:
       "Read the schema version of every hub in the fleet and list the ones still at 0141.",
-    toolResult: `Started ${DELEGATES.needs}`,
+    toolResult: `Started ${DELEGATES.asking}`,
   },
 };
 
@@ -372,7 +372,7 @@ export function seedAsks(): void {
     id: 9001,
     kind: "ask",
     createdAt: new Date(Date.now() - 4 * MINUTE_MS).toISOString(),
-    instanceId: DELEGATES.needs,
+    instanceId: DELEGATES.asking,
     parentInstanceId: SESSIONS.asking,
     requestId: "reach-parts",
     requestKind: "tool",
@@ -380,7 +380,8 @@ export function seedAsks(): void {
     toolName: REACH_ASK_TOOL,
     payload: {
       input: {
-        at: "cockpit#7c3e91d2",
+        // A session the parts' fleet holds, so its card names it by its title.
+        at: SESSIONS.failed,
         right: "see",
         reason:
           "Its report lists the hubs it already migrated, which I'd otherwise read again one by one.",

@@ -90,7 +90,10 @@ function solarBody(name: string): string {
   );
 }
 
-/** An icon's SVG source as a Svelte 5 component, its linear twin beside a Solar duotone's. */
+/**
+ * An icon's SVG source as a Svelte 5 component, its linear twin beside a
+ * Solar duotone's, marked as an icon (`data-house-icon`).
+ */
 export function placedIconComponent(
   svg: string,
   collection: string,
@@ -98,7 +101,9 @@ export function placedIconComponent(
 ): string {
   const open = svg.indexOf(">", svg.indexOf("<svg "));
   const close = svg.lastIndexOf("</svg");
-  const head = `${svg.slice(0, open)} {...p}>`;
+  // `data-house-icon`: an icon given no size draws at its words' icon step
+  // (the dashboard's design.css), never the 1.2em unplugin-icons sets.
+  const head = `${svg.slice(0, open)} data-house-icon="" {...p}>`;
   const body = svg.slice(open + 1, close);
   const twin = linearTwin(collection, icon);
   if (twin === undefined) {

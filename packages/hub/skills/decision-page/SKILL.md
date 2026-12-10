@@ -9,7 +9,9 @@ A decision page is an **interview**: one question per card, in the order the ans
 
 The page is a **page** artifact whose source is a program in OpenUI Lang over CawCo's decision library: [LIBRARY.md](LIBRARY.md) holds every component, its arguments, the syntax and the revision rules. You write the program, never markup. The `show` skill's step 1 comes first; the page opens with `does: "pick"`. Each pick is kept by its decision's id, and a revision keeps every pick whose id it still has. In a project the program is committed to `decisions/<name>/page.oui`; a decision's `after` naming another page's decision (`page#id`) links the two pages. A Send decides a project's page: the hub writes `decisions/<name>/record.json` and `log.md` from the picks (what was chosen, who settled it and why, the note), so read `log.md` for why a page was decided.
 
-Every choice work waits on is a card here, so it is in the Decisions tab, in the record, and something work can wait on: a page of one card (or a few, for one topic), and in a project's Caw thread a one-card page whose card the reply names by its link. A question whose options are small changes to real elements (a size, a placement, one control's look) is a card too, each option the element live in a `Preview`. A design judged whole (a screen, a direction, one design or several) is on the design graph (the `show` skill).
+A choice about how one element of a screen looks or reads, on a screen with an artifact the person can open, is no card: it is `artifact_ask` on that artifact, which asks it on the element itself in the live preview.
+
+Every other choice work waits on is a card here, so it is in the Decisions tab, in the record, and something work can wait on: a page of one card (or a few, for one topic), and in a project's Caw thread a one-card page whose card the reply names by its link. A question whose options are small changes to real elements (a size, a placement, one control's look) on no screen the person can open is a card too, each option the element live in a `Preview`. A design judged whole (a screen, a direction, one design or several) is on the design graph (the `show` skill).
 
 ## The card
 
@@ -20,7 +22,7 @@ Every choice work waits on is a card here, so it is in the Decisions tab, in the
 - **The same facts for every option**: each line and each cost answers the same question in the same units, the Recommended option's cost included; two options differ in one thing, said in each side's `line`.
 - **A stable order**: options stand in their own order (today first, small to large).
 - **Say what it changes**: the question or the `why` says what the pick changes; mark the option that stands today `current`. A card that depends on an earlier pick names that pick ("With Astro picked, …").
-- **Words first**: the question, lines and costs carry the meaning; media shows it. Name an icon in words ("Attach"). The house face, Geist, draws arrows, dashes, × ≠ ≤ ≥ and the like; write "Done" or "Command-K" for a check mark, a key symbol or an emoji, which the hub refuses.
+- **Words first**: the question, lines and costs carry the meaning; media shows it. Name an icon in words ("Attach"). The house face, Source Sans 3, draws arrows, dashes, × ≠ ≤ ≥, ✓ ✗ and ⌘ ⌥ ⌃, but not ↩ ↵ ✕ ⎋ or any emoji: write "Return" or "Escape", for the hub refuses a program holding a character Source Sans 3 lacks.
 
 **Media is words, a diagram, a picture or the real element live.** A `Diagram` (a Mermaid `stateDiagram-v2`, each edge labelled by what the person does) goes in each option when the options differ in a sequence of states their words leave hard to follow. A picture that is no UI (a generated image, a logo, a photograph) is an `Image`: a file beside page.oui or a `generate_image` result by its absolute path. A drawing of what is no screen is a `Canvas`. An option that changes a real element is a `Preview` of the design graph story that mounts the element with that option, so the person sees and operates the real thing in the card.
 
@@ -63,7 +65,8 @@ Each row refuses the page until it is fixed.
 | --- | --- |
 | A design judged whole (a screen, a direction), or a wireframe, a mockup or a screenshot standing for a real element | The design graph (the `show` skill), the pick made there; a small change to a real element is a `Preview` of its story |
 | One design under a yes or no | Its design graph to judge (the `show` skill); a go-ahead is `ask` |
-| A `look` card with an option lacking a picture | Every option an `Image`, a `Canvas` or a `Preview` of the element live; media every option shares goes once in the Decision's media |
+| A `look` card about an element of a screen with an artifact the person can open | `artifact_ask` on the screen's artifact, each option the value the element takes |
+| Any other `look` card with an option lacking a picture | Every option an `Image`, a `Canvas` or a `Preview` of the element live; media every option shares goes once in the Decision's media |
 | A card with no question | The choice in the person's plain words, ending in "?" |
 | An option with no cost line | Its `cost`: what picking it takes away or makes harder |
 | Two Recommended on one card, or none | Exactly one, with its `why` |

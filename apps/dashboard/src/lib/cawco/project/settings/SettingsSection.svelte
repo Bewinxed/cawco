@@ -11,7 +11,7 @@
    * (`fact`, words, not a control) stands there too, on the title's line.
    */
   import type { Snippet } from "svelte";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconError, IconWarningTriangle } from "#lib/icons.js";
   import type { SectionId, StageState } from "./changes";
@@ -41,13 +41,9 @@
   } = $props();
 
   const headingId = $derived(`work-path-section-${id}`);
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("panel");
 </script>
 
 <section
-  data-level={ownLevel}
   class={elevatedVariants({
     look: "panel",
     class: "@container flex min-w-0 flex-col gap-space-4",
@@ -61,15 +57,15 @@
     {#if state !== "settled"}
       <span
         aria-hidden="true"
-        class="grid size-icon-md flex-none place-items-center mark-line"
+        class="grid size-icon-16 flex-none place-items-center mark-line"
         data-box
       >
         {#if state === "busy"}
           <LiveDot />
         {:else if state === "away"}
-          <IconWarningTriangle class="size-icon-md text-orange" />
+          <IconWarningTriangle class="size-icon-16 text-orange" />
         {:else}
-          <IconError class="size-icon-md text-red" />
+          <IconError class="size-icon-16 text-red" />
         {/if}
       </span>
     {/if}

@@ -53,9 +53,7 @@ import { isHubParent } from "@cawco/core/triggers";
 import { sidebarWords } from "@cawco/core/words/sidebar";
 import { epochOf } from "../board.svelte";
 import type { BoardRow } from "../links";
-import { markHue } from "../mark";
 import type { ProjectRow } from "../projects";
-import { folderOf } from "../projects";
 import { asksStore } from "../stores/asks.svelte";
 import { boardStore, isFailed, isStale } from "../stores/board.svelte";
 import { projectsStore } from "../stores/projects.svelte";
@@ -399,12 +397,6 @@ export function groupEntries(
     }
   }
   return out;
-}
-
-/** A project group's hue, the one its project's row wears. */
-export function projectHue(key: string) {
-  const project = key ? projectsStore.project(key) : null;
-  return markHue(project ? folderOf(project) : "");
 }
 
 /** A machine group's operating system, for its mark. */

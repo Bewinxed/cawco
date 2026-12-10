@@ -725,6 +725,15 @@ const SCHEMAS = {
       width: count,
     }),
   ]),
+  artifactFind: tuple([
+    object({
+      artifact: object({ id: text, kind: text, name: text }),
+      elements: array(object({ selector: text, text: optional(text) })),
+      sync: text,
+      url: pageUrl,
+      width: count,
+    }),
+  ]),
   previewStart: tuple([object({ ...PortSource, ...PreviewStarted })]),
   previewStop: tuple([object({ instanceId: text, token: optional(text) })]),
   canvasScreenOpen: tuple([

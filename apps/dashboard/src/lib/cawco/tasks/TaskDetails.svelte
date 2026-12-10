@@ -11,10 +11,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import { IconError } from "#lib/icons.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
@@ -130,9 +127,6 @@
     Done: "done",
     Failed: "fail",
   };
-
-  /** A session's card, a panel on the ladder (ui/elevated). */
-  const sessionLevel = above("panel");
 </script>
 
 <div
@@ -245,7 +239,6 @@
           <li>
             <a
               data-slot="session"
-              data-level={sessionLevel}
               class={elevatedVariants({
                 look: "inset",
                 press: true,

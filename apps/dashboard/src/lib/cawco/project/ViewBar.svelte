@@ -29,7 +29,6 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
-  import { above } from "#lib/components/ui/elevated/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Select from "#lib/components/ui/select/index.js";
   import { IconPlus } from "#lib/icons.js";
@@ -136,9 +135,6 @@
     // time), not at the next frame as a fresh run would.
     run.startTime = document.timeline.currentTime;
   });
-
-  /** The dock shell's step on the surface ladder (ui/dock-shell). */
-  const shellLevel = above("panel");
 </script>
 
 <!-- Where a session docks its composer (Composer `.dock`): over the page's
@@ -160,7 +156,6 @@
   >
     <div
       data-slot="view-group"
-      data-level={shellLevel}
       class={glass(
         "flex min-w-0 items-center gap-space-2 hit-gap-x-space-2 coarse:gap-space-3 coarse:hit-gap-x-space-3"
       )}
@@ -226,11 +221,7 @@
     <!-- Ask Caw stands in a glass of its own, so it is grouped: its press
          tints its own box, as a bar item's does (The Press Rule; The Glass
          Contour Rule), where a scale drew nothing on it. -->
-    <div
-      data-slot="ask-group"
-      data-level={shellLevel}
-      class={glass("flex flex-none")}
-    >
+    <div data-slot="ask-group" class={glass("flex flex-none")}>
       <Button
         aria-label="Ask Caw"
         onclick={onnewsession}

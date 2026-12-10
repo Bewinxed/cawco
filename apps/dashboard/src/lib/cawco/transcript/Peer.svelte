@@ -125,15 +125,15 @@
           class="text-accent group-data-err/peer:text-red rail-cell"
         >
           {#if row.kind === "rule"}
-            <IconRules class="size-icon-md" />
+            <IconRules class="size-icon-16" />
           {:else if row.kind === "ask"}
-            <IconAsk class="size-icon-md" />
+            <IconAsk class="size-icon-16" />
           {:else if row.kind === "report" && row.failed}
-            <IconReportFailed class="size-icon-md" />
+            <IconReportFailed class="size-icon-16" />
           {:else if row.kind === "report"}
-            <IconReport class="size-icon-md" />
+            <IconReport class="size-icon-16" />
           {:else}
-            <IconHandoff class="size-icon-md" />
+            <IconHandoff class="size-icon-16" />
           {/if}
         </span>
         <!-- `clip` rather than `hidden`, with a margin, so the ellipsis still
@@ -184,7 +184,7 @@
             data-slot="chev"
             aria-hidden="true"
             class="grid place-items-center group-state-open/toggle:rotate-90 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-            ><IconChevronRight class="size-icon-md block" /></span
+            ><IconChevronRight class="size-icon-16 block" /></span
           >
         </Collapsible.Trigger>
       </span>

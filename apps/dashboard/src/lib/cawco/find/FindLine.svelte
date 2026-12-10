@@ -82,7 +82,7 @@
     <!-- mark-line: the glyph leads a field, not words; the field sets its own line. -->
     <div class="flex flex-auto basis-full min-w-0 items-center @sm:basis-0">
       <IconSearch
-        class="flex-none size-icon-md me-space-2 text-tx-2"
+        class="flex-none size-icon-16 me-space-2 text-tx-2"
         aria-hidden="true"
       />
       <input

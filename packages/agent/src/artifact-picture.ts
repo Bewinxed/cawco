@@ -32,6 +32,7 @@ import {
   type PictureCut,
 } from "@cawco/core/artifact-picture";
 import { type Bounded, Gone, readWhileLive } from "@cawco/core/bounded";
+import type { ElementsFound, FindAsk } from "@cawco/core/element-asks";
 import { PREVIEW_DOWNS } from "@cawco/core/preview/protocol";
 import { PREVIEW_LOCKED_MESSAGE } from "@cawco/core/preview/routes";
 import { pictureWaitWords } from "@cawco/core/words/picture-waits";
@@ -48,6 +49,7 @@ import {
   changedAtNow,
   documentHeight,
   documentReady,
+  findElements,
   heardOfHost,
   hearHost,
   hiddenLength,
@@ -279,6 +281,28 @@ export function drawArtifact(
 }
 
 /**
+ * Each of `ask.elements` looked for on the page at `ask.url`, opened as
+ * {@link drawArtifact} opens it (core element-asks.ts `ARTIFACT_FIND`):
+ * where each stands, the places beside it, or null where the page has no
+ * such element. Throws in words a tool answers when the page can't be
+ * opened.
+ */
+export function findInArtifact(
+  ask: FindAsk,
+  signal: AbortSignal
+): Promise<ElementsFound> {
+  return onPage(
+    ask.url,
+    ask.width,
+    ask.artifact.name,
+    signal,
+    ask,
+    {},
+    async (page) => ({ found: await page.evaluate(findElements, ask.elements) })
+  );
+}
+
+/**
  * The picture of the page at `url`, `width` px wide, base64 PNG: with
  * `hello`, a page served with the overlay, greeted as the pane greets it
  * so it draws the person's pins ({@link drawArtifact}); without, a page as
@@ -286,7 +310,7 @@ export function drawArtifact(
  * words a tool answers when it can't be drawn. `signal` is its asker's: its
  * abort lets every wait go at once, and the browser is closed.
  */
-export async function drawPage(
+export function drawPage(
   url: string,
   width: number,
   name: string,
@@ -297,6 +321,25 @@ export async function drawPage(
     screen = false,
   }: Pick<PictureAsk, "scheme" | "screen"> = {}
 ): Promise<{ png: string; cut?: PictureCut }> {
+  return onPage(url, width, name, signal, hello, { scheme }, (page) =>
+    shoot(page, { name, screen, signal, width })
+  );
+}
+
+/**
+ * The page at `url` opened in the machine's Chromium, `width` px wide, and
+ * waited on until it is ready ({@link drawPage} says how), then `use`d;
+ * the browser closed after.
+ */
+async function onPage<T>(
+  url: string,
+  width: number,
+  name: string,
+  signal: AbortSignal,
+  hello: HelloArtifact | undefined,
+  { scheme = "light" }: Pick<PictureAsk, "scheme">,
+  use: (page: Page) => Promise<T>
+): Promise<T> {
   if (
     !Number.isInteger(width) ||
     width < PICTURE_LIMITS.minWidth ||
@@ -354,39 +397,52 @@ export async function drawPage(
     // A page that never says it is ready (one that paints only a canvas,
     // or keeps a request open) is drawn as it stands once it goes quiet.
     await whileLive(page, signal, () => ready(page));
-    // A first screen stands at the window it opened at; a whole page opens to its length.
-    const scrolled = screen
-      ? PICTURE_VIEW.height
-      : await openToLength(page, width);
-    await whileLive(page, signal, (live) => framesReady(page, live));
-    const tall = screen
-      ? PICTURE_VIEW.height
-      : await page.evaluate(documentHeight);
-    const whole = Math.max(tall, scrolled, PICTURE_VIEW.height);
-    const height = Math.min(whole, PICTURE_LIMITS.maxHeight);
-    await holdTimeAnimations(page);
-    const shot = await whileLive(page, signal, () =>
-      page.screenshot({
-        fullPage: true,
-        clip: { x: 0, y: 0, width, height },
-        caret: "hide",
-        timeout: 0,
-      })
-    );
-    if (shot.kind === "unanswered") {
-      throw new Error(
-        pictureWaitWords.notShot(
-          name,
-          seconds(shot.after),
-          shot.reason === "dead"
-        )
-      );
-    }
-    return {
-      png: shot.value.toString("base64"),
-      ...(whole > height ? { cut: { drawn: height, of: whole } } : {}),
-    };
+    return await use(page);
   } finally {
     await browser.close().catch(() => undefined);
   }
+}
+
+/** The page, ready, drawn whole (or its first screen) at `width`, base64 PNG. */
+async function shoot(
+  page: Page,
+  {
+    name,
+    screen,
+    signal,
+    width,
+  }: { name: string; screen: boolean; signal: AbortSignal; width: number }
+): Promise<{ png: string; cut?: PictureCut }> {
+  // A first screen stands at the window it opened at; a whole page opens to its length.
+  const scrolled = screen
+    ? PICTURE_VIEW.height
+    : await openToLength(page, width);
+  await whileLive(page, signal, (live) => framesReady(page, live));
+  const tall = screen
+    ? PICTURE_VIEW.height
+    : await page.evaluate(documentHeight);
+  const whole = Math.max(tall, scrolled, PICTURE_VIEW.height);
+  const height = Math.min(whole, PICTURE_LIMITS.maxHeight);
+  await holdTimeAnimations(page);
+  const shot = await whileLive(page, signal, () =>
+    page.screenshot({
+      fullPage: true,
+      clip: { x: 0, y: 0, width, height },
+      caret: "hide",
+      timeout: 0,
+    })
+  );
+  if (shot.kind === "unanswered") {
+    throw new Error(
+      pictureWaitWords.notShot(
+        name,
+        seconds(shot.after),
+        shot.reason === "dead"
+      )
+    );
+  }
+  return {
+    png: shot.value.toString("base64"),
+    ...(whole > height ? { cut: { drawn: height, of: whole } } : {}),
+  };
 }

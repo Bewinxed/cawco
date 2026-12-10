@@ -101,7 +101,10 @@
     </OptionGroup>
   </section>
 
-  <section class="relative min-h-40 w-64 max-w-full contain-layout">
+  <section
+    data-layer-frame
+    class="relative min-h-40 w-64 max-w-full contain-layout"
+  >
     <h3 class="type-meta text-tx-2">Menu item</h3>
     <DropdownMenu.Root open>
       <DropdownMenu.Trigger variant="neutral"
@@ -110,7 +113,6 @@
       <DropdownMenu.Content
         forceMount
         onOpenAutoFocus={(event) => event.preventDefault()}
-        portalProps={{ disabled: true }}
         trapFocus={false}
         width="regular"
       >

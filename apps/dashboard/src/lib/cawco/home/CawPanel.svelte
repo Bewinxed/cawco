@@ -36,7 +36,11 @@
   import ArtifactNoticeRow from "./ArtifactNoticeRow.svelte";
   import CawFace from "./CawFace.svelte";
   import ConversationRow from "./ConversationRow.svelte";
-  import type { CawFeed } from "./caw-feed.svelte";
+  import {
+    type CawFeed,
+    joinedInstalls,
+    noticeCountOf,
+  } from "./caw-feed.svelte";
   import { askCount } from "./home-state.svelte";
   import MovedLogins from "./MovedLogins.svelte";
   import NeedsCard from "./NeedsCard.svelte";
@@ -48,6 +52,7 @@
     quiet,
     onchoose,
     answers = null,
+    needsShown = true,
   }: {
     /** A conversation's row opens it with its newest ask up on its composer (home/chat-asks); none: it opens the conversation. */
     answers?: NeedsAnswers | null;
@@ -56,6 +61,12 @@
     quiet: string;
     /** A row was chosen: the panel closes as it opens. */
     onchoose: () => void;
+    /**
+     * Whether it lists what needs him: not while Home is in front on a
+     * desk, which leads with the same work (CawColumn), so the column holds
+     * Caw and the notices alone.
+     */
+    needsShown?: boolean;
   } = $props();
 
   /**
@@ -126,19 +137,9 @@
 
   /** The hub's notices record is damaged: one row says so, with Reset. */
   const damaged = $derived(feed.noticesDamaged);
-  /** Machines Add machine brought in, until their outcome is acknowledged (connect/). */
-  const joined = $derived(
-    connect.installs.filter((one) => one.state === "joined")
-  );
+  const joined = $derived(joinedInstalls());
   /** The notices standing: the update, each moved login and rebalance, each machine joined, each artifact's, or the damaged record. */
-  const noticeCount = $derived(
-    (updated ? 1 : 0) +
-      moved.length +
-      rebalanced.length +
-      joined.length +
-      artifactNotices.length +
-      (damaged ? 1 : 0)
-  );
+  const noticeCount = $derived(noticeCountOf(feed));
 
   let resetting = $state(false);
   let resetProblem = $state<string | null>(null);
@@ -217,7 +218,7 @@
   {@attach reflow()}
   {@attach measured}
 >
-  {#if needs.length > 0}
+  {#if needsShown && needs.length > 0}
     <section data-slot="section" aria-labelledby="caw-needs" data-flip="box">
       <div
         data-slot="head"
@@ -230,7 +231,7 @@
           data-caw-panel-glyph
           class="me-space-1 grid w-row-compact flex-none place-items-center self-center text-caution"
           data-box
-          ><IconNeedsYou aria-hidden="true" class="size-icon-md" /></span
+          ><IconNeedsYou aria-hidden="true" class="size-icon-16" /></span
         >
         <span data-slot="title" class="type-label text-tx" id="caw-needs"
           >{commonWords.needsYou}</span
@@ -265,7 +266,7 @@
         <span
           data-slot="glyph"
           class="me-space-1 grid w-row-compact flex-none place-items-center self-center text-tx-2"
-          data-box><IconNotices aria-hidden="true" class="size-icon-md" /></span
+          data-box><IconNotices aria-hidden="true" class="size-icon-16" /></span
         >
         <span data-slot="title" class="type-label text-tx" id="caw-notices"
           >Notices</span
@@ -372,6 +373,8 @@
     </section>
   {/if}
 
+  <!-- Caught up only when nothing needs him at all: with Home leading the
+       work (`needsShown` off) the list stands empty rather than saying so. -->
   {#if needs.length === 0 && noticeCount === 0}
     <!-- mark-line: Caw stands above the words, not beside them -->
     <div

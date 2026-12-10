@@ -89,25 +89,7 @@
 :where(:where(.icon-swap:not(.lead-words)))::before,
 :where(:where(.lead-mark:not(.lead-words)))::before,
 :where(:where(.mark-icon:not(.lead-words)))::before,
-:where(
-  :where([data-variant="folder"])
-    .in-variant-folder\:aria-selected\:before\:-inset-x-\(--flare\)[aria-selected="true"]
-)::before,
-:where(
-  :where([data-variant="folder"])
-    .in-variant-folder\:aria-selected\:before\:clip-tab-foot[aria-selected="true"]
-)::before,
-:where(
-  .\[\&\>\[data-slot\=tools\]\]\:before\:duration-\(--turn-dur\)
-    > [data-slot="tools"]
-)::before,
-:where(
-  .\[\&\>\[data-slot\=tools\]\]\:before\:ease-drawer > [data-slot="tools"]
-)::before,
-:where(
-  .\[\&\>\[data-slot\=tools\]\]\:before\:transition-\[opacity\]
-    > [data-slot="tools"]
-)::before,
+:where(.\[\&_\.dm-strip\]\:before\:hidden .dm-strip)::before,
 :where(
   .\[\&\>li\:not\(\:first-child\)\]\:before\:absolute > li:not(:first-child)
 )::before,
@@ -141,7 +123,7 @@
 )::before,
 :where(.before\:\[clip-path\:var\(--neck-cut\,none\)\])::before,
 :where(.before\:absolute)::before,
-:where(.before\:bg-\(--ground\))::before,
+:where(.before\:bg-\(--ground-up\))::before,
 :where(.before\:bg-\(--hang-neck\))::before,
 :where(.before\:bg-accent)::before,
 :where(.before\:bg-linear-to-b)::before,
@@ -151,7 +133,6 @@
 :where(.before\:bg-ui-2)::before,
 :where(.before\:bottom-full)::before,
 :where(.before\:clip-join)::before,
-:where(.before\:content-\[attr\(data-text\)\])::before,
 :where(.before\:content-data-n)::before,
 :where(.before\:duration-\(--duration-base\))::before,
 :where(.before\:duration-\(--duration-fast\))::before,
@@ -341,12 +322,6 @@
 :where(
   .motion-safe\:data-marked\:before\:transition-opacity[data-marked]
 )::before,
-:where(
-  .not-data-away\:\[\&\>\[data-slot\=tools\]\]\:before\:opacity-0:not(
-      [data-away]
-    )
-    > [data-slot="tools"]
-)::before,
 :where(.not-first\:before\:absolute:not(:first-child))::before,
 :where(.not-first\:before\:bg-ui-2:not(:first-child))::before,
 :where(.not-first\:before\:bottom-full:not(:first-child))::before,
@@ -443,6 +418,7 @@
 :where(.after\:bg-ui)::after,
 :where(.after\:border)::after,
 :where(.after\:border-ui-2)::after,
+:where(.after\:content-\(--level-label\))::after,
 :where(.after\:content-rest)::after,
 :where(.after\:h-px)::after,
 :where(.after\:inset-0)::after,

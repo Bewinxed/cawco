@@ -1,14 +1,10 @@
-import {
-  type Level,
-  rise,
-} from "#lib/components/ui/elevated/surface-level.svelte.js";
 import { tv } from "#lib/utils.js";
 
 /**
  * The new-session form's popover surface, the one NsPopover and
  * NsPopoverGroup draw (DESIGN.md, Navigation, menus and floating surfaces;
  * New-session popover: "Its own popovers hang from it and glide between sibling triggers, morphing
- * width and height over 260ms on the drawer curve"): portaled, origin-aware,
+ * width and height over 260ms on the drawer curve"): drawn where it opens in the top layer, origin-aware,
  * interruptible. Small screens get a wider, taller popover, not a takeover:
  * picking a machine or a project is a detail of the form behind it, so it
  * stays anchored to its trigger and only its cap changes (DESIGN.md,
@@ -30,8 +26,7 @@ import { tv } from "#lib/utils.js";
  * or pixels), its rows' gap `--ns-pop-gap`. Its height is held to the room
  * on its side of its trigger by its layer's box (kit anchored.svelte.ts),
  * which caps it where it would run past the screen. It is a float on the
- * ladder (theme.css `surface`): its caller rises it (`glideLevel`) and sets
- * the level on it as `--surface-level`.
+ * ladder (theme.css `surface`), two steps above what it opens from.
  */
 export const glidePopoverVariants = tv({
   base: "relative z-(--layer-float) grid max-h-[calc(var(--spacing)_*_110)] w-[min(var(--ns-pop-width,calc(var(--spacing)_*_80)),calc(100vw-var(--spacing-space-8)))] origin-[var(--kit-origin,top_left)] translate-0 scale-100 grid-cols-1 content-start gap-(--ns-pop-gap,0px) overflow-auto rounded-lg surface p-space-2 opacity-100 outline-off transition-[opacity] duration-(--duration-slow) ease-drawer not-data-fit:has-[[data-slot=perms][data-embedded=true]]:w-max not-data-fit:has-[[data-slot=perms][data-embedded=true]]:max-w-[calc(100vw-var(--spacing-space-8))] data-fit:max-h-none data-fit:w-max data-fit:max-w-[calc(100vw-2*var(--spacing-space-3))] data-fit:min-w-[min(var(--ns-pop-width,calc(var(--spacing)_*_80)),calc(100vw-2*var(--spacing-space-3)))] data-fit:overflow-visible motion-safe:transition-[opacity,scale,translate] motion-safe:data-[state=closed]:animate-ns-pop-out motion-safe:data-[state=open]:animate-ns-pop-in max-phone:not-data-fit:max-h-[min(calc(var(--spacing)_*_105),55dvh)] max-phone:not-data-fit:not-has-[[data-slot=perms][data-embedded=true]]:w-[calc(100vw-2*var(--spacing-space-3))] coarse:[:where(&_button:not([data-slot=button]))]:min-h-row",
@@ -55,9 +50,3 @@ export const glidePopoverVariants = tv({
   },
   defaultVariants: { pad: "roomy", height: "cap" },
 });
-
-/**
- * The glide popover's step on the surface ladder: two above what it opens
- * from (ui/elevated `rise`). Called once in its caller's setup.
- */
-export const glideLevel = (): Level => rise();

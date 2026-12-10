@@ -925,7 +925,7 @@
     class="control flex h-control-lg min-w-0 items-center gap-space-3 rounded-sm control-field pe-space-3"
   >
     <span class="grid w-row-compact flex-none place-items-center self-stretch"
-      ><Search class="size-icon-md text-tx-2" /></span
+      ><Search class="size-icon-16 text-tx-2" /></span
     >
     <input
       aria-activedescendant={active
@@ -1052,7 +1052,7 @@
                             onSelect={() => pickFromList(one.owner.login)}
                             value={one.owner.login}
                           >
-                            <RepoAvatar size="size-icon-lg" who={one.owner} />
+                            <RepoAvatar size="size-icon-20" who={one.owner} />
                             <span
                               class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap"
                               >{one.owner.login}</span
@@ -1257,11 +1257,11 @@
               size="nav"
             />{:else}<GitRepo
               aria-hidden="true"
-              class="size-icon-lg text-tx-2"
+              class="size-icon-20 text-tx-2"
             />{/if}</span
         ><span data-active={Boolean(look.repo)}
           >{#if look.repo}<RepoAvatar
-              size="size-icon-lg"
+              size="size-icon-20"
               who={look.repo.owner}
             />{/if}</span
         ></span
@@ -1332,7 +1332,7 @@
 {/snippet}
 
 {#snippet ownerChip(one: Owner)}
-  <RepoAvatar size="size-icon-md" who={one.owner} />
+  <RepoAvatar size="size-icon-16" who={one.owner} />
   <span class="max-w-40 overflow-clip text-ellipsis" title={one.owner.login}
     >{one.owner.login}</span
   >

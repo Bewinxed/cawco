@@ -38,7 +38,7 @@
 >
   <SearchIcon
     data-finder-lead
-    class="flex-none size-icon-md text-tx-2"
+    class="flex-none size-icon-16 text-tx-2"
     aria-hidden="true"
   />
   <input

@@ -63,7 +63,7 @@
   </select>
   <IconUnfold
     aria-hidden="true"
-    class="pointer-events-none absolute top-1/2 end-space-3 size-icon-md -translate-y-1/2 select-none text-tx-2"
+    class="pointer-events-none absolute top-1/2 end-space-3 size-icon-16 -translate-y-1/2 select-none text-tx-2"
     data-slot="native-select-icon"
   />
 </div>

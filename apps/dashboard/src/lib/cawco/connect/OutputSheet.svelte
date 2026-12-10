@@ -19,7 +19,7 @@
   import { connectWords } from "@cawco/core/words/connect";
   import { causeLine } from "@cawco/core/words/install";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { IconClose, IconStop } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
@@ -105,9 +105,6 @@
       }
     };
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("float");
 </script>
 
 <svelte:window
@@ -119,7 +116,6 @@
 />
 
 <div
-  data-level={ownLevel}
   class={elevatedVariants({
     flush: true,
     look: "side",

@@ -7,13 +7,13 @@
    * press the hub refused said beside it, kept through a reload under
    * `refKey`, with Try again.
    *
-   * Its mark is `glyph` in the row mark's box, tinted by `tone`, or `mark`
+   * Its mark is `glyph` in the row mark's box, or `mark`
    * drawn whole.
    */
   import type { Component, Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import type { OpenAt } from "./artifact-names.svelte";
-  import ReferenceFace, { referenceChipClass } from "./ReferenceFace.svelte";
+  import ReferenceFace from "./ReferenceFace.svelte";
   import RowFault from "./RowFault.svelte";
   import { openReference } from "./reference-open.svelte";
   import { refusals } from "./refusals.svelte";
@@ -25,7 +25,6 @@
     refKey,
     words,
     glyph: Glyph,
-    tone = "text-tx-2",
     mark,
     onpress,
     href,
@@ -45,12 +44,10 @@
     refKey: string;
     words: string;
     glyph?: Component;
-    /** The glyph's colour, a text utility. */
-    tone?: string;
     mark?: Snippet;
     /** Runs as it is pressed, before the artifact opens. */
     onpress?: () => void;
-    ref?: HTMLButtonElement;
+    ref?: HTMLElement;
   } = $props();
   const here = sessionHere();
 
@@ -68,30 +65,29 @@
   }
 </script>
 
-{#snippet face()}
-  <ReferenceFace glyph={Glyph} {mark} {tone} {words} />
-{/snippet}
-
 {#if href}
-  <a
+  <ReferenceFace
     {...rest}
-    class={referenceChipClass(true)}
+    as="a"
+    glyph={Glyph}
     {href}
-    onclick={() => onpress?.()}>{@render face()}</a
-  >
+    {mark}
+    onclick={() => onpress?.()}
+    {words}
+  />
 {:else}
-  <button
-    class={referenceChipClass(true)}
+  <ReferenceFace
+    glyph={Glyph}
+    {mark}
     onclick={() => {
       onpress?.();
       return press();
     }}
     type="button"
+    {words}
     {...rest}
-    bind:this={ref}
-  >
-    {@render face()}
-  </button>
+    bind:ref
+  />
   <!-- A press the hub refused, said beside the chip in the sentence it
        stands in, with Try again. -->
   <RowFault

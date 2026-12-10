@@ -12,7 +12,7 @@ export default {
   args: {
     icon: IconChat,
     hue: "var(--color-label-cyan)",
-    label: "First prompt",
+    label: "Prompt",
   },
 };
 

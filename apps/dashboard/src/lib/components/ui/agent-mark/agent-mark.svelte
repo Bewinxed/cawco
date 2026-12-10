@@ -26,13 +26,19 @@
    * away. Its size and corner are the generator's (dot-matrix.ts `TILE`).
    * Bare, there is no tile: the mark's grid alone in its ink, its box the
    * grid's side (dot-matrix.css `dm-fit-*`), for a mark standing on a part
-   * that is its tile already (an inline chip).
+   * that is its tile already (an inline chip): only its lit squares, the
+   * unlit ones left out, since a grid of them drew a second box inside the
+   * part that holds it (the owner's pin on a session chip: "why have the
+   * agent icon containers inside an already tight container").
    */
   const markVariants = tv({
     base: "lead-mark lift-ink",
     variants: {
       size: { dot: "", row: "", list: "" },
-      bare: { true: "dm", false: "dm-tile lift lift-tint" },
+      bare: {
+        true: "dm [&_.dm-strip]:before:hidden",
+        false: "dm-tile lift lift-tint",
+      },
       ink: {
         caw: "ink-accent",
         claude: "ink-label-orange",
@@ -92,8 +98,8 @@
    * lays out every frame) and still under reduced motion.
    *
    * `dot` is a speaker's line's (a turn's Who) and a list row's lead, beside
-   * a name in the body size: 2px squares on a 3px step, a 14px mark in an
-   * 18px tile. `row` is a transcript row's: 3px squares on a 4px step, a
+   * a name in the body size: 2px squares on a 3px step, a 14px mark in a
+   * 16px tile, the icon scale's step. `row` is a transcript row's: 3px squares on a 4px step, a
    * 19px mark in a 25px tile. `list` is the agent list's: 4px squares on a
    * 6px step, a 28px mark in a 36px tile. `bare` (`dot` and `row`) draws the
    * grid with no tile, its box the grid's 14px or 19px. It is a mark on the

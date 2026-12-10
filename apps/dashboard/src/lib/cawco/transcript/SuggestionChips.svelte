@@ -172,7 +172,7 @@
   data-slot="suggest"
   data-filled={shown.length > 0 || slow || !!failure || undefined}
   style:--suggest-bottom="calc(100% + var(--spacing-space-2))"
-  style:--suggest-lift={"linear-gradient(to top, var(--color-bg-2) 55%, color-mix(in oklch, var(--color-bg-2) 0%, transparent))"}
+  style:--suggest-lift={"linear-gradient(to top, var(--ground) 55%, color-mix(in oklch, var(--ground) 0%, transparent))"}
   class="absolute inset-x-0 bottom-(--suggest-bottom) flex flex-col justify-end h-14 pt-space-4 pointer-events-none data-filled:bg-(image:--suggest-lift)"
 >
   <!-- Drawn only with something in it: chips, the shimmer of an answer on

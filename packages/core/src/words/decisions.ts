@@ -48,7 +48,17 @@ export const decisionsWords = {
   /** The docked note for the session that wrote the page. */
   note: "Add a note…",
   noteLabel: "Add a note for the session",
+  /** A card's own note: its act (`what` the card names it, else a note), its field's name, its placeholder. */
+  addNote: (what: string) => `Add ${what}`,
+  aNote: "a note",
+  noteField: "Note",
+  notePlaceholder: "Anything to add",
   send: "Send",
+  /** A page's Send, by how many answers go. */
+  sendAnswers: (count: number) =>
+    count === 0
+      ? "Send answers"
+      : `Send ${count} ${count === 1 ? "answer" : "answers"}`,
   /** The page's read was refused. */
   unread: (problem: string) => `This page didn't read: ${problem}`,
   /**

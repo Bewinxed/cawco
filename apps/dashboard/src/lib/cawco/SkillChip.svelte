@@ -16,8 +16,7 @@
    * its own string, and a copy reaching past the field reads the chip's
    * `data-copies` (chip-copy.ts).
    */
-  import { Portal } from "bits-ui";
-  import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { Chip } from "#lib/components/ui/chip/index.js";
   import { IconToolSkill } from "#lib/icons.js";
   import { copyChips } from "./chip-copy";
   import { ChipPanel } from "./chip-panel.svelte";
@@ -42,13 +41,13 @@
   copyChips();
 </script>
 
+{#snippet skillLead()}
+  <IconToolSkill aria-hidden="true" class="size-full text-tx-2" />
+{/snippet}
 {#if field}
-  <span
+  <Chip
     aria-label={`${skill.name}, ${sourceWords(skill)}`}
-    class={chipVariants({
-      variant: "inline",
-      class: "cursor-default select-all",
-    })}
+    atom
     contenteditable="false"
     data-copies={said}
     data-handle={said}
@@ -56,66 +55,61 @@
     data-mention-chip
     data-skill-chip={skill.name}
     data-tip={facts}
+    lead={skillLead}
+    name={skill.name}
     role="img"
-  >
-    <IconToolSkill aria-hidden="true" class="text-tx-2" />
-    <span data-slot="label">{skill.name}</span>
-  </span>
+    variant="inline"
+  />
 {:else}
   <!-- Nothing stands between the chip and the panel's portal, or the line
        would draw a space after it. -->
-  <button
+  <Chip
     aria-controls={panelId}
     aria-expanded={panel.open}
     aria-haspopup="dialog"
     aria-label={`${skill.name}, ${sourceWords(skill)}`}
-    class={chipVariants({ variant: "inline" })}
+    as="button"
     data-copies={said}
     data-skill-chip={skill.name}
+    lead={skillLead}
+    name={skill.name}
     onclick={panel.press}
     type="button"
-    bind:this={panel.chip}
+    variant="inline"
+    bind:ref={panel.chip}
+  />
+  <HoverPanel
+    aria-label={skill.name}
+    id={panelId}
+    key={panel.open ? skill.name : null}
+    onclose={() => panel.close(false)}
+    role="dialog"
+    side="right"
+    style="--x: {panel.place.x}px; --y: {panel.place.y}px; --origin: {panel
+      .place.origin}px; --room: var(--container-xs); --span: var(--hover-span)"
   >
-    <IconToolSkill aria-hidden="true" class="text-tx-2" />
-    <span data-slot="label">{skill.name}</span>
-  </button><Portal>
-    <HoverPanel
-      aria-label={skill.name}
-      id={panelId}
-      key={panel.open ? skill.name : null}
-      onclose={() => panel.close(false)}
-      role="dialog"
-      side="right"
-      style="--x: {panel.place.x}px; --y: {panel.place.y}px; --origin: {panel
-        .place
-        .origin}px; --room: var(--container-xs); --span: calc(100vw - 2 * var(--spacing-space-2))"
-    >
-      {#snippet children()}
-        <div data-slot="skill-card" class="grid min-w-0 gap-space-2">
-          <div data-slot="head" class="mark-line flex items-center gap-space-2">
-            <IconToolSkill
-              aria-hidden="true"
-              class="size-icon-md flex-none text-tx-2"
-            />
-            <span
-              data-slot="title"
-              class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-base font-medium text-tx"
-              >{skill.name}</span
-            >
-          </div>
-          {#if skill.description}
-            <p
-              data-slot="description"
-              class="m-0 type-body text-pretty text-tx"
-            >
-              {skill.description}
-            </p>
-          {/if}
-          <p data-slot="source" class="m-0 type-meta text-tx-2">
-            {sourceWords(skill)}
-          </p>
+    {#snippet children()}
+      <div data-slot="skill-card" class="grid min-w-0 gap-space-2">
+        <div data-slot="head" class="mark-line flex items-center gap-space-2">
+          <IconToolSkill
+            aria-hidden="true"
+            class="size-icon-16 flex-none text-tx-2"
+          />
+          <span
+            data-slot="title"
+            class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-base font-medium text-tx"
+            >{skill.name}</span
+          >
         </div>
-      {/snippet}
-    </HoverPanel>
-  </Portal>
+        {#if skill.description}
+          <p data-slot="description" class="m-0 type-body text-pretty text-tx">
+            {skill.description}
+          </p>
+        {/if}
+        <p data-slot="source" class="m-0 type-meta text-tx-2">
+          {sourceWords(skill)}
+        </p>
+      </div>
+    {/snippet}
+  </HoverPanel>
 {/if}

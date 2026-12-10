@@ -48,7 +48,7 @@
 
 <span
   data-slot="harness-logo"
-  class="inline-flex size-icon-md flex-none text-inherit data-ink:text-tx data-ink:[&_path]:fill-current"
+  class="inline-flex size-icon-16 flex-none text-inherit data-ink:text-tx data-ink:[&_path]:fill-current"
   data-harness-logo={harness}
   data-ink={INK.has(harness) || undefined}
   {...rest}><Mark class="size-full" /></span

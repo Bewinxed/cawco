@@ -69,6 +69,7 @@ import type {
   RestoreHeldWhy as RestoreHeldWhyType,
 } from "@cawco/core/forgotten-project";
 import type {
+  ArtifactQuestionFrame as ArtifactQuestionFrameType,
   ArtifactSessionFrame as ArtifactSessionFrameType,
   BrowserAskFrame as BrowserAskFrameType,
   PreviewFrame as PreviewFrameType,
@@ -261,6 +262,7 @@ import type {
   AgyAccountRecordOutput,
   AgyMethodOutput,
   ArtifactKindOutput,
+  ArtifactQuestionFrameOutput,
   ArtifactSessionFrameOutput,
   ArtifactSessionHeardOutput,
   AtLimitOutput,
@@ -507,6 +509,7 @@ prove<
     Same<HubDownOutput, HubDownType>,
     Same<PreviewUnavailableOutput, PreviewUnavailableType>,
     Same<PreviewFrameOutput, PreviewFrameType>,
+    Same<ArtifactQuestionFrameOutput, ArtifactQuestionFrameType>,
     Same<ArtifactSessionFrameOutput, ArtifactSessionFrameType>,
     Same<ArtifactSessionHeardOutput, ArtifactSessionHeardType>,
     Same<CompactMethodOutput, CompactMethodType>,

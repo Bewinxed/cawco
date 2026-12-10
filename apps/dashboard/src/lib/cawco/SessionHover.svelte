@@ -12,11 +12,10 @@
    * pointer leaves both the row and the card, so crossing the 4px gap to
    * the card (bridged) keeps it. A fine pointer only; touch has no hover.
    *
-   * The card is portalled to the body: the rail isolates its stacking
-   * (its highlight, components/ui/highlight), so a card drawn inside it
-   * would paint under the panes.
+   * The card renders where it opens, in the top layer (ui/top-layer): the
+   * rail isolates its stacking (its highlight, components/ui/highlight),
+   * so a card drawn there out of it would paint under the panes.
    */
-  import { Portal } from "bits-ui";
   import HoverPanel from "./HoverPanel.svelte";
   import SessionCard from "./SessionCard.svelte";
   import { sessionsStore } from "./stores/sessions.svelte";
@@ -185,20 +184,18 @@
   });
 </script>
 
-<Portal>
-  <HoverPanel
-    aria-hidden="true"
-    {gliding}
-    key={openId}
-    onclose={close}
-    onpointerenter={hold}
-    onpointerleave={release}
-    side="right"
-    style="--x: {place.x}px; --y: {place.y}px; --origin: {place.origin}px; --room: calc(var(--spacing) * 90)"
-    watch={openId}
-  >
-    {#snippet children(id)}
-      <SessionCard {id} />
-    {/snippet}
-  </HoverPanel>
-</Portal>
+<HoverPanel
+  aria-hidden="true"
+  {gliding}
+  key={openId}
+  onclose={close}
+  onpointerenter={hold}
+  onpointerleave={release}
+  side="right"
+  style="--x: {place.x}px; --y: {place.y}px; --origin: {place.origin}px; --room: var(--container-session-card)"
+  watch={openId}
+>
+  {#snippet children(id)}
+    <SessionCard {id} />
+  {/snippet}
+</HoverPanel>

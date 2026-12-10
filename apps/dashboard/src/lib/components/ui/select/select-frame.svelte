@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The kit's Select in a frame of its own (its states file's): its field
-   * trigger, open or shut, its list drawn in place (the portal off) in a box with room for it
+   * trigger, open or shut, its list drawn in place, out of the top layer (`data-layer-frame`), in a box with room for it
    * (`contain: layout`: its fixed layer stands in the frame and takes its side by the frame's room, not the page's), as the task form composes it.
    */
   import * as Select from "./index.js";
@@ -27,6 +27,7 @@
 </script>
 
 <div
+  data-layer-frame
   class="relative min-h-(--frame-h) w-sm max-w-full contain-layout"
   style:--frame-h={`${height}px`}
 >
@@ -34,12 +35,7 @@
     <Select.Trigger aria-label="Stage" look="field"
       >{value ?? "Pick a stage"}</Select.Trigger
     >
-    <Select.Content
-      forceMount={open}
-      portalProps={{ disabled: true }}
-      side="bottom"
-      align="start"
-    >
+    <Select.Content forceMount={open} side="bottom" align="start">
       {#each options as option (option)}
         <Select.Item label={option} value={option} />
       {/each}

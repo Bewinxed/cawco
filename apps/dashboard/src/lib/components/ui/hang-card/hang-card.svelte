@@ -29,7 +29,7 @@
    * instead: the cut, the square flush corner and the clip of its shadow,
    * and shut it stands down past its own height.
    *
-   * `tab`: one silhouette with its folder tab (motion/hang-shape): no edge,
+   * `tab`: one silhouette with its tab (motion/hang-shape): no edge,
    * cut or shadow of its own (the outline layer, hang-outline, draws them),
    * cut to nothing shut and grown out of the tab's foot, never sliding.
    * Otherwise it is shut up past its own height by the reach of its shadow
@@ -139,7 +139,7 @@
    * of `--edge-float-drop` the Shell draws once (motion/hung-shadow), its
    * ring still its own box-shadow,
    * over its own surface (`hung-surface`). It is drawn where it is
-   * mounted, never portaled, so it stands in the `shell` container its site
+   * mounted, as every float is (ui/top-layer), so it stands in the `shell` container its site
    * gives it (the Shell's layer, a states frame's) and takes its form from
    * that shell's width.
    */
@@ -154,7 +154,6 @@
   } from "#lib/components/ui/anchored.svelte.js";
   import ContextMenuContent from "#lib/components/ui/context-menu/context-menu-content.svelte";
   import DropdownMenuContent from "#lib/components/ui/dropdown-menu/dropdown-menu-content.svelte";
-  import { rise } from "#lib/components/ui/elevated/index.js";
   import {
     drawn,
     own,
@@ -202,9 +201,10 @@
    * its edge and scrolls inside them: no padding, its overflow clipped and
    * contained, never taller than its cap or the room bits-ui measures under
    * its tab, and on a phone than the screen under the bar less its margins
-   * and the safe area. Its screen is the hang layer it is portaled into
-   * (hang-layer): a phone is that `shell` container under the phone line
-   * (`@max-phone/shell`), and its height the layer's `--shell-h`.
+   * and the safe area. Its screen is the `shell` container round where it
+   * opens (the Shell's, a frame's hang layer): a phone is that container
+   * under the phone line (`@max-phone/shell`), and its height its
+   * `--shell-h`.
    */
   const FRAMES: Record<Frame, string> = {
     caw: "w-(--frame-w) @max-desk/shell:w-(--frame-w-narrow) gap-0 p-space-2",
@@ -270,7 +270,7 @@
       /** The surface it stands on, when not the raised one: the tab's menu, on its tab's. */
       surface?: "recess";
       /**
-       * It hangs from a folder tab (the session card, the tab's menu): one
+       * It hangs from a tab (the session card, the tab's menu): one
        * silhouette with it, grown out of its foot (motion/hang-shape,
        * hang-outline).
        */
@@ -776,16 +776,17 @@
     };
   };
 
-  /**
-   * Its step on the surface ladder, taken once as it opens: its anchor's,
-   * so a layer that hangs from a bar is the bar's colour.
+  /*
+   * Where it stands on the surface ladder, by its recipe alone, from where
+   * it renders: where it opens (ui/top-layer), so a layer that hangs from a
+   * bar is the bar's colour.
    *
    * A card hung from a bar's glass (Caw's panel, the machines, Jump, Files,
    * BarCard, BarMenu) stands at the glass's own level, one step above the
-   * surface the glass stands on (theme.css `glass-ground`, `--ground-up`):
-   * `panel`. It is drawn solid at that level, and while it stands drawn out
-   * the glass draws its join solid at the same level (BarGlass `join`,
-   * `above("panel")`), so bar and card are one fill in both schemes,
+   * surface the glass stands on (theme.css `surface-step`, the step
+   * `glass-ground` draws see-through), drawn solid there, and while it
+   * stands drawn out the glass draws its join solid at the same step
+   * (BarGlass `join`), so bar and card are one fill in both schemes,
    * whatever stands under them. The glass's see-through ground is its rest
    * alone: a card over a page's rows and a glass over the bar's floor
    * blended different colours through the same 72%.
@@ -793,12 +794,11 @@
    * A tab's hang (`tab`) meets its tab on the tab's own sheet (the pane's
    * `bg-2`, tab-strips `--sheet`): the tab's menu is that sheet whole
    * (`surface: recess`), the session card's head is (SessionDetails), and
-   * the card under its head floats.
+   * the card under its head floats (theme.css `surface`).
    *
-   * Taken here alone: the kit surface it is drawn as stands at this level
-   * (kitSurfaceLevel), so what opens inside the card climbs from it.
+   * The kit surface it is drawn as draws no surface of its own (its
+   * `stands` is the card's), so what opens inside the card climbs from it.
    */
-  const surfaceLevel = rise(untrack(() => tab) ? "float" : "panel");
 </script>
 
 <!-- Mounted by bits-ui's forceMount and drawn while its presence says so,
@@ -808,23 +808,21 @@
      hanging card's (`data-hang`, `rises` for one that rises), the cut
      design.css draws on it, at the card's top or its foot. A kit surface
      is told it hangs, so it keeps only the fade of its own motion and
-     stands at the card's level without rising again (kitSurfaceLevel). The box
+     draws no surface of its own: the card's is its. The box
      is fixed on the floating layer itself (DESIGN.md, Stacking), the
      stacking context the card's own z-index is held inside, or the card
      stood under the page's dock. -->
 <Content
-  data-level={surfaceLevel}
   preventOverflowTextSelection={false}
   data-glass-card={glass || undefined}
   data-safe-bottom
   {...kitSurface ? { motion: "hang" as const } : {}}
-  {...glass ? { portalProps: { disabled: true } } : {}}
   {...menuLook}
   {...morphLook}
   {...placeLook}
   {...rest}
   class={cn(
-    floatingSurface({ motion: "hang" }),
+    floatingSurface({ motion: "hang", stands: tab ? "float" : "step" }),
     hangCardVariants({ tab, rises, glass, surface }),
     frame && FRAMES[frame],
     className

@@ -8,6 +8,7 @@ import type { ArtifactNeedNotice } from "@cawco/core/artifact-needs";
 import { detach } from "@cawco/core/detach";
 import type { DamagedHubRecord } from "@cawco/core/protocol";
 import type { MovedLogin } from "../accounts/model.svelte";
+import { connect } from "../connect/installs.svelte";
 import { notices } from "../notices.svelte";
 import type { Notice } from "../updates/model";
 import { actOnUpdate, dismissUpdate } from "../updates/update-notice.svelte";
@@ -34,6 +35,19 @@ export interface CawFeed {
   resetNotices: () => Promise<void>;
   readonly updated: Notice | null;
 }
+
+/** Machines Add machine brought in, until their outcome is acknowledged (connect/). */
+export const joinedInstalls = () =>
+  connect.installs.filter((one) => one.state === "joined");
+
+/** The notices standing in `feed`: the update, each moved login and rebalance, each machine joined, each artifact's, or the damaged record. */
+export const noticeCountOf = (feed: CawFeed): number =>
+  (feed.updated ? 1 : 0) +
+  feed.moved.length +
+  feed.rebalanced.length +
+  joinedInstalls().length +
+  feed.artifactNotices.length +
+  (feed.noticesDamaged ? 1 : 0);
 
 export const liveFeed: CawFeed = {
   get live() {

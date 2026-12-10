@@ -488,7 +488,6 @@ const hunkOf = (
   const { head, tail } = commonEnds(a, b);
   const from = Math.max(0, head - HUNK_CONTEXT);
   const keep = Math.max(0, tail - HUNK_CONTEXT);
-  const words = statWords(stat);
   return {
     change: {
       ...change,
@@ -496,10 +495,9 @@ const hunkOf = (
       before: a.slice(from, a.length - keep).join(""),
       after: b.slice(from, b.length - keep).join(""),
     },
-    detail:
-      stat.added + stat.removed === 0
-        ? words
-        : `${words} (+${stat.added} −${stat.removed}), shown from line ${from + 1} of ${b.length}`,
+    // The diff's own rows and gutter numbers show the count and where it
+    // starts: the words say how much and where alone.
+    detail: statWords(stat),
   };
 };
 

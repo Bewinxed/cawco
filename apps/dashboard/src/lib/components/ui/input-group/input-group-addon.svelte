@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   const inputGroupAddonVariants = tv({
-    base: "flex h-auto cursor-text select-none items-center justify-center gap-space-2 py-space-2 text-tx-2 type-label group-data-[disabled=true]/input-group:opacity-50 [&>svg:not([class*='size-'])]:size-icon-md",
+    base: "flex h-auto cursor-text select-none items-center justify-center gap-space-2 py-space-2 text-tx-2 type-label group-data-[disabled=true]/input-group:opacity-50 [&>svg:not([class*='size-'])]:size-icon-16",
     variants: {
       align: {
         "inline-start": "order-first ps-space-3 has-[>button]:-ms-space-1",

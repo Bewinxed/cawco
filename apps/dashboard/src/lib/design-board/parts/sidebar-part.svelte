@@ -6,35 +6,21 @@
 
 <script lang="ts">
   /**
-   * The app's sidebar on the parts page: the sidebar's own states file's
-   * fixture (sidebar-live.svelte), which mounts the real sidebar in the
-   * shell's corner over the product-shaped fleet, in each place it stands:
-   * the desk's rail, put away behind its toggle, and the phone's sheet,
-   * light beside dark.
+   * The app's sidebar on the parts page, as the real Shell stands it
+   * (sidebar-live.svelte) at the frame's width: the desk's rail, or on a
+   * phone the sheet pressed open from the bar's toggle; `away`, the Shell
+   * with the rail put away behind its toggle. The Shell is one to a page
+   * (its hang layer, its bar's tab columns and the workspace it lays out are
+   * the page's), so each story draws one, in the scheme the graph sets.
    */
   import SidebarLive from "#lib/cawco/sidebar-live.svelte";
-  import SchemePair from "./SchemePair.svelte";
 
-  const PLACES = [
-    { at: "desk", label: "On a desk" },
-    { at: "away", label: "Put away" },
-    { at: "sheet", label: "The phone's sheet" },
-  ] as const;
+  let {
+    away = false,
+  }: {
+    /** The sidebar put away behind its toggle. */
+    away?: boolean;
+  } = $props();
 </script>
 
-<SchemePair>
-  {#snippet children()}
-    <div class="flex flex-wrap items-start gap-space-4">
-      {#each PLACES as place (place.at)}
-        <figure
-          class="flex max-w-full min-w-0 flex-col items-start gap-space-2"
-        >
-          <SidebarLive at={place.at} />
-          <figcaption class="text-tx-2 type-meta max-phone:ps-space-4">
-            {place.label}
-          </figcaption>
-        </figure>
-      {/each}
-    </div>
-  {/snippet}
-</SchemePair>
+<SidebarLive {away} />

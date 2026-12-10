@@ -7,8 +7,9 @@
    * drawer's bottom sheet, titled with the panel's name.
    *
    * `frame`: a states frame holds it (CawSettings.stories): it opens in
-   * that box, its portals off, taking no focus and leaving the page under
-   * it live, so the frame and its moves hold it.
+   * that box (the frame keeps its floats, `data-layer-frame`), taking no
+   * focus and leaving the page under it live, so the frame and its moves
+   * hold it.
    */
   import { cawSettingsWords as words } from "@cawco/core/words/caw-settings";
   import type { Snippet } from "svelte";
@@ -56,7 +57,6 @@
       contained={framed}
       modal={!framed}
       onOpenAutoFocus={keepFocus}
-      portalProps={{ disabled: framed }}
       title={words.panel(projectName)}
       trapFocus={!framed}
     >
@@ -74,7 +74,6 @@
       onOpenAutoFocus={keepFocus}
       overflow="scroll"
       pad="none"
-      portalProps={{ disabled: framed }}
       side="bottom"
       sideOffset={4}
       style="--pop-w: max-content"

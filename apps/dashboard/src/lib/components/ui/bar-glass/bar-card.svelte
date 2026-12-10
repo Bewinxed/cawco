@@ -44,7 +44,13 @@
     ...rest
   }: Omit<
     ComponentProps<typeof HangCard>,
-    "align" | "anchor" | "customAnchor" | "side" | "sideOffset" | "joined"
+    | "align"
+    | "anchor"
+    | "beside"
+    | "customAnchor"
+    | "side"
+    | "sideOffset"
+    | "joined"
   > & {
     /** What it holds, read out. */
     label: string;

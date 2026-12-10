@@ -8,7 +8,7 @@
    * whatever grid stands around it and lays out in one column with none.
    */
   export const PICK_ROW_COLS =
-    "var(--spacing-space-3) var(--spacing-icon-md) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-icon-md) var(--spacing-space-3)";
+    "var(--spacing-space-3) var(--spacing-icon-16) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-icon-16) var(--spacing-space-3)";
 </script>
 
 <script lang="ts">

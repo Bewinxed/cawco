@@ -778,7 +778,6 @@
                     start(text, extras);
                   }}
                   paneVisible
-                  placeholder={conversationWords.placeholder.short}
                   sendError={startError || (lead.problem ?? "")}
                   sending={starting}
                 />

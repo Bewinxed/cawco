@@ -46,9 +46,9 @@
   const providerLogoVariants = tv({
     variants: {
       size: {
-        meta: "size-icon-sm",
-        control: "size-icon-md",
-        nav: "size-icon-lg",
+        meta: "size-icon-16",
+        control: "size-icon-16",
+        nav: "size-icon-20",
         /* Its caller's box whole: a mark standing in a box sized by the
            part it is in (an inline chip's mark box). */
         fill: "block size-full",

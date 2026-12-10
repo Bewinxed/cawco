@@ -18,6 +18,7 @@
  */
 import { z } from "zod";
 import { canonicalJson } from "./canonical-json";
+import { ASKED_ON } from "./element-asks";
 import { everyOf } from "./every-of";
 import { markerTag, readMarkerTag } from "./injected";
 import { answerShare } from "./prompt-budget";
@@ -146,6 +147,12 @@ const QUESTION_ASKED = z.object({
   block: z
     .object({ name: z.string(), pick: z.string(), at: z.string() })
     .optional(),
+  /**
+   * The artifact it asks about and each question's element on its screen
+   * (`artifact_ask`, element-asks.ts): drawn on the artifact's live
+   * preview, and answered only by the person's own press there.
+   */
+  on: ASKED_ON.optional(),
 });
 const QUESTION = QUESTION_ASKED.extend({ kind: z.literal("question") });
 export type AskedQuestion = z.infer<typeof QUESTION>;

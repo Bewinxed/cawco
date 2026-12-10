@@ -10,7 +10,7 @@
      symbol (IconKeySymbol, keys.ts) stands at the cap height, so each sits
      centred on its cap whatever the face. */
   const kbdVariants = tv({
-    base: "pointer-events-none inline-flex h-icon-lg w-fit min-w-5 select-none items-center justify-center gap-space-1 rounded-xs lift px-space-1 text-tx type-meta [&_svg:not([class*='size-'])]:size-icon-sm",
+    base: "pointer-events-none inline-flex h-icon-20 w-fit min-w-5 select-none items-center justify-center gap-space-1 rounded-xs lift px-space-1 text-tx type-meta [&_svg:not([class*='size-'])]:size-icon-16",
     variants: {
       /**
        * A key named in a hint (the default): in a primary button (ui/button `default`, its
@@ -83,7 +83,7 @@
   {...restProps}
 >
   {#if named}
-    <IconKeySymbol class="size-(--icon-cap)" symbol={named.symbol} /><span
+    <IconKeySymbol class="size-icon-16" symbol={named.symbol} /><span
       class="sr-only">{named.name}</span
     >
   {:else if name !== undefined}

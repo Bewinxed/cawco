@@ -8,13 +8,25 @@
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import type { RowGlyph } from "./find-rows";
 
-  let { glyph, class: className }: { glyph: RowGlyph; class?: string } =
-    $props();
+  let {
+    glyph,
+    class: className,
+    lead = false,
+  }: {
+    glyph: RowGlyph;
+    class?: string;
+    /** It is the glyph of a chip's raised lead (design.css `chip-lead`), which draws it a level up in the other scheme. */
+    lead?: boolean;
+  } = $props();
 </script>
 
 {#if typeof glyph === "function"}
   {@const Glyph = glyph}
-  <Glyph aria-hidden="true" class={className} />
+  <Glyph
+    aria-hidden="true"
+    class={className}
+    data-lead-glyph={lead || undefined}
+  />
 {:else}
   <AgentMark agent={glyph.agent ?? ""} bare size="dot" state={glyph.state} />
 {/if}

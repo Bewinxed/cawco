@@ -64,7 +64,6 @@
             }),
             layer.z,
           ]}
-          data-level={LAYERS.length - index}
           style:--plane-x={`calc(${LAYERS.length - 1 - index} * var(--spacing-space-8))`}
           style:--plane-y={`calc(${LAYERS.length - 1 - index} * (var(--spacing-space-8) + var(--spacing-space-4)))`}
         >

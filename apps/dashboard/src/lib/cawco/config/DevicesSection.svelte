@@ -15,6 +15,7 @@
    */
   import type { FindSettings } from "@cawco/core/find";
   import type { OwnerDevice } from "@cawco/core/hub-auth";
+  import { browserFeelWords } from "@cawco/core/words/browser-feel";
   import { findSecretWords } from "@cawco/core/words/find-secrets";
   import { onMount } from "svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
@@ -28,13 +29,22 @@
     setPairingRequired,
   } from "#lib/cawco/hub-auth.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
-  import { IconClock, IconLaptop, IconLock, IconSearch } from "#lib/icons.js";
+  import {
+    IconClock,
+    IconGlobe,
+    IconLaptop,
+    IconLock,
+    IconSearch,
+  } from "#lib/icons.js";
+  import {
+    cawLoop,
+    setCawLoop,
+    setSound,
+    sound,
+  } from "#lib/platform/feel.svelte.js";
   import { hub } from "#lib/platform/hub.js";
   import {
     failureClause,
@@ -148,9 +158,6 @@
     detach(read(), "read");
     detach(readFind(), "readFind");
   });
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <SectionFrame problem={loaded ? null : readError} ready={loaded} {section}>
@@ -172,7 +179,6 @@
     {#if confirming === "on"}
       <div transition:unfold>
         <div
-          data-level={panelLevel}
           class={elevatedVariants({
             look: "inset",
             class: "flex max-w-measure flex-col gap-space-3",
@@ -232,7 +238,6 @@
     {:else if confirming === "off"}
       <div transition:unfold>
         <div
-          data-level={panelLevel}
           class={elevatedVariants({
             look: "inset",
             class: "flex max-w-measure flex-col gap-space-3",
@@ -265,6 +270,22 @@
         </div>
       </div>
     {/if}
+  </div>
+
+  <div data-slot="group" class="mt-space-6 flex flex-col gap-space-2">
+    <SectionHeader hue={HUE} icon={IconGlobe} label={browserFeelWords.group} />
+    <SwitchField
+      checked={sound.on}
+      id="browser-sound"
+      label={browserFeelWords.sound}
+      onchange={setSound}
+    />
+    <SwitchField
+      checked={cawLoop.on}
+      id="browser-caw-loop"
+      label={browserFeelWords.cawLoop}
+      onchange={setCawLoop}
+    />
   </div>
 
   <div data-slot="group" class="mt-space-6 flex flex-col gap-space-2">

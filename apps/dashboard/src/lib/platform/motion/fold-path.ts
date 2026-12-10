@@ -1,8 +1,7 @@
 /**
- * A folder tab's outline as one SVG path, as a hang draws it about its tab
- * (motion/hang-shape). The tab itself draws the same outline in CSS
- * (design.css `clip-tab-fold`, `clip-tab-rim`, `mask-tab-taper`): a change
- * here is a change there.
+ * A tab's outline as one SVG path, as a hang draws it about its tab
+ * (motion/hang-shape): the hang's stroke runs down the tab's flank, round
+ * its foot and on round the hang.
  *
  * The path stands on a box one flare wider than the tab each side (x from
  * 0 to width + 2 flare, y from 0 at the top to height on the shelf): from
@@ -18,10 +17,8 @@
  * It is drawn from a pose (`FoldPose`), and every pose is written with the
  * same commands in the same order (M, a cubic for the start foot, the
  * start side's run, the shoulder's arc, the top, the other shoulder, the
- * end side's run, the end foot), so a tab moving from one pose to another
- * is each point of its path moving: a side's C (its foot's flare, its run
- * up the flank, its shoulder) sweeping out over its neighbour or tucking in
- * under it (TabsList, the come-forward). A foot is the quarter turn's cubic
+ * end side's run, the end foot), so a path moving from one pose to another
+ * is each point of it moving. A foot is the quarter turn's cubic
  * (its handles 0.5523 of the flare along each tangent) scaled by its
  * spread: whole at 1, a straight drop down the tab's edge at 0, past the
  * flare beyond 1. A side's tuck steps its whole C in from the tab's edge
@@ -39,13 +36,6 @@ export interface FoldPose {
   spread: readonly [number, number];
   tuck: readonly [number, number];
 }
-
-/** Whether two poses draw the same path. */
-export const samePose = (a: FoldPose, b: FoldPose): boolean =>
-  a.spread[0] === b.spread[0] &&
-  a.spread[1] === b.spread[1] &&
-  a.tuck[0] === b.tuck[0] &&
-  a.tuck[1] === b.tuck[1];
 
 /** A tab at rest: a foot on each side not folded, each side on its edge. */
 export const restPose = (fold: readonly [boolean, boolean]): FoldPose => ({

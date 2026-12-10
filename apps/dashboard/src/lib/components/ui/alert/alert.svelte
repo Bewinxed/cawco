@@ -42,7 +42,6 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import type { HTMLAttributes, SVGAttributes } from "svelte/elements";
-  import { rise } from "#lib/components/ui/elevated/surface-level.svelte.js";
   import {
     IconTile,
     type IconTileTone,
@@ -86,20 +85,12 @@
     info: { tone: "live", status: "info" },
   };
   const tile = $derived(TILE[variant ?? "default"]);
-
-  /**
-   * One step above its parent surface, as `lift` draws it (its own offset
-   * of 1); what stands inside it climbs from that level, so it says its
-   * level to its children and stands at it with no offset of its own.
-   */
-  const level = rise("panel");
 </script>
 
 <div
   class={cn("lift", alertVariants({ variant, surface }), className)}
   data-slot="alert"
   role="alert"
-  data-level={level}
   bind:this={ref}
   {...restProps}
 >

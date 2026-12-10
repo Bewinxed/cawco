@@ -2,10 +2,7 @@
   import type { ProjectSuggestion } from "@cawco/core/project-suggestions";
   import { conversationWords } from "@cawco/core/words/project-conversation";
   import { GLYPHS } from "#lib/cawco/suggestion-glyphs.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
 
   /**
    * A project's suggestions as cards (The Empty Starts Work Rule): each a
@@ -39,9 +36,6 @@
     onpick: (text: string) => void;
     rows?: boolean;
   } = $props();
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <div
@@ -63,7 +57,6 @@
     {#each suggestions as suggestion (suggestion.text)}
       <li class="group-data-rows/suggestions:max-w-full">
         <button
-          data-level={panelLevel}
           class={elevatedVariants({
             look: "panel",
             press: true,
@@ -83,7 +76,7 @@
               ><Glyph
                 data-suggestion-glyph
                 aria-hidden="true"
-                class="size-icon-md flex-none text-tx"
+                class="size-icon-16 flex-none text-tx"
               /></span
             >
           {/if}

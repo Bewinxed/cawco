@@ -43,7 +43,7 @@
     <span>{planWords.plan}</span>
     <span data-slot="num" class="num">{planWords.figure(done, total)}</span>
   {:else}
-    <IconToolTodo aria-hidden="true" class="size-icon-md" />
+    <IconToolTodo aria-hidden="true" class="size-icon-16" />
     <span>{planWords.plan}</span>
   {/if}
 </button>

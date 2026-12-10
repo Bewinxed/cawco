@@ -170,7 +170,7 @@ export interface Hang {
    */
   folded?: () => boolean;
   /**
-   * A card hanging from a folder tab (motion/hang-shape): it grows out of
+   * A card hanging from a tab (motion/hang-shape): it grows out of
    * the tab's foot as one shape with it instead of sliding down from behind
    * a cut. Called with how far out it is drawn, 0 (the tab alone) to 1,
    * every frame it moves, and again at rest.
@@ -232,16 +232,11 @@ export function hang(options: Hang): Attachment<HTMLElement> {
 /** The clock a tab's hang grows and folds on: one run on the card, whose time each frame's shape is read at. */
 const GROW = "hang-grow";
 
-/** Each growing card's drawing: `to` draws it there and holds it (a finger's pull), `again` draws it where it stands (a placement), `at` is how far out it stands. */
+/** Each growing card's drawing: `again` draws it where it stands (a placement), `at` is how far out it stands. */
 const growers = new WeakMap<
   HTMLElement,
-  { again: () => void; at: () => number; to: (p: number) => void }
+  { again: () => void; at: () => number }
 >();
-
-/** Draws a tab's hang `p` of the way out of its tab and holds it there, its own motion stopped: a finger drawing it out (PaneTabs). */
-export function growTo(node: HTMLElement, p: number): void {
-  growers.get(node)?.to(Math.min(1, Math.max(0, p)));
-}
 
 /** Draws a tab's hang again where it stands: its tab or its box moved. */
 export function regrow(node: HTMLElement): void {
@@ -285,10 +280,6 @@ function growMotion(
   growers.set(node, {
     again: () => draw(p),
     at: () => p,
-    to: (v) => {
-      halt();
-      set(v);
-    },
   });
   const tick = () => {
     const clock = run;
@@ -334,7 +325,7 @@ function growMotion(
     }
     node.dataset.shown = "";
     options.onshown?.(true);
-    // A finger drawing it out draws it itself (`growTo`).
+    // A finger drawing it out draws it itself.
     if (options.held?.()) {
       halt();
       grown(node);

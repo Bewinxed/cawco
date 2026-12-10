@@ -48,7 +48,6 @@
     BarMenu,
   } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { rise } from "#lib/components/ui/elevated/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import {
@@ -433,7 +432,7 @@
     // they stand to be read.
     const glyph =
       Number.parseFloat(
-        getComputedStyle(head).getPropertyValue("--spacing-row-compact")
+        getComputedStyle(head).getPropertyValue("--spacing-glass-item")
       ) || 0;
     const moreGlyph = widths.get("more") ?? glyph;
     // More stands whatever the room while it holds what always goes in it.
@@ -520,9 +519,6 @@
       untrack(fit);
     }
   });
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const surfaceLevel = rise("panel");
 </script>
 
 {#snippet expandBar()}
@@ -602,13 +598,12 @@
      (theme.css `--radius-pane`), beside the page and on the sheet's top
      alike, concentric with its head's glass. -->
 <section
-  data-level={surfaceLevel}
   data-slot="side-card"
   data-side-card={of}
   data-side-surface-expanded={expanded || undefined}
   aria-label={label}
   class={cn(
-    floatingSurface(),
+    floatingSurface({ stands: "step" }),
     "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 timeline-scope-transcript-head data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-pane in-data-preview-sheet:rounded-b-none in-data-preview-sheet:border-0 in-data-preview-sheet:bg-transparent in-data-preview-sheet:shadow-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
   )}
   style:--side-room={placement === "sheet"

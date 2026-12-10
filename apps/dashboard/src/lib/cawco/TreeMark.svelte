@@ -10,7 +10,7 @@
 
 <script lang="ts">
   /**
-   * A tree row's mark: the 18px tile that leads every row a list nests rows
+   * A tree row's mark: the 16px tile that leads every row a list nests rows
    * under (a session and its delegates, a project and its sessions, the
    * "N older" row), and the one place that says how many rows a parent has
    * and opens them. What stands on the tile at rest is the caller's (`face`:
@@ -18,7 +18,10 @@
    *
    * - A parent with a count: up to three shaded copies of the tile stand
    *   behind it as a deck, receding downward outside the 18px box, one a
-   *   row under it; the tile shows the count in place of its face. The deck
+   *   row under it; the tile shows the count in place of its face. A bare
+   *   mark (no `fill`) has no tile to hold the figures, so it keeps its
+   *   face: a figure alone in the lead slot reads as the row's place in a
+   *   numbered list, not as what it holds. The deck
    *   is away while its rows are out (app.css, by the group under the row):
    *   the children's marks leave from it and come back to it (motion/branch).
    * - A switch: under a fine pointer, and while its rows are open, what the
@@ -36,6 +39,13 @@
    *   reads on any hue. A session's own status is its AgentMark's to say,
    *   never this mark's. No status: nothing.
    *
+   * - `chevronOnReach`: the face stands at rest, open or folded, no count
+   *   on it (a project's group in Recent: its folder in its hue); the
+   *   chevron takes its place only while the row is reached: under the
+   *   pointer anywhere on the row, the row or the switch focused, and always
+   *   under a finger, pointing down while the rows are out and right while
+   *   they are folded (the owner, 2026-12-07: "plain chevron but only on
+   *   hover, normally just show the project's icon/color").
    * - `faceAlways`: the tile keeps its face whatever it holds (a project
    *   conversation's mark is Caw): no count and no chevron on it; the deck behind it and
    *   the nesting lines say there are rows, and the mark still opens them.
@@ -45,7 +55,7 @@
    */
   import type { Snippet } from "svelte";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
-  import { IconChevronRightDuotone as ChevronIcon } from "#lib/icons.js";
+  import { IconChevronRight as ChevronIcon } from "#lib/icons.js";
 
   let {
     count = 0,
@@ -58,6 +68,7 @@
     noun = "delegate",
     switchLabel,
     faceAlways = false,
+    chevronOnReach = false,
     face,
   }: {
     /** The rows under it, at every depth. */
@@ -90,6 +101,8 @@
     face: Snippet;
     /** The face stays on the tile with a count; the chevron never takes it. */
     faceAlways?: boolean;
+    /** The face at rest; the chevron only while the row is reached (hovered, focused, or under a finger). */
+    chevronOnReach?: boolean;
   } = $props();
 
   /**
@@ -100,6 +113,8 @@
   const DOT_INK = { fail: "var(--color-danger)" } as const;
   const dot = $derived(status);
   const has = $derived(count > 0);
+  /** The count stands on the tile in the face's place: only on a tile. */
+  const counted = $derived(has && fill !== undefined && !faceAlways);
   /** Its own hit area opens and folds its rows. */
   const switches = $derived(
     Boolean(ontoggle) && (has || switchLabel !== undefined)
@@ -145,6 +160,7 @@
   data-bare={fill ? undefined : ""}
   data-dot={dot}
   data-face-always={faceAlways || undefined}
+  data-reach={chevronOnReach || undefined}
   data-has={has || undefined}
   data-open={(parent && open) || undefined}
   data-status-count={countIsStatus ? "" : undefined}
@@ -155,11 +171,12 @@
     count,
     /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 3
   )}
-  style:--size="var(--mark-size, var(--spacing-space-4))"
+  style:--size="var(--mark-size, var(--spacing-icon-16))"
   style:--mark-z="var(--mark-level, 2)"
 >
-  {#if has}
-    <!-- The deck: the tile's copies behind it. Card i stands i places back
+  {#if has && fill}
+    <!-- The deck: the tile's copies behind it (a bare mark has no tile to
+         copy, so none). Card i stands i places back
          (1 nearest), the tile scaled by 1 - --deck-shrink x its place about
          a point under the tile (the deck's vanishing point), so it shows
          --deck-step below the one in front; a card with no row to stand for
@@ -203,13 +220,16 @@
        then only a pointer brings it. With a dot the face is cut away round
        it: a hole in its mask. A tile
        showing its count is flat, its hue alone: the sheen is for faces, and
-       the figures hold 4.5:1 on the flat hue (DESIGN.md, Tree mark). -->
+       the figures hold 4.5:1 on the flat hue (DESIGN.md, Tree mark). A
+       face larger than the box (a mark wider than the 16px slot) stands
+       on the box's centre, past it alike on every side (`place-content`),
+       so it centres on the row's words as the box does. -->
   <span
     data-slot="tile"
     aria-hidden="true"
     class={[
-      "absolute inset-0 grid place-items-center rounded-xs bg-(--fill) group-data-bare/mark:bg-transparent group-data-bare/mark:bg-none group-data-dot/mark:mask-(--hole-mask) motion-safe:scale-(--mark-press) motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out",
-      !(has && !faceAlways) && "bg-mark-overlay",
+      "absolute inset-0 grid place-content-center place-items-center rounded-xs bg-(--fill) group-data-bare/mark:bg-transparent group-data-bare/mark:bg-none group-data-dot/mark:mask-(--hole-mask) motion-safe:scale-(--mark-press) motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out",
+      !counted && "bg-mark-overlay",
     ]}
     style:--hole={dot
       ? "calc(calc(var(--spacing) * 1.5) / 2 + calc(var(--spacing) * 0.375))"
@@ -219,9 +239,9 @@
     <span
       data-slot="tree-mark-rest"
       style:--icon-swap-dur="var(--duration-fast)"
-      class="col-start-1 row-start-1 inline-grid swap-move place-items-center group-hover/mark:group-data-switch/mark:group-not-data-face-always/mark:swap-gone group-data-open/mark:group-not-data-status-count/mark:group-not-data-face-always/mark:swap-gone"
+      class="col-start-1 row-start-1 inline-grid swap-move place-items-center group-hover/mark:group-data-switch/mark:group-not-data-face-always/mark:swap-gone group-data-open/mark:group-not-data-status-count/mark:group-not-data-face-always/mark:swap-gone group-data-reach/mark:group-hover/menu-button:swap-gone group-data-reach/mark:group-focus-visible/menu-button:swap-gone group-data-reach/mark:group-focus-within/mark:swap-gone group-data-reach/mark:coarse:swap-gone"
     >
-      {#if has && !faceAlways}
+      {#if counted}
         <!-- The count's box is fixed, and the morph (which animates its own
              box's width and height) is contained in it: nothing outside it
              is laid out as the figure changes, and 9 to 10 stays centred. -->
@@ -238,7 +258,7 @@
       <span
         data-slot="chev"
         style:--icon-swap-dur="var(--duration-fast)"
-        class="swap-gone col-start-1 row-start-1 inline-grid size-icon-sm swap-move place-items-center group-hover/mark:group-data-switch/mark:group-not-data-face-always/mark:swap-shown group-data-open/mark:group-not-data-status-count/mark:group-not-data-face-always/mark:swap-shown"
+        class="swap-gone col-start-1 row-start-1 inline-grid size-icon-16 swap-move place-items-center group-hover/mark:group-data-switch/mark:group-not-data-face-always/mark:swap-shown group-data-open/mark:group-not-data-status-count/mark:group-not-data-face-always/mark:swap-shown group-data-reach/mark:group-hover/menu-button:swap-shown group-data-reach/mark:group-focus-visible/menu-button:swap-shown group-data-reach/mark:group-focus-within/mark:swap-shown group-data-reach/mark:coarse:swap-shown"
         ><!-- Open, the chevron points down at the rows. --><ChevronIcon
           aria-hidden="true"
           class={[

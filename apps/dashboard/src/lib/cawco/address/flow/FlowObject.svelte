@@ -93,7 +93,7 @@
         in:arrive
         out:depart
       >
-        <IconPhone aria-hidden="true" class="size-icon-md text-tx-2" />
+        <IconPhone aria-hidden="true" class="size-icon-16 text-tx-2" />
         <span class="min-w-0">{PEER}</span>
       </p>
     {:else}
@@ -115,7 +115,7 @@
     class="mark-line flex min-w-0 items-center gap-space-2"
     data-slot="secure-address"
   >
-    <IconLock aria-label="Secure" class="size-icon-md flex-none text-green" />
+    <IconLock aria-label="Secure" class="size-icon-16 flex-none text-green" />
     <p
       class={wellVariants({
         look: "code",
@@ -174,31 +174,31 @@
           class="mark-line flex min-w-0 flex-wrap items-center gap-x-space-2 type-body text-tx"
           data-mark={mark.kind}
         >
-          <span class="mark-cell w-icon-md">
+          <span class="mark-cell w-icon-16">
             {#key mark.kind}
               {#if mark.kind === "yes"}
                 <span class="grid" data-flip="pop">
                   {#if mark.lock}
                     <IconLock
                       aria-label="Secure"
-                      class="size-icon-md text-green"
+                      class="size-icon-16 text-green"
                     />
                   {:else}
                     <IconSuccess
                       aria-label="Done"
-                      class="size-icon-md text-green"
+                      class="size-icon-16 text-green"
                     />
                   {/if}
                 </span>
               {:else if mark.kind === "wait"}
                 <LiveDot />
               {:else if mark.kind === "no"}
-                <IconNeutral aria-label="No" class="size-icon-md text-tx-2" />
+                <IconNeutral aria-label="No" class="size-icon-16 text-tx-2" />
               {:else}
                 <IconNotYet
                   aria-hidden="false"
                   aria-label="Not yet"
-                  class="size-icon-md text-tx-2"
+                  class="size-icon-16 text-tx-2"
                   role="img"
                 />
               {/if}

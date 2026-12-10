@@ -51,8 +51,8 @@
    * While a card hangs from it (Caw's panel, the machines, Jump, Files:
    * HangCard `glass`) the glass is one shape with the card (Caw's panel's surface brief, Caw's
    * panel): its join takes the card's ground, solid at the glass's own
-   * level (`above("panel")`, the level every card hung from a glass stands
-   * at, HangCard), and its edge over its top, down its flanks and up a
+   * step (`--ground-up` of the surface it stands on, the step every card
+   * hung from a glass stands at, theme.css `surface-step`), and its edge over its top, down its flanks and up a
    * `radius-lg` flare at its leading foot, with no edge across the foot,
    * fading in over `--duration-slow`
    * and out over `--duration-base`; a card a key opened or shut changes it at
@@ -61,7 +61,6 @@
    */
   import { type Snippet, untrack } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
-  import { above } from "#lib/components/ui/elevated/index.js";
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
   import GlideTip from "#lib/components/ui/tooltip/glide-tip.svelte";
   import { placeItems } from "./place.js";
@@ -127,12 +126,6 @@
   const drawnOut = $derived(joined || hanging > 0);
   /** The join stands on its head: a card from one of its menus rises out of its top (the `joined` card, Caw's, hangs). */
   const joinRises = $derived(!joined && risen);
-  /**
-   * The glass's own level, one step above the surface it stands on (its
-   * `glass-ground` is that level's see-through ground): the level its join
-   * is drawn solid at, and every card hung from it stands at (HangCard).
-   */
-  const joinLevel = above("panel");
   /** Its items' one tooltip, gliding between them (glide.ts). */
   const glide = provideGlide();
 </script>
@@ -187,13 +180,15 @@
        view); only the bar's takes the phone's tab form. Under a card that
        rises out of the glass's top the same layer is turned upside down,
        1px over its top instead: over its foot, up its flanks and down a
-       flare at its top into the card's foot. -->
+       flare at its top into the card's foot. Its surface is the glass's own
+       step drawn solid, one above the surface the glass stands on (its
+       `glass-ground` is that step see-through), the step every card hung
+       from it stands at (theme.css `surface-step`). -->
   <span
     data-slot="join"
-    data-level={joinLevel}
     aria-hidden="true"
     class={[
-      "absolute pointer-events-none opacity-0 bg-ui-2 clip-path-(--join-edge) transition-[opacity] duration-(--duration-base) ease-out [--r:var(--r-outer)] group-data-joined/tools:opacity-100 group-data-joined/tools:duration-(--duration-slow) before:absolute before:inset-0 before:bg-(--ground) before:clip-join",
+      "absolute pointer-events-none opacity-0 bg-ui-2 clip-path-(--join-edge) transition-[opacity] duration-(--duration-base) ease-out [--r:var(--r-outer)] group-data-joined/tools:opacity-100 group-data-joined/tools:duration-(--duration-slow) before:absolute before:inset-0 before:bg-(--ground-up) before:clip-join",
       flare === "start"
         ? "-start-(--f) end-0"
         : "start-0 -end-(--f) -scale-x-100",

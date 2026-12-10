@@ -53,9 +53,9 @@
               <span class="size-1.5 shrink-0 rounded-pill bg-red" data-box
               ></span>
             {:else if cell.icon === "clock"}
-              <IconClock class="size-icon-md shrink-0" />
+              <IconClock class="shrink-0" />
             {:else if cell.icon === "download"}
-              <IconDownload class="size-icon-md shrink-0" />
+              <IconDownload class="shrink-0" />
             {/if}
             <span>{cell.text}</span>
           </Badge>

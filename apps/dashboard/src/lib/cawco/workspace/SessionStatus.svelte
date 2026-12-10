@@ -30,7 +30,7 @@
   {#if status.mark}
     <AgentMark agent={status.agent ?? ""} size="dot" state={status.mark} />
   {:else}
-    <span class="grid size-4.5 flex-none place-items-center" data-box
+    <span class="grid size-icon-16 flex-none place-items-center" data-box
       ><Spinner aria-hidden="true" role="presentation" /></span
     >
   {/if}

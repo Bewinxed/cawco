@@ -291,8 +291,7 @@ export const routinesWords = {
   /** A starting set, as a trim's approval names it. */
   projectSet: (project: string) => `${project}'s starting set`,
   typeSet: (type: string) => `the ${type} type's starting set`,
-  unlistedCaption: (days: number) =>
-    `What leaves the set, by its sessions' calls in the last ${days} days`,
+  unlistedCaption: "What leaves the set",
   listedCaption: (days: number) =>
     `What joins the set, by the fleet's calls in the last ${days} days`,
   columnItem: "Skill or server",

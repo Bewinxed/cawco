@@ -1,7 +1,7 @@
 /**
  * Every ask CawCo puts to the person, as the design system builds it
- * (Component Story Format 3, live components), each the real component,
- * light beside dark, over the parts' fleet (fleet.ts) and its asks
+ * (Component Story Format 3, live components), each the real component
+ * drawn once, in the graph's scheme, over the parts' fleet (fleet.ts) and its asks
  * (asks.ts). The kinds are the code's:
  * - in the composer, grown into the ask (Composer, grown-ask.svelte.ts):
  *   Prompt's three cards, a question, a permission and a browser ask, and
@@ -13,8 +13,8 @@
  *   ConnectCard's record).
  *
  * The section runs in a runner of its own (its `beforeEach`), so the asks
- * it parks stand on no other part's page. The design graph's View draws
- * each at a desk's width and a phone's.
+ * it parks stand on no other part's page. The design graph's width and
+ * scheme selectors draw each on a desk or a phone, light or dark.
  */
 import AskPart from "./ask-part.svelte";
 import AskTranscriptPart from "./ask-transcript-part.svelte";
@@ -22,6 +22,8 @@ import AskTranscriptPart from "./ask-transcript-part.svelte";
 export default {
   title: "Parts/Asks",
   component: AskPart,
+  // Each part is drawn as the pane holds it, at a desk's width.
+  parameters: { viewport: 1440 },
   async beforeEach() {
     const { seedAsks } = await import("./asks");
     seedAsks();

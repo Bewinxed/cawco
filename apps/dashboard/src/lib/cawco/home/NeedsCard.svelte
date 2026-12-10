@@ -493,7 +493,7 @@
     <IconFolder
       data-needs-card-mark
       aria-hidden="true"
-      class="size-icon-md flex-none"
+      class="size-icon-16 flex-none"
       style="color: {markColour(project.hue)}"
     />
     <span data-slot="project-name" class="type-label text-tx"
@@ -549,26 +549,26 @@
           <LiveDot size="md" status="done" />
         {:else if onPhone()}
           <!-- The device asked about: this phone, or this computer. -->
-          <IconPhone aria-hidden="true" class="size-icon-md" />
+          <IconPhone aria-hidden="true" class="size-icon-16" />
         {:else}
-          <IconMonitor aria-hidden="true" class="size-icon-md" />
+          <IconMonitor aria-hidden="true" class="size-icon-16" />
         {/if}
       {:else if item.kind === "tailnet"}
         {#if item.done}
           <LiveDot size="md" status="done" />
         {:else}
-          <IconTailnetHttps aria-hidden="true" class="size-icon-md" />
+          <IconTailnetHttps aria-hidden="true" class="size-icon-16" />
         {/if}
       {:else if item.kind === "pairing"}
-        <IconLock aria-hidden="true" class="size-icon-md" />
+        <IconLock aria-hidden="true" class="size-icon-16" />
       {:else if item.kind === "admission"}
-        <IconServer aria-hidden="true" class="size-icon-md" />
+        <IconServer aria-hidden="true" class="size-icon-16" />
       {:else if item.kind === "install"}
         <LiveDot size="md" status="failed" />
       {:else if item.kind === "mcp"}
-        <IconKey aria-hidden="true" class="size-icon-md" />
+        <IconKey aria-hidden="true" class="size-icon-16" />
       {:else if item.kind === "machine"}
-        <IconServer aria-hidden="true" class="size-icon-md" />
+        <IconServer aria-hidden="true" class="size-icon-16" />
       {:else if item.kind === "task"}
         {#if item.reason === "failed"}
           <LiveDot size="md" status="failed" />
@@ -587,10 +587,10 @@
         {:else if item.action.state === "failed"}
           <LiveDot size="md" status="failed" />
         {:else}
-          <IconSend aria-hidden="true" class="size-icon-md" />
+          <IconSend aria-hidden="true" class="size-icon-16" />
         {/if}
       {:else}
-        <IconDollar aria-hidden="true" class="size-icon-md" />
+        <IconDollar aria-hidden="true" class="size-icon-16" />
       {/if}
     {/snippet}
     {#snippet below()}
@@ -742,6 +742,8 @@
               {person.refusal.title}. {person.refusal.message}
             </p>
           {/if}
+          <!-- Neutral both: the setup is onboarding, never the act a list of
+               what needs him is for (DESIGN.md, coral is the act). -->
           <span class="flex flex-none gap-space-2 coarse:gap-space-4">
             <Button
               data-skip
@@ -760,7 +762,7 @@
                 pending={person.pending === "allow"}
                 pendingLabel={presenceWords.allowing}
                 size="sm"
-                variant="primary"
+                variant="neutral"
               />
             {/if}
           </span>
@@ -935,7 +937,7 @@
               pending={offering === "yes"}
               pendingLabel={offerWords.filing}
               size="sm"
-              variant="primary"
+              variant="neutral"
             />
           {/if}
         </div>

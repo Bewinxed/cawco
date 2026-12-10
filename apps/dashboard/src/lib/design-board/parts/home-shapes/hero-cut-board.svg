@@ -1,0 +1,29 @@
+<svg height="360" viewBox="0 0 640 360" width="640" xmlns="http://www.w3.org/2000/svg" >
+  <title>The video's last frame at 5.6s: the board with three cards of work on it, no logo.</title>
+  <!-- The hero video's frame at 5.6s: the board, three machines' work on it, before the logo comes in. -->
+  <rect fill="#151311" height="360" width="640" />
+  <rect fill="#211e1b" height="280" rx="14" stroke="#35302b" width="544" x="48" y="40" />
+  <rect fill="#1b1916" height="280" rx="14" width="120" x="48" y="40" />
+  <rect fill="#4a433c" height="10" rx="5" width="72" x="64" y="64" />
+  <rect fill="#3a342e" height="8" rx="4" width="88" x="64" y="92" />
+  <rect fill="#3a342e" height="8" rx="4" width="80" x="64" y="112" />
+  <rect fill="#3a342e" height="8" rx="4" width="84" x="64" y="132" />
+  <rect fill="#f4efe9" fill-opacity=".85" height="12" rx="6" width="120" x="188" y="64" />
+  <rect fill="#2b2723" height="96" rx="10" stroke="#e8b94a" stroke-opacity=".7" width="186" x="188" y="96" />
+  <rect fill="#f4efe9" fill-opacity=".8" height="9" rx="4.5" width="120" x="202" y="112" />
+  <rect fill="#8c8379" height="7" rx="3.5" width="150" x="202" y="132" />
+  <rect fill="#8c8379" height="7" rx="3.5" width="132" x="202" y="146" />
+  <rect fill="#3a342e" height="16" rx="5" width="56" x="202" y="166" />
+  <rect fill="#3a342e" height="16" rx="5" width="56" x="290" y="166" />
+  <rect fill="#2b2723" height="96" rx="10" stroke="#35302b" width="186" x="388" y="96" />
+  <rect fill="#f4efe9" fill-opacity=".8" height="9" rx="4.5" width="110" x="402" y="112" />
+  <rect fill="#8c8379" height="7" rx="3.5" width="150" x="402" y="132" />
+  <rect fill="#8c8379" height="7" rx="3.5" width="96" x="402" y="146" />
+  <rect fill="#2b2723" height="92" rx="10" stroke="#35302b" width="386" x="188" y="208" />
+  <rect fill="#f4efe9" fill-opacity=".8" height="9" rx="4.5" width="140" x="202" y="224" />
+  <rect fill="#8c8379" height="7" rx="3.5" width="340" x="202" y="244" />
+  <rect fill="#8c8379" height="7" rx="3.5" width="300" x="202" y="258" />
+  <circle cx="560" cy="228" fill="#6fbf73" r="5" />
+  <rect fill="#000" fill-opacity=".6" height="36" rx="8" width="88" x="536" y="308" />
+  <text fill="#fff" font-family="'Source Code Pro', ui-monospace, monospace" font-size="22" text-anchor="middle" x="580" y="333" >5.6s</text>
+</svg>

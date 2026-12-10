@@ -6,6 +6,7 @@
  * come in, and the rest of the pane works on shapes it knows.
  */
 
+import { ASK_MESSAGES } from "@cawco/core/element-asks";
 import type { PageSays } from "@cawco/core/page-wire";
 import {
   isReferenceHref,
@@ -586,6 +587,9 @@ const PAGE_MESSAGES = [
   SHORTCUT_MESSAGE,
   "cawco:error",
   "cawco:resolved",
+  // An agent's questions on the page's elements (core element-asks.ts; each read by pane-questions).
+  ASK_MESSAGES.at,
+  ASK_MESSAGES.pictures,
   // Tune on a design graph's stage or a served preview (core stage-tune.ts; each read by its reader there).
   TUNE_READING,
   TUNE_SELECTED,

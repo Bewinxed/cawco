@@ -61,20 +61,19 @@
 </script>
 
 <script lang="ts">
-  import type { ComponentProps, Snippet } from "svelte";
+  import type { Snippet } from "svelte";
   import { Drawer as DrawerPrimitive } from "vaul-svelte";
-  import { rise } from "#lib/components/ui/elevated/index.js";
   import { pressable } from "#lib/components/ui/floating-presence.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
+  import { held, ownPresses, topLayer } from "#lib/components/ui/top-layer.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { mirror } from "#lib/platform/page-marks.js";
   import { visible } from "#lib/platform/visible-viewport.svelte.js";
   import type { WithoutChildrenOrChild } from "#lib/utils.js";
   import { cn } from "#lib/utils.js";
   import DrawerOverlay from "./drawer-overlay.svelte";
-  import DrawerPortal from "./drawer-portal.svelte";
   import { holdStyle } from "./hold-style.js";
   import { sheetHeadVariants } from "./sheet-head.js";
 
@@ -82,7 +81,6 @@
     ref = $bindable(null),
     class: className,
     style,
-    portalProps,
     hosted = false,
     contained = false,
     modal = true,
@@ -136,7 +134,6 @@
       ownHead?: boolean;
       /** The sheet's own controls in its header, at its trailing edge. */
       actions?: Snippet;
-      portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DrawerPortal>>;
       /**
        * The sheet fills a host of its own (the preview standing on the
        * composer): the host places it, and the kit leaves its place alone.
@@ -146,8 +143,8 @@
        */
       hosted?: boolean;
       /**
-       * The sheet stands in a surface of its own, drawn in place there (its
-       * portal off), its root's `container` the box it stands in: it fills
+       * The sheet stands in a surface of its own, drawn in place there, its
+       * root's `container` the box it stands in: it fills
        * that box, so vaul's stops, measured on the container, are heights
        * over the surface's foot wherever the surface stands (a panel's well
        * on a desk, a phone's sheet at any of its stops). The kit does not
@@ -227,7 +224,9 @@
    */
   $effect(() => {
     const node = ref;
-    if (!node || hosted || contained) {
+    // A frame that holds the sheet (a states file's, a preview's question
+    // layer) is its screen: it stands on that frame's foot.
+    if (!node || hosted || contained || held(node)) {
       return;
     }
     const placed = visible.height > 0;
@@ -256,10 +255,6 @@
    * whose host or content draws its head (`hosted`, `ownHead`) draws none
    * of this.
    */
-  /** Its step on the surface ladder (ui/elevated), said on its own box
-      (`data-level`) for its surface, drawn on ::before, to read. */
-  const surfaceLevel = rise();
-
   const floats = $derived(!(hosted || ownHead));
   let room = $state(0);
   $effect(() => {
@@ -271,12 +266,16 @@
   });
 </script>
 
-<DrawerPortal {...portalProps}>
+<!-- It renders where it opens, its scrim and its sheet in the top layer
+     (ui/top-layer), unless a frame holds it; a hosted sheet renders in its
+     host (its root's `container`), which stands where it opens. -->
+<DrawerPrimitive.Portal disabled={!hosted}>
   <DrawerOverlay />
   <!-- The surface is drawn on ::before, inset from the sheet's box: a float
        on the ladder (theme.css `surface`) at its level's ground, ringed and
        shadowed as a float (pin 114: on the page's own ground it read as no
-       layer at all). A bottom sheet's is full-bleed: edge to edge and flush
+       layer at all), two steps above the surface it opens in, and what
+       stands in it climbs from there (`steps-float`). A bottom sheet's is full-bleed: edge to edge and flush
        on the screen's foot, its top corners rounded, its ring past the
        screen's edges but along its top.
        Its foot keeps the safe area clear, the same for every sheet. Under
@@ -285,9 +284,8 @@
        120ms"); vaul's slide stands in the `vendor` layer under it
        (vite.config.ts, vendorComponentSheets). -->
   <DrawerPrimitive.Content
-    data-level={surfaceLevel}
     class={cn(
-      "motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-[calc(--spacing(4)+var(--safe-bottom))] data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
+      "steps-float motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-[calc(--spacing(4)+var(--safe-bottom))] data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
       drawerContentVariants({ pad, height, width, closed, look }),
       hosted &&
         "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden data-[vaul-drawer-direction=bottom]:pb-0",
@@ -313,12 +311,17 @@
          go at once; closing, the sheet lets presses through to the page
          (floating-presence `pressable`). -->
     {#snippet child({ props, open })}
-      <div {...props} style:pointer-events={pressable(open)}>
+      <div
+        {...props}
+        style:pointer-events={pressable(open)}
+        {@attach hosted ? undefined : topLayer}
+        {@attach ownPresses}
+      >
         {@render body()}
       </div>
     {/snippet}
   </DrawerPrimitive.Content>
-</DrawerPortal>
+</DrawerPrimitive.Portal>
 
 {#snippet grabbed()}
   {#if grabber}

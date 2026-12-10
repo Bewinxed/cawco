@@ -1258,8 +1258,35 @@ public enum Words {
         /// The transcript's landmark, as a screen reader names it.
         public static let transcript = "Session transcript"
 
+        /// The recall wheel over what was sent: its name, a send that didn't go, its empty rows, and the draft's row.
+        public static let recallList = "What you sent here"
+
+        public static let recallNotSent = "Not sent"
+
+        public static let recallNoMatch = "Nothing you sent here matches"
+
+        public static let recallNone = "Nothing sent here yet"
+
+        public static let recallDraft = "Your draft, type to search"
+
+        /// A failed turn's title where the harness gave none of its own.
+        public static let turnFailed = "Turn failed"
+
         /// The composer's send.
         public static let sendMessage = "Send message"
+
+        /// The composer's hint where its host names none: in full where the field holds it on one line, else its first part (transcript/field-hint). It names no one: the conversation he is in already says who he talks to.
+        public enum ComposerPlaceholder {
+            public static let full = "Type / for commands, @ to mention"
+
+            public static let short = "Type / for commands"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["full": full, "short": short]
+        }
+
+        /// The composer's field, read out where its host names it nothing else.
+        public static let composerLabel = "Message"
 
         /// A message's actions, on its speaker line.
         public static let copyMessage = "Copy message"
@@ -1507,6 +1534,9 @@ public enum Words {
 
     public enum Asks {
         // packages/core/src/words/asks.ts `askWords`
+        /// A browser ask's consequence, before the person hands it over.
+        public static let browserHeld = "No agent can see or use this browser until you hand it back."
+
         /// The card's title, as a screen reader names it.
         public static func permissionFrom(who: String) -> String {
             "Permission request from \(who)"
@@ -1517,8 +1547,18 @@ public enum Words {
         }
 
         public static func browserAskFrom(who: String) -> String {
-            "Browser ask from \(who)"
+            "\(who) needs your help in the browser"
         }
+
+        /// A browser ask's field: the person's words for the agent, sent with their answer.
+        public static func noteFor(who: String) -> String {
+            "Note for \(who)…"
+        }
+
+        /// A plan's yes: the agent leaves plan mode and starts on it, and while it goes.
+        public static let goAhead = "Go ahead"
+
+        public static let goingAhead = "Going ahead…"
 
         /// A browser ask, as Needs you names its kind.
         public static let browserAsk = "Browser ask"
@@ -1570,7 +1610,7 @@ public enum Words {
 
         /// Who keeps the sign-in, and for how long.
         public static func connectReach(server: String) -> String {
-            "The hub keeps the sign-in for the fleet: every session with \(server) gets it until you remove it on the MCP page. No agent sees a password."
+            "The hub keeps the sign-in for the fleet: every session with \(server) gets it until you remove it on the MCP page."
         }
 
         /// Its yes, first asked and asked again, and its no, and while each goes.
@@ -3072,7 +3112,23 @@ public enum Words {
 
         public static let noteLabel = "Add a note for the session"
 
+        /// A card's own note: its act (`what` the card names it, else a note), its field's name, its placeholder.
+        public static func addNote(what: String) -> String {
+            "Add \(what)"
+        }
+
+        public static let aNote = "a note"
+
+        public static let noteField = "Note"
+
+        public static let notePlaceholder = "Anything to add"
+
         public static let send = "Send"
+
+        /// A page's Send, by how many answers go.
+        public static func sendAnswers(count: Int) -> String {
+            count == 0 ? "Send answers" : "Send \(count) \(count == 1 ? "answer" : "answers")"
+        }
 
         /// The page's read was refused.
         public static func unread(problem: String) -> String {
@@ -3709,9 +3765,7 @@ public enum Words {
             "the \(type) type's starting set"
         }
 
-        public static func unlistedCaption(days: Int) -> String {
-            "What leaves the set, by its sessions' calls in the last \(days) days"
-        }
+        public static let unlistedCaption = "What leaves the set"
 
         public static func listedCaption(days: Int) -> String {
             "What joins the set, by the fleet's calls in the last \(days) days"
@@ -3817,16 +3871,6 @@ public enum Words {
 
         /// A project's suggestions, as a list a screen reader names.
         public static let suggestionsLabel = "Suggestions"
-
-        /// His composer's hint, in the panel's hero and on his conversation: it names him, never "the agent".
-        public enum Placeholder {
-            public static let full = "Message Caw… Type / for commands, @ to mention"
-
-            public static let short = "Message Caw…"
-
-            /// Each word by the key it stands under, for a lookup by data value.
-            public static let byKey: [String: String] = ["full": full, "short": short]
-        }
 
         /// The new conversation's way back, leading the panel's bar: the conversation it took the place of, by its title (`backTo`), or by this where the board has no row for it yet.
         public static let lastConversation = "Last conversation"

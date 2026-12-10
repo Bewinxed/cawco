@@ -18,10 +18,7 @@
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { machineIcon } from "#lib/components/ui/machine-row/index.js";
   import {
@@ -157,9 +154,6 @@
         : []),
     ];
   };
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <div class="flex min-w-0 flex-col gap-space-3">
@@ -297,7 +291,6 @@
   {#if adding}
     <div transition:unfold>
       <form
-        data-level={panelLevel}
         class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
         aria-label={words.places.addPlace}
         data-slot="add"

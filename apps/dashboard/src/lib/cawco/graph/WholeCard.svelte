@@ -13,7 +13,7 @@
    * one it is compared with, the change ring's edge.
    */
   import type { Snippet } from "svelte";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconError, IconWarningTriangle } from "#lib/icons.js";
   import type { StateCard } from "./state-card";
@@ -30,8 +30,6 @@
     children?: Snippet;
   } = $props();
   const uid = $props.id();
-  /** A card in the page's flow, one step above the map or list it stands in; what opens in it rises from there. */
-  const level = rise("panel");
 </script>
 
 <div
@@ -45,7 +43,6 @@
     ],
   })}
   data-kept={card.kept ? "" : undefined}
-  data-level={level}
   data-slot="whole-state"
   style:--xy-handle-background-color="transparent"
   style:--xy-handle-border-color="transparent"
@@ -90,12 +87,12 @@
             >
               {#if mark.tone === "fail"}
                 <IconError
-                  class="size-icon-sm flex-none text-danger"
+                  class="size-icon-16 flex-none text-danger"
                   data-box
                 />
               {:else}
                 <IconWarningTriangle
-                  class="size-icon-sm flex-none text-caution"
+                  class="size-icon-16 flex-none text-caution"
                   data-box
                 />
               {/if}

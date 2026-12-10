@@ -9,10 +9,11 @@
    * sessions' calls. Item (its name, and whether it is a skill or a
    * server), Last call (how long ago, the exact time on hover; "None in 120
    * days" for one no session counted called) and Sessions (how many of
-   * those sessions called it). Last call and Sessions stand at their
-   * content's width; Item takes the rest, and its name, wrapping whole, is
-   * what gives way on a phone (the kit's `fit` ledger). The rows are the
-   * hub's; nothing here is written by an agent.
+   * those sessions called it). What leaves draws Item alone: its rows all
+   * read the same there. Last call and Sessions stand at their content's
+   * width; Item takes the rest, and its name, wrapping whole, is what gives
+   * way on a phone (the kit's `fit` ledger). The rows are the hub's;
+   * nothing here is written by an agent.
    */
   import type { SetChangeTable } from "@cawco/core/permission-presentation";
   import { routinesWords as words } from "@cawco/core/words/routines";
@@ -23,20 +24,20 @@
 
   let {
     table,
-    rows = "ruled",
+    alone = false,
   }: {
     table: SetChangeTable;
     /**
-     * How its rows part, while the owner picks on the parts page's calls
-     * (design-board/parts/PartsCalls.stories.ts): a rule between them as
-     * today, or a gap, each row a step under the panel.
+     * The ask's only table: its lede and its columns already say what it
+     * holds, so its caption is said to a screen reader alone. Beside a
+     * second table the caption stands, telling what joins from what leaves.
      */
-    rows?: "ruled" | "parted";
+    alone?: boolean;
   } = $props();
 
-  const parted = $derived(rows === "parted");
-
   const captionId = $props.id();
+  /** Its calls stand beside each item: on what joins the set. */
+  const counted = $derived(table.change === "joins");
 </script>
 
 <section
@@ -45,34 +46,28 @@
   aria-labelledby={captionId}
   class="flex min-w-0 flex-col gap-space-2"
 >
-  <p class="m-0 type-meta text-tx-2" id={captionId}>
+  <p class={["m-0 type-meta text-tx-2", alone && "sr-only"]} id={captionId}>
     {table.change === "joins"
       ? words.listedCaption(table.days)
-      : words.unlistedCaption(table.days)}
+      : words.unlistedCaption}
   </p>
   <Elevated look="panel" flush>
-    <Table.Root
-      aria-labelledby={captionId}
-      rows={parted ? "parted" : undefined}
-      layout="fit"
-    >
+    <Table.Root aria-labelledby={captionId} layout="fit">
       <Table.Header>
         <Table.Row variant="band">
           <Table.Head size="rest" variant="band">{words.columnItem}</Table.Head>
-          <Table.Head variant="band">{words.columnLastCall}</Table.Head>
-          <Table.Head edge="end" variant="band"
-            >{words.columnSessions}</Table.Head
-          >
+          {#if counted}
+            <Table.Head variant="band">{words.columnLastCall}</Table.Head>
+            <Table.Head edge="end" variant="band"
+              >{words.columnSessions}</Table.Head
+            >
+          {/if}
         </Table.Row>
       </Table.Header>
       <Table.Body>
         {#each table.rows as row (`${row.kind}:${row.name}`)}
           <Table.Row data-set-row variant="unruled">
-            <Table.Cell
-              rule={parted ? undefined : "top"}
-              size="rest"
-              variant="ledger-wraps"
-            >
+            <Table.Cell rule="top" size="rest" variant="ledger-wraps">
               <!-- The name wraps whole where the column runs short, its kind
                    after its last line, or on a line of its own where that
                    has no room. -->
@@ -83,24 +78,22 @@
                   : words.kindServer}</span
               >
             </Table.Cell>
-            <Table.Cell rule={parted ? undefined : "top"} variant="ledger">
-              {#if row.lastAt === null}
-                <span class="text-tx-2">{words.noCallIn(table.days)}</span>
-              {:else}
-                <time
-                  class="num"
-                  datetime={new Date(row.lastAt).toISOString()}
-                  title={exactOf(row.lastAt)}>{since(row.lastAt)}</time
-                >
-              {/if}
-            </Table.Cell>
-            <Table.Cell
-              edge="end"
-              rule={parted ? undefined : "top"}
-              variant="ledger"
-            >
-              <span class="num">{row.sessions}</span>
-            </Table.Cell>
+            {#if counted}
+              <Table.Cell rule="top" variant="ledger">
+                {#if row.lastAt === null}
+                  <span class="text-tx-2">{words.noCallIn(table.days)}</span>
+                {:else}
+                  <time
+                    class="num"
+                    datetime={new Date(row.lastAt).toISOString()}
+                    title={exactOf(row.lastAt)}>{since(row.lastAt)}</time
+                  >
+                {/if}
+              </Table.Cell>
+              <Table.Cell edge="end" rule="top" variant="ledger">
+                <span class="num">{row.sessions}</span>
+              </Table.Cell>
+            {/if}
           </Table.Row>
         {/each}
       </Table.Body>

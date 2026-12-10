@@ -31,8 +31,6 @@
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { waitWords } from "@cawco/core/words/waits";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
-  import * as Sidebar from "#lib/components/ui/sidebar/index.js";
   import pickersRecentListBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.bones.json";
   import pickersRecentListEmptyBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -46,20 +44,22 @@
   import { olderOut } from "../OlderRows.svelte";
   import { type Reading, runningIds } from "../older";
   import { openTrees, type TreeList } from "../open-trees.svelte";
-  import {
-    deskRows,
-    RAIL_STAGE,
-    railHeld,
-    railKept,
-  } from "../rail-build.svelte";
+  import { RAIL_STAGE, railHeld, railKept } from "../rail-build.svelte";
   import SessionRow, { ROW_PILL } from "../SessionRow.svelte";
+  import SidebarHead from "../SidebarHead.svelte";
+  import SidebarPart from "../SidebarPart.svelte";
   import { isFailed } from "../stores/board.svelte";
   import TreeLine from "../TreeLine.svelte";
-  import { type FlatRow, flatTree, lineAttrs } from "../tree-lines";
+  import { type FlatRow, flatTree, headedTree, lineAttrs } from "../tree-lines";
   import FilterMenu from "./FilterMenu.svelte";
   import GroupMenu from "./GroupMenu.svelte";
   import GroupParent from "./GroupParent.svelte";
-  import { grouping, inForce, RECENT_OPTIONS } from "./grouping.svelte";
+  import {
+    grouping,
+    inForce,
+    RECENT_OPTIONS,
+    sectionPath,
+  } from "./grouping.svelte";
   import {
     archive,
     clock,
@@ -92,13 +92,13 @@
 
   /** The phone's sheet built before its first open: its rows come a few a slice (rail-build). */
   const build = railKept()?.build;
-  /** The wide rail's: a screen of rows at a time (rail-build `DeskRows`). */
-  const desk = deskRows(RAIL_STAGE.recent, () => rows.length);
 
   const list: TreeList = $derived(
     variant === "rail" ? "rail-recent" : "home-recent"
   );
   const levels = $derived(inForce(grouping.recent));
+  /** The section's rows are out (its head's fold). */
+  const sectionOpen = $derived(!grouping.folded(sectionPath("recent")));
   /** Held while the phone's sheet is closed (rail-build `railHeld`). */
   const heldEntries = railHeld(recentEntries);
   const entries = $derived(heldEntries());
@@ -240,16 +240,18 @@
     }
   };
 
+  /**
+   * The one flat list: ungrouped, the sessions; grouped, the first level's
+   * groups as the list's headings (SidebarHead, `headedTree`), taking no
+   * level of their own, their rows under them on the list's edge.
+   */
   const rows = $derived(
-    flatTree(
-      levels.length === 0 ? entries.map(entryNode) : groups.map(groupNode),
-      kidsOf,
-      keyOf
-    )
-  );
-  /** The rows the list draws now: a slice at a time in the phone's sheet, a screen at a time in the wide rail. */
-  const rowsDrawn = $derived(
-    build ? build.rows(rows, RAIL_STAGE.recent) : (desk?.of(rows) ?? rows)
+    levels.length === 0
+      ? flatTree(entries.map(entryNode), kidsOf, keyOf).map((row) => ({
+          ...row,
+          head: false,
+        }))
+      : headedTree(flatTree(groups.map(groupNode), kidsOf, keyOf))
   );
   /** A box of older delegates' trees: their rows, flat, under the box. */
   const olderRows = (trees: Branch[]): FlatRow<Node>[] =>
@@ -267,7 +269,7 @@
     ((node.kind === "session" && node.entry !== null) ||
       node.kind === "stored");
 
-  /** Where this skeleton stands on its screen. */
+  /** Where this skeleton stands: its last-seen shape is kept under it. */
   const PICKERS_RECENT_LIST_SLOT = "pickers:recent-list";
 </script>
 
@@ -275,119 +277,131 @@
      box's own). The row's own box moves on a regroup (`regroup`), never
      this item: each row flies on its own, and the item and its lines stand
      at the new layout from the first frame. -->
-{#snippet treeRow(item: FlatRow<Node>)}
+{#snippet treeRow(item: FlatRow<Node> & { head?: boolean })}
   {@const node = item.node}
-  <li
-    class={[
-      "kit-tree-row group/menu-sub-item",
-      isTall(node) && "kit-tree-tall",
-      node.kind === "older" && "kit-tree-compact",
-    ]}
-    {...lineAttrs(item.line)}
-    data-bones-row
-    data-flip="box"
-    data-line-open={isOpen(node) || undefined}
-    data-recent-group={node.kind === "group" ? node.group.path : undefined}
-    data-session-row={node.kind === "session" ? node.row.id : undefined}
-    data-stored-row={node.kind === "stored" ? node.entry.key : undefined}
-    data-sidebar="menu-sub-item"
-    data-slot="sidebar-menu-sub-item"
-    style:--line-depth={item.line.depth}
-    in:branch={TREE}
-    out:branch={TREE}
-  >
-    <TreeLine line={item.line} />
-    {#if node.kind === "group"}
-      {@const group = node.group}
-      <GroupParent
-        by={group.by}
-        count={countIn(group)}
-        endAt="{list}:{group.path}"
-        groupKey={group.key}
-        label={group.label}
-        path={group.path}
+  {#if item.head && node.kind === "group"}
+    <!-- A first-level group: the list's heading, no row of the tree. -->
+    <li
+      class="not-first:mt-space-3"
+      data-flip="box"
+      data-recent-group={node.group.path}
+    >
+      <SidebarHead
+        label={node.group.label}
+        ontoggle={() => grouping.toggle(node.group.path)}
+        open={isOpen(node)}
       />
-    {:else if node.kind === "session"}
-      {@const { row, count, entry } = node}
-      <SessionRow
-        active={active === row.id}
-        compact={entry === null || !tall}
-        fold={count > 0
-          ? {
-              count,
-              open: isOpen(node),
-              ontoggle: () => openTrees.toggle(row.id, list),
-            }
-          : null}
-        hint={ageHint(row)}
-        href={rowHref(row.id)}
-        instance={row}
-        line={entry && tall ? projectOfRow(row) : ""}
-        machineId={row.machineId}
-        mark={entry?.mark}
-        onarchive={entry &&
-        (entry.status === "yours" || isFailed(row)) &&
-        home.archivable(row)
-          ? () => archive(home.treeOf(row.id))
-          : undefined}
-        peek={false}
-        quiet={!(entry?.status === "needs" || entry?.unread)}
-        regroup="regroup:session:{row.id}"
-        {stale}
-        title={instanceTitle(row)}
-        trail={ageOf(row)}
-        word={entry ? WORD[entry.status] : undefined}
-      />
-    {:else if node.kind === "stored"}
-      <!-- A transcript stored on its machine that no session wraps: read
+    </li>
+  {:else}
+    <li
+      class={[
+        "kit-tree-row group/menu-sub-item",
+        isTall(node) && "kit-tree-tall",
+        node.kind === "older" && "kit-tree-compact",
+      ]}
+      {...lineAttrs(item.line)}
+      data-bones-row
+      data-flip="box"
+      data-line-open={isOpen(node) || undefined}
+      data-recent-group={node.kind === "group" ? node.group.path : undefined}
+      data-session-row={node.kind === "session" ? node.row.id : undefined}
+      data-stored-row={node.kind === "stored" ? node.entry.key : undefined}
+      data-sidebar="menu-sub-item"
+      data-slot="sidebar-menu-sub-item"
+      style:--line-depth={item.line.depth}
+      in:branch={TREE}
+      out:branch={TREE}
+    >
+      <TreeLine line={item.line} />
+      {#if node.kind === "group"}
+        {@const group = node.group}
+        <GroupParent
+          by={group.by}
+          count={countIn(group)}
+          endAt="{list}:{group.path}"
+          groupKey={group.key}
+          label={group.label}
+          path={group.path}
+        />
+      {:else if node.kind === "session"}
+        {@const { row, count, entry } = node}
+        <SessionRow
+          active={active === row.id}
+          compact={entry === null || !tall}
+          fold={count > 0
+            ? {
+                count,
+                open: isOpen(node),
+                ontoggle: () => openTrees.toggle(row.id, list),
+              }
+            : null}
+          hint={ageHint(row)}
+          href={rowHref(row.id)}
+          instance={row}
+          line={entry && tall ? projectOfRow(row) : ""}
+          machineId={row.machineId}
+          mark={entry?.mark}
+          onarchive={entry &&
+          (entry.status === "yours" || isFailed(row)) &&
+          home.archivable(row)
+            ? () => archive(home.treeOf(row.id))
+            : undefined}
+          peek={false}
+          quiet={!(entry?.status === "needs" || entry?.unread)}
+          regroup="regroup:session:{row.id}"
+          {stale}
+          title={instanceTitle(row)}
+          trail={ageOf(row)}
+          word={entry ? WORD[entry.status] : undefined}
+        />
+      {:else if node.kind === "stored"}
+        <!-- A transcript stored on its machine that no session wraps: read
            by its own key, Your turn, never unread, and no Done (the hub
            keeps nothing to archive it by). -->
-      {@const { info, machineId, project } = node.entry}
-      <SessionRow
-        active={active !== null && active === info.sessionId}
-        compact={!tall}
-        hint={hintAt(info.lastModified)}
-        href={rowHref(info.sessionId)}
-        {info}
-        line={tall ? project.name : ""}
-        {machineId}
-        mark={node.entry.mark}
-        peek={false}
-        quiet
-        regroup="regroup:stored:{node.entry.key}"
-        {stale}
-        title={sessionTitle(info)}
-        trail={ageAt(info.lastModified)}
-        word={WORD[node.entry.status]}
-      />
-    {:else}
-      <!-- Its older delegates, in a box of their own under the row. -->
-      <OlderDelegates
-        {active}
-        flatten={olderRows}
-        {list}
-        out={isOpen(node)}
-        own={node.node}
-        row={treeRow}
-      />
-    {/if}
-  </li>
+        {@const { info, machineId, project } = node.entry}
+        <SessionRow
+          active={active !== null && active === info.sessionId}
+          compact={!tall}
+          hint={hintAt(info.lastModified)}
+          href={rowHref(info.sessionId)}
+          {info}
+          line={tall ? project.name : ""}
+          {machineId}
+          mark={node.entry.mark}
+          peek={false}
+          quiet
+          regroup="regroup:stored:{node.entry.key}"
+          {stale}
+          title={sessionTitle(info)}
+          trail={ageAt(info.lastModified)}
+          word={WORD[node.entry.status]}
+        />
+      {:else}
+        <!-- Its older delegates, in a box of their own under the row. -->
+        <OlderDelegates
+          {active}
+          flatten={olderRows}
+          {list}
+          out={isOpen(node)}
+          own={node.node}
+          row={treeRow}
+        />
+      {/if}
+    </li>
+  {/if}
 {/snippet}
 
-<!-- A section of the rail: a hairline seam and room above it, its name in
-     strong ink, its controls (the groupings, the filter) at its end. -->
-<Sidebar.Group
-  bind:ref={section}
-  aria-label={sidebarWords.recent}
+<!-- A part of the rail (SidebarPart): its name the header, folding it,
+     its controls (the groupings, the filter) at its end. -->
+<SidebarPart
   data-flip="box"
   data-slot="recent"
-  pad="rail"
+  label={sidebarWords.recent}
+  ontoggle={() => grouping.toggle(sectionPath("recent"))}
+  open={sectionOpen}
+  bind:ref={section}
 >
-  <Sidebar.GroupLabel seam="room" end="action" pad="rail">
-    <span
-      class="min-w-0 flex-auto overflow-hidden text-ellipsis whitespace-nowrap"
-      >{sidebarWords.recent}</span
-    >
+  {#snippet actions()}
     <GroupMenu
       label={sidebarWords.groupSessions}
       levels={grouping.recent}
@@ -396,7 +410,7 @@
       options={RECENT_OPTIONS}
     />
     <FilterMenu />
-  </Sidebar.GroupLabel>
+  {/snippet}
   <SkeletonOf
     label={waitWords.recentSessions}
     loading={!home.ready}
@@ -412,24 +426,17 @@
     {:else}
       <!-- The open conversation's row takes the list's pill (highlight). -->
       <div {@attach highlight(ROW_PILL)}>
-        <HighlightRoot />
-        <!-- One flat tree, every row keyed (`rows`); between the groups at
-           the root, a section's room. -->
+        <!-- One flat tree, every row keyed (`rows`); a heading keeps a
+           section's room above it. -->
         <ul
           class="kit-tree kit-tree-rail flex flex-col"
           data-roots-tall={levels.length === 0 || undefined}
-          style:--line-root-gap={levels.length > 0
-            ? "var(--spacing-space-3)"
-            : undefined}
         >
-          {#each rowsDrawn as item (item.key)}
+          {#each build ? build.rows(rows, RAIL_STAGE.recent) : rows as item (item.key)}
             {@render treeRow(item)}
           {/each}
         </ul>
-        {#if desk?.cut(rows)}
-          <div aria-hidden="true" {@attach desk.more}></div>
-        {/if}
       </div>
     {/if}
   </SkeletonOf>
-</Sidebar.Group>
+</SidebarPart>

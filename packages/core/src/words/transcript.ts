@@ -66,8 +66,29 @@ export const transcriptWords = {
   closeOthers: "Close others",
   /** The transcript's landmark, as a screen reader names it. */
   transcript: "Session transcript",
+  /** The recall wheel over what was sent: its name, a send that didn't go, its empty rows, and the draft's row. */
+  recallList: "What you sent here",
+  recallNotSent: "Not sent",
+  recallNoMatch: "Nothing you sent here matches",
+  recallNone: "Nothing sent here yet",
+  recallDraft: "Your draft, type to search",
+  /** A failed turn's title where the harness gave none of its own. */
+  turnFailed: "Turn failed",
   /** The composer's send. */
   sendMessage: "Send message",
+  /**
+   * The composer's hint where its host names none: in full where the field
+   * holds it on one line, else its first part (transcript/field-hint). It
+   * names no one: the conversation he is in already says who he talks to.
+   */
+  composerPlaceholder: {
+    // golar-ignore-next-line house/no-separator-glyph -- the slash is the key to type, named as itself
+    full: "Type / for commands, @ to mention",
+    // golar-ignore-next-line house/no-separator-glyph -- the slash is the key to type, named as itself
+    short: "Type / for commands",
+  },
+  /** The composer's field, read out where its host names it nothing else. */
+  composerLabel: "Message",
   /** A message's actions, on its speaker line. */
   copyMessage: "Copy message",
   editMessage: "Edit message",

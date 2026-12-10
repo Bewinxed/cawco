@@ -1,8 +1,8 @@
 /**
  * Writes `packages/core/src/house-faces.json`: what each house face draws (core house-faces.ts),
- * and `packages/core/src/label-advances.json`: the sans face's advances and
- * kerning at the label weight, for a label's width read before it is drawn
- * (core label-width.ts),
+ * and `packages/core/src/label-advances.json`: each font set's sans face's
+ * advances, kerning and cap height at the label weight, for a label's width
+ * read before it is drawn (core label-width.ts),
  * read with fontkit from the woff2 pieces every surface serves, which is
  * what a browser takes from them, with each file's own version string.
  * Fails when the pieces don't hold the whole file: a code point of the file
@@ -27,23 +27,28 @@ import courierNew from "@capsizecss/metrics/courierNew";
 import { fromBuffer } from "@capsizecss/unpack";
 import { create, type Font } from "fontkit";
 import subsetFont from "subset-font";
+import { FONT_SETS, HOUSE_SET } from "../packages/core/src/font-sets";
 import {
+  centredLines,
   cutHouseFaces,
   type FaceCoverage,
   type FaceFallback,
   type FacePiece,
-  type FaceRole,
   FIRST_PAINT_ROLES,
   featuresOf,
   type HouseCoverage,
   heldBy,
   houseFacePieces,
   isMark,
+  type ProductRole,
   pairsOf,
   readHouseFaces,
   subsetOptions,
 } from "../packages/core/src/house-faces";
-import type { LabelAdvances } from "../packages/core/src/label-width";
+import type {
+  LabelAdvances,
+  LabelFaces,
+} from "../packages/core/src/label-width";
 import { formatText, formattedAlike } from "./fmt";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
@@ -68,40 +73,50 @@ const LABEL_CHARS = Array.from({ length: 95 }, (_, at) =>
 );
 
 /**
- * The sans face's advances at the label weight (core label-width.ts): each
- * printable ASCII character's, and each pair's kerning, as HarfBuzz-alike
- * layout (fontkit's) sets two characters side by side; in the face's units.
- * Pairs that kern alike are kept together, as one string of pairs.
+ * A set's sans face's advances at the label weight (core label-width.ts):
+ * each printable ASCII character's, each pair's kerning, as HarfBuzz-alike
+ * layout (fontkit's) sets two characters side by side, and its cap height
+ * (OS/2 `sCapHeight`, what CSS's `cap` unit reads); in the face's units.
+ * An advance keeps its hundredths: a browser that sets glyphs at whole
+ * pixels rounds it to whole units first (core label-width.ts
+ * `wholeAdvance`), and a tenth could round it to the other unit. Pairs that
+ * kern alike are kept together, as one string of pairs.
  */
 const labelAdvancesOf = (bytes: Uint8Array): LabelAdvances => {
   // @types/fontkit leaves out getVariation and layout's advanceWidth.
   const font = (
     fontOf(bytes) as unknown as {
       getVariation: (axes: Record<string, number>) => {
+        "OS/2": { capHeight: number };
         glyphForCodePoint: (point: number) => { advanceWidth: number };
         layout: (text: string) => { advanceWidth: number };
         unitsPerEm: number;
       };
     }
   ).getVariation({ wght: LABEL_WEIGHT });
-  const round = (units: number) => Math.round(units * 10) / 10;
-  const advanceOf = (char: string) =>
-    round(font.glyphForCodePoint(char.codePointAt(0) ?? 0).advanceWidth);
-  const advance = LABEL_CHARS.map(advanceOf);
+  const round = (units: number, to: number) => Math.round(units * to) / to;
+  const exact = (char: string) =>
+    font.glyphForCodePoint(char.codePointAt(0) ?? 0).advanceWidth;
+  const advance = LABEL_CHARS.map((char) => round(exact(char), 100));
   const kern: Record<string, string> = {};
   for (const first of LABEL_CHARS) {
     for (const second of LABEL_CHARS) {
       const by = round(
-        font.layout(first + second).advanceWidth -
-          advanceOf(first) -
-          advanceOf(second)
+        font.layout(first + second).advanceWidth - exact(first) - exact(second),
+        10
       );
       if (by !== 0) {
         kern[by] = (kern[by] ?? "") + first + second;
       }
     }
   }
-  return { em: font.unitsPerEm, weight: LABEL_WEIGHT, advance, kern };
+  return {
+    em: font.unitsPerEm,
+    weight: LABEL_WEIGHT,
+    cap: font["OS/2"].capHeight,
+    advance,
+    kern,
+  };
 };
 
 const fail = (line: string): never => {
@@ -123,7 +138,26 @@ const CAMEL = /[A-Z]/gu;
 async function fallbackOf(
   face: ReturnType<typeof readHouseFaces>[number]
 ): Promise<FaceFallback> {
-  const own = await fromBuffer(Buffer.from(face.bytes));
+  const read = await fromBuffer(Buffer.from(face.bytes));
+  // The face as its rules draw it: its line box centred on its capitals
+  // (core `centredLines`), so the fallback lays out the lines it will.
+  const lines =
+    face.role === "wordmark"
+      ? null
+      : centredLines({
+          ascent: read.ascent,
+          descent: read.descent,
+          capHeight: read.capHeight,
+          unitsPerEm: read.unitsPerEm,
+        });
+  const own = lines
+    ? {
+        ...read,
+        ascent: lines.ascent * read.unitsPerEm,
+        descent: -lines.descent * read.unitsPerEm,
+        lineGap: 0,
+      }
+    : read;
   const { fontFaces } = createFontStack(
     [{ ...own, familyName: face.family }, LOCAL_METRICS[face.fallback.metrics]],
     { fontFaceFormat: "styleObject" }
@@ -139,6 +173,11 @@ async function fallbackOf(
       src: [src, ...face.fallback.alike.map((name) => `local('${name}')`)].join(
         ", "
       ),
+      // Capsize leaves a zero line gap and a 100% size unsaid; the data file
+      // says them, so
+      // every fallback's descriptors have one shape.
+      "line-gap-override": "0%",
+      "size-adjust": "100%",
       ...Object.fromEntries(
         Object.entries(overrides).map(([name, value]) => [
           name.replace(CAMEL, (letter) => `-${letter.toLowerCase()}`),
@@ -171,24 +210,24 @@ const [served, named] = await Promise.all([
   cutHouseFaces({ glyphNames: true }),
 ]);
 
-const faces: Partial<Record<FaceRole, FaceCoverage>> = {};
-const fallbacks: Partial<Record<FaceRole, FaceFallback>> = {};
+const faces: Partial<Record<ProductRole, FaceCoverage>> = {};
+const fallbacks: FaceFallback[] = [];
 const preload: string[] = [];
 const from: Record<string, string> = {};
 const sizes: string[] = [];
-let advances: LabelAdvances | undefined;
+const advances: Partial<LabelFaces> = {};
 for (const face of readHouseFaces()) {
   const whole = fontOf(face.bytes);
-  if (axisOf(whole) !== face.axis) {
+  if (axisOf(whole) !== (face.axis ?? "missing")) {
     fail(
-      `${face.file}'s wght axis is ${axisOf(whole)}, not the ${face.axis} house-faces.ts gives it.`
+      `${face.file}'s wght axis is ${axisOf(whole)}, not the ${face.axis ?? "none"} house-faces.ts gives it.`
     );
   }
   const drawn = new Map<number, string>();
   const pieces = piecesOf(served, face.file);
   for (const piece of pieces) {
     const font = fontOf(piece.bytes);
-    if (axisOf(font) !== face.weight) {
+    if (axisOf(font) !== (face.axis === null ? "missing" : face.weight)) {
       fail(
         `${face.file}'s ${piece.cut} piece has wght ${axisOf(font)}, not ${face.weight}.`
       );
@@ -255,12 +294,24 @@ for (const face of readHouseFaces()) {
       `${face.file} leaves out ${face.leaves.join(", ")}, and with them ${onlyLeft.join(", ")}; the sans face keeps every glyph.`
     );
   }
-  faces[face.role] = { family: face.family, ranges: pairsOf(drawn.keys()) };
-  if (face.role === "sans") {
-    advances = labelAdvancesOf(face.bytes);
+  // A role's coverage is the house set's face's (and the wordmark's): what
+  // a decision page, which has no pick, may say. Every family has its
+  // fallback, one however many files it is cut from.
+  const house = face.set === HOUSE_SET || face.set === null;
+  if (house) {
+    faces[face.role] = {
+      family: face.family,
+      ranges: pairsOf(drawn.keys()),
+    };
   }
-  fallbacks[face.role] = await fallbackOf(face);
-  if (FIRST_PAINT_ROLES.includes(face.role)) {
+  if (face.set && face.role === "sans") {
+    advances[face.set] = labelAdvancesOf(face.bytes);
+  }
+  if (!fallbacks.some((one) => one.family === `${face.family} Fallback`)) {
+    fallbacks.push(await fallbackOf(face));
+  }
+  if (house && FIRST_PAINT_ROLES.includes(face.role)) {
+    // A face's first paint is its latin piece.
     const latin = pieces.find((piece) => piece.cut === "latin");
     if (!latin) {
       fail(`${face.file} has no latin piece for a decision page to preload.`);
@@ -270,35 +321,29 @@ for (const face of readHouseFaces()) {
   // The name table's version string, "Version 2.002" (@types/fontkit says a number).
   from[face.file] = String(whole.version);
   sizes.push(
-    `${drawn.size} code points and ${reached.size} of ${whole.numGlyphs} glyphs in ${face.family}, ${onlyLeft.length} reached only by ${face.leaves.length} features it leaves out (${pieces
+    `${drawn.size} code points and ${reached.size} of ${whole.numGlyphs} glyphs in ${face.family} ${face.weight}, ${onlyLeft.length} reached only by ${face.leaves.length} features it leaves out (${pieces
       .map((piece) => `${piece.cut} ${piece.bytes.length} B`)
       .join(", ")})`
   );
 }
 const { sans, mono, wordmark } = faces;
-if (!(
-  sans &&
-  mono &&
-  wordmark &&
-  fallbacks.sans &&
-  fallbacks.mono &&
-  fallbacks.wordmark
-)) {
-  throw new Error("house faces: a sans, a mono and a wordmark face, each once");
+if (!(sans && mono && wordmark)) {
+  throw new Error(
+    "house faces: the house set's sans and mono and a wordmark face, each once"
+  );
 }
 
 const coverage: HouseCoverage = {
   faces: { sans, mono, wordmark },
-  fallbacks: {
-    sans: fallbacks.sans,
-    mono: fallbacks.mono,
-    wordmark: fallbacks.wordmark,
-  },
+  fallbacks,
   from,
   preload,
 };
-if (!advances) {
-  throw new Error("house faces: no sans face to read a label's advances from");
+const missingSans = FONT_SETS.filter((set) => !advances[set]);
+if (missingSans.length > 0) {
+  throw new Error(
+    `house faces: no sans face to read a label's advances from in ${missingSans.join(", ")}`
+  );
 }
 // Formatted as the repository's formatter writes it; the check formats the committed file alike.
 const written = [

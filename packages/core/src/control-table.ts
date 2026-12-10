@@ -54,6 +54,7 @@ import type {
   ContinuationRead,
   ContinuationReadOptions,
 } from "./continuation-read";
+import type { ElementsFound, FindAsk } from "./element-asks";
 import type {
   TranscriptAnswer,
   TranscriptLogAnswer,
@@ -254,6 +255,7 @@ interface ControlTable {
     [sessionId: string, generation: string, acknowledged: boolean]
   >;
   agentBusy: Entry<[], AgentBusyReport>;
+  artifactFind: Entry<[ask: FindAsk], ElementsFound>;
   artifactPicture: Entry<[ask: PictureAsk], PictureTaken>;
   beginAccountLogin: Entry<
     [account: string, kind: AccountKind],

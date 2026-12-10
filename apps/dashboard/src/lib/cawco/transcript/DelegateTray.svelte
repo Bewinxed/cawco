@@ -1,6 +1,7 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
-  import { labelWidth } from "@cawco/core/label-width";
+  import { FONT_SETS, type FontSet, HOUSE_SET } from "@cawco/core/font-sets";
+  import { capHeight, labelWidth } from "@cawco/core/label-width";
   import { commonWords } from "@cawco/core/words/common";
   import { sessionPullWords } from "@cawco/core/words/session-pulls";
   import type { WorkItemState } from "@cawco/core/work-items";
@@ -44,8 +45,8 @@
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
-  import { rise } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
+  import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
@@ -68,13 +69,11 @@
   import { pressOutside } from "../press-outside";
   import { boardStore } from "../stores/board.svelte";
   import { delegatesStore, type TrayChild } from "../stores/delegates.svelte";
-  import { needsStore } from "../stores/needs.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
-  import LinkStateGlyph from "../tasks/LinkStateGlyph.svelte";
   import { composerLayerOf } from "./composer-layer.svelte";
   import DelegateTail, { type TailNote } from "./DelegateTail.svelte";
   import { layoutScale } from "./grown";
-  import { askDetailOf, askShortOf, matchesSession } from "./present";
+  import { matchesSession } from "./present";
   import {
     admit,
     cardVisible,
@@ -112,53 +111,61 @@
   /** How long a new delegate's card has to come on screen before its chip simply appears. */
   const SETTLE = 1500;
   /**
-   * The row's measures, from its tokens, for the fold (`foldRules`): a
-   * delegate's chip's width while it says no state (`w-30`: its title cut
-   * inside it; one that says its state stands to it, `delegateWidth`), the
-   * gap between chips and between a chip's words (`gap-space-2`), and the
-   * "+N" chip's width (`w-13`).
+   * The row's measures, from its tokens, for the fold (`foldRules`): the
+   * widest a delegate's chip stands at its title's width while it says no
+   * state (`max-w-60`, its title cut inside it past that), a title's room
+   * beside state words (`max-w-12`, `TITLE_BESIDE`), the gap between chips
+   * and between a chip's words (`gap-space-2`) and the "+N" chip's width
+   * (`w-13`).
    */
-  const CHIP = 120;
+  // @limit asked: cawco:artifact/e1fac403-24ca-4672-ae5a-4419bd2ec3e7 (tray-width: chips fit their title up to a cap)
+  const CHIP_CAP = 240;
   const GAP = 8;
   const MORE = 52;
   /**
-   * A request's chip is as wide as its ref, which is never cut: the ref's
-   * width in the label face at `type-label`'s 14px (core `labelWidth`, the
-   * widest a browser draws it), a hair over (`REF_SLACK`, so a rounding
-   * never cuts it), beside the chip's mark and its room (`REF_CHROME`). The
-   * mark box (design.css `mark-box`, `mark-icon`) stands its mark
-   * `--mark-px` in from the start, `--mark-gap` (the same) before the words
-   * and `--mark-px` after them, each `(row − 1cap) / 2` on the 28px row
-   * (`h-row-compact`); its mark cell draws 1cap wide (its overhang is
-   * negative margin): `(3 × 28 − 1cap) / 2` in all, the sans face's cap
-   * 0.71 of its 14px (theme.css `--cap-height-sans`).
+   * A request's chip is as wide as its ref as drawn, which is never cut;
+   * the fold counts it, before it is drawn, as the ref's width in the font
+   * set's label face at `type-label`'s 14px (core `labelWidth`, the widest
+   * a browser draws it), a hair over (`REF_SLACK`: a browser with subpixel
+   * positioning sets each glyph to its 1/64px grid, a few hundredths past
+   * the fractional sum), beside the chip's room and its mark
+   * (`refChrome`). The tray chip (ui/chip `tray`) stands its mark
+   * `space-2` in from the start (`not-has-[[data-slot=lead]]:ps-space-2`);
+   * the mark box (design.css `mark-box`, `mark-icon`) draws the mark cell
+   * 1cap wide (its overhang is negative margin), `--mark-gap` before the
+   * words and `--mark-px` after them, each `(row − 1cap) / 2` on the 28px
+   * row (`h-row-compact`, its edge 0); 1cap the set's sans's cap height at
+   * 14px (core `capHeight`).
    */
   const LABEL = 14;
+  const ROW = 28;
+  const MARK_START = 8;
+  const REF_SLACK = 0.5;
   /**
-   * A delegate's title's room beside its state words, in px: its first
-   * word or so, which with the words of a check ("being checked by
-   * Advisor") and "+N" fits a phone's row, 308px at its narrowest.
+   * A delegate's title's room beside its state words, in px (`max-w-12`):
+   * its first word or so, which with the words of a check ("being checked
+   * by Advisor") and "+N" fits a phone's row, 308px at its narrowest.
    */
   const TITLE_BESIDE = 48;
-  const REF_SLACK = 0.5;
-  const REF_CHROME = (3 * 28 - 0.71 * LABEL) / 2;
-  /** A request's ref's room in its chip, in px; undefined for a delegate's chip. */
-  const refRoom = (item: TrayChild): number | undefined =>
-    item.pull ? labelWidth(item.title, LABEL) + REF_SLACK : undefined;
+  const refChrome = (set: FontSet): number => {
+    const cap = capHeight(set) * LABEL;
+    const markPx = (ROW - cap) / 2;
+    return MARK_START + cap + markPx + markPx;
+  };
   /**
    * A delegate's state words, as its chip says them after its title: what it
-   * waits on (queued, a check, you), or how it ended; null while it simply
-   * runs, or for a request's chip, whose state is its mark.
+   * waits on (queued, a check), or how it ended; null while it simply runs,
+   * or for a request's chip, whose state is its mark. What it waits for is
+   * in the few words the hub gives a chip ("behind Fix the tray", "waiting
+   * to land"); the whole of it, the files or the landing ahead of it, is its
+   * panel's and its row's under "+N" (`waitOf`), and how long its accessible
+   * name's.
    */
   const stateNoteOf = (chip: Chip): string | null => {
     const { item, tone } = chip;
     if (item.pull) {
       return null;
     }
-    // What it waits for, in the few words the hub gives a chip ("waiting
-    // for Fix the tray", "waiting to land"); the whole of it, the files or
-    // the landing ahead of it, is its panel's and its row's under "+N"
-    // (`waitOf`), and how long its accessible name's.
     if (item.queued) {
       return item.queued.short;
     }
@@ -169,43 +176,42 @@
   };
   const DIGIT = /\d/gu;
   /**
-   * A delegate's state words' room in its chip, in px: never cut, so the
-   * chip stands to them (core `labelWidth` at the label weight, wider than
-   * the note's regular one), each figure counted as a 0 so a clock's tick
-   * never moves the row; undefined when it says none.
-   */
-  const noteRoom = (chip: Chip): number | undefined => {
-    const note = stateNoteOf(chip);
-    return note === null
-      ? undefined
-      : labelWidth(note.replace(DIGIT, "0"), LABEL) + REF_SLACK;
-  };
-  /**
-   * A delegate's chip's width with its state words whole: its mark's room,
-   * its title to `TITLE_BESIDE` (cut past that: its whole title is its
-   * accessible name's and its card's), the gap the words stand apart by
-   * (`gap-space-2`), and its state words; `w-30` itself while it says
-   * none. `bare`: on a row too narrow for that, its title gives way
+   * A chip's width on the row in `set`'s faces, in px, as the fold counts
+   * it: a request's ref whole; a delegate's title up to the cap while it
+   * says no state; with state words, its title to `TITLE_BESIDE` and its
+   * state words whole (never cut: the chip stands to them, each figure
+   * counted as a 0 and drawn tabular, `num`, so a clock's tick never moves
+   * the row). `bare`: on a row too narrow for that, its title gives way
    * whole and its mark and state words stand alone ({@link foldStyleOf}).
    */
-  const delegateWidth = (chip: Chip, bare = false): number => {
-    const note = noteRoom(chip);
-    if (note === undefined) {
-      return CHIP;
+  const widthOf = (chip: Chip, set: FontSet, bare = false): number => {
+    const title = labelWidth(chip.item.title, LABEL, set) + REF_SLACK;
+    if (chip.item.pull) {
+      return Math.ceil(refChrome(set) + title);
     }
-    const title = Math.min(
-      labelWidth(chip.item.title, LABEL) + REF_SLACK,
-      TITLE_BESIDE
+    const note = stateNoteOf(chip);
+    if (note === null) {
+      return Math.min(CHIP_CAP, Math.ceil(refChrome(set) + title));
+    }
+    const words = labelWidth(note.replace(DIGIT, "0"), LABEL, set) + REF_SLACK;
+    return Math.ceil(
+      refChrome(set) + (bare ? 0 : Math.min(title, TITLE_BESIDE) + GAP) + words
     );
-    return Math.ceil(REF_CHROME + (bare ? 0 : title + GAP) + note);
   };
-  /** A chip's width on the row, in px, as the fold counts it and the chip stands; `bare`, its title given way ({@link delegateWidth}). */
-  const widthOf = (chip: Chip, bare = false): number => {
-    const room = refRoom(chip.item);
-    return room === undefined
-      ? delegateWidth(chip, bare)
-      : Math.ceil(REF_CHROME + room);
-  };
+  /**
+   * Where each font set's fold applies: the page in that set's faces, which
+   * app.html names on `<html data-face>` and the font menu turns once its
+   * faces have loaded (font-set.svelte.ts); the house set's wherever no
+   * other set is named (the stage's page names none). Every set's queries
+   * are written, so the fold follows the faces drawn, the server's first
+   * paint and a turn to another set alike, with nothing measured.
+   */
+  const setScope = (set: FontSet): string =>
+    set === HOUSE_SET
+      ? `:root:not(${FONT_SETS.filter((other) => other !== HOUSE_SET)
+          .map((other) => `[data-face="${other}"]`)
+          .join(",")})`
+      : `:root[data-face="${set}"]`;
 
   /** A container query's condition that a row is at least `px` wide, or narrower than it (`not`). */
   const atLeast = (px: number, not = false): string =>
@@ -219,14 +225,15 @@
    * chip always stands: where it is wider than the row leaves it beside
    * "+N", it stands to that room and its words are cut, so "+N" never
    * stands alone. Written by the server with its HTML, so the row is right
-   * at any width from the first paint, and nothing in it is measured.
+   * at any width from the first paint, and nothing in it is measured; `scoped`
+   * the row's selector in the font set's scope (`setScope`) whose faces the
+   * widths were read in.
    */
   function foldRules(
-    id: string,
+    scoped: string,
     widths: readonly number[],
     range: readonly string[]
   ): string {
-    const row = `[data-fold-row="${id}"]`;
     const total = widths.length;
     const when = (...conditions: string[]) =>
       `@container tray ${[...range, ...conditions].join(" and ")}`;
@@ -238,66 +245,64 @@
           (k === total ? -GAP : MORE);
     const all = beside(total);
     const rules = [
-      `${when(atLeast(all, true))}{${row}>[data-fold-chip="0"]{max-width:calc(100% - ${GAP + MORE}px)}}`,
+      `${when(atLeast(all, true))}{${scoped}>[data-fold-chip="0"]{max-width:calc(100% - ${GAP + MORE}px)}}`,
     ];
     for (let i = 1; i < total; i += 1) {
       const least = i === total - 1 ? all : beside(i + 1);
       rules.push(
-        `${when(atLeast(least, true))}{${row}>[data-fold-chip="${i}"]{display:none}}`
+        `${when(atLeast(least, true))}{${scoped}>[data-fold-chip="${i}"]{display:none}}`
       );
     }
     for (let count = 1; count < total; count += 1) {
       const from = beside(total - count);
       const to = count === 1 ? all : beside(total - count + 1);
       rules.push(
-        `${when(atLeast(from), atLeast(to, true))}{${row}>[data-fold-more="${count}"]{display:flex}}`
+        `${when(atLeast(from), atLeast(to, true))}{${scoped}>[data-fold-more="${count}"]{display:flex}}`
       );
     }
     return rules.join("");
   }
 
   /**
-   * The row's fold (`foldRules`), in two widths of row. Where the first
-   * chip stands with its title beside "+N" (or the only chip stands
-   * whole), every chip stands so. On a narrower row each chip that says
-   * its state gives its title way (`data-bare`: `delegateWidth` bare), so
-   * its state words still read whole and more chips stand.
+   * The row's fold (`foldRules`), in each font set's faces and in two widths
+   * of row. Where the first chip stands with its title beside "+N" (or the
+   * only chip stands whole), every chip stands so. On a narrower row each
+   * chip that says its state gives its title way (`data-bare`: `widthOf`
+   * bare), so its state words still read whole and more chips stand.
    */
   function foldStyleOf(id: string, inRow: readonly Chip[]): string {
-    const full = inRow.map((chip) => widthOf(chip));
-    const bare = inRow.map((chip) => widthOf(chip, true));
-    const first = full.length > 1 ? (full[0] ?? 0) + GAP + MORE : 0;
-    const selector = `[data-fold-row="${id}"]`;
-    return [
-      `${selector}>[data-fold-more]{display:none}`,
-      foldRules(id, full, [atLeast(first)]),
-      foldRules(id, bare, [atLeast(first, true)]),
-      `@container tray ${atLeast(first, true)}{${selector}>[data-tray-chip][data-bare]{width:var(--chip-bare)}${selector}>[data-tray-chip][data-bare] [data-slot=title]{display:none}}`,
-    ].join("");
+    const rules = [`[data-fold-row="${id}"]>[data-fold-more]{display:none}`];
+    for (const set of FONT_SETS) {
+      const full = inRow.map((chip) => widthOf(chip, set));
+      const bare = inRow.map((chip) => widthOf(chip, set, true));
+      const first = full.length > 1 ? (full[0] ?? 0) + GAP + MORE : 0;
+      const scoped = `${setScope(set)} [data-fold-row="${id}"]`;
+      rules.push(
+        foldRules(scoped, full, [atLeast(first)]),
+        foldRules(scoped, bare, [atLeast(first, true)]),
+        `@container tray ${atLeast(first, true)}{${scoped}>[data-tray-chip][data-bare] [data-slot=title]{display:none}}`
+      );
+    }
+    return rules.join("");
   }
 
   /**
-   * A chip's tone: its work item's state, or `asked` while it waits on this
-   * session: an ask routed to it, or one it put to the person or a card of
-   * its in Needs you, which this conversation's composer and waiting row
-   * hold (core `shownNeedingYou`: a delegate never needs you itself).
+   * A chip's tone: its work item's state, what the delegate is doing. A
+   * delegate never waits on the person itself: what it asks goes to its
+   * parent (asks.ts `routedTo: "parent"`), which puts to the person what
+   * only they can answer in its own composer, so no chip says "needs you".
    */
-  type Tone = WorkItemState | "asked";
+  type Tone = WorkItemState;
   /** Each tone a live state, as the kit's live glyph plays it. */
   const TONE_GLYPH = {
     starting: "loading",
     running: "working",
-    asked: "needs",
     done: "done",
     failed: "failed",
   } as const satisfies Record<Exclude<Tone, "cancelled">, string>;
   interface Chip {
     entry: Entry;
     item: TrayChild;
-    /** What it waits on: its question or card for the person, which this session holds, else the question it put to this session. */
-    question: string;
-    /** How many of its asks and cards wait on the person. */
-    questions: number;
     tone: Tone;
   }
 
@@ -308,46 +313,11 @@
 
   const items = $derived(delegatesStore.trayOf(parentId));
 
-  const toChip = (item: TrayChild): Chip => {
-    const pending = sessionsStore.session(item.instanceId)?.pending ?? [];
-    const own = pending.filter((each) => !each.routedTo);
-    const routed = pending.filter((each) => each.routedTo === "parent");
-    // Its own cards in Needs you hold it as its own asks do (core
-    // `heldOnPerson`): the hub holds its item for them (work-items.ts `onPerson`).
-    const cards = needsStore.artifactNeedsOpen.filter(
-      (need) => need.instanceId === item.instanceId
-    );
-    let tone: Tone;
-    if (item.state === "failed") {
-      tone = "failed";
-    } else if (item.state === "cancelled") {
-      tone = "cancelled";
-    } else if (item.state === "done") {
-      tone = "done";
-    } else if (own.length > 0 || cards.length > 0 || routed.length > 0) {
-      tone = "asked";
-    } else if (item.state === "starting") {
-      tone = "starting";
-    } else {
-      tone = "running";
-    }
-    const [card] = cards;
-    let question = "";
-    if (own[0]) {
-      question = askDetailOf(own[0].toolName, own[0].input);
-    } else if (card) {
-      question = card.ask || card.title;
-    } else if (routed[0]) {
-      question = askShortOf(routed[0].toolName, routed[0].input);
-    }
-    return {
-      item,
-      tone,
-      entry: entered.get(item.instanceId) ?? "none",
-      questions: own.length + cards.length,
-      question,
-    };
-  };
+  const toChip = (item: TrayChild): Chip => ({
+    item,
+    tone: item.state,
+    entry: entered.get(item.instanceId) ?? "none",
+  });
 
   const chips = $derived(items.filter(inTray).map(toChip));
   /* ---- entering without a flight ------------------------------------- */
@@ -695,17 +665,45 @@
       const row = boardStore.instanceIndex.byId.get(chip.item.instanceId);
       return (row && stopWords(row)) ?? chip.item.stalled;
     }
-    switch (chip.tone) {
-      case "asked":
-        return "running, asked this session a question";
-      case "cancelled":
-      case "done":
-      case "failed":
-      case "running":
-      case "starting":
-        break;
-    }
     return chip.tone;
+  };
+  /**
+   * A request's mark: the status glyph of its checks while it is open
+   * (running, failed, passed, or none run), a draft's empty seat, a merged
+   * one's check and a closed one's in quiet ink, a read not made yet
+   * loading, a failed read a cross.
+   */
+  const pullDot = (
+    pull: NonNullable<TrayChild["pull"]>
+  ): { status: GlyphStatus; tone?: "muted" | "success" | "danger" } => {
+    switch (pull.state) {
+      case null:
+        return pull.problem === null
+          ? { status: "loading", tone: "muted" }
+          : { status: "failed" };
+      case "draft":
+        return { status: "away" };
+      case "merged":
+        return { status: "done" };
+      case "closed":
+        return { status: "done", tone: "muted" };
+      case "open":
+        break;
+      default:
+        return pull.state satisfies never;
+    }
+    switch (pull.checks) {
+      case "pending":
+        return { status: "working" };
+      case "red":
+        return { status: "failed" };
+      case "green":
+        return { status: "done" };
+      case null:
+        return { status: "idle" };
+      default:
+        return pull.checks satisfies never;
+    }
   };
   const hrefOf = (item: TrayChild) =>
     item.pull?.url ??
@@ -722,22 +720,18 @@
   const said = new Map<string, Tone>();
   let politeQueue: string[] = [];
   let flush: ReturnType<typeof setTimeout> | undefined;
-  /** What a chip's change says, if anything: polite news, or an urgent question. */
+  /** What a chip's change says, if anything: polite news. */
   const PHRASE: Partial<Record<Tone, string>> = {
     done: "finished",
     failed: "failed",
     cancelled: "was cancelled",
   };
   function newsOf(
-    { item, tone, entry, questions }: Chip,
+    { item, tone, entry }: Chip,
     was: Tone | undefined
-  ): { urgent?: string; polite?: string } {
+  ): { polite?: string } {
     if (was === tone || (was === undefined && entry === "none")) {
       return {};
-    }
-    // A question for the person, which this conversation now holds.
-    if (tone === "asked" && questions > 0) {
-      return { urgent: `${item.title} has a question` };
     }
     if (item.pull) {
       return was === undefined
@@ -750,28 +744,18 @@
   $effect(() => {
     const now = chips;
     untrack(() => {
-      let urgent = "";
       for (const chip of now) {
         const news = newsOf(chip, said.get(chip.item.id));
         said.set(chip.item.id, chip.tone);
-        urgent = news.urgent ?? urgent;
         if (news.polite) {
           politeQueue.push(news.polite);
         }
-      }
-      if (urgent) {
-        trayNews.set(parentId, {
-          polite: trayNews.get(parentId)?.polite ?? "",
-          assertive: urgent,
-          at: Date.now(),
-        });
       }
       if (politeQueue.length && !flush) {
         // A burst is said once: every change in it, in one sentence.
         flush = setTimeout(() => {
           trayNews.set(parentId, {
             polite: `${politeQueue.join(". ")}.`,
-            assertive: "",
             at: Date.now(),
           });
           politeQueue = [];
@@ -1114,8 +1098,6 @@
       case "starting":
       case "running":
         return "working";
-      case "asked":
-        return "needs";
       case "failed":
         return "failed";
       case "done":
@@ -1133,15 +1115,8 @@
     openChip && !openChip.item.pull ? openChip.item.instanceId : null
   );
 
-  /** The row the tail ends on: the question waiting, or the failure. */
-  const noteOf = ({ item, tone, question }: Chip): TailNote | null => {
-    if (tone === "asked") {
-      return {
-        key: `${tone}:${question}`,
-        kind: "asked",
-        text: question,
-      };
-    }
+  /** The row the tail ends on: the failure. */
+  const noteOf = ({ item, tone }: Chip): TailNote | null => {
     if (tone === "failed") {
       return {
         key: "fail",
@@ -1151,9 +1126,6 @@
     }
     return null;
   };
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const surfaceLevel = rise();
 </script>
 
 <!-- A delegate's mark: its harness's live mark (ui/agent-mark), playing
@@ -1167,18 +1139,13 @@
   <span
     data-slot="mark"
     aria-hidden="true"
-    class="mark-icon grid size-4.5 flex-none place-items-center mark-size-4.5"
+    class="mark-icon grid size-icon-16 flex-none place-items-center mark-size-icon-16"
     data-box
     {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
   >
     {#if item.pull}
-      <!-- A request's mark is its state's glyph, as its task's link row
-           draws it. -->
-      <LinkStateGlyph
-        glyph={item.pull.state ??
-          (item.pull.problem === null ? "pending" : "failed")}
-        size="md"
-      />
+      {@const dot = pullDot(item.pull)}
+      <LiveDot size="md" status={dot.status} tone={dot.tone} />
     {:else if tone === undefined}
       <AgentMark {agent} size="dot" state="idle" />
     {:else}
@@ -1188,7 +1155,7 @@
             <span class="text-success"><LiveDot size="md" status="done" /></span
             >
           {:else if key === "cancelled"}
-            <IconStop class="size-icon-md block text-tx-2" />
+            <IconStop class="size-icon-16 block text-tx-2" />
           {:else}
             <AgentMark {agent} size="dot" state={key} />
           {/if}
@@ -1236,7 +1203,7 @@
 
 {#snippet glyphOf(tone: Tone)}
   {#if tone === "cancelled"}
-    <IconStop class="size-icon-md block" />
+    <IconStop class="size-icon-16 block" />
   {:else}
     <!-- A state is the kit's live glyph, in its status's own ink. -->
     <LiveDot size="md" status={TONE_GLYPH[tone]} />
@@ -1255,7 +1222,7 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-none max-w-full not-data-pull:w-(--chip-w) status-failed:text-danger motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip touch-hit flex-none max-w-full not-data-pull:not-data-bare:max-w-60 status-failed:text-danger motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
     data-fold-chip={at}
@@ -1268,10 +1235,6 @@
     data-key={item.id}
     data-pull={item.pull ? "" : undefined}
     data-bare={note === null ? undefined : ""}
-    style:--chip-w={item.pull ? undefined : `${delegateWidth(chip)}px`}
-    style:--chip-bare={note === null
-      ? undefined
-      : `${delegateWidth(chip, true)}px`}
     data-status={chip.item.stalled || pullFailing(item) ? "failed" : tone}
     onblur={() => {
       focusedKey = null;
@@ -1293,23 +1256,23 @@
       class="mark-line min-w-0 flex items-baseline gap-space-2 motion-safe:group-data-fly/chip:animate-fade-in motion-safe:group-data-fly/chip:anim-dur-fast motion-safe:group-data-fly/chip:anim-delay-fast"
       data-box
     >
-      <!-- A request's ref is its whole name, never cut: its room is its
-           width in the label face (`refRoom`), and the chip stands to it. -->
+      <!-- A request's ref is its whole name, never cut: it stands at the
+           width the browser draws it (no shrink), and the chip stands to
+           it. Its width read ahead (`widthOf`) is the fold's alone. -->
       <span
         data-slot="title"
-        class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap group-data-pull/chip:w-(--ref-room) group-data-pull/chip:flex-initial"
-        style:--ref-room={refRoom(item) === undefined
-          ? undefined
-          : `${refRoom(item)}px`}>{item.title}</span
+        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap group-data-bare/chip:max-w-12 group-data-pull/chip:flex-none group-data-pull/chip:overflow-visible"
+        >{item.title}</span
       >
-      <!-- A delegate's state words read whole: the chip stands to them
-           (`delegateWidth`), and its title gives way first. A request's
+      <!-- A delegate's state words read whole, their figures tabular: the
+           chip stands to them, its title held to `TITLE_BESIDE` beside them
+           and given way first (`widthOf`). A request's
            state is its mark's glyph and its ink (failing checks, a failed
            read); its words are its panel's and its accessible name's. -->
       {#if note !== null}
         <span
           data-slot="note"
-          class="min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
+          class="num min-w-0 font-normal overflow-clip text-ellipsis whitespace-nowrap group-status-cancelled/chip:text-tx-2"
           >{note}</span
         >
       {/if}
@@ -1342,7 +1305,7 @@
       >
       <span
         aria-hidden="true"
-        class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger"
+        class="flex-none size-icon-16 grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger"
         data-delegate-tray-tone={tone}
         data-box
         data-status={tone}
@@ -1454,7 +1417,6 @@
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape inside the shelf is heard on the region, as it passes up from the row's field -->
         <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape inside the shelf is heard on the region; every control in it is its own button or link -->
         <section
-          data-level={surfaceLevel}
           data-slot="shelf"
           aria-label="More delegates"
           class={floatingSurface({
@@ -1541,7 +1503,7 @@
               >
               <span
                 aria-label={stateWords(openChip)}
-                class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger"
+                class="flex-none size-icon-16 grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger"
                 data-delegate-tray-tone={tone}
                 data-box
                 data-status={tone}

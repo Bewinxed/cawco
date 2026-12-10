@@ -2,6 +2,7 @@ import type { PictureCut, PictureTaken } from "@cawco/core/artifact-picture";
 import type { AskedQuestion } from "@cawco/core/asks";
 import type { Member } from "@cawco/core/decides";
 import type { DecisionCard } from "@cawco/core/decisions";
+import type { AskedElement, ElementsFound } from "@cawco/core/element-asks";
 import type { KeptStep } from "@cawco/core/plan";
 import type { PreviewUnavailable } from "@cawco/core/preview/protocol";
 import type { PreviewAddress } from "@cawco/core/preview/routes";
@@ -221,6 +222,16 @@ export interface ArtifactServiceDeps {
     projectId: string,
     name: string
   ) => Promise<PageFolderProblem | undefined>;
+  /**
+   * Records an agent's questions on elements of an artifact's screen
+   * (`artifact_ask`, the question's `on`) as its session's question for
+   * the person alone (hub asks.ts `question`): its id, and what the agent
+   * reads of it. Throws, in a sentence, when it can't be asked.
+   */
+  elementQuestion: (
+    asker: InstanceRow,
+    asked: AskedQuestion
+  ) => { id: string; words: string };
   /** Whether a session has ended or takes no input now (artifacts/taker.ts `takesNoInput`), so its marks are a trigger on the artifact. */
   ended: (instance: InstanceRow) => boolean;
   /**
@@ -229,6 +240,20 @@ export interface ArtifactServiceDeps {
    * pulled, the pages showing it told once it moved.
    */
   ensureBuild: (id: string, why: string) => void;
+  /**
+   * Each of `elements` looked for on preview or page `artifact` as the
+   * person's panel draws it, for `artifact_ask` (server.ts, agent
+   * artifact-picture.ts `findInArtifact`): where each stands, or the
+   * elements whose words read its text where it is not found. Null when
+   * the artifact's current page can't answer (no daemon on the hub's
+   * machine, the page didn't open): the question is asked unchecked.
+   */
+  findOn: (
+    instance: InstanceRow,
+    artifact: ArtifactRow,
+    elements: AskedElement[],
+    signal: AbortSignal
+  ) => Promise<ElementsFound | null>;
   /**
    * Whether a session's asks are over for good (Needs you's rule 4): it
    * finished, its workspace was archived or moved on, its conversation is

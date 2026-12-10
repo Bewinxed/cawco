@@ -5,6 +5,7 @@
     shellShortcutOf,
   } from "@cawco/core/shell-shortcuts";
   import { configureWords } from "@cawco/core/words/configure";
+  import { projectWords } from "@cawco/core/words/project";
   import { shellWords } from "@cawco/core/words/shell";
   import { sidebarWords } from "@cawco/core/words/sidebar";
   /**
@@ -18,19 +19,25 @@
   import { flushSync, onMount, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
+  import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
   import { sendKept } from "#lib/cawco/kept.svelte.js";
   import { gridView } from "#lib/cawco/workspace/grid-view.svelte.js";
-  import { spanCss, topSpans } from "#lib/cawco/workspace/top-spans.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { buttonVariants } from "#lib/components/ui/button/index.js";
-  import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
+  import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
+  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
+  import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import { IconChevronLeft, IconSearch, IconSidebar } from "#lib/icons.js";
+  import {
+    IconChevronLeft,
+    IconPlus,
+    IconSearch,
+    IconSidebar,
+  } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
+  import { IdleBuild } from "#lib/platform/idle-build.svelte.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import {
     crossOut,
@@ -67,19 +74,20 @@
     visible as visibleArea,
   } from "../platform/visible-viewport.svelte";
   import { barGlass, type GlassCard as GlassFace } from "./bar-glass.svelte";
+  import CawColumn from "./CawColumn.svelte";
   import { SECTIONS } from "./config/sections";
   import ConnectWindow from "./connect/ConnectWindow.svelte";
   import { connect } from "./connect/installs.svelte";
   import { continuing } from "./continue.svelte";
   import DeskRail from "./DeskRail.svelte";
   import EdgePull from "./EdgePull.svelte";
-  import FilesItem from "./files/FilesItem.svelte";
   import FilesSheet from "./files/FilesSheet.svelte";
   import { files, filesCount, followFiles } from "./files/files.svelte";
   import { findIn } from "./find/conversation-find.svelte";
   import GlassCard from "./GlassCard.svelte";
   import HubBand from "./HubBand.svelte";
   import { deviceRatio } from "./home/device-ratio.svelte";
+  import { askCount, home } from "./home/home-state.svelte";
   import { peekBeside } from "./home/peek.svelte";
   import { guardDrops } from "./internal-drag";
   import MachinesButton from "./MachinesButton.svelte";
@@ -92,14 +100,15 @@
   import Sidebar from "./Sidebar.svelte";
   import { sessionLabel } from "./session-name";
   import { runShellShortcut, shellShortcutsAre } from "./shell-shortcut";
+  import NewSessionPopover from "./spawn/NewSessionPopover.svelte";
   import { newSession, spawning } from "./spawn/new-session.svelte";
   import { projectsStore } from "./stores/projects.svelte";
+  import TopBarItem from "./TopBarItem.svelte";
   import { composerBindings } from "./workspace/composer-dock.svelte";
   import { fullSize } from "./workspace/full-size.svelte";
   import PaneTabs from "./workspace/PaneTabs.svelte";
   import { regionFailed } from "./workspace/pane-root";
   import { projectOfTab, tabOfPath } from "./workspace/tabs";
-  import { afterPaint } from "./workspace/warm.svelte";
   import { workspace } from "./workspace/workspace.svelte";
 
   /**
@@ -107,16 +116,16 @@
    * card (hang-layer). One Shell to a page, so its name is its own, and the
    * ids the page's components take ($props.id) stay as they were.
    */
-  const hangLayerOf = provideHangLayer("shell");
+  const hangLayerOf = hangLayer("shell");
 
   /**
-   * The default width is the `--spacing-rail` token, 57 steps (DESIGN.md:
-   * "228px by default, the reader's own width wins"); the stylesheet draws
+   * The default width is the `--spacing-rail` token, 65 steps (the reader's
+   * own width wins); the stylesheet draws
    * it, and this reads its step back for the handle's arithmetic (an
    * unregistered custom property reads back as its calc, not a length).
    */
   const tokenWidth = () =>
-    57 *
+    65 *
     Number.parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue(
         "--spacing-space-1"
@@ -132,10 +141,17 @@
     railWidth: initialRailWidth = null,
     /** Read from the `cawco-rail-hidden` cookie server-side, as the width is: the sidebar put away on a desk is away from the first paint. */
     railHidden: initialRailHidden = false,
+    homePage = false,
   }: {
     children: import("svelte").Snippet;
     railWidth?: number | null;
     railHidden?: boolean;
+    /**
+     * Home stands in front as the page the Shell holds (its `children`), as
+     * a states file of Home draws it: what the board's route says in the
+     * app (`onSession`, no tab in front).
+     */
+    homePage?: boolean;
   } = $props();
 
   // Seeded once from the server's reading; dragging owns it after that.
@@ -186,13 +202,9 @@
     const kept = Number(stored("local", RAIL_PREF));
     const own = Number.isFinite(kept) && kept > 0 ? kept : railWidth;
     if (own === null) {
-      // No width of the reader's: the token's stands, and is not stored as
-      // theirs. Its number (the handle's `aria-valuenow`) is read once the
-      // page is idle: read here, the style read laid the page out in the
-      // middle of hydration (32ms at 1x).
-      return whenIdle(() => {
-        railWidth ??= tokenWidth();
-      });
+      // No width of the reader's: the token's stands, and is not stored as theirs.
+      railWidth = tokenWidth();
+      return;
     }
     setRail(own);
   });
@@ -273,6 +285,7 @@
       return;
     }
     handle.setPointerCapture(event.pointerId);
+    gripDrag = true;
     // Coalesced to a frame: a 120 Hz pointer emitting two moves in one frame
     // would otherwise pay for the layout twice and show one of them.
     let frame = 0;
@@ -282,6 +295,8 @@
       latest = clampRail(latest);
       rail.style.width = `${latest}px`;
       rail.style.flexBasis = `${latest}px`;
+      // The brand over the rail follows it, frame by frame.
+      brand?.style.setProperty("--brand-rail", `${latest}px`);
     };
     const move = (e: PointerEvent) => {
       latest = e.clientX;
@@ -292,6 +307,8 @@
         cancelAnimationFrame(frame);
       }
       setRail(latest);
+      brand?.style.removeProperty("--brand-rail");
+      gripDrag = false;
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", stop);
       handle.removeEventListener("pointercancel", stop);
@@ -354,6 +371,15 @@
    * leading corner whether the sidebar stands or is away.
    */
   let railHidden = $state(untrack(() => initialRailHidden));
+  /** Caw's column stands beside the pane on a desk (the bar's Ask Caw). */
+  let cawOpen = $state(true);
+  /** The rail's grip is under the pointer, dragging, or has the keyboard: the pane's edge lights. */
+  let gripHover = $state(false);
+  let gripDrag = $state(false);
+  let gripFocus = $state(false);
+  /** The brand over the rail, whose width a drag of the rail moves (`--brand-rail`). */
+  let brand = $state<HTMLElement | null>(null);
+  const gripLit = $derived(gripHover || gripDrag || gripFocus);
   /** The rail on its way out: drawn over the page, out of its layout, as it slides. */
   let railLeaving = $state(false);
   /** The page beside the rail: it slides as the rail does. */
@@ -362,6 +388,12 @@
   let topBar = $state<HTMLElement | null>(null);
   /** The sidebar toggle's corner: its glyph and its glass turn on the slide's clock. */
   let railCorner = $state<HTMLElement | null>(null);
+  /**
+   * The bar's tab layer (followPanes) and its placing, done now: the tabs
+   * stand over their groups by layout, so a rail slide places them at once
+   * and slides their layer on the page's own move.
+   */
+  let tabLayer: { node: HTMLElement; place: () => void } | null = null;
   let railMoves: Animation[] = [];
 
   /**
@@ -399,20 +431,26 @@
     // rail put away is not drawn at all.
     const railWas = drawnLeft(rail);
     const mainWas = drawnLeft(main);
+    const tabCol =
+      tabLayer?.node.querySelector<HTMLElement>('[data-slot="col"]');
+    const tabsWas = drawnLeft(tabCol ?? null);
     for (const move of railMoves) {
       move.cancel();
     }
     railMoves = [];
     railHidden = hide;
     railLeaving = hide && motionOk.current && rail !== null && main !== null;
-    // The page takes its new width in this one layout, before anything moves.
+    // The page takes its new width in this one layout, before anything moves,
+    // and the tabs over it their new places.
     flushSync();
+    tabLayer?.place();
     store("local", RAIL_HIDDEN_PREF, hide ? "1" : "0");
     keepPrefs({ [RAIL_HIDDEN_PREF]: hide ? "1" : null });
     // Each slides from where it was drawn to where it now rests.
     const starts = {
       rail: offFrom(rail, railWas),
       main: offFrom(main, mainWas) ?? 0,
+      tabs: offFrom(tabCol ?? null, tabsWas),
     };
     railTurn(hide, start);
     // The top bar makes or closes the toggle's room on the slide's clock.
@@ -433,7 +471,7 @@
       }
       return;
     }
-    railMoves = slideRail(rail, main, hide, rtl, starts);
+    railMoves = slideRail(rail, main, hide, rtl, starts, tabLayer?.node);
     // Out of the page's way once its own slide away has ended: a slide a
     // later press cancelled leaves that press's state as it set it.
     const [slide] = railMoves;
@@ -506,7 +544,8 @@
     main: HTMLElement,
     hide: boolean,
     rtl: boolean,
-    starts: { main: number; rail: number | null }
+    starts: { main: number; rail: number | null; tabs: number | null },
+    tabs: HTMLElement | undefined
   ): Animation[] {
     const timing = railClock(hide);
     const away = `translateX(${rtl ? 100 : -100}%)`;
@@ -521,6 +560,19 @@
         [{ transform: `translateX(${starts.main}px)` }, { transform: "none" }],
         timing
       ),
+      // The tabs over the page ride its move from where they were drawn,
+      // so they arrive with it.
+      ...(tabs && starts.tabs !== null
+        ? [
+            tabs.animate(
+              [
+                { transform: `translateX(${starts.tabs}px)` },
+                { transform: "none" },
+              ],
+              timing
+            ),
+          ]
+        : []),
     ];
   }
 
@@ -886,22 +938,25 @@
   const narrow = $derived(screenLine.narrow);
 
   /* ── One rail ────────────────────────────────────────────────────────
-     The server cannot know the width, and is told nothing of it, so it
-     draws the wide screen's rail, which the stylesheet shows only at the
-     drawer's line and over (`desk:flex`), and none of the drawer's: a
-     closed drawer shows nothing, and a phone's first paint is its own from
-     the HTML on. The first client render draws the same (`railed` null);
-     once the first paint lets go the page asks the line itself, and under
-     it the wide rail goes, unseen, and the drawer's comes, closed. In the
-     browser only the rail that is shown is mounted from then on: the wide
-     screen's at the drawer's line and over, the drawer's under it, and
-     neither is hydrated, measured or animated while it is not drawn (the
-     drawer's, kept in its closed sheet once opened, is skipped there). A
-     rail that was left mounted and hidden opened every tree the drawer
-     opened, with no layout to open it in. What a rail shows is kept outside
-     it (which trees are open, the row in front, the dialog it starts a
-     session in), and the wide screen's scroll is kept here, so crossing the
-     line either way brings it back as it was left. */
+     The server cannot know the width, so it always draws the rail and the
+     styles hide it under the drawer's line: a wide screen's first paint is
+     the rail, a phone's is without it, and neither waits for a script. In
+     the browser only the rail that is shown is mounted: the wide screen's
+     at the drawer's line and over, the drawer's under it, and neither is
+     hydrated, measured or animated while it is not drawn (the drawer's,
+     kept in its closed sheet once opened, is skipped there). A rail that was
+     left mounted and hidden opened every tree the drawer opened, with no
+     layout to open it in. What a rail shows is kept outside it (which trees
+     are open, the row in front, the dialog it starts a session in), and the
+     wide screen's scroll is kept here, so crossing the line either way
+     brings it back as it was left.
+
+     The one part the first client render draws other than the server did,
+     on purpose: under the drawer's line the server's rail (hidden there by
+     its `hidden desk:flex`) is dropped as the page hydrates, through
+     Svelte's block repair, rather than hydrated for a frame. It is stored
+     nowhere, so nothing the reader kept is lost, and it is never seen. The
+     probe kit holds it to that (tabs-region-errors (g)). */
   /** The wide screen's rail is drawn (true), the drawer's (false), or both stand to the stylesheet (null, the server's paint). */
   const railed = $derived(
     screenLine.drawer === null ? null : !screenLine.drawer
@@ -959,9 +1014,7 @@
    * first one drawn. tabbable read every element of the rail first, its
    * style and its boxes, about 1,800 at 29 tabs, in the frame that draws
    * the sheet's first step: 31ms at 4x CPU in Chromium at the first open
-   * (sidebar-lab cprof, one tab). It is walked once the sheet's first frame
-   * has painted, so a focus ring or a control's focus style never holds
-   * that frame back.
+   * (sidebar-lab cprof, one tab).
    *
    * Under a finger it passes over the fields that raise a keyboard (the
    * rail's search): a navigation sheet that opened with the keyboard up
@@ -972,7 +1025,7 @@
   const coarseQuery = new MediaQuery("(pointer: coarse)");
   function focusRailFirst(event: Event): void {
     event.preventDefault();
-    afterPaint(() => {
+    requestAnimationFrame(() => {
       const sheet = railSheet;
       if (!sheet || sheet.contains(document.activeElement)) {
         return;
@@ -1009,30 +1062,22 @@
    * a level-2 float's shadow (theme.css `--edge-float-drop`) round its
    * corners, the glass's trailing flank
    * square (HangCard's `glass` recipe), drawn again for a new scheme or
-   * device ratio. Drawn in the first frame after the page hydrated, among
-   * the frame's own style: run as the page hydrated, its style reads laid
-   * the whole page out in the middle of it (32ms at 1x); left for the page
-   * to go idle, a card opened before then hung with no shadow.
+   * device ratio.
    */
   $effect(() => {
     // biome-ignore lint/complexity/noVoid: read-only dependencies
     void [theme.resolved, deviceRatio.current];
-    const frame = requestAnimationFrame(() => {
-      const corner = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue(
-          "--radius-lg"
-        )
-      );
-      hangShadow("[data-glass-card]", "--edge-float-drop", [
-        corner,
-        0,
-        corner,
-        corner,
-      ]).catch((error: unknown) => {
-        console.error("The glass's card shadow did not draw", error);
-      });
+    const corner = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--radius-lg")
+    );
+    hangShadow("[data-glass-card]", "--edge-float-drop", [
+      corner,
+      0,
+      corner,
+      corner,
+    ]).catch((error: unknown) => {
+      console.error("The glass's card shadow did not draw", error);
     });
-    return () => cancelAnimationFrame(frame);
   });
 
   /**
@@ -1050,17 +1095,11 @@
   const nameOf = (box: HTMLElement) => box.dataset.keepScroll ?? "";
   /** Puts the wide screen's rail back where it was scrolled to, and keeps up with it. */
   const keepScroll: Attachment<HTMLElement> = (node) => {
-    // Only a box that was scrolled before: a box mounting fresh stands at
-    // its top already, and a scroll written as the page hydrated laid the
-    // page out under the hydration (8 ms of it).
     for (const box of [
       node,
       ...node.querySelectorAll<HTMLElement>("[data-keep-scroll]"),
     ]) {
-      const kept = railScroll.get(nameOf(box));
-      if (kept) {
-        box.scrollTop = kept;
-      }
+      box.scrollTop = railScroll.get(nameOf(box)) ?? 0;
     }
     // Scrolls do not bubble; they are heard on their way down.
     const heard = ({ target }: Event) => {
@@ -1081,35 +1120,6 @@
   const barLeaves = $derived(
     surfaceMounted && narrow !== true ? gridView.tops : []
   );
-  /**
-   * Where each column stands before its group is measured: the group's span
-   * across the workspace as the tree lays it out (workspace/top-spans.ts),
-   * against the bar's own width, the workspace's (`container-type` on the
-   * bar while it hosts them, its padding added back: `--bar-start`,
-   * `--bar-end`), less what stands before the slot. So the
-   * server's HTML draws each column over its group, and the first
-   * measurement finds it there (followPanes); drawn across the whole slot
-   * until measured, a split's second column moved 772 px into place a frame
-   * after the page hydrated.
-   */
-  const colSpans = $derived(topSpans(gridView.drawn));
-  /**
-   * The bar's whole width, the workspace's: its content box (`100cqi`) and
-   * its end padding while it hosts the tabs on a desk (`--shelf-end`; it has
-   * none at its start there). On a touch screen held upright the bar's
-   * padding differs, and the columns' first measurement places them.
-   */
-  const BAR_WIDTH = "100cqi + var(--shelf-end)";
-  /** A column's start and width from its span, cut to the slot at both ends. */
-  const COL_START = "max(0px, var(--col-from))";
-  const COL_WIDTH =
-    "max(0px, min(var(--col-to), 100%) - max(0px, var(--col-from)))";
-  /** What stands before the slot in the bar: the room its Show sidebar keeps (`rail-show`) and the gap after it. */
-  const slotAt = $derived(
-    railed !== false && railHidden
-      ? "calc(var(--spacing-control-md) + 2 * var(--spacing-space-2))"
-      : "0px"
-  );
   /** Groups to tell apart: the focus rail marks one of two or more. */
   const groupsApart = $derived(barLeaves.length >= 2);
   /** Whether the bar shows them: on a session page. */
@@ -1126,26 +1136,6 @@
   // A row or card dragged inside the page never types into a field, and a
   // file let go off a composer never opens in the tab (internal-drag.ts).
   onMount(guardDrops);
-
-  /**
-   * The New Session form's module, loaded where it is first opened, and
-   * fetched once the page is idle so that open finds it at hand: its
-   * pickers, chips and virtual lists were 35 modules every page ran before
-   * its first frame, for a form most loads never open. Once opened it
-   * stays, as it always did, so every later open and close plays as before.
-   */
-  const newSessionModule = () => import("./spawn/NewSessionPopover.svelte");
-  let spawnKept = $state(false);
-  $effect.pre(() => {
-    if (spawning.open || continuing.source !== null) {
-      spawnKept = true;
-    }
-  });
-  onMount(() =>
-    whenIdle(() => {
-      newSessionModule().catch(() => undefined);
-    })
-  );
 
   /* ── The bar's slot ──────────────────────────────────────────────────
      The hosted tabs, a page's strip, the crumb and Configure's back link
@@ -1217,24 +1207,22 @@
           continue;
         }
         // Its group's box, cut to the slot at both ends: the first
-        // column starts past what leads the bar (Show sidebar).
-        const left = Math.max(layoutLeft(group), areaLeft);
-        const right = Math.min(
-          layoutLeft(group) + group.offsetWidth,
-          areaRight
-        );
-        const width = Math.max(0, right - left);
-        // Where the stylesheet already stands it over its group (colSpans),
-        // to a pixel's rounding: offsets are whole pixels and the group's
-        // own edge may fall on a half. Written over that, it moved by the
-        // rounding, a layout shift of its own.
-        if (
-          Math.abs(col.offsetLeft - (left - areaLeft)) <= 1 &&
-          Math.abs(col.offsetWidth - width) <= 1
-        ) {
-          continue;
-        }
-        places.push([col, `${left - areaLeft}px`, `${width}px`]);
+        // column starts past what leads the bar (Show sidebar). A group at
+        // the page's leading edge starts its column on the page's own
+        // hairline, so the first tab's side runs on down that line.
+        const groupLeft = layoutLeft(group);
+        const pane = content;
+        const paneLeft = pane ? layoutLeft(pane) : groupLeft;
+        const atEdge =
+          pane !== null &&
+          Math.abs(groupLeft - (paneLeft + pane.clientLeft)) < 0.5;
+        const left = Math.max(atEdge ? paneLeft : groupLeft, areaLeft);
+        const right = Math.min(groupLeft + group.offsetWidth, areaRight);
+        places.push([
+          col,
+          `${left - areaLeft}px`,
+          `${Math.max(0, right - left)}px`,
+        ]);
       }
       return places;
     };
@@ -1252,7 +1240,8 @@
         col.style.width = w;
       }
     };
-    // Placed as the groups stand (the effect below); a change is measured
+    const place = () => write(measure());
+    // Placed by the effect below as the groups stand; a change is measured
     // inside the delivery, on the layout the frame has just done, and
     // written in the next frame (frameObserver `read`). Measured in the next
     // frame's callbacks instead, it laid the page out there on every frame
@@ -1264,6 +1253,7 @@
       },
     });
     sizes.observe(slot);
+    tabLayer = { node: slot, place };
     // A column that comes or goes is a group that does: watch the groups the
     // columns stand over.
     $effect(() => {
@@ -1271,22 +1261,22 @@
         const group = document.querySelector(`[data-leaf="${leaf.id}"]`);
         return group ? [group] : [];
       });
-      // Each group observed reports its size in the next delivery, where
-      // the columns are measured on the layout that frame has done and
-      // written in the frame after: measured here, as the effect ran, it
-      // laid out the page the hydration was still building (4% of a session
-      // page's hydration task).
       for (const group of groups) {
         sizes.observe(group);
       }
-      sizes.readNext();
+      place();
       return () => {
         for (const group of groups) {
           sizes.unobserve(group);
         }
       };
     });
-    return () => sizes.disconnect();
+    return () => {
+      sizes.disconnect();
+      if (tabLayer?.node === slot) {
+        tabLayer = null;
+      }
+    };
   };
 
   function barTabs(shown: () => boolean) {
@@ -1368,8 +1358,8 @@
    * blurs it under the controls"): wherever it hosts no conversation's
    * tabs and floats over none of theirs, the page runs to the content's top
    * beneath it, its scroller padding its top by the bar's height. Hosting
-   * the tabs on a desk it is their shelf, the chosen tab a sheet of the
-   * conversation under it (DESIGN.md, Shapes, Folder tabs).
+   * the tabs on a desk it is their shelf, the chosen tab at the pane's
+   * ground (tab-strips.ts).
    */
   const under = $derived(!(full || floating || hosting));
   /**
@@ -1447,9 +1437,6 @@
       });
     }
   });
-  // Read off the conversation on screen, not the store the effect above
-  // writes: the server draws the bar's Files item with the conversation.
-  const filesCounted = $derived(filesSession ? filesCount(filesSession) : null);
   /**
    * Add machine's window, opened from the machines in the phone's sheet (a
    * way in, an install's row): the sheet goes as its drawer rises, and the
@@ -1519,8 +1506,11 @@
       .filter(Boolean)
       .map(decodeURIComponent);
     switch (section) {
+      // Home names nothing: the page says what it is, and "Fleet" was a
+      // name for it he never uses (the owner, 2026-12-07: "why does it say
+      // fleet at the top?").
       case undefined:
-        return "Fleet";
+        return "";
       case "session":
         return sessionLabel(id);
       case "project":
@@ -1593,13 +1583,18 @@
      past the 16px a name needs from a control. `side` stands it on one side
      of a line only, while the server's paint stands for both. -->
 {#snippet crumbName(side?: string)}
+  <!-- Over a desk's rail the brand stands absolute across the rail's
+       stretch of the bar (`brand`), so the crumb starts past it, at the
+       rail's edge and the page's own inset after it (`data-over-rail`). -->
   <span
     data-slot="crumb"
-    data-led={(railed !== false && railHidden) || undefined}
+    data-led={railed !== false || undefined}
+    data-over-rail={(railed !== false && !railHidden) || undefined}
     class={[
-      "min-w-0 truncate ps-space-6 data-led:ps-space-1 me-space-3 max-desk:ps-0 coarse:portrait:ps-0",
+      "min-w-0 truncate ps-space-6 data-led:ps-space-1 desk:data-over-rail:ps-(--crumb-in) me-space-3 max-desk:ps-0 coarse:portrait:ps-0",
       side,
     ]}
+    style:--crumb-in={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-control-xs) - 2 * var(--spacing-space-2) + var(--spacing-space-6))"}
     in:riseIn
     out:crossOut
   >
@@ -1608,441 +1603,545 @@
 {/snippet}
 
 <Overlays>
-  <!-- A fixed box as tall as the visible area and standing where it starts
-       (platform/visible-viewport `visible`), so the composer and a page's
-       footer stand on a keyboard and a pan iOS makes to a field keeps the
-       whole app in view. Out of the page's flow, it never makes the page
-       taller than the window, so no scroll is left once a keyboard goes. A
-       pan moves it by its `top` (`--shell-top`, which inherits nothing),
-       which lays out its place alone, never what is inside it. As wide
+  <!-- As tall as the visible area and standing where it starts, so the
+       composer and a page's footer stand on a keyboard and a pan iOS makes
+       to a field keeps the whole app in view (platform/visible-viewport
+       `floor`): a pan moves it by its `top` (`--shell-top`, which inherits
+       nothing), which lays out its place alone, never what is inside it. As wide
        as the window, it is the `shell` container the bar's glass takes its
        form from (BarGlass `@max-desk/shell`): the bar beside a docked rail
        is narrower than the window, so it could not be. `data-first-paint`
        while it still draws the server's answers (first-render.svelte.ts),
        until the release a frame after mount; `data-first-render` from that
        release on, the page drawing its own answers (what the probe kit's
-       page-ready waits for). Never taller than the window (`100dvh`):
-       the visible area is read a frame after the window resizes, and a
-       home-screen launch's window shrinks once its first frame is up,
-       which drew the shell at the old height for that frame, its foot past
-       the screen's. -->
+       page-ready waits for). -->
   <div
     data-slot="shell"
     data-first-paint={firstRender.held || undefined}
     data-first-render={!firstRender.held || undefined}
-    class="@container/shell fixed inset-x-0 top-(--shell-top) flex h-dvh bg-bg-2 overflow-hidden"
+    data-under={(!underSides && under) || undefined}
+    data-under-wide={underSides?.wide || undefined}
+    data-under-drawer={underSides?.drawer || undefined}
+    data-under-upright={underSides?.upright || undefined}
+    class="@container/shell hang-layer-screen relative top-(--shell-top) flex flex-col h-dvh w-full bg-(--ground) overflow-hidden under:timeline-scope-transcript-head"
     style:height={visibleArea.height > 0
       ? `min(${visibleArea.height}px, 100dvh)`
       : null}
     style:--shell-top={visibleArea.top > 0 ? `${visibleArea.top}px` : null}
   >
-    <!-- The rail holds the screen's leading edge, so it keeps a landscape
-         notch's inset clear inside its own width, in the sidebar's ground:
-         its outer edge stays where a drag puts it (`startDrag`). -->
-    <aside
-      data-slot="rail"
+    <!-- The bar: the comp's height (`--spacing-top-bar`, so what floats under
+         it lands under it); hosted tabs stand on its floor. The
+         right inset is the content's right pad, so the cluster's edge
+         stands over the page's; the left inset is the crumb's own, so the
+         slot starts at the bar's edge whether it holds the crumb or the
+         tabs. Under the narrow query (NARROW_QUERY) its first paint is the
+         narrow bar already, its inset and ground. On the phone's one row
+         (44px, the compact bar's) the toggle's glyph and Caw's glass each
+         stand c-bar-phone-edge in from the screen's edge, inside a
+         landscape notch's inset: the toggle's touch area starts at the
+         screen's edge and pads its glyph in, so the row's leading pad is
+         only the notch's; its trailing pad is the margin and the notch,
+         and Caw's touch area reaches back across it to the screen's edge
+         (each draws its focus ring inside its box, so neither ring runs
+         past the screen); with a conversation in front the bar
+         floats over the group's own tab row and takes only its two
+         controls' touches. Hosting the tabs, the bar is the shelf they
+         stand on: the pane's ground carried up behind them, an unchosen
+         tab recessed a step below it and the chosen tab in the
+         transcript's own ground (tab-strips), so it reads as the page it
+         opens. The hairline sits in the
+         bar's bottom pixel, where the sheet ends and covers it. The shelf
+         is the wide bar's alone (`desk:` with `not-coarse:` or
+         `not-portrait:`); anywhere else the bar draws no ground of its
+         own, no fill and no hairline (DESIGN.md, No bar ground): the
+         field it stands on is its ground. Hosting them on a desk, its
+         trailing glass stands in from the edge of the screen as far as
+         the body of the first tab stands in from its pane: the flare of
+         a tab (`--radius-sm` at a desk; fluid-tabs Tabs.svelte), its foot running out to the edge as the
+         join of the glass does, so the shelf holds one inset at both
+         ends. -->
+    <header
+      data-slot="top"
       data-full={full || undefined}
-      data-away={(railHidden && !railLeaving) || undefined}
-      data-leaving={railLeaving || undefined}
-      class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-inset) py-bar-inset"
-      style="--sidebar-width: var(--rail-w, {firstWidth === null
-        ? 'var(--spacing-rail)'
-        : `${firstWidth}px`})"
-      style:--rail-inset={"max(env(safe-area-inset-left, 0px), var(--spacing-bar-inset))"}
-      bind:this={railBox}
-    >
-      <!-- A root of its own (DeskRail): the server draws it on every screen,
-           and the page makes it live only where it is shown, so a phone
-           neither hydrates nor builds the rail it never shows. -->
-      <OwnRoot
-        about="Desk rail"
-        boxClass="contents"
-        component={DeskRail}
-        failed={regionFailed}
-        key={DESK_RAIL}
-        live={deskRailShown}
-        props={deskRailProps}
-      />
-      <!-- Drawn a grip's width on the rail's edge; under a fine pointer it
-           takes presses up to its midpoint stops (DESIGN.md, The 24 Pointer
-           Rule): 2px past either side, short of the rail rows' edge 8px in
-           and of a stroke begun 6px into the page beside it (ink 8), which
-           draws and does not resize. -->
-      <div
-        aria-label="Resize sidebar"
-        aria-orientation="vertical"
-        aria-valuemax={RAIL_MAX}
-        aria-valuemin={RAIL_MIN}
-        aria-valuenow={railWidth}
-        class="pointer-hit hit-gap-x-space-1 absolute inset-y-0 end-0 w-1.5 translate-x-1/2 cursor-col-resize touch-none select-none z-5 hover:bg-ui-2"
-        onkeydown={resizeKey}
-        onpointerdown={startDrag}
-        role="slider"
-        tabindex="0"
-      ></div>
-    </aside>
-
-    <!-- Open only under the drawer's line: widened past it while open, the
-         sheet's scrim stood over the whole wide screen with nothing in it.
-         Narrowed again, it is open as it was left (`railOpen` is the
-         shell's). Mounted only there too: on a desk its drawer (vaul) read
-         the window's scroll as it mounted, laying the page out under the
-         hydration (29 ms), for a sheet a desk never opens. -->
-    {#if railed === false}
-      <Sheet.Root
-        bind:open={
-          () => railOpen && !railed,
-          (open) => {
-            railOpen = open;
-          }
-        }
-      >
-        <!-- Closed by its search field, the focus stays in the Jump palette
-           it opened, which hangs from the bar's glass; closed by New
-           Session rising from it, the focus is the form's, which puts it in
-           the prompt in the same press. Given back to the burger first, a
-           field's keyboard was put away and raised again under the sheet
-           as it opened. Its brand row names it on screen, so no header row
-           stands and the row draws the kit's Close as its last control,
-           after Start session (Sidebar). -->
-        <Sheet.Content
-          data-rail-sheet
-          class="w-rail-sheet"
-          keep
-          narrow
-          pad="none"
-          bind:ref={railSheet}
-          onOpenAutoFocus={focusRailFirst}
-          onCloseAutoFocus={(event) => {
-            if (
-              barGlass.open === "jump" ||
-              spawning.open ||
-              continuing.source !== null
-            ) {
-              event.preventDefault();
-            }
-          }}
-          side="left"
-          title="Navigation"
-          titleHidden
-        >
-          {#if railBuild.has(0)}
-            <RegionBoundary face="line" part="sidebar">
-              <Sidebar
-                build={railBuild}
-                held={!railOpen}
-                {narrow}
-                onfiles={openFilesSheet}
-                onsearch={() => fromSheet("jump")}
-                sheet
-              />
-            </RegionBoundary>
-          {/if}
-        </Sheet.Content>
-      </Sheet.Root>
-    {/if}
-
-    <!-- While the peek stands open beside the page (a fine pointer's sheet
-         from the right, peek.svelte.ts `peekBeside`) the page, its bar
-         included, ends where the sheet begins: what it holds (the glass
-         group, a docked card) stays whole and usable beside the sheet
-         (the peek's surface brief, Peek), never cut under it. -->
-    <div
-      data-slot="shell-main"
-      class="relative flex-auto min-w-0 flex flex-col overflow-hidden data-peek-beside:pe-96 under:timeline-scope-transcript-head"
       data-peek-beside={peekBeside() || undefined}
+      data-floating={floating || undefined}
+      data-hosting={hosting || undefined}
       data-under={(!underSides && under) || undefined}
       data-under-wide={underSides?.wide || undefined}
       data-under-drawer={underSides?.drawer || undefined}
       data-under-upright={underSides?.upright || undefined}
-      bind:this={mainBox}
+      class="group/top peer/top @container/top data-hosting:steps-down relative h-top-bar shrink-0 flex data-peek-beside:me-96 data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
+      style:--top-end={"calc(var(--spacing-space-6) + env(safe-area-inset-right, 0px))"}
+      style:--shelf-end={"calc(var(--radius-sm) + env(safe-area-inset-right, 0px))"}
+      style:--top-inset-start="env(safe-area-inset-left, 0px)"
+      style:--top-inset-end={"calc(var(--spacing-space-3) + env(safe-area-inset-right, 0px))"}
+      {@attach reflow()}
+      bind:this={topBar}
     >
-      <!-- The bar: the comp's height (`--spacing-top-bar`, so what floats under
-           it lands under it); hosted folder tabs stand on its floor. The
-           right inset is the content's right pad, so the cluster's edge
-           stands over the page's; the left inset is the crumb's own, so the
-           slot starts at the bar's edge whether it holds the crumb or the
-           tabs. Under the narrow query (NARROW_QUERY) its first paint is the
-           narrow bar already, its inset and ground. On the phone's one row
-           (44px, the compact bar's) the toggle's glyph and Caw's glass each
-           stand c-bar-phone-edge in from the screen's edge, inside a
-           landscape notch's inset: the toggle's touch area starts at the
-           screen's edge and pads its glyph in, so the row's leading pad is
-           only the notch's; its trailing pad is the margin and the notch,
-           and Caw's touch area reaches back across it to the screen's edge
-           (each draws its focus ring inside its box, so neither ring runs
-           past the screen); with a conversation in front the bar
-           floats over the group's own tab row and takes only its two
-           controls' touches. Hosting the tabs, the bar is the shelf they
-           stand on: the pane's ground carried up behind them, an unchosen
-           tab recessed a step below it and the chosen tab in the
-           transcript's own ground (tab-strips), so it reads as the page it
-           opens. The hairline sits in the
-           bar's bottom pixel, where the sheet ends and covers it. The shelf
-           is the wide bar's alone (`desk:` with `not-coarse:` or
-           `not-portrait:`); anywhere else the bar draws no ground of its
-           own, no fill and no hairline (DESIGN.md, No bar ground): the
-           field it stands on is its ground. Hosting them on a desk, its
-           trailing glass stands in from the edge of the screen as far as
-           the body of the first tab stands in from its pane: the flare of
-           a tab (`--strip-flare` on the strip, `--radius-sm` at a desk;
-           fluid-tabs Tabs.svelte), its foot running out to the edge as the
-           join of the glass does, so the shelf holds one inset at both
-           ends. -->
-      <header
-        data-slot="top"
+      <!-- The sidebar toggle; at the 900px line the rail returns and it
+           retires (`desk:hidden`). On the phone's row it is a bare
+           glyph (owner, variant B): its leading edge c-bar-phone-edge from
+           the screen's, its centre on the tabs' centre line, which stand
+           on the bar's floor, in a 44px touch area that starts at the
+           screen's edge (its glyph padded in, so the box and its focus
+           ring never run past the screen) and fills the 44px bar top to
+           floor: the glyph is padded down to the tabs' centre line (twice
+           its drop from the box's own centre), never the box moved, so the
+           box stays inside its bar. Tactile press: it dips under the finger, with
+           less motion not at all. -->
+      <button
+        data-slot="burger"
+        aria-label={sidebarWords.openNavigation}
+        class="select-none desk:hidden size-control-lg -ms-space-2 grid place-items-center border-none border-current bg-transparent rounded-sm text-tx transition-[background] duration-(--duration-fast) ease-in-out hover:bg-ui motion-safe:active:scale-(--press-scale) max-desk:self-start max-desk:ms-0 max-desk:ps-space-3 max-desk:justify-items-start max-desk:focus-inset max-desk:pt-(--burger-drop) max-desk:text-tx-2 max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto"
+        onclick={() => {
+          railOpen = true;
+        }}
+        style:--burger-drop={"calc(2 * (var(--top-bar-tabs) - var(--spacing-top-bar) / 2))"}
+        type="button"
+        bind:this={burger}
+      >
+        <IconSidebar class="size-icon-20" />
+      </button>
+      {#if railed !== false}
+        <!-- On a desk the bar keeps the room
+             its toggle stands over at the page's leading edge, in the
+             shell's corner (`rail-toggle`), as wide as the toggle (the bar's
+             xs control) in its pad, past the bar's own leading pad
+             wherever the bar has one. Hosted tabs start past it
+             (followPanes). -->
+        <div
+          data-slot="rail-show"
+          aria-hidden="true"
+          class="box-content flex-none w-control-xs h-control-xs ps-space-2 max-desk:hidden coarse:portrait:desk:-ms-space-6"
+        ></div>
+        <!-- The app's mark and wordmark beside the toggle, over the rail,
+             and what is started from anywhere at the rail's end: a session
+             (⇧⌘N). While the rail stands it lies over the rail's stretch of
+             the bar, out of the row (absolute), so the tabs keep their
+             columns over the panes: from past the toggle's room to the
+             rail's edge (`--brand-rail` while a drag moves it), Start
+             session ending the rows' own inset short of it. With the rail
+             away it stands in the row before the tabs. Its items centre on
+             the tabs' line, as the toggle's do (`top-bar-drop`; owner: "this
+             icon is misaligned with the rest of the tab bar"). The phone's
+             sheet carries its own (Sidebar). -->
+        <div
+          class="flex flex-none items-center gap-space-1 self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-(--brand-start) data-railed:z-1 data-railed:w-(--brand-w) data-railed:pe-rail-pad-x"
+          data-railed={!railHidden || undefined}
+          data-slot="brand"
+          style:--brand-start={"calc(var(--spacing-control-xs) + 2 * var(--spacing-space-2))"}
+          style:--brand-w={"calc(var(--brand-rail, var(--rail-w, var(--spacing-rail))) + env(safe-area-inset-left, 0px) - var(--brand-start))"}
+          bind:this={brand}
+        >
+          <a
+            class="flex items-center gap-space-2 rounded-xs px-space-1 no-underline focus-inset"
+            href="/session"
+          >
+            <img
+              alt=""
+              class="size-space-4 flex-none rounded-xs outline -outline-offset-1 outline-image-edge"
+              height="18"
+              src={cawcoIcon}
+              width="18"
+            />
+            <span class="wordmark text-base whitespace-nowrap text-tx"
+              >Caw&amp;Co</span
+            >
+          </a>
+          <Tip keys="⇧⌘N" label="Start session">
+            {#snippet children(tip)}
+              <Button
+                {...tip}
+                aria-label="Start session"
+                class="ms-auto"
+                data-start-session
+                icon={IconPlus}
+                onclick={(event: MouseEvent) =>
+                  newSession(
+                    undefined,
+                    event.currentTarget instanceof HTMLElement
+                      ? event.currentTarget
+                      : null
+                  )}
+                size="icon-xs"
+                tone="quiet"
+                variant="ghost"
+              />
+            {/snippet}
+          </Tip>
+        </div>
+      {/if}
+      <!-- The one "where am I" label, now visible at every width — the brand
+         lives in the rail, and the crumb is what the top bar owes a reader
+         who arrived by URL. One slot for the bar's left-hand content,
+         positioned so the one leaving can be lifted out of the row where
+         it stands (crossOut). It takes the room the hosted strip fills; a
+         crumb just sits at its start. It slides aside as the sidebar's
+         toggle arrives before it and back as the toggle leaves (the bar's
+         `reflow`), so its tabs and crumb never jump. A long name ends in an ellipsis,
+         and on the narrow bar stands at least 16px clear of the first
+         control: the bar's gap and the slot's own end inset (7 + 11). -->
+      <div
+        data-slot="slot"
+        data-flip
+        class="relative flex grow shrink basis-0 items-center self-stretch min-w-0 max-desk:pe-space-3 coarse:portrait:pe-space-3 max-desk:group-data-floating/top:invisible group-data-under/top:[&>*]:pointer-events-auto"
+      >
+        {#if barLeaves.length > 0}
+          <!-- Nothing inside reaches the strip's own size or what is
+               around it: the columns are placed by script from the
+               groups' boxes, so they must not be able to feed back into
+               the boxes that script observes. Leaving, it keeps its box
+               but gives up the row; gone, it is not drawn. -->
+          <div
+            data-slot="slot-tabs"
+            class="contain-layout contain-size relative grow shrink basis-0 self-stretch min-w-0 overflow-x-clip data-shell-lifted:absolute data-shell-lifted:inset-0 data-shell-away:invisible max-desk:group-data-hosting/top:hidden coarse:portrait:group-data-hosting/top:hidden"
+            {@attach barTabs(() => hosting)}
+            {@attach followPanes}
+          >
+            {#each barLeaves as leaf, i (leaf.id)}
+              <!-- Each group's tabs, standing over the group they belong
+                 to: its box follows the group's (followPanes writes its
+                 inline start and width, which nothing under it inherits:
+                 custom properties there restyled every tab in it on each
+                 frame of a rail drag). The divider between two
+                 groups goes on up through the bar as the line between
+                 their columns, where the grid's own stands (the 1px
+                 between the groups): the column's shadow, outside its
+                 box. -->
+              <!-- A lone group's column stands over its pane from the
+                   server's paint, before followPanes has measured
+                   anything (`data-lone`): from the rail's edge, less the
+                   slot's own start past the toggle's room (`brand`'s
+                   `--brand-start`), to the pane's end short of Caw's
+                   column, read in the bar's width (`@container/top`).
+                   The script then writes the same box. -->
+              <div
+                data-slot="col"
+                class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line) data-lone:start-(--lone-start) data-lone:w-(--lone-w)"
+                data-col={leaf.id}
+                data-lone={(barLeaves.length === 1 && !railHidden) || undefined}
+                style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) + env(safe-area-inset-left, 0px) - var(--spacing-control-xs) - 2 * var(--spacing-space-2))"}
+                style:--lone-w={`min(100% - var(--lone-start), 100cqi - var(--rail-w, var(--spacing-rail)) - env(safe-area-inset-left, 0px)${cawOpen ? " - var(--container-xs)" : ""})`}
+                data-focused={(groupsApart &&
+                  workspace.focusedLeafId === leaf.id) ||
+                  undefined}
+                data-seam={i > 0 || undefined}
+                style:--seam-line="-1px 0 0 var(--color-ui)"
+              >
+                <!-- The group the keyboard belongs to, as the group says
+                     it: a hairline rail down the leading edge, where
+                     there are groups to tell apart (one alone drew a
+                     stray line at the start of the shelf). -->
+                <span
+                  aria-hidden="true"
+                  class="absolute inset-y-0 start-0 w-space-1 bg-tx-2 opacity-0 z-2 pointer-events-none group-data-focused/col:opacity-50 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+                ></span>
+                <RegionBoundary face="strip" part="tabs">
+                  <PaneTabs hosted {leaf} />
+                </RegionBoundary>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        {#if hosting || (railed === false && onSession)}
+          <!-- The tabs above have the slot; on a phone the workspace's tabs
+             are its own row, and the board needs no name over it. -->
+        {:else if narrow !== false && page.url.pathname.startsWith("/config/")}
+          <!-- Inside a section on a phone the rail is its own page, so the bar
+             leads back to it: Back, the chevron alone in its glass group,
+             named by where it goes (DESIGN.md, The Title Bars Follow
+             Liquid Glass Rule: "Back and Close are symbols"). -->
+          <!-- Before the page asks the line (`narrow` null) the wide
+               screen's crumb stands beside it, each shown on its own side
+               of the line by the stylesheet. -->
+          <div
+            data-slot="crumb"
+            class={["flex min-w-0", narrow === null && "wide:hidden"]}
+            in:riseIn
+            out:crossOut
+          >
+            <BarGlass form="group">
+              <BarItem
+                href="/config"
+                icon={IconChevronLeft}
+                label={configureWords.backTo(configureWords.title)}
+              />
+            </BarGlass>
+            {#if configSection}
+              <span
+                data-slot="title"
+                class="ms-space-2 min-w-0 self-center truncate type-label text-tx"
+                >{configSection}</span
+              >
+            {/if}
+          </div>
+          {#if narrow === null}
+            {@render crumbName("narrow:hidden")}
+          {/if}
+        {:else}
+          <!-- Before the page asks the line, a conversation's address on a
+               phone shows no name: the workspace's tabs are its row. -->
+          {@render crumbName(
+            railed === null && onSession ? "max-desk:hidden" : undefined
+          )}
+        {/if}
+      </div>
+
+      <!-- The trailing edge, one glass group (Apple HIG, Toolbars): on a
+           conversation Files first, then Jump, the machines, then Caw's
+           head last, at the edge. A phone keeps Files, Jump and the
+           machines in its sidebar, so its group holds Caw alone; over a
+           conversation's tab row the floating bar passes touches through,
+           and the glass takes its own back, as the toggle does. -->
+      <div
+        data-slot="right"
+        class="relative ms-auto flex min-w-0 items-center desk:self-stretch desk:items-end group-data-hosting/top:flex-none group-data-hosting/top:ps-space-3 max-desk:self-stretch max-desk:group-data-hosting/top:flex-initial max-desk:group-data-hosting/top:ps-0 coarse:portrait:group-data-hosting/top:flex-initial coarse:portrait:group-data-hosting/top:ps-0 max-desk:group-data-floating/top:[&>*]:pointer-events-auto group-data-under/top:[&>*]:pointer-events-auto"
+      >
+        <!-- On a desk the bar's end holds quiet words at the tabs' height
+             (TopBarItem): Files, while a conversation is on screen, its
+             card hanging under it (bar-glass, GlassCard), its count after
+             it; then Ask Caw, which opens and closes his column
+             (CawColumn), what waits on you counted after it. Jump and the
+             machines are the sidebar's, their cards hanging from the same
+             place. A phone keeps the glass (kit
+             BarGlass), Caw's head on it and his panel hanging from it as one
+             shape with it. -->
+        <!-- The desk's items and the phone's glass, each drawn on its own
+             side of the drawer's line; while the server's paint stands
+             (`railed` null) both are drawn and the stylesheet shows one. -->
+        {#if railed !== false}
+          <div class="hidden desk:contents">
+            <!-- On the bar's floor, as the tabs stand, at their height. -->
+            {#if filesSession}
+              <TopBarItem
+                count={filesCount(filesSession) ?? 0}
+                label={shellWords.files}
+                onclick={() => barGlass.toggle("files")}
+              />
+            {/if}
+            <TopBarItem
+              controls="caw-column"
+              count={askCount(home.needs)}
+              label={projectWords.askCaw}
+              onclick={() => {
+                cawOpen = !cawOpen;
+              }}
+            />
+          </div>
+        {/if}
+        {#if railed !== true}
+          <div class="contents desk:hidden">
+            <BarGlass joined={barGlass.joined}>
+              {#snippet head()}
+                <!-- Caw's head: what needs you, and its drawer. -->
+                <NeedsCaw />
+              {/snippet}
+              <BarItem
+                aria-haspopup="dialog"
+                data-glass-opens="jump"
+                data-share="jump"
+                expanded={barGlass.open === "jump"}
+                keys="⌘K"
+                label={shellWords.jumpToSession}
+                layout="desk"
+                onclick={() => {
+                  barGlass.toggle("jump");
+                }}
+              >
+                <IconSearch aria-hidden="true" class="text-tx-2" />
+              </BarItem>
+              <MachinesButton />
+            </BarGlass>
+          </div>
+        {/if}
+        <!-- No always-on hub dot: a green light that is green 99% of the time
+           says nothing. Connection health is the band below (HubBand) and a
+           conversation's own wave, shown only when the hub is NOT connected. The theme toggle
+           lives in the rail's footer with the account row. -->
+      </div>
+    </header>
+    <!-- Under the bar, the screen's width: the rail, then the page. -->
+    <div data-slot="shell-row" class="relative flex flex-auto min-h-0">
+      <!-- The rail holds the screen's leading edge, so it keeps a landscape
+         notch's inset clear inside its own width, in the sidebar's ground:
+         its outer edge stays where a drag puts it (`startDrag`). -->
+      <!-- Where the bar floats over the page (`under:`), the row starts
+           at the screen's top behind it: the rail starts its rows the
+           bar's height down, under the brand, as the page's scroller pads
+           its own top. -->
+      <aside
+        data-slot="rail"
         data-full={full || undefined}
-        data-floating={floating || undefined}
-        data-hosting={hosting || undefined}
+        data-away={(railHidden && !railLeaving) || undefined}
+        data-leaving={railLeaving || undefined}
         data-under={(!underSides && under) || undefined}
         data-under-wide={underSides?.wide || undefined}
         data-under-drawer={underSides?.drawer || undefined}
         data-under-upright={underSides?.upright || undefined}
-        class="group/top peer/top h-top-bar shrink-0 flex data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 data-hosting:@container max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
-        style:--top-end={"calc(var(--spacing-space-6) + env(safe-area-inset-right, 0px))"}
-        style:--shelf-end={"calc(var(--radius-sm) + env(safe-area-inset-right, 0px))"}
-        style:--top-inset-start="env(safe-area-inset-left, 0px)"
-        style:--top-inset-end={"calc(var(--spacing-space-3) + env(safe-area-inset-right, 0px))"}
-        {@attach reflow()}
-        bind:this={topBar}
+        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-(--rail-notch) under:pt-top-bar"
+        style="--sidebar-width: var(--rail-w, {firstWidth === null
+          ? 'var(--spacing-rail)'
+          : `${firstWidth}px`})"
+        style:--rail-notch="env(safe-area-inset-left, 0px)"
+        bind:this={railBox}
       >
-        <!-- The sidebar toggle; at the 900px line the rail returns and it
-             retires (`desk:hidden`). On the phone's row it is a bare
-             glyph (owner, variant B): its leading edge c-bar-phone-edge from
-             the screen's, its centre on the tabs' centre line, which stand
-             on the bar's floor, in a 44px touch area that starts at the
-             screen's edge (its glyph padded in, so the box and its focus
-             ring never run past the screen) and fills the 44px bar top to
-             floor: the glyph is padded down to the tabs' centre line (twice
-             its drop from the box's own centre), never the box moved, so the
-             box stays inside its bar. Tactile press: it dips under the finger, with
-             less motion not at all. -->
-        <button
-          data-slot="burger"
-          aria-label={sidebarWords.openNavigation}
-          class="select-none desk:hidden size-control-lg -ms-space-2 grid place-items-center border-none border-current bg-transparent rounded-sm text-tx transition-[background] duration-(--duration-fast) ease-in-out hover:bg-ui motion-safe:active:scale-(--press-scale) max-desk:self-start max-desk:ms-0 max-desk:ps-space-3 max-desk:justify-items-start max-desk:focus-inset max-desk:pt-(--burger-drop) max-desk:text-tx-2 max-desk:group-data-floating/top:pointer-events-auto group-data-under/top:pointer-events-auto"
-          onclick={() => {
-            railOpen = true;
+        <!-- A root of its own (DeskRail): the server draws it on every
+             screen, and the page makes it live only where it is shown, so a
+             phone neither hydrates nor builds the rail it never shows. -->
+        <OwnRoot
+          about="Desk rail"
+          boxClass="contents"
+          component={DeskRail}
+          failed={regionFailed}
+          key={DESK_RAIL}
+          live={deskRailShown}
+          props={deskRailProps}
+        />
+        <!-- A grip's width on the rail's edge, drawing nothing of its own:
+           under the pointer, while it drags and while it has the keyboard,
+           the pane's own edge beside it lights (`gripLit`, the pane's
+           `data-grip-lit`), the one line between the two. Under a fine
+           pointer it takes presses up to its midpoint stops (DESIGN.md, The
+           24 Pointer Rule): 2px past either side, short of the rail rows'
+           edge 8px in and of a stroke begun 6px into the page beside it (ink
+           8), which draws and does not resize. -->
+        <div
+          aria-label="Resize sidebar"
+          aria-orientation="vertical"
+          aria-valuemax={RAIL_MAX}
+          aria-valuemin={RAIL_MIN}
+          aria-valuenow={railWidth}
+          class="pointer-hit hit-gap-x-space-1 absolute inset-y-0 end-0 w-1.5 translate-x-1/2 cursor-col-resize touch-none select-none z-5 outline-off"
+          onblur={() => {
+            gripFocus = false;
           }}
-          style:--burger-drop={"calc(2 * (var(--top-bar-tabs) - var(--spacing-top-bar) / 2))"}
-          type="button"
-          bind:this={burger}
-        >
-          <IconSidebar class="size-icon-lg max-desk:size-4.5" />
-        </button>
-        {#if railed !== false && railHidden}
-          <!-- The sidebar is put away on a desk: the bar keeps the room
-               its toggle stands over at the page's leading edge, in the
-               shell's corner (`rail-toggle`), as wide as the toggle's glass
-               (one bar item in its pad), past the bar's own leading pad
-               wherever the bar has one. Hosted tabs start past it
-               (followPanes). -->
-          <div
-            data-slot="rail-show"
-            aria-hidden="true"
-            class="box-content flex-none w-control-md h-control-md ps-space-2 max-desk:hidden coarse:portrait:desk:-ms-space-6"
-          ></div>
-        {/if}
-        <!-- The one "where am I" label, now visible at every width — the brand
-           lives in the rail, and the crumb is what the top bar owes a reader
-           who arrived by URL. One slot for the bar's left-hand content,
-           positioned so the one leaving can be lifted out of the row where
-           it stands (crossOut). It takes the room the hosted strip fills; a
-           crumb just sits at its start. It slides aside as the sidebar's
-           toggle arrives before it and back as the toggle leaves (the bar's
-           `reflow`), so its tabs and crumb never jump. A long name ends in an ellipsis,
-           and on the narrow bar stands at least 16px clear of the first
-           control: the bar's gap and the slot's own end inset (7 + 11). -->
-        <div
-          data-slot="slot"
-          data-flip
-          class="relative flex grow shrink basis-0 items-center self-stretch min-w-0 max-desk:pe-space-3 coarse:portrait:pe-space-3 max-desk:group-data-floating/top:invisible group-data-under/top:[&>*]:pointer-events-auto"
-        >
-          {#if barLeaves.length > 0}
-            <!-- Nothing inside reaches the strip's own size or what is
-                 around it: the columns are placed by script from the
-                 groups' boxes, so they must not be able to feed back into
-                 the boxes that script observes. Leaving, it keeps its box
-                 but gives up the row; gone, it is not drawn. -->
-            <div
-              data-slot="slot-tabs"
-              class="contain-layout contain-size relative grow shrink basis-0 self-stretch min-w-0 data-shell-lifted:absolute data-shell-lifted:inset-0 data-shell-away:invisible max-desk:group-data-hosting/top:hidden coarse:portrait:group-data-hosting/top:hidden"
-              {@attach barTabs(() => hosting)}
-              {@attach followPanes}
-            >
-              {#each barLeaves as leaf, i (leaf.id)}
-                <!-- Each group's tabs, standing over the group they belong
-                   to: its box follows the group's (followPanes writes its
-                   inline start and width, which nothing under it inherits:
-                   custom properties there restyled every tab in it on each
-                   frame of a rail drag). The divider between two
-                   groups goes on up through the bar as the line between
-                   their columns, where the grid's own stands (the 1px
-                   between the groups): the column's shadow, outside its
-                   box. -->
-                {@const span = colSpans.get(leaf.id)}
-                <div
-                  data-slot="col"
-                  class="group/col absolute inset-y-0 start-(--col-start) w-(--col-w) flex min-w-0 overflow-hidden data-seam:shadow-(--seam-line)"
-                  data-col={leaf.id}
-                  style:--col-from={span
-                    ? `calc(${spanCss(span.from, BAR_WIDTH)} - ${slotAt})`
-                    : "0px"}
-                  style:--col-to={span
-                    ? `calc(${spanCss(span.to, BAR_WIDTH)} - ${slotAt})`
-                    : "100%"}
-                  style:--col-start={COL_START}
-                  style:--col-w={COL_WIDTH}
-                  data-focused={(groupsApart &&
-                    workspace.focusedLeafId === leaf.id) ||
-                    undefined}
-                  data-seam={i > 0 || undefined}
-                  style:--seam-line="-1px 0 0 var(--color-ui)"
-                >
-                  <!-- The group the keyboard belongs to, as the group says
-                       it: a hairline rail down the leading edge, where
-                       there are groups to tell apart (one alone drew a
-                       stray line at the start of the shelf). -->
-                  <span
-                    aria-hidden="true"
-                    class="absolute inset-y-0 start-0 w-space-1 bg-tx-2 opacity-0 z-2 pointer-events-none group-data-focused/col:opacity-50 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-                  ></span>
-                  <RegionBoundary face="strip" part="tabs">
-                    <PaneTabs hosted {leaf} />
-                  </RegionBoundary>
-                </div>
-              {/each}
-            </div>
-          {/if}
-          {#if hosting || (railed === false && onSession)}
-            <!-- The tabs above have the slot; on a phone the workspace's tabs
-               are its own row, and the board needs no name over it. -->
-          {:else if narrow !== false && page.url.pathname.startsWith("/config/")}
-            <!-- Inside a section on a phone the rail is its own page, so the bar
-               leads back to it: Back, the chevron alone in its glass group,
-               named by where it goes (DESIGN.md, The Title Bars Follow
-               Liquid Glass Rule: "Back and Close are symbols"). -->
-            <!-- Before the page asks the line (`narrow` null) the wide
-                 screen's crumb stands beside it, each shown on its own
-                 side of the line by the stylesheet. -->
-            <div
-              data-slot="crumb"
-              class={["flex min-w-0", narrow === null && "wide:hidden"]}
-              in:riseIn
-              out:crossOut
-            >
-              <BarGlass form="group">
-                <BarItem
-                  href="/config"
-                  icon={IconChevronLeft}
-                  label={configureWords.backTo(configureWords.title)}
-                />
-              </BarGlass>
-              {#if configSection}
-                <span
-                  data-slot="title"
-                  class="ms-space-2 min-w-0 self-center truncate type-label text-tx"
-                  >{configSection}</span
-                >
-              {/if}
-            </div>
-            {#if narrow === null}
-              {@render crumbName("narrow:hidden")}
-            {/if}
-          {:else}
-            <!-- Before the page asks the line, a conversation's address on
-                 a phone shows no name: the workspace's tabs are its row. -->
-            {@render crumbName(
-              railed === null && onSession ? "max-desk:hidden" : undefined
-            )}
-          {/if}
-        </div>
+          onfocus={(event) => {
+            gripFocus = event.currentTarget.matches(":focus-visible");
+          }}
+          onkeydown={resizeKey}
+          onpointerdown={startDrag}
+          onpointerenter={() => {
+            gripHover = true;
+          }}
+          onpointerleave={() => {
+            gripHover = false;
+          }}
+          role="slider"
+          tabindex="0"
+        ></div>
+      </aside>
 
-        <!-- The trailing edge, one glass group (Apple HIG, Toolbars): on a
-             conversation Files first, then Jump, the machines, then Caw's
-             head last, at the edge. A phone keeps Files, Jump and the
-             machines in its sidebar, so its group holds Caw alone; over a
-             conversation's tab row the floating bar passes touches through,
-             and the glass takes its own back, as the toggle does. -->
-        <div
-          data-slot="right"
-          class="relative ms-auto flex min-w-0 items-center group-data-hosting/top:flex-none group-data-hosting/top:ps-space-3 max-desk:self-stretch max-desk:group-data-hosting/top:flex-initial max-desk:group-data-hosting/top:ps-0 coarse:portrait:group-data-hosting/top:flex-initial coarse:portrait:group-data-hosting/top:ps-0 max-desk:group-data-floating/top:[&>*]:pointer-events-auto group-data-under/top:[&>*]:pointer-events-auto"
-        >
-          <!-- The glass (kit BarGlass), as one shape with the card hanging
-               from it while one does (bar-glass: Caw's panel, the machines,
-               Jump, Files). -->
-          <BarGlass joined={barGlass.joined}>
-            {#snippet head()}
-              <!-- Caw's head: what needs you, and its drawer. -->
-              <NeedsCaw />
-            {/snippet}
-            {#if railed !== false && filesSession}
-              <!-- Files: the conversation on screen's artifacts and
-                   attachments. -->
-              <FilesItem count={filesCounted} />
-            {/if}
-            <!-- Drawn on every screen and hidden on the phone's glass by its
-                 layout (`desk`: the shell container's desk line,
-                 `@max-desk/shell`), as Machines is, so the first client
-                 render keeps the bar the server drew. -->
-            <BarItem
-              aria-haspopup="dialog"
-              data-glass-opens="jump"
-              data-share="jump"
-              expanded={barGlass.open === "jump"}
-              keys="⌘K"
-              label={shellWords.jumpToSession}
-              layout="desk"
-              onclick={() => {
-                barGlass.toggle("jump");
-              }}
-            >
-              <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
-            </BarItem>
-            <MachinesButton />
-          </BarGlass>
-          <!-- No always-on hub dot: a green light that is green 99% of the time
-             says nothing. Connection health is the band below (HubBand), which
-             is shown only when the hub is NOT connected. The theme toggle
-             lives in the rail's footer with the account row. -->
-        </div>
-      </header>
+      <!-- Open only under the drawer's line: widened past it while open, the
+         sheet's scrim stood over the whole wide screen with nothing in it.
+         Narrowed again, it is open as it was left. -->
       {#if railed === false}
-        <!-- The screen's left edge, where a finger pulls the sidebar out,
+        <Sheet.Root
+          bind:open={
+            () => railOpen && railed === false,
+            (open) => {
+              railOpen = open;
+            }
+          }
+        >
+          <!-- Closed by its search field, the focus stays in the Jump palette
+             it opened, which hangs from the bar's glass; closed by New
+             Session rising from it, the focus is the form's, which puts it in
+             the prompt in the same press. Given back to the burger first, a
+             field's keyboard was put away and raised again under the sheet
+             as it opened. Its brand row names it on screen, so no header row
+             stands and the row draws the kit's Close as its last control,
+             after Start session (Sidebar). -->
+          <Sheet.Content
+            data-rail-sheet
+            class="w-rail-sheet"
+            keep
+            narrow
+            pad="none"
+            bind:ref={railSheet}
+            onOpenAutoFocus={focusRailFirst}
+            onCloseAutoFocus={(event) => {
+              if (
+                barGlass.open === "jump" ||
+                spawning.open ||
+                continuing.source !== null
+              ) {
+                event.preventDefault();
+              }
+            }}
+            side="left"
+            title="Navigation"
+            titleHidden
+          >
+            {#if railed === false && railBuild.has(0)}
+              <RegionBoundary face="line" part="sidebar">
+                <Sidebar
+                  build={railBuild}
+                  held={!railOpen}
+                  {narrow}
+                  onfiles={openFilesSheet}
+                  onsearch={() => fromSheet("jump")}
+                  sheet
+                />
+              </RegionBoundary>
+            {/if}
+          </Sheet.Content>
+        </Sheet.Root>
+      {/if}
+
+      <!-- While the peek stands open beside the page (a fine pointer's sheet
+         from the right, peek.svelte.ts `peekBeside`) the page, its bar
+         included, ends where the sheet begins: what it holds (the glass
+         group, a docked card) stays whole and usable beside the sheet
+         (the peek's surface brief, Peek), never cut under it. -->
+      <div
+        data-slot="shell-main"
+        class="relative flex-auto min-w-0 flex flex-col overflow-hidden data-peek-beside:pe-96"
+        data-peek-beside={peekBeside() || undefined}
+        data-under={(!underSides && under) || undefined}
+        data-under-wide={underSides?.wide || undefined}
+        data-under-drawer={underSides?.drawer || undefined}
+        data-under-upright={underSides?.upright || undefined}
+        bind:this={mainBox}
+      >
+        {#if railed === false}
+          <!-- The screen's left edge, where a finger pulls the sidebar out,
              and its right edge, where one pulls Files out of a
              conversation, the same gesture mirrored. -->
-        <EdgePull
-          onpull={() => {
-            railOpen = true;
-          }}
-          side="left"
-        />
-        {#if files.session}
           <EdgePull
             onpull={() => {
-              files.sheet = true;
+              railOpen = true;
             }}
-            side="right"
+            side="left"
           />
+          {#if files.session}
+            <EdgePull
+              onpull={() => {
+                files.sheet = true;
+              }}
+              side="right"
+            />
+          {/if}
         {/if}
-      {/if}
 
-      <!-- The one place the hub connection is spoken of (HubBand): a band
-           under the bar (over it under the drawer's line), drawn over the
-           page's top, so it moves nothing as it opens. -->
-      {#if under}
-        <!-- The scroll edge effect under the bar floating over the page:
+        <!-- The hub connection's band (HubBand): a row under the bar (over it
+           under the drawer's line) that moves the page down, never over it.
+           A conversation in front says the hub's drops itself
+           (pane-said.svelte.ts). -->
+        {#if under}
+          <!-- The scroll edge effect under the bar floating over the page:
              what scrolls beneath it blurs and fades into the shell's ground,
              from the first scroll (HeadFade, as BarFloat draws it). -->
-        <HeadFade band="var(--spacing-top-bar)" tint="bg-bg-2" />
-      {/if}
-      <HubBand />
+          <HeadFade band="var(--spacing-top-bar)" tint="bg-(--ground)" />
+        {/if}
+        <HubBand
+          conversation={onSession && workspace.activeSessionId !== null}
+        />
 
-      <!-- The old thumb bar is gone, so this region reclaims its height. On a
+        <!-- The old thumb bar is gone, so this region reclaims its height. On a
          session route the composer owns its own bottom inset; everywhere else
          the scroll region pads the home-indicator safe area itself so the last
          row is never tucked under it. -->
-      <!-- A page sliding in sideways must not open a horizontal scrollbar
+        <!-- A page sliding in sideways must not open a horizontal scrollbar
            for the length of its travel; wide content scrolls in its own box.
            Clear of a landscape notch's inset on the trailing side (and on a
            phone the leading one too); the rail holds the leading one where
@@ -2053,61 +2152,77 @@
            the floating bar the session's tab row is the screen's top row:
            the insets beside it are its shelf, the rest the shell's ground
            the transcript stands on. -->
-      <main
-        data-slot="shell-content"
-        data-floating={floating || undefined}
-        data-under={(!underSides && under) || undefined}
-        data-under-wide={underSides?.wide || undefined}
-        data-under-drawer={underSides?.drawer || undefined}
-        data-under-upright={underSides?.upright || undefined}
-        class="flex-auto min-h-0 flex flex-col overflow-x-hidden overflow-y-auto under:pt-top-bar under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-bg-2 max-desk:data-floating:to-bg-2 max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
-        data-safe={!onSession || undefined}
-        data-safe-bottom
-        id="main-content"
-        bind:this={content}
-        style:--content-end="env(safe-area-inset-right, 0px)"
-        style:--content-start="env(safe-area-inset-left, 0px)"
-        style:--shelf-band-size="100% var(--spacing-top-bar)"
-      >
-        <!-- The page is keyed on its route, so a navigation swaps one page for
+        <!-- The pane and, on a desk, Caw's column beside it (CawColumn),
+           both under the bar. -->
+        <div class="flex min-h-0 flex-auto" data-slot="shell-body">
+          <main
+            data-slot="shell-content"
+            data-floating={floating || undefined}
+            data-grip-lit={gripLit || undefined}
+            data-under={(!underSides && under) || undefined}
+            data-under-wide={underSides?.wide || undefined}
+            data-under-drawer={underSides?.drawer || undefined}
+            data-under-upright={underSides?.upright || undefined}
+            class="flex-auto min-w-0 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto desk:border-s desk:border-line desk:data-grip-lit:border-tx-2 motion-safe:transition-[border-color] motion-safe:duration-(--duration-fast) motion-safe:ease-out under:pt-top-bar under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-(--ground) max-desk:data-floating:to-(--ground) max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
+            data-safe={!onSession || undefined}
+            data-safe-bottom
+            id="main-content"
+            bind:this={content}
+            style:--content-end="env(safe-area-inset-right, 0px)"
+            style:--content-start="env(safe-area-inset-left, 0px)"
+            style:--shelf-band-size="100% var(--spacing-top-bar)"
+          >
+            <!-- The page is keyed on its route, so a navigation swaps one page for
            the next through their own transitions (motion/route.svelte.ts):
            both stand in this one grid cell while they overlap. Every
            conversation is one key, and so is Configure, which keys its own
            pane so its rail holds still. A page taller than the screen
            overflows the cell into the content's scroll exactly as it did as
            a flex child of the content. -->
-        <div
-          data-slot="swap"
-          class="grid grid-rows-1 grid-cols-1 flex-auto min-h-0"
-        >
-          {#key pageKey}
             <div
-              class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 data-parked:invisible"
-              in:pageIn
-              out:pageOut
+              data-slot="swap"
+              class="grid grid-rows-1 grid-cols-1 flex-auto min-h-0"
             >
-              <RegionBoundary face="page" part="page"
-                >{@render children()}</RegionBoundary
-              >
-            </div>
-          {/key}
-          <!-- After the keyed page, so it is drawn over the empty one a
+              {#key pageKey}
+                <div
+                  class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 data-parked:invisible"
+                  in:pageIn
+                  out:pageOut
+                >
+                  <RegionBoundary face="page" part="page"
+                    >{@render children()}</RegionBoundary
+                  >
+                </div>
+              {/key}
+              <!-- After the keyed page, so it is drawn over the empty one a
              `/session` route renders. Under another spoke it is parked
              (`data-parked`): laid out, so its virtualisers keep their
              measurements and its scroll offsets stand, but not drawn. -->
-          {#if surfaceMounted}
-            <div
-              class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 data-parked:invisible"
-              in:pageIn
-              {@attach park(() => onSession)}
-            >
-              <RegionBoundary face="page" part="workspace">
-                <SessionSurface shown={onSession} />
+              {#if surfaceMounted}
+                <div
+                  class="row-start-1 col-start-1 flex flex-col min-w-0 min-h-0 data-parked:invisible"
+                  in:pageIn
+                  {@attach park(() => onSession)}
+                >
+                  <RegionBoundary face="page" part="workspace">
+                    <SessionSurface shown={onSession} />
+                  </RegionBoundary>
+                </div>
+              {/if}
+            </div>
+          </main>
+          {#if railed !== false && cawOpen && !full}
+            <div class="hidden desk:contents" id="caw-column">
+              <RegionBoundary face="line" part="caw">
+                <CawColumn
+                  homeInFront={homePage ||
+                    (onSession && workspace.activeTab === null)}
+                />
               </RegionBoundary>
             </div>
           {/if}
         </div>
-      </main>
+      </div>
     </div>
     <!-- The desk's one sidebar toggle (RailToggle), over the rail and the
          page in the shell's top leading corner. -->
@@ -2121,9 +2236,10 @@
   </div>
 
   <!-- The hanging cards' layer (hang-layer): the glass's one card (Caw's
-       panel, the machines, Jump or Files; bar-glass), drawn in it, and the
-       session card, portaled into it from its tab (PaneTabs). They take
-       their form from a `shell` container as the glass does (HangCard
+       panel, the machines, Jump or Files; bar-glass), drawn in it; the
+       session card stands where its tab opens it (PaneTabs), in this
+       shell's container (`hang-layer-screen` says its height there). They
+       take their form from a `shell` container as the glass does (HangCard
        `@max-desk/shell`, `@max-phone/shell`, `100cqi`): this layer, as wide
        as the shell above, its height the window's (`--shell-h`). Not inside
        the shell itself: a container is a stacking context, so a held toast
@@ -2151,23 +2267,20 @@
        Spin off) and every session menu's Continue (spawn/new-session,
        continue.svelte.ts): a popover hanging from the trigger pressed on a
        desk, the bottom sheet on a phone. -->
-  {#if spawnKept || spawning.open || continuing.source !== null}
-    {@const NewSessionPopover = (await newSessionModule()).default}
-    <NewSessionPopover
-      anchor={spawning.anchor}
-      continueFrom={continuing.source ?? undefined}
-      onclose={() => {
-        spawning.open = false;
-        spawning.anchor = null;
-        spawning.shown = null;
-        continuing.source = null;
-      }}
-      onexitcontinue={() => {
-        spawning.open = true;
-        continuing.source = null;
-      }}
-      open={spawning.open || continuing.source !== null}
-      prefill={continuing.source ? undefined : spawning.prefill}
-    />
-  {/if}
+  <NewSessionPopover
+    anchor={spawning.anchor}
+    continueFrom={continuing.source ?? undefined}
+    onclose={() => {
+      spawning.open = false;
+      spawning.anchor = null;
+      spawning.shown = null;
+      continuing.source = null;
+    }}
+    onexitcontinue={() => {
+      spawning.open = true;
+      continuing.source = null;
+    }}
+    open={spawning.open || continuing.source !== null}
+    prefill={continuing.source ? undefined : spawning.prefill}
+  />
 </Overlays>

@@ -765,7 +765,7 @@
           >
           <IconChevronDown
             aria-hidden="true"
-            class="size-icon-sm flex-none text-tx-2"
+            class="flex-none text-tx-2"
             data-box
           />
         </Button>
@@ -1205,7 +1205,7 @@
                     <IconChevronRight
                       aria-hidden="true"
                       class={[
-                        "size-icon-sm transition-transform duration-(--duration-fast) ease-out rtl:-scale-x-100",
+                        "size-icon-16 transition-transform duration-(--duration-fast) ease-out rtl:-scale-x-100",
                         open && "rotate-90 rtl:-rotate-90",
                       ]}
                     />
@@ -1257,7 +1257,7 @@
                       <IconChevronRight
                         aria-hidden="true"
                         class={[
-                          "size-icon-sm transition-transform duration-(--duration-fast) ease-out rtl:-scale-x-100",
+                          "size-icon-16 transition-transform duration-(--duration-fast) ease-out rtl:-scale-x-100",
                           open && "rotate-90 rtl:-rotate-90",
                           chosen ? "text-accent" : "text-tx-2",
                         ]}

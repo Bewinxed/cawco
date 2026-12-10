@@ -103,19 +103,19 @@
         <IconToolSkill
           data-suggestion-chips-glyph
           aria-hidden="true"
-          class="size-icon-md flex-none text-tx-2"
+          class="size-icon-16 flex-none text-tx-2"
         />
       {:else if candidate.kind === "tool"}
         <IconToolGeneric
           data-suggestion-chips-glyph
           aria-hidden="true"
-          class="size-icon-md flex-none text-tx-2"
+          class="size-icon-16 flex-none text-tx-2"
         />
       {:else}
         <IconToolMcp
           data-suggestion-chips-glyph
           aria-hidden="true"
-          class="size-icon-md flex-none text-tx-2"
+          class="size-icon-16 flex-none text-tx-2"
         />
       {/if}
       <span data-slot="name" class="min-w-0 overflow-clip text-ellipsis"

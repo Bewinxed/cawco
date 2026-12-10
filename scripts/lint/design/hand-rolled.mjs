@@ -1,0 +1,179 @@
+// The hand-rolled value rules: what a component works out for itself where
+// the theme names it (the owner, 2026-12-09: "you're still handrolling
+// tokens, unacceptable"; "we literally had just tokens that know whether
+// it's above or below something"). Each holds the kit (src/lib/components/ui)
+// and the dashboard's components (src/lib/cawco); a file that held some
+// before the rule holds them to its count (index.mjs, held.json).
+//
+// - house/no-arbitrary-length: a class whose value is written in it, not
+//   named: an arbitrary value or property (`p-[13px]`, `w-[calc(…)]`,
+//   `[--x:…]`) in the kit, where design/no-arbitrary-values is off; and,
+//   in the kit and the components alike, a length utility that reads a
+//   variable (`w-(--pop-w)`, `mx-(--x)`), where the theme's own utility
+//   names the length (`w-tile-picture`, `px-tile-px`).
+// - house/no-color-share: a colour at a share the component picks, by an
+//   opacity modifier (`bg-accent/20`, `text-tx/50`): a colour laid at a
+//   share is a role of its own (DESIGN.md, System: `highlight`, `veil`, a
+//   label's `-tint`).
+// - house/no-level-by-hand: a ladder level named by number or decided in
+//   script (a `data-level` attribute, the JavaScript level helpers the
+//   ladder had and no longer has, imported or called: `rise()`, `above()`,
+//   `standOnPane()`, `kitSurfaceLevel()`, `surfaceLevel()`, `liftHere()`,
+//   `glideLevel()`; a `level-<n>` class), in the kit and the components
+//   alike, where a relative step says it: `lift` a step up off what holds
+//   it, `recess` a step down, `surface` two (a float), `--ground-up` and
+//   `--ground-down` the grounds either side, each read from where the piece
+//   stands (tokens.css, the ladder's style query). A level is CSS alone
+//   (the owner, 2026-12-09: "we do not need js for this!"); the pane's root
+//   says its own (`level-pane`), held to its count.
+import { calleeName, sitesOf } from "./classes.mjs";
+import { eachNode } from "./model.mjs";
+import {
+  declarationsOf,
+  isArbitraryValue,
+  splitVariants,
+} from "./tailwind.mjs";
+
+/** A utility that sets a length, reading a variable for it: `w-(--x)`, `-mt-(--x)`, `translate-x-(--x)`. */
+const LENGTH_FROM_VARIABLE =
+  /^-?(?:w|h|size|min-w|max-w|min-h|max-h|inline|block|min-inline|max-inline|min-block|max-block|p[xytrblse]?|ps|pe|pbs|pbe|m[xytrblse]?|ms|me|mbs|mbe|gap(?:-[xy])?|space-[xy]|inset(?:-[xy])?|inset-bs|inset-be|top|right|bottom|left|start|end|translate(?:-[xyz])?|basis|indent|scroll-[mp][xytrblse]?|rounded(?:-[a-z]+)?|leading|outline-offset|underline-offset)-\(--[\w-]+\)$/u;
+
+/** Each class in the file's class lists that writes a length or a colour where it stands. */
+export function arbitraryLengths(model, { kit = false } = {}) {
+  const findings = [];
+  for (const site of sitesOf(model, { follow: false })) {
+    for (const entry of site.entries) {
+      const { base } = splitVariants(entry.name);
+      // A transition's list of properties names properties, not a value.
+      const written =
+        kit && isArbitraryValue(entry.name) && !base.startsWith("transition-[");
+      if (written || LENGTH_FROM_VARIABLE.test(base)) {
+        findings.push({
+          start: entry.start,
+          end: entry.end,
+          message: written
+            ? `"${entry.name}" writes its value where it stands. Use a theme token's utility, or name it: a token in apps/dashboard/src/lib/tokens/theme.css or a utility named for what it is.`
+            : `"${entry.name}" reads a length from a variable. Use the theme token's own utility (\`w-tile-picture\`, \`px-tile-px\`), or a utility named for what it is.`,
+        });
+      }
+    }
+  }
+  return findings;
+}
+
+/** What Tailwind writes a colour at a share as. */
+const COLOR_MIX = /color-mix\(/u;
+
+/** Each colour class at a share the component picks (`bg-accent/20`). */
+export function colorShares(model) {
+  const findings = [];
+  for (const site of sitesOf(model, { follow: false })) {
+    for (const entry of site.entries) {
+      const { base } = splitVariants(entry.name);
+      if (!base.includes("/")) {
+        continue;
+      }
+      const mixed = declarationsOf(entry.name).some((d) =>
+        COLOR_MIX.test(String(d.value ?? ""))
+      );
+      if (mixed) {
+        findings.push({
+          start: entry.start,
+          end: entry.end,
+          message: `"${entry.name}" lays a colour at a share the component picks. A colour at a share is a role of its own (theme.css: \`highlight\`, \`veil\`, a label's \`-tint\`): use one, or add it there.`,
+        });
+      }
+    }
+  }
+  return findings;
+}
+
+/** A ladder rung named as a class: `level-2`, `level--1`, `level-pane`, `level-pane+1`. */
+const LEVEL_CLASS = /^level-(?:-?\d+|pane(?:\+\d+)?)$/u;
+/** The JavaScript level helpers the ladder had (ui/elevated `surface-level`, ui/glide-popover), deleted: a level is CSS alone. */
+const RAISERS = new Set([
+  "rise",
+  "above",
+  "standOnPane",
+  "kitSurfaceLevel",
+  "surfaceLevel",
+  "liftHere",
+  "glideLevel",
+]);
+/** Where they were exported from. */
+const RAISER_MODULE =
+  /(?:^|\/)(?:elevated(?:\/index(?:\.js)?)?|surface-level(?:\.svelte)?(?:\.js|\.ts)?|glide-popover(?:\/index(?:\.js)?)?)$/u;
+const LEVEL_MESSAGE =
+  "names a ladder level by hand. A level is CSS alone: step from where it stands instead, by its recipe: `lift` a step up off what holds it, `recess` a step down, `surface` two (a float, rendered where it opens: ui/top-layer), `--ground-up` and `--ground-down` the grounds either side (tokens.css reads each from the level it stands in).";
+
+/** Whether an attribute's value is written in script (`data-level={…}`, or text with a `{…}` in it). */
+const fromScript = (attribute) =>
+  attribute.value !== true &&
+  (Array.isArray(attribute.value) ? attribute.value : [attribute.value]).some(
+    (part) => part?.type === "ExpressionTag"
+  );
+
+/** A `data-level` attribute on a node, written or bound from script. */
+function levelAttributes(node) {
+  return (node.attributes ?? [])
+    .filter(
+      (attribute) =>
+        attribute.type === "Attribute" && attribute.name === "data-level"
+    )
+    .map((attribute) => ({
+      start: attribute.start,
+      end: attribute.end,
+      message: fromScript(attribute)
+        ? `\`data-level\` bound from script decides a level in JavaScript; it ${LEVEL_MESSAGE}`
+        : `\`data-level\` ${LEVEL_MESSAGE}`,
+    }));
+}
+
+/** Each deleted level helper an import names. */
+function helperImports(node) {
+  if (
+    node.type !== "ImportDeclaration" ||
+    !RAISER_MODULE.test(String(node.source?.value ?? ""))
+  ) {
+    return [];
+  }
+  return (node.specifiers ?? []).flatMap((specifier) => {
+    const name = specifier.imported?.name ?? specifier.imported?.value;
+    return RAISERS.has(name)
+      ? [
+          {
+            start: specifier.start,
+            end: specifier.end,
+            message: `\`${name}\` is a deleted JavaScript level helper: it ${LEVEL_MESSAGE}`,
+          },
+        ]
+      : [];
+  });
+}
+
+/** Each place the file names a ladder level by hand or decides one in script. */
+export function levelsByHand(model) {
+  const findings = [];
+  eachNode(model, (node) => {
+    findings.push(...levelAttributes(node), ...helperImports(node));
+    if (node.type === "CallExpression" && RAISERS.has(calleeName(node))) {
+      findings.push({
+        start: node.start,
+        end: node.end,
+        message: `\`${calleeName(node)}()\` ${LEVEL_MESSAGE}`,
+      });
+    }
+  });
+  for (const site of sitesOf(model, { follow: false })) {
+    for (const entry of site.entries) {
+      if (LEVEL_CLASS.test(splitVariants(entry.name).base)) {
+        findings.push({
+          start: entry.start,
+          end: entry.end,
+          message: `"${entry.name}" ${LEVEL_MESSAGE}`,
+        });
+      }
+    }
+  }
+  return findings;
+}

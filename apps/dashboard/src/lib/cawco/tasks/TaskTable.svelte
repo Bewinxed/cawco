@@ -97,7 +97,7 @@
   };
   /** Each column's width, its head's and its cells' alike; the title takes the rest. */
   const COL_W: Record<string, string> = {
-    pick: "calc(var(--spacing-icon-md) + 2 * var(--spacing-space-3))",
+    pick: "calc(var(--spacing-icon-16) + 2 * var(--spacing-space-3))",
     id: "calc(var(--spacing) * 26)",
     stage: "calc(var(--spacing) * 48)",
     labels: "calc(var(--spacing) * 56)",
@@ -359,7 +359,7 @@
                   {#if task.kind === "you"}
                     <IconNeedsYou
                       aria-hidden="true"
-                      class="size-icon-sm flex-none text-orange"
+                      class="size-icon-16 flex-none text-orange"
                     />
                   {/if}
                   <span class="type-label">{stageLabel(task.stage)}</span>

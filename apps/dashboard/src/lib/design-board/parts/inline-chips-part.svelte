@@ -12,17 +12,15 @@
   /**
    * Every inline chip a conversation draws, each in a line of an agent's
    * words as the transcript draws them (MessageBody), on the session pane's
-   * ground, light beside dark: one line to a kind of `cawco:` reference,
+   * ground: one line to a kind of `cawco:` reference,
    * named by its kind on the line's start, over the parts' fleet.
    */
   import MessageBody from "#lib/cawco/MessageBody.svelte";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
-  import { standOnPane } from "#lib/components/ui/elevated/index.js";
-  import SchemePair from "./SchemePair.svelte";
+  import PartFrame from "./PartFrame.svelte";
 
   provideMarkdownFleet(() => liveMarkdown);
-  standOnPane();
 
   const ref = (kind: string, id: string, label: string) =>
     `[${label}](cawco:${kind}/${id})`;
@@ -91,17 +89,15 @@
   ];
 </script>
 
-<SchemePair>
-  {#snippet children()}
-    <dl
-      class="level-pane m-0 grid min-w-0 grid-cols-auto-fluid items-baseline gap-x-space-4 gap-y-space-3 bg-(--ground) p-space-6"
-    >
-      {#each LINES as line (line.kind)}
-        <dt class="type-meta text-tx-2">{line.kind}</dt>
-        <dd class="m-0 min-w-0">
-          <MessageBody at="inline-chips-{line.kind}" source={line.words} />
-        </dd>
-      {/each}
-    </dl>
-  {/snippet}
-</SchemePair>
+<PartFrame>
+  <dl
+    class="level-pane m-0 grid min-w-0 grid-cols-auto-fluid items-baseline gap-x-space-4 gap-y-space-3 bg-(--ground) p-space-6"
+  >
+    {#each LINES as line (line.kind)}
+      <dt class="type-meta text-tx-2">{line.kind}</dt>
+      <dd class="m-0 min-w-0">
+        <MessageBody at="inline-chips-{line.kind}" source={line.words} />
+      </dd>
+    {/each}
+  </dl>
+</PartFrame>

@@ -1,11 +1,9 @@
 <script lang="ts">
   import { Select as SelectPrimitive } from "bits-ui";
-  import type { ComponentProps } from "svelte";
   import {
     type LayerPlacement,
     layerProps,
   } from "#lib/components/ui/anchored.svelte.js";
-  import { rise } from "#lib/components/ui/elevated/index.js";
   import {
     drawn,
     own,
@@ -14,9 +12,7 @@
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
-  import type { WithoutChildrenOrChild } from "#lib/utils.js";
   import { cn, type WithoutChild } from "#lib/utils.js";
-  import SelectPortal from "./select-portal.svelte";
   import SelectScrollDownButton from "./select-scroll-down-button.svelte";
   import SelectScrollUpButton from "./select-scroll-up-button.svelte";
 
@@ -29,7 +25,6 @@
     alignOffset = 0,
     collisionPadding = 0,
     customAnchor,
-    portalProps,
     children,
     preventScroll = false,
     forceMount = false,
@@ -40,9 +35,7 @@
     WithoutChild<SelectPrimitive.ContentStaticProps>,
     keyof LayerPlacement
   > &
-    LayerPlacement & {
-      portalProps?: WithoutChildrenOrChild<ComponentProps<typeof SelectPortal>>;
-    } = $props();
+    LayerPlacement & {} = $props();
 
   // One ghost glides from item to item under the pointer and arrow keys.
   $effect(() => {
@@ -53,9 +46,6 @@
       })(ref);
     }
   });
-
-  /** One step above the surface it opens in (theme.css `surface`). */
-  const surfaceLevel = rise();
 
   /** Its layer's box: on its trigger (anchored.svelte.ts). */
   const layer = layerProps(() => ({
@@ -82,37 +72,34 @@
      No lock on the page (`preventScroll` false): a press outside closes the
      list and lands on what it was pressed on. -->
 
-<SelectPortal {...portalProps}>
-  <SelectPrimitive.ContentStatic
-    data-level={surfaceLevel}
-    {preventOverflowTextSelection}
-    class={cn(
-      floatingSurface(),
-      "relative isolate p-space-1 min-w-36 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
-      className
-    )}
-    data-slot="select-content"
-    forceMount
-    {preventScroll}
-    bind:ref
-    {...restProps}
-  >
-    {#snippet child({ props, open })}
-      {#if forceMount || drawn(props)}
-        <div {...layer} style:pointer-events={pressable(open)}>
-          <div {...own(props)} style:pointer-events={pressable(open)}>
-            <SelectScrollUpButton />
-            <SelectPrimitive.Viewport
-              class={cn(
-                "h-(--kit-anchor-height) w-full min-w-(--kit-anchor-width) scroll-my-space-1"
-              )}
-            >
-              {@render children?.()}
-            </SelectPrimitive.Viewport>
-            <SelectScrollDownButton />
-          </div>
+<SelectPrimitive.ContentStatic
+  {preventOverflowTextSelection}
+  class={cn(
+    floatingSurface(),
+    "relative isolate p-space-1 min-w-36 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
+    className
+  )}
+  data-slot="select-content"
+  forceMount
+  {preventScroll}
+  bind:ref
+  {...restProps}
+>
+  {#snippet child({ props, open })}
+    {#if forceMount || drawn(props)}
+      <div {...layer} style:pointer-events={pressable(open)}>
+        <div {...own(props)} style:pointer-events={pressable(open)}>
+          <SelectScrollUpButton />
+          <SelectPrimitive.Viewport
+            class={cn(
+              "h-(--kit-anchor-height) w-full min-w-(--kit-anchor-width) scroll-my-space-1"
+            )}
+          >
+            {@render children?.()}
+          </SelectPrimitive.Viewport>
+          <SelectScrollDownButton />
         </div>
-      {/if}
-    {/snippet}
-  </SelectPrimitive.ContentStatic>
-</SelectPortal>
+      </div>
+    {/if}
+  {/snippet}
+</SelectPrimitive.ContentStatic>

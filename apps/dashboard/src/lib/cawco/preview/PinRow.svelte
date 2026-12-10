@@ -162,7 +162,7 @@
                 alt={one.name}
                 class={wellVariants({
                   flush: true,
-                  class: "size-icon-lg flex-none rounded-xs object-cover",
+                  class: "size-icon-20 flex-none rounded-xs object-cover",
                 })}
                 data-thumb
                 src={one.ref}
@@ -172,11 +172,11 @@
                 class={wellVariants({
                   flush: true,
                   class:
-                    "grid size-icon-lg flex-none place-items-center rounded-xs text-tx-2",
+                    "grid size-icon-20 flex-none place-items-center rounded-xs text-tx-2",
                 })}
                 data-thumb
                 title={one.name}
-                ><IconDocument aria-hidden="true" class="size-icon-sm" /><span
+                ><IconDocument aria-hidden="true" class="size-icon-16" /><span
                   class="sr-only">{one.name}</span
                 ></span
               >
@@ -218,11 +218,11 @@
           ><span
             aria-hidden="true"
             class={[
-              "grid size-icon-sm flex-none place-items-center",
+              "grid size-icon-16 flex-none place-items-center",
               back.by === "you" && "text-accent",
             ]}
             data-box
-            data-speaker={back.by}><Speaker class="size-icon-sm" /></span
+            data-speaker={back.by}><Speaker class="size-icon-16" /></span
           ><span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
             >{#if back.unread}<span
                 class="me-space-3 font-medium text-needs"

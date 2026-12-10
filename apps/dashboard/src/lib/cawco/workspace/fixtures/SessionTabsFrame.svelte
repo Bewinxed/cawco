@@ -18,8 +18,7 @@
   } from "#lib/cawco/stores/sessions.svelte.js";
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
-  import { standOnPane } from "#lib/components/ui/elevated/index.js";
-  import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
+  import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
 
   let {
     titles,
@@ -110,8 +109,7 @@
     }
   });
 
-  const layer = provideHangLayer(drawing);
-  standOnPane();
+  const layer = hangLayer(drawing);
   const leaf = $state<LeafNode>({
     id: `session-tabs-${uid}`,
     t: "l",

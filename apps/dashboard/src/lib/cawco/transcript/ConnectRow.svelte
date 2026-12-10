@@ -67,8 +67,8 @@
         class="col-start-1 row-start-1 grid place-items-center text-tx-2 data-[connect=connected]:text-success data-[connect=expired]:text-caution"
         data-connect={kind}
         >{#if kind === "declined"}<IconNeutral
-            class="size-icon-md block"
-          />{:else}<IconKey class="size-icon-md block" />{/if}</span
+            class="size-icon-16 block"
+          />{:else}<IconKey class="size-icon-16 block" />{/if}</span
       >
     </span>
     <!-- His words, after a refusal, give way first: they take the room the
@@ -98,7 +98,7 @@
       title={askWords.recordOnMcpPage(answer.server)}
       ><span>{answer.server}</span><IconChevronRight
         aria-hidden="true"
-        class="size-icon-md block"
+        class="size-icon-16 block"
         data-box
       /></a
     >

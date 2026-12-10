@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * The kit's Dialog in a frame of its own (its states file's): open over
-   * its scrim, drawn in place (the portal off) in a box that holds it
-   * (`contain: layout`, so its fixed tray and scrim stand in the frame), its
+   * its scrim, drawn in place, out of the top layer (`data-layer-frame`), in a box that holds it
+   * (`contain: layout`, so its fixed tray and scrim stand in the frame) and
+   * is as wide as a desk's dialog with room round it, never past the screen, its
    * header, its body and its footer's actions as the error and connect
    * dialogs compose them, its header led by a machine's glyph in its tile.
    * It stays open: a press outside or Esc leaves it.
@@ -34,7 +35,8 @@
 </script>
 
 <div
-  class="relative min-h-(--frame-h) w-full contain-layout"
+  data-layer-frame
+  class="relative min-h-(--frame-h) w-phone max-w-full contain-layout"
   style:--frame-h={`${height}px`}
 >
   <Dialog.Root open>
@@ -42,7 +44,6 @@
       escapeKeydownBehavior="ignore"
       interactOutsideBehavior="ignore"
       onOpenAutoFocus={(event) => event.preventDefault()}
-      portalProps={{ disabled: true }}
       preventScroll={false}
       trapFocus={false}
     >

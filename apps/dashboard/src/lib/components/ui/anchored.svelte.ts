@@ -52,6 +52,7 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
 import { PLACED, type Placed } from "#lib/platform/layer-placed.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
+import { ownPresses, raise, topLayer } from "./top-layer.js";
 
 type LayerSide = "top" | "right" | "bottom" | "left";
 type LayerAlign = "start" | "center" | "end";
@@ -80,10 +81,24 @@ export interface Placement {
   align?: LayerAlign;
   /** Along that side, off its aligned end. */
   alignOffset?: number;
+  /**
+   * It points at its anchor with an arrow (ui/layer-arrow): where it meets
+   * the anchor, and the side it took, are read again as the page under it
+   * scrolls, so the arrow follows a flip the scroll makes.
+   */
+  arrow?: boolean;
   /** It opens at the pointer's point (a context menu). */
   atPointer?: boolean;
   /** Where neither side holds it, it hangs from its anchor's foot (a submenu on a phone). */
   below?: boolean;
+  /**
+   * Where its own side does not hold it, it stands beside what it points
+   * at (`pointsAt`, else its anchor), at its end side then its start, its
+   * top on that element's top, before it turns to its anchor's other side
+   * (design.css `--kit-beside-end`, `--kit-beside-start`): a question about
+   * an element, whose page above the element is what is judged with it.
+   */
+  beside?: boolean;
   /** How far it keeps clear of the viewport's edges. */
   collisionPadding?: number;
   /**
@@ -95,6 +110,12 @@ export interface Placement {
   customAnchor?: Element | string | AnchorPair | AnchorSpot | null;
   /** It never turns to its anchor's other side (a card that hangs from its anchor), only along it, capped where it runs past the screen. */
   fixedSide?: boolean;
+  /**
+   * With an arrow: what the arrow points at, when not its anchor's centre:
+   * an element inside the anchor it stands beside (a badge in the card the
+   * float stands clear of), by element or selector.
+   */
+  pointsAt?: Element | string;
   /** The side of its anchor it would stand on. */
   side?: LayerSide;
   /** How far off its anchor it stands. */
@@ -115,7 +136,9 @@ export type LayerPlacement = Pick<
   | "alignOffset"
   | "collisionPadding"
   | "customAnchor"
+  | "beside"
   | "fixedSide"
+  | "pointsAt"
   | "side"
   | "sideOffset"
   | "spans"
@@ -360,6 +383,19 @@ function placeStyle(given: Placement): Record<string, string> {
   const fallbacks = block
     ? blockFallbacks(place, side)
     : inlineFallbacks(place, side);
+  // Beside what it points at before its anchor's other side, within the
+  // five tries Chromium makes: a side that holds it whole always takes it,
+  // so over its anchor is only where neither side does.
+  const tried =
+    place.beside && side === "bottom"
+      ? [
+          "--kit-beside-end",
+          "--kit-beside-end-kept",
+          "--kit-beside-start",
+          "--kit-beside-start-kept",
+          "flip-block",
+        ]
+      : fallbacks;
   return {
     "position-area": `${side} ${span}`,
     "margin-top": `${margin.top}px`,
@@ -372,7 +408,7 @@ function placeStyle(given: Placement): Record<string, string> {
     // whether a primitive already decides this: it does, and the kit had
     // overridden it with `most-block-size`, which sorts the base side in
     // too, so a top tooltip in the screen's upper half opened below.
-    "position-try-fallbacks": fallbacks.join(", "),
+    "position-try-fallbacks": tried.join(", "),
     // Its room's width (its area's, which spans it), less its margins.
     "inline-size": place.spans
       ? `calc(100% - ${margin.left + margin.right}px)`
@@ -453,6 +489,9 @@ const facing: Record<LayerSide, { x: number; y: number }> = {
   left: { x: 0, y: 0.5 },
 };
 
+/** A layer's glide to a new anchor, by its animation's id. */
+const GLIDE = "kit-anchor-glide";
+
 /** The box moved to a new anchor, gliding there from where it was drawn, on the compositor. */
 function glideFrom(layer: HTMLElement, from: DOMRect): void {
   const to = layer.getBoundingClientRect();
@@ -461,9 +500,27 @@ function glideFrom(layer: HTMLElement, from: DOMRect): void {
   if (Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5) {
     layer.animate(
       [{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }],
-      { duration: dur("--duration-slow"), easing: ease("--ease-drawer") }
+      {
+        id: GLIDE,
+        duration: dur("--duration-slow"),
+        easing: ease("--ease-drawer"),
+      }
     );
   }
+}
+
+/**
+ * The layer's box where it stands, not where its glide draws it on the way
+ * there: a side read mid-glide, from where it was drawn, read the side it
+ * left (a float gliding down past its next anchor read itself above it).
+ */
+function landedBox(layer: HTMLElement): DOMRect {
+  const box = layer.getBoundingClientRect();
+  if (!layer.getAnimations().some((one) => one.id === GLIDE)) {
+    return box;
+  }
+  const drawn = new DOMMatrixReadOnly(getComputedStyle(layer).transform);
+  return new DOMRect(box.x - drawn.e, box.y - drawn.f, box.width, box.height);
 }
 
 /**
@@ -526,6 +583,10 @@ function rename(
 const found = (at: Element | string): Element | null =>
   typeof at === "string" ? document.querySelector(at) : at;
 
+/** What a layer's arrow meets: the element its site points it at, else its anchor. */
+const aimOf = (place: Placement, anchor: DOMRect): DOMRect =>
+  (place.pointsAt && found(place.pointsAt)?.getBoundingClientRect()) || anchor;
+
 /**
  * The layer's attachment, on its fixed box round the surface: names its
  * anchor, writes where it stands, and reads the side it took at each open.
@@ -537,6 +598,24 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
   return (layer) => {
     const name = anchorName(KIND);
     layer.style.setProperty("position-anchor", name);
+    // What it points at, named for the tries that stand beside it
+    // (`beside`, design.css `--kit-beside-*`); its own anchor where it
+    // points at no other element.
+    const aim = anchorName(KIND);
+    layer.style.setProperty("--kit-aim", name);
+    $effect(() => {
+      const at = placement().pointsAt;
+      const el = at ? found(at) : null;
+      if (!(el && anchorable(el))) {
+        return;
+      }
+      nameOn(el, aim);
+      layer.style.setProperty("--kit-aim", aim);
+      return () => {
+        nameOff(el, aim);
+        layer.style.setProperty("--kit-aim", name);
+      };
+    });
     let anchor: Anchorable | null = null;
     let point: HTMLElement | null = null;
     let proxy: {
@@ -726,10 +805,10 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         };
       }
       due = null;
-      const box = layer.getBoundingClientRect();
-      const side = sideOf(box, at, wanted);
+      const box = landedBox(layer);
+      const side = sideOf(box, aimOf(place, at), wanted);
       const align = alignOf(box, at, side);
-      const meet = meetOf(box, at, side);
+      const meet = meetOf(box, aimOf(place, at), side);
       return () => {
         took = side;
         surface.dataset.side = side;
@@ -809,6 +888,11 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     const sync = (mounting = false) => {
       const open = isOpen(surfaceOf(layer));
       if (open && !wasOpen) {
+        // Kept in the page while shut, it opens over every float shown
+        // since it mounted (top-layer.ts).
+        if (!mounting) {
+          raise(layer);
+        }
         ask(true, mounting);
       }
       wasOpen = open;
@@ -828,8 +912,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         }
         const side = took;
         const meet = meetOf(
-          layer.getBoundingClientRect(),
-          anchor.getBoundingClientRect(),
+          landedBox(layer),
+          aimOf(untrack(placement), anchor.getBoundingClientRect()),
           side
         );
         return () => meetAt(surface, meet);
@@ -848,7 +932,26 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       delete layer.dataset.placing;
     }
 
+    // An arrow points at its anchor: a scroll under an open layer can turn
+    // it to another side or slide it along, so its placing is read again,
+    // in the frame's delivery, as the page scrolls.
+    const scrolled = () => {
+      if (wasOpen && anchor) {
+        ask(false);
+      }
+    };
+    const pointsAt = untrack(placement).arrow === true;
+    if (pointsAt) {
+      document.addEventListener("scroll", scrolled, {
+        capture: true,
+        passive: true,
+      });
+    }
+
     return () => {
+      if (pointsAt) {
+        document.removeEventListener("scroll", scrolled, { capture: true });
+      }
       sized.disconnect();
       states.disconnect();
       if (anchor) {
@@ -868,7 +971,9 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
 /**
  * The props of a layer's fixed box (`data-kit-layer`), its anchoring
  * attached: spread on the element round the surface, as bits-ui's own
- * wrapper's were. It stands in its surface's closed look until it is placed
+ * wrapper's were. It renders where it opens and stands in the top layer
+ * (top-layer.ts), so its surface climbs the ladder from the surface it
+ * opened in. It stands in its surface's closed look until it is placed
  * (`data-placing`).
  */
 export function layerProps(
@@ -881,6 +986,8 @@ export function layerProps(
   return {
     "data-kit-layer": "",
     "data-placing": "",
+    [createAttachmentKey()]: topLayer,
+    [createAttachmentKey()]: ownPresses,
     [createAttachmentKey()]: anchored(placement),
   };
 }

@@ -1,0 +1,29 @@
+/**
+ * CawCo's screen as it ships (Component Story Format 3, live components):
+ * the real Shell mounted whole over the parts' fleet (fleet.ts), its top
+ * bar, sidebar, pane and Caw's column, at a desk's width. The graph's View
+ * draws it at each width and in either scheme.
+ */
+import ShellLive from "./shell-live.svelte";
+
+export default {
+  title: "App/Screen",
+  component: ShellLive,
+  // Every dial's value is the screen's prop default (shell-live.svelte):
+  // the tokens' own sidebar room and the product's faces.
+  parameters: { viewport: 1440 },
+};
+
+/** A conversation open, three more beside it as tabs. */
+export const Conversation = {};
+
+/** caw-landing's page open in its tab. */
+export const ProjectPage = {
+  args: { open: "project" },
+  // The pane loads the project page on first need (PaneLeaf's `await
+  // projectPage()`), holding the screen until it is in: loaded here first,
+  // the screen stands drawn when its frame is read.
+  async beforeEach() {
+    await import("#lib/cawco/project/ProjectPage.svelte");
+  },
+};

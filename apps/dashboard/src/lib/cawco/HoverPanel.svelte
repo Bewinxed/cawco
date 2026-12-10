@@ -30,8 +30,11 @@
    * whose tail is still being read keeps the panel's size until it lands.
    *
    * Where it stands is the caller's: `above` a row of chips (`--x` along
-   * the row, clamped to `--span`, growing from `--origin`), or to the
-   * `right` of a list at `--x`/`--y` in the viewport. Either way a 4px
+   * the row, clamped to `--span`, growing from `--origin`), drawn in the
+   * row; or to the `right` of a list at `--x`/`--y` in the viewport, where
+   * it opens and in the top layer (ui/top-layer), over every clip round it.
+   * Either way it climbs the ladder from where it opens (a float, theme.css
+   * `surface`). Either way a 4px
    * bridge on the side facing the trigger keeps the pointer over the panel
    * as it crosses the gap. A `right` panel placed under or over its trigger
    * instead (a comment's chip) names its `edge` nearest the trigger: it
@@ -48,10 +51,8 @@
   import type { Attachment } from "svelte/attachments";
   import type { HTMLAttributes } from "svelte/elements";
   import type { TransitionConfig } from "svelte/transition";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import {
     dur,
     easeOut,
@@ -282,9 +283,6 @@
       }
     );
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const floatLevel = above("float");
 </script>
 
 {#if key}
@@ -298,7 +296,6 @@
        The 4px bridge between the panel and its trigger is its `after:`. -->
   <div
     {...rest}
-    data-level={floatLevel}
     class={elevatedVariants({
       look: "float",
       flush: true,
@@ -320,6 +317,7 @@
     }}
     in:panelIn
     out:panelOut
+    {@attach side === "right" ? topLayer : undefined}
     {@attach followed}
     {@attach entered ? morph({ width: true }) : undefined}
   >

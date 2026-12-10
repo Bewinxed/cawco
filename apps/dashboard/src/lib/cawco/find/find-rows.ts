@@ -18,6 +18,7 @@ import { findSecretWords } from "@cawco/core/words/find-secrets";
 import { workWords } from "@cawco/core/words/work";
 import type { Component } from "svelte";
 import type { AgentMarkState } from "#lib/components/ui/agent-mark/index.js";
+import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
 import {
   IconGlobe as Browser,
   IconResult as Canvas,
@@ -108,14 +109,27 @@ export interface Row {
   secrets: string[];
   /** Read out whole by a screen reader; a hidden secret said as such. */
   spoken: string;
-  /** The state word (or a thing's own first word) and its tone. */
-  state: { tone: Tone; word: string };
+  /**
+   * The state word (or a thing's own first word) and its tone. `heard`:
+   * the word is read out only, its mark already showing it (a session's
+   * working or idle mark, a project's or a machine's glyph). `dot`: the
+   * kit's status glyph that shows it in its place (a machine online or
+   * away).
+   */
+  state: {
+    tone: Tone;
+    word: string;
+    heard?: true;
+    dot?: { status: GlyphStatus; tone: "success" | "muted" };
+  };
   title: string;
   /** Its title's runs: a secret in it drawn as dots. */
   titleParts: Run[];
 }
 
 interface Shape {
+  /** Its word is read out only: the mark plays it plainly. */
+  heard?: true;
   /** What its harness's mark plays. */
   mark: AgentMarkState;
   tone: Tone;
@@ -123,9 +137,9 @@ interface Shape {
 }
 
 const STATE: Record<FindLiveState, Shape> = {
-  working: { mark: "working", tone: "live", word: "Working" },
+  working: { mark: "working", tone: "live", word: "Working", heard: true },
   "needs-you": { mark: "needs", tone: "attn", word: "Needs you" },
-  idle: { mark: "idle", tone: "quiet", word: "Idle" },
+  idle: { mark: "idle", tone: "quiet", word: "Idle", heard: true },
   sleeping: { mark: "idle", tone: "quiet", word: "Sleeping" },
   ended: { mark: "done", tone: "quiet", word: "Stopped" },
   unknown: { mark: "away", tone: "quiet", word: "Unreachable" },
@@ -278,8 +292,8 @@ const excerptText = (
   shown: ReadonlySet<string> = NONE_SHOWN
 ): string => spokenOf(excerpt.parts, shown);
 
-/** Who started it, in the row's words. */
-function roleOf(c: FindConversation): string {
+/** Who started it, in the row's words; none for the person's own session, the usual case. */
+function roleOf(c: FindConversation): string | null {
   switch (c.role) {
     case "delegate":
       return c.parent ? `delegate of ${c.parent.title}` : "delegate";
@@ -288,9 +302,8 @@ function roleOf(c: FindConversation): string {
     case "spin-off":
       return c.parent ? `spin-off of ${c.parent.title}` : "spin-off";
     case "session":
-      break;
+      return null;
   }
-  return "yours";
 }
 
 /** A result's key, which its secrets' keys begin with. */
@@ -456,7 +469,9 @@ function conversationRow(r: FindConversation, reason: Reason): Drawn {
     title: r.title,
     glyph: { agent: r.harness, state: s.mark },
     breathes: false,
-    state: { word: s.word, tone: s.tone },
+    state: s.heard
+      ? { word: s.word, tone: s.tone, heard: true }
+      : { word: s.word, tone: s.tone },
     meta: words(
       r.project?.name,
       fromTerminal ? null : roleOf(r),
@@ -514,7 +529,7 @@ const projectRow = (r: FindProject): Drawn => ({
   title: r.title,
   glyph: Project,
   breathes: false,
-  state: { word: "Project", tone: "quiet" },
+  state: { word: "Project", tone: "quiet", heard: true },
   meta: [],
   reason: null,
 });
@@ -523,8 +538,16 @@ const machineRow = (r: FindMachine): Drawn => ({
   title: r.title,
   glyph: Machine,
   breathes: false,
-  state: { word: r.online ? "Online" : "Offline", tone: "quiet" },
-  meta: ["machine"],
+  state: {
+    word: r.online ? "Online" : "Offline",
+    tone: "quiet",
+    heard: true,
+    // Online in the kit's success ink, as a machine row's presence is.
+    dot: r.online
+      ? { status: "idle", tone: "success" }
+      : { status: "away", tone: "muted" },
+  },
+  meta: [],
   reason: null,
 });
 
@@ -593,7 +616,14 @@ export const rowOf = (
   reason: Reason = "name",
   shown: ReadonlySet<string> = NONE_SHOWN
 ): Row =>
-  finish(result, result.lastActivity, drawnOf(result, reason), now, shown);
+  finish(
+    result,
+    // An online machine is there now, as its Online says: no age beside it.
+    result.kind === "machine" && result.online ? null : result.lastActivity,
+    drawnOf(result, reason),
+    now,
+    shown
+  );
 
 /** A report's why as its row's word; an artifact's is already its words (Needs you's line). */
 const WHY_WORD: Record<string, string> = {

@@ -283,7 +283,7 @@
         onclick={() => setRail(true)}
         type="button"
       >
-        <IconArchive aria-hidden="true" class="size-icon-md" />
+        <IconArchive aria-hidden="true" class="size-icon-16" />
         <span data-slot="rail-name" class="type-label writing-vertical-rl"
           >Archived</span
         >

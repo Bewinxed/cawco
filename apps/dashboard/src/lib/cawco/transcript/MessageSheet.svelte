@@ -2,7 +2,7 @@
   /**
    * A touch screen's way to the reader's message's actions, where nothing
    * hovers (MessageRow): one handle on the speaker line, standing at rest,
-   * the kit's ghost `icon-sm` with its 16px glyph and its finger's 44px area
+   * the kit's ghost `icon-sm` with its 20px glyph and its finger's 44px area
    * (`touch-hit`), opening the kit's bottom sheet titled "Message" with Copy,
    * Edit and Fork from here as the kit's rows, 44px each under a finger (The
    * 44 Touch Rule). A row offers only what the row would: an action the

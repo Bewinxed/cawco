@@ -5,16 +5,15 @@
  * false, floating-presence), so a press outside closes it and lands on what
  * it was pressed on, the focus left there (`pressedAway`). A submenu keeps
  * the pages' gutter from the screen's edge, as the popover does. Each
- * stands in its layer's box on its anchor (anchored.svelte.ts), one step
- * above the surface it opens in (theme.css `surface`), or, hung from a
- * HangCard (`hangs`), at the level the card rose to (`kitSurfaceLevel`).
- * Each is set up with its content.
+ * stands in its layer's box on its anchor (anchored.svelte.ts), where it
+ * opens, in the top layer, two steps above the surface it opens in
+ * (theme.css `surface`), or drawn by the HangCard it hangs as. Each is set
+ * up with its content.
  */
 
 import { numberOf } from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
 import { layerProps, type Placement } from "./anchored.svelte.js";
-import { kitSurfaceLevel, rise } from "./elevated/index.js";
 import { pressedAway } from "./floating-presence.js";
 import { highlight } from "./highlight/highlight.svelte.js";
 import { markMenuEnds } from "./menu-item/ends.js";
@@ -39,15 +38,13 @@ function ghost(content: () => HTMLElement | null): void {
 
 export function menuSurface(
   site: Parameters<typeof pressedAway>[0],
-  placement: () => Placement,
-  hangs: boolean
+  placement: () => Placement
 ) {
   const away = pressedAway(site);
   ghost(site.content);
   return {
     ...away,
     layer: layerProps(placement),
-    level: kitSurfaceLevel(hangs),
   };
 }
 
@@ -66,6 +63,5 @@ export function submenuSurface(content: () => HTMLElement | null) {
       collisionPadding: inset,
       below: true,
     })),
-    level: rise(),
   };
 }

@@ -1,7 +1,14 @@
 import {
   ARTIFACT_PICTURE,
+  PICTURE_VIEW,
   type PictureAsk,
 } from "@cawco/core/artifact-picture";
+import {
+  ARTIFACT_FIND,
+  type AskedElement,
+  type ElementsFound,
+  type FindAsk,
+} from "@cawco/core/element-asks";
 import { isRecord } from "@cawco/core/is-record";
 import {
   placeAtLink,
@@ -340,6 +347,52 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
   };
 
   /**
+   * Each of `elements` looked for on preview or page `row` as the person's
+   * panel draws it (`artifact_ask`, core element-asks.ts `ARTIFACT_FIND`):
+   * opened by the hub machine's daemon as {@link pictureOf} opens it, at
+   * the panel's width. Null when its current page can't answer: no daemon
+   * on the hub's machine, the page didn't open, or no answer came.
+   */
+  const findOn = async (
+    instance: InstanceRow,
+    row: ArtifactRow,
+    elements: AskedElement[],
+    signal: AbortSignal
+  ): Promise<ElementsFound | null> => {
+    const machineId = await ctx.ownMachineId;
+    if (!ctx.registry.agent(machineId)) {
+      return null;
+    }
+    const entered = enteredAt(instance, row);
+    if (entered instanceof ElysiaStatus) {
+      return null;
+    }
+    const { address, path, entry } = entered;
+    const asked = await ctx.machineCalls.readStoppable(
+      machineId,
+      ARTIFACT_FIND,
+      [
+        {
+          url: previewEnterUrl(
+            ctx.previewListeners.loopback(address.port),
+            entry.ticket,
+            path
+          ),
+          width: PICTURE_VIEW.width,
+          artifact: { id: row.id, kind: row.kind, name: row.name },
+          sync: `/__cawco/artifact/${row.id}`,
+          elements,
+        } satisfies FindAsk,
+      ],
+      { caller: "an artifact's elements", signal }
+    );
+    if (asked.kind !== "answered" || !asked.value.ok) {
+      return null;
+    }
+    return asked.value.result ?? null;
+  };
+
+  /**
    * Picture `png` kept at `path` in session `instance`'s workspace, the
    * boundary its spawns carry ({@link sessionWorkspace}) (`artifact_read`'s
    * `save`), written by the workspace's machine with the
@@ -399,6 +452,7 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
     openDiagramAsCanvas,
     browseAt,
     pictureOf,
+    findOn,
     keepPicture,
   };
 };

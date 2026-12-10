@@ -45,7 +45,7 @@
     dur,
     easeOut,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { standsOpen } from "#lib/platform/motion/hang.js";
+  import { grownOf, standsOpen } from "#lib/platform/motion/hang.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import AccountSwitch from "../accounts/AccountSwitch.svelte";
   import { forcePast, pickPastLimit } from "../accounts/limit-checks.svelte";
@@ -302,11 +302,12 @@
    * of those is not a reason to ask again.
    */
   /*
-   * Asked once the card stands open (its `grown`, motion/hang):
-   * the reading re-wraps the stats strip, and its height tween landing
-   * while the card grows resizes the card every frame, which takes the
-   * growth's clip off the compositor. A card already open (moving between
-   * tabs) asks at once.
+   * In a card that grows out of its anchor (motion/hang, the hang-card
+   * frames), asked once the card stands open (its `grown`): the reading
+   * re-wraps the stats strip, and its height tween landing while the card
+   * grows resizes the card every frame, which takes the growth's clip off
+   * the compositor. A card already open, or one that does not grow (the
+   * tab's popover), asks at once.
    */
   let rootEl = $state<HTMLElement>();
   let asked: string | null = null;
@@ -317,7 +318,7 @@
     const card = rootEl?.closest<HTMLElement>("[data-session-details-popover]");
     // As the card's motion said it stands (motion/hang `standsOpen`): its
     // animations, asked, styled the page in the middle of a tab switch.
-    if (!card || standsOpen(card)) {
+    if (!card || grownOf(card) === undefined || standsOpen(card)) {
       askPending = false;
       ask();
       return () => undefined;
@@ -889,7 +890,7 @@
     >
       <IconCheck
         aria-hidden="true"
-        class="size-icon-md flex-none text-success"
+        class="size-icon-16 flex-none text-success"
       />
       <span>{DONE[slot]()}</span>
     </p>
@@ -906,11 +907,10 @@
     data-slot="details-body"
     class="min-h-0 touch-pan-y overflow-y-auto overscroll-contain scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
   >
-    <!-- The head is the tab's own surface, continued through the junction
-         where the card hangs from the tab: the folder's label band. A
+    <!-- The head is the tab's own surface: the card's label band. A
          finger's vertical drag on the head is the card's own (a swipe up
-         folds it back into its tab, PaneTabs `swipeCardShut`), never the
-         body's scroll, which would take the touch away from it. -->
+         closes it, PaneTabs `swipeCardShut`), never the body's scroll,
+         which would take the touch away from it. -->
     <div data-slot="head" class="touch-pan-x bg-bg-2">
       <div
         class="flex items-start gap-space-3 px-space-4 pt-space-4 pb-space-1"

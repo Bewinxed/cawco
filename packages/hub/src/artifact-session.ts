@@ -26,8 +26,11 @@ type ArtifactTabSocket = ClientSocket & {
   close: (code?: number, reason?: string) => void;
 };
 
-/** What a tab shows: its artifact as the panel would, the browser it shows, and its session's open ask for that browser. */
-type Shown = Pick<ArtifactSessionFrame, "ask" | "browser" | "preview">;
+/** What a tab shows: its artifact as the panel would, the browser it shows, its session's open ask for that browser, and the questions open on its artifact's elements. */
+type Shown = Pick<
+  ArtifactSessionFrame,
+  "ask" | "browser" | "preview" | "questions"
+>;
 /** The session's row as a tab names it. */
 type Session = ArtifactSessionFrame["session"];
 type Machines = ArtifactSessionFrame["machines"];

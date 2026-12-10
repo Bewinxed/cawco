@@ -69,7 +69,9 @@ const HUB_SOCKET = /^\/ws(?:[/?]|$)/u;
 
 /**
  * The house faces (scripts/house-faces.ts), written into `src/house-faces/`
- * before Tailwind reads app.css, which imports its `faces.css`.
+ * before Tailwind reads app.css, which imports its `wordmark.css`; each font
+ * set's `<set>.css` the page links while that set is in use
+ * (lib/platform/face-sheets.ts).
  *
  * The `first` pieces are the faces the first paint sets its text in: each
  * face's latin characters the dashboard's own text draws (the script says

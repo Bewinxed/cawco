@@ -68,10 +68,10 @@
     "calc(var(--radius-xl) - var(--radius-lg) + var(--spacing-space-4))";
   /** A station's line: its mark, its name, where it stands, its chevron. */
   const STATION_COLS =
-    "var(--spacing-icon-md) auto minmax(0, 1fr) var(--spacing-icon-md)";
+    "var(--spacing-icon-16) auto minmax(0, 1fr) var(--spacing-icon-16)";
   /** An open station's words start where its name does: past the mark and the line's padding. */
   const STATION_INDENT =
-    "calc(var(--spacing-icon-md) + var(--spacing-space-2) * 2)";
+    "calc(var(--spacing-icon-16) + var(--spacing-space-2) * 2)";
   const ORDER: Station[] = ["join", "address", "secure", "keep", "phone"];
   const NAMES: Record<Station, string> = {
     join: "Join",
@@ -327,7 +327,7 @@
                   type="button"
                 >
                   <span
-                    class="mark-cell grid size-icon-md place-items-center"
+                    class="mark-cell grid size-icon-16 place-items-center"
                     data-box
                   >
                     {#if state === "done" || state === "failed" || state === "skipped"}
@@ -340,7 +340,7 @@
                     {:else}
                       <span
                         class={[
-                          "box-border grid size-icon-md place-items-center rounded-pill border type-meta leading-none num before:content-data-n",
+                          "box-border grid size-icon-16 place-items-center rounded-pill border type-meta leading-none num before:content-data-n",
                           state === "open"
                             ? "border-accent text-accent"
                             : "border-ui-2 text-tx-2",
@@ -358,17 +358,17 @@
                   >
                   <span
                     data-box
-                    class="grid size-icon-md place-items-center text-tx-2"
+                    class="grid size-icon-16 place-items-center text-tx-2"
                   >
                     {#if open || shown === station}
                       <IconChevronDown
                         aria-hidden="true"
-                        class="size-icon-md"
+                        class="size-icon-16"
                       />
                     {:else}
                       <IconChevronRight
                         aria-hidden="true"
-                        class="size-icon-md"
+                        class="size-icon-16"
                       />
                     {/if}
                   </span>
@@ -442,10 +442,10 @@
               style:--station-cols={STATION_COLS}
             >
               <span
-                class="mark-cell grid size-icon-md place-items-center"
+                class="mark-cell grid size-icon-16 place-items-center"
                 data-box
               >
-                <IconNotYet class="size-icon-md text-tx-2" />
+                <IconNotYet class="size-icon-16 text-tx-2" />
               </span>
               <span class="col-start-2 col-end-4 min-w-0"
                 >Then {andList(ahead.map((one) => NAMES[one]))}</span

@@ -88,8 +88,8 @@ export interface DelegateWaitsDeps {
   readonly instance: (id: string) => InstanceRow | undefined;
   /** A session as a link to it, labelled by its board title. */
   readonly link: (row: InstanceRow) => string;
-  /** The kind of the hub's own ask kept under `requestId` (asks.ts), if it is one. */
-  readonly owned: (requestId: string) => AskRecord["asked"]["kind"] | undefined;
+  /** What the hub's own ask kept under `requestId` asks (asks.ts), if it is one. */
+  readonly owned: (requestId: string) => AskRecord["asked"] | undefined;
   /** The parent the asks of `asker` go to now; none for a session with no parent that can take them. */
   readonly parentOf: (asker: InstanceRow) => InstanceRow | undefined;
   /**
@@ -242,13 +242,17 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
     /**
      * Whether only the person may answer `ask`: one the hub raised and
      * settles itself (an approval, a browser or connect ask, a move, a
-     * memory or design proposal). A question and a session's own prompt its
-     * parent may answer.
+     * memory or design proposal), or a question on an artifact's screen. Any
+     * other question and a session's own prompt its parent may answer.
      */
     personOnly(ask: ArrivingAsk): boolean {
       const owned = deps.owned(ask.requestId ?? "");
       if (owned) {
-        return owned === "approve";
+        // A question on an artifact's screen is answered by his press there.
+        return (
+          owned.kind === "approve" ||
+          (owned.kind === "question" && owned.on !== undefined)
+        );
       }
       return personsAsk(ask);
     },

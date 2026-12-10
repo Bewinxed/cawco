@@ -6,7 +6,7 @@
 
   /** Peek and Archive: the row's end actions, one recipe. */
   const ROW_ACTION =
-    "touch-hit focus-inset inline-grid flex-none place-items-center size-(--action-size) me-space-2 border-none border-current rounded-xs bg-transparent text-tx-2 transition-control can-hover:absolute can-hover:inset-y-0 can-hover:end-(--action-end) can-hover:my-auto can-hover:me-0 can-hover:bg-ui can-hover:opacity-0 can-hover:group-data-current/session-row:bg-ui group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 hover:not-group-data-current/session-row:text-tx group-data-current/session-row:text-accent group-data-swiping/session-row:translate-x-(--swipe-x) light:hover:not-group-data-current/session-row:bg-ui-2 dark:hover:not-group-data-current/session-row:bg-ui group-not-data-swiping/session-row:transition-control-slide";
+    "touch-hit focus-inset inline-grid flex-none place-items-center size-(--action-size) me-space-2 border-none border-current rounded-xs bg-transparent text-tx-2 transition-control can-hover:absolute can-hover:inset-y-0 can-hover:end-(--action-end) can-hover:my-auto can-hover:me-0 can-hover:bg-ui can-hover:opacity-0 can-hover:group-data-current/session-row:bg-ui group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 hover:not-group-data-current/session-row:text-tx group-data-swiping/session-row:translate-x-(--swipe-x) light:hover:not-group-data-current/session-row:bg-ui-2 dark:hover:not-group-data-current/session-row:bg-ui group-not-data-swiping/session-row:transition-control-slide";
 
   /**
    * The selection pill for a list of these rows (highlight): it sits under
@@ -239,7 +239,7 @@
   /** Where a row's fault, note and question start: where its title does. */
   const faultIndent = $derived(
     compact
-      ? "calc(var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-space-4)))"
+      ? "calc(var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-icon-16)))"
       : "calc(var(--spacing-space-3) + var(--spacing-space-4) + var(--spacing-space-2))"
   );
   const faultEnd = $derived(
@@ -417,8 +417,8 @@
   <span
     data-slot="words"
     class="mark-line flex flex-col min-w-0 flex-auto group-hover/session-row:group-data-archivable/session-row:me-(--words-room) group-hover/session-row:group-data-peek/session-row:me-(--words-room) can-hover:group-focus-within/session-row:group-data-archivable/session-row:me-(--words-room) can-hover:group-focus-within/session-row:group-data-peek/session-row:me-(--words-room) group-hover/session-row:group-data-archivable/session-row:group-data-peek/session-row:me-(--words-room-2) can-hover:group-focus-within/session-row:group-data-archivable/session-row:group-data-peek/session-row:me-(--words-room-2)"
-    style:--words-room="calc(var(--action-size) + var(--spacing-space-1))"
-    style:--words-room-2={"calc(2 * (var(--action-size) + var(--spacing-space-1)))"}
+    style:--words-room={"max(0px, calc(var(--action-end) + var(--action-size) + var(--spacing-space-1) - var(--row-end) - var(--trail-w, 0px) - var(--end-gap)))"}
+    style:--words-room-2={"max(0px, calc(var(--action-end) + 2 * var(--action-size) + 2 * var(--spacing-space-1) - var(--row-end) - var(--trail-w, 0px) - var(--end-gap)))"}
     style:--title-w="calc(100% + var(--spacing-space-1) * 2)"
   >
     {#if draft !== null}
@@ -449,7 +449,7 @@
         data-stopped={stopped ? true : undefined}
         title={concluded}
         class={[
-          "block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-label",
+          "block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-body",
           quiet && "font-normal",
           stopped
             ? "text-danger"
@@ -464,7 +464,7 @@
     {#if !compact}
       <!-- mark-text: a line of text, trimmed by the words. -->
       <span
-        class="mark-text block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2 group-data-current/session-row:text-accent"
+        class="mark-text block min-h-space-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-meta text-tx-2"
       >
         {#if pending || renaming !== null}
           <!-- What is on its way, in the meta line's place: the spinner, then
@@ -492,19 +492,22 @@
   {/if}
   <!-- The trailing column is as wide as the wider of its two cells and
        never yields. The row's gap is a mark's; words and what trails them
-       sit closer (in a tree, the row's own gap). The age, at the title
+       sit closer (in a tree, the row's own gap: --end-gap, what stands
+       between them). While the row's controls show (under a desk's pointer
+       or the focus), they stand in its place at the row's end and it steps
+       out of sight, keeping its room. The age, at the title
        line's end: only as wide as it is, so the title keeps the rest; its
        right edge is the row's, the same down the list. In a tree the ages
        stand in one column, as wide as the longest ("59m"), right aligned. -->
   <span
     data-slot="end"
-    class="flex flex-col min-w-0 flex-none items-end ms-(--end-pull) group-data-compact/session-row:ms-0"
+    class="flex flex-col min-w-0 flex-none items-end ms-(--end-pull) group-data-compact/session-row:ms-0 can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible"
     style:--end-pull="calc(var(--spacing-space-1) - var(--spacing-space-2))"
     {@attach trailWidth}
   >
     <span
       data-slot="num"
-      class="num mark-line flex items-center min-h-space-4 whitespace-nowrap type-meta text-tx-2 group-data-current/session-row:text-accent group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3"
+      class="num mark-line flex items-center min-h-space-4 whitespace-nowrap type-meta text-tx-2 group-data-compact/session-row:justify-end group-data-compact/session-row:w-ch-3"
       title={pending ?? hint}
     >
       {#if compact && (pending || renaming !== null)}
@@ -522,11 +525,17 @@
 {#snippet body(trigger: Record<string, unknown>)}
   <!-- Hover and selection are the list's (highlight: the rail's one ghost,
        the list's own pill), so a row never paints a second one under them.
-       Peek and Archive sit at the row's end (--action-size square): at a
-       desk they take no room until wanted, rising over the row's words,
-       block-centred on the row, a step left of the trailing column (the
-       row's end padding, then the column's measured width, --action-end), so
-       neither the age nor the count is ever under them. A finger drawing the
+       Peek and Archive sit at the row's end (--action-size square, the xs
+       control, a step inside even the compact row, as a heading's controls
+       are: SidebarHead): at a
+       desk they take no room until wanted, rising over the row's end in the
+       trailing column's place, which steps out of sight while they show
+       (owner, on the reference layout: "all icons that show up on hover
+       should align end"). Peek is the last, its glyph's end on the age's
+       end (--action-end: the row's end padding, --row-end, less the
+       button's own room round its glyph), Archive a step before it; the
+       words yield only what the controls take past the trailing column's
+       room. A finger drawing the
        row left (`data-swiping`, --swipe): the row and its Peek follow it, and
        "Archive" is uncovered behind them, as wide as the drag; up and down
        stays the list's. Moved only while a finger is on it: a `translate` at
@@ -544,8 +553,9 @@
        under the row starts where its title does, per size. -->
   <div
     data-slot="item"
-    class="group/session-row relative flex items-center rounded-sm text-tx transition-control data-current:text-accent data-stale:opacity-55 data-archivable:touch-pan-y"
+    class="group/session-row relative flex items-center rounded-sm text-tx transition-control data-stale:opacity-55 data-archivable:touch-pan-y"
     data-archivable={onarchive ? true : undefined}
+    data-acts={onarchive || showPeek ? true : undefined}
     data-branch-item
     data-compact={compact || undefined}
     data-context={context || undefined}
@@ -556,8 +566,14 @@
     data-regroup={regroup}
     onfocusin={onarchive && !armed ? reachAll : undefined}
     onpointerenter={onarchive && !armed ? reach : undefined}
-    style:--action-size="var(--spacing-control-sm)"
-    style:--action-end={"calc(var(--spacing-space-3) + var(--trail-w, 0px) + var(--spacing-space-1))"}
+    style:--action-size="var(--spacing-control-xs)"
+    style:--row-end={compact
+      ? "var(--spacing-space-2)"
+      : "var(--spacing-space-3)"}
+    style:--end-gap={compact
+      ? "var(--spacing-space-2)"
+      : "var(--spacing-space-1)"}
+    style:--action-end={"calc(var(--row-end) - (var(--action-size) - var(--spacing-icon-16)) / 2)"}
     style:--swipe-x="calc(var(--swipe, 0px) * -1)"
     {@attach onarchive
       ? swipeToArchive(onarchive, (now) => {
@@ -569,12 +585,13 @@
     {#if onarchive && swiping}
       <!-- What a finger uncovers as it draws the row away: a step under
            the row on the ladder (`recess`), cut into the list. Drawn only
-           while a finger draws it: a desk's rows never are. -->
+           while the row is drawn away (`data-swiping`): at rest its edge
+           stood as a sliver at the row's end, and its words past it. -->
       <span
         aria-hidden="true"
-        class="mark-line absolute inset-y-0 end-0 flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none"
+        class="mark-line absolute inset-y-0 end-0 hidden group-data-swiping/session-row:flex items-center justify-center gap-space-1 w-(--reveal-w) overflow-hidden rounded-se-sm rounded-ee-sm recess text-accent type-meta whitespace-nowrap pointer-events-none"
         style:--reveal-w="var(--swipe, 0px)"
-        ><IconArchive class="flex-none size-icon-md" /><span>Archive</span
+        ><IconArchive class="flex-none size-icon-16" /><span>Archive</span
         ></span
       >
     {/if}
@@ -586,8 +603,8 @@
         class="flex flex-auto items-center gap-space-2 min-w-0 min-h-space-8 coarse:min-h-control-lg py-space-1 pl-space-3 pr-space-3 text-inherit no-underline rounded-inherit group-data-compact/session-row:gap-space-2 group-data-compact/session-row:min-h-row-compact coarse:group-data-compact/session-row:min-h-control-lg group-data-compact/session-row:py-0 group-data-compact/session-row:pl-space-2 group-data-compact/session-row:pr-space-2 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide"
         data-rail-row
         style:--mark-hit-max={compact
-          ? "calc((var(--spacing-row-compact) - var(--mark-size, var(--spacing-space-4))) / 2 + var(--spacing-space-1))"
-          : "calc((var(--spacing-control-lg) - calc(var(--spacing) * 4.5)) / 2 + var(--spacing-space-1))"}
+          ? "calc((var(--spacing-row-compact) - var(--mark-size, var(--spacing-icon-16))) / 2 + var(--spacing-space-1))"
+          : "calc((var(--spacing-control-lg) - var(--spacing-icon-16)) / 2 + var(--spacing-space-1))"}
         style:--mark-hit-gap={compact
           ? "var(--spacing-space-2)"
           : "var(--spacing-space-2)"}
@@ -614,8 +631,8 @@
         data-share="session:{sessionId}"
         {href}
         style:--mark-hit-max={compact
-          ? "calc((var(--spacing-row-compact) - var(--mark-size, var(--spacing-space-4))) / 2 + var(--spacing-space-1))"
-          : "calc((var(--spacing-control-lg) - calc(var(--spacing) * 4.5)) / 2 + var(--spacing-space-1))"}
+          ? "calc((var(--spacing-row-compact) - var(--mark-size, var(--spacing-icon-16))) / 2 + var(--spacing-space-1))"
+          : "calc((var(--spacing-control-lg) - var(--spacing-icon-16)) / 2 + var(--spacing-space-1))"}
         style:--mark-hit-gap={compact
           ? "var(--spacing-space-2)"
           : "var(--spacing-space-2)"}
@@ -659,7 +676,7 @@
             style:--archive-end={"calc(var(--action-end) + var(--action-size) + var(--spacing-space-1))"}
             type="button"
           >
-            <IconArchive aria-hidden="true" class="size-icon-md" />
+            <IconArchive aria-hidden="true" class="size-icon-16" />
           </button>
         {/snippet}
       </Tip>
@@ -673,7 +690,7 @@
           <!-- A fine pointer finds it on hover or focus; a touch screen
                always shows it, in the row's flow at its end, with the
                house's 44px of touch area (`touch-hit`), its glyph the
-               house's touch size (`icon-lg`, the bar's symbols): at 16px its
+               house's touch size (`icon-20`, the bar's symbols): at 16px its
                duotone read faint at arm's length. A phone has no peek: the
                button is never drawn there (peek.svelte.ts), and the narrow
                query holds before the page is live. -->
@@ -687,7 +704,7 @@
           >
             <IconMaximize
               aria-hidden="true"
-              class="size-icon-md coarse:size-icon-lg"
+              class="size-icon-16 coarse:size-icon-20"
             />
           </button>
         {/snippet}

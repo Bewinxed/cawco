@@ -53,7 +53,7 @@
       <Table.Cell variant="ledger-stacks">
         <span class="mark-line inline-flex items-center gap-space-1 text-tx">
           {#if isCurrent(machine)}
-            <IconCheck class="size-icon-md shrink-0 text-green" />
+            <IconCheck class="size-icon-16 shrink-0 text-green" />
           {/if}
           <code data-slot="num" class="num type-code">{runningOf(machine)}</code
           >

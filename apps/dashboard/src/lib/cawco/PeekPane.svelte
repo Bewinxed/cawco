@@ -352,7 +352,7 @@
                belongs to a project. -->
           {#if cwd}
             <IconFolder
-              class="identity-ink size-icon-md shrink-0"
+              class="identity-ink size-icon-16 shrink-0"
               style="--identity-h: {folderPrefs.hue(cwd)}"
             />
           {/if}
@@ -365,7 +365,7 @@
               class="inline-flex flex-none text-tx-2"
               aria-label={host}
               role="img"
-              title={host}><OsMark class="size-space-4" os={machine.os} /></span
+              title={host}><OsMark class="size-icon-16" os={machine.os} /></span
             >
           {/if}
         </h2>
@@ -631,7 +631,7 @@
           <p class="type-body wrap-break-word whitespace-pre-wrap">
             {streamed}
             <span
-              class="inline-block h-icon-md w-space-1 rounded-xs bg-accent/60 align-text-bottom"
+              class="inline-block h-icon-16 w-space-1 rounded-xs bg-accent/60 align-text-bottom"
             ></span>
           </p>
         {/if}

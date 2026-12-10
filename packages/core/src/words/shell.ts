@@ -7,14 +7,33 @@ export const shellWords = {
   /** The theme switch, named for the theme it stands in. */
   lightMode: "Light mode",
   darkMode: "Dark mode",
+  /** The Font menu beside it: its button, and each font set by name. */
+  font: "Font",
+  fontSets: {
+    source: "Source",
+    plex: "IBM Plex",
+    atkinson: "Atkinson Hyperlegible",
+  },
   /** The ⌘K search's button. */
   jumpToSession: "Jump to session",
   /** The error page's title, a missing page or any other failure. */
   pageNotFound: "Page not found",
   somethingWentWrong: "Something went wrong",
+  /** The phone sheet's search, by what it finds. */
+  searchAll: "Search sessions, projects, machines",
+  /** The app's places: the board of every machine's sessions, and the files of the conversation on screen. */
+  fleet: "Fleet",
+  files: "Files",
+  /** The Files row's name with its count. */
+  filesCounted: (count: number) => `Files, ${count}`,
   /** The sessions page with no machine to run on. */
   noMachines: "Connect a machine to run sessions",
   noneOnline: "None of your machines are online",
+  /** Under it: what a machine is for, then where to look once some dropped. */
+  noMachinesLine:
+    "Sessions run on your own machines. Install CawCo on one and it joins this fleet.",
+  noneOnlineLine:
+    "Sessions run on a machine that is online. See which ones dropped and why.",
   /** A transcript reading what it missed. */
   catchingUp: "Catching up…",
   /** A cut error's way to its whole text. */

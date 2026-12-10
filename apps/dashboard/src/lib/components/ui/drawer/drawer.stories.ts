@@ -18,7 +18,7 @@ export default {
     ],
     height: 300,
   },
-  parameters: { viewport: "phone" },
+  parameters: { viewport: 390 },
 };
 
 /** Open, asking where a session moves. */

@@ -14,7 +14,8 @@
    * `--foot-fade`. It is solid at its foot. With `solid` (a length from
    * the foot) it is solid that high, then dissolves over `--spacing-space-8`: rows
    * pass behind it as they pass behind the pill, and nothing stands over
-   * words being read.
+   * words being read. It dissolves into the ground it stands on
+   * (`--ground`, the pane's).
    */
   import { fade } from "svelte/transition";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
@@ -31,7 +32,7 @@
   style:--foot-fade-h={solid === undefined
     ? "var(--composer-clearance, calc(var(--spacing) * 24))"
     : `calc(${solid} + var(--spacing-space-8))`}
-  style:--foot-fade-image={"linear-gradient(to top, var(--color-bg-2) 22%, color-mix(in oklch, var(--color-bg-2) 0%, transparent))"}
-  style:--foot-fade-standing-image={"linear-gradient(to top, var(--color-bg-2) var(--fade-solid), color-mix(in oklch, var(--color-bg-2) 0%, transparent))"}
+  style:--foot-fade-image={"linear-gradient(to top, var(--ground) 22%, color-mix(in oklch, var(--ground) 0%, transparent))"}
+  style:--foot-fade-standing-image={"linear-gradient(to top, var(--ground) var(--fade-solid), color-mix(in oklch, var(--ground) 0%, transparent))"}
   transition:fade={{ duration: dur("--duration-fast"), easing: easeOut }}
 ></div>

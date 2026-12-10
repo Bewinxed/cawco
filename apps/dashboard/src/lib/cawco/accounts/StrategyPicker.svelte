@@ -16,10 +16,7 @@
   } from "@cawco/core/accounts";
   import { accountsWords } from "@cawco/core/words/accounts";
   import { tick } from "svelte";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import {
     NativeSelect,
     NativeSelectOption,
@@ -125,9 +122,6 @@
       ?.querySelectorAll<HTMLElement>('[data-slot="strategy-picker-card"]')
       [next]?.focus();
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <div data-slot="picker" class="@container flex flex-col gap-space-3">
@@ -142,7 +136,6 @@
       {@const checked = choice.strategy === strategy.id}
       <!-- biome-ignore lint/a11y/useSemanticElements: the card is a radio holding its own controls (Pinned's account, Fill first's order), which a native radio or button cannot hold -->
       <div
-        data-level={panelLevel}
         class={elevatedVariants({
           look: "inset",
           press: true,
@@ -176,7 +169,7 @@
         >
           <span
             aria-hidden="true"
-            class="grid size-icon-md flex-none place-items-center rounded-pill border-2 border-tx-2 transition-[border-color] duration-(--duration-base) ease-out group-aria-checked:border-accent"
+            class="grid size-icon-16 flex-none place-items-center rounded-pill border-2 border-tx-2 transition-[border-color] duration-(--duration-base) ease-out group-aria-checked:border-accent"
           >
             <span
               class="size-space-2 scale-50 rounded-pill bg-accent opacity-0 transition-[scale,opacity] duration-(--duration-base) ease-out group-aria-checked:scale-100 group-aria-checked:opacity-100"
@@ -242,7 +235,7 @@
     </p>
   {/if}
   <p class="mark-line type-meta flex items-center gap-space-2 text-tx-2">
-    <IconSubagent class="size-icon-md" />
+    <IconSubagent class="size-icon-16" />
     <span>{words.forks}</span>
   </p>
 </div>

@@ -481,7 +481,7 @@
          frame's inner radius. -->
     <div
       data-slot="location-section-field"
-      class="control min-w-0 rounded-sm control-field data-locked:bg-bg-2"
+      class="control min-w-0 rounded-sm control-field data-locked:control-static"
       data-locked={locked || undefined}
     >
       <div
@@ -494,7 +494,7 @@
           <span class={LEAD}
             ><FolderOpen
               data-location-section-lead
-              class="size-icon-md text-orange"
+              class="size-icon-16 text-orange"
             /></span
           >
           <input
@@ -537,11 +537,11 @@
                 variant="neutral"
               >
                 {#if browsing}
-                  <Up class="size-icon-md flex-none text-tx-2" /><span
+                  <Up class="size-icon-16 flex-none text-tx-2" /><span
                     >{spawnWords.location.close}</span
                   >
                 {:else}
-                  <Search class="size-icon-md flex-none text-tx-2" />
+                  <Search class="size-icon-16 flex-none text-tx-2" />
                   <span>{spawnWords.location.browse}</span>
                 {/if}
               </Button>
@@ -646,7 +646,7 @@
                       width="shrink"
                     >
                       <Folder
-                        class="size-icon-md flex-none"
+                        class="size-icon-16 flex-none"
                         style={`color:${folder.name.startsWith(".") ? "var(--color-tx-2)" : "var(--color-orange)"}`}
                       />
                       <span data-slot="name" class="min-w-0 flex-1 truncate"
@@ -659,7 +659,7 @@
                           >{spawnWords.location.gitRepository}</span
                         >
                       {/if}
-                      <Right class="size-icon-md flex-none text-tx-2" />
+                      <Right class="size-icon-16 flex-none text-tx-2" />
                     </Button>
                   {/each}
                   {#if !folders.length}

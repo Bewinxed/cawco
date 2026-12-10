@@ -54,7 +54,7 @@
   import { parkedWords } from "@cawco/core/words/parked";
   import { getContext, setContext, tick, untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import {
@@ -488,7 +488,7 @@
   }
 
   /** What the note is for, in the program's words, else a note. */
-  const noteFor = $derived(props.note ? String(props.note) : "a note");
+  const noteFor = $derived(props.note ? String(props.note) : words.aNote);
   /** "Add a note" was pressed, and the field has not been left empty since. */
   let noteAsked = $state(false);
   /** The note stands open: asked for, or holding words. */
@@ -553,14 +553,10 @@
       noteAsked = false;
     }
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("panel");
 </script>
 
 <!-- `data-bare`: it stands in a surface of its own (the composer's), which draws its edge, fill and padding, and writes its picks through its host: it carries no `data-cawco-choice`, so a page's overlay round that surface (the design graph's stage) never stores a press on it as the page's own pick. -->
 <article
-  data-level={host.bare ? undefined : ownLevel}
   class={host.bare
     ? cn(
         "relative",
@@ -678,14 +674,14 @@
             disabled={!bridge()}
             onclick={askNote}
             size="sm"
-            variant="ghost">Add {noteFor}</Button
+            variant="ghost">{words.addNote(noteFor)}</Button
           >
         </div>
         <div bind:this={noteField}>
           <div class="flex flex-col gap-space-2">
             <!-- Its field has its id, as every field of a page does, and `data-cawco-unkept`: the overlay keeps a page's named fields as answers of their own (preview overlay/fields.ts `keyOf`), and the note is this card's, written through `cawco.note` alone. Named by this line. -->
             <span class="type-label text-tx-2" id={`decision-${id}-note-label`}
-              >Note</span
+              >{words.noteField}</span
             >
             <Textarea
               bind:ref={field}
@@ -696,7 +692,9 @@
               disabled={!bridge()}
               onblur={leftNote}
               oninput={typed}
-              placeholder={props.note ? String(props.note) : "Anything to add"}
+              placeholder={props.note
+                ? String(props.note)
+                : words.notePlaceholder}
               rows={1}
             />
           </div>

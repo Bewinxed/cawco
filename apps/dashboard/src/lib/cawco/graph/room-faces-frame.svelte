@@ -69,6 +69,7 @@
 
 {#if drawer}
   <div
+    data-layer-frame
     class="relative h-37 w-(--frame-w) overflow-clip bg-bg"
     style:--frame-w={`${width}px`}
     bind:this={layer}
@@ -90,7 +91,6 @@
           modal={false}
           onOpenAutoFocus={(event: Event) => event.preventDefault()}
           ownHead
-          portalProps={{ disabled: true }}
           title={roomName}
           trapFocus={false}
         >

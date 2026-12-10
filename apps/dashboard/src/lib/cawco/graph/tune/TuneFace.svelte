@@ -54,7 +54,7 @@
       class="mark-line m-0 flex min-w-0 items-start gap-space-2 rounded-sm border border-caution/30 bg-bg-2 px-space-2 py-space-2 type-meta text-caution text-pretty"
       role="status"
     >
-      <IconWarningTriangle class="size-icon-sm flex-none" data-box />
+      <IconWarningTriangle class="size-icon-16 flex-none" data-box />
       <span class="min-w-0 wrap-anywhere">{session.refusal}</span>
     </p>
   {/if}
@@ -118,7 +118,7 @@
         aria-hidden="true"
         class="flex size-control-md items-center justify-center rounded-pill bg-bg-2 text-tx-2"
       >
-        <IconTuneLinear class="size-icon-md" />
+        <IconTuneLinear class="size-icon-16" />
       </span>
       <p class="m-0 max-w-48 type-meta text-tx-2 text-pretty">
         {tuneFaceWords.empty}

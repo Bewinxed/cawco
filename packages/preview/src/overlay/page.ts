@@ -120,6 +120,7 @@ import { cutShort } from "@cawco/core/words/helpers";
 import { quote } from "@cawco/providers/quote";
 import { type Alone, startAlone } from "./alone";
 import { artifact, type Link, NO_ARTIFACT, type State } from "./artifact";
+import { startAsks } from "./asks";
 import { here, mark, markOf } from "./boot";
 import { type Changes, startChanges } from "./changes";
 import {
@@ -4533,6 +4534,8 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
   {
     // Tune: an element chosen by a click or a point, its changes drawn, cleared, kept.
     ...tuneAsks(),
+    // An agent's questions on the page's elements: followed, worn, pictured (asks.ts).
+    ...startAsks({ locate, post }),
     "cawco:hello": (message) => {
       greeted = true;
       ready();

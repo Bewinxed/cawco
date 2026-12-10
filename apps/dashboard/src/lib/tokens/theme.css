@@ -35,14 +35,29 @@
     /* Flexoki's dark base, as it ships (its slight warmth kept: owner,
        2026-11-24, "the dark tone of flexoki shouldn't be changed"). */
     --base-black: #100f0f;
+    /* A step under Flexoki's black, as far below it as its 950 stands
+       above it: the ladder's ground under the page by night (level -1,
+       scripts/tokens.ts `NIGHT_UNDER`). */
+    --base-1000: #060505;
     --base-950: #1c1b1a;
     --base-900: #282726;
     --base-850: #343331;
     --base-800: #403e3c;
     --base-750: #4c4a47;
     --base-700: #575653;
+    /* Flexoki's middle base, as it ships: the steps a border and its states
+       take past the ladder's grounds (scripts/lib/ladder.ts). */
+    --base-600: #6f6e69;
+    --base-500: #878580;
+    --base-400: #9f9d96;
     --base-300: #b7b5ac;
     --base-200: #cecdc3;
+    /* Flexoki's light base, as it ships: the ladder's grounds by day take
+       each step's lightness with its colour removed (scripts/lib/ladder.ts). */
+    --base-150: #dad8ce;
+    --base-100: #e6e4d9;
+    --base-50: #f2f0e5;
+    --base-paper: #fffcf0;
 
     --red-47: oklch(47% 0.165 27.8);
     --red-68: oklch(68% 0.169 28.4);
@@ -169,6 +184,9 @@
   /* The composer field's width that holds its full hint on one line, in the
      field's own face (design.css `hint-fit`): the hint stands some 35ch. */
   --container-hint-full: 36ch;
+  /* A session's card in the house hover panel (HoverPanel: SessionCard,
+     opened from a session's chip or its row). */
+  --container-session-card: calc(var(--spacing) * 90);
 
   --layer-bar: 50;
   --layer-sheet: 80;
@@ -187,21 +205,25 @@
   --spacing-space-6: calc(var(--spacing) * 6);
   --spacing-space-8: calc(var(--spacing) * 8);
 
-  --spacing-icon-sm: calc(var(--spacing) * 3);
-  --spacing-icon-md: calc(var(--spacing) * 4);
-  --spacing-icon-lg: calc(var(--spacing) * 5);
-  /* A key's symbol (IconKeySymbol): its 16-unit grid's 2-to-14 band at the
-     cap height of the words beside it, whatever the face; a length of the
-     face, off the 4px grid, so outside the spacing scale. */
-  --icon-cap: calc(4cap / 3);
+  /* The icon scale: every icon draws at one of its three steps, and the
+     build refuses any other size (scripts/lint/design/icon-size.mjs). The
+     step an icon takes is its text's (Apple's HIG, SF Symbols: a symbol is
+     sized against the words beside it), said once by the type role that
+     sets those words (`--type-icon` below): 16 beside the meta, label and
+     body sizes, in dense rows, lists and chips; 20 beside a title, and in a
+     glyph-only control and a bar's items (ui/button, ui/bar-glass); 24 for
+     a large mark (an empty state, a page's head mark, the KPI size). */
+  --spacing-icon-16: calc(var(--spacing) * 4);
+  --spacing-icon-20: calc(var(--spacing) * 5);
+  --spacing-icon-24: calc(var(--spacing) * 6);
 
   /* The room between a field's words and its glyph (a select's unfold mark,
      a search field's magnifier, an addon's button), in every field: space-2.
      A field that lays its glyph over its own end keeps `field-glyph-end`:
-     its words' inset (space-3), the glyph (icon-md) and that room. */
+     its words' inset (space-3), the glyph (icon-16) and that room. */
   --spacing-field-glyph: calc(var(--spacing) * 2);
   --spacing-field-glyph-end: calc(
-    var(--spacing-space-3) + var(--spacing-icon-md) + var(--spacing-field-glyph)
+    var(--spacing-space-3) + var(--spacing-icon-16) + var(--spacing-field-glyph)
   );
 
   --spacing-control-xs: calc(var(--spacing) * 6);
@@ -225,8 +247,14 @@
      - `bar-float`: a floating bar's height, its inset over the glass, which
        the content under it clears at rest.
      - `bar-band`: a head whose glass stands the bar's inset from its top
-       and its foot (a side panel's, SideSurface; a dials face's). */
+       and its foot (a side panel's, SideSurface; a dials face's).
+     - `glass-item`: an item standing in a glass (BarItem, a button in
+       one), the glass's height less its pad above and below, so the glass
+       holds its items however tall it stands. */
   --spacing-glass-pad: var(--spacing-space-1);
+  --spacing-glass-item: calc(
+    var(--spacing-control-md) - 2 * var(--spacing-glass-pad)
+  );
   --spacing-bar-inset: var(--spacing-space-2);
   --spacing-bar-item-edge: calc(
     var(--spacing-bar-inset) + var(--spacing-glass-pad)
@@ -241,6 +269,15 @@
      clears; and the room over its glass, centred in it on a desk (its
      phone tabs' centre line, off the grid, is `--top-bar-tabs` below). */
   --spacing-top-bar: var(--spacing-control-lg);
+  /* Every item the desk's top bar holds outside a glass, the session tabs
+     and its word actions (TopBarItem), one height, centred on the bar. */
+  --spacing-top-bar-item: var(--spacing-control-sm);
+  /* The desk bar's room over its items: the tabs stand on its floor, and
+     everything else on the bar (the sidebar toggle, the brand, Start
+     session) centres on the tabs' line, this far down. */
+  --spacing-top-bar-drop: calc(
+    var(--spacing-top-bar) - var(--spacing-top-bar-item)
+  );
   --spacing-top-bar-glass: calc(
     (var(--spacing-top-bar) - var(--spacing-control-md)) / 2
   );
@@ -260,6 +297,12 @@
   --spacing-tile-px: calc(var(--spacing) * 2);
   --spacing-tile-gap: calc(var(--spacing) * 1);
   --spacing-tile-picture-gap: calc(var(--spacing) * 3);
+  /* What a shown tile's picture keeps under it past the tile's own gap
+     (OptionShown: its picture, its name and its line on one subgrid, the
+     tile gap between each), so its name stands the picture gap under it. */
+  --spacing-tile-picture-foot: calc(
+    var(--spacing-tile-picture-gap) - var(--spacing-tile-gap)
+  );
   /* A picture an option shows (OptionShown, a Pick's or a design's
      directions): the least width it is read at side by side with the
      others (`tile-picture`); and, where the room holds no two of those
@@ -268,21 +311,9 @@
      from its open act. */
   --spacing-tile-picture: calc(var(--spacing) * 64);
   --spacing-tile-picture-compact: calc(var(--spacing) * 24);
-  /* A bare option's room under a drawing (OptionGroupItem tile "bare"), the
-     owner's pick on the preview pick (2026-12-01: 4 at its sides, none
-     above and below, the mark box's own rest). */
-  --spacing-tile-bare-px: calc(var(--spacing) * 1);
   /* A reply's Preview frame: its padding round what it holds (BlockPreview),
-     the owner's pick on the preview pick (2026-12-01: 8). A pick's highlight
-     in it stands `pick-inset` inside the frame's edge ("the highlighted
-     frame should be 4px away from the frame"), so a bare option there
-     reaches the rest of the frame's padding past its own box above and
-     below (`tile-bleed`, design.css). */
+     the owner's pick on the preview pick (2026-12-01: 8). */
   --spacing-preview-frame: calc(var(--spacing) * 2);
-  --spacing-pick-inset: var(--spacing-space-1);
-  --spacing-tile-bleed: calc(
-    var(--spacing-preview-frame) - var(--spacing-pick-inset)
-  );
 
   --spacing-row-compact: calc(var(--spacing) * 7);
   /* A list row's text edges, from the row's lead column (`row-compact`,
@@ -295,11 +326,11 @@
      `--lead-glyph-pad` below.) */
   --spacing-row-text: calc(var(--spacing-row-compact) + var(--spacing-space-3));
   --spacing-card-text: calc(var(--spacing-space-3) + var(--spacing-row-text));
-  /* The words after a leading icon-md glyph and its space-2 gap
+  /* The words after a leading icon-16 glyph and its space-2 gap
      (`icon-text`: what a box decides under its words, a failed drawing's
      lines), and the same from a row padded space-3 (`icon-row-text`: a
      find row's words, which its peek and its acts start under). */
-  --spacing-icon-text: calc(var(--spacing-icon-md) + var(--spacing-space-2));
+  --spacing-icon-text: calc(var(--spacing-icon-16) + var(--spacing-space-2));
   --spacing-icon-row-text: calc(
     var(--spacing-space-3) + var(--spacing-icon-text)
   );
@@ -317,11 +348,22 @@
      below). */
   --spacing-board-column: calc(var(--spacing) * 60);
   --spacing-board-column-max: calc(var(--spacing) * 88);
+  /* An ask card's least width (ui/ask-card; the kit's lanes, ui/bento
+     design.css `bento`, take it for a lane, and Home's quiet column beside
+     them, home/shapes NeedGrid): its command, its options' lines and its
+     diff read across the card without breaking a word a line; two lanes
+     and Home's quiet column beside them at a 1311px panel. */
+  --spacing-ask-card: calc(var(--spacing) * 80);
   /* The sidebar's width: the desk's rail at its default (the reader's own
-     width wins, Shell `--rail-w`) and the phone's sheet, the sidebar under
-     the drawer's line. */
-  --spacing-rail: calc(var(--spacing) * 57);
+     width wins, Shell `--rail-w`), room for its sections' rows hung a step
+     in from their heads, and the phone's sheet, the sidebar under the
+     drawer's line. */
+  --spacing-rail: calc(var(--spacing) * 65);
   --spacing-rail-sheet: calc(var(--spacing) * 71);
+  /* The room round each part of the sidebar (SidebarPart): beside its
+     rows and between one part and the next. */
+  --spacing-rail-pad-x: var(--spacing-space-2);
+  --spacing-rail-pad-y: var(--spacing-space-1);
   /* The label column of a task's fields and its relations, one width so
      their values start on one edge. */
   --spacing-task-label: calc(var(--spacing) * 24);
@@ -340,29 +382,24 @@
      (stephango.com/flexoki, MIT): 8 base roles, 4 statuses, 8 labels, and
      Caw coral.
      ========================================================================= */
-  /* Base (8): two grounds, three interface greys, three text greys. The
-     interface greys are text at low opacity, so an edge or a hover reads
-     the same on every ground under it: a surface's level, coral, a status
-     (joshpuckett, 2022: "use opacity instead of a solid color").
-     By day Flexoki's lightness steps with the warmth taken out, muted text
-     moved to hold 4.5:1 on every ground; by night Flexoki's dark base,
-     muted text on its 300 (9.3:1 on the page: owner's pick, 2026-11-24, as
-     its 500 read barely at 12px); the interface greys its warm text at the
-     share that lands on its 900, 850 and 800 over the page. */
-  --color-bg: light-dark(var(--neutral-95), var(--base-black));
-  --color-bg-2: light-dark(var(--neutral-92), var(--base-950));
-  --color-ui: light-dark(
-    oklch(from var(--neutral-17) l c h / 0.09),
-    oklch(from var(--base-200) l c h / 0.126)
+  /* Base (8): two grounds, three interface greys, three text greys, as
+     Flexoki's roles name them (stephango.com/flexoki), its light base with
+     the colour taken out: bg paper, bg-2 base-50; ui, ui-2 and ui-3 its
+     border, hovered and active border, base-100, 150 and 200 over paper.
+     By night Flexoki's dark base: black and 950, and the greys 900, 850 and
+     800 over black. These are the page's: every surface counts its greys
+     from its own ground, the same distance into the run (tokens.css,
+     scripts/lib/ladder.ts). Muted text holds 4.5:1 on every ground; by
+     night it is base 300 (9.3:1 on the page: owner's pick, 2026-11-24, as
+     its 500 read barely at 12px). */
+  --color-bg: light-dark(
+    oklch(from var(--base-paper) l 0 h),
+    var(--base-black)
   );
-  --color-ui-2: light-dark(
-    oklch(from var(--neutral-17) l c h / 0.15),
-    oklch(from var(--base-200) l c h / 0.189)
-  );
-  --color-ui-3: light-dark(
-    oklch(from var(--neutral-17) l c h / 0.18),
-    oklch(from var(--base-200) l c h / 0.253)
-  );
+  --color-bg-2: light-dark(oklch(from var(--base-50) l 0 h), var(--base-950));
+  --color-ui: light-dark(oklch(from var(--base-100) l 0 h), var(--base-900));
+  --color-ui-2: light-dark(oklch(from var(--base-150) l 0 h), var(--base-850));
+  --color-ui-3: light-dark(oklch(from var(--base-200) l 0 h), var(--base-800));
   --color-tx-3: light-dark(var(--neutral-77), var(--base-700));
   --color-tx-2: light-dark(var(--neutral-48), var(--base-300));
   --color-tx: light-dark(var(--neutral-17), var(--base-200));
@@ -396,39 +433,42 @@
   --color-label-blue: light-dark(var(--blue-47), var(--blue-69));
   --color-label-purple: light-dark(var(--purple-45), var(--purple-68));
   --color-label-magenta: light-dark(var(--magenta-48), var(--magenta-70));
-  /* A label's faint tint of the raised ground (bg-2): the surface a
-     holder's hue washes (a Who decides kind tile, mark.ts `markTint`). */
+  /* A label's faint tint of the ground it is laid on (`--ground`, the
+     ladder's, so a tint in a well is a tint of the well, never a fixed grey
+     under it): the surface a holder's hue washes (a Who decides kind tile,
+     mark.ts `markTint`, a change's added and removed lines). Each piece
+     works it out again on its own ground (tokens.css). */
   --color-label-red-tint: light-dark(
-    color-mix(in oklab, var(--red-47) 8%, var(--neutral-92)),
-    color-mix(in oklab, var(--red-68) 8%, var(--base-950))
+    color-mix(in oklab, var(--red-47) 8%, var(--ground)),
+    color-mix(in oklab, var(--red-68) 8%, var(--ground))
   );
   --color-label-orange-tint: light-dark(
-    color-mix(in oklab, var(--orange-50) 8%, var(--neutral-92)),
-    color-mix(in oklab, var(--orange-70) 8%, var(--base-950))
+    color-mix(in oklab, var(--orange-50) 8%, var(--ground)),
+    color-mix(in oklab, var(--orange-70) 8%, var(--ground))
   );
   --color-label-yellow-tint: light-dark(
-    color-mix(in oklab, var(--yellow-49) 8%, var(--neutral-92)),
-    color-mix(in oklab, var(--yellow-72) 8%, var(--base-950))
+    color-mix(in oklab, var(--yellow-49) 8%, var(--ground)),
+    color-mix(in oklab, var(--yellow-72) 8%, var(--ground))
   );
   --color-label-green-tint: light-dark(
-    color-mix(in oklab, var(--green-48) 8%, var(--neutral-92)),
-    color-mix(in oklab, var(--green-72) 8%, var(--base-950))
+    color-mix(in oklab, var(--green-48) 8%, var(--ground)),
+    color-mix(in oklab, var(--green-72) 8%, var(--ground))
   );
   --color-label-cyan-tint: light-dark(
-    color-mix(in oklab, var(--cyan-48) 8%, var(--neutral-92)),
-    color-mix(in oklab, var(--cyan-70) 8%, var(--base-950))
+    color-mix(in oklab, var(--cyan-48) 8%, var(--ground)),
+    color-mix(in oklab, var(--cyan-70) 8%, var(--ground))
   );
   --color-label-blue-tint: light-dark(
-    color-mix(in oklab, var(--blue-47) 8%, var(--neutral-92)),
-    color-mix(in oklab, var(--blue-69) 8%, var(--base-950))
+    color-mix(in oklab, var(--blue-47) 8%, var(--ground)),
+    color-mix(in oklab, var(--blue-69) 8%, var(--ground))
   );
   --color-label-purple-tint: light-dark(
-    color-mix(in oklab, var(--purple-45) 8%, var(--neutral-92)),
-    color-mix(in oklab, var(--purple-68) 8%, var(--base-950))
+    color-mix(in oklab, var(--purple-45) 8%, var(--ground)),
+    color-mix(in oklab, var(--purple-68) 8%, var(--ground))
   );
   --color-label-magenta-tint: light-dark(
-    color-mix(in oklab, var(--magenta-48) 8%, var(--neutral-92)),
-    color-mix(in oklab, var(--magenta-70) 8%, var(--base-950))
+    color-mix(in oklab, var(--magenta-48) 8%, var(--ground)),
+    color-mix(in oklab, var(--magenta-70) 8%, var(--ground))
   );
   /* The page's own layers: a veil of the ground laid over what stands
      behind a sheet, a dialog or a glass bar; a line (a rail, a scrollbar's
@@ -459,6 +499,13 @@
   --color-shadow-ink: light-dark(
     oklch(from var(--neutral-0) l c h / 0.11),
     oklch(from var(--neutral-0) l c h / 0.32)
+  );
+  /* One drop of a piece's shadow, layered more deeply at each level
+     (tokens.css `--lift-shadow`, `--float-shadow`): Fluid Functionalism's
+     surface shadows' ink, black at 0.06 by day and 0.18 by night. */
+  --color-shadow-drop: light-dark(
+    oklch(from var(--neutral-0) l c h / 0.06),
+    oklch(from var(--neutral-0) l c h / 0.18)
   );
   /* The hue names the app still writes, kept until the app moves onto the
      roles above (owner, 2026-11-24: the design system first, the app after):
@@ -500,18 +547,39 @@
   --font-wordmark:
     "Nunito Variable", "Nunito Variable Fallback", ui-rounded, system-ui,
     sans-serif;
+  /* The font set's sans and mono, as every set's sheet serves them (core
+     house-faces.ts `SET_FAMILY`): the house set, Source Sans 3 with Source
+     Code Pro, or the one the person picked (lib/platform/font-set.svelte.ts),
+     its sheet linked in the house's place, so a pick restyles nothing. */
   --font-sans:
-    "Geist Variable", "Geist Variable Fallback", ui-sans-serif, system-ui,
+    "CawCo Sans", "CawCo Sans Fallback", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
+  --font-heading: var(--font-sans);
   --font-mono:
-    "Geist Mono Variable", "Geist Mono Variable Fallback", ui-monospace,
-    "SF Mono", monospace;
-  /* The sans face's cap height, of the em (Geist's 710 of 1000, which Geist
-     Mono shares): `mono-figure` brings the mono face's capitals to it. */
-  --cap-height-sans: 0.71;
+    "CawCo Mono", "CawCo Mono Fallback", ui-monospace, "SF Mono", monospace;
+  /* The house sans's cap height, of the em, from its file (OS/2 sCapHeight
+     over unitsPerEm: Source Sans 3's 660 of 1000), which a menu's text inset
+     reads (`--menu-text`); IBM Plex's 0.698 and Atkinson's 0.668 stand that
+     inset within a third of a pixel of it. Each set's mono draws its
+     capitals at its sans's height, so a `mono-figure` stands at the line's
+     whole pixel size. */
+  --cap-height-sans: 0.66;
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;
+
+  /* Each type role's own parameters, which a font set may set: its
+     weight, figures, features and tracking. The product's faces set them
+     as they read here. */
+  --type-body-weight: var(--font-weight-normal);
+  --type-label-weight: var(--font-weight-medium);
+  --type-meta-weight: var(--font-weight-normal);
+  --type-meta-numeric: normal;
+  --type-title-weight: var(--font-weight-medium);
+  --type-title-tracking: var(--tracking-tight);
+  --type-title-features: normal;
+  --type-sans-features: normal;
+  --type-code-features: normal;
 
   --text-sm: 0.75rem;
   --text-base: 0.875rem;
@@ -669,66 +737,91 @@
   }
 }
 
-/* Six semantic type roles — font shorthands sorting before longhands. */
+/* Six semantic type roles — font shorthands sorting before longhands, each
+   role's weight, figures and features its own tokens (above). Each says the
+   icon step its words take (`--type-icon`, the icon scale above), inherited
+   by what stands in it: a mark box's glyph (design.css `mark-box`) and an
+   icon given no size of its own (preflight.css) draw at it. */
 @utility type-meta {
   --tw-sort: vertical-align;
-  font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm)
-    var(--font-sans);
+  --type-icon: var(--spacing-icon-16);
+  font: var(--type-meta-weight) var(--text-sm) / var(--leading-sm)
+    var(--type-meta-face, var(--font-sans));
+  font-variant-numeric: var(--type-meta-numeric);
+  font-feature-settings: var(--type-sans-features);
 }
 
 @utility type-code {
   --tw-sort: vertical-align;
+  --type-icon: var(--spacing-icon-16);
   font: var(--font-weight-normal) var(--text-sm) / var(--leading-base)
     var(--font-mono);
+  font-variant-ligatures: none;
+  font-feature-settings: var(--type-code-features);
 }
 
 @utility type-body {
   --tw-sort: vertical-align;
-  font: var(--font-weight-normal) var(--text-base) / var(--leading-base)
+  --type-icon: var(--spacing-icon-16);
+  font: var(--type-body-weight) var(--text-base) / var(--leading-base)
     var(--font-sans);
+  font-feature-settings: var(--type-sans-features);
 }
 
 @utility type-label {
   --tw-sort: vertical-align;
-  font: var(--font-weight-medium) var(--text-base) / var(--leading-base)
+  --type-icon: var(--spacing-icon-16);
+  font: var(--type-label-weight) var(--text-base) / var(--leading-base)
     var(--font-sans);
+  font-feature-settings: var(--type-sans-features);
 }
 
 @utility type-title {
   --tw-sort: vertical-align;
-  font: var(--font-weight-medium) var(--text-lg) / var(--leading-lg)
-    var(--font-sans);
-  letter-spacing: var(--tracking-tight);
+  --type-icon: var(--spacing-icon-20);
+  font: var(--type-title-weight) var(--text-lg) / var(--leading-lg)
+    var(--font-heading);
+  font-feature-settings: var(--type-title-features);
+  letter-spacing: var(--type-title-tracking);
 }
 
 @utility type-kpi {
   --tw-sort: vertical-align;
-  font: var(--font-weight-medium) var(--text-xl) / var(--leading-lg)
-    var(--font-sans);
+  --type-icon: var(--spacing-icon-24);
+  font: var(--type-title-weight) var(--text-xl) / var(--leading-lg)
+    var(--font-heading);
   font-variant-numeric: tabular-nums;
 }
 
-/* The surface ladder. A surface stands one level above the surface it opens
-   in, and says its level with `data-level` (ui/elevated `rise`); level 0
-   is the page. Its ground: in light a panel in the page's flow (level 1)
-   at 98%, halfway between the page and white, and what floats over it
-   (level 2 and up: a popover, a menu, a dialog) the raised white; under
-   the page bg-2 (level -1, the session pane's ground by day) and a well cut
-   into the pane at 89.3% (level -2, one step under it); in dark
-   Flexoki's next base step at each level (950, 900, 850, 800, then 750
-   from level 5).
+/* The surface ladder. A level is CSS alone (the owner, 2026-12-09: "we do
+   not need js for this!"): level 0 is the page's root and the session pane
+   a root of its own (`level-pane`), and every other piece takes its level
+   from where it stands, by its recipe. A recipe that steps names the rung
+   what stands in it takes (`--ladder-next`: `lift`, `control`,
+   `surface-flow` and `glass-ground` a step up, `recess` a step down,
+   `surface` and `tip`, a float, two up), and tokens.css's one rule gives
+   each of its children that rung; a piece that paints on `::before` names
+   it with `steps-up`, `steps-down` or `steps-float`. A float renders where
+   it opens (in the top layer, ui/top-layer), so it climbs from the
+   surface it opened in like anything else. Its ground: by day paper on
+   the page and on every surface raised off it, each another sheet told
+   apart by its level's shadow (Fluid Functionalism's light surfaces), and a
+   recess one step into Flexoki's light base run from what it is cut into
+   (base-50, then base-100, where the sunk shadow carries the step); by
+   night Flexoki's next dark base step at each level (950, 900, 850, 800,
+   then 750 from level 5; scripts/lib/ladder.ts).
    Each level's values are worked out once (scripts/tokens.ts writes
-   tokens.css): the rule for a level declares, on the surface, the ground
-   at it (`--ground`), one step up (`--ground-up`, what a lifted piece in it
-   stands on) and one step down (`--ground-down`, a well's), its glass, its
-   float edge and its lifted inks, and what stands inside inherits them. A
+   tokens.css): the rule for a level declares the ground at it
+   (`--ground`), one step up (`--ground-up`, what a lifted piece in it
+   stands on), one step down (`--ground-down`, a well's) and two up
+   (`--ground-float`, a float's), its glass, the interface greys counted
+   from its ground, the edge of a float opened in it, the shadows of a
+   piece lifted and a float opened in it, the sunk shadow of a well cut
+   into it and its lifted inks, and what stands inside inherits them. A
    recipe picks the one its piece stands at: no calc and no colour maths on
    any element.
-   Its edge and shadow are the edge rule's (`edge-float`, below): the
-   ring over its contact shadow, then tiered layers of one ink falling
-   straight down (x = 0), from light overhead, each twice the offset and
-   blur of the one before (designing shadows, Josh W. Comeau), each level
-   reading deeper than the one under it. What stands inside a surface
+   Its edge is the edge rule's (`edge-float`, below) and its shadow its
+   level's drops (tokens.css `--float-shadow`). What stands inside a surface
    without rising (a dialog's body, a fade over its head) takes its ground
    from --surface-ground, the ground its recipe stands it on. */
 
@@ -781,25 +874,19 @@
 }
 @utility edge-flow {
   @apply edge-ring;
-  box-shadow: var(--edge), var(--edge-contact), var(--edge-step);
+  box-shadow: var(--edge), var(--lift-shadow);
 }
 /* A float's edge at its ladder level, 2 where it stands lower: by night
    its ground is lighter than the page, so its ring takes ui-3's share at
    level 2 and 0.05 more a level, to stand about 1.35:1 against its own fill
    (the owner's pick, e67e6acfc7; token-contrast holds levels 2 and 3), and
-   its tiers deepen with its level. Each level's ring and tiers are its
-   rule's (tokens.css `--float-ring`, `--float-tier-*`). */
+   its shadow deepens with its level. Each level's ring and shadow are its
+   rule's (tokens.css `--float-ring`, `--float-shadow`), as a lifted
+   piece's shadow is (`edge-flow`, `--lift-shadow`). */
 @utility edge-float {
   --ring: var(--float-ring);
   @apply edge-ring;
-  box-shadow:
-    var(--edge),
-    var(--edge-contact),
-    var(--edge-step),
-    0 4px 8px -1px var(--edge-tier-ink),
-    0 8px 16px -2px var(--float-tier-a),
-    0 16px 32px -4px var(--float-tier-b),
-    0 32px 64px -6px var(--float-tier-c);
+  box-shadow: var(--edge), var(--float-shadow);
 }
 
 /* A ring's ink by its state, on any piece the rule draws (a picked card's
@@ -832,45 +919,83 @@
 @utility glass-ground {
   --surface-ground: var(--ground-up);
   background-color: var(--glass-up);
-  /* A glass that is a level of its own (`data-level`, a dock shell: what
-     stands in it stands a step above it) stands at that level, as `lift`
-     does. */
-  &[data-level] {
-    --surface-ground: var(--ground);
-    background-color: var(--glass);
-  }
+  /* What stands in it (a dock's controls) stands a step above the glass. */
+  --ladder-next: var(--level-up);
+  --sink-next: sink-0;
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-    &,
-    &[data-level] {
-      background-color: var(--surface-ground);
-    }
+    background-color: var(--surface-ground);
   }
 }
 
 /* A float on the ladder: a popover, a menu, a dialog, a sheet, a drawer, a
-   toast, at its level's ground. */
+   toast, two steps above the surface it opens in (`--ground-float`, the
+   edge of a float opened there), and what stands in it climbs from there. */
 @utility surface {
-  --surface-ground: var(--ground);
+  --surface-ground: var(--ground-float);
   background-color: var(--surface-ground);
   @apply edge-float;
-  @apply recess-base-reset;
+  @apply steps-float;
+}
+
+/* A surface a step above where it stands with a float's edge, and what
+   stands in it a step above it: a card that hangs from its anchor as one
+   shape with it (HangCard), on the anchor's own step (a bar's glass stands
+   there, `glass-ground`), so card and anchor are one fill; the side panel
+   beside the page (SideSurface). */
+@utility surface-step {
+  --surface-ground: var(--ground-up);
+  background-color: var(--surface-ground);
+  @apply edge-float;
+  @apply steps-up;
+}
+
+/* A float that points at what it stands on (a popover drawn with its
+   arrow, ui/layer-arrow): the float's own ground and level, its look drawn
+   so the arrow stands out of it as one shape (`edge-float-arrowed`), and
+   its arrow, 20 wide, kept clear of its corners (`--radius-lg`) by more
+   than its half. */
+@utility surface-arrowed {
+  --surface-ground: var(--ground-float);
+  background-color: var(--surface-ground);
+  @apply edge-float-arrowed;
+  @apply steps-float;
+  --arrow-clear: calc(var(--radius-lg) + var(--spacing-space-3));
 }
 
 /* A panel in the page's flow (a card), one step above what it stands in,
    wherever that is: the ladder's ground at its level and a step's edge, never
    a float's deeper shadow. */
 @utility surface-flow {
-  --surface-ground: var(--ground);
+  --surface-ground: var(--ground-up);
   background-color: var(--surface-ground);
   @apply edge-flow;
-  @apply recess-base-reset;
+  @apply steps-up;
+}
+
+/* What stands in a piece takes the rung it names (tokens.css, the
+   ladder's rule): a step up, a step down, two up (a float). Every stepping
+   recipe applies its own; a piece that paints its recipe on `::before`
+   (a drawer's card, a run's lift) names it on itself. */
+/* Each step also names how deep a recess what stands in it is cut
+   (`--sink-next`, tokens.css): a lift or a float is a fresh sheet, a recess
+   one step further into the run (the ladder's grounds by day). */
+@utility steps-up {
+  --ladder-next: var(--level-up);
+  --sink-next: sink-0;
+}
+@utility steps-down {
+  --ladder-next: var(--level-down);
+  --sink-next: var(--sink-down);
+}
+@utility steps-float {
+  --ladder-next: var(--level-float);
+  --sink-next: sink-0;
 }
 
 /* One step of lift (a badge, an alert): the ground one level above the
    surface it stands in (`--ground-up`), with the edge rule's one step
-   (`edge-flow`). A piece that is a level of its own (`data-level`: an
-   alert) stands at that level. Its words in its role's ink (`lift-ink`
+   (`edge-flow`), and what stands in it a step above it. Its words in its role's ink (`lift-ink`
    with `ink-<role>`) hold 4.5:1 at any level: by night each level above the
    first lightens the ink by 0.05 and takes 12% of its chroma, as the
    ground lightens a Flexoki step under it, so a light ink never clips out
@@ -880,72 +1005,75 @@
    clean ground (pin 75), never a notice's (pin 109) nor round a fill of
    its own colour (pins 112, 113). */
 @utility lift {
-  /* One step up; a thumb in a recessed track sets `--lift-ground:
-     var(--ground)` to stand on the surface's own ground (the owner's
-     recessed/base pick). */
-  --surface-ground: var(--lift-ground, var(--ground-up));
-  &[data-level] {
-    --surface-ground: var(--ground);
-  }
-  @apply recess-base;
+  --surface-ground: var(--ground-up);
+  @apply steps-up;
   background-color: var(--lift-solid, var(--surface-ground));
   @apply edge-flow;
   --ring: var(--lift-ring, var(--edge-ink));
 }
 /* A tooltip (the kit's, a mention's, a rail's label): the page's own
-   scheme, light on light and dark on dark, one level above the surface it
-   names (its `data-level`, the kit sets it from the surface it opens in),
-   its words in the strong ink (the owner's pin on the tooltip: "the same
+   scheme, light on light and dark on dark, a float two levels above the
+   surface it opens in (`--ground-float`), its words in the strong ink (the owner's pin on the tooltip: "the same
    light on light, dark on dark, just 1 level elevated"). A key in it is the
    badge's lift, a step above it.
 
-   It is one bubble with its arrow (`tip-arrow`): one silhouette, one edge,
-   one shadow (the owner, on the arrow's join: "a simple tooltip bubble
-   shape"). Floating UI's FloatingArrow is the model: the arrow is an SVG of
-   the bubble's ground laid over the bubble's edge, its own stroke on its
-   two outer edges only, so the edge runs unbroken round the tip and the
-   bubble's ring is hidden under the arrow's base. The edge is the float's
-   ring alone (`--edge`, the edge rule's ink by level); its contact, step
-   and tier fall as one `drop-shadow` filter on the whole bubble, which
-   follows the arrow where a box-shadow could only follow the box. */
+   It is one bubble with its arrow (`layer-arrow`): one silhouette, one
+   edge, one shadow (the owner, on the arrow's join: "a simple tooltip
+   bubble shape"), its float's look drawn so an arrow can stand out of it
+   (`edge-float-arrowed`). */
 @utility tip {
-  --surface-ground: var(--ground-up);
+  --surface-ground: var(--ground-float);
+  @apply steps-float;
   background-color: var(--surface-ground);
   color: var(--color-tx);
+  @apply edge-float-arrowed;
+}
+/* A float that points at what it stands on with its arrow (`layer-arrow`):
+   a tooltip, a popover drawn with one. Floating UI's FloatingArrow is the
+   model: the arrow is an SVG of the float's ground laid over the float's
+   edge, its own stroke on its two outer edges only, so the edge runs
+   unbroken round the tip and the float's ring is hidden under the arrow's
+   base. The edge is the float's ring alone (`--edge`, the edge rule's ink
+   by level); its contact, step and tier fall as one `drop-shadow` filter on
+   the whole float, which follows the arrow where a box-shadow could only
+   follow the box. */
+@utility edge-float-arrowed {
   @apply edge-float;
   box-shadow: var(--edge);
   filter: drop-shadow(var(--edge-contact)) drop-shadow(var(--edge-step))
     drop-shadow(0 4px 8px var(--edge-tier-ink));
   /* Its ring's ink and its ground, for its arrow: `--ring` does not
-     inherit, and the arrow's own level is not the bubble's. */
-  --tip-ring: var(--ring);
-  --tip-ground: var(--surface-ground);
+     inherit, and the arrow's own level is not the float's. */
+  --arrow-ring: var(--ring);
+  --arrow-ground: var(--surface-ground);
 }
-/* A tooltip's arrow (`tip`): an SVG 12 wide whose fill (its first path)
-   is a triangle of the bubble's own ground, 7 deep from its base, and whose
-   edge (its edge path, `data-edge`) is the bubble's ring along its two
-   outer edges, cut level where the bubble's ring ends (`data-cut`, a pixel
-   in plus the ring's width), so the two translucent rings meet end to end
-   and never lie over each other. Its base stands a pixel inside the bubble
-   on the side it opened from (its `data-side`), so the fill covers the
-   bubble's ring there and the ring turns down the arrow's edges and back
-   with nothing across the base. Drawn pointing
-   down, turned on its base's centre for every other side; that centre
-   stands on the anchor's centre along the side (`--kit-arrow-at`, kept
-   clear of the corners). */
-@utility tip-arrow {
+/* A float's arrow (ui/layer-arrow, on a float `edge-float-arrowed` draws):
+   an SVG (12 wide on a tooltip, 20 on a popover) whose fill (its first
+   path) is a triangle of the float's own ground, deep from its base, and whose edge (its edge path,
+   `data-edge`) is the float's ring along its two outer edges, cut level
+   where the float's ring ends (`data-cut`, a pixel in plus the ring's
+   width), so the two translucent rings meet end to end and never lie over
+   each other. Its base stands a pixel inside the float on the side it
+   opened from (its `data-side`), so the fill covers the float's ring there
+   and the ring turns down the arrow's edges and back with nothing across
+   the base. Drawn pointing down, turned on its base's centre for every
+   other side; that centre stands on the anchor's centre along the side
+   (`--kit-arrow-at`), kept clear of the float's corners by `--arrow-clear`
+   (a step past a tooltip's corner; a popover sets its own, past its
+   larger one). */
+@utility layer-arrow {
   position: absolute;
   overflow: visible;
   pointer-events: none;
   transform-origin: 50% 0;
   translate: -50% 0;
-  --tip-along: clamp(
-    var(--spacing-space-3),
+  --arrow-along: clamp(
+    var(--arrow-clear, var(--spacing-space-3)),
     var(--kit-arrow-at, 50%),
-    calc(100% - var(--spacing-space-3))
+    calc(100% - var(--arrow-clear, var(--spacing-space-3)))
   );
   & > path:not([data-edge]) {
-    fill: var(--tip-ground);
+    fill: var(--arrow-ground);
     stroke: none;
   }
   & [data-cut] {
@@ -953,28 +1081,28 @@
   }
   & > [data-edge] {
     fill: none;
-    stroke: var(--tip-ring);
+    stroke: var(--arrow-ring);
     stroke-width: var(--ring-w);
     stroke-linecap: butt;
     stroke-linejoin: miter;
   }
   [data-side="top"] > & {
     top: calc(100% - 1px);
-    left: var(--tip-along);
+    left: var(--arrow-along);
   }
   [data-side="bottom"] > & {
     top: 1px;
-    left: var(--tip-along);
+    left: var(--arrow-along);
     rotate: 180deg;
   }
   [data-side="left"] > & {
     left: calc(100% - 1px);
-    top: var(--tip-along);
+    top: var(--arrow-along);
     rotate: -90deg;
   }
   [data-side="right"] > & {
     left: 1px;
-    top: var(--tip-along);
+    top: var(--arrow-along);
     rotate: 90deg;
   }
 }
@@ -998,39 +1126,22 @@
 }
 
 /* One step down (a well, a picture's ground in a tile, a code well): the
-   ground one level below the part it is cut into, read off the ladder.
-   In a lifted part (a control, a tile, a badge: `recess-base`) that is the
-   lifted part's own base, the surface's ground (`--ground`); elsewhere one
-   level under the surface (`--ground-down`): in a panel the page's ground,
-   in a dialog a panel's, on the page the recess under it (level -1: bg-2 by
-   day, the page's black by night), in the session pane by day the step
-   under bg-2 (level -2, 89.3%). It draws as the level it lands on (the
-   owner's pin on a tile's picture: "if it's 1 level up, and then the
-   content is 1 level down, then why does it look recessed? it should be
-   base"): a level that is some surface's own ground is flat, the edge
-   rule's ring alone (`--level-flat`, which tokens.css declares from level
-   1 up, or `recess-base`'s); only a part below the page, level -1 or -2, is sunk,
-   the ring over the contact shadow inside its top edge (`edge-sunk`). Its
-   words take `lift-ink` at the ink as it is. */
+   ground one level below the piece it is cut into (`--ground-down`), in a
+   lifted piece as anywhere else, and what stands in it a step down with
+   it. It always draws sunk: the ring over the sunk shadow of the level it
+   is cut into (`--sunk`, tokens.css), the contact inside its top and under
+   it as much of a step's inset as the two grounds cannot show, so a well
+   cut into a white frame by day still reads a step down (the owner's
+   ruling, 2026-12-09: "it should always be the current level - 1, with the
+   proper shadow to visually indicate that it's sunk, depending on
+   level"). Its words take `lift-ink` at the ink as it is. */
 @utility recess {
-  --surface-ground: var(--lifted-base, var(--ground-down));
+  --surface-ground: var(--ground-down);
   background-color: var(--lift-solid, var(--surface-ground));
   @apply edge-ring;
-  box-shadow:
-    var(--edge), var(--lifted-flat, var(--level-flat, var(--edge-contact-in)));
+  box-shadow: var(--edge), var(--sunk);
   --ring: var(--lift-ring, var(--edge-ink));
-}
-/* A part lifted a step off its surface (`lift`, `control`): a recess
-   anywhere inside it, up to the next surface (`recess-base-reset`), lands on
-   its base, the surface's own ground, and draws flat. Each is a reference
-   to the ground already declared where it stands, inherited as that colour. */
-@utility recess-base {
-  --lifted-base: var(--ground);
-  --lifted-flat: 0 0 #0000;
-}
-@utility recess-base-reset {
-  --lifted-base: initial;
-  --lifted-flat: initial;
+  @apply steps-down;
 }
 
 /* A code well (a tool's output, a markdown fence, a diff, a command's
@@ -1125,8 +1236,12 @@
   /* Lifted one step above the surface it stands in, as a badge is: its
      ground is the ladder's next level unless its look fills it otherwise. */
   --surface-ground: var(--ground-up);
-  @apply recess-base;
-  background-color: var(--control-fill, var(--surface-ground));
+  @apply steps-up;
+  /* Its ground: its look's fill, or that lifted one. It draws it itself
+     unless a pill glides under it (`control-glide`), when the highlight
+     draws it as the row's base, under the pill (highlight `bases`). */
+  --control-ground: var(--control-fill, var(--surface-ground));
+  background-color: var(--control-glide-fill, var(--control-ground));
   /* Positioned and isolated for its layer, at no weight, so a caller's
      own position (`absolute`) stands. */
   :where(&) {
@@ -1164,8 +1279,7 @@
   --ring: var(--control-edge);
   @apply edge-ring;
   box-shadow:
-    var(--edge), var(--control-halo),
-    var(--control-lift, var(--edge-contact), var(--edge-step));
+    var(--edge), var(--control-halo), var(--control-lift, var(--lift-shadow));
   /* A look adds to what transitions through a variable, never by setting
      the property, so no look's rule has to outrank this one in Tailwind's
      order of utilities. */
@@ -1350,11 +1464,11 @@
     --control-press: var(--color-ui);
     @media (hover: hover) and (pointer: fine) {
       &:hover:not(:disabled, [aria-disabled="true"]) {
-        --control-edge: var(--edge-ink);
+        --control-edge: var(--edge-ink-hover);
       }
     }
     &:is(:active, [data-pressed]):not(:disabled, [aria-disabled="true"]) {
-      --control-edge: var(--edge-ink);
+      --control-edge: var(--edge-ink-press);
     }
   }
   &:is(.control-quiet, .control-outline):is(
@@ -1364,14 +1478,22 @@
     --control-fill: var(--surface-ground);
     --control-on-edge: var(--edge-ink);
     --control-on-layer: transparent;
-    --control-lift: var(--edge-contact), var(--edge-step);
+    --control-lift: var(--lift-shadow);
   }
+}
+
+/* A control cut into the surface it stands on: the ladder's recess, one
+   step down from that surface, with its sunk shadow (the owner's ruling,
+   2026-12-09: "it should always be the current level - 1, with the proper
+   shadow to visually indicate that it's sunk"). */
+@utility control-sunk {
+  --control-fill: var(--ground-down);
+  --control-lift: var(--sunk);
 }
 
 /* A setting that cannot change where it is shown: sunk, steady. */
 @utility control-static {
-  --control-fill: var(--color-bg-2);
-  --control-lift: var(--edge-contact-in);
+  @apply control-sunk;
   --control-hover: transparent;
   --control-press: transparent;
 }
@@ -1389,15 +1511,20 @@
   --control-lift: 0 0 #0000;
 }
 
-/* An option a gliding pill marks: chosen, it draws neither edge, layer nor
-   lift, the pill under it does, alone (its lift kept over the pill stacked
-   a raised option's shadow on the pill's sunk ground and coral ring: the
-   owner's pin on the option group, "so many overlapping shadows/tints").
-   Chosen, no hover or press layer washes the pill either: under the
-   pointer that picked it, the hover's grey over the pill's left it darker
-   than the pick. */
+/* An option a gliding pill marks: it draws no ground of its own, so the
+   pill shows through it; the highlight draws its ground under the pill
+   instead (highlight `bases`, from `--control-ground`), so every option
+   stands its step up and the pill glides over their grounds (the owner's
+   pin 27 on Home: "why isn't these elevated"). Chosen, it draws neither
+   edge nor layer: the pill under it draws its frame, the same raised
+   ground with the coral ring (highlight `card`), and the option keeps its
+   own lift over it, so a picked option stands as high as the rest (the
+   owner, 2026-12-09: "the frame around it supposed to be level up but
+   it's level down"). Chosen, no hover or press layer washes the pill
+   either: under the pointer that picked it, the hover's grey over the
+   pill's left it darker than the pick. */
 @utility control-glide {
-  --control-fill: transparent;
+  --control-glide-fill: transparent;
   --control-on-edge: transparent;
   --control-on-layer: transparent;
   /* The pill is the one mark that moves (DESIGN.md, Motion: what exists on
@@ -1408,7 +1535,6 @@
      in? janky"). */
   --control-duration: 0s;
   &:is([aria-checked="true"], [aria-pressed="true"], [data-chosen]) {
-    --control-lift: 0 0 #0000;
     --control-hover: transparent;
     --control-press: transparent;
   }
@@ -1509,8 +1635,8 @@
 }
 
 /* A field set as words where it stands (a name edited in its row): no
-   fill, edge or lift at rest, a fill under the pointer, the page's ground
-   and the field's edge while it has the caret. Taken with control-field. */
+   fill, edge or lift at rest, a fill under the pointer, and while it has
+   the caret the recess a step under its surface and the field's edge. Taken with control-field. */
 @utility control-inline {
   --control-fill: transparent;
   --control-default-edge: transparent;
@@ -1518,7 +1644,7 @@
   --control-field-hover: var(--color-ui);
 
   &:focus-within {
-    --control-fill: var(--color-bg);
+    --control-fill: var(--ground-down);
   }
 }
 
@@ -1581,6 +1707,121 @@
 @utility control-record {
   --control-hover: transparent;
   --control-press: transparent;
+}
+
+/* An option card's tiles (OptionCard): its wide tracks (`--tiles-wide`,
+   tiles.ts `tileTracks`) at every width, the phone's too; and, compact,
+   where the card's room holds no two pictures at their reading width
+   (`--container-tiles-pair`, measured on the card), its compact tracks,
+   each option's line left out. */
+@utility option-card-tiles {
+  --tiles-cols: var(--tiles-wide);
+  --tiles-cols-phone: var(--tiles-cols);
+}
+@utility option-card-compact {
+  @variant @max-tiles-pair/option-card {
+    --tiles-cols: var(--tiles-compact);
+    & [data-slot="option-line"] {
+      display: none;
+    }
+  }
+}
+
+/* What a question to the person is about, lit and never covered
+   (cawco/question AskedRing): a ring of the focus ring's width in the
+   coral halo (`accent-halo`, a halo round a mode), so it reads at a glance
+   on either scheme and never as the focus ring itself, held a step off the
+   element's edge, so its fill, edge and marks read as they ship. A box of
+   its own standing on the element by anchor positioning (its
+   `position-anchor`), so the previewed page's own components are restyled
+   by nothing, and it glides from one element to the next as one thing
+   (AskedRing), growing from its top start. */
+/* The room a question stands in over a preview's frame (cawco/question
+   QuestionsOnPage): the frame less what of the preview's own chrome stands
+   over its foot (`--ask-foot`, its tool pill's room). It is the float's
+   containing block, so the float's fallbacks keep it out of that chrome;
+   the stand-ins in it keep the frame's own coordinates from its top. */
+@utility ask-room {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  inset-block-end: var(--ask-foot, 0px);
+}
+
+/* A question's stand-in over a preview's frame (cawco/question
+   QuestionsOnPage): the box the page's overlay says the asked element
+   stands in, in the page's viewport px, which the lit ring and the float
+   stand on. Each place is measured on another document, so no token holds
+   it: the overlay's numbers arrive as its custom properties. */
+@utility ask-stand {
+  position: absolute;
+  inset-inline-start: var(--stand-x);
+  inset-block-start: var(--stand-y);
+  inline-size: var(--stand-w);
+  block-size: var(--stand-h);
+  border-radius: var(--stand-r);
+}
+
+@utility asked-ring {
+  position: fixed;
+  top: anchor(top);
+  right: anchor(right);
+  bottom: anchor(bottom);
+  left: anchor(left);
+  pointer-events: none;
+  outline: var(--focus-ring-w) solid var(--color-accent-halo);
+  outline-offset: var(--spacing-space-1);
+  transform-origin: 0 0;
+}
+
+/* An option that shows its answer (OptionShown): one card, its frame a
+   step up off what holds it (`lift`, its children a step up from it by the
+   ladder's style query, so its picture's well, a `recess`, lands a step down
+   from the frame), its option (`option-cover`) the press over the whole
+   card. Its ring tells its states as an option's does (`control-hint`): the
+   strong edge ink under the pointer while not picked, none while picked,
+   where the group's pill draws the pick's coral ring round it (several
+   picks: its own ring in coral); focus on its
+   option lights the card (`focus-halo-within`). Each state sets its own
+   ring (`--ring`, which nothing inside inherits), never the lift's ink, so
+   the well inside keeps its own. */
+@utility option-frame {
+  @apply lift focus-halo-within;
+  @media (hover: hover) and (pointer: fine) {
+    &:has(
+      > [data-slot="option"]:hover:not(
+          :disabled,
+          [aria-disabled="true"],
+          [aria-checked="true"],
+          .control-record
+        )
+    ) {
+      --ring: var(--color-tx-3);
+    }
+  }
+  /* Picked: one pick's ring is the group's pill, gliding to it; several
+     picks' each ring their own frame. */
+  &:has(> [role="radio"][aria-checked="true"]) {
+    --ring: transparent;
+  }
+  &:has(> [role="checkbox"][aria-checked="true"]) {
+    --ring: var(--color-accent);
+  }
+}
+/* The option of an option frame: its words, no fill, edge, padding edge or
+   lift of its own, and no layer under the pointer or the press; its tap area
+   (`hitbox`, its ::after) and its focus stand on the frame round it, which
+   draws them (`option-frame`). */
+@utility option-cover {
+  @apply control-quiet;
+  position: static;
+  --box-edge: 0px;
+  --control-hover: transparent;
+  --control-press: transparent;
+  --control-focus-ink: transparent;
+  --control-focus-halo: 0 0 #0000;
+  --control-on-edge: transparent;
+  --control-on-layer: transparent;
 }
 
 /* Open, it draws no layer: its words and chevron say it is open. */
@@ -1835,13 +2076,26 @@
 
 @layer theme {
   /* The edge rule's values (its utilities: `edge-ring` and the roles after
-     it). The edge ink is the interface grey ui-2 (text at low opacity, so
-     it reads the same on any ground). The contact is ac52ddb91a's own,
+     it). The edge ink is the interface grey ui, Flexoki's border, counted
+     from the ground the edge is drawn on. The contact is ac52ddb91a's own,
      black at .10 by day and .50 by night under the ring; the step is one
      2/4 layer of the ladder's ink (`--edge-step-ink`, and the tiers'
      `--edge-tier-ink`, tokens.css). */
   :root {
-    --edge-ink: var(--color-ui-2);
+    /* Flexoki's border, and the hovered and active border an edge drawn
+       only under the pointer or a press takes, each counted from the
+       ground the edge is drawn on (tokens.css declares them again on every
+       piece; the owner's pick, ask_fbd3a1cc). */
+    --edge-ink: var(--color-ui);
+    --edge-ink-hover: var(--color-ui-2);
+    --edge-ink-press: var(--color-ui-3);
+    /* A float's ring (tokens.css `--float-ring`): text at a low share, so it
+       reads on whatever the float opens over, its share stepped up a level
+       at a time by night. */
+    --float-edge-ink: light-dark(
+      oklch(from var(--neutral-17) l c h / 0.15),
+      oklch(from var(--base-200) l c h / 0.189)
+    );
     --edge-contact-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));
     --edge-contact: 0 1px 2px var(--edge-contact-ink);
     --edge-contact-in: inset 0 1px 2px var(--edge-contact-ink);
@@ -1881,33 +2135,24 @@
          takes room (a control's `--box-edge`, `control`; a diff's frame;
          a field's), which a text edge inside it stands past. An edge drawn
          as the edge rule's ring (`--ring-w`) takes no room.
-       - `tile-bare-text`: a bare option's text edge from its box, its side
-         room inside the control's border; the words heading or closing its
-         card (OptionCard's question and foot) stand on it.
-       - `lead-glyph-pad`: a row's start padding that stands its icon-md
+       - `lead-glyph-pad`: a row's start padding that stands its icon-16
          glyph, centred in the lead column (`row-compact`), space-3 from the
          row's edge.
-       - `glass-round`: a glass capsule's end (BarGlass, a player's row) as
-         a length, never the pill's 999px, which a box with a small corner
-         beside it scales to nothing (design.css `concentric-row`).
-       - `top-bar-tabs`: on a phone, the line the top bar's tabs centre on,
-         the glass's own centre line had it stood at the bar's foot, where
-         Caw's tab and the sidebar toggle's glyph centre too.
        - `board-column-phone`: a board's column on a phone, the screen less
          a peek of the next column.
+       - `hover-span`: the widest a chip's hover panel grows.
        - `float-foot` and `composer-top`: on the boxes standing on the
          screen's foot, below. */
     --border-w: 1px;
-    --tile-bare-text: calc(var(--spacing-tile-bare-px) + var(--border-w));
     --lead-glyph-pad: calc(
       var(--spacing-space-3) -
-        (var(--spacing-row-compact) - var(--spacing-icon-md)) / 2
-    );
-    --glass-round: calc(var(--spacing-control-md) / 2);
-    --top-bar-tabs: calc(
-      var(--spacing-top-bar) - var(--spacing-control-md) / 2
+        (var(--spacing-row-compact) - var(--spacing-icon-16)) / 2
     );
     --board-column-phone: calc(100% - var(--spacing-space-8));
+    /* The widest a hover panel opened from a chip grows (HoverPanel's
+       `--span`, chip-panel.svelte.ts): the viewport less the page's least
+       margin each side. */
+    --hover-span: calc(100vw - 2 * var(--spacing-space-2));
     --menu-text: calc(
       (var(--spacing-control-sm) - var(--text-base) * var(--cap-height-sans)) /
         2
@@ -1960,6 +2205,35 @@
     :root {
       --ring-w: 1.2px;
     }
+  }
+
+  /* What is worked from the control's height, worked again wherever a box
+     sets that height for what it holds (`data-tokens`: a parts page's
+     dials, glass-controls-part.svelte). A value is computed where it is
+     declared, so a sum declared on :root alone keeps :root's height under
+     a box that sets its own. The theme's own sums are named here by
+     `--theme()`, written once in @theme above; the two declared here are
+     no @theme tokens:
+     - `glass-round`: a glass capsule's end (BarGlass, a player's row) as
+       a length, never the pill's 999px, which a box with a small corner
+       beside it scales to nothing (design.css `concentric-row`).
+     - `top-bar-tabs`: on a phone, the line the top bar's tabs centre on,
+       the glass's own centre line had it stood at the bar's foot, where
+       Caw's tab and the sidebar toggle's glyph centre too. */
+  :root,
+  [data-tokens] {
+    --glass-round: calc(var(--spacing-control-md) / 2);
+    --top-bar-tabs: calc(
+      var(--spacing-top-bar) - var(--spacing-control-md) / 2
+    );
+  }
+  [data-tokens] {
+    --spacing-glass-item: --theme(--spacing-glass-item inline);
+    --spacing-bar-float: --theme(--spacing-bar-float inline);
+    --spacing-bar-band: --theme(--spacing-bar-band inline);
+    --spacing-top-bar-glass: --theme(--spacing-top-bar-glass inline);
+    --spacing-block-acts: --theme(--spacing-block-acts inline);
+    --radius-pane: --theme(--radius-pane inline);
   }
 
   :root.dark,

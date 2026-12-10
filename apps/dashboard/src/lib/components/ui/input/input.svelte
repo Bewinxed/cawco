@@ -240,7 +240,7 @@
       <!-- The field's inside, its edge's hairline in from the area. -->
       <span aria-hidden="true" class="pointer-events-none absolute inset-px">
         <IconUnfold
-          class="absolute top-1/2 end-space-3 size-icon-md -translate-y-1/2 text-tx-2"
+          class="absolute top-1/2 end-space-3 size-icon-16 -translate-y-1/2 text-tx-2"
           data-slot="input-suggests"
         />
       </span>

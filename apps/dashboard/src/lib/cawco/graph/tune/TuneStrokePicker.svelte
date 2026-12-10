@@ -237,14 +237,14 @@
               <span
                 aria-hidden="true"
                 class={[
-                  "block size-icon-md flex-none rounded-pill border border-ui-2 bg-(--paint) transition duration-(--duration-slow) ease-out",
+                  "block size-icon-16 flex-none rounded-pill border border-ui-2 bg-(--paint) transition duration-(--duration-slow) ease-out",
                   shownPx <= 0 && "opacity-45",
                 ]}
                 style:--paint={swatchPaint}
               ></span>
               <IconChevronDown
                 class={[
-                  "size-icon-sm flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
+                  "size-icon-16 flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
                   open && "rotate-180 text-tx",
                 ]}
               />
@@ -277,7 +277,7 @@
             autocomplete="off"
             bind:value={widthDraft}
             class={[
-              "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-bg-2 px-space-2 font-mono type-meta num text-tx transition duration-(--duration-slow) ease-out",
+              "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta num text-tx transition duration-(--duration-slow) ease-out",
               widthDraft.trim() && widthDraftValid === null
                 ? "border-caution"
                 : "border-ui-2 focus:border-accent",
@@ -327,7 +327,7 @@
             autocomplete="off"
             bind:value={colorDraft}
             class={[
-              "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-bg-2 px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
+              "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
               colorDraft.trim() && colorDraftValid === null
                 ? "border-caution"
                 : "border-ui-2 focus:border-accent",

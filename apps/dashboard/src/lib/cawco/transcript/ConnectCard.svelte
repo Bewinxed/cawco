@@ -39,10 +39,7 @@
     type MarkedProvider,
   } from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconKey, IconRefresh, IconTick, IconTransfer } from "#lib/icons.js";
   import {
     crossIn,
@@ -316,9 +313,6 @@
     }
     return failed ? IconRefresh : IconKey;
   });
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <!-- The row's box tweens to what stands in it: the card, then its record. -->
@@ -334,7 +328,6 @@
     >
       <!-- mark-line: the marks stand on a row of their own, over the words -->
       <section
-        data-level={panelLevel}
         class={elevatedVariants({
           look: "panel",
           class:
@@ -352,11 +345,11 @@
           aria-hidden="true"
         >
           <CawFace size={20} status="idle" />
-          <IconTransfer class="size-icon-md flex-none text-tx-2" />
+          <IconTransfer class="size-icon-16 flex-none text-tx-2" />
           {#if service}
             <ProviderLogo provider={service} size="nav" class="flex-none" />
           {:else}
-            <IconKey class="size-icon-lg flex-none text-tx-2" />
+            <IconKey class="size-icon-20 flex-none text-tx-2" />
           {/if}
         </div>
         <h3

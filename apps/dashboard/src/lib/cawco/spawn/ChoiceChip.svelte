@@ -64,7 +64,7 @@
     {@const Icon = current.icon}
     {#key current.name}
       <span data-slot="swap" class="ns-in inline-flex items-center gap-space-2">
-        <Icon class="size-icon-md flex-none" style={`color:${current.hue}`} />
+        <Icon class="size-icon-16 flex-none" style={`color:${current.hue}`} />
         <span data-slot="chip-label">{current.name}</span>
       </span>
     {/key}
@@ -90,7 +90,7 @@
       type="button"
     >
       <span data-slot="tile" class={iconTileVariants()} style:color={option.hue}
-        ><Icon class="size-icon-md" /></span
+        ><Icon class="size-icon-16" /></span
       >
       <span data-slot="text" class="min-w-0 flex-1">
         <span data-slot="name" class="type-label block">{option.name}</span>
@@ -99,7 +99,7 @@
         >
       </span>
       {#if on}
-        <Check class="ns-check size-icon-md flex-none text-accent" />
+        <Check class="ns-check size-icon-16 flex-none text-accent" />
       {/if}
     </button>
   {/each}

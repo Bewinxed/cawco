@@ -11,7 +11,7 @@
   import type { ViewTone } from "@cawco/core/views";
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
-  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
 
@@ -36,13 +36,9 @@
     tone = "neutral",
     ...rest
   }: Props = $props();
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const ownLevel = rise("panel");
 </script>
 
 <div
-  data-level={ownLevel}
   class={elevatedVariants({
     look: "panel",
     pad: "tile",

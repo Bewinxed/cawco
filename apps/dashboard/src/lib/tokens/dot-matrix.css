@@ -196,13 +196,13 @@
       4px 4px;
   }
   .dm-tile-dot {
-    inline-size: 18px;
-    block-size: 18px;
+    inline-size: 16px;
+    block-size: 16px;
     border-radius: 3px;
   }
   .dm-tile-dot > .dm-win {
-    left: 2px;
-    top: 2px;
+    left: 1px;
+    top: 1px;
   }
   .dm-tile-row {
     inline-size: 25px;
@@ -229,6 +229,15 @@
   .dm-fit-row {
     inline-size: 19px;
     block-size: 19px;
+  }
+  .dm-you-dot {
+    --dm-w: 14px;
+    --dm-h: 14px;
+    --dm-frames: 1;
+    --dm-rest: translateY(0px);
+    --dm-step: 15px;
+    --dm-lit-at: -30px -3105px;
+    --dm-unlit-at: -45px -3105px;
   }
   .dm-5d-idle {
     --dm-w: 14px;
@@ -1528,6 +1537,11 @@
       transform: translateY(-100px);
     }
   }
+  /* A bar as wide as its steps (ui/progress `steps`): one column each, the
+   last ending on a square, its width its content's. */
+  .dm-bar-steps {
+    inline-size: calc(var(--dm-steps) * 4px - 1px);
+  }
   /* The bar: two rows of squares as wide as its box allows whole columns,
    the last ending on a square. Its fill lights whole columns, as many as
    the share done covers (`--dm-share`, 0 to 1). */
@@ -1537,7 +1551,11 @@
     top: 0;
     block-size: 7px;
     inline-size: calc(round(down, 100% + 1px, 4px) - 1px);
-    --dm-lit-w: round(down, calc((100% + 1px) * var(--dm-share, 0)), 4px);
+    --dm-lit-w: round(
+      down,
+      calc((100% + 1px) * var(--dm-share, 0) + 0.5px),
+      4px
+    );
   }
   .dm-bar-track,
   .dm-bar-lit {

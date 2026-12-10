@@ -4,7 +4,6 @@ import type {
   DeskAlertFrame,
   PersonView,
 } from "@cawco/core/notifications";
-import { PRESENCE_ONBOARDING_SKIPPED } from "@cawco/core/presence-onboarding";
 import { type DeskState, presenceWords } from "@cawco/core/words/presence";
 import { MediaQuery } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
@@ -14,8 +13,10 @@ import {
   hubReached,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
-import { store, stored } from "#lib/platform/storage.js";
+import { keepPrefs, PRESENCE_SETTLED_PREF } from "#lib/platform/prefs.js";
+import { stored, unstore } from "#lib/platform/storage.js";
 import { goto } from "$app/navigation";
+import { page as servedPage } from "$app/state";
 import type { FrameOf } from "./hub/frames";
 import { conversationHref, type InstanceIndex } from "./links";
 import {
@@ -32,8 +33,11 @@ import {
   setDeskThreshold,
 } from "./presence";
 
-/** Per browser: the onboarding row put away with Skip (core presence-onboarding.ts). */
-const SKIPPED = PRESENCE_ONBOARDING_SKIPPED;
+/**
+ * Where this browser kept a Skip before the pref did: read once and carried
+ * into the pref ({@link readDesk}), then deleted.
+ */
+const LEGACY_SKIP = { key: "cawco-presence-onboarding", value: "skipped" };
 
 /** A refusal's words; `blocked` when it is this browser's, naming the setting. */
 interface Refusal {
@@ -55,8 +59,12 @@ interface PersonState {
   refusal: Refusal | null;
   /** This browser's report was turned on here (presence.ts `deskReportOn`). */
   reportOn: boolean;
-  /** The onboarding row was put away in this browser. */
-  skipped: boolean;
+  /**
+   * This browser's presence setup finished or was skipped here, as its pref
+   * keeps it (`PRESENCE_SETTLED_PREF`); null until the page changes it: the
+   * served value stands.
+   */
+  settled: boolean | null;
   /** The machine this browser is on, as the hub tied it; null when none is. */
   thisMachine: string | null;
   /** This browser's permissions were just granted from the row: it ticks a moment, then leaves. */
@@ -72,7 +80,7 @@ const state = $state<PersonState>({
   refusal: null,
   asked: null,
   thisMachine: null,
-  skipped: false,
+  settled: null,
   ticked: false,
   reportOn: false,
   answered: false,
@@ -94,8 +102,13 @@ export const person = {
   get asked(): DeskAsk | null {
     return state.asked;
   },
-  get skipped(): boolean {
-    return state.skipped;
+  /**
+   * This browser's presence setup finished or skipped: as the server read
+   * its pref for the first paint, until this page settles it. The
+   * onboarding row stands where it is not, from the server's paint.
+   */
+  get settled(): boolean {
+    return state.settled ?? servedPage.data.presenceSettled === true;
   },
   get ticked(): boolean {
     return state.ticked;
@@ -108,9 +121,21 @@ function takePerson(view: PersonView): void {
   setDeskThreshold(view.awayAfterMs);
 }
 
-/** This browser's own state (its report, its answer, its skip), read as the client starts. */
+/** Kept for the next server render: this browser's presence setup is settled. */
+function settle(): void {
+  if (state.settled === true) {
+    return;
+  }
+  state.settled = true;
+  keepPrefs({ [PRESENCE_SETTLED_PREF]: "1" });
+}
+
+/** This browser's own state (its report, its answer), read as the client starts. */
 export function readDesk(): void {
-  state.skipped = stored("local", SKIPPED.key) === SKIPPED.value;
+  if (stored("local", LEGACY_SKIP.key) === LEGACY_SKIP.value) {
+    settle();
+  }
+  unstore("local", LEGACY_SKIP.key);
   state.reportOn = deskReportOn();
   state.answered = deskAnswered();
 }
@@ -129,6 +154,11 @@ export async function takePersonFrame(frame: FrameOf<"person">): Promise<void> {
   const permissions = await deskPermissions();
   state.thisMachine = frame.thisMachine;
   state.permissions = permissions;
+  // Nothing left to ask here: the setup was finished before, so the next
+  // first paint draws no row.
+  if (!(person.settled || asksHere())) {
+    settle();
+  }
 }
 
 /** Runs one press against the hub: its answer is the view, its refusal said in words. */
@@ -354,6 +384,7 @@ export async function allowHere(from: "row" | "menu"): Promise<void> {
       return;
     }
     state.ticked = true;
+    settle();
     setTimeout(() => {
       state.ticked = false;
       state.asked = null;
@@ -371,11 +402,10 @@ export async function allowHere(from: "row" | "menu"): Promise<void> {
 
 /** Puts the onboarding row away in this browser; the presence menu still offers it. */
 export function skipHere(): void {
-  store("local", SKIPPED.key, SKIPPED.value);
+  settle();
   declineDesk();
   state.reportOn = false;
   state.answered = true;
-  state.skipped = true;
   state.refusal = null;
   state.asked = null;
 }
@@ -385,7 +415,7 @@ export function skipHere(): void {
  * something ({@link deskAsks}) and the row wasn't put away.
  */
 export const asksHere = (): boolean => {
-  if (state.skipped) {
+  if (person.settled) {
     return false;
   }
   const ask = rowAsks();

@@ -40,7 +40,6 @@
       aria-label={ariaLabel ?? label}
       aria-pressed={pressed}
       {onclick}
-      shape="inset"
       size="icon-sm"
       variant="ghost"
     >

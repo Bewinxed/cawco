@@ -186,7 +186,7 @@ export function detailsOf(text: string): HTMLDetailsElement {
 
 export interface BootOptions {
   adapter: Adapter;
-  /** The house faces' `@font-face` rules (Geist and Geist Mono), their files served beside the canvas. */
+  /** The house faces' `@font-face` rules (the house set's, Source Sans 3 and Source Code Pro, and Nunito's), their files served beside the canvas. */
   faces: string;
   /** Whether `sheet` is written as a frame answers it already (a build's own, stage-host framed-css.ts): its rules are left as they stand, so every frame shares one parse of it. */
   framed?: (sheet: CSSStyleSheet) => boolean;

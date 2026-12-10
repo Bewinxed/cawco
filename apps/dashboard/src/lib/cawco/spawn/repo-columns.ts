@@ -10,7 +10,7 @@
  * folds to nothing whole, its space with it.
  */
 export const REPO_COLS =
-  "calc(var(--spacing-row-text) * var(--lead-share)) minmax(0, 1fr) calc(var(--spacing-icon-md) + var(--spacing-space-3)) max-content";
+  "calc(var(--spacing-row-text) * var(--lead-share)) minmax(0, 1fr) calc(var(--spacing-icon-16) + var(--spacing-space-3)) max-content";
 /** A row's lead cell: its mark on the lead's own width, clipped as the lead folds, fading with it. */
 export const LEAD =
   "col-start-1 mark-cell min-w-0 justify-start overflow-clip opacity-(--lead-share) motion-safe:transition-opacity motion-safe:duration-(--duration-slow) motion-safe:ease-in-out";

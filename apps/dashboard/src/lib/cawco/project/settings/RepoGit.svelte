@@ -26,10 +26,7 @@
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     OptionGroup,
@@ -178,16 +175,13 @@
     { id: "own" as const, ...words.places.largeFilesOwn },
     { id: "declared" as const, ...words.places.largeFilesDeclared },
   ];
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 {#snippet largeFilesGlyph(kind: "own" | "declared")}
   {#if kind === "own"}
-    <IconFolderGit aria-hidden="true" class="size-icon-md text-tx-2" />
+    <IconFolderGit aria-hidden="true" class="size-icon-16 text-tx-2" />
   {:else}
-    <IconLargeFilesServer aria-hidden="true" class="size-icon-md text-tx-2" />
+    <IconLargeFilesServer aria-hidden="true" class="size-icon-16 text-tx-2" />
   {/if}
 {/snippet}
 
@@ -214,7 +208,6 @@
          own form opens among them without nesting a form in a form. -->
     <div transition:unfold>
       <section
-        data-level={panelLevel}
         class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
         aria-label={words.places.largeFilesDeclared.name}
       >
@@ -264,7 +257,7 @@
                     >
                       <IconKey
                         aria-hidden="true"
-                        class="size-icon-sm flex-none text-tx-2"
+                        class="size-icon-16 flex-none text-tx-2"
                       />
                       <span>{conn.name}</span>
                     </span>
@@ -286,7 +279,7 @@
               >
                 <IconPlus
                   aria-hidden="true"
-                  class="size-icon-sm flex-none text-tx-2"
+                  class="size-icon-16 flex-none text-tx-2"
                   data-box
                 />
                 <span>{words.places.addKey}</span>

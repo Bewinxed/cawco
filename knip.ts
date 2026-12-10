@@ -131,6 +131,7 @@ export default {
         "scripts/codemods/move-exports.ts",
         "scripts/codemods/closure-context.ts",
         "scripts/codemods/hub-client-import.ts",
+        "scripts/codemods/icon-scale.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts
@@ -397,6 +398,10 @@ export default {
     },
     "packages/jsonl-parser": {
       // knip.dev/reference/configuration: "By default, Knip does not report unused exports in entry files." This package is a library published as @cawco/jsonl-parser (its package.json `publishConfig`, `files` and tsdown build), and its README's Usage documents what ".", "./fts5" and "./opencode" export as its API: public, used or not inside the repo.
+      includeEntryExports: false,
+    },
+    "packages/distortion-waves": {
+      // knip.dev/reference/configuration: "By default, Knip does not report unused exports in entry files." This package is Distortion Waves' own source, ported as published (its README): its index is upstream's API, used or not inside the repo.
       includeEntryExports: false,
     },
     "packages/icons": {

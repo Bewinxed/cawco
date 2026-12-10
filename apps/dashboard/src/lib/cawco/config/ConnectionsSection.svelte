@@ -80,10 +80,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
@@ -718,9 +715,6 @@
       problems[row.name] = failureWords(error);
     }
   }
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 {#snippet signInMenu(blocked: string | null)}
@@ -899,7 +893,6 @@
         {#each SERVICES as service (service.service)}
           <li>
             <button
-              data-level={panelLevel}
               class={elevatedVariants({
                 look: "panel",
                 press: true,

@@ -26,10 +26,7 @@
   import type { Component, Snippet } from "svelte";
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import {
-    above,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import {
     IconArrowDown,
     IconArrowUp,
@@ -106,9 +103,6 @@
 
   const over = $derived(drag.over?.block === id ? drag.over.edge : null);
   const headId = $derived(`block-${page}-${id.replace(":", "-")}`);
-
-  /** Its step on the surface ladder (ui/elevated). */
-  const panelLevel = above("panel");
 </script>
 
 <section
@@ -139,7 +133,7 @@
     <span
       data-slot="glyph"
       aria-hidden="true"
-      class="grid flex-none place-items-center text-tx-2 [&>*]:size-icon-md"
+      class="grid flex-none place-items-center text-tx-2 [&>*]:size-icon-16"
       data-box><Glyph /></span
     >
     <h2
@@ -220,7 +214,6 @@
        the page; with no measure, it stands at its own height); a list stands
        no taller than its cap on a desk and scrolls inside. -->
   <div
-    data-level={card ? panelLevel : undefined}
     class={card
       ? elevatedVariants({
           flush: true,

@@ -10,9 +10,7 @@
   is a span, its face alone, as a chip that is an atom of a field is.
 -->
 <script lang="ts">
-  import ReferenceFace, {
-    referenceChipClass,
-  } from "../../ReferenceFace.svelte";
+  import ReferenceFace from "../../ReferenceFace.svelte";
   import RowFault from "../../RowFault.svelte";
   import { markLook } from "../../reference-looks";
   import { bridge } from "./page.svelte.js";
@@ -37,33 +35,28 @@
   }
 </script>
 
-{#snippet drawn()}
+{#if face && still}
   <ReferenceFace
     agent={look?.agent}
+    as="span"
+    data-reference-chip={href}
     glyph={look?.glyph}
     state={face?.state}
-    tone={look?.tone}
+    title={name}
     {words}
   />
-{/snippet}
-
-{#if face && still}
-  <span
-    class={referenceChipClass(!!look)}
-    data-reference-chip={href}
-    title={name}>{@render drawn()}</span
-  >
 {:else if face}
-  <button
+  <ReferenceFace
+    agent={look?.agent}
     aria-label={name}
-    class={referenceChipClass(!!look)}
     data-reference-chip={href}
+    glyph={look?.glyph}
     onclick={press}
+    state={face?.state}
     title={name}
     type="button"
-  >
-    {@render drawn()}
-  </button><RowFault
+    {words}
+  /><RowFault
     again={press}
     class="inline-block max-w-full align-baseline"
     data-reference-refused

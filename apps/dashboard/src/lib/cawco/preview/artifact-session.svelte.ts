@@ -13,8 +13,10 @@
  */
 
 import {
+  ARTIFACT_ANSWER,
   ARTIFACT_SESSION_PATH,
   ARTIFACT_SESSION_REFUSED,
+  type ArtifactAnswer,
 } from "@cawco/core/artifact-session";
 import { type BackoffPolicy, backoffWait } from "@cawco/core/backoff";
 import type { Bounded } from "@cawco/core/bounded";
@@ -32,6 +34,7 @@ import type {
   PaneFleet,
   PaneMachine,
   PanePreview,
+  PaneQuestion,
   PaneSession,
 } from "./pane-fleet";
 
@@ -148,6 +151,24 @@ export class ArtifactSession implements PaneFleet {
 
   browser = (instanceId: string): ListedBrowser | null =>
     instanceId === this.instanceId ? (this.#heard?.browser ?? null) : null;
+
+  /** The tab's questions are those on its own artifact, which the hub sends whole. */
+  questions = (_artifactId: string): readonly PaneQuestion[] =>
+    this.#heard?.questions ?? [];
+
+  /** His picks, on this socket: the hub takes them from his own tab alone (core `ARTIFACT_ANSWER`). */
+  answerQuestion = (
+    question: PaneQuestion,
+    answers: Record<string, string>
+  ): void => {
+    this.#socket?.send(
+      JSON.stringify({
+        type: ARTIFACT_ANSWER,
+        requestId: question.requestId,
+        answers,
+      } satisfies ArtifactAnswer)
+    );
+  };
 
   get machines(): readonly PaneMachine[] {
     return this.#heard?.machines ?? [];

@@ -152,7 +152,7 @@
               type="button"
             >
               <span aria-hidden="true" class="mark-cell text-success"
-                ><IconRefresh class="size-icon-sm" /></span
+                ><IconRefresh class="size-icon-16" /></span
               >
               {@render said(line, at)}
             </button>
@@ -161,7 +161,7 @@
               class="flex min-w-0 items-start gap-space-1 type-meta mark-line"
             >
               <span aria-hidden="true" class="mark-cell text-success"
-                ><IconRefresh class="size-icon-sm" /></span
+                ><IconRefresh class="size-icon-16" /></span
               >
               {@render said(line, at)}
             </span>

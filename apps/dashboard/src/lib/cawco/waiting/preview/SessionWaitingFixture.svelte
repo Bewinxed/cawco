@@ -274,7 +274,6 @@
         fleet={composerFleet}
         onstop={nothing}
         onsubmit={nothing}
-        placeholder={caw ? conversationWords.placeholder.short : undefined}
         planRing={trailing}
         showing={SESSION}
         trayRows={[{ delegatesOf: ORCHESTRATOR, id: SESSION }]}
@@ -386,14 +385,14 @@
       class="relative z-2 box-content flex h-control-lg flex-none items-end gap-space-3 pbs-space-3 ps-space-3 pe-space-2"
     >
       <div class="relative min-w-0 flex-auto">
-        <Tabs value="this" variant="folder">
+        <Tabs value="this" variant="flat">
           <TabsList aria-label="Sessions">
             <TabItem label="Continue CawCo open tasks" value="this">
               {#snippet lead()}
                 {#if live.length > 0}
                   <IconNeedsYou
                     aria-hidden="true"
-                    class="size-icon-md text-orange"
+                    class="size-icon-16 text-orange"
                   />
                 {/if}
               {/snippet}
@@ -405,7 +404,7 @@
         <BarGlass form="group">
           <BarItem count={100} icon={IconFiles} label="Files, 100" />
           <BarItem label="Jump to session">
-            <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
+            <IconSearch aria-hidden="true" class="text-tx-2" />
           </BarItem>
           <BarItem count={4} icon={IconServer} label="4 machines" />
         </BarGlass>

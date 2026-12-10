@@ -19,17 +19,14 @@
 
 <script lang="ts">
   import { DropdownMenu as DropdownMenuPrimitive } from "bits-ui";
-  import type { ComponentProps } from "svelte";
   import FloatingBody from "#lib/components/ui/floating-body.svelte";
   import { submenuSurface } from "#lib/components/ui/menu-surface.svelte.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
-  import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
-  import DropdownMenuPortal from "./dropdown-menu-portal.svelte";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),
     class: className,
-    portalProps,
     width,
     min,
     children,
@@ -37,34 +34,27 @@
     preventOverflowTextSelection = false,
     ...restProps
   }: Omit<DropdownMenuPrimitive.SubContentStaticProps, "child"> &
-    DropdownMenuSubContentLooks & {
-      portalProps?: WithoutChildrenOrChild<
-        ComponentProps<typeof DropdownMenuPortal>
-      >;
-    } = $props();
+    DropdownMenuSubContentLooks & {} = $props();
 
   const surface = submenuSurface(() => ref);
 </script>
 
-<!-- In the top layer's portal, as every kit floating surface is: inside its
+<!-- In the top layer, where it opens, as every kit floating surface is: inside its
      menu it was cut by the menu's scroll box and placed in the menu's
      coordinates. -->
-<DropdownMenuPortal {...portalProps}>
-  <DropdownMenuPrimitive.SubContentStatic
-    data-level={surface.level}
-    {preventOverflowTextSelection}
-    class={cn(
-      floatingSurface({ inset: "rows" }),
-      "relative w-auto min-w-36 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
-      dropdownMenuSubContentVariants({ width, min }),
-      className
-    )}
-    data-slot="dropdown-menu-sub-content"
-    bind:ref
-    {...restProps}
-  >
-    {#snippet child(snippet)}
-      <FloatingBody {children} mounted {snippet} wrapper={surface.layer} />
-    {/snippet}
-  </DropdownMenuPrimitive.SubContentStatic>
-</DropdownMenuPortal>
+<DropdownMenuPrimitive.SubContentStatic
+  {preventOverflowTextSelection}
+  class={cn(
+    floatingSurface({ inset: "rows" }),
+    "relative w-auto min-w-36 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
+    dropdownMenuSubContentVariants({ width, min }),
+    className
+  )}
+  data-slot="dropdown-menu-sub-content"
+  bind:ref
+  {...restProps}
+>
+  {#snippet child(snippet)}
+    <FloatingBody {children} mounted {snippet} wrapper={surface.layer} />
+  {/snippet}
+</DropdownMenuPrimitive.SubContentStatic>

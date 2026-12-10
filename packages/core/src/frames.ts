@@ -178,6 +178,14 @@ export interface PreviewFrame {
  * Everything that tab reads of its session, whole, on open and again on
  * every change of it.
  */
+/** An open question on an artifact's elements, as its ask parks (core asks.ts, its `on`). */
+export interface ArtifactQuestionFrame {
+  input: Record<string, unknown>;
+  instanceId: string;
+  raisedAt?: number;
+  requestId: string;
+}
+
 export interface ArtifactSessionFrame {
   /**
    * The session's open browser ask for the browser its panel shows (its
@@ -202,6 +210,12 @@ export interface ArtifactSessionFrame {
   }[];
   /** The session's panel, open; null while it shows nothing. */
   preview: PreviewFrame | null;
+  /**
+   * The open questions agents ask on the tab's artifact's elements (core
+   * element-asks.ts, `artifact_ask`), each as its ask parks: answered from
+   * the tab by the person's press (core artifact-session.ts `ARTIFACT_ANSWER`).
+   */
+  questions: ArtifactQuestionFrame[];
   /** The session's row; null once the hub lists it no more. */
   session: {
     cwd: string;
