@@ -31,6 +31,7 @@ import {
   styleSums,
   unknownClasses,
 } from "./shadcn.mjs";
+import { shadowsFromLadder, shadowsInScriptCss } from "./shadows.mjs";
 import { tooltipProviderAtRoot } from "./tooltip-provider.mjs";
 import { typedPropertyReads } from "./typed-property-read.mjs";
 
@@ -325,8 +326,12 @@ function optionsFor(rule, file) {
       // element (`closest`), not styles: "Adding the class `nodrag` to an
       // element ensures that interacting with it doesn't trigger a drag" and
       // "Adding the `nopan` class prevents this behavior"
-      // (https://svelteflow.dev/learn/customization/utility-classes).
-      return { allow: ["nodrag", "nopan"] };
+      // (https://svelteflow.dev/learn/customization/utility-classes). And
+      // @tailwindcss/typography's boundary, which its rules read as
+      // `[class~="not-prose"]`, never as a class: "Use the not-prose class
+      // to undo typography styles" (github.com/tailwindlabs/tailwindcss-
+      // typography, "Undoing typography styles").
+      return { allow: ["nodrag", "nopan", "not-prose"] };
     case "house/no-arbitrary-length":
     case "house/no-color-share":
     case "house/no-style-sums":
@@ -396,6 +401,7 @@ const FIND = {
   "house/hit-area": hitAreas,
   "house/focus-by-recipe": focusByHand,
   "house/rhythm-steps": rhythmOffSteps,
+  "house/shadow-from-ladder": shadowsFromLadder,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,
   "design/no-restyle": restyle,
@@ -447,6 +453,25 @@ export const separatorRule = defineRule({
     const words = WORDS.test(file);
     for (const finding of separatorGlyphs(model, { words })) {
       if (!ignored(model, "house/no-separator-glyph", finding.start)) {
+        reportAt(context, finding.start, finding.end, finding.message);
+      }
+    }
+  },
+});
+
+/**
+ * house/shadow-in-script-css (shadows.mjs), over packages/preview's and
+ * packages/agent's source, which golar.config.ts hands it apart from the
+ * design rules: their sheets are CSS written in TS (a shadow root's, a
+ * page's), which no Biome rule reads, and every shadow in them is the
+ * surface ladder's as in the dashboard's.
+ */
+export const scriptCssShadowRule = defineRule({
+  name: "house/shadow-in-script-css",
+  setup(context) {
+    const model = modelOf(context.sourceFile.fileName);
+    for (const finding of shadowsInScriptCss(model)) {
+      if (!ignored(model, "house/shadow-in-script-css", finding.start)) {
         reportAt(context, finding.start, finding.end, finding.message);
       }
     }
