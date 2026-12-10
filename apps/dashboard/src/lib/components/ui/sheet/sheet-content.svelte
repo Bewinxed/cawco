@@ -221,19 +221,19 @@
               }
             )}
           >
-            <SheetPrimitive.Title
-              class={cn(head.title(), "me-auto")}
-              data-slot="sheet-title"
-              ><MorphText text={title} wrap /></SheetPrimitive.Title
-            >
-            <!-- The kit's one Close, last, at the trailing end. -->
-            <div class={head.trail()}>
+            <!-- The kit's one Close, first, at the leading edge. -->
+            <div class={head.lead()}>
               <SheetPrimitive.Close>
                 {#snippet child({ props })}
                   <LayerClose {props} />
                 {/snippet}
               </SheetPrimitive.Close>
             </div>
+            <SheetPrimitive.Title
+              class={cn(head.title(), "me-auto")}
+              data-slot="sheet-title"
+              ><MorphText text={title} wrap /></SheetPrimitive.Title
+            >
           </div>
         {/if}
         {@render children?.()}
