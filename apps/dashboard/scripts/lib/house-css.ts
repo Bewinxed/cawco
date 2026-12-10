@@ -201,6 +201,54 @@ const houseOnly =
     return place.file === LIBRARY || place.file === UTILITY ? [] : [place];
   };
 
+/* ------------------------------------------------------------ an entry */
+
+/** A Tailwind entry's compiler and the candidates its scanner finds, as `@tailwindcss/vite` makes them. */
+export interface CompiledEntry {
+  base: string;
+  candidates: string[];
+  compiler: Awaited<ReturnType<typeof compile>>;
+  /** The sheets it imports, itself included. */
+  deps: Set<string>;
+  scanner: Scanner;
+  text: string;
+}
+
+/**
+ * The Tailwind entry at `path` compiled, and its sources scanned, as
+ * `@tailwindcss/vite` does where a build or a dev server reads it: its
+ * `source()` (or its folder, for an entry that names none) and its
+ * `@source`s.
+ */
+export async function tailwindEntry(path: string): Promise<CompiledEntry> {
+  const text = readFileSync(path, "utf8");
+  const base = dirname(path);
+  const deps = new Set<string>([path]);
+  const compiler = await compile(text, {
+    base,
+    from: path,
+    onDependency: (dep) => deps.add(dep),
+  });
+  const sources: Source[] = [
+    ...(compiler.root === null
+      ? [{ base, pattern: "**/*", negated: false }]
+      : []),
+    ...(compiler.root && compiler.root !== "none"
+      ? [{ ...compiler.root, negated: false }]
+      : []),
+    ...compiler.sources,
+  ];
+  const scanner = new ScannerClass({ sources });
+  return { base, candidates: scanner.scan(), compiler, deps, scanner, text };
+}
+
+/** The candidates Tailwind's scanner finds in the files `pattern` names under `base`. */
+export function candidatesIn(base: string, pattern: string): string[] {
+  return new ScannerClass({
+    sources: [{ base, pattern, negated: false }],
+  }).scan();
+}
+
 /* ------------------------------------------------------------ the sheets */
 
 /** Every sheet the house ships, compiled as the build compiles it. */
@@ -216,25 +264,8 @@ export async function readHouseCss(): Promise<HouseCss> {
 
   for (const entry of entryFiles) {
     const path = join(DASHBOARD, entry);
-    const text = readFileSync(path, "utf8");
-    const base = dirname(path);
-    const deps = new Set<string>([path]);
-    const compiler = await compile(text, {
-      base,
-      from: path,
-      onDependency: (dep) => deps.add(dep),
-    });
-    const sources: Source[] = [
-      ...(compiler.root === null
-        ? [{ base, pattern: "**/*", negated: false }]
-        : []),
-      ...(compiler.root && compiler.root !== "none"
-        ? [{ ...compiler.root, negated: false }]
-        : []),
-      ...compiler.sources,
-    ];
-    const scanner = new ScannerClass({ sources });
-    const candidates = scanner.scan();
+    const { base, candidates, compiler, deps, scanner, text } =
+      await tailwindEntry(path);
     const css = compiler.build(candidates);
     const map = toSourceMap(compiler.buildSourceMap());
     const root = postcss.parse(css, { from: path, map: { prev: map.raw } });

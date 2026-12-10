@@ -43,7 +43,12 @@
   } from "#lib/components/ui/option-group/index.js";
   import type { QuestionWalk } from "./questions.svelte";
 
-  const primary = claimPrimary();
+  /**
+   * A plan card's own act: each card of the plans carries it, so it yields,
+   * and the first card standing that holds it draws the primary (ui/button
+   * primary-seat).
+   */
+  const primary = claimPrimary({ yields: true });
 
   let {
     billingSwitch = true,
