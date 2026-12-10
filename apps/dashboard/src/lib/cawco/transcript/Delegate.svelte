@@ -66,6 +66,7 @@
   } from "./present";
   import ReportOutputs from "./ReportOutputs.svelte";
   import { trayCard } from "./tray.svelte";
+
   const listPrimary = claimPrimary({ yields: true });
 
   let { message }: { message: Message } = $props();

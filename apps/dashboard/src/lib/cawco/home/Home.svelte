@@ -35,6 +35,7 @@
   import { home } from "./home-state.svelte";
   import RecentList from "./RecentList.svelte";
   import StatusLine from "./StatusLine.svelte";
+
   /** The phone's Start session steps down while another act holds the page (first run's next step). */
   const primary = claimPrimary({ yields: true });
 

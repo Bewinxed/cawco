@@ -31,6 +31,7 @@
   import { fileName, languageOf } from "./diff-language";
   import { type DiffStyle, diffLayout } from "./diff-layout.svelte";
   import { houseDiff } from "./diff-theme.svelte";
+
   const primary = claimPrimary();
 
   interface Props {

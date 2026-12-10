@@ -10,6 +10,7 @@
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+
   const primary = claimPrimary();
 
   /** A line of code, drawn by the product's own code well. */

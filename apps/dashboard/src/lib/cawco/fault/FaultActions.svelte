@@ -11,6 +11,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import FaultDetails from "./FaultDetails.svelte";
   import ShowDetails from "./ShowDetails.svelte";
+
   const primary = claimPrimary();
 
   let {
