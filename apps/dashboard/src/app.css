@@ -268,9 +268,7 @@
       overflow-wrap: anywhere;
     }
     & .prose {
-      font-size: var(--text-base);
       font-weight: var(--font-weight-normal);
-      line-height: var(--leading-base);
       color: var(--color-tx);
     }
     & .prose > * {
