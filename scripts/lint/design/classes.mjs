@@ -166,7 +166,7 @@ const FUNCTIONS = new Set([
 /** Array and string methods whose result holds the classes they are called on. */
 const LIST_METHODS = new Set(["join", "filter", "trim", "concat", "toString"]);
 /** A key worked out where it is read: any of a map's values. */
-export const DYNAMIC = "*";
+const DYNAMIC = "*";
 const NESTED = new Set([...FUNCTIONS, "ClassBody"]);
 
 /** The function a binding names in its file: a declaration, or a `const` of a function. */
