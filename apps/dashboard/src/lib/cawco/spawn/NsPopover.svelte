@@ -42,7 +42,7 @@
     popoverWidth,
     screenInset,
   } from "./popover-group.svelte";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
+  import { PrimarySurface } from "#lib/components/ui/button/index.js";
 
   let {
     id,
@@ -123,8 +123,6 @@
     /** Its content is built while the page is idle, before any press opens it: in a group, the group's surface builds it (`PopoverMember.prebuild`); alone, its own. */
     prebuild?: boolean;
   } = $props();
-  /** A popover is a surface of its own: it holds one primary (ui/button primary-seat). */
-  provideSeat();
 
   /** Its inset from the screen's edge (`screenInset`). */
   const inset = $derived(screenInset());
@@ -310,7 +308,8 @@
               {@attach popoverRows(rows, { hovered, selected })}
               {@attach morph({ followUnfolds: true })}
             >
-              {@render children()}
+              <!-- A popover is a surface of its own: it holds one primary. -->
+              <PrimarySurface>{@render children()}</PrimarySurface>
             </div>
           </div>
         {/snippet}
