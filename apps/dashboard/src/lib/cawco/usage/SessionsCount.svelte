@@ -30,6 +30,7 @@
    */
   import { MediaQuery } from "svelte/reactivity";
   import type { AnchorPair } from "#lib/components/ui/anchored.svelte.js";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
 
   import { instanceTitle, projectOfRow } from "../home/home-state.svelte";
@@ -200,7 +201,12 @@
     style={reach > 0 ? `min-block-size: ${reach}px` : undefined}
     trapFocus={!byPointer}
   >
-    <div data-slot="sessions-count-card" class="flex flex-col" bind:this={card}>
+    <div
+      data-slot="sessions-count-card"
+      class="flex flex-col"
+      bind:this={card}
+      {@attach highlight({ rows: '[data-slot="item"]' })}
+    >
       <p
         data-slot="head"
         class="px-space-3 pt-space-2 pb-space-1 text-tx type-meta font-medium"
@@ -215,7 +221,7 @@
           <li>
             <a
               data-slot="item"
-              class="h-row transition-[background-color] duration-(--duration-fast) ease-out flex items-center gap-space-2 px-space-3 py-0 text-tx no-underline hover:bg-ui"
+              class="h-row flex items-center gap-space-2 px-space-3 py-0 text-tx no-underline"
               data-session-link={session.id}
               href={conversationHref(session.id, boardStore.instanceIndex)}
               onclick={opened}
