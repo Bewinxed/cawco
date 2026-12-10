@@ -6437,14 +6437,20 @@ export const createTasks = (store: TaskStore) => {
      * Waits settled now, in one read (task-waits.ts `settled`), read in
      * project `projectId` (null: none, so a task target names nothing),
      * each in `handles`' order: a plan step's waits, and a waiting stage's
-     * `until:` fields (waits.ts).
+     * `until:` fields (waits.ts). Only a task's state reads the project's
+     * folder (stages.md, for which stages are done); every other target is
+     * the hub's database, read on a hub with no folder and no git.
      */
     async waitStates(projectId: string | null, handles: readonly string[]) {
       if (handles.length === 0) {
         return [];
       }
       const rows = projectId ? store.index(projectId) : [];
-      const stages = projectId ? await currentStages(projectId) : undefined;
+      const readsTasks = handles.some(
+        (handle) => waitTarget(handle)?.kind === "task"
+      );
+      const stages =
+        projectId && readsTasks ? await currentStages(projectId) : undefined;
       if (stages instanceof ElysiaStatus) {
         return stages;
       }
