@@ -177,10 +177,10 @@ When a later pick replaced an earlier one, the later one stands and the earlier 
 - **Where:**
   - DESIGN.md System;
   - "you're still handrolling tokens, unacceptable" (2026-12-09), which brought the rule.
-- **Enforced:** `house/no-color-share`, held, over classes.
+- **Enforced:** `house/no-color-share` over classes and over every `color-mix()` a component's strings write; no-raw-css-values.grit over a stylesheet's `color-mix()` outside `src/lib/tokens/`.
 - **Breaks:**
   - 30 classes: 14 match a role and 16 have none (person-reads.md);
-  - 12 `color-mix()` in component code and the sheets, which the rule does not read.
+  - `color-mix()`: 12 → 0 (scripts/codemods/mixes-to-roles.ts): the foot fades read the ladder's `--ground-clear`, figure.ts's pulse fades to `transparent` as its track rests, and the sheets' mixes are theme.css roles.
 - **Plan:** codemods.md `shares-to-roles.ts`, and lint-rules.md's extension over `color-mix()`.
 
 ### C3 A status hue says a state; a label hue tells things apart

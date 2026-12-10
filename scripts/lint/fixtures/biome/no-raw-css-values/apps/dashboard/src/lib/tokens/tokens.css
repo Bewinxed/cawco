@@ -3,3 +3,6 @@
   --c-btn-h: 36px;
   --ink: #000;
 }
+:root {
+  --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
+}
