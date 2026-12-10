@@ -2,9 +2,11 @@ import { tv } from "#lib/utils.js";
 
 /**
  * A sheet's one bar, drawn by the kit from the sheet's `title` (Drawer and
- * Sheet Content): the title in the title role, its actions, and Close last
- * at the trailing end, a bare symbol in its glass group (BarItem; DESIGN.md:
- * a bar's trailing group ends with Close). It draws no ground: no
+ * Sheet Content): Close first at the leading edge, a bare symbol in its
+ * glass group (BarItem), then the title in the title role, then its actions
+ * at the trailing end. A sheet is one view, and a single-view sheet's
+ * Cancel stands on the leading edge (the owner's title-bars-close pick,
+ * 2026-12-10, after Apple's Sheets page). It draws no ground: no
  * fill, hairline or shadow of its own (DESIGN.md, The Title Bars Follow
  * Liquid Glass Rule). It floats over the sheet's content, whose scroller
  * runs to the sheet's top beneath it, clears it at rest by the sheet's room
@@ -15,10 +17,11 @@ import { tv } from "#lib/utils.js";
 export const sheetHeadVariants = tv({
   slots: {
     head: "flex flex-none items-center justify-between gap-space-2 pb-space-3",
-    /* The title hangs from the head's top and its trailing group (actions,
-       then Close) stands centred on the title's first line, as the dialog's
-       Close does: a title that wraps runs on below Close instead of
-       pushing it down to its middle line. */
+    /* The title hangs from the head's top, and Close before it and the
+       actions after it stand centred on the title's first line, as the
+       dialog's Close does: a title that wraps runs on below them instead
+       of pushing them down to its middle line. */
+    lead: "flex flex-none items-center self-start",
     title:
       "mt-head-title-drop min-w-0 self-start type-title text-balance text-tx",
     trail: "flex flex-none items-center gap-space-2 self-start",
