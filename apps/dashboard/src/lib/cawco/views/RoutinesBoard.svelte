@@ -938,19 +938,19 @@
         {#if refusal}
           <!-- What the hub refused of an act on it, under it, until acted on. -->
           <tr data-routine-refusal>
-            <td class="p-0 group-state-open:bg-bg-2" colspan={span}>
+            <Table.Cell variant="detail" colspan={span}>
               <RowFault
                 again={() => again(routine, refusal.act)}
                 end="var(--spacing-space-3)"
                 indent="var(--spacing-space-3)"
                 reason={refusal.reason}
               />
-            </td>
+            </Table.Cell>
           </tr>
         {/if}
         {#if deleting === routine.id}
           <tr>
-            <td class="p-0 group-state-open:bg-bg-2" colspan={span}>
+            <Table.Cell variant="detail" colspan={span}>
               <fieldset
                 data-slot="row-ask"
                 aria-label={words.removeLabel(routine.name)}
@@ -973,11 +973,11 @@
                   variant="ghost">{words.cancel}</Button
                 >
               </fieldset>
-            </td>
+            </Table.Cell>
           </tr>
         {/if}
         <tr>
-          <td class="p-0 group-state-open:bg-bg-2" colspan={span}>
+          <Table.Cell variant="detail" colspan={span}>
             <Collapsible.Content>
               <RoutineDetail
                 actions={actionsOf(routine)}
@@ -985,7 +985,7 @@
                 {routine}
               />
             </Collapsible.Content>
-          </td>
+          </Table.Cell>
         </tr>
       </Table.Body>
     {/snippet}

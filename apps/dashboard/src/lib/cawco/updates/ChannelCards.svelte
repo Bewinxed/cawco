@@ -15,7 +15,10 @@
   import darkNightly from "#lib/assets/caw/channel-nightly-dark.png";
   import lightStable from "#lib/assets/caw/channel-stable.png";
   import darkStable from "#lib/assets/caw/channel-stable-dark.png";
-  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import {
+    edgeVariants,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import {
     dur,
     easeOut,
@@ -94,11 +97,16 @@
       <span
         data-slot="frame"
         aria-hidden="true"
-        class={[
-          "pointer-events-none absolute inset-y-0 z-1 rounded-sm bg-bg-2 edge-ink-accent motion-safe:dir-end:transition-frame-end-first motion-safe:dir-start:transition-frame-start-first",
-          index === 0 ? "start-0 end-channel-half" : "start-channel-half end-0",
-          edgeVariants({ rise: "flat" }),
-        ]}
+        class={elevatedVariants({
+          look: "panel",
+          class: [
+            "pointer-events-none absolute inset-y-0 z-1 rounded-sm edge-ink-accent motion-safe:dir-end:transition-frame-end-first motion-safe:dir-start:transition-frame-start-first",
+            index === 0
+              ? "start-0 end-channel-half"
+              : "start-channel-half end-0",
+            "p-0",
+          ],
+        })}
         data-dir={index === 1 ? "end" : "start"}
       ></span>
     {:else}
@@ -106,13 +114,16 @@
         <span
           data-slot="frame"
           aria-hidden="true"
-          class={[
-            "pointer-events-none absolute inset-y-0 z-1 rounded-sm bg-bg-2 edge-ink-accent",
-            index === 0
-              ? "start-0 end-channel-half"
-              : "start-channel-half end-0",
-            edgeVariants({ rise: "flat" }),
-          ]}
+          class={elevatedVariants({
+            look: "panel",
+            class: [
+              "pointer-events-none absolute inset-y-0 z-1 rounded-sm edge-ink-accent",
+              index === 0
+                ? "start-0 end-channel-half"
+                : "start-channel-half end-0",
+              "p-0",
+            ],
+          })}
           in:fade={{
             duration: dur("--duration-base"),
             delay: dur("--duration-base"),

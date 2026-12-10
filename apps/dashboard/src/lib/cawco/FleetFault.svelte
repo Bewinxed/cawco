@@ -4,6 +4,7 @@
   import { fleetFaultWords } from "@cawco/core/words/fleet-faults";
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronRight, IconRefresh } from "#lib/icons.js";
@@ -271,13 +272,20 @@
           {#if group.origin === "hub"}
             <span
               data-slot="tag"
-              class="inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px type-meta whitespace-nowrap text-tx-2"
-              >at the hub</span
+              class={elevatedVariants({
+                look: "panel",
+                class:
+                  "inline-flex items-center gap-space-1 rounded-pill px-space-2 py-px type-meta whitespace-nowrap text-tx-2",
+              })}>at the hub</span
             >
           {:else if machine}
             <span
               data-slot="tag"
-              class="mark-line inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px type-meta whitespace-nowrap text-tx-2"
+              class={elevatedVariants({
+                look: "panel",
+                class:
+                  "mark-line inline-flex items-center gap-space-1 rounded-pill px-space-2 py-px type-meta whitespace-nowrap text-tx-2",
+              })}
             >
               <OsMark class="size-icon-16 shrink-0" os={machine.os} />
               <Facts
@@ -292,8 +300,11 @@
           {:else}
             <span
               data-slot="tag"
-              class="inline-flex items-center gap-space-1 rounded-pill bg-bg px-space-2 py-px type-meta whitespace-nowrap text-tx-2"
-              >{group.machineId}</span
+              class={elevatedVariants({
+                look: "panel",
+                class:
+                  "inline-flex items-center gap-space-1 rounded-pill px-space-2 py-px type-meta whitespace-nowrap text-tx-2",
+              })}>{group.machineId}</span
             >
           {/if}
         </span>
@@ -363,8 +374,10 @@
                   >{toolchain.used.version ?? "version unknown"}</span
                 >
                 <span
-                  class="rounded-pill bg-bg px-space-2 py-0 type-meta text-tx-2"
-                  >ran this sync</span
+                  class={elevatedVariants({
+                    look: "panel",
+                    class: "rounded-pill px-space-2 py-0 type-meta text-tx-2",
+                  })}>ran this sync</span
                 >
               </span>
             {/if}

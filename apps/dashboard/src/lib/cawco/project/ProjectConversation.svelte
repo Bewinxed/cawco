@@ -595,7 +595,7 @@
   style:--bar-room="var(--spacing-bar-float)"
 >
   {#if !onPreview}
-    <BarFloat tint="bg-bg-2">
+    <BarFloat tint="ground-here">
       {#snippet leading()}
         {#if shown === null && left !== null}
           <!-- The new conversation's way back: the one it took the place
@@ -721,7 +721,7 @@
         <div
           data-slot="preview"
           class={[
-            "absolute inset-0 flex min-h-0 flex-col bg-bg",
+            "absolute inset-0 flex min-h-0 flex-col ground-here",
             !onPreview && "invisible",
           ]}
           inert={!onPreview}
@@ -748,7 +748,7 @@
       {#if !shown}
         <div
           data-slot="pane"
-          class="@container relative flex min-h-0 min-w-0 flex-auto flex-col bg-bg-2 pb-(--reserved)"
+          class="@container relative flex min-h-0 min-w-0 flex-auto flex-col pb-(--reserved)"
           data-safe-bottom
           style:--composer-clearance="var(--spacing-space-4)"
           style:--reserved={reserved}

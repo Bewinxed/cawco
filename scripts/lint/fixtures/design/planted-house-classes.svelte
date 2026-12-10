@@ -28,3 +28,10 @@
 <div class="border border-ui lift">x</div>
 <div class="inset-ring inset-ring-ui lift">x</div>
 <div class="border border-dashed border-tx-2 shadow-none">x</div>
+<div class="rounded-sm bg-bg-2 p-space-3">x</div>
+<div class="sticky top-0 ground-here">x</div>
+{#each [true] as open (open)}
+  <div class={["flex", open && "bg-bg"]}>x</div>
+{/each}
+<button class="hover:bg-ui" type="button">x</button>
+<span class="lift-tint">x</span>

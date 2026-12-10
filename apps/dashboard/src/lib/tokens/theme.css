@@ -970,6 +970,19 @@
   }
 }
 
+/* The ground of the level it stands on, opaque, and nothing else: no
+   step, no edge, no shadow. What a piece paints when it must hide what lies
+   under it on its own level: a page's or a frame's root over the body (the
+   body paints the screen-edge colour, screen-edges.css; level 0 is the
+   page's root, tokens.css `:root`), a sticky head or foot over the rows
+   scrolled under it, a fade's backing, a hollow mark's centre over the line
+   it sits on. It reads `--ground`, the ladder's value where it stands, so it
+   follows every surface it is set in and either scheme; feature code paints
+   no ground role by hand (house/no-hand-ground; the decisions ledger, L3). */
+@utility ground-here {
+  background-color: var(--ground);
+}
+
 /* A float on the ladder: a popover, a menu, a dialog, a sheet, a drawer, a
    toast, two steps above the surface it opens in (`--ground-float`, the
    edge of a float opened there), and what stands in it climbs from there. */

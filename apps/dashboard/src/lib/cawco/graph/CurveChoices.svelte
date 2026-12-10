@@ -16,7 +16,7 @@
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import { graphWords as words } from "@cawco/core/words/graph";
   import { Slider } from "bits-ui";
-  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import ChoiceList from "./ChoiceList.svelte";
   import CurveGraph from "./CurveGraph.svelte";
 
@@ -93,10 +93,11 @@
       </span>
       <Slider.Thumb
         aria-label={words.bounce}
-        class={[
-          "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area block size-space-4 cursor-ew-resize rounded-pill bg-bg focus-halo",
-          edgeVariants({ rise: "flow" }),
-        ]}
+        class={elevatedVariants({
+          look: "panel",
+          class:
+            "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area block size-space-4 cursor-ew-resize rounded-pill focus-halo p-0",
+        })}
         index={0}
       />
     </Slider.Root>
