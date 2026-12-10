@@ -1,0 +1,7 @@
+/* Planted: radii worked out by hand, and the ones a token names, which stand. */
+.planted {
+  --radius-planted-inner: max(0px, calc(var(--radius-pill) - var(--pad)));
+  --radius-planted-slot: var(--shape);
+  --radius-planted-named: var(--radius-sm);
+  --radius-planted-half: calc(var(--spacing-control-sm) / 2);
+}
