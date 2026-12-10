@@ -90,7 +90,7 @@
     {#if still}
       <img
         alt={caption || name}
-        class="block h-auto max-w-full rounded-sm outline-1 -outline-offset-1 outline-tx/10"
+        class="block h-auto max-w-full rounded-sm outline-1 -outline-offset-1 outline-image-edge"
         data-slot="clip-still"
         src={still}
       />

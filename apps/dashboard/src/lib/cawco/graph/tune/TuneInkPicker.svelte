@@ -178,7 +178,7 @@
         disabled
           ? "pointer-events-none opacity-45"
           : "can-hover:hover:border-ui-2",
-        offWarn && "border-caution/40",
+        offWarn && "border-caution",
       ]}
       onpointerleave={clearPoint}
     >
@@ -399,7 +399,7 @@
                 ? "pointer-events-none opacity-45"
                 : "can-hover:hover:border-ui-2",
               open && "border-ui-2 bg-bg",
-              offWarn && "border-caution/40",
+              offWarn && "border-caution",
             ]}
             {disabled}
             type="button"

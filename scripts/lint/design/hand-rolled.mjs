@@ -14,7 +14,8 @@
 // - house/no-color-share: a colour at a share the component picks, by an
 //   opacity modifier (`bg-accent/20`, `text-tx/50`): a colour laid at a
 //   share is a role of its own (DESIGN.md, System: `highlight`, `veil`, a
-//   label's `-tint`).
+//   label's `-tint`). It holds every dashboard file but the token sheets,
+//   and holds none from before it (scripts/codemods/shares-to-roles.ts).
 // - house/no-level-by-hand: a ladder level named by number or decided in
 //   script (a `data-level` attribute, the JavaScript level helpers the
 //   ladder had and no longer has, imported or called: `rise()`, `above()`,
