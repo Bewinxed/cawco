@@ -1,30 +1,63 @@
-import type { KeySymbolName } from "#lib/icons.js";
-
-/** A key a hint names: the symbol its cap draws, and what it is called. */
+/**
+ * A key a hint names: what its cap draws, and what it is called. The cap is
+ * the house face's own glyph where Source Sans 3 has one (⌘ ⇧ ⌥ ⌃ ⌫ ⌦ and
+ * the arrows, set in `--font-keys` so every font set draws the same), and a
+ * word where it has none (Return, Tab, Esc).
+ */
 export interface KeyName {
-  /** Its name, read out in place of the symbol. */
+  /** What its cap shows: a glyph, or a word. */
+  cap: string;
+  /** Its name, read out in place of a glyph. */
   name: string;
-  symbol: KeySymbolName;
+  /**
+   * How far its glyph is raised, in ems, to stand centred on the capitals
+   * as a word's letters do: Source Sans 3 draws ⌘ (its ink's centre at 260
+   * of 1000) and the arrows (252) below the capitals' centre (328), each
+   * measured from the file's outlines at the regular weight. ⌃ stands high
+   * by design, as Apple's does, and keeps its place.
+   */
+  rise?: number;
 }
 
-const COMMAND: KeyName = { symbol: "command", name: "Command" };
-const SHIFT: KeyName = { symbol: "shift", name: "Shift" };
-const OPTION: KeyName = { symbol: "option", name: "Option" };
-const CONTROL: KeyName = { symbol: "control", name: "Control" };
-const RETURN: KeyName = { symbol: "return", name: "Return" };
-const ESCAPE: KeyName = { symbol: "escape", name: "Escape" };
-const DELETE: KeyName = { symbol: "delete", name: "Delete" };
-const TAB: KeyName = { symbol: "tab", name: "Tab" };
-const UP: KeyName = { symbol: "up", name: "Up Arrow" };
-const DOWN: KeyName = { symbol: "down", name: "Down Arrow" };
-const LEFT: KeyName = { symbol: "left", name: "Left Arrow" };
-const RIGHT: KeyName = { symbol: "right", name: "Right Arrow" };
+/** The capitals' centre less the glyph's, of the em. */
+const COMMAND_RISE = 0.068;
+const ARROW_RISE = 0.076;
+
+const COMMAND: KeyName = { cap: "⌘", name: "Command", rise: COMMAND_RISE };
+const SHIFT: KeyName = { cap: "⇧", name: "Shift" };
+const OPTION: KeyName = { cap: "⌥", name: "Option" };
+const CONTROL: KeyName = { cap: "⌃", name: "Control" };
+const RETURN: KeyName = { cap: "Return", name: "Return" };
+const ESCAPE: KeyName = { cap: "Esc", name: "Escape" };
+const DELETE: KeyName = { cap: "⌫", name: "Delete" };
+const FORWARD_DELETE: KeyName = { cap: "⌦", name: "Forward Delete" };
+const TAB: KeyName = { cap: "Tab", name: "Tab" };
+const UP: KeyName = {
+  cap: "↑",
+  name: "Up Arrow",
+  rise: ARROW_RISE,
+};
+const DOWN: KeyName = {
+  cap: "↓",
+  name: "Down Arrow",
+  rise: ARROW_RISE,
+};
+const LEFT: KeyName = {
+  cap: "←",
+  name: "Left Arrow",
+  rise: ARROW_RISE,
+};
+const RIGHT: KeyName = {
+  cap: "→",
+  name: "Right Arrow",
+  rise: ARROW_RISE,
+};
 
 /**
- * The one place a key's symbol is named: what a caller writes (the symbol,
- * or the modifier's name) to the symbol its cap draws (IconKeySymbol) and the
- * name read out for it. A word key a hint spells out (Esc, Enter, Tab, and
- * a PC keyboard's Ctrl and Alt) is drawn as its word.
+ * The one place a key's cap is named: what a caller writes (the symbol, or
+ * the key's name) to what its cap draws and the name read out for it. A
+ * word key a hint spells out otherwise (Enter, and a PC keyboard's Ctrl and
+ * Alt) is drawn as its word.
  */
 const KEYS: Record<string, KeyName> = {
   "⌘": COMMAND,
@@ -40,10 +73,13 @@ const KEYS: Record<string, KeyName> = {
   "⏎": RETURN,
   Return: RETURN,
   "⎋": ESCAPE,
+  Esc: ESCAPE,
   Escape: ESCAPE,
   "⌫": DELETE,
   Backspace: DELETE,
+  "⌦": FORWARD_DELETE,
   "⇥": TAB,
+  Tab: TAB,
   "↑": UP,
   ArrowUp: UP,
   "↓": DOWN,
@@ -54,7 +90,7 @@ const KEYS: Record<string, KeyName> = {
   ArrowRight: RIGHT,
 };
 
-/** The key `text` names, when its cap draws a symbol. */
+/** The key `text` names, when it is one the map above knows. */
 export const keyNamed = (text: string): KeyName | undefined =>
   Object.hasOwn(KEYS, text) ? KEYS[text] : undefined;
 

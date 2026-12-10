@@ -41,6 +41,11 @@
     // never one (DESIGN.md, Motion grammar); the markup and script half is
     // Golar's (scripts/lint/design/raw-motion.mjs).
     "./scripts/lint/no-raw-motion.grit",
+    // Every shadow is the surface ladder's (tokens.css `--lift-shadow`,
+    // `--float-shadow`, and as a filter `--lift-drop`, `--float-drop`), or a
+    // ring, a hairline or a recess's inner shade; the markup and script half
+    // is Golar's (scripts/lint/design/shadows.mjs).
+    "./scripts/lint/shadow-from-ladder.grit",
     // A Bun spawn names its env: with none it gets the environment its
     // process started with (oven-sh/bun#40846).
     "./scripts/lint/spawn-names-env.grit",
@@ -470,8 +475,9 @@
       // house tokens are declared once, in the dashboard's theme.css
       // (Tailwind's @theme): core theme-css.ts reads that file as text, the
       // one source every page CawCo serves outside the dashboard takes them
-      // from, and the house look of the libraries CawCo draws with
-      // (libraries.css) the same way.
+      // from, with the surface ladder's page rung its generated tokens.css
+      // works out from it, and the house look of the libraries CawCo draws
+      // with (libraries.css) the same way.
       "includes": ["packages/core/**", "!**/*.jsonc"],
       "linter": {
         "rules": {
@@ -494,6 +500,7 @@
                       "!**/apps/dashboard/serve.ts",
                       "!**/apps/dashboard/src/lib/tokens/theme.css",
                       "!**/apps/dashboard/src/lib/tokens/libraries.css",
+                      "!**/apps/dashboard/src/lib/tokens/tokens.css",
                     ],
                     "message": "A member imports another's file through that member's manifest (@cawco/<name>/…), never by a path into its folder.",
                   },
