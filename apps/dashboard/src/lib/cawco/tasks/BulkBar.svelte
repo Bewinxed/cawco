@@ -131,7 +131,7 @@
     >
       <TaskRing done={run.done} size="sm" total={run.total} />
       {#if run.failed}
-        <span data-slot="failed" class="text-red"
+        <span data-slot="failed" class="text-danger"
           >{run.verb} stopped at {run.failed.id}: {run.failed.text}</span
         >
       {:else}
@@ -267,7 +267,7 @@
         >
           {#if running.length > 0}
             <!-- What decides it: the work Drop would stop, by name. -->
-            <p class="type-meta text-orange">
+            <p class="type-meta text-caution">
               {running.length === 1
                 ? "This one is"
                 : `These ${running.length} are`}

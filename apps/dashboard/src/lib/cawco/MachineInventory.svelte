@@ -103,7 +103,7 @@
 
 <div class="flex flex-col gap-space-2 border-t border-t-ui pt-space-4">
   <SectionHeader
-    hue="var(--color-orange)"
+    hue="var(--color-label-orange)"
     icon={IconLaptop}
     label={words.onEachMachine}
   />

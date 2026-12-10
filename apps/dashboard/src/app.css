@@ -1160,11 +1160,11 @@
     }
     & .ec-event.chip-done {
       background: var(--color-bg-2);
-      color: var(--color-green);
+      color: var(--color-success);
     }
     & .ec-event.chip-attn {
       background: var(--color-bg-2);
-      color: var(--color-orange);
+      color: var(--color-needs);
     }
     /* In the phone's list a chip is inset on both sides of its day: the
        library sizes an event at its day's full width, so its width gives way

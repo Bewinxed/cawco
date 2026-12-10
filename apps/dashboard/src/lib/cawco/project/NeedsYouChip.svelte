@@ -40,10 +40,10 @@
     title="Needs you"
     variant="ghost"
   >
-    <IconNeedsYou aria-hidden="true" class="text-orange" />
+    <IconNeedsYou aria-hidden="true" class="text-needs" />
     <!-- In the view strip (`data-form="compact"`) its glyph and count stand
          alone. -->
-    <span class="in-form-compact:hidden text-orange">Needs you</span>
-    <span data-slot="num" class="num text-orange">{count}</span>
+    <span class="in-form-compact:hidden text-needs">Needs you</span>
+    <span data-slot="num" class="num text-needs">{count}</span>
   </Button>
 </span>
