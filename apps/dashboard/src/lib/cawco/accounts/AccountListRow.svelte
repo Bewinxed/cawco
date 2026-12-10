@@ -108,7 +108,7 @@
   <a
     data-setup={account.setupStep}
     data-slot="account-list-row-link"
-    class="grid min-w-0 flex-auto grid-areas-(--link-areas) grid-cols-(--link-cols) items-center gap-x-space-4 gap-y-space-1 px-space-2 py-space-3 text-inherit no-underline transition-control focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2 active:bg-ui data-two:grid-areas-(--link-areas-two)"
+    class="grid min-w-0 flex-auto grid-areas-(--link-areas) grid-cols-(--link-cols) items-center gap-x-space-4 gap-y-space-1 px-space-2 py-space-3 text-inherit no-underline transition-control focus-fill active:bg-ui data-two:grid-areas-(--link-areas-two)"
     data-two={Boolean(problem) || undefined}
     {href}
     style:--link-areas={'"dot name chev"'}
