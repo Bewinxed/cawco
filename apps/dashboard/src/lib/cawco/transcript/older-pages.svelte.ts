@@ -101,7 +101,8 @@ export class OlderPages {
    * Asked from the reader's scrolling and again once a page has landed (the
    * rows in front may still be too few), never before the list is drawn,
    * never for a pane off screen, and not again for a page that failed: that
-   * one is asked for by its own Try again (the strip above the list). Nor
+   * one is read again by the newest page's rules (transcript-reads
+   * `olderFailed`) or its own Try again (the strip above the list). Nor
    * while the store holds rows the list has not built yet (`printOf`
    * against `builtPrint`): the rows before the view are then the ones from
    * before the last page landed, and a second page was read for a view that
