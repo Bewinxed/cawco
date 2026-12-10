@@ -11,6 +11,7 @@
     validManualValue,
   } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
@@ -269,13 +270,9 @@
           spellcheck="false"
           text="meta"
         />
-        <button
-          class="focus-inset h-control-xs flex-none cursor-pointer rounded-sm bg-highlight px-space-2 type-meta font-medium text-tx transition duration-(--duration-slow) ease-out disabled:pointer-events-none disabled:opacity-40 can-hover:hover:bg-ui"
-          disabled={draftValid === null}
-          type="submit"
-        >
+        <Button size="xs" disabled={draftValid === null} type="submit">
           Set
-        </button>
+        </Button>
       </form>
       <div
         aria-label={label}

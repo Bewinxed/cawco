@@ -1,29 +1,24 @@
 <script lang="ts">
   /**
-   * The channel choice: two cards side by side at every width, one selection
-   * frame for the pair that moves between them, and Caw as a still picture
+   * The channel choice: two cards side by side at every width, the kit's
+   * one pick (OptionGroup: its tiles the cards, its gliding pill the one
+   * selection frame that moves between them), and Caw as a still picture
    * standing behind the chosen card and looking over its top edge.
    *
-   * The group, its roving focus and the arrow keys are bits-ui's RadioGroup.
    * `chosen` is what the person picked; `current` is the channel the fleet
    * follows now, and only that card says so.
    */
   import type { BinaryUpdateChannels } from "@cawco/core/binary-updates";
-  import { RadioGroup } from "bits-ui";
   import { blur, fade } from "svelte/transition";
   import lightNightly from "#lib/assets/caw/channel-nightly.png";
   import darkNightly from "#lib/assets/caw/channel-nightly-dark.png";
   import lightStable from "#lib/assets/caw/channel-stable.png";
   import darkStable from "#lib/assets/caw/channel-stable-dark.png";
   import {
-    edgeVariants,
-    elevatedVariants,
-  } from "#lib/components/ui/elevated/index.js";
-  import {
-    dur,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+    OptionGroup,
+    OptionGroupItem,
+  } from "#lib/components/ui/option-group/index.js";
+  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import { displayVersion } from "./model";
 
@@ -81,120 +76,78 @@
   style:--caw-peek="var(--spacing-channel-cards-caw-peek)"
   style:--caw-peek-rise="var(--spacing-channel-cards-caw-peek-rise)"
   style:--channel-card-max="var(--spacing-channel-cards-channel-card-max)"
-  style:--cols="repeat(2, minmax(0, var(--channel-card-max)))"
+  style:--tiles-cols="repeat(2, minmax(0, var(--channel-card-max)))"
+  style:--tiles-cols-phone="repeat(2, minmax(0, var(--channel-card-max)))"
 >
-  <RadioGroup.Root
-    data-cards
-    aria-label="Channel"
-    class="relative grid w-cards-w grid-cols-(--cols) gap-space-3"
-    onValueChange={(next) => {
-      chosen = CARDS.find((card) => card.channel === next)?.channel ?? chosen;
-    }}
-    orientation="horizontal"
-    value={chosen}
-  >
-    {#if motionOk.current}
-      <span
-        data-slot="frame"
-        aria-hidden="true"
-        class={elevatedVariants({
-          look: "panel",
-          class: [
-            "pointer-events-none absolute inset-y-0 z-1 rounded-sm edge-ink-accent motion-safe:dir-end:transition-frame-end-first motion-safe:dir-start:transition-frame-start-first",
-            index === 0
-              ? "start-0 end-channel-half"
-              : "start-channel-half end-0",
-            "p-0",
-          ],
-        })}
-        data-dir={index === 1 ? "end" : "start"}
-      ></span>
-    {:else}
-      {#key chosen}
-        <span
-          data-slot="frame"
-          aria-hidden="true"
-          class={elevatedVariants({
-            look: "panel",
-            class: [
-              "pointer-events-none absolute inset-y-0 z-1 rounded-sm edge-ink-accent",
-              index === 0
-                ? "start-0 end-channel-half"
-                : "start-channel-half end-0",
-              "p-0",
-            ],
-          })}
-          in:fade={{
-            duration: dur("--duration-base"),
-            delay: dur("--duration-base"),
-            easing: easeOut,
-          }}
-          out:fade={{ duration: dur("--duration-base"), easing: easeOut }}
-        ></span>
-      {/key}
-    {/if}
-
-    {#each CARDS as card (card.channel)}
-      {@const found = release(card.channel)}
-      <RadioGroup.Item
-        class={[
-          "relative flex flex-col rounded-sm bg-transparent px-space-4 pt-space-6 pb-space-4 text-start text-tx type-meta transition-control hover:bg-ui focus-halo no-hover:active:bg-ui unhovered:active:bg-ui",
-          edgeVariants({ rise: "flat" }),
-        ]}
-        value={card.channel}
-      >
-        <span data-slot="name" class="relative z-2 text-tx type-label"
-          >{card.name}</span
-        >
-        <span class="relative z-2 mt-space-1 text-tx-2">{card.description}</span
-        >
-        <span class="relative z-2 mt-space-2 text-tx">
-          {#if channels === null}
-            Not known
-          {:else if found}
-            <code data-slot="num" class="type-code num"
-              >{displayVersion(found.version)}</code
-            >
-          {:else}
-            <span class="text-tx-2">No release yet</span>
-          {/if}
-        </span>
-        {#if card.channel === current}
-          <span
-            class="relative z-2 mt-space-2 flex items-center gap-space-2 mark-line text-tx"
-            in:blur={{
-              duration: dur("--duration-slow"),
-              easing: easeOut,
-              amount: 2,
-            }}
-            out:blur={{
-              duration: dur("--duration-base"),
-              easing: easeOut,
-              amount: 2,
-            }}
-          >
-            <svg
-              data-slot="check"
-              aria-hidden="true"
-              class="size-icon-16 flex-none self-center fill-none"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              viewBox="0 0 20 20"
-            >
-              <circle cx="10" cy="10" r="10" class="fill-ui stroke-none"
-              ></circle>
-              <path
-                d="M6.2 10.4l2.5 2.5 5.1-5.6"
-                class="stroke-accent dash-unit motion-safe:animate-check-draw motion-safe:anim-delay-fast"
-                pathLength="1"
-                stroke-width="1.8"
-              ></path>
-            </svg>
-            <span>The fleet follows {card.name}</span>
+  <div class="relative w-cards-w">
+    <OptionGroup
+      aria-label="Channel"
+      data-cards
+      layout="tiles"
+      rows="own"
+      bind:value={
+        () => [chosen],
+        (next) => {
+          chosen =
+            CARDS.find((card) => card.channel === next[0])?.channel ?? chosen;
+        }
+      }
+    >
+      {#each CARDS as card (card.channel)}
+        {@const found = release(card.channel)}
+        <OptionGroupItem value={card.channel}>
+          <span data-slot="name" class="text-tx type-label">{card.name}</span>
+          <span class="grid type-meta">
+            <span class="text-tx-2">{card.description}</span>
+            <span class="mt-space-2 text-tx">
+              {#if channels === null}
+                Not known
+              {:else if found}
+                <code data-slot="num" class="type-code num"
+                  >{displayVersion(found.version)}</code
+                >
+              {:else}
+                <span class="text-tx-2">No release yet</span>
+              {/if}
+            </span>
+            {#if card.channel === current}
+              <span
+                class="mt-space-2 flex items-center gap-space-2 mark-line text-tx"
+                in:blur={{
+                  duration: dur("--duration-slow"),
+                  easing: easeOut,
+                  amount: 2,
+                }}
+                out:blur={{
+                  duration: dur("--duration-base"),
+                  easing: easeOut,
+                  amount: 2,
+                }}
+              >
+                <svg
+                  data-slot="check"
+                  aria-hidden="true"
+                  class="size-icon-16 flex-none self-center fill-none"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  viewBox="0 0 20 20"
+                >
+                  <circle cx="10" cy="10" r="10" class="fill-ui stroke-none"
+                  ></circle>
+                  <path
+                    d="M6.2 10.4l2.5 2.5 5.1-5.6"
+                    class="stroke-accent dash-unit motion-safe:animate-check-draw motion-safe:anim-delay-fast"
+                    pathLength="1"
+                    stroke-width="1.8"
+                  ></path>
+                </svg>
+                <span>The fleet follows {card.name}</span>
+              </span>
+            {/if}
           </span>
-        {/if}
-      </RadioGroup.Item>
-    {/each}
+        </OptionGroupItem>
+      {/each}
+    </OptionGroup>
 
     {#key chosen}
       <!-- Caw: his box stands on the chosen card, painted over it. -->
@@ -221,5 +174,5 @@
         />
       </span>
     {/key}
-  </RadioGroup.Root>
+  </div>
 </div>

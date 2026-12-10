@@ -1713,6 +1713,33 @@
   }
 }
 
+/* A dashed edge in place of the ring, at rest and under the pointer: a
+   card that adds one more to its set (a roster's Add member). Its border,
+   transparent at rest on every control, draws the dashes; the ring goes,
+   and comes back in the accent while what it opens stands, and as the
+   focus ring. */
+@utility control-dashed {
+  --control-default-edge: transparent;
+  border-color: var(--edge-ink);
+  border-style: dashed;
+  &:focus-visible {
+    border-color: transparent;
+  }
+  /* Open, its list standing: the accent ring round it, as a chosen card's. */
+  &[aria-expanded="true"] {
+    border-color: transparent;
+    --control-default-edge: var(--color-accent);
+  }
+}
+
+/* Filled in the edit's highlight, with no edge and no lift: a value he
+   changed, put back with a press (a design graph's edits). */
+@utility control-highlight {
+  --control-fill: var(--color-highlight);
+  --control-default-edge: transparent;
+  --control-lift: 0 0 #0000;
+}
+
 /* A tinted ground and no edge (an answer's), an intent still edged. */
 @utility control-soft {
   --control-fill: var(--color-bg-2);

@@ -13,6 +13,7 @@
    * the hub has it (`href`), a press downloads it.
    */
   import { humanSize } from "@cawco/core/attachments";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { glyphOf, nameParts, sizeLine } from "./doc-face";
@@ -92,40 +93,38 @@
 {/snippet}
 
 {#if "content" in props}
-  <button
+  <Button
+    look="doc"
     data-slot="doc"
     aria-label={`Open ${name}`}
-    class={["select-none press-tint hover:bg-ui", BOX]}
     data-share={share}
     onclick={() =>
       lightbox.open({ kind: "text", name, content: props.content, share })}
     title={name}
-    type="button"
   >
     {@render face()}
-  </button>
+  </Button>
 {:else if file?.href}
-  <a
+  <Button
+    look="doc"
     data-slot="doc"
     aria-label={`Download ${name}`}
-    class={["press-tint hover:bg-ui", BOX]}
     download={name}
     href={file.href}
     title={name}
   >
     {@render face()}
-  </a>
+  </Button>
 {:else if file?.failed}
-  <button
+  <Button
+    look="doc"
     data-slot="doc"
     aria-label={`Couldn't upload ${name}: ${file.failed} Try again`}
-    class={["select-none press-tint hover:bg-ui", BOX]}
     onclick={() => file?.onretry?.()}
     title={`${name}: ${file.failed}`}
-    type="button"
   >
     {@render face()}
-  </button>
+  </Button>
 {:else if uploading}
   <span
     data-slot="doc"
