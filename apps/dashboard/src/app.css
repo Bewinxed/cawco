@@ -210,8 +210,9 @@
     min-inline-size: 0;
     max-inline-size: 100%;
   }
-  /* A conversation turn's rendered words (MessageBody), in the body role and
-     the turn's rhythm. */
+  /* A conversation turn's rendered words (MessageBody): how their lines
+     break and how wide they run. Their type and rhythm are every markdown's
+     (typography.config.ts). */
   [data-slot="msg"] {
     & p,
     & li,
@@ -223,95 +224,11 @@
     & h6 {
       text-wrap-style: stable;
     }
-    /* A paragraph after a paragraph, and a list in a list item, keep their
-       gap over the zero margins below (more specific, so first here). */
-    & p + p {
-      margin-block-start: var(--spacing-space-3);
-    }
-    & li > ul,
-    & li > ol {
-      margin-block-start: var(--spacing-space-1);
-    }
     /* Words mounted settled (a past turn, a comment's thread; MessageBody): no word alone
        on a last line. */
     &[data-wrap="pretty"] p,
     &[data-wrap="pretty"] li {
       text-wrap-style: pretty;
-    }
-    /* biome-ignore-start lint/style/noDescendingSpecificity: the more specific
-       gaps above are first on purpose, and win over these zero margins. */
-    & p,
-    & ul,
-    & ol,
-    & blockquote {
-      margin-block: 0;
-    }
-    & li:where(:not(:first-child)) {
-      margin-block-start: var(--spacing-space-1);
-    }
-    & ul,
-    & ol {
-      padding-inline-start: var(--spacing-space-4);
-    }
-    /* biome-ignore-end lint/style/noDescendingSpecificity: the gaps above. */
-    & :not(pre) > code {
-      display: inline-block;
-      max-inline-size: 100%;
-      vertical-align: baseline;
-      font-family: var(--font-mono);
-      font-size: var(--text-base);
-      line-height: var(--leading-lg);
-      @apply recess;
-      padding-block: 0;
-      padding-inline: var(--spacing-space-1);
-      border-radius: var(--radius-xs);
-      overflow-wrap: anywhere;
-    }
-    & .prose {
-      font-weight: var(--font-weight-normal);
-      color: var(--color-tx);
-    }
-    & .prose > * {
-      margin-block-start: var(--spacing-space-3);
-    }
-    & .prose > :first-child {
-      margin-block-start: 0;
-    }
-    & .prose > :last-child {
-      margin-block-end: 0;
-    }
-    & .prose h1,
-    & .prose h2,
-    & .prose h3,
-    & .prose h4,
-    & .prose h5,
-    & .prose h6 {
-      font-size: var(--text-base);
-      line-height: var(--leading-lg);
-      font-weight: var(--font-weight-medium);
-      color: var(--color-tx);
-    }
-    & .prose > h1:where(:not(:first-child)),
-    & .prose > h2:where(:not(:first-child)),
-    & .prose > h3:where(:not(:first-child)),
-    & .prose > h4:where(:not(:first-child)),
-    & .prose > h5:where(:not(:first-child)),
-    & .prose > h6:where(:not(:first-child)) {
-      margin-block-start: var(--spacing-space-4);
-    }
-    & .prose > pre {
-      font-family: var(--font-mono);
-      font-size: var(--text-base);
-      line-height: var(--leading-base);
-      background: var(--color-bg-2);
-      border-radius: var(--radius-sm);
-      padding: var(--spacing-space-3);
-      overflow-x: auto;
-    }
-    & .prose > pre code {
-      background: none;
-      padding: 0;
-      font-size: inherit;
     }
     /* A reply holding an agent's block that needs the room (TranscriptBlock,
        tsk-330: a `full` Diagram, a Table wider than the measure,
@@ -1083,14 +1000,11 @@
 }
 
 /* ---- Rendered markdown. @tailwindcss/typography paints its own gray
-   palette and type scale in the utilities layer; this restates both from the
-   tokens, one layer-order later, so one rule serves both modes and
-   `prose-invert` is a no-op rather than a second palette to keep in step.
-   The rules stop at code blocks and at anything marked .not-prose, the
-   plugin's own boundary: what the user or a highlighter rendered keeps its
-   own styles. `.prose <type>` keeps the plugin's specificity plus one type,
-   so these win on weight alone. Plain selectors, not @scope (see the
-   kit recipes above). */
+   palette in the utilities layer; this restates it from the tokens, one
+   layer-order later, so one rule serves both modes and `prose-invert` is a
+   no-op rather than a second palette to keep in step. Its type and rhythm
+   are the plugin's own configuration (typography.config.ts). Plain
+   selectors, not @scope (see the kit recipes above). */
 @layer utilities {
   .prose {
     --tw-prose-body: var(--color-tx);
@@ -1130,44 +1044,6 @@
     --tw-prose-invert-td-borders: var(--tw-prose-td-borders);
 
     text-wrap-style: pretty;
-  }
-
-  /* The plugin's scale (h1 at 800/2.14em, h2 at 700, strong and code at
-     600) does not exist in this product: weight above 500 is banned and
-     sizes come from the type roles. */
-  .prose h1:not(:where(pre, .not-prose) *),
-  .prose h2:not(:where(pre, .not-prose) *) {
-    font-size: var(--text-lg);
-    line-height: var(--leading-lg);
-    letter-spacing: var(--tracking-tight);
-    font-weight: var(--font-weight-medium);
-  }
-  .prose h3:not(:where(pre, .not-prose) *) {
-    font-size: var(--text-base);
-    line-height: var(--leading-lg);
-    font-weight: var(--font-weight-medium);
-  }
-  .prose h4:not(:where(pre, .not-prose) *),
-  .prose h5:not(:where(pre, .not-prose) *),
-  .prose h6:not(:where(pre, .not-prose) *) {
-    font-size: var(--text-base);
-    line-height: var(--leading-lg);
-    font-weight: var(--font-weight-medium);
-  }
-  /* Emphasis reads as ink weight, not as a second typeface. */
-  .prose strong:not(:where(pre, .not-prose) *),
-  .prose b:not(:where(pre, .not-prose) *),
-  .prose th:not(:where(pre, .not-prose) *),
-  .prose dt:not(:where(pre, .not-prose) *),
-  .prose summary:not(:where(pre, .not-prose) *) {
-    font-weight: var(--font-weight-medium);
-  }
-  .prose code:not(:where(pre, .not-prose) *),
-  .prose kbd:not(:where(pre, .not-prose) *) {
-    font-weight: var(--font-weight-normal);
-  }
-  .prose a:not(:where(pre, .not-prose) *) {
-    font-weight: inherit;
   }
 }
 
