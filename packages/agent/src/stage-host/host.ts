@@ -18,7 +18,9 @@
  * mount function each story's frame uses (none in a design folder that names
  * none); `CAWCO_STAGE_DESIGN=1` for a design folder's (agent stage-design.ts),
  * whose canvas frames its pages; `CAWCO_STAGE_KIT=1` for SvelteKit;
- * `CAWCO_STAGE_TOOLCHAIN`, which toolchain it starts.
+ * `CAWCO_STAGE_TOOLCHAIN`, which toolchain it starts. With
+ * `CAWCO_STAGE_BUILD=1` it is no stage but one build's own process, which
+ * the stage starts for each build ({@link buildInChild}).
  *
  * It speaks to the daemon in JSON lines on stdout, each `{"cawco": <word>}`:
  * `ready` with its port once it serves, `errors` with every section's
@@ -39,7 +41,7 @@
  * spec §6's discovery).
  */
 
-import { spawnSync } from "node:child_process";
+import { fork, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
@@ -54,7 +56,7 @@ import {
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { json as streamJson } from "node:stream/consumers";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { QUIET_MS } from "@cawco/core/bounded";
 import {
@@ -632,6 +634,9 @@ function nameFailedModules(dev: DevServer): void {
 /** The project's dev server, once it stands: what resolves a story's imports and sends its pages HMR words. */
 let server: DevServer | undefined;
 
+/** How an import of `importer` (absolute) resolves to a file on disk: null when it resolves to nothing there. */
+type Resolve = (source: string, importer: string) => Promise<string | null>;
+
 /** An import of `importer` (absolute) resolved as the project's Vite does (its aliases: `#lib`, `$lib`, `@/`), from the root; null when it resolves to nothing on disk. */
 async function resolved(
   source: string,
@@ -649,10 +654,13 @@ async function resolved(
  * name, 1-based place and args) and its meta, and each component its stories
  * mount, by its file, under the name the file imports it by. What a
  * section's module carries ({@link sectionModule}): no draw waits on docgen.
+ * Its imports resolved by the live stage's dev server, or by a build's own
+ * plugin context in a build's process, which has no dev server.
  */
 async function sheetOf(
   file: string,
-  text?: string
+  text?: string,
+  resolveImport: Resolve = resolved
 ): Promise<{
   mounted: Map<string, string>;
   sheet: Omit<SheetRead, "components">;
@@ -670,7 +678,10 @@ async function sheetOf(
     await Promise.all(
       named.map(async (name) => {
         const source = name ? read.imports.get(name) : undefined;
-        return [name, source ? await resolved(source, abs) : null] as const;
+        return [
+          name,
+          source ? await resolveImport(source, abs) : null,
+        ] as const;
       })
     )
   );
@@ -2110,19 +2121,32 @@ const STORY_QUERY = "cawco-story";
  * A story's section in a build: the section module {@link sectionModule}
  * writes, its states file cut to its meta and that story
  * ({@link storyOnly}), so the bundler makes a chunk of each story's own
- * components and the frame of one story loads no other's.
+ * components and the frame of one story loads no other's. Its sheet's
+ * components are resolved by the build itself (`resolveImport`).
  */
-async function storySection(file: string, story: string): Promise<string> {
+async function storySection(
+  file: string,
+  story: string,
+  resolveImport: Resolve
+): Promise<string> {
   const problem = sectionProblem(file);
   if (problem) {
     throw new Error(problem);
   }
-  const sheet: SectionSheet = { ...(await sheetOf(file)).sheet, file };
+  const sheet: SectionSheet = {
+    ...(await sheetOf(file, undefined, resolveImport)).sheet,
+    file,
+  };
   const cut = `${resolve(root, file)}?${STORY_QUERY}=${encodeURIComponent(story)}`;
   return `import * as module from ${JSON.stringify(cut)};
 export const SHEET = ${JSON.stringify(sheet)};
 export { module };
 `;
+}
+
+/** What a build's `load` uses of its plugin context (Rolldown's `PluginContext.resolve`): an import resolved by the build's own plugins and aliases. */
+interface BuildContext {
+  resolve: (source: string, importer: string) => Promise<{ id: string } | null>;
 }
 
 /**
@@ -2147,13 +2171,22 @@ function builtPlugin(ask: CanvasBuildAsk, page: string, out: BuiltRead) {
         ? `\0${id}`
         : null;
     },
-    load(id: string) {
+    load(this: BuildContext, id: string) {
       if (id.startsWith(`\0${VIRTUAL_STAGE}`)) {
         return stageModule(id.slice(VIRTUAL_STAGE.length + 1), false);
       }
       const named = storyOfId(id);
       if (named) {
-        return storySection(named.file, named.story);
+        return storySection(
+          named.file,
+          named.story,
+          async (source, importer) => {
+            const file = (await this.resolve(source, importer))?.id.split(
+              "?"
+            )[0];
+            return file && existsSync(file) ? file : null;
+          }
+        );
       }
       const [file = id, query = ""] = id.split("?");
       const story = new URLSearchParams(query).get(STORY_QUERY);
@@ -2255,12 +2288,12 @@ function closureIn(
 }
 
 /**
- * States files `ask.files` built ({@link BUILDS_DIR}): the page, every file
- * written, each section's own files and what the build read. Refused for a
- * toolchain whose build route is unverified (Astro, Nuxt), and for a design
- * folder, whose pages are its own.
+ * The states files a build asks for (from the toolchain root), checked:
+ * refused for a toolchain whose build route is unverified (Astro, Nuxt),
+ * for a design folder, whose pages are its own, for a name that is no
+ * build folder, and for a file that is no states file or isn't written.
  */
-async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
+function buildFiles(ask: CanvasBuildAsk): string[] {
   if (toolchain !== "vite" || design) {
     throw new StoryRefusal({
       message:
@@ -2272,7 +2305,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
   if (!BUILD_NAME.test(ask.name)) {
     throw new StoryRefusal({ message: `${ask.name} names no build folder.` });
   }
-  const files = ask.files.map((one) => {
+  return ask.files.map((one) => {
     const file = storyFile(one);
     const problem = file === null ? notStatesFile(one) : sectionProblem(file);
     if (file === null || problem) {
@@ -2282,6 +2315,16 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
     }
     return file;
   });
+}
+
+/**
+ * States files `ask.files` ({@link buildFiles}) built ({@link BUILDS_DIR}):
+ * the page, every file written, each section's own files and what the
+ * build read. Run only in a build's own process ({@link buildInChild}),
+ * whose `NODE_ENV` is production.
+ */
+async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
+  const files = buildFiles(ask);
   const folder = join(BUILDS_DIR, ask.name);
   const source = join(folder, "src");
   const outDir = join(folder, "out");
@@ -2306,85 +2349,71 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
   const configFile = CONFIGS.map((name) => resolve(root, name)).find(
     existsSync
   );
-  // A production build: Vite reads the mode off `NODE_ENV`, which the live
-  // stage's dev server set to development for this whole process (Vite's
-  // `resolveConfig` keeps one it finds set), so it is production while the
-  // build runs, one build at a time ({@link oneBuild}), and set back after.
-  const nodeEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = "production";
-  try {
-    const loaded = configFile
-      ? await vite.loadConfigFromFile(
-          {
-            command: "build",
-            mode: "production",
-            isSsrBuild: false,
-            isPreview: false,
-          },
-          configFile,
-          root,
-          "warn"
-        )
-      : null;
-    const config = loaded?.config ?? {};
-    const own = (await flatPlugins(config.plugins)).filter(
-      (one) => !(typeof one.name === "string" && KIT_APP_BUILD.has(one.name))
-    );
-    const read: BuiltRead = { bundle: {}, document: null, inputs: new Set() };
-    const userBuild = (config.build ?? {}) as Record<string, unknown>;
-    await vite.build({
-      ...config,
-      configFile: false,
-      root,
-      mode: "production",
-      cacheDir: CACHE_DIR,
-      clearScreen: false,
-      logLevel: "warn",
-      publicDir: false,
-      plugins: [...own, cawcoStandIns(), builtPlugin(ask, "canvas.html", read)],
-      build: {
-        ...userBuild,
-        outDir,
-        emptyOutDir: true,
-        copyPublicDir: false,
-        manifest: false,
-        sourcemap: false,
-        reportCompressedSize: false,
-        watch: null,
-        modulePreload: { polyfill: false },
-        // Chunks import one another by name through the page's import map
-        // (Vite 8's `chunkImportMap`, "to optimize chunk caching
-        // efficiency"): a chunk's name moves only with its own content, so
-        // an edit gives new names to the chunks it reached alone, and the
-        // Previews of every other story keep theirs. An older Vite takes no
-        // such option, and an edit moves every chunk that imports one it
-        // reached.
-        chunkImportMap: true,
-        rolldownOptions: { input: { canvas: join(source, "canvas.html") } },
-      },
-    });
-    // The config and every file it loads: a build of another config is another build.
-    for (const file of loaded ? [loaded.path, ...loaded.dependencies] : []) {
-      read.inputs.add(resolve(root, file));
-    }
-    return {
-      ...builtOf(read, stories),
-      widths: Object.fromEntries(
-        Object.entries(plans).map(([file, plan]) => [
-          file,
-          Object.fromEntries(
-            plan.stories.map((story) => [story.name, story.width])
-          ),
-        ])
-      ),
-    };
-  } finally {
-    if (nodeEnv === undefined) {
-      delete process.env.NODE_ENV;
-    } else {
-      process.env.NODE_ENV = nodeEnv;
-    }
+  const loaded = configFile
+    ? await vite.loadConfigFromFile(
+        {
+          command: "build",
+          mode: "production",
+          isSsrBuild: false,
+          isPreview: false,
+        },
+        configFile,
+        root,
+        "warn"
+      )
+    : null;
+  const config = loaded?.config ?? {};
+  const own = (await flatPlugins(config.plugins)).filter(
+    (one) => !(typeof one.name === "string" && KIT_APP_BUILD.has(one.name))
+  );
+  const read: BuiltRead = { bundle: {}, document: null, inputs: new Set() };
+  const userBuild = (config.build ?? {}) as Record<string, unknown>;
+  await vite.build({
+    ...config,
+    configFile: false,
+    root,
+    mode: "production",
+    cacheDir: CACHE_DIR,
+    clearScreen: false,
+    logLevel: "warn",
+    publicDir: false,
+    plugins: [...own, cawcoStandIns(), builtPlugin(ask, "canvas.html", read)],
+    build: {
+      ...userBuild,
+      outDir,
+      emptyOutDir: true,
+      copyPublicDir: false,
+      manifest: false,
+      sourcemap: false,
+      reportCompressedSize: false,
+      watch: null,
+      modulePreload: { polyfill: false },
+      // Chunks import one another by name through the page's import map
+      // (Vite 8's `chunkImportMap`, "to optimize chunk caching
+      // efficiency"): a chunk's name moves only with its own content, so
+      // an edit gives new names to the chunks it reached alone, and the
+      // Previews of every other story keep theirs. An older Vite takes no
+      // such option, and an edit moves every chunk that imports one it
+      // reached.
+      chunkImportMap: true,
+      rolldownOptions: { input: { canvas: join(source, "canvas.html") } },
+    },
+  });
+  // The config and every file it loads: a build of another config is another build.
+  for (const file of loaded ? [loaded.path, ...loaded.dependencies] : []) {
+    read.inputs.add(resolve(root, file));
   }
+  return {
+    ...builtOf(read, stories),
+    widths: Object.fromEntries(
+      Object.entries(plans).map(([file, plan]) => [
+        file,
+        Object.fromEntries(
+          plan.stories.map((story) => [story.name, story.width])
+        ),
+      ])
+    ),
+  };
 }
 
 /** What a build wrote, as the daemon reads it ({@link CanvasBuildOutput}): its page, its files, each story's own files and what it read. */
@@ -2445,12 +2474,99 @@ function buildAskOf(body: unknown): CanvasBuildAsk {
   return { base: ask.base, name: ask.name, files };
 }
 
+/** What a build's process answers over its IPC channel: what it built, or why not (a refusal is the asker's to fix). */
+type BuildAnswer =
+  { built: CanvasBuildOutput } | { refused: string } | { failed: string };
+
+/** The environment variable that makes this file a build's process ({@link answerBuild}) instead of a stage. */
+const BUILD_CHILD = "CAWCO_STAGE_BUILD";
+
+/**
+ * A build run in a process of its own, the stage's same file and runtime
+ * with {@link BUILD_CHILD} set, which ends when the build does: Vite's
+ * build leaves its memory in the runtime's allocator (mimalloc's and
+ * JavaScriptCore's arenas, which bun never gives back to the system), so
+ * builds run in the stage's own process held the stage at 11 GB resident
+ * after three, 7 GB at rest. The process's end gives all of it back. Its
+ * `NODE_ENV` is production (Vite reads the mode off it, and the stage's dev
+ * server set development in the stage's own environment). What it prints
+ * goes to the stage's stderr, never to the stdout the daemon reads; its
+ * answer comes over IPC. Interrupted, it is killed.
+ */
+const buildInChild = (
+  ask: CanvasBuildAsk
+): Effect.Effect<CanvasBuildOutput, StoryRefusal | Error> =>
+  Effect.callback<CanvasBuildOutput, StoryRefusal | Error>((resume) => {
+    const child = fork(fileURLToPath(import.meta.url), [JSON.stringify(ask)], {
+      cwd: root,
+      execPath: process.execPath,
+      env: { ...process.env, [BUILD_CHILD]: "1", NODE_ENV: "production" },
+      stdio: ["ignore", 2, 2, "ipc"],
+    });
+    let answer: BuildAnswer | undefined;
+    child.once("message", (said) => {
+      answer = said as BuildAnswer;
+    });
+    child.once("error", (error) => resume(Effect.fail(error)));
+    child.once("exit", (code, signal) => {
+      if (answer && "built" in answer) {
+        resume(Effect.succeed(answer.built));
+      } else if (answer && "refused" in answer) {
+        resume(Effect.fail(new StoryRefusal({ message: answer.refused })));
+      } else {
+        resume(
+          Effect.fail(
+            new Error(
+              answer?.failed ??
+                `The build's process ended (${signal ?? `exit code ${code}`}) before it answered.`
+            )
+          )
+        );
+      }
+    });
+    return Effect.sync(() => {
+      child.kill();
+    });
+  });
+
 /** One build at a time: two at once would each hold a whole bundle's memory. */
 const oneBuild = Semaphore.makeUnsafe(1);
 
-/** A build asked of the stage ({@link BUILD_PATH}), after any running. */
+/** A build asked of the stage ({@link BUILD_PATH}), after any running: refused here when its ask is ({@link buildFiles}), else built in a process of its own. */
 const buildQueued = (ask: CanvasBuildAsk): Promise<CanvasBuildOutput> =>
-  runPromise(oneBuild.withPermits(1)(fromPromise(() => buildCanvas(ask))));
+  runPromise(
+    oneBuild.withPermits(1)(
+      Effect.try({
+        try: () => buildFiles(ask),
+        catch: (error) =>
+          error instanceof StoryRefusal ? error : new Error(String(error)),
+      }).pipe(Effect.flatMap(() => buildInChild(ask)))
+    )
+  );
+
+/**
+ * A build's process ({@link buildInChild}): builds what its argument asks,
+ * answers the stage over IPC and ends. The stage gone (its IPC channel
+ * closed), it ends too.
+ */
+function answerBuild(): void {
+  process.once("disconnect", () => process.exit(1));
+  const answer = (said: BuildAnswer) => {
+    process.send?.(said, () => process.exit(0));
+  };
+  // Its ask's fields and files checked again here, as the stage checked them before it started this process.
+  Promise.resolve()
+    .then(() => buildCanvas(buildAskOf(JSON.parse(process.argv[2] ?? "null"))))
+    .then(
+      (built) => answer({ built }),
+      (error: unknown) =>
+        answer(
+          error instanceof StoryRefusal
+            ? { refused: error.message }
+            : { failed: error instanceof Error ? error.message : String(error) }
+        )
+    );
+}
 
 /*
  * A canvas page's modules, at the stage's generation: `/@cawco/m/<key>/<the
@@ -5594,28 +5710,32 @@ const STARTS: Record<StageToolchain, () => Promise<Started>> = {
   nuxt: startNuxt,
 };
 
-try {
-  await lexerReady();
-  const started = await STARTS[toolchain]();
-  say("ready", {
-    port: started.port,
-    restartsOn: started.restartsOn,
-    toolchain: started.version,
-    runtime:
-      typeof Bun === "undefined"
-        ? `node ${process.version}`
-        : `bun ${Bun.version}`,
-  });
-  preloadTune(root, { resolve: resolved, package: projectPackage });
-  setInterval(() => say("beat"), BEAT_MS);
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => {
-      started.close().finally(() => process.exit(0));
+if (process.env[BUILD_CHILD] === "1") {
+  answerBuild();
+} else {
+  try {
+    await lexerReady();
+    const started = await STARTS[toolchain]();
+    say("ready", {
+      port: started.port,
+      restartsOn: started.restartsOn,
+      toolchain: started.version,
+      runtime:
+        typeof Bun === "undefined"
+          ? `node ${process.version}`
+          : `bun ${Bun.version}`,
     });
+    preloadTune(root, { resolve: resolved, package: projectPackage });
+    setInterval(() => say("beat"), BEAT_MS);
+    for (const signal of ["SIGINT", "SIGTERM"] as const) {
+      process.on(signal, () => {
+        started.close().finally(() => process.exit(0));
+      });
+    }
+  } catch (error) {
+    say("fatal", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+    process.exit(1);
   }
-} catch (error) {
-  say("fatal", {
-    message: error instanceof Error ? error.message : String(error),
-  });
-  process.exit(1);
 }
