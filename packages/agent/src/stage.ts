@@ -2438,7 +2438,7 @@ export async function drawServed(
     stage.boundary.id,
     stage.port
   );
-  const listener = reached === "host" ? null : await listenerFor(reached);
+  const listener = reached === "host" ? null : listenerFor(reached);
   const release = viewing(stage);
   try {
     return await drawPage(

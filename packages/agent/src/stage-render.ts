@@ -158,56 +158,59 @@ const drain = (socket: Socket<Pipe>): void => {
   }
 };
 
-/** A loopback listener that pipes each connection to the bridge's unix socket: a stage's while a page of it is open, or one picture's (stage.ts `drawServed`). */
-export function listenerFor(unix: string): Promise<TCPSocketListener<Pipe>> {
-  return Promise.resolve(
-    Bun.listen<Pipe>({
-      hostname: "127.0.0.1",
-      port: 0,
-      socket: {
-        async open(client) {
-          client.data = { early: [], pending: [], peer: null };
-          try {
-            const upstream = await Bun.connect<Pipe>({
-              unix,
-              data: { early: [], pending: [], peer: client },
-              socket: {
-                data: (_socket, bytes) => send(client, bytes),
-                drain,
-                close: () => {
-                  client.end();
-                },
-                error: () => {
-                  client.end();
-                },
+/**
+ * A loopback listener that pipes each connection to the bridge's unix
+ * socket: a stage's while a page of it is open, or one picture's (stage.ts
+ * `drawServed`). Made at once (`Bun.listen` binds as it returns), so a
+ * stage's pages are made and kept with nothing between ({@link pagesOf}).
+ */
+export function listenerFor(unix: string): TCPSocketListener<Pipe> {
+  return Bun.listen<Pipe>({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      async open(client) {
+        client.data = { early: [], pending: [], peer: null };
+        try {
+          const upstream = await Bun.connect<Pipe>({
+            unix,
+            data: { early: [], pending: [], peer: client },
+            socket: {
+              data: (_socket, bytes) => send(client, bytes),
+              drain,
+              close: () => {
+                client.end();
               },
-            });
-            client.data.peer = upstream;
-            // The browser may speak before the bridge answers: nothing it said is lost.
-            for (const bytes of client.data.early.splice(0)) {
-              send(upstream, bytes);
-            }
-          } catch {
-            client.end();
+              error: () => {
+                client.end();
+              },
+            },
+          });
+          client.data.peer = upstream;
+          // The browser may speak before the bridge answers: nothing it said is lost.
+          for (const bytes of client.data.early.splice(0)) {
+            send(upstream, bytes);
           }
-        },
-        data: (client, bytes) => {
-          if (client.data.peer) {
-            send(client.data.peer, bytes);
-          } else {
-            client.data.early.push(new Uint8Array(bytes));
-          }
-        },
-        drain,
-        close: (client) => {
-          client.data.peer?.end();
-        },
-        error: (client) => {
-          client.data.peer?.end();
-        },
+        } catch {
+          client.end();
+        }
       },
-    })
-  );
+      data: (client, bytes) => {
+        if (client.data.peer) {
+          send(client.data.peer, bytes);
+        } else {
+          client.data.early.push(new Uint8Array(bytes));
+        }
+      },
+      drain,
+      close: (client) => {
+        client.data.peer?.end();
+      },
+      error: (client) => {
+        client.data.peer?.end();
+      },
+    },
+  });
 }
 
 /**
@@ -458,6 +461,8 @@ interface KeptReader {
   closed: boolean;
   context: BrowserContext;
   readonly files: string[];
+  /** Settles once its page has closed ({@link closeReader}); settled while it is open. */
+  gone: Promise<void>;
   /** Its place among the stage's kept readers: its files and the directions it draws them in. */
   readonly key: string;
   /** Settles once its page has loaded; rejects with why it did not. */
@@ -469,8 +474,16 @@ interface KeptReader {
 
 /** A stage's pages: the address they reach it at, and its kept readers by their files. */
 interface StagePages {
+  /**
+   * Let go of ({@link closeReaders}, {@link letGoIfIdle}): its listener
+   * stops once its pages have closed, and no page is opened on it again; a
+   * read still holding it fails as its reader gone.
+   */
+  closed: boolean;
   listener: TCPSocketListener<Pipe> | null;
   readonly origin: string;
+  /** The stage's own port: on the host it is the origin's, and a stage on another is another stage's pages. */
+  readonly port: number;
   readonly reached: string;
   readonly readers: Map<string, KeptReader>;
   /** Reads and pictures under way on it. */
@@ -480,22 +493,27 @@ interface StagePages {
 /** Each stage's pages, by the stage's key (agent stage.ts `Stage.key`). */
 const stagePages = new Map<string, StagePages>();
 
-/** Stage `key`'s pages, reached at `reached` (a unix socket, or `"host"` with the stage's own `port`): its listener made as the first opens. */
-async function pagesOf(
-  key: string,
-  reached: string,
-  port: number
-): Promise<StagePages> {
+/**
+ * Stage `key`'s pages, reached at `reached` (a unix socket, or `"host"` with
+ * the stage's own `port`): its listener made as the first opens. Found and
+ * kept with nothing between, so two reads at once share one: a second made
+ * beside it would be kept by nobody, its listener and pages outliving every
+ * restart and sleep of the stage ({@link closeReaders} finds only the one
+ * kept), their origin's server gone once the stage's bridge is.
+ */
+function pagesOf(key: string, reached: string, port: number): StagePages {
   const had = stagePages.get(key);
-  if (had?.reached === reached) {
+  if (had?.reached === reached && had.port === port) {
     return had;
   }
   if (had) {
     closeReaders(key);
   }
-  const listener = reached === "host" ? null : await listenerFor(reached);
+  const listener = reached === "host" ? null : listenerFor(reached);
   const made: StagePages = {
+    closed: false,
     listener,
+    port,
     origin: `http://127.0.0.1:${listener ? listener.port : port}`,
     reached,
     readers: new Map(),
@@ -513,11 +531,12 @@ function letGoIfIdle(key: string, pages: StagePages): void {
     stagePages.get(key) === pages
   ) {
     stagePages.delete(key);
+    pages.closed = true;
     pages.listener?.stop(true);
   }
 }
 
-/** One kept reader closed and forgotten, once. */
+/** One kept reader closed and forgotten, once: {@link KeptReader.gone} settles once its page has. */
 function closeReader(pages: StagePages, files: string, kept: KeptReader): void {
   if (pages.readers.get(files) === kept) {
     pages.readers.delete(files);
@@ -526,13 +545,15 @@ function closeReader(pages: StagePages, files: string, kept: KeptReader): void {
     return;
   }
   kept.closed = true;
-  closeContext(kept.context).catch(() => undefined);
+  kept.gone = closeContext(kept.context).catch(() => undefined);
 }
 
 /**
- * Every kept reader of stage `key` closed, and its listener stopped: the
- * stage sleeps, stops or starts again (stage.ts `kill`). A read under way
- * on one fails ({@link words.readerGone}); the next opens another.
+ * Every kept reader of stage `key` closed, then its listener stopped: the
+ * stage sleeps, stops or starts again (stage.ts `kill`). The listener
+ * outlives its pages, so no open page ever asks a stopped one for a module.
+ * A read under way on one fails ({@link words.readerGone}); the next opens
+ * another, on the stage as it is then.
  */
 export function closeReaders(key: string): void {
   const pages = stagePages.get(key);
@@ -540,10 +561,26 @@ export function closeReaders(key: string): void {
     return;
   }
   stagePages.delete(key);
-  for (const [files, kept] of pages.readers) {
+  pages.closed = true;
+  const readers = [...pages.readers];
+  for (const [files, kept] of readers) {
     closeReader(pages, files, kept);
   }
-  pages.listener?.stop(true);
+  Promise.all(readers.map(([, kept]) => kept.gone)).finally(() =>
+    pages.listener?.stop(true)
+  );
+}
+
+/** A context just opened on `pages`, closed again when they were let go of while it opened: no page is left on a listener that has stopped. */
+async function stillOpen(
+  pages: StagePages,
+  context: BrowserContext
+): Promise<BrowserContext> {
+  if (pages.closed) {
+    await closeContext(context);
+    throw new Error(words.readerGone);
+  }
+  return context;
 }
 
 /** Each kept reader of stage `key` no read has asked for in `idleMs` closed: the stage's own idle time (stage.ts `watch`). */
@@ -567,6 +604,9 @@ async function keptReader(
   directions: RenderAsk["directions"],
   sandbox: boolean
 ): Promise<KeptReader> {
+  if (pages.closed) {
+    throw new Error(words.readerGone);
+  }
   const key = [...files, JSON.stringify(directions ?? [])].join("\n");
   const had = pages.readers.get(key);
   if (had && !had.closed && !had.page.isClosed()) {
@@ -575,9 +615,12 @@ async function keptReader(
   if (had) {
     closeReader(pages, key, had);
   }
-  const context = await openContext(
-    { viewport: VIEWPORT, colorScheme: "light", hasTouch: false },
-    sandbox
+  const context = await stillOpen(
+    pages,
+    await openContext(
+      { viewport: VIEWPORT, colorScheme: "light", hasTouch: false },
+      sandbox
+    )
   );
   const page = await context.newPage().catch(async (error: unknown) => {
     await closeContext(context);
@@ -590,6 +633,7 @@ async function keptReader(
     key,
     page,
     readAt: Date.now(),
+    gone: Promise.resolve(),
     loaded: Promise.resolve(),
   };
   // A page that did not load is closed and forgotten: the next read opens
@@ -833,14 +877,17 @@ async function drawAsked(
   asker: AbortSignal
 ): Promise<Rendered> {
   const opened = browserFor(ask.state?.width);
-  const context = await openContext(
-    {
-      viewport: opened.viewport,
-      colorScheme: ask.state?.scheme ?? "light",
-      // Chromium's touch emulation (CDP `Emulation.setTouchEmulationEnabled`): `(pointer: coarse)` and `(hover: none)` hold, measured.
-      hasTouch: opened.touch,
-    },
-    sandbox
+  const context = await stillOpen(
+    pages,
+    await openContext(
+      {
+        viewport: opened.viewport,
+        colorScheme: ask.state?.scheme ?? "light",
+        // Chromium's touch emulation (CDP `Emulation.setTouchEmulationEnabled`): `(pointer: coarse)` and `(hover: none)` hold, measured.
+        hasTouch: opened.touch,
+      },
+      sandbox
+    )
   );
   try {
     const page = await context.newPage();
@@ -940,7 +987,7 @@ export async function renderCanvas(
   /** Chromium's own sandbox: the daemon's rule ({@link chromiumSandboxed}) unless the caller knows its own. */
   sandbox = chromiumSandboxed()
 ): Promise<Rendered> {
-  const pages = await pagesOf(key, reached, port);
+  const pages = pagesOf(key, reached, port);
   pages.using += 1;
   try {
     return ask.state || ask.png || ask.measure
