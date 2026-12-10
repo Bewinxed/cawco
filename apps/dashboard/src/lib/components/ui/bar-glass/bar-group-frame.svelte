@@ -81,7 +81,7 @@
     {#if holds === "mode"}
       {@render modes()}
     {:else if holds === "toolbar"}
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-space-2">
         <BarGlass form="group">
           <BarItem icon={IconSearch} label="Search" tip={false} />
           <BarItem count={3} icon={IconFolder} label="Files, 3" tip={false} />

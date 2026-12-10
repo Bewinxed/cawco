@@ -19,7 +19,7 @@
 </script>
 
 <div
-  class={cn("flex flex-col gap-2 p-2", bar && "pt-0", className)}
+  class={cn("flex flex-col gap-space-2 p-space-2", bar && "pt-0", className)}
   data-sidebar="header"
   data-slot="sidebar-header"
   bind:this={ref}
