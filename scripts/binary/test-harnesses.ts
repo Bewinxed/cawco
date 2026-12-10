@@ -49,6 +49,7 @@ import {
 } from "../../packages/agent/src/harness";
 import { neutralSubagentChange } from "../../packages/agent/src/harnesses/neutral-subagents";
 import { registryOf } from "../../packages/agent/src/harnesses/service";
+import { sessionOpened } from "../../packages/agent/src/harnesses/session-opened";
 import { KeeperPool } from "../../packages/agent/src/keepers";
 import { parseProcId, procIdFor } from "../../packages/agent/src/proc-id";
 import {
@@ -72,6 +73,10 @@ import {
 import type { KeeperHarnessKind } from "../../packages/core/src/harness/traits";
 import { claudeHome } from "../../packages/core/src/paths/claude";
 import { workspaceSpillDir } from "../../packages/core/src/paths/workspace";
+import {
+  resumedKey,
+  type SpawnPayload,
+} from "../../packages/core/src/protocol";
 import {
   CONTROL_INTERRUPT,
   CONTROL_SET_PERMISSION_MODE,
@@ -186,17 +191,38 @@ const toolCalls = async (procId: string, text: string): Promise<string[]> => {
   return said;
 };
 
-/** A session held by `client`'s keeper, as a real session keeps the keeper it was started or adopted on. */
+/**
+ * The conversation a session runs on, as the Claude adapter's CLI names it:
+ * the one it resumes, else a new one (a fork's included), said as the
+ * session's `init` the moment it is up ({@link sessionOpened}), so the hub
+ * reads its row, and its work item, as running.
+ */
+const opened = (spec: SpawnPayload, ctx: Context): string => {
+  const conversation = resumedKey(spec) ?? crypto.randomUUID();
+  sessionOpened(ctx, (message) => ctx.frame(message), conversation, {
+    cwd: ctx.cwd,
+  });
+  return conversation;
+};
+
+/**
+ * A session held by `client`'s keeper, as a real session keeps the keeper it
+ * was started or adopted on, on conversation `sessionId`: one taken back
+ * (reattached or adopted) is on the conversation the hub resumes it on, and
+ * says no `init` again, as the Claude adapter's replays only what came after
+ * the hub's mark.
+ */
 function session(
   kind: KeeperHarnessKind,
   instanceId: string,
   ctx: Context,
-  client: SessiondClient
+  client: SessiondClient,
+  sessionId: string | null
 ): Session {
   const procId = procIdFor(kind, instanceId);
   return {
     harness: kind,
-    sessionId: null,
+    sessionId,
     attached: () => undefined,
     // What the agent asks of a session it starts or attaches, answered as
     // taken; anything else is refused, as a real harness refuses a control
@@ -339,13 +365,19 @@ for (const kind of HARNESSES) {
   // What the supervisor's reattach reaches on a sessiond-backed adapter,
   // checked against the shape it reads.
   const adoption: SessiondAdoption = {
-    adopt: async ({ instanceId }, ctx) => {
+    adopt: async (spec, ctx) => {
       const kept = held ?? "claude";
-      const proc = await keepers.holding(procIdFor(kept, instanceId));
+      const proc = await keepers.holding(procIdFor(kept, spec.instanceId));
       if (!proc) {
-        throw new Error(`no keeper holds a live child ${instanceId}`);
+        throw new Error(`no keeper holds a live child ${spec.instanceId}`);
       }
-      return session(kept, instanceId, ctx, proc.client);
+      return session(
+        kept,
+        spec.instanceId,
+        ctx,
+        proc.client,
+        resumedKey(spec) ?? null
+      );
     },
     candidates: async () => {
       await keepers.current();
@@ -444,7 +476,7 @@ for (const kind of HARNESSES) {
     },
     // The child is spawned under the session holder, under the id the real
     // harnesses use, unconditionally.
-    spawn: async (_payload, ctx) => {
+    spawn: async (spec, ctx) => {
       if (!held) {
         throw new Error("The test harness holds no opencode sessions");
       }
@@ -473,17 +505,23 @@ for (const kind of HARNESSES) {
         env,
       });
       spawnedEnv.set(procId, env);
-      return session(held, ctx.instanceId, ctx, client);
+      return session(held, ctx.instanceId, ctx, client, opened(spec, ctx));
     },
     // The agent came back: the child is still there, on whichever keeper
     // holds it, and is taken over, not started again.
-    reattach: async (_payload, ctx) => {
+    reattach: async (spec, ctx) => {
       if (!held) {
         return;
       }
       const child = await keepers.holding(procIdFor(held, ctx.instanceId));
       return child
-        ? session(held, ctx.instanceId, ctx, child.client)
+        ? session(
+            held,
+            ctx.instanceId,
+            ctx,
+            child.client,
+            resumedKey(spec) ?? null
+          )
         : undefined;
     },
     deleteSession: () => Promise.resolve(),
