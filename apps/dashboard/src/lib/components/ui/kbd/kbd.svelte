@@ -6,11 +6,12 @@
      surface it is in (theme.css `lift`: that level's clean ground and the
      edge rule's one step), in strong ink, a tooltip's included. On a primary button's coral
      it lies flat, ringed in its wash (`edge-flat`). Its word is
-     trimmed to its capitals (design.css `mark-line mark-cap`) and a key's
-     symbol (IconKeySymbol, keys.ts) stands at the cap height, so each sits
-     centred on its cap whatever the face. */
+     trimmed to its capitals (design.css `mark-line mark-cap`), and a key's
+     symbol is text too: the house face's own glyph (keys.ts), set in
+     `--font-keys` so every font set draws the same, trimmed alike, so each
+     sits centred on its cap whatever the face. */
   const kbdVariants = tv({
-    base: "pointer-events-none inline-flex h-icon-20 w-fit min-w-5 select-none items-center justify-center gap-space-1 rounded-xs lift px-space-1 text-tx type-meta [&_svg:not([class*='size-'])]:size-icon-16",
+    base: "pointer-events-none inline-flex h-icon-20 w-fit min-w-5 select-none items-center justify-center gap-space-1 rounded-xs lift px-space-1 text-tx type-meta key-face [&_svg:not([class*='size-'])]:size-icon-16",
     variants: {
       /**
        * A key named in a hint (the default): in a primary button (ui/button `default`, its
@@ -51,7 +52,6 @@
 
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
-  import { IconKeySymbol } from "#lib/icons.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
   import { keyNamed } from "./keys.js";
 
@@ -67,8 +67,8 @@
   }: WithElementRef<HTMLAttributes<HTMLElement>> &
     KbdLooks & {
       /** The key it names, as a hint writes it (`⌘`, `Shift`, `K`, `Esc`):
-          a modifier's or special key's symbol draws as its glyph, read out
-          by its name (keys.ts), anything else as its word. */
+          a modifier's or special key's cap draws as keys.ts names it, read
+          out by its name, anything else as its word. */
       name?: string;
     } = $props();
 
@@ -82,10 +82,15 @@
   bind:this={ref}
   {...restProps}
 >
-  {#if named}
-    <IconKeySymbol class="size-icon-16" symbol={named.symbol} /><span
-      class="sr-only">{named.name}</span
-    >
+  {#if named && named.cap === named.name}
+    <span>{named.cap}</span>
+  {:else if named}
+    <span
+      aria-hidden="true"
+      class="key-glyph"
+      style:--key-rise={named.rise ? `${named.rise}em` : undefined}
+      >{named.cap}</span
+    ><span class="sr-only">{named.name}</span>
   {:else if name !== undefined}
     <span>{name}</span>
   {:else if look === "keycap"}
