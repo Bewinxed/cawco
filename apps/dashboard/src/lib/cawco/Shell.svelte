@@ -26,6 +26,7 @@
   import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
   import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import * as Popover from "#lib/components/ui/popover/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -99,6 +100,7 @@
   import SessionSurface from "./SessionSurface.svelte";
   import Sidebar from "./Sidebar.svelte";
   import { sessionLabel } from "./session-name";
+  import { cawFloat } from "./session-side/caw-float.svelte";
   import { runShellShortcut, shellShortcutsAre } from "./shell-shortcut";
   import NewSessionPopover from "./spawn/NewSessionPopover.svelte";
   import { newSession, spawning } from "./spawn/new-session.svelte";
@@ -142,8 +144,22 @@
     /** Read from the `cawco-rail-hidden` cookie server-side, as the width is: the sidebar put away on a desk is away from the first paint. */
     railHidden: initialRailHidden = false,
     homePage = false,
+    side,
+    sideItem,
+    sideToggle,
   }: {
     children: import("svelte").Snippet;
+    /**
+     * The session's own pane, in the trailing slot beside the conversation
+     * where Caw's column stood (shaping: session-side). Given, Caw floats
+     * from the bar's Ask Caw and Files leaves the bar: what Files held is
+     * the pane's.
+     */
+    side?: import("svelte").Snippet;
+    /** The pane's control on a phone's glass, beside Caw's head. */
+    sideItem?: import("svelte").Snippet;
+    /** The pane's toggle at the desk bar's trailing edge, over the pane. */
+    sideToggle?: import("svelte").Snippet;
     railWidth?: number | null;
     railHidden?: boolean;
     /**
@@ -1912,7 +1928,7 @@
         {#if railed !== false}
           <div class="hidden desk:contents">
             <!-- On the bar's floor, as the tabs stand, at their height. -->
-            {#if filesSession}
+            {#if filesSession && !side}
               <TopBarItem
                 count={filesCount(filesSession) ?? 0}
                 label={shellWords.files}
@@ -1924,9 +1940,14 @@
               count={askCount(home.needs)}
               label={projectWords.askCaw}
               onclick={() => {
+                if (side) {
+                  cawFloat.open = !cawFloat.open;
+                  return;
+                }
                 cawOpen = !cawOpen;
               }}
             />
+            {@render sideToggle?.()}
           </div>
         {/if}
         {#if railed !== true}
@@ -1936,6 +1957,7 @@
                 <!-- Caw's head: what needs you, and its drawer. -->
                 <NeedsCaw />
               {/snippet}
+              {@render sideItem?.()}
               <BarItem
                 aria-haspopup="dialog"
                 data-glass-opens="jump"
@@ -2211,7 +2233,25 @@
               {/if}
             </div>
           </main>
-          {#if railed !== false && cawOpen && !full}
+          {#if side}
+            {@render side()}
+            {#if railed !== false}
+              <!-- Caw floats over the screen from the bar's Ask Caw while
+                   the session's pane holds his column's slot. -->
+              <Popover.Root bind:open={cawFloat.open}>
+                <Popover.Content
+                  align="end"
+                  customAnchor={'[aria-controls="caw-column"]'}
+                  onOpenAutoFocus={(event: Event) => event.preventDefault()}
+                  height="available"
+                  pad="none"
+                  width="panel"
+                >
+                  <CawColumn floating homeInFront={false} />
+                </Popover.Content>
+              </Popover.Root>
+            {/if}
+          {:else if railed !== false && cawOpen && !full}
             <div class="hidden desk:contents" id="caw-column">
               <RegionBoundary face="line" part="caw">
                 <CawColumn
