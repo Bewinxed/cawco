@@ -114,7 +114,7 @@
         <div class="flex min-h-0 flex-col pt-space-3">
           <span
             aria-hidden="true"
-            class="mx-auto mb-space-1 block h-1.5 w-25 flex-none rounded-full bg-ui-2"
+            class="mx-auto mb-space-1 block h-1.5 w-25 flex-none rounded-pill bg-ui-2"
           ></span>
           <RegionBoundary part="preview">
             <Throws {builds} {stuck}>{@render stand()}</Throws>

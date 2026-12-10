@@ -6,7 +6,7 @@
    * A bar item's recipe, every state on its own box so hover, pressed,
    * selected and focus share one contour: the bar's item tall
    * (`--spacing-glass-item`), at least as wide, its corners the glass's by where it
-   * stands (`concentric-at`, BarGlass: the ends' 18 less the 4px pad, 5px
+   * stands (`glass-at`, BarGlass: the ends' 18 less the 4px pad, 5px
    * toward a neighbour), a capsule where no glass holds it. Bare until the
    * pointer rests on it (the hover only where a fine pointer can rest),
    * pressed in the kit's press tint, selected in the selected wash, open
@@ -26,7 +26,7 @@
    * buttons, MediaPlayer) takes this recipe on that element.
    */
   export const barItemVariants = tv({
-    base: "group/bar-item relative inline-flex group-data-joined/tools:shows-layer:after:absolute group-data-joined/tools:shows-layer:after:inset-x-0 group-data-joined/tools:shows-layer:after:top-full group-data-joined/tools:shows-layer:after:h-glass-pad group-data-joined/tools:shows-layer:after:bg-inherit group-data-joined/tools:shows-layer:after:pointer-events-none h-glass-item min-w-glass-item flex-none select-none items-center justify-center rounded-pill glass-item:concentric-at border-0 bg-transparent text-tx transition-control hitbox pointer-coarse:hitbox:touch-area press-tint hover:not-data-lit:not-shows-layer:bg-ui shows-layer:not-data-lit:unhovered:bg-ui shows-layer:not-data-lit:hover:bg-ui-2 shows-layer:[--press-fill:var(--color-ui-3)] data-lit:bg-ui data-lit:text-accent [--mark-size:var(--spacing-icon-20)] [&>[data-slot=bar-symbol]]:size-icon-20 [&>[data-slot=bar-symbol]]:flex-none",
+    base: "group/bar-item relative inline-flex group-data-joined/tools:shows-layer:after:absolute group-data-joined/tools:shows-layer:after:inset-x-0 group-data-joined/tools:shows-layer:after:top-full group-data-joined/tools:shows-layer:after:h-glass-pad group-data-joined/tools:shows-layer:after:bg-inherit group-data-joined/tools:shows-layer:after:pointer-events-none h-glass-item min-w-glass-item flex-none select-none items-center justify-center rounded-pill glass-item:glass-at border-0 bg-transparent text-tx transition-control hitbox pointer-coarse:hitbox:touch-area press-tint hover:not-data-lit:not-shows-layer:bg-ui shows-layer:not-data-lit:unhovered:bg-ui shows-layer:not-data-lit:hover:bg-ui-2 shows-layer:[--press-fill:var(--color-ui-3)] data-lit:bg-ui data-lit:text-accent [--mark-size:var(--spacing-icon-20)] [&>[data-slot=bar-symbol]]:size-icon-20 [&>[data-slot=bar-symbol]]:flex-none",
     variants: {
       /** What it holds: a symbol, a title's words and chevron (a bar's title as a control), an action's words, or Caw's head. */
       form: {
