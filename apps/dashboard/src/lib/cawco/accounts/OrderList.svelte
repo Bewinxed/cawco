@@ -8,7 +8,7 @@
   import type { Account } from "@cawco/core/accounts";
   import { accountsWords } from "@cawco/core/words/accounts";
   import { tick } from "svelte";
-  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { REFLOW_REREAD, reflow } from "#lib/platform/motion/rows.svelte.js";
   import { accountMark, markColour } from "../mark";
@@ -149,8 +149,15 @@
           )}
           aria-roledescription={words.draggable}
           class={[
-            "type-label relative flex min-h-space-8 w-full cursor-grab touch-none items-center gap-space-3 rounded-sm bg-ui px-space-3 text-start text-tx select-none group-data-held:cursor-grabbing group-data-held:bg-bg focus-halo coarse:min-h-control-lg",
-            held === account.id && edgeVariants(),
+            "type-label relative flex min-h-space-8 w-full cursor-grab touch-none items-center gap-space-3 rounded-sm px-space-3 text-start text-tx select-none group-data-held:cursor-grabbing focus-halo coarse:min-h-control-lg",
+            // Held, it floats: the float rung's ground, edge and shadow, at
+            // the row's own corner and room.
+            held === account.id
+              ? elevatedVariants({
+                  look: "float",
+                  class: "rounded-sm p-0 px-space-3",
+                })
+              : "bg-ui",
           ]}
           data-id={account.id}
           onkeydown={(event) => nudge(event, account.id)}
