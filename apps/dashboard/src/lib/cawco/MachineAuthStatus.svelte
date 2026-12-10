@@ -4,6 +4,7 @@
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconSuccess, IconWarningTriangle } from "#lib/icons.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+
   const primary = claimPrimary();
 
   /**

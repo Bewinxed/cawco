@@ -60,6 +60,7 @@
     stateWords,
     type TrayProps,
   } from "./words";
+
   const primary = claimPrimary();
 
   let { tray, form, ref = $bindable(null) }: TrayProps = $props();

@@ -95,6 +95,7 @@
   import { readTranscript } from "./stores/transcript-reads.svelte";
   import MessageRow from "./transcript/MessageRow.svelte";
   import type { Message } from "./types";
+
   const listPrimary = claimPrimary({ yields: true });
 
   interface Props {
