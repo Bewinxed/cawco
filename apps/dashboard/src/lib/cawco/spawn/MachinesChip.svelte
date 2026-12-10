@@ -11,7 +11,7 @@
    * closes. A machine it adds has its row in this list once it checks in.
    */
   import {
-    IconAddLinear as Add,
+    IconAdd as Add,
     IconSuccess as Check,
     IconChevronDown as Down,
     IconServerSquare as Server,

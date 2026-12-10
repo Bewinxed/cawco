@@ -40,7 +40,7 @@
     IconDocument,
     IconDownload,
     IconError,
-    IconExternalLinear,
+    IconExternal,
     IconRefresh,
     IconSettings,
     IconShield,
@@ -394,7 +394,7 @@
           },
           {
             label: tie.target.label,
-            icon: IconExternalLinear,
+            icon: IconExternal,
             onselect: () => {
               window.open(tie.target.url, "_blank", "noopener");
             },
