@@ -234,7 +234,7 @@
       height: `${box.height}px`,
       margin: "0",
       pointerEvents: "none",
-      zIndex: "calc(var(--layer-float) + 10)",
+      zIndex: "var(--layer-flight)",
     });
     document.body.append(copy);
     copy
