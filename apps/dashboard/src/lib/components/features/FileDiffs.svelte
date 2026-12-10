@@ -2,11 +2,12 @@
   /**
    * The files a tool call changed (@cawco/core `fileChanges`), each drawn as
    * its diff (DiffView). A call that carries only its patch is parsed by the
-   * diff library.
+   * diff library (diff-library.ts) as its diffs are drawn, so only a drawn
+   * diff loads the library.
    */
   import { fileChanges } from "@cawco/core/tool-presentation";
-  import { parsePatchFiles } from "@pierre/diffs";
   import DiffView from "./DiffView.svelte";
+  import { diffLibrary } from "./diff-library";
 
   let {
     input,
@@ -24,7 +25,9 @@
     patch !== undefined &&
       changes.length > 0 &&
       changes.every((change) => !(change.oldContent || change.newContent))
-      ? parsePatchFiles(patch).flatMap((parsed) => parsed.files)
+      ? (await diffLibrary())
+          .parsePatchFiles(patch)
+          .flatMap((parsed) => parsed.files)
       : null
   );
 </script>

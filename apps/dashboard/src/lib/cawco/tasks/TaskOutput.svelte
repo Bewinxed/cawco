@@ -42,7 +42,7 @@
   import { failureWords } from "../../platform/hub-read";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { readOutputText } from "../project-tasks";
-  import MediaPlayer from "./MediaPlayer.svelte";
+  import MediaPlayer from "./MediaPlayerLater.svelte";
   import { mediaProblem } from "./media-problem";
   import OutputText from "./OutputText.svelte";
 

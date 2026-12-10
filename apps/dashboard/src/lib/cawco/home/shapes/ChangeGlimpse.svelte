@@ -10,8 +10,9 @@
    * (DiffView), its head and its wrapped rows, wants more room than a
    * cell gives.
    */
-  import { parseDiffFromFile } from "@pierre/diffs";
+  import type { FileDiffMetadata } from "@pierre/diffs";
   import DiffModal from "#lib/components/features/DiffModal.svelte";
+  import { diffLibrary } from "#lib/components/features/diff-library.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconMaximize } from "#lib/icons.js";
   import type { ShapeChange } from "./home-shape";
@@ -21,16 +22,30 @@
   /** How many changed lines the glimpse shows. */
   const LINES = 6;
 
+  let meta = $state<FileDiffMetadata | null>(null);
   let full = $state(false);
-  const meta = $derived(
-    parseDiffFromFile(
-      { name: change.path, contents: change.before },
-      { name: change.path, contents: change.after }
-    )
-  );
+
+  $effect(() => {
+    const { path, before, after } = change;
+    let live = true;
+    diffLibrary().then(({ parseDiffFromFile }) => {
+      if (live) {
+        meta = parseDiffFromFile(
+          { name: path, contents: before },
+          { name: path, contents: after }
+        );
+      }
+    });
+    return () => {
+      live = false;
+    };
+  });
 
   /** The first changed lines, removed before added, as the diff reads them. */
   const lines = $derived.by(() => {
+    if (!meta) {
+      return [];
+    }
     const out: { sign: "+" | "-"; text: string }[] = [];
     for (const hunk of meta.hunks) {
       for (const block of hunk.hunkContent) {
@@ -55,7 +70,7 @@
   });
 
   const stats = $derived(
-    meta.hunks.reduce(
+    (meta?.hunks ?? []).reduce(
       (sum, hunk) => ({
         added: sum.added + hunk.additionLines,
         removed: sum.removed + hunk.deletionLines,
@@ -84,10 +99,12 @@
   >
     <bdi class="line-clip">{change.path}</bdi>
     <span class="flex items-center gap-space-2">
-      <span class="num flex gap-space-1">
-        <span class="text-label-green">+{stats.added}</span>
-        <span class="text-label-red">−{stats.removed}</span>
-      </span>
+      {#if meta}
+        <span class="num flex gap-space-1">
+          <span class="text-label-green">+{stats.added}</span>
+          <span class="text-label-red">−{stats.removed}</span>
+        </span>
+      {/if}
       <IconMaximize class="size-icon-16 flex-none" />
     </span>
   </span>

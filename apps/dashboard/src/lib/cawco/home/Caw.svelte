@@ -1,15 +1,6 @@
 <script lang="ts" module>
   import type { CawStatus } from "@cawco/core/project-conversation";
-  // Rive ships one build, a webpack UMD (rive.js, `main` alone), read off
-  // its default import: on the server, under `vite dev` and the built server
-  // alike, node loads it as CommonJS, whose `module.exports` is the default
-  // and whose named exports node's ESM loader cannot find; the client's
-  // bundler hands the same object over. Compiled into the server instead
-  // (`ssr.noExternal`), its wrapper runs as ESM, with no `module` and
-  // `this` undefined, and dev's render threw "Cannot set properties of
-  // undefined (setting 'rive')".
   import type { Rive } from "@rive-app/canvas";
-  import riveCanvas from "@rive-app/canvas";
   import riveWasm from "@rive-app/canvas/rive.wasm?url";
   import rests from "../../../../../../assets/mascot/loops/rests.json";
   import {
@@ -88,11 +79,22 @@
     return fetched;
   }
 
-  // Rive's web runtime takes its WASM from this app (the version the
-  // package pins) and no CDN: the runtime's default URL and its jsdelivr
-  // fallback are both off.
-  riveCanvas.RuntimeLoader.setWasmUrl(riveWasm);
-  riveCanvas.RuntimeLoader.setWasmFallbackUrl(null);
+  /**
+   * Rive's web runtime, loaded when Caw is first staged, with its WASM
+   * served from this app (the version the package pins) and no CDN: the
+   * runtime's default URL and its jsdelivr fallback are both off. Rive
+   * ships one build, a webpack UMD (`main` alone, no ESM): its
+   * `module.exports` is the module's default.
+   */
+  let runtime: Promise<typeof import("@rive-app/canvas")> | undefined;
+  function riveRuntime() {
+    runtime ??= import("@rive-app/canvas").then(({ default: rive }) => {
+      rive.RuntimeLoader.setWasmUrl(riveWasm);
+      rive.RuntimeLoader.setWasmFallbackUrl(null);
+      return rive;
+    });
+    return runtime;
+  }
 
   /**
    * What the page's head prefetches: Rive's WASM and the file of the Caw a
@@ -179,7 +181,7 @@
     box: CawBox,
     dark: boolean
   ): Promise<CawStage> {
-    const rive = await riveCanvas.RuntimeLoader.awaitInstance();
+    const rive = await (await riveRuntime()).RuntimeLoader.awaitInstance();
     const file = await parsedFile(rive, status);
     const artboard = file.artboardByName("Caw");
     const machine = new rive.StateMachineInstance(
@@ -596,20 +598,20 @@
           reportEntered();
         }
       };
-      fileBytes(layer.status)
-        .then((buffer) => {
+      Promise.all([riveRuntime(), fileBytes(layer.status)])
+        .then(([{ Rive, Layout, Fit, Alignment }, buffer]) => {
           if (gone) {
             return;
           }
-          rive = new riveCanvas.Rive({
+          rive = new Rive({
             canvas,
             buffer,
             stateMachine: "CawStates",
             autoBind: true,
             autoplay: true,
-            layout: new riveCanvas.Layout({
-              fit: riveCanvas.Fit.Contain,
-              alignment: riveCanvas.Alignment.Center,
+            layout: new Layout({
+              fit: Fit.Contain,
+              alignment: Alignment.Center,
             }),
             onLoadError: () => failed(),
             onLoad: () => {

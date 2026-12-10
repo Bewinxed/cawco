@@ -31,7 +31,7 @@
   import { decisionsWords as words } from "@cawco/core/words/decisions";
   import type PhotoSwipe from "photoswipe";
   import { getContext } from "svelte";
-  import { photoSwipe } from "../../lightbox/photoswipe";
+  import { loadPhotoSwipe } from "../../lightbox/photoswipe";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
   import { PICTURE_RATIOS, type PictureRatios, served } from "./page.svelte.js";
   import Well from "./Well.svelte";
@@ -54,14 +54,20 @@
   let shown = $state<HTMLImageElement>();
   /** The viewer it is open in, while it is. */
   let viewer: PhotoSwipe | undefined;
+  /** PhotoSwipe is on its way: a second press waits for the first. */
+  let opening = false;
 
   $effect(() => () => viewer?.destroy());
 
   /** Opens it over the page at its own size. */
-  function open(): void {
-    if (viewer || !src || !size) {
+  async function open(): Promise<void> {
+    if (viewer || opening || !src || !size) {
       return;
     }
+    opening = true;
+    const photoSwipe = await loadPhotoSwipe().finally(() => {
+      opening = false;
+    });
     const opened = photoSwipe({
       dataSource: [
         {

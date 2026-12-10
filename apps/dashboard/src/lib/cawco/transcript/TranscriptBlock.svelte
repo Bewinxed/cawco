@@ -25,13 +25,14 @@
   import { readArtifacts } from "../files/files.svelte";
   import type { MarkdownBlockProps } from "../markdown-blocks";
   import { revealPreview } from "../stores/previews.svelte";
-  import InlineBlock from "./InlineBlock.svelte";
   import {
     type BlockPlace,
     blockKey,
     type ConversationBlocks,
     inlineBlocksHere,
     keptOf,
+    loadedBlock,
+    loadInlineBlock,
   } from "./inline-blocks.svelte";
 
   let { at, name, source, streaming }: MarkdownBlockProps = $props();
@@ -67,14 +68,20 @@
 
   /** It has come near the viewport once while its row stands: it draws. */
   let near = $state(false);
-  const draws = $derived(near || streaming || frozen !== undefined);
+  const wanted = $derived(near || streaming || frozen !== undefined);
+  $effect(() => {
+    if (wanted) {
+      loadInlineBlock();
+    }
+  });
+  const draws = $derived(wanted && loadedBlock.InlineBlock !== null);
   /** The room it stands in until it draws: its measured height, else its fold or an estimate. */
   const room = $derived(keptOf(key, source).height);
 
   let box = $state<HTMLElement>();
   $effect(() => {
     const element = box;
-    if (!element || draws) {
+    if (!element || wanted) {
       return;
     }
     const seen = new IntersectionObserver(
@@ -157,9 +164,9 @@
 
 <!-- not-prose: the reply's prose styles stop at the block, whose parts draw their own look. -->
 <div bind:this={box} class="not-prose min-w-0" data-block-key={key}>
-  {#if draws}
+  {#if draws && loadedBlock.InlineBlock}
     <div {@attach measured}>
-      <InlineBlock
+      <loadedBlock.InlineBlock
         artifact={artifact ?? null}
         {frozen}
         {keeping}
