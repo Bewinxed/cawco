@@ -75,7 +75,7 @@
     {/snippet}
     <!-- The heading of the group: label type in strong ink, its explainer in
          muted meta; the entries under it read a step lower (MovedLogin). -->
-    <h3 data-slot="head" class="m-0 pe-(--x-room) type-label text-tx">
+    <h3 data-slot="head" class="m-0 pe-x-room type-label text-tx">
       {heading}
     </h3>
     <p data-slot="explainer" class="m-0 type-meta text-tx-2">
@@ -105,10 +105,8 @@
            stands inside it (`ring="inset"`), clear of the list's clip. -->
       <div
         data-slot="more"
-        class="flex justify-end ps-(--text-column) pe-space-3 coarse:pb-space-1"
+        class="flex justify-end ps-card-text pe-space-3 coarse:pb-space-1"
         data-flip
-        style:--hang={"calc(-1 * (1px + 1.5 * var(--spacing) + var(--spacing-icon-16) * 4.25 / 24))"}
-        style:--text-column="var(--spacing-card-text)"
       >
         <!-- Open, it says so in its words and its flipped chevron, not in the
              kit ghost's expanded fill, which would stand hung past the
@@ -118,7 +116,7 @@
           data-toggle
           aria-controls="moved-done"
           aria-expanded={open}
-          class="me-(--hang)"
+          class="-me-moved-logins-hang"
           ring="inset"
           expanded="unfilled"
           onclick={() => {

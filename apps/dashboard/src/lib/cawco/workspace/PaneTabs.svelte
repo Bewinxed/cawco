@@ -1409,7 +1409,7 @@
        the tabs' row. -->
   <div
     data-slot="strip-new"
-    class="ms-(--strip-px) flex h-(--strip-item) flex-none items-center"
+    class="ms-strip-px flex h-strip-item flex-none items-center"
   >
     <Tooltip.Root>
       <Tooltip.Trigger>
@@ -1462,7 +1462,7 @@
     sideOffset={4}
     class="z-(--layer-float)"
     height="room"
-    style="--pop-w: calc(var(--spacing) * 104); --pop-max-h: min(calc(var(--spacing) * 190), 85vh)"
+    style="--pop-w: var(--spacing-pane-tabs-pop-w); --pop-max-h: var(--spacing-pane-tabs-pop-max-h)"
     width="room"
     onCloseAutoFocus={(event) => {
       event.preventDefault();

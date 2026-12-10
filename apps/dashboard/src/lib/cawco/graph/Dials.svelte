@@ -203,8 +203,6 @@
   /** Narrow: the name takes what it needs up to two fifths, its control the rest. */
   const NARROW_COLUMNS =
     "fit-content(40%) minmax(0, 1fr) var(--spacing-space-6)";
-  const GRID_MAX =
-    "calc(calc(var(--spacing) * 48) + calc(var(--spacing) * 64) + var(--spacing-space-6) + 2 * var(--spacing-space-3))";
   /** A layer's open and close, for the control named `key`. */
   const layerOf = (key: string) => (next: boolean) => {
     if (next) {
@@ -249,7 +247,6 @@
   class="@container/dials flex min-h-0 min-w-0 flex-1 flex-col"
   data-slot="dials"
   style:--cols={COLUMNS}
-  style:--grid-max={GRID_MAX}
   style:--narrow={NARROW_COLUMNS}
 >
   <!-- Its scroller clips: it stands a step out and pads the step back, so
@@ -266,9 +263,9 @@
          its own subgrid row, its name beside it, rows a step apart as a
          panel's are. -->
     <!-- Under a floating head the rows clear it at rest (`--face-top`). -->
-    <div aria-hidden="true" class="h-(--face-top,0px)"></div>
+    <div aria-hidden="true" class="h-face-room"></div>
     <div
-      class="grid min-w-0 max-w-(--grid-max) grid-cols-(--cols) gap-x-space-3 gap-y-space-4 @max-sm/dials:grid-cols-(--narrow)"
+      class="grid min-w-0 max-w-124 grid-cols-(--cols) gap-x-space-3 gap-y-space-4 @max-sm/dials:grid-cols-(--narrow)"
       data-slot="dials-grid"
     >
       {#if dials.length > 0}
@@ -397,7 +394,7 @@
     <!-- Under the rows, on the grid's edges: the way back at the names'
          start, the state's saves at the controls' end. -->
     <div
-      class="grid min-w-0 max-w-(--grid-max) flex-none grid-cols-(--cols) gap-x-space-3 pt-space-3 @max-sm/dials:grid-cols-(--narrow)"
+      class="grid min-w-0 max-w-124 flex-none grid-cols-(--cols) gap-x-space-3 pt-space-3 @max-sm/dials:grid-cols-(--narrow)"
       data-slot="dials-foot"
     >
       <div class="col-span-full flex min-w-0 items-center gap-space-1">

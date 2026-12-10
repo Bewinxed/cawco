@@ -356,7 +356,7 @@
     "flex min-h-0 shrink flex-col justify-end overflow-hidden text-tx data-full:mask-(--tail-fade)",
     !waiting && "h-(--tail-h)",
   ]}
-  style:--row="calc(var(--spacing) * 6)"
+  style:--row="var(--spacing-delegate-tail-row)"
   style:--slots={slots}
   style:--tail-h="calc(var(--row) * var(--slots))"
   style:--tail-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--row))"}

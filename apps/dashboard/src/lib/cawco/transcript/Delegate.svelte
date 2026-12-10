@@ -469,12 +469,7 @@
      subagent fold's grammar, with a second row for the brief and a register
      for the asks, all at the text column. Its transcript's well
      (InlineTranscript) reaches out past that column by its padding. -->
-<div
-  data-slot="rail-row"
-  data-tx-rail
-  class="rail-row"
-  style:--well-at="calc(var(--x-hang) - var(--spacing-space-1))"
->
+<div data-slot="rail-row" data-tx-rail class="rail-row delegate-well-at">
   <Collapsible.Root onOpenChange={onToggle} {open}>
     <!-- The head row: the trigger takes the width, the jump link beside it
          keeps its own mark-sized box so a click on it never toggles. -->
@@ -663,7 +658,7 @@
             {@const busy = answering?.key === ask.key}
             <span
               data-slot="peers"
-              class="ms-auto flex flex-none items-center gap-space-2 coarse:gap-space-4 max-phone:ms-0 max-phone:basis-full max-phone:ps-(--x-hang)"
+              class="ms-auto flex flex-none items-center gap-space-2 coarse:gap-space-4 max-phone:ms-0 max-phone:basis-full max-phone:ps-x-hang"
             >
               {#if refusals[ask.key]}
                 <ErrorText
