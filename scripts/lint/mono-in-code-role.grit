@@ -1,0 +1,19 @@
+language css
+
+// The mono face comes with the code role (the decisions ledger, T4: the
+// tool row's path, 2026-12-06, where a mono at the sans's size ran a fifth
+// wider than the words beside it): the stylesheet twin of Golar's
+// house/mono-in-code-role (scripts/lint/design/mono-face.mjs), which reads
+// classes. In the dashboard's stylesheets and Svelte `<style>`s a rule sets
+// the face only through its role, `@apply type-code` (its size, line,
+// ligatures off and the set's code features); a measured figure on a small
+// print line takes it with `num`, and a figure on a label or body line
+// stays in the sans, tabular. So it refuses a `font-family` or a `font`
+// shorthand that names `--font-mono` itself. The roles are declared
+// in theme.css, under src/lib/tokens/, which this rule leaves to them.
+CssGenericProperty() as $hit where {
+  $filename <: includes "apps/dashboard/src/",
+  $filename <: not includes "apps/dashboard/src/lib/tokens/",
+  $hit <: r"(?is)^font(?:-family)?\s*:.*var\(\s*--font-mono\s*\).*$",
+  register_diagnostic(span=$hit, message="The mono face set alone, at the size of the words around it. Set code in the code role (`@apply type-code`; a figure on a small-print line `@apply type-code num`); text that is no code, a figure on a label or body line included, stays in the sans (`num` for tabular figures).")
+}

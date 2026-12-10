@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * A Rings sentence, typeset: plain words in the line's own ink, emphasis
-   * at weight 500 in the strongest ink (a measured figure in the mono
-   * figure face), an account's name led by its dot.
+   * at weight 500 in the strongest ink (a measured figure in tabular
+   * figures), an account's name led by its dot.
    * New words from a new reading cross-fade in (motion/curves crossIn); the
    * minute moving on changes them in place.
    */
@@ -30,9 +30,7 @@
         <b class="font-medium text-tx">{part.strong}</b>
       {:else if "figure" in part}
         <!-- A time never wraps (the usage popover's surface brief, the dial wall). -->
-        <b class="mono-figure font-medium whitespace-nowrap text-tx"
-          >{part.figure}</b
-        >
+        <b class="num font-medium whitespace-nowrap text-tx">{part.figure}</b>
       {:else}
         <span
           data-slot="dot"

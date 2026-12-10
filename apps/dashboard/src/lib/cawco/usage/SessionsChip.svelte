@@ -180,7 +180,7 @@
     onpointerleave={leave}
     bind:ref={trigger}
   >
-    <span class="mono-figure">{count}</span>
+    {count}
   </Popover.Trigger>
   <Popover.Content
     align="start"
