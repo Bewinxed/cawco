@@ -76,10 +76,7 @@
    */
   const glass = (layout: string) =>
     dockShellVariants({
-      class: cn(
-        "rounded-pill p-space-2 concentric-in r-inset-space-2 r-outer-pill",
-        layout
-      ),
+      class: cn("rounded-pill p-space-2", layout),
     });
 
   let shell = $state<HTMLElement | null>(null);
