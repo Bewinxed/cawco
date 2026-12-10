@@ -137,6 +137,8 @@ scripts/lint/fixtures/design/planted-shadow.svelte:22:6 design/no-inline-styles
 scripts/lint/fixtures/shadow-css/planted.ts:4:11 house/shadow-in-script-css
 scripts/lint/fixtures/shadow-css/planted.ts:5:29 house/shadow-in-script-css
 scripts/lint/fixtures/shadow-css/planted.ts:8:13 house/shadow-in-script-css
+scripts/lint/fixtures/design/planted-house-classes.svelte:12:25 house/icon-no-scale
+scripts/lint/fixtures/design/planted-house-classes.svelte:12:44 house/icon-no-scale
 scripts/lint/fixtures/design/planted-deferred-load.svelte:3:17 house/no-deferred-load
 scripts/lint/fixtures/design/planted-deferred-load.svelte:9:9 house/no-deferred-load
 scripts/lint/fixtures/design/planted-deferred-load.ts:6:1 house/no-deferred-load
