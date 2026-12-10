@@ -230,7 +230,7 @@
      corner and hairline (decisions/host Preview and Canvas). -->
 <Piece name="decisions-embed">
   <img
-    class="block h-40 w-full rounded-xs object-cover outline-1 -outline-offset-1 outline-tx/10"
+    class="block h-40 w-full rounded-xs object-cover outline-1 -outline-offset-1 outline-image-edge"
     alt={CAPTURE_PAGE.title}
     data-bones-stretch
     src={MOCK_PICTURE}

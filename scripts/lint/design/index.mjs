@@ -36,6 +36,8 @@ import { typedPropertyReads } from "./typed-property-read.mjs";
 const KIT = "src/lib/components/ui/";
 /** The dashboard's own components, which the hand-rolled value rules hold with the kit. */
 const COMPONENTS = "src/lib/cawco/";
+/** The token sheets, which declare what the rules hold everything else to. */
+const TOKENS = "src/lib/tokens/";
 /** The hand-rolled value rules' planted mistakes, read as the strictest place (the kit). */
 const FIXTURES = "../../scripts/lint/fixtures/design/planted-hand-rolled";
 
@@ -281,6 +283,11 @@ const INLINE_STYLES = {
 function handRolledOptions(rule, file) {
   const inKit = file.startsWith(KIT) || file.startsWith(FIXTURES);
   const inComponents = file.startsWith(COMPONENTS);
+  // A colour at a share is a role wherever the dashboard lays one; only the
+  // token sheets declare the roles (theme.css).
+  if (rule === "house/no-color-share") {
+    return file.startsWith(TOKENS) ? null : {};
+  }
   if (rule === "house/no-arbitrary-length") {
     if (inKit) {
       return { kit: true };
@@ -422,7 +429,6 @@ export const designRules = Object.entries(FIND).map(([name, find]) =>
 /** The rules held.json holds to each file's count from before them. */
 export const HELD_RULES = [
   "house/no-arbitrary-length",
-  "house/no-color-share",
   "house/no-level-by-hand",
   "house/no-style-sums",
 ];
