@@ -652,15 +652,12 @@
                 data-strip-back><IconRefresh class="size-icon-16" /></span
               >
             {/if}
-            <!-- The strip's time: its line here, the figure face on its own
-                 span (`mono-figure`). -->
+            <!-- The strip's time: its line here, in the label's tabular
+                 figures. -->
             <span
               class="flex-none type-label num text-tx data-muted:text-tx-2"
               data-muted={claude.stale !== null || undefined}
-              data-strip-digits
-              ><span class="mono-figure"
-                ><Figure text={stop?.figure ?? ""} /></span
-              ></span
+              data-strip-digits><Figure text={stop?.figure ?? ""} /></span
             >
           </span>
           <!-- One line. Its whole width is what the cell asks for, but it
@@ -703,9 +700,7 @@
                 >
               {/if}
               <span class="flex-none type-label num text-tx" data-strip-go-time
-                ><span class="mono-figure"
-                  ><Figure text={time.figure ?? ""} /></span
-                ></span
+                ><Figure text={time.figure ?? ""} /></span
               >
             </span>
             {#if week !== null}
@@ -715,7 +710,7 @@
                 class="line-clamp-1 line-clamp-std-1 min-w-0 type-meta num wrap-anywhere text-tx-2 [&_b]:text-tx"
                 data-strip-go-week
                 ><WeekMark ring={plan.ring} />
-                <span class="mono-figure">{week}%</span></span
+                <span class="type-code num leading-none">{week}%</span></span
               >
             {/if}
           </span>
@@ -785,11 +780,11 @@
   {:else if time.guess}
     <span
       class="col-2 row-2 self-center justify-self-box-end type-meta text-tx-2"
-      data-status-slot><span class="mono-figure">~</span></span
+      data-status-slot><span class="type-code num leading-none">~</span></span
     >
   {/if}
   <!-- The second line: the time, then the week's share, each a figure alone
-       in the figure face (mono-figure), never wrapping; the time a step
+       in the code role, never wrapping; the time a step
        stronger than the week; a guess stays muted. -->
   <span
     data-slot="time"
@@ -798,7 +793,7 @@
     data-time
   >
     {#if time.figure}
-      <span class="mono-figure">{time.figure}</span>
+      <span class="type-code num leading-none">{time.figure}</span>
     {/if}
   </span>
   {@const week = weekLeft(ring)}
@@ -811,7 +806,8 @@
     <span
       class="col-5 row-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2"
       data-week
-      ><span class="mono-figure inline-block min-w-ch-4 text-end">{week}%</span
+      ><span class="type-code num leading-none inline-block min-w-ch-4 text-end"
+        >{week}%</span
       ></span
     >
   {/if}
@@ -1063,7 +1059,7 @@
           <!-- The dial wall: one grid, two columns of cells, each column five
                tracks: the dial, the status slot (12px, a glyph's size), the
                time, the week's mark (10px) and the week's share (as wide as
-               "100%" in the figure face), so every dial, every time, every
+               "100%" in the code role), so every dial, every time, every
                mark and every share's end stands on one x down the wall,
                whatever the figures. A block is no box of its own: its head
                and cells stand on the wall's grid. An organization's name
