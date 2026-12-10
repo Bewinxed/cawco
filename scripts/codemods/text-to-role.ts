@@ -1,3 +1,4 @@
+// biome-ignore-all lint/performance/useTopLevelRegex: a codemod run by hand, never on a hot path.
 /**
  * `bun scripts/codemods/text-to-role.ts [--dry]`: text takes its role from
  * what it does, with the role's own size and line (house/type-role;
@@ -39,23 +40,28 @@ const ROLE = /^type-(?:meta|code|body|label|title|kpi)$/u;
 const SIZE = /^text-(?:sm|base|lg|xl)$/u;
 
 /** The role a bare size takes, by the weight beside it. */
-const roleOfSize = (size: string, medium: boolean): string =>
-  ({
-    "text-sm": "type-meta",
-    "text-base": medium ? "type-label" : "type-body",
-    "text-lg": "type-title",
-    "text-xl": "type-kpi",
-  })[size] ?? "";
+const OF_SIZE: Record<string, string> = {
+  "text-sm": "type-meta",
+  "text-lg": "type-title",
+  "text-xl": "type-kpi",
+};
+const roleOfSize = (size: string, medium: boolean): string => {
+  if (size === "text-base") {
+    return medium ? "type-label" : "type-body";
+  }
+  return OF_SIZE[size] ?? "";
+};
 
 /** What a role with a size beside it becomes, or null for a person. */
+const WITH_SIZE: Record<string, string> = {
+  "type-code text-base": "type-code",
+  "type-code text-lg": "type-title font-mono",
+  "type-code text-xl": "type-kpi font-mono",
+  "type-title text-xl": "type-title",
+  "type-title text-lg": "type-title",
+};
 const roleWithSize = (role: string, size: string): string | null =>
-  ({
-    "type-code text-base": "type-code",
-    "type-code text-lg": "type-title font-mono",
-    "type-code text-xl": "type-kpi font-mono",
-    "type-title text-xl": "type-title",
-    "type-title text-lg": "type-title",
-  })[`${role} ${size}`] ?? null;
+  WITH_SIZE[`${role} ${size}`] ?? null;
 
 const tally = new Tally();
 const edits = new Edits();
