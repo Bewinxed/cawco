@@ -845,11 +845,6 @@
    * ground the transcript stands on (`--ground`, the pane's), solid up to the layer's foot, then dissolving over
    * the rest of its height (`space-8`) under the layer.
    */
-  /** It reaches down to the pane's foot, under the dock's own. */
-  const GROUND_BOTTOM = "calc(-1 * var(--dock-foot, 0px))";
-  /** As tall as the foot, the composer and the step to the layer, and its dissolve. */
-  const GROUND_H =
-    "calc(var(--dock-foot, 0px) + var(--layer-foot) + var(--spacing-space-8))";
   const LAYER_GROUND =
     "linear-gradient(to top, var(--ground) calc(var(--dock-foot, 0px) + var(--layer-foot)), color-mix(in oklch, var(--ground) 0%, transparent))";
   /** The offers standing on the tray row: each conversation's, built, the one written to seen. */
@@ -919,7 +914,7 @@
   data-drawing={canvas.up || undefined}
   data-minimized={grown.minimized || undefined}
   data-flush={flush || undefined}
-  class="group/dock pointer-events-none z-40 grid dock-tracks justify-items-center not-data-flush:grid-cols-1 not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-(--dock-foot) data-flush:relative"
+  class="group/dock pointer-events-none z-40 grid dock-tracks justify-items-center not-data-flush:grid-cols-1 not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot data-flush:relative"
   data-composer-dock
   data-keeps-draft
   data-safe-bottom
@@ -950,10 +945,8 @@
   <div
     data-slot="layer-ground"
     aria-hidden="true"
-    class="pointer-events-none absolute inset-x-0 bottom-(--ground-bottom) -z-1 h-(--ground-h) bg-(image:--layer-ground-image) opacity-(--layer-shown,0)"
+    class="pointer-events-none absolute inset-x-0 -z-1 bottom-dock-ground-under h-dock-ground-h bg-(image:--layer-ground-image) opacity-(--layer-shown,0)"
     style:--layer-ground-image={LAYER_GROUND}
-    style:--ground-bottom={GROUND_BOTTOM}
-    style:--ground-h={GROUND_H}
   ></div>
   {#if offerStack.offered.length > 0}
     <!-- The rest of the dock above the panel, cards stood on its bottom
@@ -964,11 +957,10 @@
          the desktop's step off the panel. -->
     <div
       data-slot="prompts"
-      class="row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-(--composer-w) shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-(--prompts-step)"
+      class="row-start-1 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none flex min-h-0 w-composer-w shrink grow basis-0 flex-col justify-end transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide max-desk:mb-space-2"
       inert={grown.askRaised}
       bind:this={offerStack.offers}
       {@attach reflow({ on: ["data-open", "data-railed"] })}
-      style:--prompts-step={"calc(var(--spacing-space-4) - var(--spacing-space-2))"}
     >
       <!-- Each conversation's offer, built, standing on the stack's foot;
            the one written to is seen, and the stack is as tall as it. What
@@ -1013,7 +1005,7 @@
        the positioned box the suggestion chips stand on. -->
   <div
     data-slot="lift"
-    class="row-start-2 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-(--composer-w) flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
+    class="row-start-2 not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show group-data-asking/dock:invisible group-data-asking/dock:opacity-0 group-data-asking/dock:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide"
     inert={grown.askRaised}
     {@attach dockFoot.measureLift}
   >
@@ -1040,7 +1032,7 @@
            container its chips fold their words by. -->
       <div
         data-slot="progress-slot"
-        class="@container/tray pointer-events-none absolute inset-x-0 bottom-0 z-1 flex h-(--tray-row) items-end justify-end pb-space-2"
+        class="@container/tray pointer-events-none absolute inset-x-0 bottom-0 z-1 flex h-tray-row items-end justify-end pb-space-2"
       >
         <div
           class="pointer-events-auto flex items-end gap-space-2"
@@ -1061,7 +1053,7 @@
            float over it, in none of its flow. -->
       <div
         data-slot="tray-slot"
-        class="relative grid min-h-(--tray-row) grid-cols-1 items-box-end transition-fade-show"
+        class="relative grid min-h-tray-row grid-cols-1 items-box-end transition-fade-show"
         style:--ring-room={planRing
           ? `calc(${dockFoot.ringWidth}px + var(--spacing-space-2))`
           : undefined}
@@ -1096,7 +1088,7 @@
   <div
     data-slot="composer"
     data-composer-holding={press.holding || undefined}
-    class="row-start-3 self-end not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative flex w-(--composer-w) flex-none flex-col gap-space-3"
+    class="row-start-3 self-end not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative flex w-composer-w flex-none flex-col gap-space-3"
     bind:this={canvas.column}
     {@attach dockFoot.measurePanel}
     {@attach measureRoom("composer", () => showing)}
@@ -1623,7 +1615,7 @@
           style:--cue-bottom-fade={"linear-gradient(to top, transparent, var(--color-tx) var(--cue-run))"}
           style:--cue-both-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--cue-run), var(--color-tx) calc(100% - var(--cue-run)), transparent)"}
           style:--fold-fade={"linear-gradient(to right, var(--color-tx) calc(100% - calc(var(--spacing) * 18) - var(--spacing-space-8)), transparent calc(100% - calc(var(--spacing) * 18)))"}
-          style:--field-pad="calc((var(--cin-ctl) - 1lh) / 2)"
+          style:--field-pad="var(--spacing-composer-field-pad)"
           style:--cue-run="1lh"
           onclick={(event) => {
             if (
@@ -1661,7 +1653,7 @@
               : undefined}
             aria-expanded={menu.open || !!recalling.recall}
             aria-keyshortcuts={recallOf ? "ArrowUp" : undefined}
-            class="relative z-1 hint-fit no-scrollbar h-(--cin-ctl) min-h-(--cin-ctl) min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto bg-transparent px-0 py-(--field-pad) font-sans text-input-floor leading-lg font-normal text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-mention-field-empty:before:absolute data-mention-field-empty:before:tracking-tight data-mention-field-empty:before:whitespace-nowrap data-mention-field-empty:before:text-tx-2 group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
+            class="relative z-1 hint-fit no-scrollbar h-control-md min-h-control-md min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto bg-transparent px-0 py-field-pad font-sans text-input-floor leading-lg font-normal text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-mention-field-empty:before:absolute data-mention-field-empty:before:tracking-tight data-mention-field-empty:before:whitespace-nowrap data-mention-field-empty:before:text-tx-2 group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
             data-cue-bottom={(swap.cueBottom && !fieldFold.folded) || undefined}
             data-cue-top={(swap.cueTop && !fieldFold.folded) || undefined}
             data-flying={swap.flight !== null ||
@@ -1726,7 +1718,7 @@
             <span
               data-slot="flight"
               aria-hidden="true"
-              class="pointer-events-none absolute inset-0 z-2 grid grid-cols-1 content-unsafe-end items-unsafe-end px-0 py-(--field-pad) font-sans text-input-floor leading-lg wrap-break-word whitespace-pre-wrap text-tx clip-path-(--flight-clip) group-data-folded/field:mask-(--fold-fade)"
+              class="pointer-events-none absolute inset-0 z-2 grid grid-cols-1 content-unsafe-end items-unsafe-end px-0 py-field-pad font-sans text-input-floor leading-lg wrap-break-word whitespace-pre-wrap text-tx clip-path-(--flight-clip) group-data-folded/field:mask-(--fold-fade)"
               style:--flight-clip={"inset(0 calc(-1 * var(--spacing-space-2)) 0 calc(-1 * var(--spacing-space-3)))"}
             >
               <span
@@ -1756,7 +1748,7 @@
             <span
               data-slot="more"
               aria-hidden="true"
-              class="pointer-events-none absolute end-0 bottom-0 z-2 flex h-(--cin-ctl) w-18 translate-raw-(--roll-move) items-center justify-end type-meta whitespace-nowrap text-tx-2 opacity-(--roll-o) clip-path-(--roll-clip) num"
+              class="pointer-events-none absolute end-0 bottom-0 z-2 flex h-control-md w-18 translate-raw-(--roll-move) items-center justify-end type-meta whitespace-nowrap text-tx-2 opacity-(--roll-o) clip-path-(--roll-clip) num"
               >+{fieldFold.lines - 1}
               {fieldFold.lines === 2 ? "line" : "lines"}</span
             >

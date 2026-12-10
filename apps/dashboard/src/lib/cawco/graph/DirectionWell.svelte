@@ -74,7 +74,6 @@
     <div
       class="col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-space-2 p-space-3"
       role="alert"
-      style:--hang="var(--spacing-icon-text)"
     >
       <p class="m-0 flex items-start gap-space-2 mark-line text-tx type-meta">
         <IconAlert
@@ -84,7 +83,7 @@
       </p>
       {#if onretry}
         <Button
-          class="ms-(--hang)"
+          class="ms-icon-text"
           icon={IconRefresh}
           label={graphWords.drawAgain}
           onclick={onretry}

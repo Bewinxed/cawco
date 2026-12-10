@@ -45,7 +45,7 @@
 <ToggleGroupPrimitive.Item
   class={cn(
     segmentedVariants({ compact }).segment(),
-    "focus-fill hitbox pointer-coarse:hitbox:touch-area shrink-0 disabled:pointer-events-none disabled:opacity-50 [&_svg:not([class*='size-'])]:size-(--mark-size) [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "focus-fill hitbox pointer-coarse:hitbox:touch-area shrink-0 disabled:pointer-events-none disabled:opacity-50 [&_svg:not([class*='size-'])]:size-mark-size [&_svg]:pointer-events-none [&_svg]:shrink-0",
     fit &&
       "grid shrink grid-cols-[minmax(0,var(--mark-px))_max-content_minmax(0,var(--mark-px))] gap-0 px-0",
     className

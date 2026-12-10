@@ -63,8 +63,7 @@
   <Button
     variant="primary"
     aria-describedby={held ? "session-start-held" : undefined}
-    class="min-w-(--min-w)"
-    style="--min-w: calc(var(--spacing) * 24)"
+    class="min-w-24"
     data-share="session:new"
     data-share-ttl="8000"
     {disabled}

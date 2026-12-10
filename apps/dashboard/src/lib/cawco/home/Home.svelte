@@ -282,10 +282,9 @@
          while a machine is online to start one on. -->
     <div
       data-slot="dock"
-      class="sticky bottom-0 mt-auto bg-(image:--dock-fade) px-space-4 pt-space-3 pb-(--dock-foot)"
+      class="sticky bottom-0 mt-auto bg-(image:--dock-fade) px-space-4 pt-space-3 pb-home-dock-foot"
       data-safe-bottom
       style:--dock-fade={"linear-gradient(transparent, var(--color-bg-2) var(--spacing-space-4))"}
-      style:--dock-foot="calc(var(--spacing-space-3) + var(--safe-bottom))"
     >
       <Button
         variant="primary"

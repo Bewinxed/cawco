@@ -132,6 +132,8 @@ export default {
         "scripts/codemods/closure-context.ts",
         "scripts/codemods/hub-client-import.ts",
         "scripts/codemods/icon-scale.ts",
+        "scripts/codemods/shares-to-roles.ts",
+        "scripts/codemods/lengths-to-tokens.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts
@@ -225,8 +227,12 @@ export default {
       // The types TypeScript reads for golar.config.ts's import of the
       // sibling index.mjs. Knip resolves that import to the .mjs itself
       // (node_modules/knip/dist/util/resolve.js:8 tries .mjs first), so it
-      // never sees the declaration read; no entry or plugin names it.
-      ignoreFiles: ["scripts/lint/design/index.d.mts"],
+      // never sees the declaration read; no entry or plugin names it. The
+      // same for measured.mjs's, which the codemods import.
+      ignoreFiles: [
+        "scripts/lint/design/index.d.mts",
+        "scripts/lint/design/measured.d.mts",
+      ],
       // Declared at the root only so the type declarations of installed
       // packages that import them undeclared resolve to the checkout's copy,
       // each mapped by name in tsconfig.paths.json (bunfig.toml:1-17 and

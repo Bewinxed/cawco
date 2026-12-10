@@ -52,24 +52,14 @@
     <Table.Row variant="band">
       <!-- biome-ignore-start lint/a11y/noHeaderScope: Table.Head renders a real <th> -->
       <Table.Head variant="band" scope="col">{title}</Table.Head>
-      <Table.Head
-        class="w-(--w)"
-        style="--w: calc(var(--spacing) * 32)"
-        variant="band"
-        scope="col">{count}</Table.Head
-      >
-      <Table.Head
-        edge="end"
-        class="w-(--w)"
-        style="--w: calc(var(--spacing) * 24)"
-        variant="band"
-        scope="col">Spent</Table.Head
+      <Table.Head class="w-32" variant="band" scope="col">{count}</Table.Head>
+      <Table.Head edge="end" class="w-24" variant="band" scope="col"
+        >Spent</Table.Head
       >
       <Table.Head
         data-col-last
         edge="end"
-        class="w-(--w)"
-        style="--w: calc(var(--spacing) * 24)"
+        class="w-24"
         variant="band"
         scope="col">{last}</Table.Head
       >
@@ -86,24 +76,11 @@
         class="type-label block truncate text-tx no-underline">{label}</span
       ></Table.Cell
     >
-    <Table.Cell
-      variant="ledger-stacks"
-      class="w-(--w)"
-      style="--w: calc(var(--spacing) * 32)"
-    ></Table.Cell>
-    <Table.Cell
-      data-num
-      edge="end"
-      variant="ledger-stacks"
-      class="w-(--w)"
-      style="--w: calc(var(--spacing) * 24)">{usd(amount)}</Table.Cell
+    <Table.Cell variant="ledger-stacks" class="w-32"></Table.Cell>
+    <Table.Cell data-num edge="end" variant="ledger-stacks" class="w-24"
+      >{usd(amount)}</Table.Cell
     >
-    <Table.Cell
-      data-col-last
-      edge="end"
-      variant="ledger-stacks"
-      class="w-(--w)"
-      style="--w: calc(var(--spacing) * 24)"
+    <Table.Cell data-col-last edge="end" variant="ledger-stacks" class="w-24"
     ></Table.Cell>
   </Table.Row>
 {/snippet}
@@ -166,11 +143,7 @@
                     ></a
                   >
                 </Table.Cell>
-                <Table.Cell
-                  data-num
-                  variant="ledger-stacks"
-                  class="w-(--w)"
-                  style="--w: calc(var(--spacing) * 32)"
+                <Table.Cell data-num variant="ledger-stacks" class="w-32"
                   >{attempt.attempts}
                   {attempt.attempts === 1 ? "attempt" : "attempts"}</Table.Cell
                 >
@@ -178,16 +151,13 @@
                   data-num
                   edge="end"
                   variant="ledger-stacks"
-                  class="w-(--w)"
-                  style="--w: calc(var(--spacing) * 24)"
-                  >{usd(attempt.usd)}</Table.Cell
+                  class="w-24">{usd(attempt.usd)}</Table.Cell
                 >
                 <Table.Cell
                   data-col-last
                   edge="end"
                   variant="ledger-stacks"
-                  class="w-(--w)"
-                  style="--w: calc(var(--spacing) * 24)"
+                  class="w-24"
                   >{STATE_WORD[attempt.state] ?? attempt.state}</Table.Cell
                 >
               </Table.Row>

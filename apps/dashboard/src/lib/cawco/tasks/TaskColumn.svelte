@@ -219,10 +219,7 @@
                It stands over the card, so it stands on the card's step
                (`steps-up`, as the card's own `surface-flow` steps): its
                recess is cut into the card, never into the column under it. -->
-          <span
-            class="absolute end-space-3 top-(--pick-top) flex steps-up"
-            style="--pick-top: calc(var(--spacing-space-2) + (var(--spacing-icon-20) - var(--spacing-icon-16)) / 2)"
-          >
+          <span class="absolute end-space-3 top-2.5 flex steps-up">
             <Checkbox
               data-task-column-pick
               aria-label="Pick {task.id} {task.title}"
