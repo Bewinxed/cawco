@@ -155,7 +155,7 @@
                   >{#if line.state.kind === "failed" && line.state.output}<button
                       aria-controls={outputId}
                       aria-expanded={opened[line.machineId] === true}
-                      class="pointer-hit touch-hit rounded-xs text-danger underline decoration-dotted underline-offset-2 hover:text-tx"
+                      class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area rounded-xs text-danger underline decoration-dotted underline-offset-2 hover:text-tx"
                       onclick={() => {
                         opened[line.machineId] = !opened[line.machineId];
                       }}

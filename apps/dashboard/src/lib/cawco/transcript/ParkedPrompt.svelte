@@ -376,7 +376,7 @@
       <Button
         aria-label="Minimize"
         class={[
-          "touch-hit -my-space-1 flex-none",
+          "hitbox pointer-coarse:hitbox:touch-area -my-space-1 flex-none",
           !(place && place.of > 1) && "ms-auto",
         ]}
         data-box

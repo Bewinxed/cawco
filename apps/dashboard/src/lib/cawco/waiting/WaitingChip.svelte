@@ -37,8 +37,7 @@
     aria-pressed={shown}
     class={chipVariants({
       variant: "tray",
-      class:
-        "touch-hit text-tx aria-pressed:[--tray-chip-wash:var(--color-ui-2)]",
+      class: "text-tx",
     })}
     data-tray-chip
     onclick={onopen}

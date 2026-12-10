@@ -852,7 +852,7 @@
       <Button
         data-box
         aria-label="Minimize question"
-        class="touch-hit flex-none -my-space-1 ms-auto"
+        class="hitbox pointer-coarse:hitbox:touch-area flex-none -my-space-1 ms-auto"
         margin="beside-num"
         tone="muted"
         onclick={onminimize}
@@ -991,7 +991,7 @@
          (`overflow-wrap` on the lede and the labels) rather than pushing
          past the card. -->
     <!-- Under a finger its padding holds the last row's touch areas
-         (touch-hit's reach past a 30px chip), which otherwise ran a pixel
+         (the hitbox area's reach past a 30px chip), which otherwise ran a pixel
          past the box and drew a scrollbar beside the options; in the grown
          card a step more than its foot, so the last option's 44px area and
          Answer's never meet (DESIGN.md, The 44 Touch Rule). -->
@@ -1309,7 +1309,7 @@
               aria-label={commandOpen
                 ? askWords.commandOnOneLine
                 : askWords.wholeCommand}
-              class="touch-hit flex-none -my-space-1"
+              class="hitbox pointer-coarse:hitbox:touch-area flex-none -my-space-1"
               tone="muted"
               onclick={() => {
                 commandOpen = !commandOpen;

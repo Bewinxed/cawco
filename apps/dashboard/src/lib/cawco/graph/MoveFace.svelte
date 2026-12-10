@@ -1153,7 +1153,7 @@
                   )}
                   class={[
                     edgeVariants({ rise: "flow" }),
-                    "pointer-hit bottom-0 block h-space-4 w-space-2 cursor-ew-resize rounded-pill bg-tx coarse:w-space-3",
+                    "hitbox pointer-fine:hitbox:pointer-area bottom-0 block h-space-4 w-space-2 cursor-ew-resize rounded-pill bg-tx coarse:w-space-3",
                     (handle < viewFrom || handle > viewTo) && "invisible",
                   ]}
                   data-slot="playhead-head"
@@ -1167,7 +1167,7 @@
                     aria-valuemax={Math.round(length)}
                     aria-valuemin={0}
                     aria-valuenow={Math.round(loopFrom)}
-                    class="pointer-hit touch-hit absolute top-0 start-(--at) z-1 block h-space-3 w-space-1 -translate-x-1/2 cursor-ew-resize touch-none rounded-pill bg-tx-2 rtl:translate-x-1/2"
+                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute top-0 start-(--at) z-1 block h-space-3 w-space-1 -translate-x-1/2 cursor-ew-resize touch-none rounded-pill bg-tx-2 rtl:translate-x-1/2"
                     data-slot="repeat-from"
                     onkeydown={loopKey}
                     onpointerdown={dragAlong(setLoopFrom, () => rulerLane)}
@@ -1194,7 +1194,7 @@
                 <button
                   aria-expanded={open}
                   aria-label={words.groupFold(entry.group, open)}
-                  class="mark-line pointer-hit touch-hit flex h-control-sm min-w-0 items-center rounded-sm pe-space-2 type-meta text-tx-2 transition-control can-hover:hover:bg-ui"
+                  class="mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 items-center rounded-sm pe-space-2 type-meta text-tx-2 transition-control can-hover:hover:bg-ui"
                   onclick={() => foldGroup(entry.group)}
                   type="button"
                 >
@@ -1245,7 +1245,7 @@
                     type="button"
                     aria-expanded={open}
                     aria-label={name}
-                    class="pointer-hit touch-hit flex h-control-sm min-w-0 flex-1 items-center rounded-sm pe-space-1 text-start type-label transition-control data-chosen:bg-ui can-hover:not-data-chosen:hover:bg-ui"
+                    class="hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex h-control-sm min-w-0 flex-1 items-center rounded-sm pe-space-1 text-start type-label transition-control data-chosen:bg-ui can-hover:not-data-chosen:hover:bg-ui"
                     data-chosen={chosen || undefined}
                     onclick={() => press(line)}
                     title={name}

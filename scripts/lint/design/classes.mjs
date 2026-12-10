@@ -149,6 +149,24 @@ function exportedConsts(file) {
 /* ------------------------------------------------------------- the reader */
 
 /**
+ * The classes a recipe's own call is handed (`chipVariants({ variant,
+ * class: "…" })`): they stand on the element as written.
+ */
+function handedClasses(call) {
+  const [looks] = call.arguments;
+  if (looks?.type !== "ObjectExpression") {
+    return [];
+  }
+  return looks.properties
+    .filter(
+      (property) =>
+        property.type === "Property" &&
+        CLASS_ATTRIBUTE.test(keyOf(property) ?? "")
+    )
+    .map((property) => property.value);
+}
+
+/**
  * Reads the class strings an expression can produce in `model`. `follow`
  * also reads another module's `export const` a named import is bound to;
  * without it such a value is unresolved. Returns the entries, and the nodes
@@ -302,6 +320,9 @@ export function readerFor(model, { follow = true } = {}) {
         visit(node.arguments[0], tags, out, seen, local);
       } else {
         out.unresolved.push(node);
+        for (const value of handedClasses(node)) {
+          visit(value, tags, out, seen, local);
+        }
       }
     },
     Identifier(node, tags, out, seen, local) {
