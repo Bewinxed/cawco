@@ -312,7 +312,7 @@
               <span class="text-tx-2">{group.label}</span>
               {#each group.to as link, index (link.name)}
                 <a
-                  class="rounded-xs text-tx underline decoration-ui-2 underline-offset-3 wrap-anywhere hover:decoration-tx-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent"
+                  class="rounded-xs text-tx underline decoration-ui-2 underline-offset-3 wrap-anywhere hover:decoration-tx-2 focus-halo"
                   data-link-to={link.name}
                   href={pageHref(link.name)}
                   onclick={(event) => {
