@@ -10,7 +10,7 @@
       strong ink; or (`room`) parted by the room above it alone, no seam. */
   const sidebarGroupLabelVariants = tv({
     variants: {
-      pad: { rail: "px-2.5" },
+      pad: { rail: "px-space-3" },
       end: { action: "pointer-coarse:h-11 pr-0" },
       seam: {
         section:
@@ -44,7 +44,7 @@
 
   const mergedProps = $derived({
     class: cn(
-      "focus-fill flex h-space-8 shrink-0 items-center rounded-sm px-3 text-tx-2 type-label [&>svg]:size-icon-16 [&>svg]:shrink-0",
+      "focus-fill flex h-space-8 shrink-0 items-center rounded-sm px-space-3 text-tx-2 type-label [&>svg]:size-icon-16 [&>svg]:shrink-0",
       sidebarGroupLabelVariants({ pad, end, seam }),
       className
     ),

@@ -18,6 +18,11 @@
 //   `focus-halo-within` on a card a covering link opens), a row's fill
 //   (`focus-fill`, `focus-fill-within`), a text field's caret
 //   (scripts/codemods/focus-to-recipe.ts).
+// - house/rhythm-steps: a padding, margin, gap or space on Tailwind's
+//   number scale (`gap-2`, `py-2.5`). Rhythm stays on the house's steps
+//   (DESIGN.md, System: "rhythm p/m/gap/space stays on space-*"); a
+//   length that is no rhythm is a token named for what it is
+//   (scripts/codemods/rhythm-steps.ts).
 import { sitesOf } from "./classes.mjs";
 import { splitVariants } from "./tailwind.mjs";
 
@@ -62,3 +67,14 @@ const drawsFocus = (base, entry) => {
 /** house/focus-by-recipe: a focus drawn by hand in feature code. */
 export const focusByHand = (model, { file = "" } = {}) =>
   isFeature(file) ? classesWhere(drawsFocus)(model) : [];
+
+const NUMBER_STEP =
+  /^-?(?:p[xytrblse]?|ps|pe|pbs|pbe|m[xytrblse]?|ms|me|mbs|mbe|gap(?:-[xy])?|space-[xy])-(\d+(?:\.\d+)?)$/u;
+
+/** house/rhythm-steps: a padding, margin, gap or space on Tailwind's number scale. */
+export const rhythmOffSteps = classesWhere((base) => {
+  const m = NUMBER_STEP.exec(base);
+  return m && m[1] !== "0"
+    ? `"${base}" sets a rhythm on Tailwind's number scale. Rhythm stays on the house's steps (DESIGN.md, System: "rhythm p/m/gap/space stays on space-*"): \`space-1\` … \`space-8\`.`
+    : null;
+});
