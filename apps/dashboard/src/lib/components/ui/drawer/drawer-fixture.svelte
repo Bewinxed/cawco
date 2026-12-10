@@ -1,14 +1,11 @@
 <script lang="ts">
-  import SheetRows, {
-    type SheetRow,
-  } from "#lib/components/ui/sheet/sheet-rows.svelte";
   /**
    * The kit's Drawer in a frame of its own (its states file's): a bottom
    * sheet open at its head, contained in a layer the frame's size (out of
-   * the top layer, `data-layer-frame`), its grabber, its header and a body of the kit's Buttons,
-   * as the phone's sheets compose it.
+   * the top layer, `data-layer-frame`), its grabber, its header and what
+   * the app's message sheet holds (MessageSheet's rows, `Drawer.Rows`), as a phone opens
+   * it from a message's handle.
    */
-  import { cn } from "#lib/utils.js";
   import * as Drawer from "./index.js";
 
   let {
@@ -18,8 +15,8 @@
   }: {
     /** Its title. */
     title: string;
-    /** What it lists: each row's words and its glyph. */
-    rows: SheetRow[];
+    /** What it lists: each action's words, its glyph and what it runs. */
+    rows: Drawer.DrawerRow[];
     /** The frame's height, px. */
     height: number;
   } = $props();
@@ -48,7 +45,7 @@
         {title}
         trapFocus={false}
       >
-        <SheetRows class={cn("-mx-4", Drawer.scroller)} {rows} />
+        <Drawer.Rows {rows} />
       </Drawer.Content>
     </Drawer.Root>
   {/if}
