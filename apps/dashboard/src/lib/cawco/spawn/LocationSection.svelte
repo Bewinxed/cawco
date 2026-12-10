@@ -128,17 +128,6 @@
 </script>
 
 <script lang="ts">
-  /**
-   * Location (§1.5, §2.8), the location chip's popover: Repository | Folder.
-   * Repository picks one of the machine's GitHub repositories, or takes a
-   * pasted git URL on any host (RepoPicker), and clones it into the folder
-   * the path box names; Folder works in that folder. The path box browses
-   * the selected machine's real folders through `machineFs`. One line under
-   * them says what starting does, from the machine's files: the clone it
-   * makes or the one already there it uses (agent session.ts `cloneRepo`
-   * reuses a clone whose origin is the repository), a folder in the way, or
-   * a folder that is not there.
-   */
   import {
     isGitUrl,
     repoIdentity,
@@ -154,6 +143,18 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
+  /**
+   * Location (§1.5, §2.8), the location chip's popover: Repository | Folder.
+   * Repository picks one of the machine's GitHub repositories, or takes a
+   * pasted git URL on any host (RepoPicker), and clones it into the folder
+   * the path box names; Folder works in that folder. The path box browses
+   * the selected machine's real folders through `machineFs`. One line under
+   * them says what starting does, from the machine's files: the clone it
+   * makes or the one already there it uses (agent session.ts `cloneRepo`
+   * reuses a clone whose origin is the repository), a folder in the way, or
+   * a folder that is not there.
+   */
+  import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
     IconFolder as Folder,
@@ -481,10 +482,12 @@
          (`control control-field`): its inside does, a box laid over the frame's border
          box with a clear border of the frame's width, so it clips on the
          frame's inner radius. -->
-    <div
-      data-slot="location-section-field"
-      class="control min-w-0 rounded-sm control-field data-locked:control-static"
+    <InputGroup.Root
+      class="min-w-0"
       data-locked={locked || undefined}
+      data-slot="location-section-field"
+      {locked}
+      look="frame"
     >
       <div
         class="-m-px min-w-0 overflow-clip rounded-inherit border border-transparent"
@@ -701,7 +704,7 @@
           </div>
         </div>
       </div>
-    </div>
+    </InputGroup.Root>
   </div>
 
   {#if said}

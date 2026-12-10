@@ -68,6 +68,11 @@
         "pane-sheet": "surface rounded-t-pane",
         side: "surface rounded-none",
         note: "surface rounded-sm px-space-3 py-space-2",
+        /* One step up in its role's ink, as a badge stands (the decisions
+           ledger, L10): the lift's ground, edge and ring, its words and
+           ring in the `ink-<role>` its caller names beside it (a hub's
+           band, a meter's cell at its limit, a turn's mark). */
+        tint: "lift lift-tint",
         run: [
           "isolate min-w-0 rounded-sm steps-up data-grouped:rounded-ss-none data-grouped:rounded-se-none data-runs-on:rounded-ee-none data-runs-on:rounded-es-none",
           "data-selected:before:bg-transparent",

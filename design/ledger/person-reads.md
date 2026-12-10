@@ -372,47 +372,41 @@ The decisions ledger, M4: a hover, a press, an open or a chosen fill is the cont
 - `src/lib/cawco/views/ViewMade.svelte:55` `hover:bg-ui` **row** (wrap=53 rows='[data-slot="head"]'): a made task's head: its tile is a card the ghost would stand under, so a box round the head hosts it
 - `src/lib/platform/motion/Rail.svelte:237` `hover:enabled:aria-checked-false:bg-ui` **hand**: Rail moves into the kit (`components/ui/rail`), its list the highlight's host (cockpit#1fea7e24, 2026-12-10)
 
-## Ladder or control recipes named in feature code (37)
+## Ladder or control recipes named in feature code (house/no-recipe-outside-kit)
 
-Every card, well, float and frame a feature shows is drawn by the kit (e3f4a9f604); feature code names no surface utility. Each becomes the kit part that draws it.
+Every card, well, float and frame a feature shows is drawn by the kit (e3f4a9f604; the decisions ledger, L4); feature code names no surface utility. Each becomes the kit part that draws it (cockpit#1fea7e24, 2026-12-10: "each goes to the kit part that draws it (Badge, Button, Input, Elevated, Well)"). Line numbers at `cawco/design-line` 4c95e818de with td-2's pass applied, as `scripts/codemods/recipes-to-kit.ts` reads them:
 
-- `src/lib/cawco/HubBand.svelte:356 lift`
-- `src/lib/cawco/HubBand.svelte:356 lift-ink`
-- `src/lib/cawco/SessionRow.svelte:592 recess`
-- `src/lib/cawco/Shell.svelte:1673 data-hosting:steps-down`
-- `src/lib/cawco/UsageMeter.svelte:884 lift`
-- `src/lib/cawco/UsageMeter.svelte:884 lift-tint`
-- `src/lib/cawco/address/NetworkStrip.svelte:48 recess`
-- `src/lib/cawco/address/NetworkStrip.svelte:48 edge-flat`
-- `src/lib/cawco/caw-settings/CawHero.svelte:138 recess`
-- `src/lib/cawco/config/editors/MemoryEditor.svelte:527 control`
-- `src/lib/cawco/config/editors/MemoryEditor.svelte:527 control-field`
-- `src/lib/cawco/connect/Checklist.svelte:55 recess`
-- `src/lib/cawco/graph/DialChoice.svelte:141 edge-flat`
-- `src/lib/cawco/graph/DialRow.svelte:232 edge-flat`
-- `src/lib/cawco/question/pricing-page-fixture.svelte:127 surface-flow`
-- `src/lib/cawco/question/pricing-page-fixture.svelte:173 surface-flow`
-- `src/lib/cawco/spawn/EffortPips.svelte:228 recess`
-- `src/lib/cawco/spawn/LocationSection.svelte:484 control`
-- `src/lib/cawco/spawn/LocationSection.svelte:484 control-field`
-- `src/lib/cawco/spawn/LocationSection.svelte:484 data-locked:control-static`
-- `src/lib/cawco/spawn/ModelSection.svelte:387 control`
-- `src/lib/cawco/spawn/ModelSection.svelte:387 control-field`
-- `src/lib/cawco/spawn/NewSessionForm.svelte:2483 control`
-- `src/lib/cawco/spawn/NewSessionForm.svelte:2483 control-field`
-- `src/lib/cawco/spawn/ProjectChip.svelte:143 control`
-- `src/lib/cawco/spawn/ProjectChip.svelte:143 control-field`
-- `src/lib/cawco/spawn/ProjectChip.svelte:158 control`
-- `src/lib/cawco/spawn/ProjectChip.svelte:158 control-field`
-- `src/lib/cawco/spawn/RepoPicker.svelte:925 control`
-- `src/lib/cawco/spawn/RepoPicker.svelte:925 control-field`
-- `src/lib/cawco/tasks/TaskColumn.svelte:223 steps-up`
-- `src/lib/cawco/transcript/Composer.svelte:1314 steps-up`
-- `src/lib/cawco/turn/Who.svelte:158 lift-ink`
-- `src/lib/cawco/turn/Who.svelte:158 lift`
-- `src/lib/cawco/turn/Who.svelte:158 lift-tint`
-- `src/lib/platform/motion/Rail.svelte:224 edge-flow`
-- `src/lib/platform/motion/Rail.svelte:263 tip`
+- **call**: the recipe words go from the string that holds them, and that string becomes the kit recipe that draws them, written on the caller's own element (`call=`, its options `opts=`), the rest of the string its `class`; with `when=`, the string stays and the recipe joins the class list under that condition (the one the state's data attribute is written from).
+- **hand**: a markup change made by hand in the same pass, named with what it mounts.
+
+- `src/lib/cawco/HubBand.svelte:356` `lift` **call** (words="lift lift-ink" call=elevatedVariants opts='look: "tint"'): the hub's band, one step up in its tone's ink: Elevated's `tint`
+- `src/lib/cawco/UsageMeter.svelte:880` `lift` **call** (words="lift lift-tint" call=elevatedVariants opts='look: "tint"'): a meter's cell at its limit, one step up in the danger ink: Elevated's `tint`
+- `src/lib/cawco/turn/Who.svelte:155` `lift` **call** (words="lift lift-ink lift-tint" call=elevatedVariants opts='look: "tint"'): a turn's dot tile, one step up in the accent: Elevated's `tint`
+- `src/lib/cawco/SessionRow.svelte:569` `recess` **call** (words="recess" call=wellVariants opts="flush: true"): the swipe's reveal behind a row, a step down: the Well, flush
+- `src/lib/cawco/address/NetworkStrip.svelte:48` `recess` **call** (words="recess edge-flat" call=wellVariants opts="flush: true"): a network's chip, sunk: the Well, flush, its own room kept (its `edge-flat` goes: a well draws its own edge)
+- `src/lib/cawco/caw-settings/CawHero.svelte:138` `recess` **call** (words="recess" call=wellVariants opts="flush: true"): Caw's scene, a step down: the Well, flush
+- `src/lib/cawco/connect/Checklist.svelte:55` `recess` **call** (words="recess" call=wellVariants opts="flush: true"): a check's chip, sunk: the Well, flush, its own room kept
+- `src/lib/cawco/spawn/EffortPips.svelte:228` `recess` **call** (words="recess" call=wellVariants opts="flush: true"): the effort track, a step down: the Well, flush
+- `src/lib/cawco/graph/DialChoice.svelte:141` `edge-flat` **call** (words="edge-flat" call=edgeVariants opts='rise: "flat"'): a paint's swatch: the kit edge's `flat` rise
+- `src/lib/cawco/graph/DialRow.svelte:232` `edge-flat` **call** (words="edge-flat" call=edgeVariants opts='rise: "flat"'): a colour's checker: the kit edge's `flat` rise
+- `src/lib/cawco/question/pricing-page-fixture.svelte:129` `surface-flow` **call** (words="surface-flow rounded-lg p-space-4" call=elevatedVariants opts='look: "panel"'): a plan's card: Elevated's `panel`
+- `src/lib/cawco/question/pricing-page-fixture.svelte:175` `surface-flow` **call** (words="surface-flow rounded-lg p-space-4" call=elevatedVariants opts='look: "panel"'): the billing card: Elevated's `panel`
+- `src/lib/cawco/tasks/TaskColumn.svelte:222` `steps-up` **call** (words="steps-up" call=stepVariants opts='step: "up"'): a card's checkbox laid over it from outside, in the card's step: the kit's `stepVariants`
+- `src/lib/cawco/transcript/Composer.svelte:1306` `steps-up` **call** (words="steps-up" call=stepVariants opts='step: "up"'): the composer's ask over it, in its step: the kit's `stepVariants`
+- `src/lib/cawco/Shell.svelte:1672` `data-hosting:steps-down` **call** (words="data-hosting:steps-down" call=stepVariants opts='step: "down"' when=hosting): the top bar hosting the tabs' shelf, a step under the page: the kit's `stepVariants` while it hosts
+- `src/lib/cawco/config/editors/MemoryEditor.svelte:527` `control` **hand**: the editor's frame: the kit InputGroup in its `frame` look, its room on a box inside
+- `src/lib/cawco/spawn/LocationSection.svelte:486` `control` **hand**: the location's frame: the kit InputGroup in its `frame` look, `locked` while it cannot change
+- `src/lib/cawco/spawn/ModelSection.svelte:387` `control` **hand**: the model picker's frame: the kit InputGroup in its `frame` look, its rail and list on a grid inside
+- `src/lib/cawco/spawn/NewSessionForm.svelte:2489` `control` **hand**: the prompt's composer: the kit InputGroup in its `frame-lg` look
+- `src/lib/cawco/spawn/ProjectChip.svelte:148` `control` **hand**: a new project's name: the kit InputGroup, its glyph an Addon, its field the group's Input
+- `src/lib/cawco/spawn/ProjectChip.svelte:163` `control` **hand**: a new project's folder: the same, its field in the mono face
+- `src/lib/cawco/spawn/RepoPicker.svelte:925` `control` **hand**: the repository search: the kit InputGroup at `lg`, its glyph an Addon, its field the group's Input
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:179` `control` **hand**: an ink's inline swatch row: the kit InputGroup at `compact`
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:399` `control` **hand**: a picker's trigger: the kit Button in its `field` look (a select trigger is the input's look)
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:225` `control` **hand**: a picker's trigger: the kit Button, `field`
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:225` `control` **hand**: a stroke's colour trigger: the kit Button, `field`
+- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:163` `control` **hand**: a picker's trigger: the kit Button, `field`
+- `src/lib/components/ui/rail/rail.svelte` `surface-flow` **hand**: Rail moved into the kit (td-2's pass), where its thumb and label name their recipes
 
 ## A coloured border on a lifted or shadowed piece (9)
 

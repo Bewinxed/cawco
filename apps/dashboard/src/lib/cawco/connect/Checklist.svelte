@@ -23,6 +23,7 @@
 </script>
 
 <script lang="ts">
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   /**
    * What the installer needs on the machine (core install-script.ts), shown
    * before anything starts. On the desk, chips, each the hollow record of a
@@ -52,7 +53,11 @@
       {#each INSTALL_CHECKS as check (check)}
         <li
           data-check-chip={check}
-          class="mark-line inline-flex h-icon-20 items-center gap-space-1 rounded-xs recess px-space-2 type-label text-tx"
+          class={wellVariants({
+            flush: true,
+            class:
+              "mark-line inline-flex h-icon-20 items-center gap-space-1 rounded-xs px-space-2 type-label text-tx",
+          })}
         >
           <StepMark state="future" size="sm" />
           <span>{CHECK_WORDS[check]}</span>
