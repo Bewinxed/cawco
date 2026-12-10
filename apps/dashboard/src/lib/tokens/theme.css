@@ -454,7 +454,7 @@
   --color-success-fill: var(--green-48);
   --color-live-fill: var(--cyan-48);
   --color-on-fill: var(--neutral-100);
-  /* Labels (8): a hue that marks a thing, picked for it and saved with it
+  /* Labels (8, and the neutral): a hue that marks a thing, picked for it and saved with it
      (an account's, a project column's, a section tile's, a chart series', a
      guide's). The only colour a component names by its hue, and never to
      say a state. */
@@ -466,10 +466,16 @@
   --color-label-blue: light-dark(var(--blue-47), var(--blue-69));
   --color-label-purple: light-dark(var(--purple-45), var(--purple-68));
   --color-label-magenta: light-dark(var(--magenta-48), var(--magenta-70));
+  /* The label of a thing no hue was picked for (a face with no hue of its
+     own: You, a member the hub gave none), under muted ink. */
+  --color-label-neutral: light-dark(
+    oklch(from var(--base-50) l 0 h),
+    var(--base-950)
+  );
   /* A label's faint tint of the ground it is laid on (`--ground`, the
      ladder's, so a tint in a well is a tint of the well, never a fixed grey
      under it): the surface a holder's hue washes (a Who decides kind tile,
-     mark.ts `markTint`, a change's added and removed lines). Each piece
+     mark.ts `MARK_TINT`, a change's added and removed lines). Each piece
      works it out again on its own ground (tokens.css). */
   --color-label-red-tint: light-dark(
     color-mix(in oklab, var(--red-47) 8%, var(--ground)),
@@ -502,6 +508,10 @@
   --color-label-magenta-tint: light-dark(
     color-mix(in oklab, var(--magenta-48) 8%, var(--ground)),
     color-mix(in oklab, var(--magenta-70) 8%, var(--ground))
+  );
+  --color-label-neutral-tint: light-dark(
+    color-mix(in oklab, oklch(from var(--base-50) l 0 h) 8%, var(--ground)),
+    color-mix(in oklab, var(--base-950) 8%, var(--ground))
   );
   /* The page's own layers: a veil of the ground laid over what stands
      behind a sheet, a dialog or a glass bar; a line (a rail, a scrollbar's
