@@ -8,6 +8,13 @@
   opacity alone. Nothing here takes room or moves a row: the dim is a
   backdrop over what is there, left out of the picture the wave bends
   (`data-dw-skip`). The composer's connection row says the state.
+
+  It stands over the transcript's foot fade (FootFade, `z-1`, before it in
+  the pane): under it, the fade painted the pane's ground over the dim's
+  darkest part, so the dim read as a grey band fading out toward the
+  composer. Over it, the ground under the composer is dimmed too, darkest
+  there and fading up. The wave's canvas, appended after it, still draws
+  over it while it crosses.
 -->
 <script lang="ts" module>
   import type { WaveNumbers } from "./distortion-wave.svelte";
@@ -90,7 +97,7 @@
 <div
   aria-hidden="true"
   class={[
-    "pointer-events-none absolute inset-0 z-0 backdrop-grayscale-70 backdrop-brightness-90 dark:backdrop-brightness-50 mask-(--wave-mask) mask-intersect",
+    "pointer-events-none absolute inset-0 z-1 backdrop-grayscale-70 backdrop-brightness-90 dark:backdrop-brightness-50 mask-(--wave-mask) mask-intersect",
     shown ? "opacity-100" : "opacity-0",
     wave.mode === "fade" &&
       "transition-opacity duration-(--duration-slow) ease-out",
