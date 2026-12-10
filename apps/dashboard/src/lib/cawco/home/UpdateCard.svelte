@@ -308,8 +308,7 @@
                up for that its start padding takes, so its box is the sm
                size's as ever (11px and 8px padding); so hung, its ring
                stands inside its box (`ring="inset-last"`). The chevron flips
-               from ⌄ to ⌃ with the fold (scaleY through a flat line), its
-               stroke kept even through the flip. -->
+               from ⌄ to ⌃ with the fold, turning in place at full size. -->
           <Button
             data-toggle
             aria-controls="update-notes"
@@ -327,7 +326,7 @@
             <IconChevronDown
               data-chev
               aria-hidden="true"
-              class="[&>*]:vector-non-scaling transition-[scale] duration-(--duration-slow) ease-out group-aria-expanded/button:-scale-y-100 motion-reduce:transition-off"
+              class="transition-[rotate] duration-(--duration-slow) ease-out group-aria-expanded/button:rotate-180 motion-reduce:transition-off"
               data-icon="inline-end"
             />
           </Button>
