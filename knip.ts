@@ -145,6 +145,7 @@ export default {
         "scripts/codemods/border-to-ring.ts",
         "scripts/codemods/icon-cut.ts",
         "scripts/codemods/concentric-radii.ts",
+        "scripts/codemods/mono-figure.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts
