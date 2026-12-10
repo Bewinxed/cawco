@@ -61,6 +61,13 @@
 //   a z worked out where it is set (`style:--z="calc(…)"`, a `zIndex` or
 //   `z-index` of a `calc()`), is refused; a small local order (`z-1` …
 //   `z-9`) inside one component's own stacking context stands.
+// - house/no-border-over-lift: an edge is a ring over a contact shadow,
+//   never a border over a shadow (the decisions ledger, L6; theme.css's edge
+//   rule). One class string that draws a border colour (`border-ui`) beside
+//   a lifted or shadowed recipe (`lift`, `recess`, `surface*`, `edge-*`,
+//   `control*`, `pick-key`, `tip`, a `shadow-*` other than `shadow-none`) is
+//   refused, under the same variant; its edge is a ring (`inset-ring`). A
+//   control's transparent border and a hairline rule with no shadow pass.
 import fs from "node:fs";
 import path from "node:path";
 import { sitesOf } from "./classes.mjs";
@@ -197,6 +204,62 @@ export function zByHand(model) {
       message:
         "A z worked out where it is set. Name the order once in theme.css beside the four layers (`--layer-<what stands there>`) and read it (`z-(--layer-…)`, `var(--layer-…)`).",
     });
+  }
+  return findings;
+}
+
+const LIFTED =
+  /^(?:lift(?:-.+)?|recess|code-well|surface(?:-.+)?|edge-.+|control(?:-.+)?|pick-key|tip|shadow-(?!none$).+)$/u;
+const BORDER_INK =
+  /^border(?:-[xytrblse]{1,2})?-(?!transparent$|current$|none$|solid$|dashed$|dotted$|double$|hidden$|\d|\[|\()[a-z][\w-]*(?:\/\d+)?$/u;
+const QUOTE = /["'`]/u;
+
+/** A site's classes string by string: a recipe's variants are strings of their own. */
+function stringsOf(model, site) {
+  const strings = [];
+  let last = null;
+  for (const entry of site.entries) {
+    if (!last || QUOTE.test(model.text.slice(last.end, entry.start))) {
+      strings.push([]);
+    }
+    strings.at(-1).push(entry);
+    last = entry;
+  }
+  return strings;
+}
+
+/** One string's classes grouped by their variants, each with its base. */
+function byVariant(entries) {
+  const groups = new Map();
+  for (const entry of entries) {
+    const { base, variants } = splitVariants(entry.name);
+    const key = variants.join(":");
+    groups.set(key, [...(groups.get(key) ?? []), { entry, base }]);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * house/no-border-over-lift: a border colour beside a lifted or shadowed
+ * recipe in one class string, under one variant.
+ */
+export function bordersOverLift(model) {
+  const findings = [];
+  for (const site of sitesOf(model, { follow: false })) {
+    const groups = stringsOf(model, site).flatMap(byVariant);
+    for (const group of groups.filter((g) =>
+      g.some(({ base }) => LIFTED.test(base))
+    )) {
+      for (const { entry } of group.filter(({ base }) =>
+        BORDER_INK.test(base)
+      )) {
+        findings.push({
+          start: entry.start,
+          end: entry.end,
+          message: `"${entry.name}" draws a border over a shadow. An edge is a ring over a contact shadow (the decisions ledger, L6): \`inset-ring inset-ring-<ink>\`, or the recipe's own edge.`,
+        });
+      }
+    }
   }
   return findings;
 }
