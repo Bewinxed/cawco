@@ -28,7 +28,7 @@
   import { unhandled } from "@cawco/core/unhandled";
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import {
     OptionCard,
@@ -41,6 +41,7 @@
   import { providePick } from "./block-pick";
   import { MEASURE_ROOM } from "./block-size";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
+  const primary = claimPrimary();
 
   let {
     props,
@@ -369,7 +370,7 @@
          button's width held (`holdsIcon`), so nothing pops in or moves. -->
     <div class="flex">
       <Button
-        variant="primary"
+        seat={primary}
         disabled={picking.length === 0}
         holdsIcon
         icon={picking.length > 0 ? IconCheck : undefined}

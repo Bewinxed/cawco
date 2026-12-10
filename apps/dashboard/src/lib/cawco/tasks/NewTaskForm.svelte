@@ -8,22 +8,27 @@
    */
   import { tick } from "svelte";
   import { type Stage, stageLabel } from "#lib/cawco/project-tasks.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    claimPrimary,
+    type PrimaryClaim,
+  } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Select from "#lib/components/ui/select/index.js";
   import { IconPlus } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  const claim = claimPrimary();
 
   let {
     open = $bindable(false),
     stage,
     stages,
-    primary = false,
+    primary,
     oncreate,
   }: {
     open?: boolean;
-    /** Closed, the form is the page's one action (a first-use empty state). */
-    primary?: boolean;
+    /** Closed, the form is the page's one action (a first-use empty state): the empty's claim on the primary. */
+    primary?: PrimaryClaim;
     /** The stage a new task starts in. */
     stage: string;
     /** Offer a stage picker over these (the table); the board's column is the stage. */
@@ -110,7 +115,7 @@
       <!-- One control height in the row: the stage's field is 36, so are these. -->
       <Button onclick={close} type="button" variant="ghost">Cancel</Button>
       <Button
-        variant="primary"
+        seat={claim}
         disabled={!title.trim()}
         label="Add task"
         {pending}
@@ -121,7 +126,7 @@
   </form>
 {:else if primary}
   <Button
-    variant="primary"
+    seat={primary}
     onclick={() => {
       open = true;
     }}

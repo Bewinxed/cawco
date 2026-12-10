@@ -73,7 +73,7 @@
     BarMenu,
     BarSegments,
   } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import {
@@ -129,6 +129,7 @@
   import StagePane from "./StagePane.svelte";
   import type { StageLink } from "./stage-link.svelte";
   import WholeSet from "./WholeSet.svelte";
+  const primary = claimPrimary();
 
   let {
     link,
@@ -1890,7 +1891,7 @@
     onclick={pickFront}
     shape="capsule"
     title={pickedKey === frontKey ? words.unpick(name) : words.pickNamed(name)}
-    variant={pickedKey === frontKey ? "neutral" : "primary"}
+    seat={pickedKey === frontKey ? undefined : primary}
   />
 {/snippet}
 {#snippet pickMenu()}

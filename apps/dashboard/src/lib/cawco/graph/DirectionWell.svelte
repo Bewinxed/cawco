@@ -25,10 +25,11 @@
    */
   import { graphWords } from "@cawco/core/words/graph";
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconAlert, IconRefresh } from "#lib/icons.js";
   import CoverState from "../preview/CoverState.svelte";
+  const primary = claimPrimary();
 
   let {
     name,
@@ -88,7 +89,7 @@
           label={graphWords.drawAgain}
           onclick={onretry}
           size="xs"
-          variant="primary"
+          seat={primary}
         />
       {/if}
     </div>

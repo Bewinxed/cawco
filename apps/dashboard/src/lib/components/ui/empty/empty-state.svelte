@@ -2,6 +2,7 @@
   import type { Component } from "svelte";
   import type { SVGAttributes } from "svelte/elements";
   import type { VariantProps } from "tailwind-variants/lite";
+  import type { PrimaryClaim } from "#lib/components/ui/button/index.js";
   import { tv } from "#lib/utils.js";
 
   /**
@@ -96,10 +97,11 @@
     title?: string;
   }
 
-  /** The look of a press the kit can't draw itself (`more`): its role's variant, at the block's action size. */
+  /** The look of a press the kit can't draw itself (`more`): its surface's claim while it is the first way, at the block's action size. */
   export interface EmptyActLook {
     size: "sm" | undefined;
-    variant: "primary" | "neutral";
+    /** The surface's claim on the primary while it is the empty's first way (`<Button seat={look.seat}>`); none: the neutral. */
+    seat: PrimaryClaim | undefined;
   }
 
   type EmptyStateLooks = Pick<VariantProps<typeof emptyStateVariants>, "pad"> &
@@ -134,7 +136,7 @@
    */
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
-  import { Button, claimSeat } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { IconRefresh } from "#lib/icons.js";
   import { cn } from "#lib/utils.js";
   import EmptyFigure from "./empty-figure.svelte";
@@ -292,18 +294,15 @@
    * or a strip, one part of a surface whose own prominent act stands
    * elsewhere (DESIGN.md, Empty states).
    */
-  const firstRole = $derived<"primary" | "neutral">(
-    look === "scene" ? "primary" : "neutral"
-  );
-  /** A panel's empty holds its surface's primary while it stands (ui/button primary-seat). */
-  claimSeat(() => look === "scene");
+  const claim = claimPrimary();
+  const firstSeat = $derived(look === "scene" ? claim : undefined);
   /** The way drawn first: the kind's own, else the caller's (its by-hand way while it can't start). */
   const first = $derived(
     clear ?? retry ?? (cant === undefined ? primary : byHand)
   );
   /** The look `more`'s press takes: the first way's role while no way is drawn before it. */
   const moreLook = $derived<EmptyActLook>({
-    variant: first || secondary ? "neutral" : firstRole,
+    seat: first || secondary ? undefined : firstSeat,
     size: actionSize,
   });
 </script>
@@ -316,7 +315,7 @@
   {/if}
 {/snippet}
 
-{#snippet act(one: EmptyAct, variant: "primary" | "neutral")}
+{#snippet act(one: EmptyAct, seat: PrimaryClaim | undefined)}
   <Button
     aria-expanded={one.expanded}
     aria-haspopup={one.haspopup}
@@ -331,7 +330,8 @@
     pendingLabel={one.pendingLabel}
     size={actionSize}
     title={one.title}
-    variant={one.destructive ? "destructive" : variant}
+    seat={one.destructive ? undefined : seat}
+    variant={one.destructive ? "destructive" : "neutral"}
   />
 {/snippet}
 
@@ -348,7 +348,7 @@
           : commonWords.clearSearch}
         onclick={clear}
         size={actionSize}
-        variant={firstRole}
+        seat={firstSeat}
       />
     {:else if retry}
       <Button
@@ -358,7 +358,7 @@
         pending={retrying}
         pendingLabel={retryingLabel}
         size={actionSize}
-        variant={firstRole}
+        seat={firstSeat}
       />
     {:else if cant !== undefined}
       <!-- Why the work can't start, in its own meta line over the way by hand. -->
@@ -369,13 +369,13 @@
         {cant}
       </p>
       {#if byHand}
-        {@render act(byHand, firstRole)}
+        {@render act(byHand, firstSeat)}
       {/if}
     {:else if primary}
-      {@render act(primary, firstRole)}
+      {@render act(primary, firstSeat)}
     {/if}
     {#if secondary}
-      {@render act(secondary, "neutral")}
+      {@render act(secondary, undefined)}
     {/if}
     {@render more?.(moreLook)}
   </div>

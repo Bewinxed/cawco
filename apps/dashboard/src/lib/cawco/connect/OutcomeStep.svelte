@@ -23,7 +23,7 @@
    * again, which was used once and forgotten.
    */
   import { connectWords } from "@cawco/core/words/connect";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import { barGlass } from "../bar-glass.svelte";
@@ -36,6 +36,7 @@
   import PasswordField from "./PasswordField.svelte";
   import StepMark from "./StepMark.svelte";
   import { keysLeft, machineWord, problemWords } from "./words";
+  const primary = claimPrimary();
 
   let { install }: { install: Install } = $props();
 
@@ -142,7 +143,7 @@
             barGlass.showMachine(id);
           }
         }}
-        variant="primary">Open {name}</Button
+        seat={primary}>Open {name}</Button
       >
     </div>
     {#if machine}
@@ -270,7 +271,7 @@
         onclick={retry}
         pending={retrying}
         pendingLabel="Retrying…"
-        variant="primary"
+        seat={primary}
       />
     </div>
   {/if}

@@ -137,6 +137,7 @@
   import { type Morph, morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
   import { browser } from "$app/env";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     ref = $bindable(null),
@@ -207,6 +208,8 @@
        */
       ownWidth?: boolean;
     } = $props();
+  /** A popover is a surface of its own: it holds one primary (ui/button primary-seat). */
+  provideSeat();
 
   // Never flush with the screen's edge: it keeps the pages' gutter from it,
   // pushed back in when its place would run it off. Under the phone line it

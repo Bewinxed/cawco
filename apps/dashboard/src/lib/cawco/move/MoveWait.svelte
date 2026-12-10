@@ -31,7 +31,7 @@
     AlertDescription,
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { Progress } from "#lib/components/ui/progress/index.js";
@@ -67,6 +67,7 @@
   import { answerFor, submitCommand } from "../stores/commands.svelte";
   import { workspace } from "../workspace/workspace.svelte";
   import MoveAskBody from "./MoveAsk.svelte";
+  const primary = claimPrimary();
 
   let { job, phone = false }: { job: MoveJob; phone?: boolean } = $props();
 
@@ -576,7 +577,7 @@
                       </Button>
                       <!-- The yes is the action, coral as in New session's step 2. -->
                       <Button
-                        variant="primary"
+                        seat={primary}
                         disabled={answered}
                         failed={answerRefused !== null && pressed === MOVE_IT}
                         onclick={() => answer(MOVE_IT)}
@@ -642,7 +643,7 @@
                           pending={retrying}
                           pendingLabel="Retrying…"
                           size="sm"
-                          variant="primary"
+                          seat={primary}
                         />
                       </span>
                       <RowFault

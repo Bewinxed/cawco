@@ -29,13 +29,14 @@
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import { commonWords } from "@cawco/core/words/common";
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     OptionCard,
     OptionGroupItem,
     OptionShown,
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
+  const primary = claimPrimary();
 
   let {
     artifact,
@@ -158,7 +159,7 @@
         label={commonWords.openToDecide}
         onclick={ondecide}
         size="sm"
-        variant="primary"
+        seat={primary}
       />
     {/if}
     {@render foot?.()}

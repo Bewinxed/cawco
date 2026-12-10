@@ -46,7 +46,7 @@
   import { type Snippet, untrack } from "svelte";
   import { readDecision } from "#lib/cawco/decisions/decisions-api.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { EditTrigger } from "#lib/components/ui/edit-trigger/index.js";
   import {
     TabItem,
@@ -86,6 +86,7 @@
   import TaskDetails from "./TaskDetails.svelte";
   import TaskFacts from "./TaskFacts.svelte";
   import TaskReview from "./TaskReview.svelte";
+  const primary = claimPrimary();
 
   let {
     projectId,
@@ -523,7 +524,7 @@
             class="mt-space-2"
             onclick={() => read(taskId)}
             size="sm"
-            variant="primary">{commonWords.tryAgain}</Button
+            seat={primary}>{commonWords.tryAgain}</Button
           >
         </AlertDescription>
       </Alert>

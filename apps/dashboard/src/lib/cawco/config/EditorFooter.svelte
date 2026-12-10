@@ -43,9 +43,10 @@
   import { configureWords } from "@cawco/core/words/configure";
   import type { Snippet } from "svelte";
   import AskHere from "#lib/cawco/AskHere.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { IconTrash } from "#lib/icons.js";
   import StickyFoot from "./StickyFoot.svelte";
+  const primary = claimPrimary();
 
   let {
     saving,
@@ -146,7 +147,7 @@
       {configureWords.cancel}
     </Button>
     <Button
-      variant="primary"
+      seat={primary}
       class="min-w-24"
       disabled={down !== null || deleting || !canSave}
       {failed}

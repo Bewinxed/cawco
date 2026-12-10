@@ -26,9 +26,9 @@
 </script>
 
 <SectionFrame ready={accountsStore.accounts !== null} {section}>
-  {#snippet actions(down, look)}
+  {#snippet actions(down, primary)}
     <Button
-      variant={look}
+      seat={primary}
       disabled={down !== null}
       href="/config/accounts/new"
       title={down ?? undefined}

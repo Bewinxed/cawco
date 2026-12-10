@@ -14,7 +14,7 @@
    */
   import { accountsWords } from "@cawco/core/words/accounts";
   import type { TransitionConfig } from "svelte/transition";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -25,6 +25,7 @@
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
   import type { DeviceFlow } from "./device.svelte";
+  const primary = claimPrimary();
 
   let {
     flow,
@@ -133,7 +134,7 @@
           rel="noopener noreferrer"
           size="sm"
           target="_blank"
-          variant="primary"
+          seat={primary}
         />
       {:else if online}
         <Button
@@ -144,7 +145,7 @@
           pending={phase === "starting"}
           pendingLabel={words.starting}
           size="sm"
-          variant="primary"
+          seat={primary}
         />
       {/if}
     </div>

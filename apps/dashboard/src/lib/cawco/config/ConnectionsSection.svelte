@@ -77,7 +77,11 @@
   import { TabDraft } from "#lib/cawco/tab-draft.svelte.js";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    claimPrimary,
+    type PrimaryClaim,
+  } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
@@ -95,6 +99,7 @@
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import AddConnectionForm from "./AddConnectionForm.svelte";
   import AppFields from "./AppFields.svelte";
+  const primary = claimPrimary();
 
   const section = sectionOf("connections");
 
@@ -717,12 +722,12 @@
   }
 </script>
 
-{#snippet signInMenu(blocked: string | null)}
+{#snippet signInMenu(blocked: string | null, head: PrimaryClaim)}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger disabled={blocked !== null}>
       {#snippet child({ props })}
         <Button
-          variant="primary"
+          seat={head}
           {...props}
           icon={IconPlus}
           label={words.signInTo}
@@ -781,7 +786,6 @@
                 >
               {:else}
                 <Button
-                  variant="primary"
                   aria-label={words.ghConnectOne(one.login, one.machine)}
                   disabled={ghPending !== null && ghPending !== ghKey(one)}
                   label={words.ghConnect}
@@ -858,9 +862,9 @@
 {/snippet}
 
 <SectionFrame problem={readError} ready={loaded} {section}>
-  {#snippet actions(blocked)}
+  {#snippet actions(blocked, head)}
     {#if rows.length > 0}
-      {@render signInMenu(blocked)}
+      {@render signInMenu(blocked, head)}
     {/if}
   {/snippet}
 
@@ -1007,7 +1011,7 @@
                     variant="ghost"
                   />
                   <Button
-                    variant="primary"
+                    seat={primary}
                     label={words.saveApp}
                     pending={appPending}
                     pendingLabel={words.saving}
@@ -1039,7 +1043,7 @@
                   bind:value={key}
                 />
                 <Button
-                  variant="primary"
+                  seat={primary}
                   label={words.saveKey}
                   pending={keyPending}
                   pendingLabel={words.saving}

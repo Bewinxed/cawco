@@ -80,6 +80,7 @@
   import DrawerOverlay from "./drawer-overlay.svelte";
   import { holdStyle } from "./hold-style.js";
   import { sheetHeadVariants } from "./sheet-head.js";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     ref = $bindable(null),
@@ -167,6 +168,8 @@
       grabber?: { label: string; onpress: () => void };
       children?: Snippet;
     } = $props();
+  /** A drawer is a surface of its own: it holds one primary (ui/button primary-seat). */
+  provideSeat();
 
   /**
    * A sheet whose root is `modal={false}` is not modal to a screen reader
