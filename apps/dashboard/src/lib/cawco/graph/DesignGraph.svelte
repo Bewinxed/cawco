@@ -129,6 +129,7 @@
   import StagePane from "./StagePane.svelte";
   import type { StageLink } from "./stage-link.svelte";
   import WholeSet from "./WholeSet.svelte";
+
   const primary = claimPrimary();
 
   let {

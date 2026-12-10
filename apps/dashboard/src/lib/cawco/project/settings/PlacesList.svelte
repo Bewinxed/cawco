@@ -38,6 +38,7 @@
   import { FORM_FIELD, FORM_LABEL, OPENED_FORM } from "./opened-form";
   import PlaceStep from "./PlaceStep.svelte";
   import type { ProjectPlace } from "./records";
+
   const primary = claimPrimary();
 
   let {

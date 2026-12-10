@@ -24,6 +24,7 @@
     type AnchorSpot,
     layerProps,
   } from "#lib/components/ui/anchored.svelte.js";
+  import { PrimarySurface } from "#lib/components/ui/button/index.js";
   import {
     drawn,
     own,
@@ -42,7 +43,6 @@
     popoverWidth,
     screenInset,
   } from "./popover-group.svelte";
-  import { PrimarySurface } from "#lib/components/ui/button/index.js";
 
   let {
     id,

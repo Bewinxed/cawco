@@ -55,7 +55,9 @@
   import { decideAction } from "../stores/needs.svelte";
   import ConditionWait from "./ConditionWait.svelte";
   import { actionsOf, asksOf } from "./needs.svelte";
+
   const primary = claimPrimary();
+
   const listPrimary = claimPrimary({ yields: true });
 
   let {

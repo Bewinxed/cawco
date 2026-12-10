@@ -107,6 +107,7 @@
   import { StageCover } from "./stage-cover.svelte";
   import ThreadSheet from "./ThreadSheet.svelte";
   import { pageMessage } from "./wire";
+
   const primary = claimPrimary();
 
   let {

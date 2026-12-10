@@ -54,6 +54,7 @@
   } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
+
   const primary = claimPrimary();
 
   const section = sectionOf("devices");

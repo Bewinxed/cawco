@@ -22,6 +22,7 @@
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { IconLaptop, IconServer } from "#lib/icons.js";
   import DirectionWell from "../../../cawco/graph/DirectionWell.svelte";
+
   const primary = claimPrimary();
 
   let { direction }: { direction: ParkedDirection } = $props();

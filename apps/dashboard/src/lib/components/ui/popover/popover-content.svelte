@@ -125,6 +125,7 @@
     type LayerPlacement,
     layerProps,
   } from "#lib/components/ui/anchored.svelte.js";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
   import FloatingBody from "#lib/components/ui/floating-body.svelte";
   import { pressedAway } from "#lib/components/ui/floating-presence.js";
   import {
@@ -137,7 +138,6 @@
   import { type Morph, morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
   import { browser } from "$app/env";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     ref = $bindable(null),
