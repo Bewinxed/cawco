@@ -476,7 +476,7 @@
 <div
   class="relative flex min-h-0 flex-1 flex-col"
   style:--lead-pad="var(--lead-glyph-pad)"
-  style:--row-end="calc(var(--spacing-space-6) + var(--spacing-space-2))"
+  style:--row-end="var(--spacing-files-list-row-end)"
 >
   {#if nothing}
     <!-- What the skeleton stood in for, in its reveal (reveal). -->
@@ -601,13 +601,13 @@
           data-artifacts-floor={artifactsFloor}
           data-attachments-floor={attachmentsFloor}
           style:--region-rows={"minmax(var(--artifacts-min, min-content), auto) minmax(var(--attachments-min, min-content), auto)"}
-          style:--region-seam="calc(1px + 2 * var(--spacing-space-2))"
-          style:--seam-head-floor={"calc(var(--spacing-control-sm) + var(--region-seam))"}
-          style:--cards-floor={"calc(var(--spacing-control-sm) + 4 * var(--spacing-control-lg))"}
-          style:--rows-floor={"calc(var(--spacing-control-sm) + 2 * var(--spacing-control-lg))"}
-          style:--row-floor={"calc(var(--spacing-control-sm) + var(--spacing-control-lg))"}
-          style:--two-floor={"calc(var(--spacing-control-sm) + 2 * var(--spacing-control-lg) + var(--region-seam))"}
-          style:--one-floor={"calc(var(--spacing-control-sm) + var(--spacing-control-lg) + var(--region-seam))"}
+          style:--region-seam="var(--spacing-region-seam)"
+          style:--seam-head-floor="var(--spacing-seam-head-floor)"
+          style:--cards-floor={"var(--spacing-files-list-cards-floor)"}
+          style:--rows-floor={"var(--spacing-files-list-rows-floor)"}
+          style:--row-floor={"var(--spacing-files-list-row-floor)"}
+          style:--two-floor="var(--spacing-seam-two-floor)"
+          style:--one-floor="var(--spacing-seam-one-floor)"
         >
           <section
             aria-labelledby="{uid}-artifacts"
@@ -621,7 +621,7 @@
                  the count, outside the heading, so the heading's name is its
                  own words. -->
             <div
-              class="flex min-h-control-sm flex-none items-center gap-space-3 ps-(--lead-pad) pe-space-3"
+              class="flex min-h-control-sm flex-none items-center gap-space-3 ps-lead-pad pe-space-3"
               data-files-head
             >
               <h3
@@ -658,7 +658,7 @@
             data-files-rule
           >
             <h3
-              class="type-label mark-line flex min-h-control-sm flex-none items-center gap-space-3 ps-(--lead-pad) pe-space-3 text-tx"
+              class="type-label mark-line flex min-h-control-sm flex-none items-center gap-space-3 ps-lead-pad pe-space-3 text-tx"
               data-files-head
               id="{uid}-attachments"
             >

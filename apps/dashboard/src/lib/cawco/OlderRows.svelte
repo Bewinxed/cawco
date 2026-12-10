@@ -263,7 +263,7 @@
     style:--fade-above={"linear-gradient(transparent, var(--color-tx) var(--fade))"}
     style:--fade-below={"linear-gradient(var(--color-tx) calc(100% - var(--fade)), transparent)"}
     style:--fade-both={"linear-gradient(transparent, var(--color-tx) var(--fade), var(--color-tx) calc(100% - var(--fade)), transparent)"}
-    style:--line-root-gap="calc(var(--spacing-space-1) / 2)"
+    style:--line-root-gap="var(--spacing-older-rows-line-root-gap)"
     style:--older-max="calc(6 * {height} + 5 * var(--line-root-gap))"
     data-keep-scroll="{list}:{id}"
     bind:this={box}

@@ -39,8 +39,6 @@
     items?: ParkedItem[];
   } = $props();
 
-  /** The card's surface starts on the rail's edge and its content on the glyph column, as an answered question's (QuestionCard). */
-  const HITL_START = "calc(var(--x-glyph) - var(--x-rail) - 1px)";
   /** The artifact the call's answer names (core references.ts `artifactLink`). */
   const ARTIFACT_LINK = /cawco:artifact\/([0-9a-f-]{36})/u;
   const queue = parkedHere();
@@ -118,13 +116,12 @@
   <section
     class={elevatedVariants({
       look: "panel",
-      class: "ms-(--x-rail) mt-space-4 py-space-3 ps-(--hitl-start) pe-space-3",
+      class: "ms-x-rail mt-space-4 py-space-3 ps-hitl-start pe-space-3",
     })}
     aria-label={title}
     data-frame
     data-slot="hitl"
     data-parked-record={item.kind}
-    style="--hitl-start: {HITL_START}"
   >
     <h2 class="mb-space-2 rail-line type-label text-tx">
       <!-- Its state's live glyph in the glyph cell (a pick set aside, the

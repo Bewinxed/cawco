@@ -1182,10 +1182,7 @@
         <!-- One line is always held for what a change says, so its pending,
              done and failed lines arriving or leaving never resize the card. -->
         <!-- The margin above the line plus the line itself. -->
-        <div
-          class="relative grid min-h-(--feedback-min) type-body"
-          style:--feedback-min="calc(var(--spacing-space-2) + 1lh)"
-        >
+        <div class="relative grid min-h-feedback-min type-body">
           {@render feedback("model")}
           {@render feedback("effort")}
           {@render feedback("permission")}

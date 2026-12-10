@@ -158,7 +158,7 @@
     // (`--bar-room`: centred in the bar on a desk, `--tools-top` down on a
     // phone), where a counted item's badge stops its lift (BarItem).
     form === "bar" &&
-      "[--bar-room:var(--spacing-top-bar-glass)] @max-desk/shell:[--bar-room:var(--tools-top)] @max-desk/shell:self-start @max-desk/shell:h-control-sm @max-desk/shell:mt-(--tools-top) @max-desk/shell:p-0 @max-desk/shell:rounded-s-(--tools-round) @max-desk/shell:rounded-e-none @max-desk/shell:caw-neck-(--tools-neck) @max-desk/shell:[--r-inner:var(--tools-round)] @max-desk/shell:[&_[data-bar-item]]:rounded-e-none @max-desk/shell:[&_[data-bar-item]]:w-control-sm @max-desk/shell:[&_[data-bar-item]]:min-w-control-sm @max-desk/shell:[&_[data-bar-item]]:h-control-sm",
+      "[--bar-room:var(--spacing-top-bar-glass)] @max-desk/shell:[--bar-room:var(--tools-top)] @max-desk/shell:self-start @max-desk/shell:h-control-sm @max-desk/shell:mt-tools-top @max-desk/shell:p-0 @max-desk/shell:rounded-s-tools-round @max-desk/shell:rounded-e-none @max-desk/shell:caw-neck-(--tools-neck) @max-desk/shell:[--r-inner:var(--tools-round)] @max-desk/shell:[&_[data-bar-item]]:rounded-e-none @max-desk/shell:[&_[data-bar-item]]:w-control-sm @max-desk/shell:[&_[data-bar-item]]:min-w-control-sm @max-desk/shell:[&_[data-bar-item]]:h-control-sm",
   ]}
   bind:this={node}
   {@attach (glass) => (form === "title" ? undefined : placeItems(glass))}
@@ -167,9 +167,9 @@
   data-flare={flare}
   data-joined={drawnOut ? "" : undefined}
   style:--flare="var(--radius-lg)"
-  style:--tools-top={"calc(var(--top-bar-tabs) - var(--spacing-control-sm) / 2)"}
-  style:--tools-round="calc(var(--spacing-control-sm) / 2)"
-  style:--tools-neck={"calc((var(--spacing-control-md) - var(--spacing-control-sm)) / 2)"}
+  style:--tools-top={"var(--spacing-bar-glass-tools-top)"}
+  style:--tools-round="var(--spacing-bar-glass-tools-round)"
+  style:--tools-neck={"var(--spacing-bar-glass-tools-neck)"}
 >
   <!-- The join: a layer one flare wider than the glass on its leading side
        and 1px under its foot, into the card's top edge. The layer is the
@@ -189,17 +189,15 @@
     aria-hidden="true"
     class={[
       "absolute pointer-events-none opacity-0 bg-ui-2 clip-path-(--join-edge) transition-[opacity] duration-(--duration-base) ease-out [--r:var(--r-outer)] group-data-joined/tools:opacity-100 group-data-joined/tools:duration-(--duration-slow) before:absolute before:inset-0 before:bg-(--ground-up) before:clip-join",
-      flare === "start"
-        ? "-start-(--f) end-0"
-        : "start-0 -end-(--f) -scale-x-100",
+      flare === "start" ? "-start-3 end-0" : "start-0 -end-3 -scale-x-100",
       joinRises
         ? "-inset-bs-px inset-be-0 -scale-y-100"
         : "inset-bs-0 -inset-be-px",
       form === "bar" &&
-        "@max-desk/shell:-inset-be-(--caw-neck) @max-desk/shell:[--r:var(--tools-round)] @max-desk/shell:clip-path-(--join-edge-phone) @max-desk/shell:before:clip-join-phone",
+        "@max-desk/shell:-inset-be-caw-neck @max-desk/shell:[--r:var(--tools-round)] @max-desk/shell:clip-path-(--join-edge-phone) @max-desk/shell:before:clip-join-phone",
     ]}
     style:--f="var(--flare)"
-    style:--h="calc(100% - 1px)"
+    style:--h="var(--spacing-join-h)"
     style:--join-edge={"shape(from 0 var(--h), arc to var(--f) calc(var(--h) - var(--f)) of var(--f) ccw, line to var(--f) var(--r), arc to calc(var(--f) + var(--r)) 0 of var(--r) cw, line to calc(100% - var(--r)) 0, arc to 100% var(--r) of var(--r) cw, line to 100% 100%, line to 0 100%, close)"}
     style:--join-edge-phone={"shape(from 0 var(--h), arc to var(--f) calc(var(--h) - var(--f)) of var(--f) ccw, line to var(--f) var(--r), arc to calc(var(--f) + var(--r)) 0 of var(--r) cw, line to 100% 0, line to 100% 100%, line to 0 100%, close)"}
   ></span>

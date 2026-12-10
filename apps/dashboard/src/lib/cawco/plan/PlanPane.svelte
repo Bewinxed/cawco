@@ -151,7 +151,7 @@
   })}
   data-side="top"
   data-state="open"
-  style:--plan-foot="calc(100% + var(--spacing-space-2))"
+  style:--plan-foot="var(--spacing-plan-pane-plan-foot)"
   bind:this={section}
   {@attach room}
   out:popOut|global={{ side: "top" }}
@@ -178,8 +178,7 @@
   <div
     data-slot="body"
     bind:this={body}
-    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto overscroll-contain touch-pan-y scroll-timeline-transcript-head pbs-(--body-top) pbe-space-4 px-space-4 flex flex-col gap-space-2"
-    style:--body-top="calc(var(--spacing-control-lg) + var(--spacing-space-3))"
+    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto overscroll-contain touch-pan-y scroll-timeline-transcript-head pbs-body-top pbe-space-4 px-space-4 flex flex-col gap-space-2"
     style:--more-px="0"
   >
     {#if todosOnly && plan?.taskId}
