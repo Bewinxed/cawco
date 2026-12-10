@@ -79,7 +79,7 @@
           look: "inset",
           press: true,
           class:
-            "pointer-hit block max-w-40 px-space-1 py-0 text-start type-meta text-tx",
+            "hitbox pointer-fine:hitbox:pointer-area block max-w-40 px-space-1 py-0 text-start type-meta text-tx",
         })}
         onclick={route.open}
         tabindex="-1"

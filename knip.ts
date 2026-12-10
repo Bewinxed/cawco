@@ -134,6 +134,7 @@ export default {
         "scripts/codemods/icon-scale.ts",
         "scripts/codemods/shares-to-roles.ts",
         "scripts/codemods/lengths-to-tokens.ts",
+        "scripts/codemods/hit-area.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts

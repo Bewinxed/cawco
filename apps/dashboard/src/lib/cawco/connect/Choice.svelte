@@ -41,7 +41,7 @@
         aria-label="{label}: {chosen?.words}"
         class={chipVariants({
           variant: "setting",
-          class: "touch-hit gap-space-1",
+          class: "hitbox pointer-coarse:hitbox:touch-area gap-space-1",
         })}
       >
         <span data-slot="chip-label"

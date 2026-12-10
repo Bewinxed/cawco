@@ -669,7 +669,7 @@
     color: var(--color-accent);
   }
   /* Milkdown renders its own toolbar and menus, so they cannot carry
-     `.touch-hit`; under a finger they keep a 44px box. */
+     the hitbox area; under a finger they keep a 44px box. */
   @variant coarse {
     [data-slot="crepe-host"]
       .milkdown
