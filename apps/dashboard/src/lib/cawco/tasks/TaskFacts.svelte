@@ -56,7 +56,7 @@
         >
           <span>{stageLabel(stage.name)}</span>
           {#if stage.kind === "you"}
-            <IconNeedsYou class="text-orange" />
+            <IconNeedsYou class="text-needs" />
           {/if}
         </Select.Item>
       {/each}

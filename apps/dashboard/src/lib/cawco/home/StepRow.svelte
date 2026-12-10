@@ -48,7 +48,7 @@
       class="grid size-icon-16 place-items-center text-tx-2"
     >
       {#if done}
-        <IconSuccess aria-hidden="true" class="size-icon-16 text-green" />
+        <IconSuccess aria-hidden="true" class="size-icon-16 text-success" />
       {:else if live}
         <LiveDot />
       {:else}

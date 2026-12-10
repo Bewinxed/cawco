@@ -23,13 +23,13 @@ export const CONNECT_WAYS: readonly ConnectWay[] = [
     name: connectWords.overSsh,
     meta: connectWords.overSshMeta,
     icon: IconKey,
-    hue: "var(--color-cyan)",
+    hue: "var(--color-label-cyan)",
   },
   {
     route: "command",
     name: connectWords.byCommand,
     meta: connectWords.byCommandMeta,
     icon: IconTerminal,
-    hue: "var(--color-orange)",
+    hue: "var(--color-label-orange)",
   },
 ];
