@@ -122,15 +122,14 @@
     <span
       aria-hidden="true"
       class={[
-        "mark-icon grid size-icon-16 place-items-center border border-transparent transition-[background-color] duration-(--duration-fast) ease-out",
+        "mark-icon grid size-icon-16 place-items-center border border-transparent",
         group.multiple ? "rounded-xs" : "rounded-pill",
-        // Unchosen, cut into the option it stands on: the ladder's recess, a
-        // step down (theme.css `recess`); chosen, the accent on the field's
-        // own edge.
-        chosen
-          ? ["bg-accent edge-field", group.multiple && "text-on-accent"]
-          : "recess",
+        // A key, as the checkbox is (theme.css `pick-key`): unchosen it
+        // stands a step above the option it is on; chosen it is pressed in a
+        // step below it, filled with the accent.
+        "pick-key",
       ]}
+      data-on={chosen}
       data-slot="option-mark"
     >
       {#if group.multiple}
