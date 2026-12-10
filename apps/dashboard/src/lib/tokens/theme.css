@@ -592,8 +592,10 @@
      never double the body, each rounded to a whole pixel: the small print
      (type-meta, type-code) 13 at 16, a title 20, a KPI 24. Each leading is
      the 4px line nearest its size's own ratio (1.5 for the body, 1.35 for
-     the small print, 1.25 for a title), so the lines stay on the grid as
-     the body grows: 24, 16 and 24 at 16; 24, 20 and 28 at 17. The measure
+     the small print, 1.25 for a title, 1.5 for code, set in the small
+     print's size and read looser than prose), so the lines stay on the
+     grid as the body grows: 24, 16, 24 and 20 at 16; 24, 20, 28 and 20
+     at 17. The measure
      (`--spacing-measure`, in `ch`) grows with the size it is read at. */
   --text-base: var(--body-size);
   --text-sm: round(calc(var(--text-base) * 13 / 16), 1px);
@@ -603,6 +605,7 @@
   --leading-sm: round(calc(var(--text-sm) * 1.35), var(--spacing));
   --leading-base: round(calc(var(--text-base) * 1.5), var(--spacing));
   --leading-lg: round(calc(var(--text-lg) * 1.25), var(--spacing));
+  --leading-code: round(calc(var(--text-sm) * 1.5), var(--spacing));
 
   --tracking-tight: -0.01em;
   --tracking-caps: 0.05em;
@@ -768,7 +771,7 @@
 @utility type-code {
   --tw-sort: vertical-align;
   --type-icon: var(--spacing-icon-16);
-  font: var(--font-weight-normal) var(--text-sm) / var(--leading-base)
+  font: var(--font-weight-normal) var(--text-sm) / var(--leading-code)
     var(--font-mono);
   font-variant-ligatures: none;
   font-feature-settings: var(--type-code-features);
@@ -2263,6 +2266,7 @@
     --leading-sm: --theme(--leading-sm inline);
     --leading-base: --theme(--leading-base inline);
     --leading-lg: --theme(--leading-lg inline);
+    --leading-code: --theme(--leading-code inline);
     --menu-text: calc(
       (var(--spacing-control-sm) - var(--text-base) * var(--cap-height-sans)) /
         2
@@ -2284,6 +2288,7 @@
       --leading-sm: --theme(--leading-sm inline);
       --leading-base: --theme(--leading-base inline);
       --leading-lg: --theme(--leading-lg inline);
+      --leading-code: --theme(--leading-code inline);
       --menu-text: calc(
         (
             var(--spacing-control-sm) - var(--text-base) *
