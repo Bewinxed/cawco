@@ -69,7 +69,7 @@
     <div class="flex h-160 w-95 flex-col max-desk:rounded-none">
       <div
         data-slot="pane"
-        class="@container relative flex min-h-0 min-w-0 flex-auto flex-col bg-bg-2 pb-reserved"
+        class="@container relative flex min-h-0 min-w-0 flex-auto flex-col pb-reserved"
         data-safe-bottom
         style:--composer-clearance="var(--spacing-space-4)"
       >
@@ -99,7 +99,7 @@
   </Elevated>
 {:else if place === "machines"}
   <div
-    class="flex min-h-dvh items-start justify-center bg-bg-2 px-space-6 pt-pad-top pb-space-8"
+    class="flex min-h-dvh items-start justify-center px-space-6 pt-pad-top pb-space-8"
   >
     <MachinesEmpty fleet="none" />
   </div>

@@ -100,7 +100,7 @@
 
 <form
   data-slot="editor"
-  class="flex flex-auto flex-col min-w-0 min-h-0 bg-bg-2"
+  class="flex flex-auto flex-col min-w-0 min-h-0"
   onsubmit={(event) => {
     event.preventDefault();
     onsubmit();

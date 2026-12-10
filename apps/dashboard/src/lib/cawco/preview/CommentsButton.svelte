@@ -100,7 +100,7 @@
          the count, taking no room. -->
     <IconEyeClosed
       aria-hidden="true"
-      class="pointer-events-none absolute end-space-1 bottom-space-1 rounded-pill bg-bg text-tx-2"
+      class="pointer-events-none absolute end-space-1 bottom-space-1 rounded-pill ground-here text-tx-2"
       data-slot="pins-hidden"
     />
   {/if}
