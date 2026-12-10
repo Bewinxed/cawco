@@ -325,7 +325,7 @@
      clearing both. -->
 <div
   data-slot="hub-band-slot"
-  class="pointer-events-none relative z-20 h-0 flex-none @container/hub-band max-desk:peer-data-floating/top:-order-1 peer-data-under/top:translate-y-control-lg"
+  class="pointer-events-none relative z-(--layer-band) h-0 flex-none @container/hub-band max-desk:peer-data-floating/top:-order-1 peer-data-under/top:translate-y-control-lg"
 >
   <!-- The live region stands from the first markup, so assistive tech has
        it registered before its words change; it says the band's words
