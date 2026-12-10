@@ -52,6 +52,7 @@
   import PageFrame from "./PageFrame.svelte";
   import RecordGrid from "./views/RecordGrid.svelte";
   import { decidedMeta, isDecided, pillOf, progressWords } from "./words";
+
   const claim = claimPrimary();
 
   let {

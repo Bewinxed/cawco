@@ -24,9 +24,9 @@ declare const claimed: unique symbol;
 
 /** A claim on its surface's one primary, made only by {@link claimPrimary}. */
 export interface PrimaryClaim {
-  readonly [claimed]: true;
   /** It is the neutral while a claim that does not yield holds its seat. */
   readonly yields: boolean;
+  readonly [claimed]: true;
 }
 
 /** Claims the primary for the acts that pass it (`<Button seat={primary}>`). */
@@ -35,7 +35,7 @@ export function claimPrimary(options: { yields?: boolean } = {}): PrimaryClaim {
 }
 
 /** A Button standing on a seat with a claim. */
-export interface Holder {
+interface Holder {
   claim: PrimaryClaim;
   /** What it says, for the throw that names it. */
   words: () => string;
