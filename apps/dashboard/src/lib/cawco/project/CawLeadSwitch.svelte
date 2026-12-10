@@ -202,7 +202,7 @@
   <!-- A refusal is said under the switch it answers (the place last
        flipped), so his seat and his settings, both drawn, say it once. -->
   {#if lead.refused && (lead.flippedAt ?? cawOffAt(projectId)) === at}
-    <p data-slot="refused" class="text-red type-meta" role="alert">
+    <p data-slot="refused" class="text-danger type-meta" role="alert">
       {lead.refused}
     </p>
   {/if}

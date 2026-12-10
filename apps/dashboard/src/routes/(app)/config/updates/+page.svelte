@@ -185,7 +185,7 @@
   {#if policy}
     <div data-slot="group" class="flex flex-col gap-space-2">
       <SectionHeader
-        hue="var(--color-cyan)"
+        hue="var(--color-label-cyan)"
         icon={IconDownload}
         label="Channel"
       >
@@ -256,7 +256,7 @@
     </div>
 
     <EditorSection
-      hue="var(--color-yellow)"
+      hue="var(--color-label-yellow)"
       icon={IconMonitor}
       label="Machines"
     >
