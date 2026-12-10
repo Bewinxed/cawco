@@ -15,7 +15,8 @@
 //
 // Each takes a step (`size-icon-16`, `mark-size-icon-20`,
 // `var(--spacing-icon-24)`), the box it fills (`size-full`), or the size a
-// kit part or a type role hands down (`--mark-size`, `--btn-icon`,
+// kit part or a type role hands down (`size-mark-size`, `size-btn-icon`,
+// `size-type-icon`: the theme's slots for `--mark-size`, `--btn-icon` and
 // `--type-icon`), which are steps themselves. An icon given no size draws at
 // its words' step (design.css `data-house-icon`), so leaving it unsized is
 // always on the scale.
@@ -25,7 +26,7 @@ import { splitVariants } from "./tailwind.mjs";
 const STEP = "icon-(?:16|20|24)";
 /** A value an icon's own size may take. */
 const ICON_VALUE = new RegExp(
-  `^(?:${STEP}|full|\\((?:--btn-icon|--mark-size|--type-icon)\\))$`,
+  `^(?:${STEP}|full|btn-icon|mark-size|type-icon|\\((?:--btn-icon|--mark-size|--type-icon)\\))$`,
   "u"
 );
 /** A value a glyph size property may take. */

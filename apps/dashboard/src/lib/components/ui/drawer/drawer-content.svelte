@@ -10,17 +10,21 @@
           on a bottom sheet only. */
       pad: {
         none: "p-0 vaul-drawer-direction-bottom:pb-0",
-        "sheet-safe-bottom": "vaul-drawer-direction-bottom:pb-(--safe-bottom)",
+        "sheet-safe-bottom": "vaul-drawer-direction-bottom:pb-safe-bottom",
       },
       /** A sheet in a column that may shrink below its content; or a bottom
           sheet that stands at its cap from the first frame (its own
           --drawer-max-height, else the recipe's 85vh), whatever it holds, so
           vaul's stops, shares of the screen's height, each hold one height
-          (Files, Caw's sheet, the peek on a touch screen). The placed sheet's
+          (Files, Caw's sheet, the peek on a touch screen); or one capped at
+          the visible area less the room under the screen's top (`visible`:
+          New Session, Caw's preview). The placed sheet's
           max-height keeps it inside the visible area (app.css). */
       height: {
         shrink: "min-h-0",
-        cap: "vaul-drawer-direction-bottom:h-(--drawer-max-height) [--drawer-max-height:85vh]",
+        cap: "vaul-drawer-direction-bottom:h-drawer-max-height [--drawer-max-height:85vh]",
+        visible:
+          "vaul-drawer-direction-bottom:h-drawer-max-height drawer-visible-cap",
       },
       /** A side sheet as wide as the room the page gives it (the peek's,
           `c-peek-sheet-w`, the Shell's trailing pad while it stands open). */
@@ -285,7 +289,7 @@
        (vite.config.ts, vendorComponentSheets). -->
   <DrawerPrimitive.Content
     class={cn(
-      "steps-float motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-[calc(--spacing(4)+var(--safe-bottom))] data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
+      "steps-float motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-space-4 data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
       drawerContentVariants({ pad, height, width, closed, look }),
       hosted &&
         "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden data-[vaul-drawer-direction=bottom]:pb-0",
@@ -374,9 +378,8 @@
          overhangs. -->
     <div
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-space-2 top-space-2 z-1 h-(--fade-band) overflow-clip rounded-t-lg group-data-[vaul-drawer-direction=bottom]/drawer-content:inset-x-0"
+      class="pointer-events-none absolute inset-x-space-2 top-space-2 z-1 h-drawer-fade-band overflow-clip rounded-t-lg group-data-[vaul-drawer-direction=bottom]/drawer-content:inset-x-0"
       data-slot="drawer-head-fade"
-      style:--fade-band="calc(var(--sheet-room) + var(--spacing-space-6))"
     >
       <HeadFade
         band="var(--fade-band)"

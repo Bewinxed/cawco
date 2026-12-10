@@ -51,7 +51,7 @@
 {#snippet conversation()}
   <div class="h-full min-h-0 w-full overflow-y-auto bg-bg">
     <div
-      class="mx-auto flex max-w-(--composer-w) flex-col gap-space-4 px-space-4 py-space-6"
+      class="mx-auto flex max-w-composer-w flex-col gap-space-4 px-space-4 py-space-6"
     >
       {#each PARAGRAPHS as words, at (at)}
         <p class="text-tx type-body">{words}</p>

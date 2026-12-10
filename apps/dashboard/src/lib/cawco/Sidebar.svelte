@@ -884,9 +884,8 @@
                      icon in its own box (its face is Nunito, not a label's),
                      a body line tall. -->
                   <span
-                    class="inline-flex items-center h-(--wordmark-h) wordmark text-base min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx"
-                    data-box
-                    style:--wordmark-h={"var(--leading-base)"}>Caw&amp;Co</span
+                    class="inline-flex items-center h-wordmark-h wordmark text-base min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx"
+                    data-box>Caw&amp;Co</span
                   >
                 </a>
               {/snippet}
@@ -1185,8 +1184,7 @@
              streams in moves none before it along. -->
         <div
           data-slot="sidebar-settings"
-          class="ms-auto flex min-w-(--settings-w) items-center gap-space-1"
-          style:--settings-w={"calc(3 * var(--spacing-control-sm) + 2 * var(--spacing-space-1))"}
+          class="ms-auto flex min-w-26 items-center gap-space-1"
         >
           <Tip label="Configure">
             {#snippet children(tip)}

@@ -719,7 +719,6 @@
         data-slot="rin"
         class="col-span-full grid min-w-0 grid-cols-subgrid"
         style:--fault-end="var(--spacing-space-2)"
-        style:--fault-indent={"calc(var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-space-4)))"}
       >
         <!-- The row's three cells stand on the list's columns (subgrid): its
              mark and title, then its status as wide as the widest status
@@ -767,10 +766,9 @@
                own under the title. -->
           <span
             data-slot="status"
-            class="inline-flex items-center gap-space-1 mark-line type-label whitespace-nowrap text-tx-2 @max-sm/stop-tray:group-data-away:col-span-full @max-sm/stop-tray:group-data-away:row-start-2 @max-sm/stop-tray:group-data-away:ps-(--stat-away-indent) @max-sm/stop-tray:group-data-away:pb-space-1"
+            class="inline-flex items-center gap-space-1 mark-line type-label whitespace-nowrap text-tx-2 @max-sm/stop-tray:group-data-away:col-span-full @max-sm/stop-tray:group-data-away:row-start-2 @max-sm/stop-tray:group-data-away:ps-stat-away-indent @max-sm/stop-tray:group-data-away:pb-space-1"
             data-stop-tray-tone={status.tone}
             data-box
-            style:--stat-away-indent={"calc(var(--mark-size, var(--spacing-space-4)) + var(--spacing-space-2))"}
           >
             <span
               class="contents @min-xs/stop-tray:@max-sm/stop-tray:hidden"
@@ -855,7 +853,7 @@
   <section
     aria-labelledby="{uid}-title"
     class={cn(
-      "@container/stop-tray min-w-0 ps-(--ask-indent) pe-(--ask-end)",
+      "@container/stop-tray min-w-0 ps-ask-indent pe-ask-end",
       look === "section" ? "py-space-1" : "py-space-2",
       className
     )}

@@ -353,7 +353,7 @@
       <div
         data-slot="hub-band"
         class={[
-          "pointer-events-auto invisible mx-space-3 mt-(--band-air) grid auto-rows-band grid-cols-fluid-auto items-center gap-x-space-3 rounded-sm lift lift-ink px-space-3 py-space-2 type-body tabular-nums opacity-0 desk:ms-space-6 desk:me-space-6 @max-phone/hub-band:auto-rows-band-phone data-open:visible data-open:opacity-100 motion-reduce:not-data-open:transition-band-hide motion-reduce:data-open:transition-band-show motion-safe:not-data-open:translate-band-shut motion-safe:not-data-open:transition-band-slide-hide motion-safe:data-open:translate-y-0 motion-safe:data-open:transition-band-slide-show",
+          "pointer-events-auto invisible mx-space-3 mt-space-2 grid auto-rows-band grid-cols-fluid-auto items-center gap-x-space-3 rounded-sm lift lift-ink px-space-3 py-space-2 type-body tabular-nums opacity-0 desk:ms-space-6 desk:me-space-6 @max-phone/hub-band:auto-rows-band-phone data-open:visible data-open:opacity-100 motion-reduce:not-data-open:transition-band-hide motion-reduce:data-open:transition-band-show motion-safe:not-data-open:translate-band-shut motion-safe:not-data-open:transition-band-slide-hide motion-safe:data-open:translate-y-0 motion-safe:data-open:transition-band-slide-show",
           INK[tone],
         ]}
         aria-hidden={band ? undefined : "true"}

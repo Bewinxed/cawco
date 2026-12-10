@@ -751,7 +751,7 @@
     <!-- biome-ignore lint/a11y/useSemanticElements: an option group inside a listbox (WAI-ARIA listbox); a fieldset groups form controls, not options -->
     <div
       data-slot="acts"
-      class="flex flex-none flex-col ms-(--acts-ms) ps-space-3 border-s border-s-ui-2 mb-space-2"
+      class="flex flex-none flex-col ms-icon-row-text ps-space-3 border-s border-s-ui-2 mb-space-2"
       aria-label={`${item.result.title}, what to do`}
       data-flip
       role="group"
@@ -1061,7 +1061,6 @@
   data-slot="finder"
   class={cn("group/finder flex flex-col min-h-0 max-h-full text-tx", className)}
   data-phone={phone || undefined}
-  style:--acts-ms="var(--spacing-icon-row-text)"
 >
   {#if !phone}
     {@render field_()}

@@ -607,7 +607,7 @@
 {/snippet}
 
 <div
-  class="@container/member-setup flex max-h-(--pop-max-h) min-h-0 min-w-0 flex-col"
+  class="@container/member-setup flex max-h-pop-max-h min-h-0 min-w-0 flex-col"
   data-setup={setup.key}
 >
   <header class="flex min-w-0 items-start gap-x-space-3 p-space-3">

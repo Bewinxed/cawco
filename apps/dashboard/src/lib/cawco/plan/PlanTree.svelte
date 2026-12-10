@@ -118,7 +118,7 @@
 >
   {#each rows as { key, line, node } (key)}
     <li
-      class="kit-tree-row before:pointer-events-none before:absolute before:inset-y-0 before:start-(--band-start) before:end-0 before:bg-ui before:opacity-0 before:transition-opacity before:duration-(--duration-base) before:ease-out data-band:before:opacity-100 data-[band-at=inside]:before:-top-(--line-gap) data-[band-at=last]:before:-top-(--line-gap) data-[band-at=first]:before:rounded-t-sm data-[band-at=last]:before:rounded-b-sm data-[band-at=one]:before:rounded-sm"
+      class="kit-tree-row before:pointer-events-none before:absolute before:inset-y-0 before:start-plan-tree-band-start before:end-0 before:bg-ui before:opacity-0 before:transition-opacity before:duration-(--duration-base) before:ease-out data-band:before:opacity-100 data-[band-at=inside]:before:-top-space-1 data-[band-at=last]:before:-top-space-1 data-[band-at=first]:before:rounded-t-sm data-[band-at=last]:before:rounded-b-sm data-[band-at=one]:before:rounded-sm"
       {...lineAttrs(line)}
       data-flip
       data-plan-row={node.id}

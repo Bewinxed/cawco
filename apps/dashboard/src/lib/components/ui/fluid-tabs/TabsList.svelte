@@ -23,12 +23,12 @@
    *   (`kit-edge-fade`), and a chosen tab is brought clear of each fade.
    */
   const tabsListVariants = tv({
-    base: "relative inline-flex flex-none select-none items-center gap-(--gap) p-(--pad) [--gap:var(--spacing-space-1)] [--px:calc(var(--spacing)_*_3)] [--text:var(--text-base)] coarse:[--item:var(--spacing-space-8)]",
+    base: "relative inline-flex flex-none select-none items-center gap-space-1 p-tabs-pad [--gap:var(--spacing-space-1)] [--px:var(--spacing-tabs-list-px)] [--text:var(--text-base)] coarse:[--item:var(--spacing-space-8)]",
     variants: {
       size: {
         default: "",
         compact:
-          "[--px:var(--spacing-space-3)] coarse:[--item:calc(var(--spacing)_*_7)]",
+          "[--px:var(--spacing-space-3)] coarse:[--item:var(--spacing-row-compact)]",
       },
       variant: {
         /* The kit's one segmented recipe (ui/segmented): its recessed
@@ -42,7 +42,7 @@
         true: "flex w-full min-w-0 [&>[data-slot=ff-tab]]:min-w-0 [&>[data-slot=ff-tab]]:flex-1 [&_[data-slot=hit]]:justify-center",
       },
       scrollable: {
-        true: "kit-edge-fade no-scrollbar min-w-0 max-w-full flex-[0_1_auto] overflow-x-auto overflow-y-hidden scroll-ps-(--fade-len) scroll-pe-(--fade-len) [&>[data-slot=ff-tab]]:shrink-0 data-landing:snap-x data-landing:snap-mandatory [&[data-landing]_[data-tab-item-selected]]:snap-end",
+        true: "kit-edge-fade no-scrollbar min-w-0 max-w-full flex-[0_1_auto] overflow-x-auto overflow-y-hidden scroll-ps-fade-len scroll-pe-fade-len [&>[data-slot=ff-tab]]:shrink-0 data-landing:snap-x data-landing:snap-mandatory [&[data-landing]_[data-tab-item-selected]]:snap-end",
       },
     },
     compoundVariants: [
@@ -606,7 +606,7 @@
         list.optimisticIndex === rects.items.length - 1) ||
         undefined}
       aria-hidden="true"
-      class="pointer-events-none absolute start-0 top-0 z-1 rounded-(--shape) lift in-variant-flat:bg-ui in-variant-flat:shadow-none hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
+      class="pointer-events-none absolute start-0 top-0 z-1 rounded-tabs-list-shape lift in-variant-flat:bg-ui in-variant-flat:shadow-none hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
       style:transform="translate({at.left}px,{at.top}px)"
       style:width="{at.width}px"
       style:height="{at.height}px"
@@ -622,7 +622,7 @@
       data-first={list.focusedIndex === 0 || undefined}
       data-last={list.focusedIndex === rects.items.length - 1 || undefined}
       aria-hidden="true"
-      class="pointer-events-none absolute start-0 top-0 z-4 rounded-(--shape) border-2 border-accent motion-safe:transition-[transform,width,height] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
+      class="pointer-events-none absolute start-0 top-0 z-4 rounded-tabs-list-shape border-2 border-accent motion-safe:transition-[transform,width,height] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
       style:transform="translate({focusRect.left}px,{focusRect.top}px)"
       style:width="{focusRect.width}px"
       style:height="{focusRect.height}px"

@@ -74,8 +74,7 @@
         <Table.Row variant="stacks">
           {#each row as cell, i (i)}
             <Table.Cell
-              class={i === 0 ? "@phone/table:min-w-(--min-w)" : undefined}
-              style={i === 0 ? "--min-w: calc(var(--spacing) * 36)" : undefined}
+              class={i === 0 ? "@phone/table:min-w-36" : undefined}
               variant={i === 0 ? "view-lead" : "view-wraps"}
             >
               {#if i > 0 && columns[i]}

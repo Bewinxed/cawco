@@ -103,11 +103,7 @@
        `caw-mark-face` hides it while `data-playing`. -->
   <CawFace {size} {status} />
   {#if playing}
-    <canvas
-      class="absolute inset-(--canvas-inset) size-(--canvas-side)"
-      style:--canvas-inset="calc(var(--bleed) * -1)"
-      style:--canvas-side="calc(var(--side) + 2 * var(--bleed))"
-      {@attach enter}
+    <canvas class="absolute inset-canvas-inset size-canvas-side" {@attach enter}
     ></canvas>
   {/if}
 </span>

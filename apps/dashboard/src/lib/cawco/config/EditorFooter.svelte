@@ -147,8 +147,7 @@
     </Button>
     <Button
       variant="primary"
-      class="min-w-(--min-w)"
-      style="--min-w: calc(var(--spacing) * 24)"
+      class="min-w-24"
       disabled={down !== null || deleting || !canSave}
       {failed}
       label={saved ? configureWords.saved : saveLabel}

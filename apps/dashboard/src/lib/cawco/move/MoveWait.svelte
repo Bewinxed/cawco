@@ -444,10 +444,9 @@
 
 <div
   data-slot="wait"
-  class="group/wait flex flex-col items-center justify-center gap-space-4 flex-auto min-h-0 overflow-y-auto py-space-8 px-space-6 bg-bg-2 data-phone:justify-start data-phone:pbs-space-6 data-phone:px-space-4 data-phone:pbe-(--wait-pad-end)"
+  class="group/wait flex flex-col items-center justify-center gap-space-4 flex-auto min-h-0 overflow-y-auto py-space-8 px-space-6 bg-bg-2 data-phone:justify-start data-phone:pbs-space-6 data-phone:px-space-4 data-phone:pbe-wait-pad-end"
   data-move={job.id}
   data-phone={phone || undefined}
-  style:--wait-pad-end={"calc(var(--spacing-space-4) + env(safe-area-inset-bottom))"}
 >
   <!-- A stopped move has no Caw and no room for him: its column starts at
        the same top whatever stage it stopped at, as on the phone app. -->
