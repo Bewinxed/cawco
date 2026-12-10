@@ -300,7 +300,7 @@
               <li class="flex w-24 flex-col gap-space-2">
                 <span
                   class={[
-                    "block size-16 bg-bg",
+                    "block size-16 ground-here",
                     shelf.kind === "radius" && edgeVariants({ rise: "flat" }),
                     shelf.kind === "shadow" && "rounded-sm",
                   ]}

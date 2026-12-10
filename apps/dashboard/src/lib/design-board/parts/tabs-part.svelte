@@ -59,13 +59,13 @@
 
 <PartFrame>
   <div
-    class="@container/leaf level-pane relative flex min-w-0 flex-col bg-(--ground)"
+    class="@container/leaf level-pane relative flex min-w-0 flex-col ground-here"
     data-hang-layer={layer.id}
     data-slot="leaf"
     {@attach restOnSecond}
   >
     <PaneTabs {leaf} />
     <!-- The top of the transcript under the strip, on the pane's own ground. -->
-    <div aria-hidden="true" class="h-space-8 bg-(--ground)"></div>
+    <div aria-hidden="true" class="h-space-8 ground-here"></div>
   </div>
 </PartFrame>

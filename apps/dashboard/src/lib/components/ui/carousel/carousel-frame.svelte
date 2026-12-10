@@ -13,7 +13,7 @@
   } = $props();
 </script>
 
-<div class="w-sm max-w-full rounded-lg bg-bg-2">
+<div class="w-sm max-w-full rounded-lg ground-below">
   <Carousel.Root aria-label={`${slides.length} slides`}>
     <Carousel.Content>
       {#each slides as slide, index (slide)}

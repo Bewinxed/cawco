@@ -74,7 +74,7 @@ beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but o
 
 <PartFrame>
   {#if kind === "pick"}
-    <div class="level-pane min-w-0 bg-(--ground)">
+    <div class="level-pane min-w-0 ground-here">
       <InlineBlockReply
         asked="Run the check on a copy, not the live file."
         before="The copy can stand in one of two places on build-box. Pick one and I'll make it and run the check there:"
@@ -90,7 +90,7 @@ beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but o
     </div>
   {:else}
     <div
-      class="level-pane tx-columns flex min-w-0 flex-col gap-space-4 bg-(--ground) py-space-4 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
+      class="level-pane tx-columns flex min-w-0 flex-col gap-space-4 ground-here py-space-4 ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
     >
       {#if kind === "reach"}
         <Delegate message={DELEGATE_CALL} />

@@ -130,7 +130,7 @@
                 data-slot="presence-dot"
                 aria-hidden="true"
                 class={[
-                  "absolute end-0 bottom-0 size-1.5 rounded-pill ring-dot-cut ring-bg transition-[background-color,box-shadow] duration-(--duration-fast) ease-out",
+                  "absolute end-0 bottom-0 size-1.5 rounded-pill ring-dot-cut ring-ground-here transition-[background-color,box-shadow] duration-(--duration-fast) ease-out",
                   dot === "here" && "bg-success",
                   dot === "away" && "ground-here inset-ring inset-ring-tx-2",
                   dot === "appearing" &&

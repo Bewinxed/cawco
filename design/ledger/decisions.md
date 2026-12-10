@@ -44,11 +44,14 @@ When a later pick replaced an earlier one, the later one stands and the earlier 
   - "it needs to be THE SAME LEVEL so it's the same color" (2026-12-03, `87a76ec5#3a5e59ec`);
   - "we literally had just tokens that know whether it's above or below something" (2026-12-09, hand-rolled.mjs);
   - "you're still handrolling tokens, unacceptable" (2026-12-09, `037bc2f2#3229ef87`).
-- **Rule:** a piece stands on the ladder's ground for its place: `lift` a step up, `recess` a step down, `surface` two up for a float, and `--ground-up` / `--ground-down`. It never paints the page's own ground roles, which are the same at every level.
-- **Enforced:** `house/no-hand-ground` (scripts/lint/design/house-classes.mjs): in feature code a resting ground painted by hand (`bg-bg`, `bg-bg-2`, `bg-(--ground)`, `bg-(--surface-ground)`, read from every string the file writes) is refused. What must hide what lies under it on its own level (a page's or a frame's root over the body, a sticky head, a fade's backing) takes the kit utility `ground-here` (theme.css), its one exception. A ground a state scopes is `house/no-hand-control-layer`'s (M4).
-- **Breaks:** 0 in feature code. The 175 (and the 8 hand `bg-(--ground)`) are sorted in person-reads.md and applied by `scripts/codemods/grounds-to-ladder.ts`; 26 that a state scopes are M4's.
-  - Inside the kit, 75 more uses of the ground and interface roles, which the kit's recipes own and the audit of the kit should read.
-- **Plan:** done; the kit's own 75 stay with the audit of the kit.
+- **Rule:** a piece stands on the ladder's ground for its place: `lift` a step up, `recess` a step down, `surface` two up for a float, and `--ground-up` / `--ground-down`. It never paints the page's own ground roles, which are the same at every level (and `bg-2` is not even one step: a step down by day, a step up by night).
+- **Enforced:**
+  - `house/no-hand-ground` (scripts/lint/design/house-classes.mjs), in every file but the token sheets (`src/lib/tokens/`), the kit and the board included: the page's ground roles in any utility that paints (`bg-bg`, `ring-bg`, `to-bg-2`, `text-bg`, `ring-offset-bg`, …), the ladder's grounds read through an arbitrary value (`bg-(--ground)`, `to-(--surface-ground)`), the ladder's colour tokens as a fill (`bg-ground-here`), and `--color-bg` / `--color-bg-2` in any string the file writes (an inline style, a style directive, a script's style object). In feature code a ground a state scopes is `house/no-hand-control-layer`'s (M4); a pseudo-element (`before:`) is no state.
+  - `scripts/lint/no-hand-ground.grit`, its stylesheet twin: `var(--color-bg)`, `var(--color-bg-2)` and an `@apply` of a hand ground in every stylesheet and Svelte `<style>` of the dashboard. theme.css is outside Biome (its Tailwind 4 syntax), so its own five reads were moved by hand.
+  - HeadFade's and BarFloat's `tint` is typed to the ladder's three (`HeadFadeTint`).
+  - The ways: `ground-here`, `ground-below`, `ground-above` for a fill; the ladder's colour tokens for a ring, a stroke, a glyph or a stop (`ring-ground-here`, `text-ground-here`, `border-ground-above`, `fill-ground-float`, `from-ground-clear to-ground-here`; theme.css `@theme inline`, read where painted); `var(--ground…)` in a sheet, which a library takes through its own theming variables.
+- **Breaks:** 0. The 175 in feature code by `scripts/codemods/grounds-to-ladder.ts`; the kit's, the board's, the sheets' and the strings' 156 by `scripts/codemods/grounds-everywhere.ts`, each read where it stands (person-reads.md, "Grounds the kit, the board, the sheets and the strings painted by hand"); 26 that a state scopes are M4's.
+- **Plan:** done.
 
 ### L4 Feature code draws its surfaces through the kit
 

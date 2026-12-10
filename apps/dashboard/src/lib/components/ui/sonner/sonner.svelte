@@ -182,7 +182,7 @@
   <Sonner
     data-sonner-group
     class="group"
-    style="--normal-bg: var(--color-bg); --normal-text: var(--color-tx); --normal-border: var(--color-ui-2); --toast-svg-margin-start: 0px; --toast-svg-margin-end: 0px;"
+    style="--normal-bg: var(--ground-float); --normal-text: var(--color-tx); --normal-border: var(--color-ui-2); --toast-svg-margin-start: 0px; --toast-svg-margin-end: 0px;"
     theme={theme.current}
     {...restProps}
     dir={restProps.dir && restProps.dir !== "auto"

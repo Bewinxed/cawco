@@ -278,6 +278,110 @@ A ground a state scopes (a state variant, a branch a condition picks): a control
 - `src/lib/cawco/side/SideSurface.svelte:630` `bg-bg-2` **state**: the head fade over the card's well, drawn outside the well: it must read the well's ground, a step below where it stands, which no kit utility reads
 - `src/lib/cawco/transcript/AttachmentChips.svelte:138` `hover:bg-bg-2` **state**: a control drawn by hand: a hover fill, the control's layer (M4)
 
+## Grounds the kit, the board, the sheets and the strings painted by hand (house/no-hand-ground, no-hand-ground.grit)
+
+The decisions ledger, L3, carried to every file but the token sheets (the owner, 2026-12-10: "where is everything we decided on? why are we still handrolling"; on method, "codemod"; tsk-711 td-17). The page's two ground roles are one colour at every level, and `bg-2` is not even one step: by day it sits a step down (Flexoki's base-50 under paper), by night a step up (base-950 over black). So no site maps by a blanket rule: each was read in its component and its parent, at 2671f9387a, and takes the rung it means where it stands. Applied by `scripts/codemods/grounds-everywhere.ts` (its table, by the words it replaces).
+
+The ladder's names: `ground-here`, `ground-below`, `ground-above` fill a box (theme.css); a ring, a stroke, a glyph or a gradient's stop takes the ladder's colour tokens, `ring-ground-here`, `text-ground-here`, `border-ground-above`, `fill-ground-float`, `from-ground-clear to-ground-here` (theme.css `@theme inline`, read where painted); a sheet reads `var(--ground)`, `var(--ground-down)`, `var(--ground-up)`, `var(--ground-float)`, `var(--ground-clear)`, `var(--glass)`, and a library takes them through its own theming variables.
+
+### The ground here (here)
+
+A root over the body, a flat piece on its own level, a fade's or a sticky part's backing: the level's ground where it stands.
+
+- `src/lib/cawco/Shell.svelte:2162` `max-desk:data-floating:from-(--ground) to-(--ground)`: the band under the floating bar, the pane's ground, now `from-ground-here to-ground-here`
+- `src/lib/cawco/UsageMeter.svelte:960` `--ring-ground: var(--color-bg)`: the limits list in its popover or sheet, where a dial's reserve notch is cut: the float's ground, not the page's (`var(--ground)`)
+- `src/lib/cawco/UsageMeter.svelte:1209-1212` `bg-(--ring-ground)`, `--strip-ground: var(--color-bg)`: the usage strip on the rail, the sidebar or the phone home's card: the ground it stands on (`ground-here`), its notch the same (`--ring-ground: var(--ground)`); `--strip-ground` named one value twice and goes
+- `src/lib/cawco/spawn/AccountChip.svelte:111` `--ring-ground: var(--color-bg)`: the account list in its popover: the float's ground
+- `src/lib/cawco/config/StickyFoot.svelte:77` `before:from-transparent before:to-(--surface-ground)`: the foot's fade into the foot's own ground (`ground-here`)
+- `src/lib/cawco/home/UpdateCard.svelte:288` `before:to-bg`: the sticky actions' fade, into their own ground (it ran to the page's black by night, over a pane's)
+- `src/lib/cawco/home/Home.svelte:290` `--dock-fade … var(--color-bg-2)`: Home's dock fades into the pane's ground (`var(--ground)`, from `var(--ground-clear)`); by day it was a grey band over paper since Home's root restated its ground
+- `src/lib/components/ui/badge/badge.svelte:89` `data-[look=held]:bg-bg`: a held corner count, hollow: the ground it stands on
+- `src/lib/components/ui/bar-glass/bar-group-frame.svelte:78`, `bar-head-frame.svelte:19` `bg-bg`: a frame's bar band, a level-0 root
+- `src/lib/components/ui/bar-glass/bar-menu-frame.svelte:74`, `command/command-frame.svelte:20`, `row/row-frame.svelte:27`, `sidebar/sidebar-menu-button.svelte:10` (`outline`), `skeleton/skeleton-pieces.svelte:154,190,213,239` `bg-bg edge-flat`: a flat card, on its own level with the flat ring
+- `src/lib/components/ui/bento/bento-frame.svelte:43`, `drawer/drawer-fixture.svelte:29`, `elevated/elevated-frame.svelte:36`, `elevated/floats-frame.svelte:47`, `fluid-tabs/fluid-tabs-frame.svelte:37`, `well/well-frame.svelte:74`: a story frame's root over the stage's body
+- `src/lib/components/ui/dialog/dialog-content.svelte:265`, `sheet/sheet-content.svelte:212` `tint="bg-(--surface-ground)"`, `drawer/drawer-content.svelte:390` and `scroll-edge/head-fade.svelte:41` `bg-(--ground)`: a float's head fade, inside the float, where its level's ground is the float's; HeadFade's `tint` is now typed to the ladder's three (`HeadFadeTint`), so no class names a ground there by hand
+- `src/lib/components/ui/ladder-root/ladder-root.svelte:33` `bg-(--ground)`: the pane root, on its own rung
+- `src/lib/components/ui/screen-frame/screen-frame.svelte:23`, `screen-frame-frame.svelte:31` (`BarFloat tint`): a drawn screen's root and its bar's fade
+- `src/lib/components/ui/select/select-scroll-{up,down}-button.svelte:15` `bg-bg`: the sticky scroll buttons inside the select's float: the float's ground (they were the page's, black on a lighter float by night)
+- `src/lib/design-board/Colour.svelte:50,62`, `DesignBoard.svelte:244,259`, `Foundation.svelte:303`, `parts/PartFrame.svelte:17`, `parts/tray*-part.svelte`, `parts/{ask,ask-transcript,composer,composer-recall,home,home-empty,inline-chips,tabs,transcript}-part.svelte` `bg-bg`, `bg-(--ground)`: the board's roots, its stand-in panes (on `level-pane`) and its swatches on their own level
+- `src/lib/design-board/parts/glass-controls-part.svelte:226,245` `bg-bg`: a stand-in page in the side card
+- `src/app.css` `.milkdown .cm-editor, .cm-gutters` `var(--color-bg-2)`: CodeMirror inside Crepe's code block, a recess: the well's ground where it stands (`var(--ground)`)
+- `src/app.css` the toast's Close `@apply … bg-(--surface-ground)`: the toast's own ground through Sonner's theming variable (`bg-(--normal-bg)`)
+- `src/design.css` `hatched`, `arc-ground` `var(--ring-ground, var(--color-bg))`: a reserve's hatch and a dial's arc cut from the ground where they are painted when no state names one
+- `src/lib/tokens/libraries.css` `--pele-bg`: a diagram drawn on its card's ground
+- `src/lib/cawco/lightbox/photoswipe.css` `--pswp-bg`: the lightbox's backdrop, the page's ground at 72%: the ladder's glass (`var(--glass)`); `.pswp__drawing`: a drawing on the page's ground
+- `src/lib/tokens/theme.css` `bg-mark-overlay`, `bg-suggest-tint`: a mark's lift and a suggestion's tint, mixed over the ground they stand on
+- `src/lib/cawco/graph/tune/tune-fixtures.ts:69-70` FILL `bg`, `bg-2`: the Tune inspector's fill steps, now the ladder's (`--ground`, `--ground-down`), which the fixture's datum already named
+
+### A step down (below)
+
+A well, a groove, a recess tint, or a tag with no edge told from its ground by its fill alone (the badge's meta tag: "the recess with no edge").
+
+- `src/lib/cawco/spawn/EffortPips.svelte:253` `bg-(--ground-down)`: the effort track
+- `src/lib/components/features/DiffModal.svelte:125` `--diffs-bg-separator-override`: a diff's hunk separator, a band recessed between hunks
+- `src/lib/components/ui/badge/badge.svelte:89` `data-[look=attn]:bg-bg-2`, `:105` `meta`: an edgeless pill
+- `src/lib/components/ui/carousel/carousel-frame.svelte:16`: the carousel's tray in its frame
+- `src/lib/components/ui/chip/variants.ts:113` `state`: "on the recess" (its `data-fail:bg-bg-2` restated it and goes)
+- `src/lib/components/ui/fluid-tabs/strips.ts:41`: the tabs not chosen, a step below the chosen one (the strip's own words)
+- `src/lib/components/ui/hang-card/hang-card.svelte:81` `surface: recess`: a card hung from a tab not chosen, on that tab's ground
+- `src/lib/components/ui/sidebar/sidebar-menu-badge.svelte:14` `live`: an edgeless count (its `data-blocked:bg-bg-2` restated it and goes)
+- `src/lib/components/ui/table/table-cell.svelte:21,27`, `table-head.svelte:16`, `table-row.svelte:9,13`: the open row's well, the header band, a selected row
+- `src/lib/components/ui/table/table-row.svelte:46` `offered`: "on the page's own ground rather than the card's raised one": a step below the card's
+- `src/lib/design-board/Colour.svelte:57`: the specimen's well row, its caption now the ladder's name
+- `src/lib/design-board/parts/glass-controls-part.svelte:215,403`: the stage under the side panels, the shelf band under a bar's glass
+- `src/app.css` Crepe `--crepe-color-surface-low`, `--crepe-color-inline-area`: the code block's tools and inline code, on the recess
+- `src/app.css` `--tw-prose-pre-bg`: a code block in prose, a well
+- `src/app.css` the calendar's `--ec-color-100`, `--ec-color-50`, `--ec-today-bg-color`, `--ec-bg-event-color`, `.chip-done`, `.chip-attn`: today, a background event and a status chip, each cut into the month's lifted card; the library's lightest greys
+- `src/design.css` a range's track ("the groove recesses"), the `finish` flash's dip, the checker's recess squares
+- `src/lib/tokens/libraries.css` `--code-syntax-background` (a code well at the page's rung, outside the dashboard; each well sets its own in it), `--pele-surface-alt` (a subgraph, "the recess")
+- `src/lib/cawco/lightbox/photoswipe.css` `--pswp-placeholder-bg` (a picture's ground while it loads), the caption plate
+- `src/lib/cawco/decisions/host/host.css` `body`: "the frame recesses and content stands raised on it": by night it stood level with the cards, now a step under them
+- `src/lib/tokens/theme.css` `control-soft`: "a tinted ground and no edge"
+
+### A step up (above)
+
+A lifted piece's face, a control, or a page drawn inside a well (the ground of the level the well is cut into).
+
+- `src/lib/cawco/spawn/EffortPips.svelte:259` `bg-(--ground-up)`: the effort pick's face over its track
+- `src/lib/cawco/caw-settings/CawHero.svelte:163` `to-(--surface-ground)`: the scene's scrim "fades into the panel's surface", but it stands inside the scene's well, where `--surface-ground` is the well's: the panel's is the rung above
+- `src/lib/cawco/graph/ColourPicker.svelte:61` `border-bg`: a thumb's rim, the knob lifted on its area (`edge-flow`)
+- `src/lib/components/ui/bar-glass/bar-glass.svelte:191` `before:bg-(--ground-up)`: the join between two glass groups, the glass's next step
+- `src/lib/components/ui/qr-code/qr-code.svelte:18` `bg-bg`: the code's tile, lifted (`edge-flow`) in a forced light scheme, so always paper: its quiet zone
+- `src/lib/design-board/parts/home-shapes/PricingHeroStandIn.svelte:44`: a page drawn in a direction's well
+- `src/app.css` the calendar's `--ec-bg-color` (the days, on the month's lifted card), `--ec-button-bg-color` (a control), `.ec-main` (the lifted card, `edge-flow`), `.chip-set` (flat on the days)
+- `src/design.css` the checker's raised squares
+- `src/lib/tokens/libraries.css` `--pele-surface`: a diagram's node, "raised"
+- `src/lib/cawco/lightbox/photoswipe.css` the buttons and the counter: controls a step up off the lightbox
+
+### Two up: a float that draws its own body (float)
+
+- `src/lib/cawco/preview/PinFloat.svelte:676` `fill-bg`: a pin card's drawn silhouette, a float over the preview (`fill-ground-float`)
+- `src/lib/cawco/preview/pane-close.svelte.ts:71` `var(--color-bg)`: "a float in flight" (`edgeVariants`'s float edge), appended to the body
+- `src/lib/components/ui/sonner/sonner.svelte:185` `--normal-bg`: a toast, a float (the decisions ledger, L8)
+- `src/app.css` Crepe `--crepe-color-surface`: its toolbar, menus and tooltips, floats over the editor
+- `src/app.css` the calendar's `--ec-event-bg-color` (an event chip a step above the days), `--ec-popup-bg-color` (its popup)
+
+### Cuts and knockouts (cut, knockout)
+
+A dot's or a swatch's cut ring, and a glyph cut through its fill, take the ground the piece stands on: `ring-ground-here`, `ring-offset-ground-here`, `text-ground-here`.
+
+- `src/lib/cawco/PresenceMenu.svelte:133`, `src/lib/cawco/preview/PinDot.svelte:34`, `src/lib/components/ui/live-dot/live-dot.svelte:54` `ring-bg`: a dot's cut (in a menu it was the page's black on a lighter float by night)
+- `src/lib/cawco/accounts/figure.ts:298,300` `ring-bg-2`: a lane's chip and a fork's hollow chip, cut from the line under them; the fork's centre is already `ground-here`
+- `src/lib/cawco/accounts/Swatches.svelte:32` `var(--swatch-ground, var(--color-bg))`: a picked swatch's cut ring; nothing set `--swatch-ground`, so it goes
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:156-157,289`, `TuneStrokePicker.svelte:159-160` `ring-offset-bg`, `ring-offset-bg-2`: a swatch's ring offset; the picker named the surface by hand (`swatchRing(selected, "well" | "raised")`), which the ladder now knows, so the argument goes
+- `src/lib/cawco/TreeMark.svelte:158`, `src/lib/cawco/decides/MemberFace.svelte:37`, `src/lib/components/ui/badge/badge.svelte:89` (`corner`), `src/lib/components/ui/icon-tile/variants.ts:26` (`data-ink`) `text-bg`, and Crepe's `--crepe-color-on-inverse`: a glyph cut through its tile to the ground under it
+
+### Restated (the class goes)
+
+- `src/lib/components/ui/bar-glass/{bar-glass,bar-group,bar-head,bar-menu}-frame.svelte`, `empty/empty-state-frame.svelte:38`, `screen-frame/screen-frame-frame.svelte:29`, `src/lib/design-board/parts/new-session-frame.svelte:22` `bg-bg-2`: a story frame's root: the stage's body paints this ground (as grounds-to-ladder read the feature frames)
+- `src/lib/design-board/DesignBoard.svelte:142` `bg-bg`: a board pane's inside, inside the kit's Elevated panel, which paints its lifted ground (the page's black over it by night)
+- `src/lib/components/ui/popover/popover-content.svelte:113` `look="new-session"`'s `bg-bg-2`: New Session's popover is a float like every float (L8), as its phone sheet (the drawer's `new-session` look) already was. The form's body raised on a grey popover by day (spawn/PRESERVE.md) went with grounds-to-ladder's reading of the body's `bg-bg` as restated; whether the body stands raised on the float is a look for the owner, left as it is.
+- `src/app.css` Crepe `--crepe-color-background`: the editor stands in its field (MemoryEditor's InputGroup frame, `control-field`), which paints its ground: the canvas paints none (`transparent`)
+
+### The screen's edges (screen)
+
+The edge strips (app.css `[data-screen-edge]`, theme.css `edge-under-scrim`) paint what html and body paint, which scripts/screen-edges.ts writes as literals from the page's roles (`bg` the bar, `bg-2` the shelf and the foot) for Chromium's sake. The strips read those same literals, written once by the generator on `:root` under no word (`--screen-raised`, `--screen-recess`), so nothing outside the token sheets reads the roles.
+
 ## Control layers, sorted onto the kit (house/no-hand-control-layer)
 
 The decisions ledger, M4: a hover, a press, an open or a chosen fill is the control surface's layer (theme.css `control`: "A control writes none of these itself"). A row takes `press-tint` and its list the kit's highlight; a button the kit Button; a field the kit Input; a hollow mark the ground it stands on (cockpit#1fea7e24's calls, 2026-12-10). Line numbers as they stood before `scripts/codemods/layers-to-kit.ts` applied this list (its second pass's, `mount`, `wrap` and `hand`, at `cawco/design-line` 4c95e818de); **hand** lines are markup changes made by hand in the same pass; **left** lines are named, with why, and stay findings.
