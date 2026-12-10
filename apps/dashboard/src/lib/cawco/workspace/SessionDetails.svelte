@@ -922,7 +922,7 @@
           <!-- Wraps; only a title past three lines is cut. -->
           <h2
             id={`${uid}-title`}
-            class="m-0 line-clamp-3 min-w-0 type-title leading-base text-pretty wrap-anywhere text-tx"
+            class="m-0 line-clamp-3 min-w-0 type-title text-pretty wrap-anywhere text-tx"
             {title}
           >
             <MorphText text={title} wrap />
@@ -959,7 +959,7 @@
       <p
         data-slot="meta"
         class={[
-          "m-0 flex flex-wrap items-center gap-x-space-3 gap-y-space-2 px-space-4 pt-0 type-meta leading-base text-tx-2",
+          "m-0 flex flex-wrap items-center gap-x-space-3 gap-y-space-2 px-space-4 pt-0 type-meta text-tx-2",
           contextRead ? "pb-0" : "pb-space-3",
         ]}
         bind:this={metaEl}
@@ -1214,7 +1214,7 @@
   {#if session?.mcp}
     <div
       data-slot="stats"
-      class="flex flex-none items-center border-t border-t-ui px-space-4 pt-space-3 pb-0 type-meta leading-base num text-tx"
+      class="flex flex-none items-center border-t border-t-ui px-space-4 pt-space-3 pb-0 type-meta num text-tx"
       bind:this={statsEl}
       {@attach morph()}
     >

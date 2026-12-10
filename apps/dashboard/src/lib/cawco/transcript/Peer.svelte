@@ -114,10 +114,7 @@
          The label is the disclosure: its trigger's hit area stretches over
          all of it, the line and a headline hung under it. The line is its
          own flex row, so the headline is never laid out beside the label. -->
-    <p
-      data-slot="peer-label"
-      class="relative m-0 type-label leading-lg text-tx-2"
-    >
+    <p data-slot="peer-label" class="relative m-0 type-label text-tx-2">
       <span data-slot="line" class="min-h-space-6 rail-line">
         <span
           data-rail-cell

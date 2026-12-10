@@ -309,9 +309,7 @@
     >
       <span>{missing ?? (video ? "Video" : "Image")} not available</span>
       {#if path}
-        <code data-slot="path" class="type-code leading-sm wrap-anywhere"
-          >{path}</code
-        >
+        <code data-slot="path" class="type-code wrap-anywhere">{path}</code>
       {/if}
     </div>
   {:else}
@@ -380,9 +378,7 @@
         <span>{caption}</span>
       {/if}
       {#if path}
-        <code data-slot="path" class="type-code leading-sm wrap-anywhere"
-          >{path}</code
-        >
+        <code data-slot="path" class="type-code wrap-anywhere">{path}</code>
       {/if}
     </figcaption>
   {/if}
