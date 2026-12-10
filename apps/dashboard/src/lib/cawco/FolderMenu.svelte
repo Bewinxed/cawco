@@ -127,7 +127,7 @@
             {@const on = folderPrefs.hue(cwd) === hue}
             <button
               aria-pressed={on}
-              class="select-none focus-halo flex size-space-8 items-center justify-center rounded-full transition-colors
+              class="select-none focus-halo flex size-space-8 items-center justify-center rounded-pill transition-colors
                      duration-(--duration-fast)
                      aria-pressed:outline-solid aria-pressed:outline-2
                      aria-pressed:-outline-offset-2 aria-pressed:outline-tx"
@@ -141,7 +141,7 @@
                    ink; focus on it recolours that one ring. A swatch shows the
                    colour it would apply, at the ink lightness it lands on. -->
               <span
-                class="identity-ink size-icon-20 rounded-full bg-current"
+                class="identity-ink size-icon-20 rounded-pill bg-current"
                 style:--identity-h={hue}
               ></span>
             </button>
