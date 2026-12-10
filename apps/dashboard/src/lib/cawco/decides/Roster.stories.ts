@@ -28,26 +28,11 @@ const handed = {
   tools: "asker",
 };
 
-/** Cawco-Dev following the fleet, four across. */
-export const FollowingDesk = { parameters: { viewport: 1440 } };
-
-/** Following the fleet, two across. */
-export const FollowingTablet = { parameters: { viewport: 680 } };
-
-/** Following the fleet, one card a line. */
-export const FollowingPhone = { parameters: { viewport: 390 } };
+/** Cawco-Dev following the fleet: four across on a desk, two on a tablet, one card a line on a phone. */
+export const Following = {};
 
 /** Three kinds handed over in this project: washed, with the folder and the way back. */
-export const ChangedDesk = {
-  args: { routes: handed },
-  parameters: { viewport: 1440 },
-};
-
-/** Three kinds handed over, on a phone. */
-export const ChangedPhone = {
-  args: { routes: handed },
-  parameters: { viewport: 390 },
-};
+export const Changed = { args: { routes: handed } };
 
 /** The fleet's own page: no scope glyphs and no way back. */
 export const FleetPage = {

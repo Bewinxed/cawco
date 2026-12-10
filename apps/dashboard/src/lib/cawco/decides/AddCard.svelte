@@ -13,7 +13,7 @@
   let {
     open,
     resume,
-    card = $bindable(),
+    card = $bindable(null),
     props,
   }: {
     /** Its settings stand open, hung from it. */
