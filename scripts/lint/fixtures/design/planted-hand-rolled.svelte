@@ -21,6 +21,7 @@
 <div class="mx-[calc(var(--spacing-tile-px)+var(--border-w))]"></div>
 <div class="[--pop-w:var(--spacing-measure)]"></div>
 <div class="w-(--pop-w)"></div>
+<div class="pt-(--side-room,0px)"></div>
 <div class="w-tile-picture px-tile-px transition-[opacity]"></div>
 <div class="bg-accent/20"></div>
 <div class="bg-highlight w-1/2"></div>
@@ -32,4 +33,6 @@
 <div class="level-pane"></div>
 <div class="lift"><div class="recess"></div></div>
 <div class="surface steps-up"></div>
-<div class="[--pop-w:calc(var(--spacing)*80)] grid-cols-[minmax(0,1fr)_auto]"></div>
+<div
+  class="[--pop-w:calc(var(--spacing)*80)] grid-cols-[minmax(0,1fr)_auto]"
+></div>

@@ -155,7 +155,7 @@
      (apps/dashboard/scripts/has-subject-check.ts). -->
 <span
   data-tree-mark
-  class="group/mark relative z-(--mark-z) inline-block size-(--size) flex-none text-bg data-bare:text-tx-2"
+  class="group/mark relative z-(--mark-z) inline-block size-tree-mark-size flex-none text-bg data-bare:text-tx-2"
   data-box
   data-bare={fill ? undefined : ""}
   data-dot={dot}
@@ -196,11 +196,10 @@
       {#each [1, 2, 3] as i (i)}
         <span
           data-slot="tree-mark-card"
-          class="absolute inset-0 origin-(--card-origin) transform-(--card-scale) overflow-hidden rounded-xs bg-(--fill) bg-mark-overlay opacity-(--card-seen) before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-(--cast-h) before:translate-y-(--cast-y) before:bg-linear-to-b before:to-transparent before:from-mark-deck-cast after:absolute after:inset-0 after:bg-mark-deck-shade after:opacity-(--shade-seen)"
+          class="absolute inset-0 origin-(--card-origin) transform-(--card-scale) overflow-hidden rounded-xs bg-(--fill) bg-mark-overlay opacity-(--card-seen) before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-cast-h before:translate-y-(--cast-y) before:bg-linear-to-b before:to-transparent before:from-mark-deck-cast after:absolute after:inset-0 after:bg-mark-deck-shade after:opacity-(--shade-seen)"
           style:--i={i}
           style:--p="max(0, calc(var(--n) - var(--i) + 1))"
           style:--shade-seen="calc(var(--p) * 0.2)"
-          style:--cast-h="calc(var(--deck-step) * 1.5)"
           style:--cast-y={"calc((var(--size) - var(--deck-step) - var(--size) * var(--deck-shrink) * var(--p)) / (1 - var(--deck-shrink) * var(--p)))"}
           style:--card-seen="clamp(0, calc(var(--n) - var(--i) + 1), 1)"
           style:--card-origin={"50% calc(var(--size) + var(--deck-step) / var(--deck-shrink))"}
@@ -231,9 +230,7 @@
       "absolute inset-0 grid place-content-center place-items-center rounded-xs bg-(--fill) group-data-bare/mark:bg-transparent group-data-bare/mark:bg-none group-data-dot/mark:mask-(--hole-mask) motion-safe:scale-(--mark-press) motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-out",
       !counted && "bg-mark-overlay",
     ]}
-    style:--hole={dot
-      ? "calc(calc(var(--spacing) * 1.5) / 2 + calc(var(--spacing) * 0.375))"
-      : undefined}
+    style:--hole={dot ? "var(--spacing-dot-hole)" : undefined}
     style:--hole-mask={"radial-gradient(circle at 100% 0, transparent calc(var(--hole) - calc(1px / 4)), var(--color-tx) calc(var(--hole) + calc(1px / 4)))"}
   >
     <span
@@ -278,11 +275,10 @@
        desk at 1440: 41 of the page's 187 layers). -->
   <span
     aria-hidden="true"
-    class="pointer-events-none invisible absolute inset-0 overflow-hidden rounded-xs bg-(--skin-fill) bg-mark-overlay opacity-0 before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-(--cast-h) before:translate-y-(--cast-y) before:bg-linear-to-b before:to-transparent before:from-mark-deck-cast after:absolute after:inset-0 after:bg-mark-deck-shade after:opacity-(--shade-seen)"
+    class="pointer-events-none invisible absolute inset-0 overflow-hidden rounded-xs bg-(--skin-fill) bg-mark-overlay opacity-0 before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-cast-h before:translate-y-(--cast-y) before:bg-linear-to-b before:to-transparent before:from-mark-deck-cast after:absolute after:inset-0 after:bg-mark-deck-shade after:opacity-(--shade-seen)"
     data-ride-skin
     style:--p="1"
     style:--shade-seen="calc(var(--p) * 0.2)"
-    style:--cast-h="calc(var(--deck-step) * 1.5)"
     style:--cast-y={"calc((var(--size) - var(--deck-step) - var(--size) * var(--deck-shrink) * var(--p)) / (1 - var(--deck-shrink) * var(--p)))"}
     style:--skin-fill="var(--pfill, var(--fill))"
   ></span>
@@ -298,8 +294,7 @@
     <span
       data-slot="dot"
       aria-hidden="true"
-      class="pointer-events-none absolute top-(--dot-off) right-(--dot-off) z-5 size-1.5 rounded-pill bg-(--dot)"
-      style:--dot-off="calc(calc(var(--spacing) * 1.5) / -2)"
+      class="pointer-events-none absolute -top-0.75 -right-0.75 z-5 size-1.5 rounded-pill bg-(--dot)"
     ></span>
   {/if}
   {#if switches}
@@ -317,8 +312,8 @@
       data-slot="hit"
       aria-expanded={open}
       aria-label={label}
-      class="touch-hit absolute -inset-x-(--reach) -top-(--reach) bottom-(--hit-foot) z-4 rounded-xs focus-inset select-none touch-callout-none coarse:-bottom-(--reach) coarse:hit-gap-x-(--hit-stop-x) coarse:hit-gap-y-(--hit-stop-y)"
-      style:--reach="calc(calc(var(--spacing) * 1.5) / 2)"
+      class="touch-hit absolute -inset-x-0.75 -top-0.75 bottom-(--hit-foot) z-4 rounded-xs focus-inset select-none touch-callout-none coarse:-bottom-0.75 coarse:hit-gap-x-(--hit-stop-x) coarse:hit-gap-y-(--hit-stop-y)"
+      style:--reach="var(--spacing-tree-mark-reach)"
       style:--hit-max={"var(--mark-hit-max, calc(var(--spacing-space-1) + var(--spacing-space-1)))"}
       style:--hit-foot={"calc(-1 * min(var(--n) * var(--deck-step) + var(--reach), var(--hit-max)))"}
       style:--hit-stop-x={"calc(2 * (var(--mark-hit-gap, var(--spacing-space-2)) - var(--reach)))"}

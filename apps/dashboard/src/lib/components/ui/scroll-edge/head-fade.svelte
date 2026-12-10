@@ -58,7 +58,7 @@
 <div
   data-slot="head-fade"
   aria-hidden="true"
-  class="absolute inset-x-0 top-0 z-1 h-(--band) pointer-events-none"
+  class="absolute inset-x-0 top-0 z-1 h-band pointer-events-none"
   style:--band={band ?? "var(--spacing-space-6)"}
   style:--solid={solid ?? "0px"}
 >
@@ -67,7 +67,7 @@
     <div
       data-slot="layer"
       class={[
-        "invisible absolute inset-x-0 top-0 h-(--solid) opacity-0 head-fade-scrub",
+        "invisible absolute inset-x-0 top-0 h-solid opacity-0 head-fade-scrub",
         tint,
       ]}
     ></div>
@@ -78,7 +78,7 @@
     <!-- The layer's blur and its slice (progressive-blur.ts). -->
     <div
       data-slot="layer"
-      class="invisible absolute inset-x-0 top-(--solid) bottom-0 opacity-0 head-fade-scrub"
+      class="invisible absolute inset-x-0 top-solid bottom-0 opacity-0 head-fade-scrub"
       style="-webkit-backdrop-filter: {layerBlur(
         layer
       )}; backdrop-filter: {layerBlur(layer)}; mask-image: {layerMask(layer)}"
@@ -88,7 +88,7 @@
   <div
     data-slot="layer"
     class={[
-      "invisible absolute inset-x-0 top-(--solid) bottom-0 opacity-0 mask-head-tint head-fade-scrub",
+      "invisible absolute inset-x-0 top-solid bottom-0 opacity-0 mask-head-tint head-fade-scrub",
       tint,
     ]}
   ></div>

@@ -371,7 +371,7 @@
   const CONTROLS =
     "flex min-w-0 flex-wrap items-center gap-space-2 @max-sm:grid @max-sm:grid-cols-1";
   /** The words under the title: on the title's edge (the lead column and `space-3`), on the card's own edge in a narrow card. */
-  const UNDER_TITLE = "flex min-w-0 flex-col ps-(--title-edge) @max-sm:ps-0";
+  const UNDER_TITLE = "flex min-w-0 flex-col ps-row-text @max-sm:ps-0";
 </script>
 
 {#snippet stepMark(mark: Mark, n: number)}
@@ -786,10 +786,7 @@
     data-relay-journey
   >
     {@render head(false)}
-    <div
-      class="{UNDER_TITLE} gap-space-3"
-      style:--title-edge={"var(--spacing-row-text)"}
-    >
+    <div class="{UNDER_TITLE} gap-space-3">
       {#if lead}
         <p class="type-body text-tx text-pretty @max-sm:hidden">
           {domain ? words.leadDomain(domain) : words.leadPlain}
@@ -904,10 +901,7 @@
     data-relay-start
   >
     {@render head(false)}
-    <div
-      class="{UNDER_TITLE} items-start gap-space-3"
-      style:--title-edge={"var(--spacing-row-text)"}
-    >
+    <div class="{UNDER_TITLE} items-start gap-space-3">
       <p class="type-body text-tx text-pretty wrap-anywhere">
         {domain ? words.leadDomain(domain) : words.leadPlain}
       </p>
@@ -931,10 +925,7 @@
     data-relay-done
   >
     {@render head(true)}
-    <div
-      class="{UNDER_TITLE} items-start gap-space-2"
-      style:--title-edge={"var(--spacing-row-text)"}
-    >
+    <div class="{UNDER_TITLE} items-start gap-space-2">
       <p class="type-body text-tx text-pretty wrap-anywhere">
         {words.doneRow(summary.name ?? summary.machine.address)}
       </p>

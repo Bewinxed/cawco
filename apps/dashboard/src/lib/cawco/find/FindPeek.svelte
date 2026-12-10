@@ -66,10 +66,9 @@
 <div
   data-slot="peek"
   {id}
-  class="group/peek grid grid-cols-(--peek-cols) gap-x-space-3 gap-y-space-1 ms-(--peek-ms) mt-0 mb-space-2 py-space-1 pe-0 ps-space-3 border-s border-s-ui-2 type-meta leading-icon-20 data-phone:type-label data-phone:font-normal data-phone:leading-row-compact"
+  class="group/peek grid grid-cols-(--peek-cols) gap-x-space-3 gap-y-space-1 ms-icon-row-text mt-0 mb-space-2 py-space-1 pe-0 ps-space-3 border-s border-s-ui-2 type-meta leading-icon-20 data-phone:type-label data-phone:font-normal data-phone:leading-row-compact"
   data-phone={phone || undefined}
   style:--peek-cols="max-content minmax(0, 1fr)"
-  style:--peek-ms="var(--spacing-icon-row-text)"
 >
   {#if conversation?.purpose}
     <span data-slot="find-peek-label" class="text-tx-2">purpose</span>
@@ -103,9 +102,7 @@
         {@const key = keyOf(i)}
         <button
           id={idOf(key)}
-          class="group/moment relative flex select-none items-center gap-space-2 w-(--moment-w) min-w-0 mx-(--moment-mx) px-space-1 rounded-xs text-start text-tx cursor-default press-tint group-data-phone/peek:min-h-control-lg"
-          style:--moment-w="calc(100% + 2 * var(--spacing-space-1))"
-          style:--moment-mx="calc(-1 * var(--spacing-space-1))"
+          class="group/moment relative flex select-none items-center gap-space-2 w-moment-w min-w-0 -mx-space-1 px-space-1 rounded-xs text-start text-tx cursor-default press-tint group-data-phone/peek:min-h-control-lg"
           aria-selected={activeKey === key}
           data-active={activeKey === key ? "" : undefined}
           data-find-row

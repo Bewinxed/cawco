@@ -53,5 +53,5 @@ export const menuItemVariants = tv({
  * smaller, so it belongs to the rows it names.
  */
 export const menuHeadingVariants = tv({
-  base: "px-(--menu-text) pt-space-2 pb-space-1 type-meta text-tx-2 coarse:px-(--menu-text-coarse)",
+  base: "px-menu-text pt-space-2 pb-space-1 type-meta text-tx-2 coarse:px-menu-text-coarse",
 });

@@ -215,7 +215,7 @@
   <div data-slot="update-card-card" class="flex min-w-0 flex-col gap-space-1">
     <h2
       data-slot="title"
-      class="mark-line m-0 flex items-center gap-space-2 pe-(--x-room) type-label wrap-anywhere text-tx"
+      class="mark-line m-0 flex items-center gap-space-2 pe-x-room type-label wrap-anywhere text-tx"
     >
       {#if notice.failed}
         <IconError aria-hidden="true" class="size-icon-16 shrink-0 text-red" />
@@ -280,7 +280,7 @@
            trailing edge. -->
       <div
         data-slot="actions"
-        class="sticky bottom-0 z-1 mt-space-1 flex flex-wrap items-center justify-end gap-space-1 bg-bg before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-(--fade-len) before:bg-linear-to-b/srgb before:from-transparent before:to-bg before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100"
+        class="sticky bottom-0 z-1 mt-space-1 flex flex-wrap items-center justify-end gap-space-1 bg-bg before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-fade-len before:bg-linear-to-b/srgb before:from-transparent before:to-bg before:opacity-0 before:transition-[opacity] before:duration-(--duration-fast) before:ease-out data-stuck:before:opacity-100"
         {@attach held}
       >
         {#if showConfigure}
@@ -288,14 +288,13 @@
             data-settings
             class={[
               "shrink",
-              notes !== null && "ms-(--settings-hang) me-auto",
-              notes === null && "last:me-(--settings-hang)",
+              notes !== null && "-ms-update-settings-hang me-auto",
+              notes === null && "last:-me-update-settings-hang",
             ]}
             href="/config/updates"
             label="Configure update behaviour"
             ring={notes === null ? "inset-last" : undefined}
             size="sm"
-            style="--settings-hang: calc(-1 * (1px + var(--spacing-space-3)));"
             variant="link"
             width="shrink"
           />
@@ -321,7 +320,7 @@
             expanded="unfilled"
             size="sm"
             toggle="last"
-            style="--end: calc(var(--spacing-space-3) - 1px - var(--spacing-icon-16) * 4.25 / 24); --toggle-start: calc(var(--spacing-space-3) + var(--spacing-space-2) - var(--end));"
+            style="--end: var(--spacing-update-toggle-end); --toggle-start: var(--spacing-update-toggle-start)"
             variant="ghost"
           >
             <span>{open ? "Hide changes" : "Show changes"}</span>

@@ -74,7 +74,7 @@
 {#if parked}
   <div
     bind:this={line}
-    class={cn("min-w-0 ps-(--ask-indent,0) pe-(--ask-end,0)", className)}
+    class={cn("min-w-0 ps-ask-indent pe-ask-end", className)}
     data-stop-parked={job.projectId}
     data-stop-kind={job.kind}
     data-phase={job.phase}

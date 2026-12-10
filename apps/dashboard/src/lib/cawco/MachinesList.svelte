@@ -67,14 +67,10 @@
   );
   /** A row led by a machine's tile: in the sheet, the tile on the glyph's box's centre. */
   const tileRow = $derived(
-    rail
-      ? "gap-(--tile-lead) ps-(--tile-lead) pe-space-2"
-      : "gap-space-2 px-space-2"
+    rail ? "gap-lead-pad ps-lead-pad pe-space-2" : "gap-space-2 px-space-2"
   );
   /** The glyph's box: the sheet's nav row's (space-5), or the glyph's own. */
   const glyphBox = "w-icon-16";
-  const TILE_LEAD =
-    "calc(var(--spacing-space-3) - (var(--spacing-row-compact) - var(--spacing-space-4)) / 2)";
 
   /** Each machine the fleet lists that an install is bringing back: its row is that install's. */
   const returning = $derived(
@@ -241,7 +237,6 @@
           tileRow,
         ]}
         data-waiting={machine.machineId}
-        style:--tile-lead={rail ? TILE_LEAD : undefined}
       >
         <MachineRow
           hue={machineHue(0, false)}
@@ -347,7 +342,6 @@
       <li
         data-machine={machine.machineId}
         style:--fault-end="var(--spacing-space-2)"
-        style:--fault-indent={"calc(var(--spacing-space-2) * 2 + var(--spacing-icon-16))"}
       >
         {#if back}
           <!-- A machine coming back: its own row grows into its install's, its name kept. -->
@@ -360,7 +354,6 @@
                 "flex w-full min-h-space-8 items-center rounded-sm py-space-1 text-tx transition-control coarse:min-h-control-lg hover:bg-ui press-tint focus-inset",
                 tileRow,
               ]}
-              style:--tile-lead={rail ? TILE_LEAD : undefined}
               tabindex="-1"
             >
               <MachineRow

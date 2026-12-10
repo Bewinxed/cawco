@@ -118,13 +118,11 @@
   class={elevatedVariants({
     look: "float",
     class:
-      "fixed inset-x-space-3 bottom-(--off-bottom) z-(--z) flex min-h-(--min-h) w-fit flex-wrap items-center justify-center gap-space-1 mx-auto py-space-1 pr-space-1 pl-space-3 max-phone:bottom-(--off-bottom-phone)",
+      "fixed inset-x-space-3 bottom-(--off-bottom) z-(--z) flex min-h-bulk-bar-min-h w-fit flex-wrap items-center justify-center gap-space-1 mx-auto py-space-1 pr-space-1 pl-space-3 max-phone:bottom-bulk-bar-off-bottom-phone",
   })}
   role="toolbar"
   style:--z="calc(var(--layer-bar) + 10)"
   style:--off-bottom="var(--float-foot)"
-  style:--off-bottom-phone={"calc(var(--composer-top) + var(--spacing-space-2))"}
-  style:--min-h="calc(var(--spacing-control-sm) + var(--spacing-space-2))"
 >
   {#if run}
     <!-- The change in flight, drawn where it was asked for. -->

@@ -550,9 +550,9 @@
       <div
         class="flex min-h-0 min-w-0 w-(--thread-w) max-h-(--thread-h) flex-col gap-space-2"
         data-slot="thread-panel"
-        style:--thread-h="calc(var(--room) - 2 * var(--spacing-space-3) - 2px)"
+        style:--thread-h={"calc(var(--room) - 2 * var(--spacing-space-3) - 2 * var(--border-w))"}
         style:--thread-w="calc(min(calc(var(--spacing) * 110), {place.span}px) -
-        2px)"
+        2 * var(--border-w))"
       >
         {@render thread(pin)}
       </div>

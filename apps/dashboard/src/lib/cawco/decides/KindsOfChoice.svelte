@@ -250,9 +250,7 @@
 {/snippet}
 
 {#snippet panel(headId: string)}
-  <div
-    class="@container/kinds flex max-h-(--pop-max-h) min-h-0 min-w-0 flex-col"
-  >
+  <div class="@container/kinds flex max-h-none min-h-0 min-w-0 flex-col">
     <header class="flex min-w-0 items-start gap-x-space-3 p-space-3">
       <div class="flex min-w-0 flex-auto flex-col gap-space-1">
         <h2 class="m-0 type-title text-balance text-tx" id={headId}>
@@ -333,12 +331,11 @@
         aria-labelledby="{uid}-head"
         customAnchor={anchor}
         gap="none"
-        height="room"
+        class="w-kinds-of-choice-pop-w"
+        height="available"
         overflow="clip"
         pad="none"
         side="bottom"
-        style="--pop-w: min(calc(var(--spacing) * 176), calc(100vw - 2 * var(--kit-gutter))); --pop-max-h: none"
-        width="room"
       >
         {#if who.kindsOpen}
           {@render panel(`${uid}-head`)}

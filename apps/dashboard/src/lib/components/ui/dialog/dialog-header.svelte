@@ -5,13 +5,13 @@
   /** The room under it before the content: the grid's gap, or a report's
       wider one (ErrorDialog, its text set apart from its title). */
   const dialogHeaderVariants = tv({
-    base: "absolute inset-x-0 top-0 z-2 flex lead-axis lead-hang gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-[calc(var(--spacing-space-2)*2+--spacing(1.5))]",
+    base: "absolute inset-x-0 top-0 z-2 flex lead-axis lead-hang gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-dialog-head-top-phone",
     variants: {
       foot: { report: "pb-space-6" },
       /** Its line ended by the dialog's Close (ui/layer-close): its words
           end clear of it, by its width and the header's gap. */
       closed: {
-        true: "phone:pe-[calc(var(--spacing-space-4)+var(--spacing-control-md)+var(--spacing-space-3))] max-phone:pe-[calc(--spacing(4)+var(--spacing-control-md)+var(--spacing-space-3))]",
+        true: "phone:pe-dialog-head-end max-phone:pe-dialog-head-end",
       },
     },
   });
