@@ -364,17 +364,23 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
 /* The rendered markdown under a wrapper that cannot pass Markdown's \`.prose\`
    root a class (ToolProse): the root, its blocks, its headings, a heading
    after the first block and a list item after the first. Each carries the
-   wrapper and \`.prose\`, so it outranks app.css's \`.prose\` rules in the same
-   layer by weight. */
+   wrapper and \`.prose\`, so it outranks the plugin's own rules
+   (typography.config.ts) in the same layer by weight. */
 @custom-variant prose-root (& .prose);
 @custom-variant prose-block (& .prose > *);
 @custom-variant prose-heading (& .prose :is(h1, h2, h3, h4, h5, h6):not(:where([class~="not-prose"], [class~="not-prose"] *)));
 @custom-variant prose-block-heading (& .prose > :is(h1, h2, h3, h4):where(:not(:first-child)));
-@custom-variant prose-item (& .prose li:where(:not(:first-child)));`;
+@custom-variant prose-item (& .prose li:where(:not(:first-child)));
+
+/* Inline code in the rendered markdown, on the \`.prose\` root that names it
+   (ui/markdown \`PROSE\`): a code span outside a fence, as the plugin's own
+   \`prose-code\` reaches every code element and leaves a \`.not-prose\`
+   subtree alone. */
+@custom-variant prose-chip (& :is(:where(:not(pre) > code):not(:where([class~="not-prose"], [class~="not-prose"] *))));`;
 
 /** Names Tailwind or the house already give a variant, or begin a functional one. */
 const RESERVED =
-  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-block|prose-heading|prose-block-heading|prose-item|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
+  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-block|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
 
 interface Pair {
   attr: string;
