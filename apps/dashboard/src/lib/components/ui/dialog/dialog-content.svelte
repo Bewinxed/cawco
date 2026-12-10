@@ -107,6 +107,7 @@
   import { Dialog as DialogPrimitive } from "bits-ui";
   import type { Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
   import { grabberVariants } from "#lib/components/ui/drawer/drawer-content.svelte";
   import { pressable } from "#lib/components/ui/floating-presence.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
@@ -119,7 +120,6 @@
   import DialogOverlay from "./dialog-overlay.svelte";
   import DialogPresence from "./dialog-presence.svelte";
   import { HeadRoom, provideHeadRoom } from "./head-room.svelte.js";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     ref = $bindable(null),

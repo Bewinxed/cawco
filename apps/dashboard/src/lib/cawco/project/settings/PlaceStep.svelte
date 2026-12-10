@@ -22,6 +22,7 @@
   import MachinePick from "./MachinePick.svelte";
   import { FORM_FIELD, FORM_LABEL, OPENED_FORM } from "./opened-form";
   import type { FleetMachine } from "./records";
+
   const primary = claimPrimary();
 
   let {

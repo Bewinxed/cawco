@@ -14,12 +14,12 @@
   import type { Snippet } from "svelte";
   import { onMount } from "svelte";
   import ScreenEdges from "#lib/cawco/ScreenEdges.svelte";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
   import { endSkeletonHydrationCheck } from "#lib/components/ui/skeleton/hydration-check.js";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
   import { trackKeyed } from "#lib/platform/motion/keyed.svelte.js";
   import { trackVisibleViewport } from "#lib/platform/visible-viewport.svelte.js";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let { children }: { children: Snippet } = $props();
   /** The page is a surface: it holds one primary (ui/button primary-seat). */

@@ -32,6 +32,7 @@
     type TailNote,
   } from "./transcript/DelegateTail.svelte";
   import { askDetailOf, askQuestionsOf } from "./transcript/present";
+
   const primary = claimPrimary();
 
   let { id, open }: { id: string; open?: string } = $props();

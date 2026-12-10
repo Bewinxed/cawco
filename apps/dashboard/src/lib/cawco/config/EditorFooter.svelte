@@ -46,6 +46,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { IconTrash } from "#lib/icons.js";
   import StickyFoot from "./StickyFoot.svelte";
+
   const primary = claimPrimary();
 
   let {

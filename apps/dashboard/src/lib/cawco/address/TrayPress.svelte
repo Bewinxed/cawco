@@ -30,6 +30,7 @@
     /** The ↗'s class, for a button whose size leaves its icon unsized. */
     iconClass?: string;
   } = $props();
+
   const claim = claimPrimary();
 </script>
 
