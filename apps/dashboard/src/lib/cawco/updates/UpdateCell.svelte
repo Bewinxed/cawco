@@ -50,7 +50,7 @@
         {:else}
           <Badge size="cell-tall" variant={cell.fail ? "destructive" : "ghost"}>
             {#if cell.fail}
-              <span class="size-1.5 shrink-0 rounded-pill bg-red" data-box
+              <span class="size-1.5 shrink-0 rounded-pill bg-danger" data-box
               ></span>
             {:else if cell.icon === "clock"}
               <IconClock class="shrink-0" />

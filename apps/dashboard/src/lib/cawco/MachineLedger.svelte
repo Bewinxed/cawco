@@ -89,7 +89,7 @@
                   <span
                     data-box
                     class="size-1.5 shrink-0 rounded-pill {on
-                      ? 'bg-green'
+                      ? 'bg-success'
                       : 'bg-tx-2'}"
                   ></span>
                 </span>

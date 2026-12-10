@@ -86,7 +86,7 @@
       />
     </g>
     <g
-      class="transform-fill origin-center text-green transition-[opacity,scale] duration-(--duration-base) ease-out shown-false:scale-60 shown-false:opacity-0 motion-reduce:duration-(--duration-fast) motion-reduce:shown-false:scale-100"
+      class="transform-fill origin-center text-success transition-[opacity,scale] duration-(--duration-base) ease-out shown-false:scale-60 shown-false:opacity-0 motion-reduce:duration-(--duration-fast) motion-reduce:shown-false:scale-100"
       data-shown={finished}
     >
       <polyline

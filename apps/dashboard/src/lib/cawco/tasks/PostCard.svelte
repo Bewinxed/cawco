@@ -120,7 +120,7 @@
           <span
             data-num
             data-slot="count"
-            class="num self-end type-meta text-tx-2 data-over:text-red"
+            class="num self-end type-meta text-tx-2 data-over:text-danger"
             data-over={length > POST_LIMIT || undefined}
             title={words.countTitle}>{length}/{POST_LIMIT}</span
           >

@@ -119,7 +119,7 @@
             aria-hidden="true"
             class={[
               "size-1.5 rounded-pill",
-              machine?.status === "online" ? "bg-green" : "bg-tx-2",
+              machine?.status === "online" ? "bg-success" : "bg-tx-2",
             ]}
             data-box
           ></span>
@@ -199,7 +199,7 @@
           <StepMark state="failed" />
           <p
             data-slot="headline"
-            class="m-0 type-label text-red"
+            class="m-0 type-label text-danger"
             aria-live="assertive"
           >
             {words.headline}
@@ -244,7 +244,7 @@
       />
     {/if}
     {#if refused}
-      <p class="m-0 type-meta text-red" aria-live="polite">
+      <p class="m-0 type-meta text-danger" aria-live="polite">
         {refused}
       </p>
     {/if}
