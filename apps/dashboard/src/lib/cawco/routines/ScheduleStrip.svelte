@@ -237,7 +237,7 @@
             <span
               data-mark-label
               class={[
-                "absolute bottom-0 start-0 mono-figure whitespace-nowrap translate-x-(--keep)",
+                "absolute bottom-0 start-0 type-code num leading-none whitespace-nowrap translate-x-(--keep)",
                 crowded.has(mark.at) && "invisible",
               ]}>{mark.text}</span
             >

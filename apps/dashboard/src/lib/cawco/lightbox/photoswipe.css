@@ -92,7 +92,7 @@
         overflow-wrap: anywhere;
       }
       & .path {
-        font-family: var(--font-mono);
+        @apply type-code;
       }
       & a {
         white-space: nowrap;
