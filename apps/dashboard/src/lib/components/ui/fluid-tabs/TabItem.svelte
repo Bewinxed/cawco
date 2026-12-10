@@ -163,7 +163,7 @@
   data-slot="ff-tab"
   data-ff-tab
   class={cn(
-    "group/ff-tab relative flex h-tab-item-item min-w-0 flex-initial items-center rounded-tab-item-shape text-tx-2",
+    "group/ff-tab relative flex h-tab-item-item min-w-0 flex-initial items-center sc-concentric in-variant-flat:rounded-sm text-tx-2",
     "[&>:where(:not([data-slot=hit],[data-slot=over]))]:relative [&>:where(:not([data-slot=hit]))]:z-3",
     "data-trailed:pe-tab-end-pad",
     "data-tab-item-selected:text-tx hover-hover:data-ghosted:not-data-tab-item-selected:text-tx",
