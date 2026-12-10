@@ -56,6 +56,7 @@
     --ground-float: light-dark(oklch(99.0123% 0 95.2193), #282726);
     --glass: color-mix(in oklab, var(--ground) 72%, transparent);
     --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+    --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
     --color-ui: light-dark(var(--day-ui), #282726);
     --color-ui-2: light-dark(var(--day-ui-2), #343331);
     --color-ui-3: light-dark(var(--day-ui-3), #403e3c);
@@ -182,6 +183,7 @@
     --ground-float: light-dark(oklch(99.0123% 0 95.2193), #343331);
     --glass: color-mix(in oklab, var(--ground) 72%, transparent);
     --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+    --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
     --color-ui: light-dark(var(--day-ui), #343331);
     --color-ui-2: light-dark(var(--day-ui-2), #403e3c);
     --color-ui-3: light-dark(var(--day-ui-3), #4c4a47);
@@ -320,6 +322,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #100f0f);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #1c1b1a);
       --color-ui-2: light-dark(var(--day-ui-2), #282726);
       --color-ui-3: light-dark(var(--day-ui-3), #343331);
@@ -452,6 +455,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #1c1b1a);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #1c1b1a);
       --color-ui-2: light-dark(var(--day-ui-2), #282726);
       --color-ui-3: light-dark(var(--day-ui-3), #343331);
@@ -584,6 +588,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #282726);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #282726);
       --color-ui-2: light-dark(var(--day-ui-2), #343331);
       --color-ui-3: light-dark(var(--day-ui-3), #403e3c);
@@ -720,6 +725,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #343331);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #343331);
       --color-ui-2: light-dark(var(--day-ui-2), #403e3c);
       --color-ui-3: light-dark(var(--day-ui-3), #4c4a47);
@@ -873,6 +879,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #403e3c);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #403e3c);
       --color-ui-2: light-dark(var(--day-ui-2), #4c4a47);
       --color-ui-3: light-dark(var(--day-ui-3), #575653);
@@ -1046,6 +1053,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #4c4a47);
       --color-ui-2: light-dark(var(--day-ui-2), #575653);
       --color-ui-3: light-dark(var(--day-ui-3), #6f6e69);
@@ -1239,6 +1247,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #575653);
       --color-ui-2: light-dark(var(--day-ui-2), #6f6e69);
       --color-ui-3: light-dark(var(--day-ui-3), #878580);
@@ -1440,6 +1449,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -1640,6 +1650,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -1847,6 +1858,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -2051,6 +2063,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -2255,6 +2268,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -2444,6 +2458,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -2621,6 +2636,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -2786,6 +2802,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -2951,6 +2968,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #343331);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #343331);
       --color-ui-2: light-dark(var(--day-ui-2), #403e3c);
       --color-ui-3: light-dark(var(--day-ui-3), #4c4a47);
@@ -3104,6 +3122,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #403e3c);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #403e3c);
       --color-ui-2: light-dark(var(--day-ui-2), #4c4a47);
       --color-ui-3: light-dark(var(--day-ui-3), #575653);
@@ -3277,6 +3296,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #4c4a47);
       --color-ui-2: light-dark(var(--day-ui-2), #575653);
       --color-ui-3: light-dark(var(--day-ui-3), #6f6e69);
@@ -3470,6 +3490,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #575653);
       --color-ui-2: light-dark(var(--day-ui-2), #6f6e69);
       --color-ui-3: light-dark(var(--day-ui-3), #878580);
@@ -3671,6 +3692,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -3871,6 +3893,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -4078,6 +4101,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -4282,6 +4306,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -4486,6 +4511,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -4675,6 +4701,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -4852,6 +4879,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
@@ -5017,6 +5045,7 @@
       --ground-float: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
       --glass: color-mix(in oklab, var(--ground) 72%, transparent);
       --glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);
+      --ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);
       --color-ui: light-dark(var(--day-ui), #6f6e69);
       --color-ui-2: light-dark(var(--day-ui-2), #878580);
       --color-ui-3: light-dark(var(--day-ui-3), #9f9d96);
