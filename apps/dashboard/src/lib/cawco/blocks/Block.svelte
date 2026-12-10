@@ -27,6 +27,7 @@
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconArrowDown,
     IconArrowUp,
@@ -110,7 +111,10 @@
   data-narrow={width === "narrow" || undefined}
   data-slot="block"
   aria-labelledby={headId}
-  class="group/block relative flex min-w-0 flex-col gap-space-2 data-dragging:rounded-lg data-dragging:bg-bg-2 data-dragging:-outline-offset-1 data-dragging:outline-1 data-dragging:outline-ui-2 data-dragging:outline-dashed"
+  class={[
+    "group/block relative flex min-w-0 flex-col gap-space-2 data-dragging:rounded-lg data-dragging:-outline-offset-1 data-dragging:outline-1 data-dragging:outline-ui-2 data-dragging:outline-dashed",
+    drag.dragging === id && wellVariants({ flush: true }),
+  ]}
   data-block={id}
   data-body={body}
   data-dragging={drag.dragging === id ? "" : undefined}

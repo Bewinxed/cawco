@@ -36,6 +36,7 @@
   import type { Attachment } from "svelte/attachments";
   import { SvelteSet } from "svelte/reactivity";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconRefresh } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
 
@@ -130,7 +131,10 @@
   {#if inset === "rail"}
     <span aria-hidden="true" class="w-row-compact flex-none"></span>
   {/if}
-  <div class="flex min-w-0 flex-1 flex-col gap-space-1">
+  <div
+    class="flex min-w-0 flex-1 flex-col gap-space-1"
+    {@attach highlight({ rows: "li > button" })}
+  >
     {#if unanswered}
       <p class="m-0 text-caution type-meta" data-slot="no-answer">
         {commentWords.changedNoAnswer}
@@ -147,7 +151,7 @@
           {#if step && line.anchor}
             {@const anchor = line.anchor}
             <button
-              class="flex w-full min-w-0 items-start gap-space-1 rounded-xs border-none bg-transparent p-0 text-start type-meta mark-line can-hover:hover:bg-ui"
+              class="press-tint flex w-full min-w-0 items-start gap-space-1 rounded-xs border-none bg-transparent p-0 text-start type-meta mark-line"
               onclick={() => step(anchor)}
               type="button"
             >
