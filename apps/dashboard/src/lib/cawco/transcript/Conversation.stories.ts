@@ -70,3 +70,39 @@ export default {
 
 /** Your run of three messages between the agent's turns, chips in both. */
 export const YourRunAndChips = {};
+
+/** A reply that heads its parts: a title, two sections and a part of one, with a list and a table under them. */
+export const ReplyWithHeadings = {
+  args: {
+    turns: [
+      { you: true, words: "Write up what the release changes." },
+      {
+        you: false,
+        words: [
+          "# Release 0.14",
+          "",
+          "Three changes ship tonight, all behind the migration check.",
+          "",
+          "## The hub",
+          "",
+          "- It restarts `cawco-hub` only after its migrations land.",
+          "- A session no longer sees a half-written database.",
+          "  - Sessions started mid-migration wait for it.",
+          "",
+          "### Migrations",
+          "",
+          "| Migration | Took |",
+          "| --- | --- |",
+          "| 0525 artifact draws | 1.3s |",
+          "| 0524 ledger cursor | 0.4s |",
+          "",
+          "## The board",
+          "",
+          "The board reads `--font-sans` and `--font-mono` from one place, so a face changes every role at once.",
+          "",
+          "A second paragraph under the same heading, to show the gap between two.",
+        ].join("\n"),
+      },
+    ],
+  },
+};

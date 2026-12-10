@@ -314,7 +314,7 @@ sheet.textContent = `
   .rect[data-bare] { outline-offset:calc(var(--spacing) * 0.5); }
   .rect[data-rest] { outline-style:none; }
   .rect[data-root] { outline-style:dashed; outline-offset:calc(-1 * (var(--spacing-space-1) + 1px)); background:none; }
-  .label { position:fixed; top:0; left:0; pointer-events:none; max-width:100%; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:var(--spacing-space-1) var(--spacing-space-2); border-radius:var(--radius-xs); background:var(--color-bg); color:var(--color-tx); font:var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); box-shadow:var(--edge-float-shadow); }
+  .label { position:fixed; top:0; left:0; pointer-events:none; max-width:100%; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:var(--spacing-space-1) var(--spacing-space-2); border-radius:var(--radius-xs); background:var(--color-bg); color:var(--color-tx); font:var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); box-shadow:var(--edge-flat-shadow), var(--float-shadow); }
 `;
 const layer = document.createElement("div");
 layer.className = "layer";
