@@ -132,7 +132,7 @@
       variant="ghost"
       width="shrink"
     >
-      <span class="flex-none type-code leading-sm text-tx-2">{id}</span>
+      <span class="flex-none type-code text-tx-2">{id}</span>
       {#if byId.get(id)}
         <span
           class="min-w-0 overflow-clip type-label text-tx text-ellipsis whitespace-nowrap"
@@ -309,9 +309,7 @@
                   onclick={() => write(each.id)}
                   type="button"
                 >
-                  <span class="flex-none type-code leading-sm text-tx-2"
-                    >{each.id}</span
-                  >
+                  <span class="flex-none type-code text-tx-2">{each.id}</span>
                   <span
                     class="min-w-0 overflow-clip type-label text-tx text-ellipsis whitespace-nowrap"
                     >{each.title}</span

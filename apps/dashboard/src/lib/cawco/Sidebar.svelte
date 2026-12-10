@@ -884,7 +884,7 @@
                      icon in its own box (its face is Nunito, not a label's),
                      a body line tall. -->
                   <span
-                    class="inline-flex items-center h-wordmark-h wordmark text-base min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx"
+                    class="inline-flex items-center h-wordmark-h wordmark min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx"
                     data-box>Caw&amp;Co</span
                   >
                 </a>

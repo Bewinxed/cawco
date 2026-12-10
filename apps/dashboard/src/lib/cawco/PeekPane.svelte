@@ -605,9 +605,7 @@
                 >{toolWord(message.metadata?.toolName ?? message.content)}</span
               >
               {#if glanceOf(message)}
-                <code class="truncate type-code leading-sm"
-                  >{glanceOf(message)}</code
-                >
+                <code class="truncate type-code">{glanceOf(message)}</code>
               {/if}
             </p>
           {:else if message.type === "user"}
