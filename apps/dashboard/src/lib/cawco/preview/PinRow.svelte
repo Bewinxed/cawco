@@ -127,7 +127,7 @@
             gone ? "text-tx-2" : "text-tx",
           ]}
           >{#each segments(title, marked) as part, at (at)}{#if part.hit}<mark
-                class="rounded-xs bg-accent/20 text-inherit">{part.text}</mark
+                class="rounded-xs bg-highlight text-inherit">{part.text}</mark
               >{:else}{part.text}{/if}{/each}</span
         >
         <span
@@ -146,7 +146,7 @@
             "text-tx",
           ]}
           >{#each segments(wordsOf(pin, firstWords, marked), marked) as part, at (at)}{#if part.hit}<mark
-                class="rounded-xs bg-accent/20 text-inherit">{part.text}</mark
+                class="rounded-xs bg-highlight text-inherit">{part.text}</mark
               >{:else}{part.text}{/if}{/each}</span
         >
       {/if}
@@ -228,7 +228,7 @@
                 class="me-space-3 font-medium text-needs"
                 data-slot="new-answer">{said.newAnswer}</span
               >{/if}{#each segments(marked.length > 0 ? aroundHit(back.text, marked) : back.text, marked) as part, at (at)}{#if part.hit}<mark
-                  class="rounded-xs bg-accent/20 text-inherit">{part.text}</mark
+                  class="rounded-xs bg-highlight text-inherit">{part.text}</mark
                 >{:else}{part.text}{/if}{/each}</span
           ></span
         >

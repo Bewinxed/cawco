@@ -117,7 +117,7 @@
 {#if !expired}
   <!-- The overlay: a card centred in the browser well, over the stream. -->
   <div
-    class="absolute inset-0 z-2 grid place-items-center bg-bg/72"
+    class="absolute inset-0 z-2 grid place-items-center bg-veil"
     data-slot="passkey-qr-overlay"
     transition:appear
   >

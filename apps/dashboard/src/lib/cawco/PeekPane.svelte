@@ -545,7 +545,7 @@
       {damagedWords(row.damaged)}
     </p>
   {:else if stale}
-    <p class="border-t border-ui-2/50 px-4 py-3 type-meta text-tx-2">
+    <p class="border-t border-line px-4 py-3 type-meta text-tx-2">
       {UNKNOWN_HINT}
     </p>
   {/if}
@@ -554,7 +554,7 @@
        Capped, because a peek is a glance — a forty-step plan scrolls inside
        its own section rather than pushing the tail off. -->
   {#if progress && progress.total > 0}
-    <div class="flex flex-col border-t border-ui-2/50 pb-3">
+    <div class="flex flex-col border-t border-line pb-3">
       <p class="px-4 pt-3 pb-space-1 type-label">
         {planWords.plan}<span class="ms-space-3 text-tx-2"
           >{progress.done} of {progress.total}</span
@@ -577,7 +577,7 @@
        and drawing the next row over them. -->
   {#key target.viewId}
     <div
-      class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto border-t border-ui-2/50 px-4 py-3 [&>*]:shrink-0"
+      class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto border-t border-line px-4 py-3 [&>*]:shrink-0"
       {@attach followTail()}
     >
       {#if session?.loading && tail.length === 0}
@@ -609,7 +609,7 @@
           {:else if message.type === "user.peer"}
             <!-- The one voice worth tinting: what the session was asked. -->
             <p
-              class="line-clamp-4 rounded-lg bg-accent/10 px-3 py-2 type-body wrap-break-word whitespace-pre-wrap"
+              class="line-clamp-4 rounded-lg bg-highlight px-3 py-2 type-body wrap-break-word whitespace-pre-wrap"
             >
               {message.content}
             </p>
@@ -631,7 +631,7 @@
           <p class="type-body wrap-break-word whitespace-pre-wrap">
             {streamed}
             <span
-              class="inline-block h-icon-16 w-space-1 rounded-xs bg-accent/60 align-text-bottom"
+              class="inline-block h-icon-16 w-space-1 rounded-xs bg-accent align-text-bottom"
             ></span>
           </p>
         {/if}

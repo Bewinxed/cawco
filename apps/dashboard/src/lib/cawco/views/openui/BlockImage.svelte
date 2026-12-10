@@ -94,7 +94,7 @@
   {#if src && failed !== src && option}
     <img
       {alt}
-      class="block h-auto w-full rounded-sm outline-1 -outline-offset-1 outline-tx/10"
+      class="block h-auto w-full rounded-sm outline-1 -outline-offset-1 outline-image-edge"
       data-option-picture
       decoding="async"
       loading="lazy"
@@ -112,7 +112,7 @@
       <img
         bind:this={shown}
         {alt}
-        class="block h-auto w-full rounded-sm outline-1 -outline-offset-1 outline-tx/10"
+        class="block h-auto w-full rounded-sm outline-1 -outline-offset-1 outline-image-edge"
         data-block-picture
         data-caption={caption || undefined}
         decoding="async"
