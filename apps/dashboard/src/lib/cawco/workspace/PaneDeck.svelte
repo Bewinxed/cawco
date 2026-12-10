@@ -49,7 +49,7 @@
 <!-- Parked by delta. `--spacing-space-3` is `GAP` in deck.svelte.ts; keep them equal. -->
 <div
   data-lifted={deck.lifted || undefined}
-  class="group/deck relative min-h-0 min-w-0 flex-auto touch-pan-x touch-pan-y overflow-hidden bg-bg-2"
+  class="group/deck relative min-h-0 min-w-0 flex-auto touch-pan-x touch-pan-y overflow-hidden"
   style:--park-up="translate3d(0, calc(-100% - var(--spacing-space-3)), 0)"
   style:--park-here="translate3d(0, 0, 0)"
   style:--park-down="translate3d(0, calc(100% + var(--spacing-space-3)), 0)"

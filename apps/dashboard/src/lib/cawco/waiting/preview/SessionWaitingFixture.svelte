@@ -250,7 +250,10 @@
 
 {#snippet conversation()}
   <!-- The pane: its turns under the floating bar, then the composer docked over its foot. -->
-  <div class="relative flex min-h-0 flex-auto flex-col bg-bg" data-slot="pane">
+  <div
+    class="relative flex min-h-0 flex-auto flex-col ground-here"
+    data-slot="pane"
+  >
     <div
       class={[
         "min-h-0 flex-auto overflow-hidden px-space-6 max-desk:px-space-4",
@@ -319,7 +322,7 @@
 {#if caw}
   <!-- A project's page with Caw's panel docked beside it, a conversation's width. -->
   <div
-    class="flex h-(--fixture-h) overflow-clip bg-bg-2 text-tx"
+    class="flex h-(--fixture-h) overflow-clip text-tx"
     data-slot="caw-fixture"
     style:--fixture-h="{height}px"
   >
@@ -340,7 +343,7 @@
     >
       <div class="flex w-95 flex-col max-desk:m-0 max-desk:rounded-none">
         <div class="absolute inset-x-0 top-0 z-2">
-          <BarFloat tint="bg-bg">
+          <BarFloat tint="ground-here">
             {#snippet trailing()}
               <BarGlass form="group">
                 <BarItem
@@ -375,7 +378,7 @@
   </div>
 {:else}
   <div
-    class="relative isolate flex h-(--fixture-h) flex-col overflow-clip bg-bg-2 text-tx"
+    class="relative isolate flex h-(--fixture-h) flex-col overflow-clip text-tx"
     data-slot="session-fixture"
     style:--fixture-h="{height}px"
   >

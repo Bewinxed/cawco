@@ -52,6 +52,7 @@
   import { reasonShort } from "@cawco/core/artifact-needs";
   import { reasonLine } from "@cawco/core/words/artifact-needs";
   import { artifactWords } from "@cawco/core/words/artifacts";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { theme } from "#lib/theme.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { thumbnailUrl } from "../artifact-api";
@@ -120,10 +121,13 @@
        over the well, out of its flow, so a page taller than 3:4 never
        sizes it. -->
   <span
-    class={[
-      "relative grid aspect-(--shape) place-items-center overflow-clip rounded-sm bg-bg-2 after:pointer-events-none after:absolute after:inset-0 after:rounded-inherit after:border after:border-ui-2",
-      waiting && "mask-(--hole-mask)",
-    ]}
+    class={wellVariants({
+      flush: true,
+      class: [
+        "relative grid aspect-(--shape) place-items-center overflow-clip rounded-sm after:pointer-events-none after:absolute after:inset-0 after:rounded-inherit after:border after:border-ui-2",
+        waiting && "mask-(--hole-mask)",
+      ],
+    })}
     data-files-thumb={pictured ? "picture" : "glyph"}
     style:--shape="1 / {shape(artifact)}"
     style:--hole={waiting ? "var(--spacing-dot-hole)" : undefined}

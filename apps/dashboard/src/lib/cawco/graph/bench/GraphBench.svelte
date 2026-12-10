@@ -572,7 +572,7 @@
        pads its own by the room the graph tells it. -->
   <div
     class={[
-      "h-full min-h-0 overflow-auto bg-bg p-space-4 scroll-timeline-transcript-head",
+      "h-full min-h-0 overflow-auto ground-here p-space-4 scroll-timeline-transcript-head",
       dark ? "scheme-dark" : "scheme-light",
     ]}
     {@attach frameSize(
@@ -640,7 +640,7 @@
      as a whole screen on the design graph's stage, its card stands below
      the stage's head (`--stage-room`, its top inset there). -->
 <div
-  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-graph-bench-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room in-data-cawco-headed:p-0"
+  class="flex h-dvh min-h-0 ground-here p-space-2 pt-graph-bench-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room in-data-cawco-headed:p-0"
 >
   <SideSurface
     label="Preview"

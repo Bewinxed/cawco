@@ -37,7 +37,7 @@
     <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
     <li
       class={[
-        "mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill bg-bg px-space-2 py-space-1 type-meta text-tx",
+        "mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill ground-here px-space-2 py-space-1 type-meta text-tx",
         edgeVariants({ rise: "flat" }),
       ]}
     >
@@ -52,7 +52,7 @@
     </li>
     <li
       class={[
-        "mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill bg-bg px-space-2 py-space-1 type-meta text-tx",
+        "mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill ground-here px-space-2 py-space-1 type-meta text-tx",
         edgeVariants({ rise: "flat" }),
       ]}
     >
