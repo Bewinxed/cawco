@@ -3,6 +3,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { chipParts, chipVariants } from "#lib/components/ui/chip/index.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
+  import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   /** Project chip + popover (§1.4, §2.7): pick, clear, or create a project. */
   import {
@@ -143,30 +144,23 @@
   {/snippet}
   {#if draft}
     <div class="ns-panel grid gap-space-2 p-space-1">
-      <label
-        data-slot="project-chip-field"
-        class="control control-field flex h-control-md max-phone:h-control-lg items-center gap-space-2 rounded-sm px-space-3"
-      >
-        <Files class="size-icon-16 flex-none text-tx-2" />
-        <input
+      <InputGroup.Root data-slot="project-chip-field" height="phone-lg">
+        <InputGroup.Addon><Files /></InputGroup.Addon>
+        <InputGroup.Input
           aria-label={spawnWords.project.name}
           autocapitalize="off"
-          class="type-body coarse:text-input-floor min-w-0 flex-1 p-0 text-tx placeholder:text-tx-2"
           oninput={(event) => onName(event.currentTarget.value)}
           placeholder={spawnWords.project.name}
           spellcheck="false"
           value={draft.name}
         />
-      </label>
-      <label
-        data-slot="project-chip-field"
-        class="control control-field flex h-control-md max-phone:h-control-lg items-center gap-space-2 rounded-sm px-space-3"
-      >
-        <Folder class="size-icon-16 flex-none text-tx-2" />
-        <input
+      </InputGroup.Root>
+      <InputGroup.Root data-slot="project-chip-field" height="phone-lg">
+        <InputGroup.Addon><Folder /></InputGroup.Addon>
+        <InputGroup.Input
           aria-label={spawnWords.project.path}
           autocapitalize="off"
-          class="min-w-0 flex-1 p-0 font-(family-name:--font-mono) type-body coarse:text-input-floor text-tx placeholder:text-tx-2"
+          face="mono"
           oninput={(event) => {
             if (draft) {
               draft = { ...draft, path: event.currentTarget.value };
@@ -178,7 +172,7 @@
           spellcheck="false"
           value={draft.path}
         />
-      </label>
+      </InputGroup.Root>
       <div
         data-slot="actions"
         class="mt-space-1 flex items-center justify-end gap-space-2"

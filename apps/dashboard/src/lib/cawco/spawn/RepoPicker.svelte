@@ -303,6 +303,7 @@
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import * as Command from "#lib/components/ui/command/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import pickersRepoImageBones from "#lib/components/ui/skeleton/bones/pickers-repo-image.bones.json";
@@ -920,14 +921,9 @@
 </script>
 
 <div data-slot="repo-picker" class="grid min-w-0 gap-space-2">
-  <label
-    data-slot="location-section-field"
-    class="control flex h-control-lg min-w-0 items-center gap-space-3 rounded-sm control-field pe-space-3"
-  >
-    <span class="grid w-row-compact flex-none place-items-center self-stretch"
-      ><Search class="size-icon-16 text-tx-2" /></span
-    >
-    <input
+  <InputGroup.Root data-slot="location-section-field" height="lg">
+    <InputGroup.Addon><Search /></InputGroup.Addon>
+    <InputGroup.Input
       aria-activedescendant={active
         ? optionId(rows.indexOf(active))
         : undefined}
@@ -938,17 +934,17 @@
       autocapitalize="off"
       autocomplete="off"
       autocorrect="off"
-      class="h-full min-w-0 flex-1 p-0 text-tx type-body coarse:text-input-floor placeholder:text-tx-2"
       data-autofocus={focus || undefined}
       oninput={(event) => search(event.currentTarget.value)}
       {onkeydown}
       placeholder={spawnWords.location.search}
       role="combobox"
       spellcheck="false"
+      tabindex={0}
       value={query}
       {@attach searchFirst}
     />
-  </label>
+  </InputGroup.Root>
 
   {#if owners.length > 1 && !pasted}
     <!-- One pick among the owners, its thumb travelling to the one picked
