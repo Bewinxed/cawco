@@ -1218,7 +1218,7 @@
       <Drawer.Root bind:open>
         <Drawer.Trigger
           aria-label={triggerLabel}
-          class="touch-hit w-full"
+          class="hitbox pointer-coarse:hitbox:touch-area w-full"
           data-strip-hit
           look={LOOKS[variant]}
           onkeydown={keyed}

@@ -17,6 +17,7 @@
  *   border-ui-2/50, tx/5   a faint rule, `line`
  *   border-caution/40      an off-scale value's edge: the caution ink
  *   bg-tx/5 (a hover)      the hover fill, `ui`
+ *   bg-ui/45 (chosen)      a chosen card's wash, the same `ui`
  *   decoration-current/35  a link's quiet underline, `line`
  *   fill|stroke-tx-2/55    spent usage, the faint ink `tx-3`
  *   placeholder text /50   a placeholder, the muted ink `tx-2`, as every
@@ -54,6 +55,7 @@ const MAP: Record<string, string> = {
   "border-tx/5": "border-line",
   "border-caution/40": "border-caution",
   "bg-tx/5": "bg-ui",
+  "bg-ui/45": "bg-ui",
   "decoration-current/35": "decoration-line",
   "fill-tx-2/55": "fill-tx-3",
   "stroke-tx-2/55": "stroke-tx-3",

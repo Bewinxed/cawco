@@ -327,13 +327,13 @@
         ><ResponseGlyph class="size-icon-16" /></span
       >
       <!-- Clipped along the line only, so the name's reach above and
-           below it (`pointer-hit`, `touch-hit`) is never cut. -->
+           below it (`hitbox`) is never cut. -->
       <span data-slot="ftitle" class="min-w-0 overflow-x-clip text-ellipsis"
         >{responses.lead}
         <button
           aria-busy={opening}
           data-slot="aname"
-          class="select-none pointer-hit touch-hit py-0 px-0 text-tx underline decoration-line underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 focus-visible:rounded-xs hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
+          class="select-none hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area py-0 px-0 text-tx underline decoration-line underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 focus-visible:rounded-xs hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
           onclick={openResponses}
           title="Open {responses.title}"
           type="button"
