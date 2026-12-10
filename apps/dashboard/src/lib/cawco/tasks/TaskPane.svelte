@@ -429,9 +429,7 @@
       <div data-slot="meta" class="flex flex-wrap items-center gap-space-2">
         <!-- Its id, which no bar prints: the facts' first, as the board's
              card leads with it. -->
-        <span data-slot="id" class="type-code leading-sm text-tx-2"
-          >{taskId}</span
-        >
+        <span data-slot="id" class="type-code text-tx-2">{taskId}</span>
         <div class="min-w-0 flex-auto">
           <SkeletonOf
             label={waitWords.task}
