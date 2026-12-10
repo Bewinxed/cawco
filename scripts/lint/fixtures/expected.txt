@@ -161,3 +161,4 @@ scripts/lint/fixtures/design/planted-house-classes.svelte:23:14 design/no-unknow
 scripts/lint/fixtures/design/planted-house-classes.svelte:25:19 house/z-layer
 scripts/lint/fixtures/design/planted-house-classes.svelte:27:28 house/z-layer
 scripts/lint/fixtures/design/planted-house-classes.svelte:28:20 house/no-border-over-lift
+scripts/lint/fixtures/design/planted-icon-cut.svelte:12:24 house/icon-cut
