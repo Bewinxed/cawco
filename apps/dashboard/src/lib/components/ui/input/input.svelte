@@ -66,8 +66,7 @@
             example in the words' own ink at half strength. */
         cell: {
           box: "rounded-sm",
-          field:
-            "h-control-sm px-space-2 control-flat placeholder:text-current/50",
+          field: "h-control-sm px-space-2 control-flat placeholder:text-tx-2",
         },
         /** A heading's words renamed where they stand (a project's name in
             its page head): the heading's own type, size and ink in a
