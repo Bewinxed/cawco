@@ -288,6 +288,11 @@ function handRolledOptions(rule, file) {
   if (rule === "house/no-color-share") {
     return file.startsWith(TOKENS) ? null : {};
   }
+  if (rule === "house/no-level-by-hand") {
+    return inKit || inComponents
+      ? { paneRoot: file.startsWith(`${KIT}ladder-root/`) }
+      : null;
+  }
   if (rule === "house/no-arbitrary-length") {
     if (inKit) {
       return { kit: true };
@@ -427,11 +432,7 @@ export const designRules = Object.entries(FIND).map(([name, find]) =>
 );
 
 /** The rules held.json holds to each file's count from before them. */
-export const HELD_RULES = [
-  "house/no-arbitrary-length",
-  "house/no-level-by-hand",
-  "house/no-style-sums",
-];
+export const HELD_RULES = ["house/no-arbitrary-length", "house/no-style-sums"];
 
 /**
  * Each held rule's findings in each file (absolute paths) as the rule finds
