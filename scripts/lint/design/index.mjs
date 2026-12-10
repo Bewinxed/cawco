@@ -161,7 +161,7 @@ const INLINE_STYLES = {
   "src/lib/cawco/find/MentionField.svelte": ["left", "top"],
   "src/lib/cawco/home/NeedsCard.svelte": ["color"],
   "src/lib/cawco/lightbox/Lightbox.svelte": ["pointer-events"],
-  "src/lib/platform/motion/Rail.svelte": [
+  "src/lib/components/ui/rail/rail.svelte": [
     "height",
     "opacity",
     "transform",

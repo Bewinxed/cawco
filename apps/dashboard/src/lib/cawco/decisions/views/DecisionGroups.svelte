@@ -44,6 +44,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import {
     IconChevronDown,
@@ -236,7 +237,7 @@
   <div
     data-bones-row
     data-slot="decision-row"
-    class="group/row relative isolate col-span-full grid min-h-control-lg focus-fill-within grid-cols-subgrid items-center gap-y-space-1 px-space-2 py-space-2 before:absolute before:inset-y-px before:inset-x-0 before:-z-1 before:rounded-sm before:transition-[background-color] before:duration-(--duration-fast) before:ease-in-out hover:not-active:before:bg-ui active:before:bg-ui-2 [&+&]:border-t [&+&]:border-ui @max-phone/decisions:items-start"
+    class="press-tint rounded-sm group/row relative col-span-full grid min-h-control-lg focus-fill-within grid-cols-subgrid items-center gap-y-space-1 px-space-2 py-space-2 [&+&]:border-t [&+&]:border-ui @max-phone/decisions:items-start"
     data-flip
     data-page={page.name}
     data-standing={page.state}
@@ -367,6 +368,7 @@
     data-slot="list"
     {@attach reflow()}
     style="--list-cols: {COLS}; --list-cols-narrow: {COLS_NARROW}"
+    {@attach highlight({ rows: '[data-slot="decision-row"]' })}
   >
     {#each shownGroups as group (group.key)}
       {@const unfold = !!q || unfolded[group.key]}
