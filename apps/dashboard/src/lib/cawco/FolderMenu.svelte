@@ -120,7 +120,7 @@
         </div>
         <div
           data-slot="grid"
-          class="grid grid-cols-6 gap-1.5"
+          class="grid grid-cols-6 gap-space-2"
           {@attach highlight({ rows: "button", axis: "xy" })}
         >
           {#each HUES as hue (hue)}
