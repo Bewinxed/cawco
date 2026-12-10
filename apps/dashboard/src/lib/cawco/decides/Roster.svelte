@@ -109,8 +109,12 @@
   const heldAs = (kind: Kind, holder: Member): Kind =>
     kind.id === DONE_KIND ? { ...kind, example: doneLine(holder) } : kind;
 
-  /** Each card, which its settings hang from and a dragged tile drops on. */
-  const cards = $state<Record<string, HTMLElement | null>>({});
+  /**
+   * Each card, which its settings hang from and a dragged tile drops on. Add
+   * a member's holds null until it mounts: its card is the kit Button, whose
+   * `ref` a binding may hand null, never undefined.
+   */
+  const cards = $state<Record<string, HTMLElement | null>>({ [NEW]: null });
 
   /** Hands `kind` to `to`, from its tile's list or a drop on `to`'s card; answers whether it went. */
   function hand(kind: string, to: string): Promise<boolean> {

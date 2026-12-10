@@ -12,17 +12,8 @@ export default {
   component: SetupFixture,
 };
 
-/** Add a member: an agent, or a person or channel once a connection carries the question. */
-export const AddMember = {
-  args: { open: NEW },
-  parameters: { viewport: 1440 },
-};
-
-/** Add a member on a phone: the three tiles stacked. */
-export const AddMemberPhone = {
-  args: { open: NEW },
-  parameters: { viewport: 390 },
-};
+/** Add a member: an agent, or a person or channel once a connection carries the question; on a phone, the three tiles stacked. */
+export const AddMember = { args: { open: NEW } };
 
 /** A new agent, its first step: the name and what it does. */
 export const NewAgentFirstStep = {
@@ -79,13 +70,4 @@ export const NewAgentNameTaken = {
 };
 
 /** Closed before saving: Advisor's card says Unsaved changes, the add card offers Resume. */
-export const ClosedBeforeSaving = {
-  args: { parked: ["advisor", NEW] },
-  parameters: { viewport: 1440 },
-};
-
-/** Closed before saving, on a phone. */
-export const ClosedBeforeSavingPhone = {
-  args: { parked: ["advisor", NEW] },
-  parameters: { viewport: 390 },
-};
+export const ClosedBeforeSaving = { args: { parked: ["advisor", NEW] } };
