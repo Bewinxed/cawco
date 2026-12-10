@@ -1669,7 +1669,7 @@
       data-under-wide={underSides?.wide || undefined}
       data-under-drawer={underSides?.drawer || undefined}
       data-under-upright={underSides?.upright || undefined}
-      class="group/top peer/top @container/top data-hosting:steps-down relative h-top-bar shrink-0 flex data-peek-beside:me-96 data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-top-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-space-6 max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
+      class="group/top peer/top @container/top data-hosting:steps-down relative h-top-bar shrink-0 flex data-peek-beside:me-peek-sheet-w data-full:hidden under:relative under:-mbe-top-bar under:z-(--layer-bar) under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-top-end desk:not-coarse:data-hosting:pe-shelf-end desk:not-portrait:data-hosting:pe-shelf-end coarse:portrait:desk:ps-space-6 max-desk:ps-top-inset-start max-desk:pe-top-inset-end max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
       {@attach reflow()}
       bind:this={topBar}
     >
@@ -2087,7 +2087,7 @@
          (the peek's surface brief, Peek), never cut under it. -->
       <div
         data-slot="shell-main"
-        class="relative flex-auto min-w-0 flex flex-col overflow-hidden data-peek-beside:pe-96"
+        class="relative flex-auto min-w-0 flex flex-col overflow-hidden data-peek-beside:pe-peek-sheet-w"
         data-peek-beside={peekBeside() || undefined}
         data-under={(!underSides && under) || undefined}
         data-under-wide={underSides?.wide || undefined}
