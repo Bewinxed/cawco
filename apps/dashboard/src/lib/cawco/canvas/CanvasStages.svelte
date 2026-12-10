@@ -162,9 +162,7 @@
     <div
       data-standing={stage.at === "composer" || undefined}
       data-slot="canvas-stage"
-      class="fixed z-(--z) overflow-hidden bg-bg data-over-sheet:z-(--z-sheet) data-standing:border-b data-standing:border-b-ui"
-      style:--z="calc(40 - 10)"
-      style:--z-sheet="calc(var(--layer-sheet) + 10)"
+      class="fixed z-(--layer-stage) overflow-hidden bg-bg data-over-sheet:z-(--layer-over-sheet) data-standing:border-b data-standing:border-b-ui"
       data-artifact={stage.id}
       hidden
       bind:this={stage.el}
