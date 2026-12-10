@@ -13,10 +13,6 @@
 
 /* The values a piece that steps draws with (`from-`): its own, never
    inherited (tokens.ts, the ladder's rule). */
-@property --from-level {
-  syntax: "*";
-  inherits: false;
-}
 @property --from-level-label {
   syntax: "*";
   inherits: false;
@@ -110,10 +106,6 @@
   inherits: false;
 }
 @property --from-ink-label-purple {
-  syntax: "*";
-  inherits: false;
-}
-@property --from-sink {
   syntax: "*";
   inherits: false;
 }
@@ -518,7 +510,6 @@
   }
   @container style(--level: level--2) {
     .ladder-steppers {
-      --from-level: level--2;
       --from-level-label: "-2";
       --from-ground: light-dark(var(--from-day-ground), #060505);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #060505);
@@ -777,7 +768,6 @@
   }
   @container style(--level: level--1) {
     .ladder-steppers {
-      --from-level: level--1;
       --from-level-label: "-1";
       --from-ground: light-dark(var(--from-day-ground), #060505);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #100f0f);
@@ -1039,7 +1029,6 @@
   }
   @container style(--level: level-0) {
     .ladder-steppers {
-      --from-level: level-0;
       --from-level-label: "0";
       --from-ground: light-dark(var(--from-day-ground), #100f0f);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #1c1b1a);
@@ -1312,7 +1301,6 @@
   }
   @container style(--level: level-1) {
     .ladder-steppers {
-      --from-level: level-1;
       --from-level-label: "1";
       --from-ground: light-dark(var(--from-day-ground), #1c1b1a);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #282726);
@@ -1598,7 +1586,6 @@
   }
   @container style(--level: level-2) {
     .ladder-steppers {
-      --from-level: level-2;
       --from-level-label: "2";
       --from-ground: light-dark(var(--from-day-ground), #282726);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #343331);
@@ -1904,7 +1891,6 @@
   }
   @container style(--level: level-3) {
     .ladder-steppers {
-      --from-level: level-3;
       --from-level-label: "3";
       --from-ground: light-dark(var(--from-day-ground), #343331);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #403e3c);
@@ -2224,7 +2210,6 @@
   }
   @container style(--level: level-4) {
     .ladder-steppers {
-      --from-level: level-4;
       --from-level-label: "4";
       --from-ground: light-dark(var(--from-day-ground), #403e3c);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -2551,7 +2536,6 @@
   }
   @container style(--level: level-5) {
     .ladder-steppers {
-      --from-level: level-5;
       --from-level-label: "5";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -2880,7 +2864,6 @@
   }
   @container style(--level: level-6) {
     .ladder-steppers {
-      --from-level: level-6;
       --from-level-label: "6";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -3212,7 +3195,6 @@
   }
   @container style(--level: level-7) {
     .ladder-steppers {
-      --from-level: level-7;
       --from-level-label: "7";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -3542,7 +3524,6 @@
   }
   @container style(--level: level-8) {
     .ladder-steppers {
-      --from-level: level-8;
       --from-level-label: "8";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -3866,7 +3847,6 @@
   }
   @container style(--level: level-9) {
     .ladder-steppers {
-      --from-level: level-9;
       --from-level-label: "9";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -4178,7 +4158,6 @@
   }
   @container style(--level: level-10) {
     .ladder-steppers {
-      --from-level: level-10;
       --from-level-label: "10";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -4478,7 +4457,6 @@
   }
   @container style(--level: level-11) {
     .ladder-steppers {
-      --from-level: level-11;
       --from-level-label: "11";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -4769,7 +4747,6 @@
   }
   @container style(--level: level-12) {
     .ladder-steppers {
-      --from-level: level-12;
       --from-level-label: "12";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -5060,7 +5037,6 @@
   }
   @container style(--level: pane) {
     .ladder-steppers {
-      --from-level: pane;
       --from-level-label: "pane";
       --from-ground: light-dark(var(--from-day-ground), #1c1b1a);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #282726);
@@ -5346,7 +5322,6 @@
   }
   @container style(--level: pane-1) {
     .ladder-steppers {
-      --from-level: pane-1;
       --from-level-label: "pane+1";
       --from-ground: light-dark(var(--from-day-ground), #282726);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #343331);
@@ -5652,7 +5627,6 @@
   }
   @container style(--level: pane-2) {
     .ladder-steppers {
-      --from-level: pane-2;
       --from-level-label: "pane+2";
       --from-ground: light-dark(var(--from-day-ground), #343331);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #403e3c);
@@ -5972,7 +5946,6 @@
   }
   @container style(--level: pane-3) {
     .ladder-steppers {
-      --from-level: pane-3;
       --from-level-label: "pane+3";
       --from-ground: light-dark(var(--from-day-ground), #403e3c);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -6299,7 +6272,6 @@
   }
   @container style(--level: pane-4) {
     .ladder-steppers {
-      --from-level: pane-4;
       --from-level-label: "pane+4";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -6628,7 +6600,6 @@
   }
   @container style(--level: pane-5) {
     .ladder-steppers {
-      --from-level: pane-5;
       --from-level-label: "pane+5";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -6960,7 +6931,6 @@
   }
   @container style(--level: pane-6) {
     .ladder-steppers {
-      --from-level: pane-6;
       --from-level-label: "pane+6";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -7290,7 +7260,6 @@
   }
   @container style(--level: pane-7) {
     .ladder-steppers {
-      --from-level: pane-7;
       --from-level-label: "pane+7";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -7614,7 +7583,6 @@
   }
   @container style(--level: pane-8) {
     .ladder-steppers {
-      --from-level: pane-8;
       --from-level-label: "pane+8";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -7926,7 +7894,6 @@
   }
   @container style(--level: pane-9) {
     .ladder-steppers {
-      --from-level: pane-9;
       --from-level-label: "pane+9";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -8226,7 +8193,6 @@
   }
   @container style(--level: pane-10) {
     .ladder-steppers {
-      --from-level: pane-10;
       --from-level-label: "pane+10";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -8517,7 +8483,6 @@
   }
   @container style(--level: pane-11) {
     .ladder-steppers {
-      --from-level: pane-11;
       --from-level-label: "pane+11";
       --from-ground: light-dark(var(--from-day-ground), #4c4a47);
       --from-ground-up: light-dark(oklch(99.0123% 0 95.2193), #4c4a47);
@@ -8808,7 +8773,6 @@
   }
   @container style(--sink: sink-0) {
     .ladder-steppers {
-      --from-sink: sink-0;
       --from-day-ground: oklch(99.0123% 0 95.2193);
       --from-day-ground-down: oklch(95.3677% 0 98.2878);
       --from-sink-share: 0;
@@ -8826,7 +8790,6 @@
   }
   @container style(--sink: sink-1) {
     .ladder-steppers {
-      --from-sink: sink-1;
       --from-day-ground: oklch(95.3677% 0 98.2878);
       --from-day-ground-down: oklch(91.7398% 0 98.2979);
       --from-sink-share: 0;
@@ -8844,7 +8807,6 @@
   }
   @container style(--sink: sink-2) {
     .ladder-steppers {
-      --from-sink: sink-2;
       --from-day-ground: oklch(91.7398% 0 98.2979);
       --from-day-ground-down: oklch(91.7398% 0 98.2979);
       --from-sink-share: 1;
@@ -8953,7 +8915,6 @@
       0 4px 8px -1px var(--edge-tier-ink);
   }
   .ladder-stepper-parts {
-    --from-level: inherit;
     --from-level-label: inherit;
     --from-ground: inherit;
     --from-ground-up: inherit;
@@ -8978,7 +8939,6 @@
     --from-ink-label-cyan: inherit;
     --from-ink-label-orange: inherit;
     --from-ink-label-purple: inherit;
-    --from-sink: inherit;
     --from-day-ground: inherit;
     --from-day-ground-down: inherit;
     --from-sink-share: inherit;
