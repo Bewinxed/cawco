@@ -8,6 +8,7 @@
    * hub. The handles are inert here: a drag has no canvas to resize.
    */
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
+  import { browser } from "$app/env";
   import CanvasGrip from "./CanvasGrip.svelte";
   import type { GrabValue, Handle } from "./stage.svelte";
 
@@ -23,8 +24,7 @@
 
   const HANDLES: Handle[] = ["top", "top-left", "top-right"];
   /** The grown shape's corner, as the composer's canvas room hands it the stage. */
-  // golar-ignore-next-line house/no-render-dom-read -- only its states file draws this frame, on the component canvas, which mounts it in the browser
-  const corner = { inset: 0, radius: numberOf("--radius-lg") };
+  const corner = { inset: 0, radius: browser ? numberOf("--radius-lg") : 0 };
   const value: GrabValue = $derived({ min: 0, max: height, now: height });
   const still = () => undefined;
 </script>
