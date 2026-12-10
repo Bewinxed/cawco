@@ -1124,6 +1124,208 @@ for (const file of new Set(drops.map((x) => x.file))) {
   }
 }
 
+/* ---- named by a person ---------------------------------------------------- */
+
+/**
+ * Values the steps above leave for a person (an arbitrary value written in
+ * the kit, a length set under a variant, a sum with a pixel in it), each
+ * named here, once, by what it is: the class it becomes, the token or the
+ * utility that names it. The class reader came to see them where they were
+ * handed on (a part's slot list, a map of looks, a node made in script:
+ * scripts/lint/design/classes.mjs), the second drain of 2026-12-10.
+ */
+const NAMED: {
+  file: string;
+  from: string;
+  to: string;
+  token?: [name: string, value: string, block: "inline" | "static"];
+  utility?: string;
+  why: string;
+}[] = [
+  // The kit's tab strips (fluid-tabs strips.ts): the strip's lengths.
+  {
+    file: "src/lib/components/ui/fluid-tabs/strips.ts",
+    from: "max-desk:[--strip-ps:calc(var(--spacing-space-3)_+_calc(var(--spacing)_*_4.5))]",
+    to: "max-desk:[--strip-ps:var(--spacing-strip-ps-bar)]",
+    token: [
+      "--spacing-strip-ps-bar",
+      "calc(var(--spacing-space-3) + var(--spacing) * 4.5)",
+      "static",
+    ],
+    why: "a phone bar's strip, padded in past the sidebar toggle",
+  },
+  {
+    file: "src/lib/components/ui/fluid-tabs/strips.ts",
+    from: "max-desk:pe-[calc(calc(var(--spacing)_*_2)_+_var(--spacing-control-sm)_+_var(--spacing-space-3)_+_env(safe-area-inset-right,0px))]",
+    to: "max-desk:pe-strip-pe-bar",
+    token: [
+      "--spacing-strip-pe-bar",
+      "calc(var(--spacing) * 2 + var(--spacing-control-sm) + var(--spacing-space-3) + env(safe-area-inset-right, 0px))",
+      "inline",
+    ],
+    why: "a phone bar's strip, its end left to Caw's glass and the safe area",
+  },
+  {
+    file: "src/lib/components/ui/fluid-tabs/strips.ts",
+    from: "ps-(--strip-ps)",
+    to: "ps-strip-ps",
+    token: ["--spacing-strip-ps", "var(--strip-ps)", "inline"],
+    why: "the strip's start pad, a slot its root sets by where it stands",
+  },
+  {
+    file: "src/lib/components/ui/fluid-tabs/strips.ts",
+    from: "scroll-ps-[calc(var(--strip-ps)_+_var(--fade-len))]",
+    to: "scroll-ps-strip-scroll-ps",
+    token: [
+      "--spacing-strip-scroll-ps",
+      "calc(var(--strip-ps) + var(--fade-len))",
+      "inline",
+    ],
+    why: "a chosen tab brought clear of the strip's pad and its fade",
+  },
+  {
+    file: "src/lib/components/ui/fluid-tabs/strips.ts",
+    from: "max-desk:pt-[calc(var(--spacing-control-lg)_-_var(--strip-item))]",
+    to: "max-desk:pt-strip-pt-bar",
+    token: [
+      "--spacing-strip-pt-bar",
+      "calc(var(--spacing-control-lg) - var(--strip-item))",
+      "inline",
+    ],
+    why: "a phone bar's tabs standing on its floor",
+  },
+  {
+    file: "src/lib/components/ui/fluid-tabs/strips.ts",
+    from: "max-desk:scroll-ps-[calc(var(--strip-ps)_+_var(--fade-len)_*_1.5)]",
+    to: "max-desk:scroll-ps-strip-scroll-ps-bar",
+    token: [
+      "--spacing-strip-scroll-ps-bar",
+      "calc(var(--strip-ps) + var(--fade-len) * 1.5)",
+      "inline",
+    ],
+    why: "on a phone bar, clear of the longer fade under the toggle",
+  },
+  // The hang card's frames (ui/hang-card).
+  {
+    file: "src/lib/components/ui/hang-card/hang-card.svelte",
+    from: "@max-desk/shell:w-(--frame-w-narrow)",
+    to: "@max-desk/shell:w-frame-w-narrow",
+    token: ["--spacing-frame-w-narrow", "var(--frame-w-narrow)", "inline"],
+    why: "a face's narrow width, a slot the card sets for its frame",
+  },
+  {
+    file: "src/lib/components/ui/hang-card/hang-card.svelte",
+    from: "max-h-[min(calc(var(--spacing)_*_190),85vh)]",
+    to: "max-h-hang-details-h",
+    token: [
+      "--spacing-hang-details-h",
+      "min(calc(var(--spacing) * 190), 85vh)",
+      "inline",
+    ],
+    why: "the details face's most height",
+  },
+  {
+    file: "src/lib/components/ui/hang-card/hang-card.svelte",
+    from: "@max-phone/shell:max-h-[min(calc(var(--shell-h)-var(--spacing-control-lg)-2*var(--spacing-space-3)-var(--safe-bottom)),85vh)]",
+    to: "@max-phone/shell:max-h-hang-details-h-phone",
+    token: [
+      "--spacing-hang-details-h-phone",
+      "min(calc(var(--shell-h) - var(--spacing-control-lg) - 2 * var(--spacing-space-3) - var(--safe-bottom)), 85vh)",
+      "inline",
+    ],
+    why: "on a phone, the shell's height less its bar and the safe area",
+  },
+  // Feature code's values the class reader newly reads.
+  {
+    file: "src/lib/cawco/spawn/PromptEditor.svelte",
+    from: "h-[calc(var(--prompt-lh)-2px)]",
+    to: "h-prompt-chip",
+    token: [
+      "--spacing-prompt-chip",
+      "calc(var(--prompt-lh) - 2 * var(--border-w))",
+      "inline",
+    ],
+    why: "a reference on the prompt's line: its line box less its hairline margin each side",
+  },
+  {
+    file: "src/lib/cawco/files/ArtifactCards.svelte",
+    from: "grid-cols-[repeat(auto-fill,minmax(var(--card-min),1fr))]",
+    to: "grid-cols-fill-card-min",
+    utility:
+      "/* As many columns as the region holds at its least card width (`--card-min`, set\n   where the cards stand, which the script reads too), each card going to a track. */\n@utility grid-cols-fill-card-min {\n  grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));\n}",
+    why: "the artifact cards' tracks",
+  },
+  {
+    file: "src/lib/cawco/transcript/reply-frame.ts",
+    from: "has-[[data-block-wide]]:[--words-measure:var(--spacing-measure)]",
+    to: "has-[[data-block-wide]]:words-at-measure",
+    utility:
+      "/* A reply's words held at the measure (app.css `--words-measure`) while\n   the frame stands wider for a block that needs the room. */\n@utility words-at-measure {\n  --words-measure: var(--spacing-measure);\n}",
+    why: "a wide reply's words at the measure",
+  },
+  {
+    file: "src/lib/cawco/updates/update-toast.svelte.ts",
+    from: "[--toast-button-margin-start:0]",
+    to: "toast-act-flush",
+    utility:
+      "/* A toast's second act standing flush beside its first: sonner gives\n   each button a leading margin of its own (`--toast-button-margin-start`). */\n@utility toast-act-flush {\n  --toast-button-margin-start: 0;\n}",
+    why: "the update toast's acts side by side",
+  },
+];
+
+const UTILITIES = "src/design.css";
+const utilities: string[] = [];
+for (const one of NAMED) {
+  const text = read(one.file);
+  const place = `${one.file} ${one.from}`;
+  const entries = sitesOf(one.file).flatMap((site) =>
+    site.entries.filter((e) => e.name === one.from)
+  );
+  if (entries.length === 0) {
+    if (!text.includes(one.to)) {
+      tally.leave(place, `named, not found: ${one.why}`);
+    }
+    continue;
+  }
+  for (const entry of new Map(entries.map((e) => [e.start, e])).values()) {
+    edits.add(one.file, { start: entry.start, end: entry.end, text: one.to });
+  }
+  if (one.token) {
+    const [name, value, block] = one.token;
+    const known = additions.get(name);
+    additions.set(name, {
+      value,
+      readers: new Set([
+        ...(known?.readers ?? []),
+        one.file.replace(/^src\//u, ""),
+      ]),
+      block,
+    });
+  }
+  if (
+    one.utility &&
+    !read(UTILITIES).includes(
+      one.utility.split("\n").find((l) => l.startsWith("@utility")) ?? ""
+    )
+  ) {
+    utilities.push(one.utility);
+  }
+  tally.count(`named: ${one.from}`, one.to);
+}
+if (utilities.length > 0) {
+  console.log(`\n## ${UTILITIES}: ${utilities.length} utilit(ies)\n`);
+  for (const u of utilities) {
+    console.log(u);
+  }
+  if (!dry) {
+    const path = join(DASHBOARD, UTILITIES);
+    writeFileSync(
+      path,
+      `${readFileSync(path, "utf8").trimEnd()}\n\n${utilities.join("\n\n")}\n`
+    );
+  }
+}
+
 /* ---- theme.css ------------------------------------------------------------ */
 
 const THEME = "src/lib/tokens/theme.css";

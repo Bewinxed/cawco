@@ -281,7 +281,7 @@
     <SkeletonOf
       label={waitWords.artifacts}
       bones={cardBones}
-      grid="grid grid-cols-[repeat(auto-fill,minmax(var(--card-min),1fr))] items-start gap-space-2"
+      grid="grid grid-cols-fill-card-min items-start gap-space-2"
       loading
       place="files:artifact-cards"
       typical={{ count: ghosts }}

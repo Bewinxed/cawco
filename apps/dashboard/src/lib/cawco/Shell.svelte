@@ -1361,7 +1361,7 @@
    * tabs and floats over none of theirs, the page runs to the content's top
    * beneath it, its scroller padding its top by the bar's height. Hosting
    * the tabs on a desk it is their shelf, the chosen tab at the pane's
-   * ground (tab-strips.ts).
+   * ground (fluid-tabs strips.ts).
    */
   const under = $derived(!(full || floating || hosting));
   /**
@@ -1648,7 +1648,7 @@
          controls' touches. Hosting the tabs, the bar is the shelf they
          stand on: the pane's ground carried up behind them, an unchosen
          tab recessed a step below it and the chosen tab in the
-         transcript's own ground (tab-strips), so it reads as the page it
+         transcript's own ground (fluid-tabs strips), so it reads as the page it
          opens. The hairline sits in the
          bar's bottom pixel, where the sheet ends and covers it. The shelf
          is the wide bar's alone (`desk:` with `not-coarse:` or

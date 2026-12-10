@@ -288,12 +288,12 @@ const PART = {
    * search marks its match, never the lane's hue at a wash, which read as a
    * status khaki (DESIGN.md, The Reserved Hue Rule).
    */
-  clockWash: `${AT} rounded-xs bg-accent/20 opacity-0`,
+  clockWash: `${AT} rounded-xs bg-highlight opacity-0`,
   blocked: `${AT} ${META} font-medium text-right text-danger opacity-0`,
   bar: `${STRIP} bg-ui`,
-  headroom: `${STRIP} bg-(--c)/42 opacity-0`,
+  headroom: `${STRIP} bg-lane-headroom opacity-0`,
   fill: `${STRIP} bg-(--c) origin-left`,
-  ghost: `${STRIP} border border-dashed border-(--c) bg-(--c)/22 opacity-0`,
+  ghost: `${STRIP} border border-dashed border-(--c) bg-lane-ghost opacity-0`,
   pulse: STRIP,
   chip: `${AT} size-2.5 rounded-xs bg-(--c) ring-2 ring-bg-2`,
   /** A fork is its parent's chip drawn hollow: the same lane, no extra mark. */

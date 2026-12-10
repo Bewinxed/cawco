@@ -96,7 +96,12 @@ export const MEASURED = {
     "--time-w",
     "--wide",
   ],
-  "src/lib/cawco/graph/bench/DirectionsBench.svelte": ["--drawing"],
+  "src/lib/cawco/graph/bench/DirectionsBench.svelte": [
+    "--drawing",
+    "--leave-w",
+    "--leave-x",
+    "--leave-y",
+  ],
   "src/lib/cawco/graph/bench/GraphBench.svelte": [
     "--box-h",
     "--box-w",
@@ -220,9 +225,11 @@ export const MEASURED = {
   "src/lib/components/ui/select/select-frame.svelte": ["--frame-h"],
   "src/lib/components/ui/skeleton/skeleton-of-live.svelte": ["--frame-tall"],
   "src/lib/components/ui/skeleton/skeleton-of.svelte": [
+    "--sketch-h",
     "--sketch-inset",
     "--sketch-layer",
     "--sketch-r",
+    "--sketch-w",
     "--sketch-x",
     "--sketch-y",
   ],

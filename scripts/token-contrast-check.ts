@@ -116,7 +116,7 @@ const S = {
   subtle: "token tx-2 (theme.css)",
   identity: "DESIGN.md, Colour: identity hues; utility identity-ink",
   rim: "session tabs' status rim (design.css pane-tab-rims)",
-  tabs: "a pane's session tabs and their shelf (tab-strips; theme.css shelf)",
+  tabs: "a pane's session tabs and their shelf (fluid-tabs strips; theme.css shelf)",
   recall: "the recall wheel's rows (Composer), text 4.5:1 (WCAG 2.2 SC 1.4.3)",
   hairline:
     "Caw's panel section rule; token accent (non-text 3:1, WCAG 2.2 SC 1.4.11)",
@@ -145,9 +145,9 @@ const S = {
 const groundOf = (name: string): string[] =>
   name.startsWith("ui") ? ["bg", name] : [name];
 
-/** An unchosen session tab's fill: the pane's ground a step down (tab-strips `--tab-fill`). */
+/** An unchosen session tab's fill: the pane's ground a step down (fluid-tabs strips `--tab-fill`). */
 /**
- * The session tabs' steps on the ladder (tab-strips): the chosen tab at the
+ * The session tabs' steps on the ladder (fluid-tabs strips): the chosen tab at the
  * pane's ground (level 1), an unchosen tab a step below it at the shell's
  * (level 0), and the shelf under them a step below that (level -1).
  */
@@ -521,7 +521,7 @@ const pairsFor = (): Pair[] => [
       source: S.rim,
     }))
   ),
-  // A pane's session tabs (tab-strips): the chosen tab at the pane's ground
+  // A pane's session tabs (fluid-tabs strips): the chosen tab at the pane's ground
   // (level 1), an unchosen tab a step below it, the shelf under them a step
   // below that. The chosen rim meets an unchosen tab and the shelf at its
   // edge; an unchosen tab's name and status mark stand on its fill; the "+"
