@@ -422,7 +422,7 @@
     <code
       class={wellVariants({
         look: "code",
-        class: "block min-w-0 type-code leading-sm",
+        class: "block min-w-0 type-code",
       })}
       title={text}
       ><span class={clamp ? "line-clamp-2" : "block"} data-slot="copy-words"
@@ -496,7 +496,7 @@
       <span class="min-w-0 type-label text-tx wrap-anywhere">{choice.name}</span
       >
       <p class="min-w-0 type-meta text-tx-2 wrap-anywhere">
-        <code class="type-code leading-sm text-tx">{choice.address}</code
+        <code class="type-code text-tx">{choice.address}</code
         >{#if choice.lan}{`, ${words.behindRouter}`}{/if}{#if !choice.online}{`, ${words.offline}`}{/if}
       </p>
     </div>
@@ -693,7 +693,7 @@
       <p class={FAIL}>
         {#if step.command && step.why?.includes(step.command)}
           {@const at = step.why.indexOf(step.command)}
-          {step.why.slice(0, at)}<code class="type-code leading-sm text-tx"
+          {step.why.slice(0, at)}<code class="type-code text-tx"
             >{step.command}</code
           >{step.why.slice(at + step.command.length)}
         {:else}
@@ -969,10 +969,8 @@
           >
         </div>
         <p class="min-w-0 type-meta text-tx-2 wrap-anywhere" data-relay-line>
-          <code class="type-code leading-sm text-tx"
-            >{summary.machine.address}</code
-          >{#if summary.name}<code
-              class="ms-space-3 type-code leading-sm text-tx"
+          <code class="type-code text-tx">{summary.machine.address}</code
+          >{#if summary.name}<code class="ms-space-3 type-code text-tx"
               >{summary.name}</code
             >{/if}
         </p>
@@ -1055,7 +1053,7 @@
         <p class="col-span-full {FAIL}" data-relay-why>
           {#if summary.whyCommand && summary.why.includes(summary.whyCommand)}
             {@const at = summary.why.indexOf(summary.whyCommand)}
-            {summary.why.slice(0, at)}<code class="type-code leading-sm text-tx"
+            {summary.why.slice(0, at)}<code class="type-code text-tx"
               >{summary.whyCommand}</code
             >{summary.why.slice(at + summary.whyCommand.length)}
           {:else}

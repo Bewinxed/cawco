@@ -93,7 +93,7 @@
             <Facts class="max-w-measure" data-slot="note">
               <span>{new Date(version.createdAt).toLocaleString()}</span>
               <span>from {versionSource(version.source)}</span>
-              <code class="type-code leading-sm">{shortId(version.hash)}</code>
+              <code class="type-code">{shortId(version.hash)}</code>
             </Facts>
           </span>
           <Button
