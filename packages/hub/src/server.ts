@@ -342,6 +342,7 @@ import { artifactPictures, artifactSend } from "./artifacts/page-posts";
 import { PageStores } from "./artifacts/page-stores";
 import { artifactRoutes } from "./artifacts/routes";
 import { type Artifacts, createArtifacts } from "./artifacts/service";
+import { compactStoredLogs } from "./artifacts/stored-logs";
 import {
   artifactPicture,
   artifactSocket,
@@ -412,6 +413,7 @@ import { Db, type DbShape } from "./db";
 import type { ArtifactRow } from "./db/artifacts";
 import { accountReportOf } from "./db/machines";
 import {
+  ARTIFACT_LOGS_SWEPT,
   NOTICE_TITLES,
   SHEET_NOTICES,
   SPLIT_CONTINUATIONS,
@@ -13222,6 +13224,18 @@ export const createServer = (
           },
           // Readings whose maker's item ended while the hub was down, or before they went with it.
           { name: "ended readings", run: () => artifacts.readingsLeft() },
+          // Logs owed their snapshot that no open will compact, a step a turn (stored-logs.ts).
+          {
+            name: "stored artifact logs compacted",
+            run: () =>
+              detach(
+                compactStoredLogs(db.artifacts, artifactDocs, {
+                  done: () => db.dataMigrated(ARTIFACT_LOGS_SWEPT),
+                  mark: () => db.markDataMigrated(ARTIFACT_LOGS_SWEPT),
+                }),
+                "stored artifact logs compacted"
+              ),
+          },
           { name: "tool releases", run: () => toolReleases.start() },
           {
             name: "relay journey watch",

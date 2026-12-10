@@ -151,7 +151,7 @@ export const createVersions = (ctx: VersionsContext) => {
   /**
    * Where a maker's change to its parent's artifact `row` goes when it
    * {@link holdsChange}: its next version, a hidden row of its own (`heldFor`)
-   * made from it whole (its doc forked, its files copied), which no list
+   * made from it whole (its doc forked, its files and draws copied), which no list
    * holds and nothing shows, so what the panel shows stays. A folder's
    * files are copied with it, its maker's update written over the copy.
    * One already held takes every change after. `fresh` when this call made
@@ -183,6 +183,7 @@ export const createVersions = (ctx: VersionsContext) => {
       shownAt: null,
     });
     store.copy(row.id, next.id);
+    db.draws.copy(row.id, next.id);
     docs.fork(row.id, next.id);
     // Nothing shows it: a canvas's writes are drawn on the headless screen (draw).
     docs.transact(next.id, "hub", (doc) => {
@@ -410,6 +411,7 @@ export const createVersions = (ctx: VersionsContext) => {
     }
     ctx.letGoHeadless(next.id);
     store.takeVersion(next.id, row.id);
+    db.draws.take(next.id, row.id);
     // The state of the server its source names, as that server's frames
     // left it in the version's doc ({@link staged}): the row's doc holds its
     // own source's, set beside it since the fork, and the merge keeps

@@ -16,6 +16,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { type ArtifactDraws, artifactDrawsDb } from "./artifact-draws";
 import {
   artifactChanges,
   artifactRetired,
@@ -198,6 +199,13 @@ export interface SourceMoved {
   to: SourceKey | null;
 }
 
+/** An artifact's update log as its compaction weighs it (artifacts/docs.ts `logOwesSnapshot`): how many updates, their bytes, and the first's (the snapshot it started from, when it was compacted). */
+export interface LogSize {
+  bytes: number;
+  count: number;
+  first: number;
+}
+
 /** The rows artifacts/ keeps: the list, and each document's update log. */
 export interface ArtifactsDb {
   /**
@@ -238,6 +246,19 @@ export interface ArtifactsDb {
   /** Replaces the log with one snapshot, at the seq the log had reached. */
   readonly compact: (id: string, snapshot: Uint8Array) => void;
   /**
+   * Replaces the log with one snapshot only while it still stands at seq
+   * `seq`, a doc read from its log outside the docs in memory
+   * (artifacts/stored-logs.ts); with `changed`, the snapshot holds a write
+   * of the hub's own, and lands at the next seq, which the row moves to.
+   * Whether it was replaced.
+   */
+  readonly compactAt: (
+    id: string,
+    seq: number,
+    snapshot: Uint8Array,
+    changed: boolean
+  ) => boolean;
+  /**
    * A new row, its preview origin minted with it (schema.ts
    * `artifacts.origin`), whatever `row` was copied from; `composer` only on
    * the person's own composer canvas (schema.ts `artifacts.composer`).
@@ -245,6 +266,8 @@ export interface ArtifactsDb {
   readonly create: (
     row: Omit<ArtifactRow, "composer" | "origin"> & { composer?: boolean }
   ) => ArtifactRow;
+  /** A design graph's last draw of each states file, kept beside its doc (artifact-draws.ts). */
+  readonly draws: ArtifactDraws;
   /** Folder preview `id`'s pin's files moved in, or found gone: its pin named no more ({@link foldersToMove}). */
   readonly folderMoved: (id: string) => void;
   /** The folder previews on machine `machineId` that name no pin ({@link foldersToMove}), held next versions too: their ids. */
@@ -270,6 +293,10 @@ export interface ArtifactsDb {
   readonly heldOf: (id: string) => ArtifactRow | undefined;
   /** Every artifact a next version is held for, in one read. */
   readonly heldTargets: () => Set<string>;
+  /** The first artifact's id after `after` (all of them from the start, with null), by key: every artifact walked one at a time. */
+  readonly idAfter: (after: string | null) => string | undefined;
+  /** Artifact `id`'s log as its compaction weighs it, read by key without its updates' bytes. */
+  readonly logSize: (id: string) => LogSize;
   /**
    * Of {@link asking}, those that may wait on the person (schema.ts
    * `artifacts.mayWait`), oldest first, off `artifacts_may_wait`: every
@@ -360,6 +387,11 @@ export interface ArtifactsDb {
     id: string,
     patch: ArtifactPatch
   ) => ArtifactRow | undefined;
+  /** The first update of artifact `id`'s log past seq `after`, by key: a log read one update at a time. */
+  readonly updateAfter: (
+    id: string,
+    after: number
+  ) => { seq: number; update: Uint8Array } | undefined;
   /** An artifact's log, in order: what its document is loaded from. */
   readonly updates: (id: string) => Uint8Array[];
   /**
@@ -543,6 +575,69 @@ export const artifactsDb = (
   shed: (logs) => shedLogs(db, logs),
   compact: (id, snapshot) =>
     db.transaction((tx) => replaceLog(tx, id, snapshot, null)),
+  draws: artifactDrawsDb(db),
+  compactAt: (id, seq, snapshot, changed) =>
+    db.transaction((tx) => {
+      const row = tx
+        .select({ seq: artifacts.seq })
+        .from(artifacts)
+        .where(eq(artifacts.id, id))
+        .get();
+      if (row?.seq !== seq) {
+        return false;
+      }
+      const at = changed ? seq + 1 : seq;
+      tx.delete(artifactUpdates)
+        .where(eq(artifactUpdates.artifactId, id))
+        .run();
+      tx.insert(artifactUpdates)
+        .values({ artifactId: id, seq: at, update: snapshot })
+        .run();
+      if (changed) {
+        tx.update(artifacts).set({ seq: at }).where(eq(artifacts.id, id)).run();
+      }
+      return true;
+    }),
+  updateAfter: (id, after) =>
+    db
+      .select({ seq: artifactUpdates.seq, update: artifactUpdates.update })
+      .from(artifactUpdates)
+      .where(
+        and(eq(artifactUpdates.artifactId, id), gt(artifactUpdates.seq, after))
+      )
+      .orderBy(asc(artifactUpdates.seq))
+      .limit(1)
+      .get(),
+  logSize: (id) => {
+    const size = db
+      .select({
+        count: sql<number>`count(*)`,
+        bytes: sql<number>`coalesce(sum(length(${artifactUpdates.update})), 0)`,
+      })
+      .from(artifactUpdates)
+      .where(eq(artifactUpdates.artifactId, id))
+      .get();
+    const first = db
+      .select({ bytes: sql<number>`length(${artifactUpdates.update})` })
+      .from(artifactUpdates)
+      .where(eq(artifactUpdates.artifactId, id))
+      .orderBy(asc(artifactUpdates.seq))
+      .limit(1)
+      .get();
+    return {
+      count: size?.count ?? 0,
+      bytes: size?.bytes ?? 0,
+      first: first?.bytes ?? 0,
+    };
+  },
+  idAfter: (after) =>
+    db
+      .select({ id: artifacts.id })
+      .from(artifacts)
+      .where(after === null ? undefined : gt(artifacts.id, after))
+      .orderBy(asc(artifacts.id))
+      .limit(1)
+      .get()?.id,
   create: ({ source, ...row }) => {
     const made = db
       .insert(artifacts)

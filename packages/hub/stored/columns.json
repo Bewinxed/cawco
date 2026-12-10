@@ -2143,6 +2143,447 @@
       "agent"
     ]
   },
+  "artifact_draws.by": {
+    "type": "string",
+    "const": "stage"
+  },
+  "artifact_draws.errors": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "column",
+        "file",
+        "line",
+        "message"
+      ]
+    }
+  },
+  "artifact_draws.section": {
+    "type": "object",
+    "properties": {
+      "drawn": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "const": "stage"
+          }
+        },
+        "required": [
+          "at",
+          "by"
+        ]
+      },
+      "file": {
+        "type": "string"
+      },
+      "frames": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "box": {
+              "type": "object",
+              "properties": {
+                "h": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "h",
+                "w",
+                "x",
+                "y"
+              ]
+            },
+            "delta": {
+              "type": "object",
+              "properties": {
+                "animations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "delay": {
+                        "type": "number"
+                      },
+                      "duration": {
+                        "type": "number"
+                      },
+                      "easing": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "transition",
+                          "animation",
+                          "web"
+                        ]
+                      },
+                      "property": {
+                        "type": "string"
+                      },
+                      "start": {
+                        "type": "number"
+                      },
+                      "target": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "delay",
+                      "duration",
+                      "easing",
+                      "kind",
+                      "property",
+                      "start",
+                      "target"
+                    ]
+                  }
+                },
+                "changed": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "changed": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 2,
+                          "maxItems": 2
+                        }
+                      },
+                      "selector": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "changed",
+                      "selector",
+                      "source"
+                    ]
+                  }
+                },
+                "more": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "animations",
+                "changed"
+              ]
+            },
+            "direction": {
+              "type": "string"
+            },
+            "elements": {
+              "type": "object",
+              "properties": {
+                "of": {
+                  "type": "number"
+                },
+                "read": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "of",
+                "read"
+              ]
+            },
+            "error": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "file": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "line": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "column",
+                "file",
+                "line",
+                "message"
+              ]
+            },
+            "form": {
+              "type": "string"
+            },
+            "interaction": {
+              "type": "string",
+              "enum": [
+                "rest",
+                "hover",
+                "focus",
+                "pressed"
+              ]
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "look": {
+              "type": "string"
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "at",
+                  "file",
+                  "name"
+                ]
+              }
+            },
+            "scheme": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark"
+              ]
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "drawn",
+                "empty",
+                "failed",
+                "unseen"
+              ]
+            },
+            "story": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "width": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "box",
+            "form",
+            "interaction",
+            "label",
+            "parts",
+            "scheme",
+            "state",
+            "story",
+            "text",
+            "width"
+          ]
+        }
+      },
+      "hash": {
+        "type": "string"
+      },
+      "moves": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "animations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "delay": {
+                    "type": "number"
+                  },
+                  "duration": {
+                    "type": "number"
+                  },
+                  "easing": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "transition",
+                      "animation",
+                      "web"
+                    ]
+                  },
+                  "property": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "number"
+                  },
+                  "target": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "delay",
+                  "duration",
+                  "easing",
+                  "kind",
+                  "property",
+                  "start",
+                  "target"
+                ]
+              }
+            },
+            "error": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "file": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "line": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "column",
+                "file",
+                "line",
+                "message"
+              ]
+            },
+            "from": {
+              "type": "string"
+            },
+            "stillRunning": {
+              "type": "number"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "animations",
+            "from",
+            "to"
+          ]
+        }
+      },
+      "notForced": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "file",
+      "frames",
+      "hash",
+      "moves",
+      "notForced",
+      "title"
+    ]
+  },
   "artifacts.does": {
     "type": "string",
     "enum": [

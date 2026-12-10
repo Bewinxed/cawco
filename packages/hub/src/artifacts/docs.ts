@@ -20,12 +20,19 @@
  * way reads the whole doc.
  *
  * The log is replaced by one snapshot, the doc's whole state, once it holds
- * {@link COMPACT_AT} updates and the doc has stood quiet
- * {@link COMPACT_QUIET_MS}: y-indexeddb's practice (9.0.12,
+ * {@link COMPACT_AT} updates, or has grown to {@link COMPACT_GROWTH} times
+ * the snapshot it started from ({@link owesSnapshot}), and the doc has
+ * stood quiet {@link COMPACT_QUIET_MS}: y-indexeddb's practice (9.0.12,
  * src/y-indexeddb.js: `PREFERRED_TRIM_SIZE = 500`, and `storeState`, which
  * writes `Y.encodeStateAsUpdate(doc)` and drops the updates before it, is
  * debounced by `_storeTimeout = 1000` after each update past it); y-leveldb
  * trims at the same size (0.2.0, `PREFERRED_TRIM_SIZE`, `flushDocument`).
+ * Both count updates alone, and a count lets a log of large updates grow
+ * past any size: a design graph's 291 updates held 214 MB for a 2.4 MB doc
+ * (2026-12-10), each open of it a 2.7 s hold. So the log's bytes count
+ * too: once they reach twice the snapshot's (at least
+ * {@link COMPACT_FLOOR_BYTES}), a snapshot costs about what the log grew
+ * by, as an array that doubles pays for each copy with the writes before it.
  * A snapshot costs the whole doc (95 ms for a 13 MB page, 177 ms for a
  * 19,000-element canvas), so it runs on the hub's admission once the
  * person's burst is over, never inside an update.
@@ -76,7 +83,7 @@ import {
   type YEvent,
   Map as YMap,
 } from "yjs";
-import type { ArtifactRow, ArtifactsDb } from "../db/artifacts";
+import type { ArtifactRow, ArtifactsDb, LogSize } from "../db/artifacts";
 import type { HubLifetimeShape, HubTimer } from "../lifetime";
 import {
   addedTo,
@@ -86,6 +93,7 @@ import {
   MAPS,
   mapKeysOf,
 } from "./doc-parts";
+import { drawsOut } from "./draws-out";
 import { createGate, type Gate } from "./gate";
 import {
   type Shed,
@@ -123,6 +131,12 @@ function moveTunedOut(doc: Doc): boolean {
 
 /** Updates the log holds before it becomes one snapshot: y-indexeddb's and y-leveldb's `PREFERRED_TRIM_SIZE`. */
 export const COMPACT_AT = 500;
+
+/** How many times its first update's size (the snapshot it starts from) the log grows to before it becomes one snapshot: a doubling ({@link owesSnapshot}). */
+const COMPACT_GROWTH = 2;
+
+/** The bytes under which a log is never made a snapshot for its size: 1 MB reads back in about 13 ms (72653e85's 214 MB log loaded in 2,693 ms, 2026-12-10). */
+export const COMPACT_FLOOR_BYTES = 1_000_000;
 
 /** How long a doc stands quiet before its log becomes one snapshot: y-indexeddb's `_storeTimeout`. */
 export const COMPACT_QUIET_MS = 1000;
@@ -176,7 +190,21 @@ export interface MainView {
   shown: boolean;
 }
 
+/** Whether a log is owed its snapshot: it holds {@link COMPACT_AT} updates, or its bytes grew {@link COMPACT_GROWTH} times the snapshot it started from, past {@link COMPACT_FLOOR_BYTES}. */
+export const logOwesSnapshot = ({ bytes, count, first }: LogSize): boolean =>
+  count >= COMPACT_AT ||
+  (count > 1 &&
+    bytes >= COMPACT_FLOOR_BYTES &&
+    bytes >= COMPACT_GROWTH * first);
+
+/** Whether a loaded doc's log is owed its snapshot: it holds what its doc dropped as it loaded, or by its size ({@link logOwesSnapshot}). */
+const owesSnapshot = ({ bytes, logged, stale }: Loaded): boolean =>
+  stale ||
+  logOwesSnapshot({ bytes: bytes.logged, count: logged, first: bytes.first });
+
 interface Loaded {
+  /** The bytes its log holds, and the first update's among them: the snapshot it started from, when it was compacted. */
+  bytes: { first: number; logged: number };
   clients: Set<ArtifactClient>;
   /** The log's snapshot, owed once the doc stands quiet ({@link COMPACT_QUIET_MS}). */
   compacting?: HubTimer;
@@ -190,6 +218,8 @@ interface Loaded {
   pins: PinsKept;
   /** What the hub let go each time it replaced the doc (core doc-swap.ts `Retired`), as kept and as read; null for a doc never replaced. */
   retired: { bytes: Uint8Array; read: Retired } | null;
+  /** Its log holds what its doc dropped as it loaded (draws-out.ts): a load's change is kept by the snapshot alone. */
+  stale: boolean;
 }
 
 /** A doc's pins whole, kept as it takes each transaction: what {@link ArtifactDocs.pins} hands out. */
@@ -257,6 +287,8 @@ export interface ArtifactDocs {
   fork: (from: string, to: string) => void;
   /** The artifacts whose docs a client holds joined now. */
   held: () => string[];
+  /** Whether the artifact's doc is in memory now: its log moves only through it. */
+  isLoaded: (id: string) => boolean;
   /** Starts sending `client` every update another makes. */
   join: (id: string, client: ArtifactClient) => Doc;
   leave: (id: string, client: ArtifactClient) => void;
@@ -437,7 +469,7 @@ export const createArtifactDocs = (deps: {
           name: "doc log compacted",
           priority: "background",
           run: () => {
-            if (loaded.get(id) === entry && entry.logged >= COMPACT_AT) {
+            if (loaded.get(id) === entry && owesSnapshot(entry)) {
               compact(id, entry);
             }
           },
@@ -480,6 +512,8 @@ export const createArtifactDocs = (deps: {
     }
     deps.db.compact(id, own.whole);
     entry.logged = 1;
+    entry.bytes = { first: own.whole.length, logged: own.whole.length };
+    entry.stale = false;
   };
 
   /** The artifact `row` and its held next version, or the held version and the artifact it is held for; null when it has neither. */
@@ -551,7 +585,8 @@ export const createArtifactDocs = (deps: {
       }
     }
     entry.logged += 1;
-    if (entry.logged >= COMPACT_AT) {
+    entry.bytes.logged += update.length;
+    if (owesSnapshot(entry)) {
       compactWhenQuiet(id, entry);
     }
     if (changed.keys.length > 0) {
@@ -585,6 +620,11 @@ export const createArtifactDocs = (deps: {
       doc,
       clients: new Set(),
       logged: updates.length,
+      stale: false,
+      bytes: {
+        first: updates[0]?.length ?? 0,
+        logged: updates.reduce((sum, one) => sum + one.length, 0),
+      },
       pins: keepPins(doc, entries),
       retired,
     };
@@ -640,6 +680,16 @@ export const createArtifactDocs = (deps: {
       repeated = dropRepeatedFiles(doc);
       tunedOut = moveTunedOut(doc);
     }, "hub");
+    // Its draws, once kept in the doc, kept beside it (draws-out.ts), as a
+    // change of the load's own: no update kept or told, so nothing reads
+    // the artifact again for a key nobody reads, and the log, which still
+    // holds them, owes its snapshot of the doc without them ({@link owesSnapshot}).
+    if (drawsOut(id, doc, deps.db.draws, "load")) {
+      entry.stale = true;
+      console.log(
+        `[artifacts] ${id}: its draws, kept in its doc, are kept beside it now`
+      );
+    }
     if (tunedOut) {
       console.log(
         `[artifacts] ${id}: its tuned timing, kept as a choice entry, is kept in its tuned map now`
@@ -662,6 +712,10 @@ export const createArtifactDocs = (deps: {
     honourDeletions(doc, entries);
     loaded.set(id, entry);
     sleep(id, entry);
+    // A log already past its size, as one kept before the log counted bytes.
+    if (owesSnapshot(entry)) {
+      compactWhenQuiet(id, entry);
+    }
     return entry;
   };
 
@@ -702,6 +756,7 @@ export const createArtifactDocs = (deps: {
       deps.joined?.(id);
       return entry.doc;
     },
+    isLoaded: (id) => loaded.has(id),
     held: () =>
       [...loaded].flatMap(([id, entry]) =>
         entry.clients.size > 0 ? [id] : []

@@ -9,14 +9,7 @@ import type { ArtifactDoes, ArtifactKind } from "./artifact-kinds";
 import type { MapChange, MapDoc } from "./doc-maps";
 import type { PageFaultsKept } from "./page-faults";
 import type { ArtifactPromotion } from "./protocol";
-import type {
-  CanvasShapes,
-  PageError,
-  RenderReport,
-  SectionRender,
-  SheetRead,
-  StageState,
-} from "./stage";
+import type { CanvasShapes, SheetRead, StageState } from "./stage";
 
 /**
  * The artifact's latest ask, kept in its doc (`meta.asked`): the session
@@ -31,14 +24,6 @@ export interface ArtifactAsked {
   by: string;
   movedAt?: string;
   step?: string;
-}
-
-/** One states file's last draw as a design graph's doc keeps it (`meta.drawn`): the section, when and by whom, and the page's errors with it. */
-export interface DrawnKept {
-  at: string;
-  by: RenderReport["by"];
-  errors: PageError[];
-  section: SectionRender;
 }
 
 /** The agent's close of a question: acted on his answer (`taken`), or superseded (`withdrawn`). */
@@ -135,8 +120,6 @@ export interface DocMeta {
   does: ArtifactDoes;
   /** A draft: a canvas the person started, or a page not yet shown. */
   draft: boolean;
-  /** A design graph's last draw of each states file, by file. */
-  drawn: Record<string, DrawnKept>;
   /** A design graph's frames as a browser drew them, by frame. */
   drawnShapes: CanvasShapes["drawn"];
   /** A served artifact's page errors the agent has been told of. */
@@ -262,7 +245,6 @@ export const META_WRITERS = {
   changes: "hub",
   does: "hub",
   draft: "hub",
-  drawn: "hub",
   drawnShapes: "hub",
   errorsHeard: "hub",
   faults: "hub",

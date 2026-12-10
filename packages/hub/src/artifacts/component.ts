@@ -9,7 +9,6 @@
  */
 
 import type { CanvasDial } from "@cawco/core/canvas-dial";
-import type { DrawnKept } from "@cawco/core/doc-meta";
 import { nameSlug } from "@cawco/core/name-slug";
 import { answerShare } from "@cawco/core/prompt-budget";
 import {
@@ -17,6 +16,7 @@ import {
   type CanvasEdge,
   type CanvasSpec,
   type DesignContent,
+  type DrawnKept,
   directionKey,
   type FrameRender,
   fileSets,
@@ -960,7 +960,8 @@ export const unseen = (report: RenderReport, story?: string): boolean => {
  * host keeps what a browser drew in memory alone, so a stage that slept,
  * restarted, or whose daemon or clone was made again answers every frame
  * `unseen`, 0×0, drawn at 1970. Each section the stage holds a draw of
- * (`drawn`) is kept in `had`'s place; each it holds none of, every frame
+ * (`drawn`) is kept in place of the one `had` reads for its file; each it
+ * holds none of, every frame
  * unseen, whose files hash as the kept draw's did, is that draw again: the
  * same content, already drawn. A file changed since stays unseen until the
  * stage's own page reads it, and a stage's standing problem (`failed`)
@@ -969,7 +970,7 @@ export const unseen = (report: RenderReport, story?: string): boolean => {
  */
 export function drawsHeld(
   report: RenderReport,
-  had: Readonly<Record<string, DrawnKept>>
+  had: (file: string) => DrawnKept | undefined
 ): { kept: Record<string, DrawnKept>; report: RenderReport } {
   const kept: Record<string, DrawnKept> = {};
   let newest: Omit<DrawnKept, "section"> = {
@@ -978,7 +979,6 @@ export function drawsHeld(
     errors: report.page.errors,
   };
   const sections = report.sections.map((section): SectionRender => {
-    const last = had[section.file];
     if (section.drawn) {
       const { drawn, ...rest } = section;
       kept[section.file] = {
@@ -990,6 +990,7 @@ export function drawsHeld(
       };
       return section;
     }
+    const last = had(section.file);
     if (last) {
       kept[section.file] = last;
     }
