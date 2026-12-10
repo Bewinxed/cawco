@@ -30,6 +30,16 @@
 //   transition that names `scale`, or an animation whose keyframes scale is
 //   refused; a mirror for a right-to-left page (`rtl:-scale-x-100`) keeps
 //   its size and passes.
+// - house/type-role: in feature code, text takes its role from what it does
+//   (DESIGN.md, Colour, focus and type: `type-meta`, `type-code`,
+//   `type-body`, `type-label`, `type-title`, `type-kpi`), each with its own
+//   size and line; the owner, 2026-11-23: "10 trillion tokens and 10
+//   trillion text sizes, this is incoherence of the incoherent". A bare
+//   size (`text-sm`, `text-base`, `text-lg`, `text-xl`) and a line off the
+//   type scale (`leading-sm`, `leading-base`, `leading-lg`, `leading-code`,
+//   a number or an arbitrary value) are refused. A line box sized to a box a
+//   token names (`leading-icon-20`, `leading-control-sm`) is layout, not a
+//   type step, and passes, as do `leading-none` and `leading-0`.
 import fs from "node:fs";
 import path from "node:path";
 import { sitesOf } from "./classes.mjs";
@@ -74,6 +84,24 @@ const drawsFocus = (base, entry) => {
     ? `"${entry.name}" draws a focus by hand. Focus is the recipe's: the coral edge and its halo (\`focus-halo\`, \`focus-halo-within\` on a card a covering link opens), or a row's fill (\`focus-fill\`); a text field shows its caret (the owner's picks, 2026-11-24).`
     : null;
 };
+
+const BARE_SIZE = /^text-(?:sm|base|lg|xl)$/u;
+const SCALE_LINE =
+  /^leading-(?:sm|base|lg|code|[1-9]\d*(?:\.\d+)?|\[[^\]]*\]|\(--[^)]*\))$/u;
+
+const offRole = (base) => {
+  if (BARE_SIZE.test(base)) {
+    return `"${base}" sets a size of its own. Text takes its role from what it does (\`type-meta\`, \`type-code\`, \`type-body\`, \`type-label\`, \`type-title\`, \`type-kpi\`), with the role's own size and line.`;
+  }
+  if (SCALE_LINE.test(base)) {
+    return `"${base}" sets a line of its own. A role carries its own line (\`type-code\` 13/20, \`type-meta\` 13 on its line); text takes its role and nothing beside it.`;
+  }
+  return null;
+};
+
+/** house/type-role: a bare text size or a line off a role, in feature code. */
+export const typeOffRole = (model, { file = "" } = {}) =>
+  isFeature(file) ? classesWhere(offRole)(model) : [];
 
 /** house/focus-by-recipe: a focus drawn by hand in feature code. */
 export const focusByHand = (model, { file = "" } = {}) =>

@@ -384,7 +384,7 @@
       >
     </span>
     {#if message?.content}
-      <p class="mt-space-1 mb-0 type-meta leading-base text-tx-2 rail-hang">
+      <p class="mt-space-1 mb-0 type-meta text-tx-2 rail-hang">
         {message.content}
       </p>
     {/if}

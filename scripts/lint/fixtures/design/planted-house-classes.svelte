@@ -11,3 +11,6 @@
 <div class="flex gap-space-2 px-space-3"></div>
 <IconChevronDown class="transition-[scale] group-aria-expanded:-scale-y-100" />
 <IconChevronDown class="transition-[rotate] group-aria-expanded:rotate-180" />
+<p class="text-sm leading-sm">x</p>
+<p class="type-meta">x</p>
+<code class="type-title font-mono">x</code>

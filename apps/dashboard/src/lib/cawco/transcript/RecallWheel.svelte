@@ -928,7 +928,7 @@
     <div
       data-slot="ghost"
       aria-selected={k === pick}
-      class="group/ghost absolute bottom-0 h-control-md py-ghost-pad grid grid-cols-(--ghost-cols) gap-x-space-3 items-baseline font-sans text-(length:--ghost-size) leading-lg text-tx origin-bottom invisible will-change-(--ghost-moves) transition-[color] duration-(--duration-fast) ease-out data-own:text-transparent aria-selected:not-data-draft:not-data-none:text-accent"
+      class="group/ghost absolute bottom-0 h-control-md py-ghost-pad grid grid-cols-(--ghost-cols) gap-x-space-3 items-baseline type-body text-(length:--ghost-size) text-tx origin-bottom invisible will-change-(--ghost-moves) transition-[color] duration-(--duration-fast) ease-out data-own:text-transparent aria-selected:not-data-draft:not-data-none:text-accent"
       data-k={k}
       id="{id}-{k}"
       onclick={() => pickRow(k)}

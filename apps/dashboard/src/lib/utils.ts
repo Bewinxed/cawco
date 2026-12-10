@@ -149,7 +149,6 @@ const twMergeConfig = {
       "hit-gap-y": [{ "hit-gap-y": arbitrary }],
       "caw-neck": [{ "caw-neck": arbitrary }],
       "rail-step": [{ "rail-step": arbitrary }],
-      "prompt-fs": [{ "prompt-fs": arbitrary }],
       "fade-inset-end": [{ "fade-inset-end": arbitrary }],
       // A mark box's block padding, by a step or by its control's height
       // (design.css `mark-box`): either sets `--mark-py`, so the later wins.
@@ -221,7 +220,6 @@ const twMerge = extendTailwindMerge<
   | "hit-gap-y"
   | "caw-neck"
   | "rail-step"
-  | "prompt-fs"
   | "fade-inset-end"
   | "mark-py"
   | "mark-size"
