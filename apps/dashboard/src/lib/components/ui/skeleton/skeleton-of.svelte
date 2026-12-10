@@ -327,7 +327,6 @@
     outline: "border border-current",
     rule: "bg-current opacity-45 reduced-transparency:opacity-70",
     well: "sketch-well loops border border-current opacity-70 reduced-transparency:opacity-85",
-    // golar-ignore-next-line house/mono-in-code-role -- a drawing of words, rows of Braille glyphs sized by hand, which need the mono's even advance; no text a person reads
     words: "flex items-center overflow-hidden whitespace-pre font-mono",
     mark: "sketch-mark",
   };
