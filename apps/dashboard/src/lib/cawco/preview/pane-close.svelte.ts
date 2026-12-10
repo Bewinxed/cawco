@@ -70,7 +70,7 @@ export class PaneClose {
       borderRadius: "var(--radius-lg)",
       background: "var(--color-bg)",
       pointerEvents: "none",
-      zIndex: "calc(var(--layer-float) + 10)",
+      zIndex: "var(--layer-flight)",
     });
     document.body.append(stand);
     const done = () => stand.remove();

@@ -158,3 +158,5 @@ scripts/lint/fixtures/design/planted-house-elements.svelte:6:1 house/kbd-from-ki
 scripts/lint/fixtures/design/planted-house-elements.svelte:8:1 house/no-native-pick
 scripts/lint/fixtures/design/planted-house-classes.svelte:23:14 house/status-role
 scripts/lint/fixtures/design/planted-house-classes.svelte:23:14 design/no-unknown-classes
+scripts/lint/fixtures/design/planted-house-classes.svelte:25:19 house/z-layer
+scripts/lint/fixtures/design/planted-house-classes.svelte:27:28 house/z-layer
