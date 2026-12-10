@@ -36,7 +36,8 @@
  *   two up: by night its share 0.064 more at level 2, 0.05 more each level
  *   up;
  * - the shadow of a piece lifted at a level and of a float opened there
- *   (`--lift-shadow`, `--float-shadow`), one per level (`shadowOf`);
+ *   (`--lift-shadow`, `--float-shadow`), one per level (`shadowOf`), and
+ *   the same as a filter (`--lift-drop`, `--float-drop`, `dropOf`);
  * - a lifted ink (`lift-ink`) at k = its level less one, from 0: by night
  *   0.05 lighter and 12% less chroma for each k;
  * - a tinted ring (`lift-tint`): the ink at 0.28 by day and 0.34 by night;
@@ -187,11 +188,27 @@ const floatRingOf = (level: number) => {
  * surface 8). Its ring is the edge rule's, drawn apart (`--edge`).
  */
 const FF_DROPS = [1, 3, 6, 12, 24, 48, 96];
+/** The drops a piece at `level` wears: its first n, one at the least. */
+const dropsAt = (level: number) =>
+  FF_DROPS.slice(0, Math.min(FF_DROPS.length, Math.max(1, level)));
 const shadowOf = (level: number) => {
   const ink = pair("{color.shadow-drop}");
-  return FF_DROPS.slice(0, Math.min(FF_DROPS.length, Math.max(1, level)))
+  return dropsAt(level)
     .map((at) => `0 ${at}px ${at}px ${-at / 2}px ${ink}`)
     .join(", ");
+};
+/**
+ * The same shadow as a `filter` (`--lift-drop`, `--float-drop`), for what
+ * casts it from its own shape rather than its box (a glyph, an svg pill, a
+ * float with an arrow): each drop a `drop-shadow()` at the same offset, blur
+ * and ink. A filter takes no spread, so each drop stands its spread (half
+ * its offset) wider than the box-shadow's.
+ */
+const dropOf = (level: number) => {
+  const ink = pair("{color.shadow-drop}");
+  return dropsAt(level)
+    .map((at) => `drop-shadow(0 ${at}px ${at}px ${ink})`)
+    .join(" ");
 };
 
 /** A lifted ink of `role` on a piece standing at `level`, worked out once. */
@@ -238,15 +255,15 @@ const sunkInk = (mode: "base" | "dark", share: string) => {
  * A recess's sunk shadow, cut into a rung at `level` and landing a step
  * under it (the owner's ruling, 2026-12-09: "it should always be the
  * current level - 1, with the proper shadow to visually indicate that it's
- * sunk, depending on level"): the contact inside its top (the edge rule's
- * `--edge-contact-in`), and the step's inset at the share of a step the two
+ * sunk, depending on level"): the shade inside its top (the edge rule's
+ * `--sunk-top`), and the step's inset at the share of a step the two
  * grounds cannot show: by day its depth's (`--sink-share`, whole only where
  * the run stops), by night its level's.
  */
 const sunkOf = (level: number) => {
   const shown = nightLightness(level) - nightLightness(level - 1);
   const night = Math.min(1, Math.max(0, 1 - shown / NIGHT_WHOLE)).toFixed(3);
-  return `var(--edge-contact-in), inset 0 2px 4px light-dark(${sunkInk("base", "var(--sink-share)")}, ${sunkInk("dark", night)})`;
+  return `var(--sunk-top), inset 0 2px 4px light-dark(${sunkInk("base", "var(--sink-share)")}, ${sunkInk("dark", night)})`;
 };
 
 /** A rung's name and those a step up, a step down and two up from it. */
@@ -288,6 +305,8 @@ const levelDecls = (level: number, names: Names): string[] => {
     `--float-ring: ${floatRingOf(level + 2)};`,
     `--lift-shadow: ${shadowOf(level + 1)};`,
     `--float-shadow: ${shadowOf(level + 2)};`,
+    `--lift-drop: ${dropOf(level + 1)};`,
+    `--float-drop: ${dropOf(level + 2)};`,
     `--sunk: ${sunkOf(level)};`,
     ...INKS.flatMap((role) => [
       `--ink-${role}-up: ${inkAt(role, level + 1)};`,
@@ -503,10 +522,8 @@ const HEAD_TINT = [
   1, 0.996, 0.968, 0.892, 0.744, 0.5, 0.256, 0.108, 0.032, 0.004, 0,
 ];
 
-/** The edge rule's inks, a control's focus glows, a list's bullet (app.css `prose`) and a head's tint mask, each worked out once. */
+/** A control's focus glows, a list's bullet (app.css `prose`) and a head's tint mask, each worked out once. */
 const root = [
-  `--edge-step-ink: ${pair("oklch(from {color.shadow-ink} l c h / calc(0.75 * alpha))")};`,
-  `--edge-tier-ink: ${pair("oklch(from {color.shadow-ink} l c h / calc(0.85 * alpha))")};`,
   `--glow-accent: ${pair("color-mix(in oklab, {color.accent} 35%, transparent)")};`,
   `--glow-danger: ${pair("color-mix(in oklab, {color.danger} 35%, transparent)")};`,
   `--prose-bullet: ${pair("oklch(from {color.tx-2} l c h / 0.55)")};`,

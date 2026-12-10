@@ -12,7 +12,6 @@
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
-  import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import { IconCopy, IconFork, IconMore, IconPenLine } from "#lib/icons.js";
 
   let {
@@ -94,28 +93,12 @@
       {/snippet}
     </Drawer.Trigger>
     <Drawer.Content title={transcriptWords.messageSheet}>
-      <!-- Its rows scroll beneath the kit's floating head (Drawer.scroller). -->
-      <div
-        data-slot="message-sheet"
-        class={["flex min-h-0 flex-col overflow-y-auto", Drawer.scroller]}
-      >
-        {#each rows as row (row.label)}
-          <button
-            class={[
-              menuItemVariants(),
-              "flex items-center gap-space-3 px-space-3 type-label text-tx can-hover:hover:bg-ui",
-            ]}
-            data-menu-item
-            onclick={() => {
-              open = false;
-              row.run();
-            }}
-            type="button"
-            ><row.icon aria-hidden="true" data-box /><span>{row.label}</span
-            ></button
-          >
-        {/each}
-      </div>
+      <Drawer.Rows
+        onpick={() => {
+          open = false;
+        }}
+        {rows}
+      />
     </Drawer.Content>
   </Drawer.Root>
 {:else}
