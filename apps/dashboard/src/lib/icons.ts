@@ -16,7 +16,7 @@ export { default as IconInfo } from "#lib/components/icons/Info.svelte";
 export { default as IconNotYet } from "#lib/components/icons/NotYet.svelte";
 export { default as IconToolMcp } from "#lib/components/icons/Plug.svelte";
 export { default as IconPlus } from "#lib/components/icons/Plus.svelte";
-export { default as IconSidebarToggleLinear } from "#lib/components/icons/SidebarToggle.svelte";
+export { default as IconSidebarToggle } from "#lib/components/icons/SidebarToggle.svelte";
 export { default as IconStatusAlert } from "#lib/components/icons/StatusAlert.svelte";
 export { default as IconStatusCheck } from "#lib/components/icons/StatusCheck.svelte";
 export { default as IconStatusClose } from "#lib/components/icons/StatusClose.svelte";
