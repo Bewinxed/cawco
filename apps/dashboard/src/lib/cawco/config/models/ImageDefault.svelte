@@ -150,7 +150,7 @@
 <!-- The way to put something right: a link in the meta line it follows. -->
 {#snippet fixLink(fix: ImageFix)}
   <a
-    class="mark-line touch-hit pointer-hit inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
+    class="mark-line hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
     href={fixHref(fix)}
   >
     <span>{fix.label}</span>

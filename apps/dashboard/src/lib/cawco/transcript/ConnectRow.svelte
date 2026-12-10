@@ -92,7 +92,7 @@
     <!-- The tool row's tail: the server's name in the muted ink, and
          the chevron; it opens the MCP page. -->
     <a
-      class="mark-line touch-hit flex-none ms-auto inline-flex items-center gap-space-1 rounded-xs type-body text-tx-2 no-underline transition-[color] duration-(--duration-fast) ease-out hover:text-tx"
+      class="mark-line hitbox pointer-coarse:hitbox:touch-area flex-none ms-auto inline-flex items-center gap-space-1 rounded-xs type-body text-tx-2 no-underline transition-[color] duration-(--duration-fast) ease-out hover:text-tx"
       data-box
       href={MCP}
       title={askWords.recordOnMcpPage(answer.server)}

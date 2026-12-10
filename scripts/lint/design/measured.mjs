@@ -15,6 +15,7 @@ export const MEASURED = {
     "--panel-bottom",
     "--panel-x",
     "--top",
+    "--x",
   ],
   "src/lib/cawco/NeedsCaw.svelte": ["--face-x", "--face-y"],
   "src/lib/cawco/OlderRows.svelte": ["--older-max"],
@@ -32,6 +33,7 @@ export const MEASURED = {
     "--sidebar-width",
     "height",
   ],
+  "src/lib/cawco/ThingReference.svelte": ["--peek-x", "--peek-y"],
   "src/lib/cawco/TreeMark.svelte": [
     "--card-seen",
     "--cast-y",
@@ -42,6 +44,7 @@ export const MEASURED = {
     "--shade-seen",
   ],
   "src/lib/cawco/accounts/ProviderMark.svelte": ["--mark-size"],
+  "src/lib/cawco/accounts/StrategyFigure.svelte": ["--stage-h"],
   "src/lib/cawco/address/FamilyTray.svelte": ["--caw-room"],
   "src/lib/cawco/address/StationsTray.svelte": ["--caw-room"],
   "src/lib/cawco/address/TrayCaw.svelte": [
@@ -99,6 +102,7 @@ export const MEASURED = {
     "--box-w",
     "--drawing",
   ],
+  "src/lib/cawco/graph/dials-card-frame.svelte": ["--card-max"],
   "src/lib/cawco/graph/dials-frame.svelte": ["--frame-h", "--frame-w"],
   "src/lib/cawco/graph/room-faces-frame.svelte": ["--frame-w"],
   "src/lib/cawco/hang-frames/hang-card-tab-frame.svelte": [
@@ -140,6 +144,7 @@ export const MEASURED = {
     "--frame-y",
   ],
   "src/lib/cawco/preview/PreviewTools.svelte": ["--lift"],
+  "src/lib/cawco/preview/ThreadSheet.svelte": ["--sheet-shown"],
   "src/lib/cawco/project/CawSeat.svelte": ["--seat"],
   "src/lib/cawco/project/ProjectConversation.svelte": ["--reserved"],
   "src/lib/cawco/project/ProjectPage.svelte": ["--reveal-foot"],
@@ -153,6 +158,7 @@ export const MEASURED = {
   "src/lib/cawco/spawn/glide-popover-frame.svelte": ["--frame-h"],
   "src/lib/cawco/spawn/location-live.svelte": ["--frame-h"],
   "src/lib/cawco/tasks/MediaPlayer.svelte": [
+    "--clip-w",
     "--media-slider-buffer",
     "--media-slider-fill",
     "--media-slider-pointer",
@@ -165,6 +171,7 @@ export const MEASURED = {
     "--ring-room",
   ],
   "src/lib/cawco/transcript/DelegateTail.svelte": ["--tail-h"],
+  "src/lib/cawco/transcript/DelegateTray.svelte": ["--shelf-room"],
   "src/lib/cawco/transcript/FootFade.svelte": ["--foot-fade-h"],
   "src/lib/cawco/transcript/Shot.svelte": ["--frame-w"],
   "src/lib/cawco/transcript/SuggestionChipRow.svelte": ["--tint"],

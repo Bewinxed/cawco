@@ -204,7 +204,7 @@
           >
           <CopyButton
             aria-label={`Copy ${doc.name}`}
-            class="touch-hit"
+            class="hitbox pointer-coarse:hitbox:touch-area"
             size="icon"
             text={doc.content}
           />
@@ -213,7 +213,7 @@
               <Button
                 {...tip}
                 aria-label="Close document"
-                class="touch-hit"
+                class="hitbox pointer-coarse:hitbox:touch-area"
                 onclick={dismiss}
                 size="icon"
                 variant="ghost"

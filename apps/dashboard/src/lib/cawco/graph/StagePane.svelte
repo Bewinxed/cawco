@@ -234,7 +234,7 @@
       <li class="min-w-0">
         <button
           type="button"
-          class="mark-line pointer-hit touch-hit flex min-h-control-sm min-w-0 items-center gap-space-2 rounded-sm px-space-1 text-start type-label text-tx transition-control can-hover:hover:bg-ui"
+          class="mark-line hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area flex min-h-control-sm min-w-0 items-center gap-space-2 rounded-sm px-space-1 text-start type-label text-tx transition-control can-hover:hover:bg-ui"
           data-kind={line.kind}
           data-slot="difference"
           onclick={() => ondifference(at)}

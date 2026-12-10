@@ -43,7 +43,7 @@
           <a
             class={menuItemVariants({
               class:
-                "relative flex min-h-control-lg w-full items-center gap-space-3 ps-(--lead-pad) pe-(--row-end) text-start text-tx no-underline select-none focus-inset",
+                "relative flex min-h-control-lg w-full items-center gap-space-3 ps-lead-pad pe-row-end text-start text-tx no-underline select-none focus-inset",
             })}
             data-menu-item
             download={file.name}
@@ -60,7 +60,7 @@
           <span
             class={menuItemVariants({
               class:
-                "relative flex min-h-control-lg w-full cursor-default items-center gap-space-3 ps-(--lead-pad) pe-(--row-end) text-start text-tx no-underline select-none focus-inset",
+                "relative flex min-h-control-lg w-full cursor-default items-center gap-space-3 ps-lead-pad pe-row-end text-start text-tx no-underline select-none focus-inset",
             })}
             data-menu-item
             title={file.name}
@@ -72,7 +72,7 @@
         <button
           class={menuItemVariants({
             class:
-              "relative flex min-h-control-lg w-full items-center gap-space-3 ps-(--lead-pad) pe-(--row-end) text-start text-tx no-underline select-none focus-inset",
+              "relative flex min-h-control-lg w-full items-center gap-space-3 ps-lead-pad pe-row-end text-start text-tx no-underline select-none focus-inset",
           })}
           data-menu-item
           onclick={(event) => onopen(file, event.currentTarget)}

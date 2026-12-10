@@ -324,7 +324,7 @@
         class={view === "list"
           ? menuItemVariants({
               class:
-                "relative flex min-h-control-lg w-full min-w-0 items-center gap-space-3 ps-(--lead-pad) pe-space-3 text-start text-tx select-none focus-inset",
+                "relative flex min-h-control-lg w-full min-w-0 items-center gap-space-3 ps-lead-pad pe-space-3 text-start text-tx select-none focus-inset",
             })
           : `select-none col-start-(--lane) row-end-(--span) text-start text-tx focus-inset ${CARD_BOX}`}
         data-artifact={artifact.id}
