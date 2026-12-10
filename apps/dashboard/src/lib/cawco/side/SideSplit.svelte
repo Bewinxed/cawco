@@ -29,7 +29,8 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { moveInto } from "#lib/platform/move-node.js";
-  import PreviewPane from "../preview/PreviewPane.svelte";
+  import type PreviewPaneView from "../preview/PreviewPane.svelte";
+  import { previewPaneModule } from "../preview/preview-pane-module";
   import RegionBoundary from "../RegionBoundary.svelte";
   import { closePreview, previewsStore } from "../stores/previews.svelte";
   import { besideAsked, putAway } from "../tasks/beside.svelte";
@@ -135,7 +136,7 @@
     };
   };
   /** The preview on show, for the sheet's Escape (its Comment mode and card). */
-  let previewPane = $state<ReturnType<typeof PreviewPane>>();
+  let previewPane = $state<ReturnType<typeof PreviewPaneView>>();
 
   // --- what the surface holds --------------------------------------------------
 
@@ -312,6 +313,7 @@
   {#if shown === "task" && task && (taskShown || !open)}
     {@render task(switched, sheet)}
   {:else if previewOpen || (sheet && !open && shown === "preview")}
+    {@const PreviewPane = (await previewPaneModule()).default}
     <PreviewPane
       instanceId={viewId}
       onScreen={sheet ? visible && active : visible}

@@ -1,3 +1,15 @@
+<script lang="ts" module>
+  /**
+   * A project's page, loaded as a project's tab first draws it: its views
+   * (the board's flow, the calendar, the tables, the media players) are
+   * 2.7 MB of source no conversation draws, which the session page loaded
+   * and ran before its first frame. The server awaits it as it draws a
+   * project's tab (the template's `await`), so its first paint stands as
+   * before, and the page keeps the server's while it loads.
+   */
+  const projectPage = () => import("../project/ProjectPage.svelte");
+</script>
+
 <script lang="ts">
   /**
    * One group: a strip of tabs, the identity bar for whichever is showing,
@@ -34,7 +46,6 @@
   import { servedPrefix } from "#lib/platform/served-root/served-root.js";
   import { browser } from "$app/env";
   import { page } from "$app/state";
-  import ProjectPage from "../project/ProjectPage.svelte";
   import RegionBoundary from "../RegionBoundary.svelte";
   import type { TrayRow } from "../transcript/offer-stack.svelte";
   import {
@@ -614,6 +625,7 @@
                once (project-seed.ts). -->
           {#if shown}
             {@const projectId = projectOfTab(paneId) ?? ""}
+            {@const ProjectPage = (await projectPage()).default}
             <div class="flex min-h-0 min-w-0 flex-1 flex-col">
               <RegionBoundary face="page" part="page">
                 <ProjectPage

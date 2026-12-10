@@ -29,13 +29,19 @@ import {
   inlineBlocksIn,
 } from "@cawco/core/inline-blocks";
 import type { ArtifactSummary } from "@cawco/core/protocol";
-import { getContext, setContext } from "svelte";
+import {
+  type Component,
+  type ComponentProps,
+  getContext,
+  setContext,
+} from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { dur } from "../../platform/motion/curves.svelte";
 import { artifactsOf, readArtifacts } from "../files/files.svelte";
 import { LIVE_REPLY as LIVE } from "../markdown-blocks";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Message } from "../types";
+import type InlineBlock from "./InlineBlock.svelte";
 import { clearAfterFade } from "./mark-fade";
 
 /** Where a block stands in its conversation: its reply, and which fence of its name in it. */
@@ -243,3 +249,24 @@ export function provideInlineBlocks(blocks: ConversationBlocks): void {
 /** The conversation's blocks here, or none outside a transcript (a block there stays code). */
 export const inlineBlocksHere = (): ConversationBlocks | undefined =>
   getContext<ConversationBlocks | undefined>(KEY);
+
+/**
+ * InlineBlock, with the block library and lang-core's runtime it draws
+ * with, once the first block of the session has come near the view
+ * (TranscriptBlock): a transcript with no block loads none of it.
+ */
+export const loadedBlock = $state<{
+  InlineBlock: Component<ComponentProps<typeof InlineBlock>> | null;
+}>({ InlineBlock: null });
+let asked = false;
+
+/** Loads InlineBlock once; {@link loadedBlock} holds it when it has come. */
+export const loadInlineBlock = (): void => {
+  if (asked) {
+    return;
+  }
+  asked = true;
+  import("./InlineBlock.svelte").then((module) => {
+    loadedBlock.InlineBlock = module.default;
+  });
+};

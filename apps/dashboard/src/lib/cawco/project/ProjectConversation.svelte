@@ -53,7 +53,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import { rowHref } from "#lib/cawco/links.js";
-  import PreviewPane from "#lib/cawco/preview/PreviewPane.svelte";
+  import { previewPaneModule } from "#lib/cawco/preview/preview-pane-module.js";
   import { readStages, tellSuggestionSent } from "#lib/cawco/project-tasks.js";
   import RegionBoundary from "#lib/cawco/RegionBoundary.svelte";
   import SessionPane from "#lib/cawco/SessionPane.svelte";
@@ -718,6 +718,7 @@
         {/key}
       </div>
       {#if previewOpen}
+        {@const PreviewPane = (await previewPaneModule()).default}
         <div
           data-slot="preview"
           class={[

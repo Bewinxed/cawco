@@ -38,7 +38,7 @@
     IconSidebar,
   } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { IdleBuild } from "#lib/platform/idle-build.svelte.js";
+  import { IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import {
     crossOut,
@@ -110,6 +110,7 @@
   import PaneTabs from "./workspace/PaneTabs.svelte";
   import { regionFailed } from "./workspace/pane-root";
   import { projectOfTab, tabOfPath } from "./workspace/tabs";
+  import { afterPaint } from "./workspace/warm.svelte";
   import { workspace } from "./workspace/workspace.svelte";
 
   /**
@@ -203,9 +204,13 @@
     const kept = Number(stored("local", RAIL_PREF));
     const own = Number.isFinite(kept) && kept > 0 ? kept : railWidth;
     if (own === null) {
-      // No width of the reader's: the token's stands, and is not stored as theirs.
-      railWidth = tokenWidth();
-      return;
+      // No width of the reader's: the token's stands, and is not stored as
+      // theirs. Its number (the handle's `aria-valuenow`) is read once the
+      // page is idle: read here, the style read laid the page out in the
+      // middle of hydration (32ms at 1x).
+      return whenIdle(() => {
+        railWidth ??= tokenWidth();
+      });
     }
     setRail(own);
   });
@@ -1015,7 +1020,9 @@
    * first one drawn. tabbable read every element of the rail first, its
    * style and its boxes, about 1,800 at 29 tabs, in the frame that draws
    * the sheet's first step: 31ms at 4x CPU in Chromium at the first open
-   * (sidebar-lab cprof, one tab).
+   * (sidebar-lab cprof, one tab). It is walked once the sheet's first frame
+   * has painted, so a focus ring or a control's focus style never holds
+   * that frame back.
    *
    * Under a finger it passes over the fields that raise a keyboard (the
    * rail's search): a navigation sheet that opened with the keyboard up
@@ -1026,7 +1033,7 @@
   const coarseQuery = new MediaQuery("(pointer: coarse)");
   function focusRailFirst(event: Event): void {
     event.preventDefault();
-    requestAnimationFrame(() => {
+    afterPaint(() => {
       const sheet = railSheet;
       if (!sheet || sheet.contains(document.activeElement)) {
         return;
@@ -1064,22 +1071,30 @@
    * `--float-shadow`, a level-2 float's) round its
    * corners, the glass's trailing flank
    * square (HangCard's `glass` recipe), drawn again for a new scheme or
-   * device ratio.
+   * device ratio. Drawn in the first frame after the page hydrated, among
+   * the frame's own style: run as the page hydrated, its style reads laid
+   * the whole page out in the middle of it (32ms at 1x); left for the page
+   * to go idle, a card opened before then hung with no shadow.
    */
   $effect(() => {
     // biome-ignore lint/complexity/noVoid: read-only dependencies
     void [theme.resolved, deviceRatio.current];
-    const corner = Number.parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--radius-lg")
-    );
-    hangShadow("[data-glass-card]", "--float-shadow", [
-      corner,
-      0,
-      corner,
-      corner,
-    ]).catch((error: unknown) => {
-      console.error("The glass's card shadow did not draw", error);
+    const frame = requestAnimationFrame(() => {
+      const corner = Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--radius-lg"
+        )
+      );
+      hangShadow("[data-glass-card]", "--float-shadow", [
+        corner,
+        0,
+        corner,
+        corner,
+      ]).catch((error: unknown) => {
+        console.error("The glass's card shadow did not draw", error);
+      });
     });
+    return () => cancelAnimationFrame(frame);
   });
 
   /**
@@ -1097,11 +1112,17 @@
   const nameOf = (box: HTMLElement) => box.dataset.keepScroll ?? "";
   /** Puts the wide screen's rail back where it was scrolled to, and keeps up with it. */
   const keepScroll: Attachment<HTMLElement> = (node) => {
+    // Only a box that was scrolled before: a box mounting fresh stands at
+    // its top already, and a scroll written as the page hydrated laid the
+    // page out under the hydration (8 ms of it).
     for (const box of [
       node,
       ...node.querySelectorAll<HTMLElement>("[data-keep-scroll]"),
     ]) {
-      box.scrollTop = railScroll.get(nameOf(box)) ?? 0;
+      const kept = railScroll.get(nameOf(box));
+      if (kept) {
+        box.scrollTop = kept;
+      }
     }
     // Scrolls do not bubble; they are heard on their way down.
     const heard = ({ target }: Event) => {
@@ -1138,6 +1159,20 @@
   // A row or card dragged inside the page never types into a field, and a
   // file let go off a composer never opens in the tab (internal-drag.ts).
   onMount(guardDrops);
+
+  /**
+   * The New Session form, mounted where it is first opened: its pickers,
+   * chips and virtual lists were built before every page's first frame for
+   * a form most loads never open. Once opened it stays, as it always did,
+   * so every later open and close plays as before. Its code comes with the
+   * page.
+   */
+  let spawnKept = $state(false);
+  $effect.pre(() => {
+    if (spawning.open || continuing.source !== null) {
+      spawnKept = true;
+    }
+  });
 
   /* ── The bar's slot ──────────────────────────────────────────────────
      The hosted tabs, a page's strip, the crumb and Configure's back link
@@ -1263,10 +1298,15 @@
         const group = document.querySelector(`[data-leaf="${leaf.id}"]`);
         return group ? [group] : [];
       });
+      // Each group observed reports its size in the next delivery, where
+      // the columns are measured on the layout that frame has done and
+      // written in the frame after: measured here, as the effect ran, it
+      // laid out the page the hydration was still building (4% of a session
+      // page's hydration task).
       for (const group of groups) {
         sizes.observe(group);
       }
-      place();
+      sizes.readNext();
       return () => {
         for (const group of groups) {
           sizes.unobserve(group);
@@ -1603,18 +1643,28 @@
 {/snippet}
 
 <Overlays>
-  <!-- As tall as the visible area and standing where it starts, so the
-       composer and a page's footer stand on a keyboard and a pan iOS makes
-       to a field keeps the whole app in view (platform/visible-viewport
-       `floor`): a pan moves it by its `top` (`--shell-top`, which inherits
-       nothing), which lays out its place alone, never what is inside it. As wide
-       as the window, it is the `shell` container the bar's glass takes its
-       form from (BarGlass `@max-desk/shell`): the bar beside a docked rail
-       is narrower than the window, so it could not be. `data-first-paint`
+  <!-- A fixed box as tall as the visible area and standing where it starts
+       (platform/visible-viewport `visible`), so the composer and a page's
+       footer stand on a keyboard and a pan iOS makes to a field keeps the
+       whole app in view. `visible.top` is measured from the box fixed
+       elements stand in, so only a fixed box stands where it says; and out
+       of the page's flow, it never makes the page taller than the window,
+       so no scroll is left once a keyboard goes (an in-flow shell, moved by
+       the window's scroll as well as by its `top`, stood about 400px down
+       the screen after a keyboard's first close, iOS 27.2). A pan moves
+       it by its `top` (`--shell-top`, which inherits nothing), which lays
+       out its place alone, never what is inside it. As wide as the window,
+       it is the `shell` container the bar's glass takes its form from
+       (BarGlass `@max-desk/shell`): the bar beside a docked rail is
+       narrower than the window, so it could not be. `data-first-paint`
        while it still draws the server's answers (first-render.svelte.ts),
        until the release a frame after mount; `data-first-render` from that
        release on, the page drawing its own answers (what the probe kit's
-       page-ready waits for). -->
+       page-ready waits for). Never taller than the window (`100dvh`): the
+       visible area is read a frame after the window resizes, and a
+       home-screen launch's window shrinks once its first frame is up,
+       which drew the shell at the old height for that frame, its foot past
+       the screen's. -->
   <div
     data-slot="shell"
     data-first-paint={firstRender.held || undefined}
@@ -1623,7 +1673,7 @@
     data-under-wide={underSides?.wide || undefined}
     data-under-drawer={underSides?.drawer || undefined}
     data-under-upright={underSides?.upright || undefined}
-    class="@container/shell hang-layer-screen relative top-(--shell-top) flex flex-col h-dvh w-full ground-here overflow-hidden under:timeline-scope-transcript-head"
+    class="@container/shell hang-layer-screen fixed inset-x-0 top-(--shell-top) flex flex-col h-dvh ground-here overflow-hidden under:timeline-scope-transcript-head"
     style:height={visibleArea.height > 0
       ? `min(${visibleArea.height}px, 100dvh)`
       : null}
@@ -2260,20 +2310,22 @@
        Spin off) and every session menu's Continue (spawn/new-session,
        continue.svelte.ts): a popover hanging from the trigger pressed on a
        desk, the bottom sheet on a phone. -->
-  <NewSessionPopover
-    anchor={spawning.anchor}
-    continueFrom={continuing.source ?? undefined}
-    onclose={() => {
-      spawning.open = false;
-      spawning.anchor = null;
-      spawning.shown = null;
-      continuing.source = null;
-    }}
-    onexitcontinue={() => {
-      spawning.open = true;
-      continuing.source = null;
-    }}
-    open={spawning.open || continuing.source !== null}
-    prefill={continuing.source ? undefined : spawning.prefill}
-  />
+  {#if spawnKept || spawning.open || continuing.source !== null}
+    <NewSessionPopover
+      anchor={spawning.anchor}
+      continueFrom={continuing.source ?? undefined}
+      onclose={() => {
+        spawning.open = false;
+        spawning.anchor = null;
+        spawning.shown = null;
+        continuing.source = null;
+      }}
+      onexitcontinue={() => {
+        spawning.open = true;
+        continuing.source = null;
+      }}
+      open={spawning.open || continuing.source !== null}
+      prefill={continuing.source ? undefined : spawning.prefill}
+    />
+  {/if}
 </Overlays>

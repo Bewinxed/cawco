@@ -860,12 +860,14 @@
 /* The surface ladder. A level is CSS alone (the owner, 2026-12-09: "we do
    not need js for this!"): level 0 is the page's root and the session pane
    a root of its own (`level-pane`), and every other piece takes its level
-   from where it stands, by its recipe. A recipe that steps names the rung
-   what stands in it takes (`--ladder-next`: `lift`, `control`,
-   `surface-flow` and `glass-ground` a step up, `recess` a step down,
-   `surface` and `tip`, a float, two up), and tokens.css's one rule gives
-   each of its children that rung; a piece that paints on `::before` names
-   it with `steps-up`, `steps-down` or `steps-float`. A float renders where
+   from where it stands, by its recipe. A recipe that steps (`lift`,
+   `control`, `surface-flow` and `glass-ground` a step up, `recess` a step
+   down, `surface` and `tip`, a float, two up) takes its rung itself, by a
+   style query on its parent's level in a rule keyed to its own selector
+   (tokens.css), and what stands in it inherits that rung, while what the
+   piece draws reads the rung it stands on; a piece that paints on
+   `::before` names its step with `steps-up`, `steps-down` or
+   `steps-float`. A float renders where
    it opens (in the top layer, ui/top-layer), so it climbs from the
    surface it opened in like anything else. Its ground: by day paper on
    the page and on every surface raised off it, each another sheet told
@@ -985,8 +987,7 @@
   --surface-ground: var(--ground-up);
   background-color: var(--glass-up);
   /* What stands in it (a dock's controls) stands a step above the glass. */
-  --ladder-next: var(--level-up);
-  --sink-next: sink-0;
+  @apply steps-up;
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
     background-color: var(--surface-ground);
@@ -1070,24 +1071,23 @@
   @apply steps-up;
 }
 
-/* What stands in a piece takes the rung it names (tokens.css, the
-   ladder's rule): a step up, a step down, two up (a float). Every stepping
-   recipe applies its own; a piece that paints its recipe on `::before`
-   (a drawer's card, a run's lift) names it on itself. */
-/* Each step also names how deep a recess what stands in it is cut
-   (`--sink-next`, tokens.css): a lift or a float is a fresh sheet, a recess
-   one step further into the run (the ladder's grounds by day). */
+/* A piece that steps takes its rung itself, a step up, a step down or two
+   up (a float) from the one it stands on, and what stands in it inherits
+   it (`steps-up`, `steps-down`, `steps-float`; tokens.css holds each one's
+   values, a fresh sheet but a recess, one step further into the run by
+   day). Every stepping recipe applies its own; a piece that
+   paints its recipe on `::before` (a drawer's card, a run's lift) names it
+   on itself. Each marks its rule (`--ladder-next`), where the build writes
+   in the rung it takes (core ladder-steps.ts); what the piece draws reads
+   the rung it stands on, as anything in its rule reads it. */
 @utility steps-up {
-  --ladder-next: var(--level-up);
-  --sink-next: sink-0;
+  --ladder-next: up;
 }
 @utility steps-down {
-  --ladder-next: var(--level-down);
-  --sink-next: var(--sink-down);
+  --ladder-next: down;
 }
 @utility steps-float {
-  --ladder-next: var(--level-float);
-  --sink-next: sink-0;
+  --ladder-next: float;
 }
 
 /* One step of lift (a badge, an alert): the ground one level above the

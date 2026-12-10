@@ -43,30 +43,102 @@ function show(node: HTMLElement): void {
   }
 }
 
+/** A modal surface's scrim (dialog/scrim.svelte): it stands under its surface, the float rendered right after it. */
+const SCRIM = "data-kit-scrim";
+
+/** The surface a scrim stands under: the float rendered right after it. */
+function surfaceOver(scrim: HTMLElement): HTMLElement | null {
+  const next = scrim.nextElementSibling;
+  return next instanceof HTMLElement && next.matches(FLOAT) ? next : null;
+}
+
+/** The scrim a surface stands over: the kit's scrim rendered right before it. */
+function scrimUnder(surface: HTMLElement): HTMLElement | null {
+  const before = surface.previousElementSibling;
+  return before instanceof HTMLElement && before.hasAttribute(SCRIM)
+    ? before
+    : null;
+}
+
+/**
+ * Shows `node` in the top layer over every float shown before it, its scrim
+ * and its surface in that order whichever of the two is shown: a scrim, then
+ * the surface over it; a surface, then its scrim first and itself over it.
+ * Each opens on its own clock (bits-ui's presence mounts a scrim a flush
+ * after its kept sheet opens), so two raises, one each, left whichever came
+ * last on top: a kept phone sidebar opened under its own scrim, dimmed,
+ * every tap landing on the scrim. Only what is already in the top layer is
+ * shown again, besides `node` itself.
+ */
+function stand(node: HTMLElement): void {
+  const scrim = node.hasAttribute(SCRIM) ? node : scrimUnder(node);
+  const surface = node.hasAttribute(SCRIM) ? surfaceOver(node) : node;
+  for (const one of [scrim, surface]) {
+    if (!one) {
+      continue;
+    }
+    const shown = one.matches(":popover-open");
+    if (one !== node && !shown) {
+      continue;
+    }
+    if (shown) {
+      one.hidePopover();
+    }
+    show(one);
+  }
+}
+
+/** A kept float at rest (shut, its exit played) says so on its own box (motion/rest). */
+const RESTS = "data-offscreen";
+
+/** Out of the top layer and back where it renders, no longer a popover: the platform's `[popover]:not(:popover-open)` is `display: none`, which would take a kept float out of the layout. */
+function leave(node: HTMLElement): void {
+  if (node.matches(":popover-open")) {
+    node.hidePopover();
+  }
+  node.removeAttribute("popover");
+}
+
+/**
+ * In the top layer while it is drawn. A float kept in the page while shut
+ * (the phone's sidebar, the glass's hanging card, New Session's popovers)
+ * stands there from the open that ends its rest until its exit has played
+ * and it rests again (`data-offscreen` on its own box), and at rest is
+ * back where it renders, unseen: shown as it mounted shut, it stood in the
+ * top layer unseen for the page's life, and its show laid out the page
+ * being hydrated (71ms of a conversation's load at a phone's width,
+ * Chromium at 4x CPU).
+ */
 export const topLayer: Attachment<HTMLElement> = (node) => {
   if (held(node)) {
     return;
   }
-  node.popover = "manual";
-  show(node);
-  return () => {
-    if (node.matches(":popover-open")) {
-      node.hidePopover();
+  const place = () => {
+    if (node.hasAttribute(RESTS)) {
+      leave(node);
+    } else if (!node.matches(":popover-open")) {
+      node.popover = "manual";
+      stand(node);
     }
-    node.removeAttribute("popover");
+  };
+  place();
+  const rests = new MutationObserver(place);
+  rests.observe(node, { attributes: true, attributeFilter: [RESTS] });
+  return () => {
+    rests.disconnect();
+    leave(node);
   };
 };
 
 /**
  * Shows a float in the top layer again, over every float shown since it
- * was: a float kept in the page while shut (a kept sheet and its scrim, a
- * kit layer kept mounted) as it opens, and the toasts' layer as a toast
- * arrives.
+ * was, a surface over its scrim (`stand`): a float kept in the page while
+ * shut (a kept sheet and its scrim, a kit layer kept mounted) as it opens,
+ * and the toasts' layer as a toast arrives.
  */
 export function raise(node: HTMLElement): void {
   if (node.matches(":popover-open")) {
-    node.hidePopover();
-    show(node);
+    stand(node);
   }
 }
 

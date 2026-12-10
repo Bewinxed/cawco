@@ -10,21 +10,20 @@
  * a root of its own (`level-pane`); every other piece takes its level from
  * where it stands, by its recipe (theme.css `lift`, `control`,
  * `surface-flow`, `glass-ground` a step up, `recess` a step down,
- * `surface` and `tip` two, a float): the recipe names the rung what stands
- * in it takes (`--ladder-next`, never inherited, from its own rung's
- * `--level-up`, `--level-down` or `--level-float`), and one rule per rung
- * (a style query on the parent's `--ladder-next`) declares that rung's
- * values on each child. The rule for a rung declares the grounds, the float
- * edge, the sunk shadow and the lifted inks that stand at it, one step up,
- * one step down and two up, and everything inside inherits them. A piece
- * picks the one it stands at by its recipe alone, and a lifted ink by its
- * role (`ink-<role>` beside `lift-ink`): no calc and no colour maths per
- * element, and no script.
+ * `surface` and `tip` two, a float): the piece takes its rung itself, by a
+ * style query on its parent's `--level` in a rule keyed to its own
+ * selector (the ladder's rule, `levelRules` below), and everything inside
+ * it inherits that rung; what the piece draws reads the rung it stands on
+ * (`--from-*`). A rung declares the grounds, the float edge, the sunk
+ * shadow and the lifted inks that stand at it, one step up, one step down
+ * and two up. A piece picks the one it stands at by its recipe alone, and
+ * a lifted ink by its role (`ink-<role>` beside `lift-ink`): no calc and no
+ * colour maths per element, and no script.
  *
  * The ladder, as theme.css's surface recipes say it (scripts/lib/ladder.ts):
  * - its ground: by day paper on the page and on every piece raised off it,
  *   told apart by its shadow, and a recess one step into Flexoki's light
- *   base run from what it is cut into (`--sink-next`, a depth beside the
+ *   base run from what it is cut into (`--sink`, a depth beside the
  *   level); by night base 1000 under the page, the page's black at level 0,
  *   then Flexoki's base 950, 900, 850, 800, and 750 from level 5;
  * - the interface greys (`--color-ui`, `-ui-2`, `-ui-3`): Flexoki's border,
@@ -160,17 +159,6 @@ const lit = (css: string, mode: "base" | "dark") => literal(css, mode);
 const block = (selector: string, decls: string[]) =>
   `${selector} {\n${decls.map((one) => `  ${one}`).join("\n")}\n}`;
 
-/** A rule for what stands in a piece whose `prop` names `name` (a style query on the piece). */
-const whereNamed = (prop: string, name: string, decls: string[]) =>
-  [
-    `@container style(${prop}: ${name}) {`,
-    block("*", decls)
-      .split("\n")
-      .map((line) => `  ${line}`)
-      .join("\n"),
-    "}",
-  ].join("\n");
-
 /** A float's ring at its own `level` (2 where it stands lower): by night its share steps up 0.064 at level 2 and 0.05 more a level. */
 const floatRingOf = (level: number) => {
   const step = (0.064 + 0.05 * (Math.max(level, 2) - 2)).toFixed(3);
@@ -269,7 +257,7 @@ const sunkOf = (level: number) => {
   return `var(--sunk-top), inset 0 2px 4px light-dark(${sunkInk("base", "var(--sink-share)")}, ${sunkInk("dark", night)})`;
 };
 
-/** A rung's name and those a step up, a step down and two up from it. */
+/** A rung's names: its own, and those a step up, a step down and two up from it. */
 interface Names {
   down: string;
   float: string;
@@ -278,49 +266,42 @@ interface Names {
   up: string;
 }
 
+/** A custom property's name (without its `--`) and its value. */
+type Decl = readonly [name: string, value: string];
+
 /**
- * What a rung at `level` declares for what stands in it: by night its
+ * What a rung at `level` declares for what stands at it: by night its
  * level's grounds and greys; by day the grounds and greys of the recess
  * depth it stands at (`depthDecls`, `--day-*`), paper a step up and as a
- * float; its glass, the ring and shadows of what opens in it, a well's
- * sunk shadow and its lifted inks.
+ * float; the ring and shadows of what opens in it, a well's sunk shadow and
+ * its lifted inks.
  */
-const levelDecls = (level: number, names: Names): string[] => {
+const rungDecls = (level: number, names: Names): Decl[] => {
   const night = (at: number) => lit(nightCss(at), "dark");
   const paper = lit(dayCss(0), "base");
   return [
-    `--level: ${names.here};`,
-    `--level-up: ${names.up};`,
-    `--level-down: ${names.down};`,
-    `--level-float: ${names.float};`,
-    `--level-label: "${names.label}";`,
-    `--ground: light-dark(var(--day-ground), ${night(level)});`,
-    `--ground-up: light-dark(${paper}, ${night(level + 1)});`,
-    `--ground-down: light-dark(var(--day-ground-down), ${night(level - 1)});`,
-    `--ground-float: light-dark(${paper}, ${night(level + 2)});`,
-    "--glass: color-mix(in oklab, var(--ground) 72%, transparent);",
-    "--glass-up: color-mix(in oklab, var(--ground-up) 72%, transparent);",
-    "--ground-clear: color-mix(in oklab, var(--ground) 0%, transparent);",
-    ...(Object.keys(UI) as Ui[]).map(
-      (role) =>
-        `--color-${role}: light-dark(var(--day-${role}), ${lit(uiNightCss(role, level), "dark")});`
-    ),
-    // A float opened here stands two up, a piece lifted here one.
-    `--float-ring: ${floatRingOf(level + 2)};`,
-    `--lift-shadow: ${shadowOf(level + 1)};`,
-    `--float-shadow: ${shadowOf(level + 2)};`,
-    `--lift-drop: ${dropOf(level + 1)};`,
-    `--float-drop: ${dropOf(level + 2)};`,
-    `--sunk: ${sunkOf(level)};`,
-    ...INKS.flatMap((role) => [
-      `--ink-${role}-up: ${inkAt(role, level + 1)};`,
-      `--ink-${role}-here: ${inkAt(role, level)};`,
-      `--ink-${role}-down: ${inkAt(role, level - 1)};`,
+    ["level", names.here],
+    ["level-label", `"${names.label}"`],
+    ["ground", `light-dark(var(--day-ground), ${night(level)})`],
+    ["ground-up", `light-dark(${paper}, ${night(level + 1)})`],
+    ["ground-down", `light-dark(var(--day-ground-down), ${night(level - 1)})`],
+    ["ground-float", `light-dark(${paper}, ${night(level + 2)})`],
+    ...(Object.keys(UI) as Ui[]).map((role): Decl => [
+      `color-${role}`,
+      `light-dark(var(--day-${role}), ${lit(uiNightCss(role, level), "dark")})`,
     ]),
+    // A float opened here stands two up, a piece lifted here one.
+    ["float-ring", floatRingOf(level + 2)],
+    ["lift-shadow", shadowOf(level + 1)],
+    ["float-shadow", shadowOf(level + 2)],
+    ["lift-drop", dropOf(level + 1)],
+    ["float-drop", dropOf(level + 2)],
+    ["sunk", sunkOf(level)],
+    ...INKS.map((role): Decl => [`ink-${role}`, inkAt(role, level)]),
   ];
 };
 
-/** A recess depth as `--sink-next` names it. */
+/** A recess depth as `--sink` names it. */
 const sinkName = (depth: number) => `sink-${Math.min(DEPTH, depth)}`;
 
 /**
@@ -329,14 +310,15 @@ const sinkName = (depth: number) => `sink-${Math.min(DEPTH, depth)}`;
  * into the run from what it is cut into, as far as `DEPTH`, where its sunk
  * shadow carries the whole step; the interface greys counted from it.
  */
-const depthDecls = (depth: number) => [
-  `--sink-down: ${sinkName(depth + 1)};`,
-  `--day-ground: ${lit(dayCss(depth), "base")};`,
-  `--day-ground-down: ${lit(dayCss(depth + 1), "base")};`,
-  `--sink-share: ${depth + 1 > DEPTH ? 1 : 0};`,
-  ...(Object.keys(UI) as Ui[]).map(
-    (role) => `--day-${role}: ${lit(uiDayCss(role, depth), "base")};`
-  ),
+const depthDecls = (depth: number): Decl[] => [
+  ["sink", sinkName(depth)],
+  ["day-ground", lit(dayCss(depth), "base")],
+  ["day-ground-down", lit(dayCss(depth + 1), "base")],
+  ["sink-share", depth + 1 > DEPTH ? "1" : "0"],
+  ...(Object.keys(UI) as Ui[]).map((role): Decl => [
+    `day-${role}`,
+    lit(uiDayCss(role, depth), "base"),
+  ]),
 ];
 
 /**
@@ -396,6 +378,15 @@ for (let by = 0; by <= PANE_TOP; by += 1) {
     root: by === 0 ? ".level-pane" : undefined,
   });
 }
+const rungNamed = new Map(rungs.map((rung) => [rung.names.here, rung]));
+/** The values of the rung `name` names. */
+const rungOf = (name: string): Decl[] => {
+  const rung = rungNamed.get(name);
+  if (!rung) {
+    throw new Error(`the ladder names a rung it does not make: ${name}`);
+  }
+  return rungDecls(rung.level, rung.names);
+};
 
 /** Every custom property the stylesheets declare on the root or in @theme, by name. */
 const rootValues = (() => {
@@ -427,18 +418,22 @@ const rootValues = (() => {
 })();
 
 /**
- * What the root declares from what a rung declares again (the ground, the
- * interface greys), as far as one reads another: a label's tint, the edge
- * rule's inks and stacks. Worked out once on the root, so every piece
- * declares each again, where what it reads is the one for the ground it
- * stands on.
+ * What a rung's values are read into, wherever they are declared again (a
+ * root, a piece that steps): its glass, and from the root's own values, as
+ * far as one reads another, a label's tint and the edge rule's inks and
+ * stacks. Each is worked out where the ground it reads is declared, and
+ * what stands inside inherits it.
  */
-const READ_FROM_THE_GROUND = (() => {
+const READ_FROM_THE_GROUND = ((): Decl[] => {
   const from = new Set([
     "ground",
     ...Object.keys(UI).map((role) => `color-${role}`),
   ]);
-  const derived: string[] = [];
+  const derived: Decl[] = [
+    ["glass", "color-mix(in oklab, var(--ground) 72%, transparent)"],
+    ["glass-up", "color-mix(in oklab, var(--ground-up) 72%, transparent)"],
+    ["ground-clear", "color-mix(in oklab, var(--ground) 0%, transparent)"],
+  ];
   for (let grew = true; grew;) {
     grew = false;
     for (const [name, value] of rootValues) {
@@ -447,13 +442,140 @@ const READ_FROM_THE_GROUND = (() => {
         [...from].some((one) => value.includes(`var(--${one})`))
       ) {
         from.add(name);
-        derived.push(`--${name}: ${value};`);
+        derived.push([name, value]);
         grew = true;
       }
     }
   }
   return derived;
 })();
+
+/**
+ * The ladder's names, each a set a piece that steps declares under its own
+ * prefix:
+ * - `--from-<name>`: the value of `<name>` on the rung the piece stands on,
+ *   its parent's. Whatever the piece itself draws reads it (the stylesheet's
+ *   reads of a rung's name are written `var(--from-<name>, var(--<name>))`
+ *   where it enters the build, core ladder-steps.ts), so a piece that steps
+ *   draws where it stands as it did when only its children stepped.
+ * - `--next-<step>-<name>`: the value on the rung a step `up`, `down` or
+ *   `float` (two up) from there, which its step (`steps-up`, …) declares
+ *   under the rung's own names, for everything inside it.
+ */
+const RUNG_NAMES = rungOf(nameOf(0)).map(([name]) => name);
+const DEPTH_NAMES = depthDecls(0).map(([name]) => name);
+/** What a piece that steps draws with: the values of the rung it stands on, but the two its rung is matched by. */
+const FROM_NAMES = [
+  ...RUNG_NAMES,
+  ...DEPTH_NAMES,
+  ...READ_FROM_THE_GROUND.map(([name]) => name),
+].filter((name) => name !== "level" && name !== "sink");
+const FROM = new Set(FROM_NAMES);
+
+const write = (decls: readonly Decl[]) =>
+  decls.map(([name, value]) => `--${name}: ${value};`);
+/** `decls` under `prefix`, each of `renamed` it reads read under it too. */
+const under = (
+  prefix: string,
+  decls: readonly Decl[],
+  renamed: ReadonlySet<string> = new Set()
+): Decl[] =>
+  decls.map(([name, value]) => [
+    `${prefix}${name}`,
+    value.replace(/var\(--([\w-]+)/gu, (whole, read: string) =>
+      renamed.has(read) ? `var(--${prefix}${read}` : whole
+    ),
+  ]);
+/** The values on the rung a piece stands on, as it reads them for what it draws. */
+const fromDecls = (decls: readonly Decl[]) =>
+  under(
+    "from-",
+    decls.filter(([name]) => FROM.has(name)),
+    FROM
+  );
+
+/** The selectors core ladder-steps.ts writes in, where the stylesheet enters the build. */
+const STEPPERS = ".ladder-steppers";
+/**
+ * What a piece that steps draws on its `::before` and `::after`, and a
+ * recipe drawn on a `::before` (`before:lift`): each takes what its element
+ * draws with (`--from-*`, which does not inherit), or, where its element
+ * steps not, nothing, and reads the rung it stands in.
+ */
+const STEPPER_PARTS = ".ladder-stepper-parts";
+
+const container = (query: string, decls: readonly Decl[]) =>
+  [
+    `@container ${query} {`,
+    block(STEPPERS, write(decls))
+      .split("\n")
+      .map((line) => `  ${line}`)
+      .join("\n"),
+    "}",
+  ].join("\n");
+
+/**
+ * The ladder's rule, for each rung a piece can stand on: a piece whose
+ * recipe steps (theme.css `lift`, `control`, `surface-flow` and
+ * `glass-ground` a step up, `recess` a step down, `surface` and `tip` two)
+ * takes its rung by a style query on its parent's `--level`, in a rule keyed
+ * to the piece's own selector, which core ladder-steps.ts reads from the
+ * stylesheet's rules that step and writes in for `.ladder-steppers`; no rule
+ * stands on every element. It declares the values of the rung the piece
+ * stands on (`--from-*`, what it draws with) and of the rungs a step up, down
+ * and two up from it (`--next-*`), and its step (`steps-up`, `stepValues`
+ * below) declares the rung it takes under the rung's own names, which
+ * everything inside it inherits: a badge in an option row lifts from the row, a well in a frame
+ * sinks from the frame and a menu in a card floats from the card, at any
+ * depth, with nothing written per component (the owner's pin 28 on Home:
+ * "ideally the token should automatically pick up that it's on an elevated
+ * surface"; and 2026-12-09: no script decides a level). A root
+ * (`level-pane`) says its own.
+ */
+const levelRules = rungs.map((rung) =>
+  container(`style(--level: ${rung.names.here})`, [
+    ...fromDecls(rungDecls(rung.level, rung.names)),
+    ...under("next-up-", rungOf(rung.names.up)),
+    ...under("next-down-", rungOf(rung.names.down)),
+    ...under("next-float-", rungOf(rung.names.float)),
+  ])
+);
+/** The same by its parent's recess depth (`--sink`): its own grounds by day, and a well's, a step deeper. */
+const depthRules = Array.from({ length: DEPTH + 1 }, (_, depth) =>
+  container(`style(--sink: ${sinkName(depth)})`, [
+    ...fromDecls(depthDecls(depth)),
+    ...under("next-down-", depthDecls(depth + 1)),
+  ])
+);
+
+/**
+ * A step's values (theme.css `steps-up`, `steps-down`, `steps-float`): the
+ * rung it takes, under the rung's own names, a lift's or a float's a fresh
+ * sheet. Core ladder-steps.ts writes them into each rule that steps, where
+ * the step stands in the cascade, and drops this rule.
+ */
+const stepValues = (step: "up" | "down" | "float") =>
+  block(
+    `.ladder-step-${step}`,
+    write([
+      ...RUNG_NAMES.map((name): Decl => [name, `var(--next-${step}-${name})`]),
+      ...(step === "down"
+        ? DEPTH_NAMES.map((name): Decl => [name, `var(--next-down-${name})`])
+        : depthDecls(0)),
+    ])
+  );
+
+const registered = (name: string) =>
+  `@property --${name} {\n  syntax: "*";\n  inherits: false;\n}`;
+/**
+ * The names a piece that steps reads what it draws with: never inherited,
+ * so an element inside it reads its own rung. The `--next-*` a step takes
+ * from are left to inherit, unread below the piece that declares them: a
+ * registered property is worked out on every element, and the 82 of them
+ * cost a whole-tree restyle of the session screen about a tenth of its time
+ * (Chromium at 4x, 249 against 237ms).
+ */
+const REGISTERED = FROM_NAMES.map((name) => `from-${name}`);
 
 /** The roots: the page (with the root's own values, `root` below) and the pane, each at its rung, a fresh sheet. */
 const rootsWith = (own: string[]) =>
@@ -462,54 +584,31 @@ const rootsWith = (own: string[]) =>
       ? [
           block(rung.root, [
             ...(rung.root === ":root" ? own : []),
-            ...levelDecls(rung.level, rung.names),
-            ...depthDecls(0),
+            ...write(rungDecls(rung.level, rung.names)),
+            ...write(depthDecls(0)),
+            ...write(READ_FROM_THE_GROUND),
           ]),
         ]
       : []
   );
 
-/**
- * The ladder's one rule: a piece whose recipe steps (theme.css `lift`,
- * `control`, `surface-flow` and `glass-ground` a step up, `recess` a step
- * down, `surface` and `tip` two) names the rung what stands in it takes
- * (`--ladder-next`, from its own rung's names), and each of its children
- * takes that rung, with every value it declares, by a style query on the
- * piece (the child's parent, its query container). What is inside that
- * child inherits them, so a badge in an option row lifts from the row, a
- * well in a frame sinks from the frame and a menu in a card floats from
- * the card, at any depth, with nothing written per component (the owner's
- * pin 28 on Home: "ideally the token should automatically pick up that it's
- * on an elevated surface"; and 2026-12-09: no script decides a level). The
- * piece itself stands where it did: its own recipe reads the rung it stands
- * in. A root (`level-pane`) says its own. The same step names how deep a
- * recess its children stand at (`--sink-next`), which sets the grounds by
- * day.
- */
-const stepped = rungs.map((rung) =>
-  whereNamed(
-    "--ladder-next",
-    rung.names.here,
-    levelDecls(rung.level, rung.names)
-  )
-);
-const sunk = Array.from({ length: DEPTH + 1 }, (_, depth) =>
-  whereNamed("--sink-next", sinkName(depth), depthDecls(depth))
-);
-
 /** What draws a lifted ink: `lift-ink`, and the two recipes that take it (`lift-tint`, `lift-solid`). */
 const INKED = ":is(.lift-ink, .lift-tint, .lift-solid)";
-/** Each role's lifted ink and tinted ring, as `lift-ink` and `lift-tint` take it: the lift's own level's, a well's or a piece at its own level's. */
+/**
+ * Each role's lifted ink and tinted ring, as `lift-ink` and `lift-tint`
+ * take it: a piece's at the level it stands at, a lift's a step up, a
+ * well's a step down.
+ */
 const inkRules = INKS.map((role) =>
   [
     block(`.ink-${role}:where(${INKED})`, [
-      `color: var(--lift-on, var(--ink-${role}-here));`,
+      `color: var(--lift-on, var(--ink-${role}));`,
     ]),
     block(`.ink-${role}:where(${INKED}.lift)`, [
-      `color: var(--lift-on, var(--ink-${role}-up));`,
+      `color: var(--lift-on, var(--next-up-ink-${role}));`,
     ]),
     block(`.ink-${role}:where(${INKED}.recess)`, [
-      `color: var(--lift-on, var(--ink-${role}-down));`,
+      `color: var(--lift-on, var(--next-down-ink-${role}));`,
     ]),
     block(`.ink-${role}:where(.lift-tint)`, [
       `--lift-ring: ${pair(`light-dark(oklch(from {color.${role}} l c h / 0.28), oklch(from {color.${role}} l c h / 0.34))`)};`,
@@ -541,26 +640,29 @@ const made = [
   "   lifted inks, each recess depth's grounds by day, and each role's",
   "   lifted ink and tinted ring, worked out once. */",
   "",
-  "/* What a piece's recipe names for what stands in it: its own, never",
-  "   inherited, so only its children read it (tokens.ts, the ladder's rule). */",
-  "@property --ladder-next {",
-  '  syntax: "*";',
-  "  inherits: false;",
-  "}",
+  "/* A piece's step (theme.css `steps-up`, `steps-down`, `steps-float`): its",
+  "   own, never inherited; core ladder-steps.ts finds the rules that step by it. */",
+  registered("ladder-next"),
   "",
-  "/* How deep a recess what stands in a piece is cut (the grounds by day),",
-  "   named by the piece's step as `--ladder-next` is: its own. */",
-  "@property --sink-next {",
-  '  syntax: "*";',
-  "  inherits: false;",
-  "}",
+  "/* The values a piece that steps draws with (`from-`): its own, never",
+  "   inherited (tokens.ts, the ladder's rule). */",
+  ...REGISTERED.map(registered),
   "",
   "@layer theme {",
+  stepValues("up"),
+  stepValues("down"),
+  stepValues("float"),
   ...rootsWith(root),
-  ...stepped,
-  ...sunk,
-  // What reads the ground or the greys, worked out again on every piece.
-  block("*", READ_FROM_THE_GROUND),
+  ...levelRules,
+  ...depthRules,
+  block(STEPPERS, [
+    ...write(READ_FROM_THE_GROUND),
+    ...write(fromDecls(READ_FROM_THE_GROUND)),
+  ]),
+  block(
+    STEPPER_PARTS,
+    FROM_NAMES.map((name) => `--from-${name}: inherit;`)
+  ),
   "}",
   "",
   "@layer utilities {",
