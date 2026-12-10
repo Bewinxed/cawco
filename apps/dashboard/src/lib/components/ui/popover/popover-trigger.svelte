@@ -11,9 +11,8 @@
    * - `chip`: a setting chip (New-session dialog: "Setting chips are 30px
    *   with an 8px radius, a 16px glyph and a 12px chevron", the chevron now 16, the icon scale's least step), ui/chip's
    *   `setting` recipe, its press included.
-   * - `state`: a state chip that opens what it reports (a rollout's): the
-   *   recess, meta words in the muted ink, `data-fail` taking the fail pair,
-   *   its fill and ink settling over --duration-slow.
+   * - `state`: a state chip that opens what it reports (a rollout's),
+   *   ui/chip's `state` recipe.
    * - `count`: a count drawn on the kit's Badge (`badge`), a numeral at
    *   meta size (The Earned Count Rule) that opens what it counts.
    * - `strip`, `strip-home`: the usage strip, one control one height
@@ -42,8 +41,7 @@
     variants: {
       look: {
         chip: chipVariants({ variant: "setting" }),
-        state:
-          "mark-box mark-h-space-6 [--mark-size:var(--spacing-icon-16)] type-meta inline-flex h-space-6 items-center whitespace-nowrap rounded-sm bg-bg-2 text-tx-2 transition-chip-settle not-data-fail:hover:bg-ui data-fail:bg-bg-2 data-fail:text-danger motion-safe:pressed:scale-(--press-scale)",
+        state: chipVariants({ variant: "state" }),
         count:
           "pressable type-code num h-icon-16 min-w-icon-16 overflow-visible px-space-1 text-tx leading-none",
         strip:
