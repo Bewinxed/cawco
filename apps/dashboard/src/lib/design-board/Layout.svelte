@@ -60,7 +60,7 @@
             elevatedVariants({
               look: "float",
               class:
-                "col-start-1 row-start-1 h-28 w-64 max-w-[calc(100%-var(--plane-reach))] translate-x-(--plane-x) translate-y-(--plane-y) p-space-3",
+                "col-start-1 row-start-1 h-28 w-64 max-w-plane-room translate-x-(--plane-x) translate-y-(--plane-y) p-space-3",
             }),
             layer.z,
           ]}

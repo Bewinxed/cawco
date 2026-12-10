@@ -31,8 +31,8 @@ import { tv } from "#lib/utils.js";
  *   step above whatever it stands over (theme.css `lift`), drawn as its
  *   own layer (`::before`). Under the pointer, or pressed where its caller
  *   says so, a wash of the interface grey lies over that ground
- *   (`--tray-chip-wash`: `ui` under the pointer, a caller's `ui-2`
- *   pressed); a status says itself in its words' ink. A compact
+ *   (`--tray-chip-wash`: `ui` under the pointer, `ui-2` pressed,
+ *   `aria-pressed`); a status says itself in its words' ink. A compact
  *   standalone control, it scales on press (DESIGN.md, The Press Rule).
  *
  * - `inline`: a chip set in a line of text (a session named in written
@@ -99,7 +99,7 @@ export const chipVariants = tv({
     variant: {
       option:
         "group/option control hitbox mark-box min-h-control-sm max-w-full items-start text-start hit-edge-hair mark-h-control-sm not-has-[[data-slot=lead]]:ps-space-2 pointer-coarse:hitbox:touch-area",
-      tray: "pointer-events-auto hitbox relative isolate mark-box h-row-compact touch-manipulation border-0 bg-transparent transition-[color] duration-(--duration-fast) ease-out select-none [--chip-lead:var(--spacing-icon-20)] [--tray-chip-wash:transparent] mark-h-row-compact touch-callout-none not-has-[[data-slot=lead]]:ps-space-2 before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:lift before:[background-image:linear-gradient(var(--tray-chip-wash),var(--tray-chip-wash))] motion-safe:transition-[color,transform] motion-safe:active:[transform:scale(var(--press-scale))] can-hover:hover:[--tray-chip-wash:var(--color-ui)] pointer-coarse:hitbox:touch-area",
+      tray: "pointer-events-auto hitbox relative isolate mark-box h-row-compact touch-manipulation border-0 bg-transparent transition-[color] duration-(--duration-fast) ease-out select-none [--chip-lead:var(--spacing-icon-20)] [--tray-chip-wash:transparent] mark-h-row-compact touch-callout-none not-has-[[data-slot=lead]]:ps-space-2 before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:lift before:[background-image:linear-gradient(var(--tray-chip-wash),var(--tray-chip-wash))] aria-pressed:[--tray-chip-wash:var(--color-ui-2)] motion-safe:transition-[color,transform] motion-safe:active:[transform:scale(var(--press-scale))] can-hover:hover:[--tray-chip-wash:var(--color-ui)] pointer-coarse:hitbox:touch-area",
       inline:
         "-my-chip-pad max-w-full gap-space-1 rounded-chip-inline lift [background-image:linear-gradient(var(--chip-wash),var(--chip-wash))] px-space-1 py-chip-pad align-baseline whitespace-nowrap chip-inline-room [--chip-lead:var(--chip-mark)] [--chip-mark:var(--spacing-icon-16)] [--chip-wash:transparent] has-[>[data-slot=trail]]:pe-chip-pad has-[[data-slot=lead]]:ps-chip-pad motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:[--chip-wash:var(--color-ui)] can-hover:has-[[data-slot=body]:hover]:[--chip-wash:var(--color-ui)]",
       setting:
