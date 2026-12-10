@@ -209,7 +209,7 @@
           <HeadFade
             band="calc(var(--sheet-room) + var(--spacing-space-6))"
             solid="var(--sheet-room)"
-            tint="bg-(--surface-ground)"
+            tint="ground-here"
           />
           <div
             class={cn(

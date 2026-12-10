@@ -26,6 +26,6 @@
 <div class="edge-flow shadow-none drop-lift ring-1"></div>
 <div style:--seam-line="-1px 0 0 var(--color-ui)"></div>
 <div
-  style:--swatch-on="0 0 0 2px var(--color-bg), 0 0 0 var(--spacing-space-1)
+  style:--swatch-on="0 0 0 2px var(--ground), 0 0 0 var(--spacing-space-1)
   var(--c)"
 ></div>

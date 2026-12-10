@@ -137,3 +137,7 @@ concentric-by-library/apps/dashboard/src/planted.css:4:3 concentric-by-library
 mono-in-code-role/apps/dashboard/src/Planted.svelte:6:5 mono-in-code-role
 mono-in-code-role/apps/dashboard/src/planted.css:5:3 mono-in-code-role
 mono-in-code-role/apps/dashboard/src/planted.css:8:3 mono-in-code-role
+no-hand-ground/apps/dashboard/src/Planted.svelte:6:23 no-hand-ground
+no-hand-ground/apps/dashboard/src/planted.css:7:26 no-hand-ground
+no-hand-ground/apps/dashboard/src/planted.css:8:15 no-hand-ground
+no-hand-ground/apps/dashboard/src/planted.css:9:26 no-hand-ground

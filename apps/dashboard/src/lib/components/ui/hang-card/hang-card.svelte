@@ -78,7 +78,7 @@
         true: "data-glass-card:[box-shadow:var(--edge),var(--float-shadow)] data-glass-card:[--hang-reach:var(--spacing-space-3)]",
       },
       /** The tab's menu hangs on the tab's own surface, as the session card's head is. */
-      surface: { recess: "[--hang-surface:var(--color-bg-2)]" },
+      surface: { recess: "[--hang-surface:var(--ground-down)]" },
     },
     /** Shut, it stands behind the cut past its own height and its shadow's reach (motion/hang). */
     compoundVariants: [

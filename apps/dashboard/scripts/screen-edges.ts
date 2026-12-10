@@ -159,8 +159,12 @@ const foot = (words: string[]): string[] =>
   words.map((word) => `:root${word} body`);
 
 const rules = [
+  // The edge strips' colours (app.css `[data-screen-edge]`, theme.css
+  // `edge-under-scrim`), the same literals as html's and body's, declared
+  // under no word, so the strips paint what the document paints and nothing
+  // reads the page's ground roles by hand (no-hand-ground.grit).
   // The top: the bar, or the shelf the tabs stand on.
-  rule([":root"], literal(`var(${RAISED})`)),
+  `:root {\n  --screen-raised: ${literal(`var(${RAISED})`)};\n  --screen-recess: ${literal(`var(${RECESS})`)};\n  background: ${literal(`var(${RAISED})`)};\n}`,
   rule(
     top(['[data-bar~="floating"]', '[data-bar~="hosting"]']),
     literal(`var(${SHELF})`)

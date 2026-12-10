@@ -150,11 +150,9 @@
     }
   };
 
-  const swatchRing = (selected: boolean, surface: "well" | "raised") => {
-    const offset =
-      surface === "well"
-        ? "ring-offset-1 ring-offset-bg-2"
-        : "ring-offset-1 ring-offset-bg";
+  /** A swatch's ring, cut from it by the ground it stands on, well or raised (`ring-offset-ground-here`). */
+  const swatchRing = (selected: boolean) => {
+    const offset = "ring-offset-1 ring-offset-ground-here";
     if (!selected) {
       return `can-hover:hover:ring-2 can-hover:hover:ring-ui-3 ${offset}`;
     }
@@ -200,7 +198,7 @@
                   aria-pressed={clearActive}
                   class={[
                     "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center overflow-hidden rounded-pill border border-ui-2 transition duration-(--duration-slow) ease-out",
-                    swatchRing(clearActive, "well"),
+                    swatchRing(clearActive),
                   ]}
                   {disabled}
                   onblur={clearPoint}
@@ -238,7 +236,7 @@
                   aria-pressed={selected}
                   class={[
                     "focus-inset block size-icon-16 flex-none cursor-pointer rounded-pill border border-ui-2 bg-(--paint) transition duration-(--duration-slow) ease-out",
-                    swatchRing(selected, "well"),
+                    swatchRing(selected),
                   ]}
                   data-token={one.token}
                   {disabled}
@@ -286,7 +284,7 @@
                       class={[
                         "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center rounded-pill border border-ui-2 transition duration-(--duration-slow) ease-out",
                         view.manual && !isTransparent(view.manual)
-                          ? "bg-(--paint) ring-2 ring-accent ring-offset-1 ring-offset-bg-2"
+                          ? "bg-(--paint) ring-2 ring-accent ring-offset-1 ring-offset-ground-here"
                           : "ground-here text-tx-2 can-hover:hover:text-tx",
                       ]}
                       {disabled}
@@ -490,7 +488,7 @@
                   aria-pressed={selected}
                   class={[
                     "focus-inset block size-control-xs flex-none cursor-pointer rounded-pill border border-ui-2 bg-(--paint) transition duration-(--duration-slow) ease-out",
-                    swatchRing(selected, "raised"),
+                    swatchRing(selected),
                   ]}
                   data-token={one.token}
                   onclick={() => {

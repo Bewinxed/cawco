@@ -1,0 +1,17 @@
+/* Planted: the page's ground roles read by hand, in a library's theming
+   variable, a fill and a mix; then what the rule allows, the ladder's
+   grounds. (An `@apply` is not planted: the fixtures are parsed without
+   Tailwind's directives, which a config read through --config-path does not
+   turn on for files outside its folder. app.css's are read with them.) */
+.planted {
+  --crepe-color-surface: var(--color-bg);
+  background: var(--color-bg-2);
+  background: oklch(from var(--color-bg) l c h / 0.72);
+}
+
+.allowed {
+  --crepe-color-surface: var(--ground);
+  background: var(--ground-down);
+  background: color-mix(in oklab, var(--ground) 72%, transparent);
+  --color-bg-mark: var(--ground-up);
+}

@@ -287,7 +287,7 @@
       data-slot="dock"
       class="sticky bottom-0 mt-auto bg-(image:--dock-fade) px-space-4 pt-space-3 pb-home-dock-foot"
       data-safe-bottom
-      style:--dock-fade={"linear-gradient(transparent, var(--color-bg-2) var(--spacing-space-4))"}
+      style:--dock-fade={"linear-gradient(var(--ground-clear), var(--ground) var(--spacing-space-4))"}
     >
       <Button
         seat={primary}

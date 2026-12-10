@@ -48,7 +48,7 @@
 <PartFrame>
   <figure class="flex min-w-0 flex-col gap-space-2">
     <div
-      class="level-pane relative h-110 min-w-0 overflow-clip bg-(--ground) contain-layout"
+      class="level-pane relative h-110 min-w-0 overflow-clip ground-here contain-layout"
       {@attach recall}
     >
       <div class="pointer-events-none absolute inset-0 z-1">

@@ -122,7 +122,7 @@
           class="min-h-full"
           style:--diffs-font-size="var(--text-base)"
           style:--diffs-line-height="var(--leading-base)"
-          style:--diffs-bg-separator-override="var(--color-bg-2)"
+          style:--diffs-bg-separator-override="var(--ground-down)"
           in:crossIn
           out:crossOut
           {@attach drawn(diffLayout.style)}

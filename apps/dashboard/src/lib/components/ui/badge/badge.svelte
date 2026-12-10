@@ -86,7 +86,7 @@
          * as a held row's pill is.
          */
         corner:
-          "pointer-events-none absolute top-badge-corner-top start-badge-corner-start h-icon-16 min-w-icon-16 rounded-pill bg-tx px-space-1 type-label text-bg tabular-nums data-[look=attn]:bg-bg-2 data-[look=attn]:text-caution data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:bg-bg data-[look=held]:text-tx",
+          "pointer-events-none absolute top-badge-corner-top start-badge-corner-start h-icon-16 min-w-icon-16 rounded-pill bg-tx px-space-1 type-label text-ground-here tabular-nums data-[look=attn]:ground-below data-[look=attn]:text-caution data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:ground-here data-[look=held]:text-tx",
       },
       /** Its figures in tabular widths (DESIGN.md, The Tabular Figure Rule). */
       figures: { tabular: "tabular-nums" },
@@ -102,7 +102,7 @@
       gap: { tight: "gap-space-1" },
       /** A row's meta tag: the recess with no edge, at body weight, muted ink held; its words in the meta role and the room round them every badge's are (`mark-box`). */
       kind: {
-        meta: "bg-bg-2 font-normal text-tx-2",
+        meta: "ground-below font-normal text-tx-2",
       },
     },
     defaultVariants: {

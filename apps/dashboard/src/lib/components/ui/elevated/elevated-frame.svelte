@@ -33,7 +33,7 @@
   ];
 </script>
 
-<div class="flex w-phone max-w-full flex-col gap-space-3 bg-bg p-space-4">
+<div class="flex w-phone max-w-full flex-col gap-space-3 ground-here p-space-4">
   {#if look === "panel" || look === "inset"}
     <Elevated class="flex flex-col gap-space-3" look="panel">
       <p class="m-0 type-label text-tx">Large files</p>

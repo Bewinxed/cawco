@@ -110,7 +110,7 @@
         snug: "gap-space-2",
         form: "gap-space-3",
       },
-      look: { "new-session": "ns-theme bg-bg-2" },
+      look: { "new-session": "ns-theme" },
     },
   });
 

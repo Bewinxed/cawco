@@ -14,7 +14,7 @@
        folder's page); in the dashboard each code well
        sets it to its own recessed ground (theme.css `code-well`). */
     --code-syntax-foreground: var(--color-tx);
-    --code-syntax-background: var(--color-bg-2);
+    --code-syntax-background: var(--ground-down);
     --code-syntax-token-keyword: light-dark(
       oklch(from var(--blue-47) 44% c h),
       oklch(from var(--blue-69) 75% c h)
@@ -56,12 +56,12 @@
   [data-slot="diagram"],
   [data-markdown="mermaid"],
   .pele {
-    --pele-bg: var(--color-bg);
+    --pele-bg: var(--ground);
     --pele-fg: var(--color-tx);
     --pele-muted: var(--color-tx-2);
     --pele-line: var(--color-tx-2);
-    --pele-surface: var(--color-bg);
-    --pele-surface-alt: var(--color-bg-2);
+    --pele-surface: var(--ground-up);
+    --pele-surface-alt: var(--ground-down);
     --pele-border: var(--color-ui-2);
     --pele-accent: var(--color-tx);
     --pele-critical: var(--color-danger);

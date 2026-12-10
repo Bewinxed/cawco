@@ -170,6 +170,13 @@ scripts/lint/fixtures/design/planted-hand-rolled.svelte:34:31 house/no-recipe-ou
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:35:13 house/no-recipe-outside-kit
 scripts/lint/fixtures/design/planted-hand-rolled.svelte:35:21 house/no-recipe-outside-kit
 scripts/lint/fixtures/design/planted-house-classes.svelte:31:24 house/no-hand-ground
+scripts/lint/fixtures/design/planted-house-classes.svelte:38:41 house/no-hand-ground
+scripts/lint/fixtures/design/planted-house-classes.svelte:41:42 house/no-hand-ground
+scripts/lint/fixtures/design/planted-house-classes.svelte:41:48 house/no-hand-ground
+scripts/lint/fixtures/design/planted-house-classes.svelte:44:24 house/no-hand-ground
+scripts/lint/fixtures/design/planted-house-classes.svelte:44:41 house/no-hand-ground
+scripts/lint/fixtures/design/planted-house-classes.svelte:47:21 house/no-hand-ground
+scripts/lint/fixtures/design/planted-house-classes.svelte:48:38 house/no-hand-ground
 scripts/lint/fixtures/design/planted-house-classes.svelte:28:30 house/no-recipe-outside-kit
 scripts/lint/fixtures/design/planted-house-classes.svelte:29:38 house/no-recipe-outside-kit
 scripts/lint/fixtures/design/planted-shadow.svelte:26:13 house/no-recipe-outside-kit

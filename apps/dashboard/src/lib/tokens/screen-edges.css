@@ -3,6 +3,8 @@
 
 @layer components {
   :root {
+    --screen-raised: light-dark(oklch(from #fffcf0 l 0 h), #100f0f);
+    --screen-recess: light-dark(oklch(from #f2f0e5 l 0 h), #1c1b1a);
     background: light-dark(oklch(from #fffcf0 l 0 h), #100f0f);
   }
   :root[data-bar~="floating"],

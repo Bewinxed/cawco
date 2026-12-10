@@ -15,7 +15,7 @@
    * alone in a card (the passkey's).
    */
   export const qrCodeVariants = tv({
-    base: "block flex-none rounded-sm scheme-light bg-bg text-tx edge-flow",
+    base: "block flex-none rounded-sm scheme-light ground-above text-tx edge-flow",
     variants: {
       size: { md: "size-28", lg: "size-48" },
     },
