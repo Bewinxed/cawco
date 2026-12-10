@@ -293,10 +293,12 @@
         {#snippet child({ props, open })}
           {@const seen = open || drawn(props)}
           <!-- Closing, it lets presses through to the page (floating-presence).
-               Shut and kept, it stands unseen and out of reach. -->
+               Shut and kept, it stands unseen and out of reach, at rest
+               (`data-offscreen`: out of the top layer, its loops still). -->
           <div
             {...layer}
             class={seen ? undefined : "invisible"}
+            data-offscreen={!seen || undefined}
             inert={!seen}
             style:pointer-events={pressable(open)}
           >

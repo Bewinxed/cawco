@@ -67,8 +67,8 @@ import { watchRendered } from "#lib/platform/rendered.js";
  * and the rows over it went missing for that frame (6ecede8b5). Held there,
  * the page's layers are the same at rest, mid-glide and after. A surface
  * that does not yet stand in view (a sheet resting or on its way in, ui/sheet
- * SheetFrame) sets `--surface-will-change` to `auto`, which the layers
- * inherit through the shadow root: lifted while the sheet slid in from off
+ * SheetFrame `data-layers-held`) says `--layers-held` on each host, which
+ * the layers read by a style query on the host: lifted while the sheet slid in from off
  * screen, the layers, and the rows above them that WebKit lifts with them,
  * were painted only at a later commit, and the phone's sidebar slid in
  * with its Recent rows missing for 6 to 8 frames (iOS 27.2 Simulator,
@@ -105,6 +105,10 @@ import { watchRendered } from "#lib/platform/rendered.js";
  *   (theme.css `control-glide`). Never a recess: picked is marked by the
  *   ring, not by sinking (the owner, 2026-12-09: "the frame around it
  *   supposed to be level up but it's level down").
+ *
+ * A host that steps (a menu, a select's list) holds its own rung, so the
+ * layers and the rows the root slots, which inherit from it, stand on the
+ * float's rung, as what stands in a float does (theme.css `surface`).
  */
 const LAYERS = `
 [data-slot^="highlight-"] {
@@ -115,11 +119,17 @@ const LAYERS = `
   z-index: -1;
   box-sizing: border-box;
   opacity: 0;
-  will-change: var(--surface-will-change, opacity);
+  will-change: opacity;
   background-color: var(--color-ui);
 }
 :is([data-slot="highlight-ghost"], [data-slot="highlight-pill"]) {
-  will-change: var(--surface-will-change, opacity, translate);
+  will-change: opacity, translate;
+}
+@container style(--layers-held: held) {
+  [data-slot^="highlight-"],
+  :is([data-slot="highlight-ghost"], [data-slot="highlight-pill"]) {
+    will-change: auto;
+  }
 }
 [data-slot="highlight-ghost"] {
   display: none;
@@ -1844,13 +1854,19 @@ export function highlight(options: HighlightOptions) {
     // ghost glides to the row under the pointer now (or its own row, or
     // away if its row has gone), and the pill onto the selected row. Read
     // here, in the update that moved them, so the layers move in the frame
-    // the rows do: the list measured them on that frame's layout.
+    // the rows do: the list measured them on that frame's layout. A ghost
+    // not shown has nothing to move: the pointer's own aim places it, read
+    // on the delivery's layout (`onMove`), and a row the move brings under
+    // a pointer standing still is the browser's next `pointerover`
+    // (`settle`). Hit-tested here instead, a list mounting under a resting
+    // pointer laid the whole page out in the middle of its first render
+    // (twice on the session screen, 145ms at 4x CPU).
     if (laidOut) {
       $effect(() => {
         laidOut();
         untrack(() => {
           forgetScroll();
-          if (pointer && !hovered) {
+          if (ghostRow && pointer && !hovered) {
             waits += 1;
             showGhost(nearest(pointer.x, pointer.y));
           } else if (ghostRow) {

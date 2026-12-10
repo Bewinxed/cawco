@@ -31,6 +31,7 @@
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { waitWords } from "@cawco/core/words/waits";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
   import pickersRecentListBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.bones.json";
   import pickersRecentListEmptyBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -44,7 +45,12 @@
   import { olderOut } from "../OlderRows.svelte";
   import { type Reading, runningIds } from "../older";
   import { openTrees, type TreeList } from "../open-trees.svelte";
-  import { RAIL_STAGE, railHeld, railKept } from "../rail-build.svelte";
+  import {
+    deskRows,
+    RAIL_STAGE,
+    railHeld,
+    railKept,
+  } from "../rail-build.svelte";
   import SessionRow, { ROW_PILL } from "../SessionRow.svelte";
   import SidebarHead from "../SidebarHead.svelte";
   import SidebarPart from "../SidebarPart.svelte";
@@ -92,6 +98,8 @@
 
   /** The phone's sheet built before its first open: its rows come a few a slice (rail-build). */
   const build = railKept()?.build;
+  /** The wide rail's: a screen of rows at a time (rail-build `DeskRows`). */
+  const desk = deskRows(RAIL_STAGE.recent, () => rows.length);
 
   const list: TreeList = $derived(
     variant === "rail" ? "rail-recent" : "home-recent"
@@ -252,6 +260,10 @@
           head: false,
         }))
       : headedTree(flatTree(groups.map(groupNode), kidsOf, keyOf))
+  );
+  /** The rows the list draws now: a slice at a time in the phone's sheet, a screen at a time in the wide rail. */
+  const rowsDrawn = $derived(
+    build ? build.rows(rows, RAIL_STAGE.recent) : (desk?.of(rows) ?? rows)
   );
   /** A box of older delegates' trees: their rows, flat, under the box. */
   const olderRows = (trees: Branch[]): FlatRow<Node>[] =>
@@ -426,16 +438,20 @@
     {:else}
       <!-- The open conversation's row takes the list's pill (highlight). -->
       <div {@attach highlight(ROW_PILL)}>
+        <HighlightRoot />
         <!-- One flat tree, every row keyed (`rows`); a heading keeps a
            section's room above it. -->
         <ul
           class="kit-tree kit-tree-rail flex flex-col"
           data-roots-tall={levels.length === 0 || undefined}
         >
-          {#each build ? build.rows(rows, RAIL_STAGE.recent) : rows as item (item.key)}
+          {#each rowsDrawn as item (item.key)}
             {@render treeRow(item)}
           {/each}
         </ul>
+        {#if desk?.cut(rows)}
+          <div aria-hidden="true" {@attach desk.more}></div>
+        {/if}
       </div>
     {/if}
   </SkeletonOf>

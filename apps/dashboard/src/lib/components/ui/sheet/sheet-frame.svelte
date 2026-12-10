@@ -19,8 +19,11 @@
    * On its way in, from the open until its own entrance has ended
    * (`stood`), it is `data-coming-in`: the loops under it carry no animation
    * yet (design.css), as they carry none while it rests. Resting and on its
-   * way in it sets `--surface-will-change` to `auto` (the highlight's layers
-   * read it). So nothing in it is lifted onto a compositing layer of its own
+   * way in it holds the highlight's layers off the compositor
+   * (`data-layers-held`, design.css `--layers-held`, said on each highlight
+   * host: a custom property set here and inherited restyled the whole rail,
+   * 944 elements, at the open and again at the entrance's end). So nothing
+   * in it is lifted onto a compositing layer of its own
    * until it stands in view. WebKit paints such a layer only once it lies in
    * view at a commit, and a sheet coming in from off screen lies there at
    * none of the first few: the phone's sidebar slid in with its Recent rows
@@ -150,7 +153,7 @@
   style:pointer-events={pressable(open)}
   style:--sheet-away={away}
   style:--sheet-room={room === undefined ? undefined : `${room}px`}
-  style:--surface-will-change={rest || comingIn ? "auto" : undefined}
+  data-layers-held={rest || comingIn || undefined}
   {@attach topLayer}
   {@attach ownPresses}
   {@attach entrance}

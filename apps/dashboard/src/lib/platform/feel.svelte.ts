@@ -8,19 +8,20 @@
  * this browser. Touch has no setting: it only ever answers a finger, on a
  * coarse pointer, where there is a hand to feel it.
  *
- * Both libraries load with the page. Cuelume's audio graph (its context, its
- * noise, its room) is built while idle after the first press or key, when the
- * browser lets audio start, with an inaudible play: built on the first real
- * cue it cost the frame that cue landed in (the wheel's open handler, 4ms
- * with the graph warm, took 76ms cold).
+ * Both libraries load on the first press or key, never with the page, and
+ * Cuelume's audio graph (its context, its noise, its room) is built while
+ * idle right after, with an inaudible play: built on the first real cue it
+ * cost the frame that cue landed in (the wheel's open handler, 4ms with the
+ * graph warm, took 76ms cold).
  */
 
 import { detach } from "@cawco/core/detach";
-import { play as cue, setEnabled as cueOn } from "cuelume";
 import { MediaQuery } from "svelte/reactivity";
-import { WebHaptics } from "web-haptics";
 import { z } from "zod";
 import { readJson, writeJson } from "./storage";
+
+type Cuelume = typeof import("cuelume");
+type Haptics = InstanceType<typeof import("web-haptics").WebHaptics>;
 
 const KEY = "cawco-sound";
 
@@ -43,15 +44,15 @@ export function setCawLoop(on: boolean): void {
   writeJson(CAW_LOOP_KEY, on);
 }
 
-cueOn(sound.on);
-const haptics = new WebHaptics();
+let cue: Cuelume | null = null;
+let haptics: Haptics | null = null;
 const touch = new MediaQuery("(pointer: coarse)");
 
 /** Turns sound on or off, here and for every later visit. */
 export function setSound(on: boolean): void {
   sound.on = on;
   writeJson(KEY, on);
-  cueOn(on);
+  cue?.setEnabled(on);
   if (on) {
     warm();
   }
@@ -62,20 +63,31 @@ function warm(): void {
   const idle = window.requestIdleCallback ?? ((run) => setTimeout(run, 0));
   idle(() => {
     if (sound.on) {
-      cue("select", { volume: 0.0001 });
+      cue?.play("select", { volume: 0.0001 });
     }
   });
 }
 
-function firstPress(): void {
-  removeEventListener("pointerdown", firstPress, true);
-  removeEventListener("keydown", firstPress, true);
-  warm();
+function load(): void {
+  removeEventListener("pointerdown", load, true);
+  removeEventListener("keydown", load, true);
+  Promise.all([import("cuelume"), import("web-haptics")]).then(
+    ([sounds, touches]) => {
+      cue = sounds;
+      cue.setEnabled(sound.on);
+      haptics = new touches.WebHaptics();
+      warm();
+    },
+    (error: unknown) => {
+      // Without them the composer is only quiet: nothing it does waits on a cue.
+      console.warn("[feel] sound and touch did not load", error);
+    }
+  );
 }
 
 if (typeof window !== "undefined") {
-  addEventListener("pointerdown", firstPress, true);
-  addEventListener("keydown", firstPress, true);
+  addEventListener("pointerdown", load, true);
+  addEventListener("keydown", load, true);
 }
 
 /** Each moment, the sound it plays and the touch it gives. */
@@ -102,11 +114,11 @@ export function felt(
 ): void {
   const { sound: name, touch: tap } = CUES[moment];
   try {
-    cue(name, {
+    cue?.play(name, {
       emphasis: "subtle",
       ...(toward ? { direction: toward === "older" ? "forward" : "back" } : {}),
     });
-    if (tap && touch.current) {
+    if (tap && touch.current && haptics) {
       detach(haptics.trigger(tap), "trigger");
     }
   } catch {

@@ -28,6 +28,7 @@
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
   import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import HighlightRoot from "#lib/components/ui/highlight/highlight-root.svelte";
   import { IconToggle } from "#lib/components/ui/icon-toggle/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
@@ -118,7 +119,14 @@
   import { folderOf } from "./projects";
   import RailProjectEnd from "./RailProjectEnd.svelte";
   import { rail } from "./rail.svelte";
-  import { RAIL_STAGE, railHeld, setKeptRail } from "./rail-build.svelte";
+  import {
+    DeskScreen,
+    deskRows,
+    RAIL_STAGE,
+    railHeld,
+    setDeskRail,
+    setKeptRail,
+  } from "./rail-build.svelte";
   import SessionHover from "./SessionHover.svelte";
   import SessionRow, { ROW_PILL } from "./SessionRow.svelte";
   import SidebarHead from "./SidebarHead.svelte";
@@ -220,6 +228,17 @@
       },
     });
   }
+
+  /**
+   * The wide rail's lists draw a screen of rows at a time, one budget
+   * across them (rail-build `DeskScreen`); the phone's sheet is built by
+   * `build` instead.
+   */
+  const desk = build ? undefined : new DeskScreen();
+  if (desk) {
+    setDeskRail(desk);
+  }
+  const deskProjects = deskRows(RAIL_STAGE.projects, () => projectRows.length);
 
   /** How many times the closed rail has read what it holds again (rail-build `railHeld`). */
   let fresh = $state(0);
@@ -651,6 +670,12 @@
           )
         )
   );
+  /** The rows the list draws now: a slice at a time in the phone's sheet, a screen at a time in the wide rail. */
+  const projectRowsDrawn = $derived(
+    build
+      ? build.rows(projectRows, RAIL_STAGE.projects)
+      : (deskProjects?.of(projectRows) ?? projectRows)
+  );
   /** A box of older delegates' trees: their rows, flat, under the box. */
   const olderProjectRows = (trees: Branch[]): FlatRow<ProjectNode>[] =>
     flatTree(trees.map(branchNode), projectKids, projectKey);
@@ -850,6 +875,7 @@
   bind:this={railEl}
   {@attach highlight({ rows: ROWS })}
 >
+  <HighlightRoot />
   <!-- ────────────────────── header ──────────────────────── -->
 
   {#if sheet}
@@ -976,6 +1002,7 @@
         <SidebarPart>
           <!-- The pill's host: a list is a `ul`, which holds no layers of its own. -->
           <div {@attach highlight(PILL)}>
+            <HighlightRoot />
             <Sidebar.Menu aria-label="Places" gap="tight">
               {#if onfiles && files.session}
                 {@const count = filesCount(files.session)}
@@ -1121,6 +1148,7 @@
             </p>
           {:else}
             <div {@attach highlight(PILL)}>
+              <HighlightRoot />
               <!-- One flat tree, every row keyed: a heading keeps a
                  section's room above it, the rows a list's gap apart. -->
               <ul
@@ -1128,10 +1156,13 @@
                 data-sidebar="menu"
                 data-slot="sidebar-menu"
               >
-                {#each build ? build.rows(projectRows, RAIL_STAGE.projects) : projectRows as item (item.key)}
+                {#each projectRowsDrawn as item (item.key)}
                   {@render projectTreeRow(item)}
                 {/each}
               </ul>
+              {#if deskProjects?.cut(projectRows)}
+                <div aria-hidden="true" {@attach deskProjects.more}></div>
+              {/if}
             </div>
           {/if}
         </SkeletonOf>

@@ -5,21 +5,17 @@
  * computes in each scheme; no token value is duplicated here.
  */
 import { readTailwindTheme } from "@cawco/design-tokens/tailwind-theme";
+import theme from "../tokens/theme.css?raw";
 
 const ENTRY = "theme.css";
-/** The theme's stylesheets as the build bundles them, by path from lib/tokens. */
-const SHEETS = Object.fromEntries(
-  Object.entries(
-    import.meta.glob<string>("../tokens/*.css", {
-      eager: true,
-      import: "default",
-      query: "?raw",
-    })
-  ).map(([path, text]) => [path.slice("../tokens/".length), text])
-);
 
+/**
+ * The theme alone, which imports no other sheet: the folder's other sheets
+ * (the ladder's generated rungs among them, 330 KB) were in every page's
+ * script for a read that never asked for them.
+ */
 const THEME = await readTailwindTheme(ENTRY, (path) =>
-  Promise.resolve(SHEETS[path])
+  Promise.resolve(path === ENTRY ? theme : undefined)
 );
 
 /** Every theme variable, in the order theme.css declares it. */
