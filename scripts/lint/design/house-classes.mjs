@@ -23,8 +23,19 @@
 //   (DESIGN.md, System: "rhythm p/m/gap/space stays on space-*"); a
 //   length that is no rhythm is a token named for what it is
 //   (scripts/codemods/rhythm-steps.ts).
+// - house/icon-no-scale: an icon never scales, not even through a swap: a
+//   swap cross-fades or turns in place at full size (the owner, 2026-12-10,
+//   ask_f205b1e4: "icons never scale, not even during a swap"). On an icon
+//   (an icon component, or an svg a box aims a class at), a `scale-*`, a
+//   transition that names `scale`, or an animation whose keyframes scale is
+//   refused; a mirror for a right-to-left page (`rtl:-scale-x-100`) keeps
+//   its size and passes.
+import fs from "node:fs";
+import path from "node:path";
 import { sitesOf } from "./classes.mjs";
-import { splitVariants } from "./tailwind.mjs";
+import { iconImports, isIcon } from "./icon-size.mjs";
+import { DASHBOARD } from "./model.mjs";
+import { declarationsOf, splitVariants } from "./tailwind.mjs";
 
 /** Each class on a class site whose base `refuse` names, with its message. */
 const classesWhere = (refuse) => (model) => {
@@ -78,3 +89,75 @@ export const rhythmOffSteps = classesWhere((base) => {
     ? `"${base}" sets a rhythm on Tailwind's number scale. Rhythm stays on the house's steps (DESIGN.md, System: "rhythm p/m/gap/space stays on space-*"): \`space-1\` … \`space-8\`.`
     : null;
 });
+
+const SCALE = /^-?scale(?:-[xyz])?-.+$/u;
+const SCALE_TRANSITION = /^transition-\[[^\]]*\bscale\b[^\]]*\]$/u;
+const MIRROR = /^-scale-x-100$/u;
+
+const SCALES = /\bscale\b/u;
+const KEYFRAMES = /@keyframes\s+([\w-]+)\s*\{/gu;
+
+const WORDS = /[\s,]+/u;
+const SHEETS = ["src/design.css", "src/app.css", "src/lib/tokens/theme.css"];
+
+/** A block's text from its opening brace: its braces balanced. */
+function blockAt(text, open) {
+  let depth = 0;
+  for (let end = open; end < text.length; end += 1) {
+    if (text[end] === "{") {
+      depth += 1;
+    } else if (text[end] === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return text.slice(open, end);
+      }
+    }
+  }
+  return text.slice(open);
+}
+
+/** The keyframes the house's sheets declare that scale, by name. */
+const scalingKeyframes = new Set(
+  SHEETS.flatMap((sheet) => {
+    const text = fs.readFileSync(path.join(DASHBOARD, sheet), "utf8");
+    return [...text.matchAll(KEYFRAMES)]
+      .filter((m) => SCALES.test(blockAt(text, m.index + m[0].length - 1)))
+      .map((m) => m[1]);
+  })
+);
+
+/** Whether an animation utility runs keyframes that scale what it runs on. */
+const animationScales = (name) =>
+  declarationsOf(name).some((d) =>
+    String(d.value ?? "")
+      .split(WORDS)
+      .some((word) => scalingKeyframes.has(word))
+  );
+
+/** house/icon-no-scale: a scale on an icon, set, transitioned or animated. */
+export function iconScales(model) {
+  const imported = iconImports(model);
+  const findings = [];
+  for (const site of sitesOf(model, { follow: false })) {
+    const onIcon = isIcon(site.tag, imported);
+    for (const entry of site.entries) {
+      const { base, variants } = splitVariants(entry.name);
+      if (!(onIcon || variants.some((v) => v.includes("svg")))) {
+        continue;
+      }
+      const mirror = MIRROR.test(base) && variants.includes("rtl");
+      const scales =
+        (SCALE.test(base) && !mirror) ||
+        SCALE_TRANSITION.test(base) ||
+        (base.startsWith("animate-") && animationScales(base));
+      if (scales) {
+        findings.push({
+          start: entry.start,
+          end: entry.end,
+          message: `"${entry.name}" scales an icon. An icon keeps its size, through a swap too: it cross-fades or turns in place at full size (a chevron's fold turns, \`rotate-180\`).`,
+        });
+      }
+    }
+  }
+  return findings;
+}

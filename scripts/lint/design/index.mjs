@@ -7,7 +7,12 @@ import { defineRule } from "golar/unstable";
 import { clipWithMove } from "./clip-move.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
 import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
-import { focusByHand, hitAreas, rhythmOffSteps } from "./house-classes.mjs";
+import {
+  focusByHand,
+  hitAreas,
+  iconScales,
+  rhythmOffSteps,
+} from "./house-classes.mjs";
 import { iconSizes } from "./icon-size.mjs";
 import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
@@ -401,6 +406,7 @@ const FIND = {
   "house/hit-area": hitAreas,
   "house/focus-by-recipe": focusByHand,
   "house/rhythm-steps": rhythmOffSteps,
+  "house/icon-no-scale": iconScales,
   "house/shadow-from-ladder": shadowsFromLadder,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,
