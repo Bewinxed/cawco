@@ -192,6 +192,36 @@
   --layer-sheet: 80;
   --layer-float: 120;
   --layer-top: 160;
+  /* Each order a piece takes beside the four, named for what stands there
+     and worked from them once (house/z-layer refuses a z worked out where it
+     is set). Under the bar, the Shell's own order over a pane's content: */
+  /* the sidebar sliding away over the pane (Shell `data-leaving`); */
+  --layer-leaving: calc(var(--layer-bar) - 40);
+  /* the hub's band over the column (HubBand); */
+  --layer-band: calc(var(--layer-bar) - 30);
+  /* the swipe edge and a canvas stage standing in the pane (EdgePull,
+     CanvasStages); */
+  --layer-stage: calc(var(--layer-bar) - 20);
+  /* a pane's dock over its scroll: the composer, the decision page's and a
+     project's composer, the view bar (Composer, DecisionPage,
+     ProjectConversation, ViewBar). */
+  --layer-dock: calc(var(--layer-bar) - 10);
+  /* A selection's action bar over the page's bars (BulkBar). */
+  --layer-action-bar: calc(var(--layer-bar) + 10);
+  /* A canvas stage standing over an open sheet (CanvasStages). */
+  --layer-over-sheet: calc(var(--layer-sheet) + 10);
+  /* Under the floats: a toast held under the nav (sonner), the screen's
+     hang layer and a hung card's outline over it (Shell, hang-outline). */
+  --layer-toast-held: calc(var(--layer-float) - 10);
+  --layer-hang: calc(var(--layer-float) - 6);
+  --layer-hang-outline: calc(var(--layer-float) - 3);
+  /* A copy in flight between two places, over every float (lift,
+     DelegateTray, pane-close, ConnectWindow). */
+  --layer-flight: calc(var(--layer-float) + 10);
+  /* The skip link under the top layer, and the screen's edge fades over it
+     (Shell, ScreenEdges). */
+  --layer-skip: calc(var(--layer-top) - 10);
+  --layer-edge-fade: calc(var(--layer-top) + 10);
 
   /* =========================================================================
      Spacing & Sizes — 4px base, 6 rhythm steps, 10 semantic sizes
