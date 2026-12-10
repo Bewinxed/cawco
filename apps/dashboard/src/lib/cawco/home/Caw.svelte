@@ -1,6 +1,12 @@
 <script lang="ts" module>
   import type { CawStatus } from "@cawco/core/project-conversation";
-  import type { Rive } from "@rive-app/canvas";
+  import {
+    Alignment,
+    Fit,
+    Layout,
+    Rive,
+    RuntimeLoader,
+  } from "@rive-app/canvas";
   import riveWasm from "@rive-app/canvas/rive.wasm?url";
   import rests from "../../../../../../assets/mascot/loops/rests.json";
   import {
@@ -79,20 +85,11 @@
     return fetched;
   }
 
-  /**
-   * Rive's web runtime, loaded when Caw is warmed or first appears, with its
-   * WASM served from this app (the version the package pins) and no CDN: the
-   * runtime's default URL and its jsdelivr fallback are both off.
-   */
-  let runtime: Promise<typeof import("@rive-app/canvas")> | undefined;
-  function riveRuntime() {
-    runtime ??= import("@rive-app/canvas").then((module) => {
-      module.RuntimeLoader.setWasmUrl(riveWasm);
-      module.RuntimeLoader.setWasmFallbackUrl(null);
-      return module;
-    });
-    return runtime;
-  }
+  // Rive's web runtime takes its WASM from this app (the version the
+  // package pins) and no CDN: the runtime's default URL and its jsdelivr
+  // fallback are both off.
+  RuntimeLoader.setWasmUrl(riveWasm);
+  RuntimeLoader.setWasmFallbackUrl(null);
 
   /**
    * What the page's head prefetches: Rive's WASM and the file of the Caw a
@@ -179,8 +176,7 @@
     box: CawBox,
     dark: boolean
   ): Promise<CawStage> {
-    const module = await riveRuntime();
-    const rive = await module.RuntimeLoader.awaitInstance();
+    const rive = await RuntimeLoader.awaitInstance();
     const file = await parsedFile(rive, status);
     const artboard = file.artboardByName("Caw");
     const machine = new rive.StateMachineInstance(
@@ -597,8 +593,8 @@
           reportEntered();
         }
       };
-      Promise.all([riveRuntime(), fileBytes(layer.status)])
-        .then(([{ Rive, Layout, Fit, Alignment }, buffer]) => {
+      fileBytes(layer.status)
+        .then((buffer) => {
           if (gone) {
             return;
           }

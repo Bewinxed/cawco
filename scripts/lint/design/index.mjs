@@ -15,6 +15,7 @@ import { rawMotion } from "./raw-motion.mjs";
 import { rawClassValues } from "./raw-values.mjs";
 import { renderDomReads } from "./render-dom.mjs";
 import {
+  deferredLoads,
   dimensionBindings,
   rawDurationReads,
   scrollIntoViews,
@@ -48,6 +49,26 @@ const FIXTURES = "../../scripts/lint/fixtures/design/planted-hand-rolled";
 const HELD = JSON.parse(
   fs.readFileSync(new URL("./held.json", import.meta.url), "utf8")
 );
+/**
+ * Where house/no-deferred-load (restricted.mjs) lets a module be imported
+ * later, each because no static import can stand there.
+ */
+const DEFERRED_LOADS = new Map([
+  // Svelte's server renderer, on the server alone: the browser's build drops
+  // the import (`import.meta.env.SSR` is false there), which a static import
+  // would put in the page.
+  ["src/lib/platform/served-root/server-render.ts", "svelte/server"],
+  // A story's `beforeEach` runs in the stage's runner, which evaluates what it
+  // imports in modules of the story's own (a board, a scenario per frame);
+  // a story ships in no build.
+  [
+    "src/lib/cawco/caw-settings/caw-settings-play.ts",
+    "the stories' beforeEach",
+  ],
+]);
+/** A states file, whose `beforeEach` imports run in the stage's runner. */
+const STORIES = /\.stories\.ts$/u;
+
 /** The motion helpers that write the curves out (house/no-raw-motion). */
 const MOTION_HELPERS = new Set([
   "src/lib/platform/motion/curves.svelte.ts",
@@ -311,6 +332,8 @@ function optionsFor(rule, file) {
       return { file };
     case "house/no-raw-duration-read":
       return file === "src/lib/platform/motion/curves.svelte.ts" ? null : {};
+    case "house/no-deferred-load":
+      return DEFERRED_LOADS.has(file) || STORIES.test(file) ? null : {};
     case "house/no-raw-motion":
       // The token build's own output reads nothing; the helpers that hold
       // the curves as functions of t (DESIGN.md, The House Helper Rule) may
@@ -353,6 +376,7 @@ const FIND = {
   "house/no-raw-duration-read": rawDurationReads,
   "house/no-dimension-binding": dimensionBindings,
   "house/no-scroll-into-view": scrollIntoViews,
+  "house/no-deferred-load": deferredLoads,
   "house/no-render-dom-read": renderDomReads,
   "house/no-clip-with-move": clipWithMove,
   "house/no-raw-class-values": rawClassValues,

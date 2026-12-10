@@ -40,7 +40,6 @@ import type { TuneSession } from "../graph/tune/tune-session.svelte";
 import { heardInput } from "../reload.svelte";
 import { runShellShortcut } from "../shell-shortcut";
 import type { ChangeTour } from "./change-tour.svelte";
-import type { CommentKit } from "./comment-kit.svelte";
 import { downIn } from "./frame-down";
 import { FrameLinks } from "./frame-links.svelte";
 import type { PaneDoc } from "./pane-doc.svelte";
@@ -83,7 +82,6 @@ export const isComposerMessage = (
 ): message is ComposerMessage => COMPOSER_MESSAGES.includes(message.type);
 export interface PageWireDeps {
   readonly changeTour: ChangeTour;
-  readonly commentKit: CommentKit;
   readonly instanceId: () => string;
   readonly onScreen: () => boolean;
   readonly paneDoc: PaneDoc;
@@ -135,7 +133,7 @@ export class PageWire {
    * canvas's through its stage (CanvasStages, `SlotActions.composer`).
    */
   heardComposer = (message: ComposerMessage) => {
-    const { commentKit, pinComposer, pinHover, pinThread } = this.#deps;
+    const { pinComposer, pinHover, pinThread } = this.#deps;
     switch (message.type) {
       case "cawco:compose": {
         // A press on the page (or a radial's Comment) opened a comment's composer: nothing is written yet.
@@ -146,7 +144,6 @@ export class PageWire {
         if (pinThread.openPin) {
           pinThread.closeCard();
         }
-        commentKit.loadKit();
         pinHover.drop();
         // The press was the page's, which the host never hears: the page's last input is it.
         lastInput.current = message.via === "key" ? "key" : "pointer";

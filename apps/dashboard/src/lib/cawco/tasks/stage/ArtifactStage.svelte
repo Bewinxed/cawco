@@ -11,8 +11,8 @@
    * it waits as the inset well's bones, and hands over to the pane there.
    */
   import { ArtifactSession } from "../../preview/artifact-session.svelte";
+  import PreviewPane from "../../preview/PreviewPane.svelte";
   import { setPaneFleet } from "../../preview/pane-fleet";
-  import { previewPaneModule } from "../../preview/preview-pane-module";
   import RowFault from "../../RowFault.svelte";
 
   let { artifactId }: { artifactId: string } = $props();
@@ -44,7 +44,6 @@
     place="files:artifact-stage"
   >
     {#if staged}
-      {@const PreviewPane = (await previewPaneModule()).default}
       <PreviewPane inset instanceId={staged} />
     {/if}
   </SkeletonOf>

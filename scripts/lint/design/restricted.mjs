@@ -17,6 +17,13 @@
 //   element on both axes, `overflow: hidden` ones too, a page's column off
 //   the foot beside its scroller among them. core bring-into-view.ts moves the
 //   one axis, through the boxes a person scrolls.
+// - house/no-deferred-load: the dashboard loads its libraries and components
+//   with the page, by static import. A module fetched later (`import()`, a
+//   lazy `import.meta.glob`) is fetched from the hub, which serves the
+//   page's files: when the hub has dropped, or an update has changed the
+//   chunks' hashes under an open page, the fetch fails and what it carried
+//   never draws (the lost-connection wave, 575b75d567). index.mjs
+//   `DEFERRED_LOADS` names the files where no static import can stand.
 import { eachNode } from "./model.mjs";
 
 const DURATION_TOKEN = /^--duration-/u;
@@ -84,6 +91,46 @@ export function scrollIntoViews(model) {
         end: node.end,
         message:
           "scrollIntoView moves every box round the element, sideways too. Use bringIntoView or bringIntoStrip (core bring-into-view.ts), which move one axis.",
+      });
+    }
+  });
+  return findings;
+}
+
+/** Whether a call is `import.meta.glob(…)`. */
+const isMetaGlob = (callee) =>
+  callee?.type === "MemberExpression" &&
+  !callee.computed &&
+  callee.property.name === "glob" &&
+  callee.object.type === "MetaProperty" &&
+  callee.object.meta.name === "import" &&
+  callee.object.property.name === "meta";
+
+/** Whether an `import.meta.glob` options object says `eager: true`. */
+const eager = (options) =>
+  options?.type === "ObjectExpression" &&
+  options.properties.some(
+    (property) =>
+      property.type === "Property" &&
+      !property.computed &&
+      (property.key.name ?? property.key.value) === "eager" &&
+      property.value.type === "Literal" &&
+      property.value.value === true
+  );
+
+export function deferredLoads(model) {
+  const findings = [];
+  eachNode(model, (node) => {
+    const lazyGlob =
+      node.type === "CallExpression" &&
+      isMetaGlob(node.callee) &&
+      !eager(node.arguments?.[1]);
+    if (node.type === "ImportExpression" || lazyGlob) {
+      findings.push({
+        start: node.start,
+        end: node.end,
+        message:
+          "Import it statically, at the top of the module: a module fetched later is fetched from the hub, and fails when the hub has dropped or an update changed its chunk under the page. A library that touches the browser at import is imported in a .svelte file or a client-only module, or through its server-safe entry.",
       });
     }
   });

@@ -242,7 +242,6 @@ export class PinThread {
 
   /** Pin `id`'s thread opens; `via`, a key or a press. A composer standing goes, and another thread closes. */
   openCard = (id: string, via: "key" | "pointer" = "pointer") => {
-    this.#deps.commentKit.loadKit();
     // The pointer's rest drew this thread already: the press commits that
     // card in place, where it stands, never a second one built after it.
     const hovered = this.#deps.pinHover.hoverPin;
