@@ -285,7 +285,7 @@
                       "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center rounded-pill border border-ui-2 transition duration-(--duration-slow) ease-out",
                       view.manual && !isTransparent(view.manual)
                         ? "bg-(--paint) ring-2 ring-accent ring-offset-1 ring-offset-bg-2"
-                        : "bg-bg text-tx-2 can-hover:hover:text-tx",
+                        : "ground-here text-tx-2 can-hover:hover:text-tx",
                     ]}
                     {disabled}
                     style:--paint={view.manual && !isTransparent(view.manual)
@@ -399,7 +399,7 @@
               disabled
                 ? "pointer-events-none opacity-45"
                 : "can-hover:hover:border-ui-2",
-              open && "border-ui-2 bg-bg",
+              open && "border-ui-2",
               offWarn && "border-caution",
             ]}
             {disabled}
