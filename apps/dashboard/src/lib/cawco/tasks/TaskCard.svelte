@@ -89,7 +89,7 @@
     look: "inset",
     press: true,
     class:
-      "focus-inset flex flex-col gap-space-1 px-space-3 pt-space-2 pb-space-3 text-tx no-underline transition-[background-color,opacity] duration-(--duration-fast) ease-out data-dragging:opacity-40 not-group-data-picked/task:hover:bg-ui not-data-dragging:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui",
+      "focus-inset flex flex-col gap-space-1 px-space-3 pt-space-2 pb-space-3 text-tx no-underline transition-[background-color,opacity] duration-(--duration-fast) ease-out data-dragging:opacity-40 not-data-dragging:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui",
   })}
   data-task-card
   data-flip-enter={flying ? "own" : undefined}
