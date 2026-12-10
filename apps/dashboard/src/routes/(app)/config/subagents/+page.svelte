@@ -279,7 +279,7 @@
                 >
               {:else}
                 {#if stored}
-                  <span class="type-meta whitespace-nowrap text-orange"
+                  <span class="type-meta whitespace-nowrap text-caution"
                     >Managed, differs</span
                   >
                 {/if}

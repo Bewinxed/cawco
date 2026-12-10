@@ -186,7 +186,7 @@
     {:else if failed && branch.error}
       <p
         data-slot="now"
-        class="rail-hang mt-space-1 mb-0 items-box-start type-meta text-red max-w-measure"
+        class="rail-hang mt-space-1 mb-0 items-box-start type-meta text-danger max-w-measure"
       >
         {headline(branch.error)}
       </p>
@@ -242,7 +242,7 @@
             <p
               class={elevatedVariants({
                 look: "inset",
-                class: "mt-space-4 type-body text-red whitespace-pre-wrap",
+                class: "mt-space-4 type-body text-danger whitespace-pre-wrap",
               })}
             >
               {branch.error}

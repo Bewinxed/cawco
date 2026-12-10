@@ -510,16 +510,6 @@
     oklch(from var(--neutral-0) l c h / 0.06),
     oklch(from var(--neutral-0) l c h / 0.18)
   );
-  /* The hue names the app still writes, kept until the app moves onto the
-     roles above (owner, 2026-11-24: the design system first, the app after):
-     each the label of its hue. Nothing in the kit or the board names one. */
-  --color-red: var(--color-label-red);
-  --color-orange: var(--color-label-orange);
-  --color-yellow: var(--color-label-yellow);
-  --color-green: var(--color-label-green);
-  --color-cyan: var(--color-label-cyan);
-  --color-blue: var(--color-label-blue);
-  --color-purple: var(--color-label-purple);
   /* Caw coral (2): where you act and what you chose, and what stands on it. */
   --color-accent: light-dark(var(--coral-51), var(--coral-70));
   --color-on-accent: light-dark(var(--neutral-100), var(--base-black));

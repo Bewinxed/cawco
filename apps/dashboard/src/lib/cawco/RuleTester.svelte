@@ -70,7 +70,7 @@
     <span
       aria-live="polite"
       class="type-meta transition-colors duration-(--duration-slow) ease-out {firing
-        ? 'text-green'
+        ? 'text-success'
         : 'text-tx-2'}"
       role="status"
     >

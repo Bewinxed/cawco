@@ -88,7 +88,7 @@
   >
     {#if status === "completed"}
       <IconTick
-        class="size-icon-16 text-green motion-safe:animate-check-draw motion-safe:dash-unit"
+        class="size-icon-16 text-success motion-safe:animate-check-draw motion-safe:dash-unit"
       />
     {:else if status === "in_progress"}
       <LiveDot data-plan-pane-live data-slot="dot" />

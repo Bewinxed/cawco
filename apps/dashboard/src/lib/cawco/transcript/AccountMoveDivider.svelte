@@ -170,7 +170,7 @@
   <button
     aria-expanded={open}
     data-account-run={moves.length > 1 ? moves.length : undefined}
-    class="select-none peer/line flex items-center gap-space-3 w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 group-data-stopped/move:text-red focus-inset hitbox pointer-coarse:hitbox:touch-area"
+    class="select-none peer/line flex items-center gap-space-3 w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 group-data-stopped/move:text-danger focus-inset hitbox pointer-coarse:hitbox:touch-area"
     onclick={() => disclosed.set(!open)}
     type="button"
     style:--account={hue ? markColour(accountMark(hue)) : "var(--color-tx-2)"}
@@ -218,7 +218,7 @@
          width, never behind a hover. -->
     <p
       data-slot="stop"
-      class="text-center type-meta text-red wrap-anywhere"
+      class="text-center type-meta text-danger wrap-anywhere"
       role="alert"
     >
       {stop}

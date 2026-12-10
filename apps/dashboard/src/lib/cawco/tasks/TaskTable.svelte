@@ -362,7 +362,7 @@
                   {#if task.kind === "you"}
                     <IconNeedsYou
                       aria-hidden="true"
-                      class="size-icon-16 flex-none text-orange"
+                      class="size-icon-16 flex-none text-needs"
                     />
                   {/if}
                   <span class="type-label">{stageLabel(task.stage)}</span>
