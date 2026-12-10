@@ -132,7 +132,7 @@
   data-state={install.state}
   aria-haspopup="dialog"
   aria-label="{name}: {line}. Open"
-  class="select-none group/install flex h-14 w-full items-center gap-space-2 rounded-sm px-space-2 text-start text-tx transition-control hover:bg-ui press-tint focus-inset"
+  class="select-none group/install flex h-14 w-full items-center gap-space-2 rounded-sm px-space-2 text-start text-tx transition-control press-tint focus-inset"
   onclick={(event) => connect.openInstall(install.id, event.currentTarget)}
   {@attach clock.watch}
 >

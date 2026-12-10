@@ -179,7 +179,9 @@
           {#snippet child({ props: pop })}
             <Tooltip.Trigger {...pop}>
               {#snippet child({ props })}
-                <button
+                <Button
+                  variant="ghost"
+                  size="cover"
                   {...props}
                   aria-label={[
                     said.handOverKind(kind.name),
@@ -188,11 +190,10 @@
                   ]
                     .filter(Boolean)
                     .join(". ")}
-                  class="absolute inset-0 rounded-sm focus-halo can-hover:hover:bg-ui"
+                  class="absolute inset-0"
                   aria-disabled={asking !== null || undefined}
                   data-kind-press={kind.id}
-                  type="button"
-                ></button>
+                ></Button>
               {/snippet}
             </Tooltip.Trigger>
           {/snippet}
