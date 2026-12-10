@@ -60,6 +60,8 @@
 </script>
 
 <script lang="ts">
+  import { fade } from "svelte/transition";
+  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import type { DistortionWave } from "./distortion-wave.svelte";
 
   let {
@@ -94,15 +96,21 @@
   const shown = $derived(wave.mode === "wave" || wave.covered);
 </script>
 
-<div
-  aria-hidden="true"
-  class={[
-    "pointer-events-none absolute inset-0 z-1 backdrop-grayscale-70 backdrop-brightness-90 dark:backdrop-brightness-50 mask-(--wave-mask) mask-intersect",
-    shown ? "opacity-100" : "opacity-0",
-    wave.mode === "fade" &&
-      "transition-opacity duration-(--duration-slow) ease-out",
-  ]}
-  data-dw-skip
-  data-slot="connection-veil"
-  style:--wave-mask={mask}
-></div>
+{#if shown}
+  <!-- Drawn only while it dims: a backdrop over the whole conversation,
+       kept at no opacity while the connection holds, was a filtered layer
+       over the transcript in every frame it scrolled and every resize a
+       keyboard made. Where no wave is drawn it crosses on opacity, in and
+       out; behind a wave it stands at once and goes with it. -->
+  <div
+    aria-hidden="true"
+    class="pointer-events-none absolute inset-0 z-1 backdrop-grayscale-70 backdrop-brightness-90 dark:backdrop-brightness-50 mask-(--wave-mask) mask-intersect"
+    data-dw-skip
+    data-slot="connection-veil"
+    style:--wave-mask={mask}
+    transition:fade={{
+      duration: wave.mode === "fade" ? dur("--duration-slow") : 0,
+      easing: easeOut,
+    }}
+  ></div>
+{/if}

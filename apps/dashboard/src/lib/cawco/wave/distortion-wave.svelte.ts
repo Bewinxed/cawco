@@ -46,7 +46,10 @@ import {
 } from "@cawco/distortion-waves";
 import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
-import { frameObserver } from "#lib/platform/frame-observer.js";
+import {
+  type FrameObserver,
+  frameObserver,
+} from "#lib/platform/frame-observer.js";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 
 /** The wave's numbers a caller may set, over the vertical wave's own. */
@@ -167,8 +170,9 @@ class Engine {
   readonly #host: DistortionWave;
   readonly #abort = new AbortController();
   /** The element's own `position`, where the engine set one to hold the canvas. */
-  readonly #position: string | null;
-  readonly #seen;
+  #position: string | null = null;
+  /** The element's size changes, heard while a canvas stands on it. */
+  #seen: FrameObserver | null = null;
 
   #phase: Phase = "new";
   /** False once the page has no WebGL 2: every change then crosses on opacity. */
@@ -198,18 +202,12 @@ class Engine {
   #src: Rect = { x: 0, y: 0, w: 1, h: 1 };
 
   constructor(root: HTMLElement, host: DistortionWave) {
+    // Nothing of the element is read until a wave runs: a pane mounts one
+    // engine whether or not its connection is ever lost, and a style read
+    // here laid out the page being hydrated (221ms of a conversation's load
+    // at a phone's width, Chromium at 4x CPU).
     this.#root = root;
     this.#host = host;
-    this.#position =
-      getComputedStyle(root).position === "static" ? root.style.position : null;
-    if (this.#position !== null) {
-      root.style.position = "relative";
-    }
-    this.#seen = frameObserver(() => {
-      this.#geom = null;
-      this.#epoch += 1;
-    });
-    this.#seen.observe(root);
     // Type faces that land later are drawn into the next picture.
     document.fonts.addEventListener("loadingdone", () => forgetFonts(), {
       signal: this.#abort.signal,
@@ -239,11 +237,7 @@ class Engine {
     cancelAnimationFrame(this.#raf);
     this.#run = null;
     this.#abort.abort(LET_GO);
-    this.#seen.disconnect();
     this.#dropRenderer();
-    if (this.#position !== null) {
-      this.#root.style.position = this.#position;
-    }
   }
 
   #go(to: 0 | 1): void {
@@ -542,7 +536,20 @@ class Engine {
       },
       { signal: this.#abort.signal }
     );
-    this.#root.append(canvas);
+    const root = this.#root;
+    // The canvas stands in the element: a static element holds it while it
+    // draws, and its size is heard as long as it does.
+    this.#position =
+      getComputedStyle(root).position === "static" ? root.style.position : null;
+    if (this.#position !== null) {
+      root.style.position = "relative";
+    }
+    this.#seen = frameObserver(() => {
+      this.#geom = null;
+      this.#epoch += 1;
+    });
+    this.#seen.observe(root);
+    root.append(canvas);
     this.#canvas = canvas;
     this.#renderer = renderer;
     this.#geom = null;
@@ -565,6 +572,12 @@ class Engine {
         ?.loseContext();
     }
     canvas?.remove();
+    this.#seen?.disconnect();
+    this.#seen = null;
+    if (this.#position !== null) {
+      this.#root.style.position = this.#position;
+      this.#position = null;
+    }
   }
 
   /** A picture of the element as it stands, which the lens bends; the colour runs without it until it lands. */
