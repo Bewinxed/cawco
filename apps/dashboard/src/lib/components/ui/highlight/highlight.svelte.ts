@@ -47,7 +47,6 @@ import { untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
 import { watchRendered } from "#lib/platform/rendered.js";
-import ladderHost from "../../../tokens/ladder-host.css?raw";
 
 /**
  * The layers' recipe, the sheet every container's shadow root adopts (one
@@ -107,9 +106,9 @@ import ladderHost from "../../../tokens/ladder-host.css?raw";
  *   ring, not by sinking (the owner, 2026-12-09: "the frame around it
  *   supposed to be level up but it's level down").
  *
- * The layers and the rows the root slots stand on the rung the host stands
- * on where the host steps (a menu that hosts its own highlight): the
- * tokens' rule for a host that steps (tokens/ladder-host.css), last.
+ * A host that steps (a menu, a select's list) holds its own rung, so the
+ * layers and the rows the root slots, which inherit from it, stand on the
+ * float's rung, as what stands in a float does (theme.css `surface`).
  */
 const LAYERS = `
 [data-slot^="highlight-"] {
@@ -183,7 +182,7 @@ const LAYERS = `
   box-shadow: 0 0 0 var(--ring-w) var(--color-accent);
   background-color: var(--ground-up);
 }
-${ladderHost}`;
+`;
 
 /** The layers' one sheet, made the first time a list asks for it. */
 let layersSheet: CSSStyleSheet | null = null;
