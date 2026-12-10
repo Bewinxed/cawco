@@ -26,9 +26,10 @@
    */
   import { commonWords } from "@cawco/core/words/common";
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { cn } from "#lib/utils.js";
   import OptionGroup from "./option-group.svelte";
+  const primary = claimPrimary();
 
   let {
     value = $bindable([]),
@@ -108,7 +109,7 @@
         label={commonWords.openToDecide}
         onclick={ondecide}
         size="sm"
-        variant={multiple ? "neutral" : "primary"}
+        seat={multiple ? undefined : primary}
       />
     </div>
   {/if}

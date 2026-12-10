@@ -23,7 +23,7 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
   import { BarItem, BarSegments } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import PendingContent, {
     whileIdle,
   } from "#lib/components/ui/button/pending-content.svelte";
@@ -107,6 +107,7 @@
   import { StageCover } from "./stage-cover.svelte";
   import ThreadSheet from "./ThreadSheet.svelte";
   import { pageMessage } from "./wire";
+  const primary = claimPrimary();
 
   let {
     instanceId,
@@ -684,7 +685,7 @@
 {#snippet sendBar()}
   <!-- What of the page the session hasn't heard, picks and comments alike: one press sends it all. -->
   <Button
-    variant="primary"
+    seat={primary}
     data-slot="send"
     aria-label={`${commentWords.send}, ${commentWords.heldWaiting(paneDoc.unsentCount)}`}
     onclick={() => paneSend.sendAll("panel-head")}
@@ -720,7 +721,7 @@
     pending={paneBrowser.browserActing}
     pendingLabel={holding ? browserWords.handingBack : browserWords.takingOver}
     shape="capsule"
-    variant={holding ? "neutral" : "primary"}
+    seat={holding ? undefined : primary}
   />
 {/snippet}
 {#snippet controlMenu()}

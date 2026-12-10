@@ -25,7 +25,7 @@
     saveSuggestSetting,
     suggestions,
   } from "#lib/cawco/suggest.svelte.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
@@ -46,6 +46,7 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import ImageDefault from "./ImageDefault.svelte";
+  const primary = claimPrimary();
 
   /**
    * The models the hub itself talks to. Jev is reached one of two ways: a
@@ -506,7 +507,7 @@
             />
           {/if}
           <Button
-            variant="primary"
+            seat={primary}
             disabled={removingKey}
             failed={jevError !== null}
             label="Save key"

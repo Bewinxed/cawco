@@ -10,6 +10,7 @@
     Button,
     type ButtonSize,
     type ButtonVariant,
+    type PrimaryClaim,
   } from "#lib/components/ui/button/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
 
@@ -18,6 +19,7 @@
     label,
     icon: Glyph,
     size,
+    seat,
     variant,
   }: {
     down: string | null;
@@ -25,6 +27,8 @@
     icon: Component<SVGAttributes<SVGSVGElement>>;
     size?: ButtonSize;
     variant?: ButtonVariant;
+    /** Its section's claim on the primary, where it is the section's prominent action. */
+    seat?: PrimaryClaim;
   } = $props();
 </script>
 
@@ -33,6 +37,7 @@
     <Button
       {...props}
       disabled={down !== null}
+      {seat}
       {size}
       title={down ?? undefined}
       {variant}

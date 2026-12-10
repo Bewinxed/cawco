@@ -8,9 +8,10 @@
    * dialogs compose them, its header led by a machine's glyph in its tile.
    * It stays open: a press outside or Esc leaves it.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { IconLaptop } from "#lib/icons.js";
   import * as Dialog from "./index.js";
+  const primary = claimPrimary();
 
   let {
     title,
@@ -53,7 +54,7 @@
       <p class="text-tx-2 type-body">{line}</p>
       <Dialog.Footer>
         <Button variant="neutral">Not now</Button>
-        <Button variant="primary">{confirm}</Button>
+        <Button seat={primary}>{confirm}</Button>
       </Dialog.Footer>
     </Dialog.Content>
   </Dialog.Root>

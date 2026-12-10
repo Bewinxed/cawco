@@ -28,7 +28,7 @@
     readAuth,
     setPairingRequired,
   } from "#lib/cawco/hub-auth.svelte.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
@@ -54,6 +54,7 @@
   } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
+  const primary = claimPrimary();
 
   const section = sectionOf("devices");
   const HUE = section.hue;
@@ -225,7 +226,7 @@
               variant="ghost"
             />
             <Button
-              variant="primary"
+              seat={primary}
               label="Require paired devices"
               onclick={confirm}
               pending={saving}

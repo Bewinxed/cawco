@@ -66,7 +66,7 @@
   } from "#lib/cawco/stores/accounts.svelte.js";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import * as Alert from "#lib/components/ui/alert/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -132,6 +132,7 @@
   import StrategyPicker from "./StrategyPicker.svelte";
   import Swatches from "./Swatches.svelte";
   import { SigninFlow } from "./signin.svelte";
+  const primary = claimPrimary();
 
   const words = accountsWords.setup;
 
@@ -849,7 +850,7 @@
               onclick={next}
               pending={busy}
               pendingLabel={configureWords.saving}
-              variant={keyFirst ? "neutral" : "primary"}
+              seat={keyFirst ? undefined : primary}
             />
           </div>
         </StickyFoot>
@@ -1215,7 +1216,7 @@
                     bind:value={paste.code}
                   />
                   <Button
-                    variant="primary"
+                    seat={primary}
                     disabled={paste.url === null || paste.code.trim() === ""}
                     failed={paste.problem !== null}
                     label={accountsWords.signin.done}
