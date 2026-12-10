@@ -150,9 +150,8 @@
     <div
       data-slot="inner"
       class={wellVariants({
-        class: "mt-space-2 mb-0 ms-(--well-start) me-0 p-space-1",
+        class: "mt-space-2 mb-0 ms-well-start me-0 p-space-1",
       })}
-      style:--well-start="var(--well-at, 0)"
       style:--rail-head="var(--rail)"
       style:--rail-gap="var(--spacing-space-4)"
     >

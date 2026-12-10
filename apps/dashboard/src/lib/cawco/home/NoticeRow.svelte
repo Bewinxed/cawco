@@ -12,7 +12,7 @@
    * (`notices.acknowledge`), so there is no swipe and no light dismiss of a
    * single notice. It always shows, to a mouse as to a finger, so leaving is
    * never something to find; under the pointer it takes the kit's hover
-   * fill and strong ink. A finger gets a 44px area (`touch-hit`).
+   * fill and strong ink. A finger gets a 44px area (`hitbox`).
    *
    * `nested`: an entry of a group of notices (MovedLogins), the same columns
    * with less air above and below.
