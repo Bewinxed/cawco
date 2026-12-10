@@ -75,9 +75,8 @@ When a later pick replaced an earlier one, the later one stands and the earlier 
 
 - **Where:** his pick on the edge sheet, 2026-11-30 (25acb2f18f): "the way we did it originally was with a ring that blended with the shadow" (theme.css:851). Pins on the board the same day: "did you pile on many fixes… this can nuke the performance" (one layer each).
 - **Rule:** never a border over a shadow, and no line drawn inside a piece's top. A control keeps a transparent 1px border, which forced colours draw.
-- **Enforced:** nothing.
-- **Breaks:** 9. Eight graph/tune swatches draw `border border-ui-2` over a hand `shadow-(--sunk)`; the ninth is `ui/icon-tile/variants.ts:26`'s dashed variant.
-- **Plan:** lint-rules.md `house/no-border-over-lift`.
+- **Enforced:** `house/no-border-over-lift` (004bbc6232).
+- **Breaks:** 0. The rule found 2 (TuneShadowPicker's two shadow swatches, onto `inset-ring` by border-to-ring.ts); the eight graph/tune swatches counted here had gone onto the ladder in the shadow sweep, and icon-tile's dashed empty tile draws no shadow.
 
 ### L7 Shadows on the agreed ladder
 
@@ -201,9 +200,8 @@ When a later pick replaced an earlier one, the later one stands and the earlier 
   - DESIGN.md: "one `primary` button per surface, on the act the surface is for";
   - "A button's look comes from its role" (860cc033af, 2026-12-03);
   - a destructive button is red ink, never filled at rest (263dbc0e17).
-- **Enforced:** the kit's `primary-seat.svelte.ts`, but only between a head and an empty state.
-- **Breaks:** 19 files draw two or more `variant="primary"`: RelayJourney 8, the board's glass-controls part 5, Prompt 4, ConnectionsSection 4, PairingScreen 3. Many are branches where one shows.
-- **Plan:** lint-rules.md, one primary per surface, as a type.
+- **Enforced:** a type and a seat (ui/button primary-seat.svelte.ts). Button has no `primary` variant; it draws the primary only through its surface's claim, `seat={claimPrimary()}`, a branded type nothing else makes, so a primary written any other way is a type error. A surface gives its seat (the page, a pane, each kit layer, a side panel, Caw's panel, New Session's popovers, a board specimen), and in development a second primary standing on one seat throws, naming both. A claim that yields (`claimPrimary({ yields: true })`) steps down for any other primary on its surface: a section head's action under its empty, a list whose rows each carry the act.
+- **Breaks:** 0 `variant="primary"` (114 in 81 files, scripts/codemods/one-primary.ts), and every primary the type check then named by hand (29 sites: ternaries, a variant handed through a prop, the empty state's look, the update toast). Of the 19 files that drew two or more, the readings are in person-reads.md.
 
 ### C6 Focus is the coral edge and its halo; a field shows its caret
 
@@ -248,11 +246,8 @@ When a later pick replaced an earlier one, the later one stands and the earlier 
 ### T4 The mono face comes with the code role
 
 - **Where:** the tool row's path (2026-12-06, mono-face.mjs).
-- **Enforced:** `house/mono-in-code-role`, over classes.
-- **Breaks:**
-  - classes: 0;
-  - stylesheets that set `font-family: var(--font-mono)` alone: design.css:610, :1438, :2188, app.css:1143 and lightbox/photoswipe.css:95. Each needs reading for whether its rule sets the code size.
-- **Plan:** lint-rules.md, the grit twin.
+- **Enforced:** `house/mono-in-code-role` over classes, and its grit twin `scripts/lint/mono-in-code-role.grit` over the stylesheets (e195dfab06).
+- **Breaks:** 0. The twin found 5 (design.css's code and pre, prose code and `mono-figure`, app.css's event time, photoswipe.css's path), each onto the code role or gone with `mono-figure`.
 
 ### T5 Markdown takes the house's type from the typography plugin's configuration
 
@@ -290,9 +285,8 @@ When a later pick replaced an earlier one, the later one stands and the earlier 
 ### I3 Duotone when small, linear in a bar
 
 - **Where:** "actually duotone looks better when small" (4a24ce82fb, 2026-11-30); the filter funnel is drawn in line beside the sort glyph (parts-review-calls, 2026-12-10).
-- **Enforced:** `icon-imports-check` holds the import path only. The old `house/bar-symbol-linear` rule no longer exists.
-- **Breaks:** linear icons outside a bar in RailToggle, graph/tune TuneScope, TuneFace and TuneFoot. FilterMenu's is the pick.
-- **Plan:** lint-rules.md `house/icon-cut`.
+- **Enforced:** `house/icon-cut` (833291dcc0): a `…Linear` icon outside a bar part's items, and a duotone inside one, are refused; FilterMenu's funnel is the named exception.
+- **Breaks:** 0. The rule found 6, where 4 were listed here: RailToggle, graph/tune TuneScope, TuneFace and TuneFoot, and two the list missed: MachinesChip's Add machine row (imported under another name) and TasksEnter's open-the-target action (an icon handed as a value).
 
 ### I4 A state is a glyph: dot-matrix marks for live, waiting and status
 
@@ -348,12 +342,8 @@ When a later pick replaced an earlier one, the later one stands and the earlier 
   - DESIGN.md System (`xs` 4, `sm` 8, `lg` 12, `xl` 16, `pill`);
   - "use this for all" (2026-11-24, design.css:25);
   - the design-system-audit page, "super-corners, ends marked": "Our corner helpers deleted".
-- **Enforced:** `tailwind-draws-check` refuses a radius the theme does not name.
-- **Breaks:**
-  - 16 uses of the old helpers in 9 files (`concentric-in`, `concentric-at`, `concentric-sm`, `r-outer-sm`, `r-inset-space-2`), with the helpers still defined;
-  - 15 radii worked out by hand (`rounded-(--grip-r)`, `rounded-[calc(var(--radius-xs)+var(--chip-pad))]`);
-  - 6 `rounded-full` beside `rounded-pill`.
-- **Plan:** lint-rules.md `house/one-corner-system`.
+- **Enforced:** `tailwind-draws-check` refuses a radius the theme does not name; `house/one-corner-system` refuses the house's old corner helpers, a radius worked out by hand and `rounded-full`, in classes and in theme.css's radius tokens.
+- **Breaks:** 0. The helpers, the hand radii in classes and the `rounded-full`s were drained with the rule (corners.ts); the last 8, radii worked out by hand in theme.css (the segmented control's and the fluid tabs' `--radius-*-shape`), went onto tailwind-super-corners (cd779f9be8).
 
 ## Motion
 
@@ -400,11 +390,8 @@ When a later pick replaced an earlier one, the later one stands and the earlier 
 ### P1 The kit's one chip
 
 - **Where:** the design line (e48b1928f8).
-- **Enforced:** nothing.
-- **Breaks:**
-  - built on Button: `config/PickerChip`, `config/RolloutChip`, `project/NeedsYouChip`;
-  - their own markup: `ReferenceChip`, `usage/SessionsChip`.
-- **Plan:** lint-rules.md `house/one-chip`.
+- **Enforced:** `house/one-chip` (scripts/lint/design/one-chip.mjs): a component named a chip draws the kit's chip, read from its imports, followed through its own components, and its markup; feature code writes none of the chip's pieces.
+- **Breaks:** 0. Of the 5 listed, the rule found 3: PickerChip and ReferenceChip were already the kit chip. RolloutChip's state chip is ui/chip's `state`; NeedsYouChip is NeedsYouFilter and SessionsChip is SessionsCount, being no chips (person-reads.md has each reading). Their 4 hand hovers and presses (ProjectChip, SessionsCount, AttachmentChips, SuggestionChipRow) are the kit's.
 
 ### P2 Where Close stands
 
