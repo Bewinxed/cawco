@@ -37,6 +37,7 @@ import { bundled } from "@cawco/core/bundled";
 import { unlayeredRules } from "@cawco/core/css-layers";
 import { DIALS_REM, DIALS_ROOT } from "@cawco/core/dials-root";
 import { houseFaceSheet } from "@cawco/core/house-faces";
+import { ladderStepsKeyed } from "@cawco/core/ladder-steps";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { SveltePlugin } from "bun-plugin-svelte";
 import type { Argument, CallExpression, ObjectPropertyKind } from "oxc-parser";
@@ -561,9 +562,11 @@ function iconIdsOnly(plugin: Bun.BunPlugin): Bun.BunPlugin {
 /**
  * host.css compiled by Tailwind (`@tailwindcss/postcss`, its options `base`,
  * `optimize` and `transformAssetUrls`): every `@import` inlined and a utility
- * generated for each class its `@source`s name. Lightning CSS minifies and
- * lowers it after (`optimize: false`). Loaded on the first build, as
- * Lightning CSS is: the standalone binary carries the sheet prebuilt.
+ * generated for each class its `@source`s name, then the surface ladder's
+ * rules keyed to the rules that step in it (core ladder-steps.ts), as the
+ * dashboard's Vite config keys its own. Lightning CSS minifies and lowers it
+ * after (`optimize: false`). Loaded on the first build, as Lightning CSS is:
+ * the standalone binary carries the sheet prebuilt.
  */
 async function tailwindHostSheet(): Promise<string> {
   const [{ default: postcss }, { default: tailwindcss }] = await Promise.all([
@@ -573,7 +576,7 @@ async function tailwindHostSheet(): Promise<string> {
   const { css } = await postcss([
     tailwindcss({ base: HOST_DIR, optimize: false }),
   ]).process(await readFile(HOST_CSS, "utf8"), { from: HOST_CSS });
-  return css;
+  return (await ladderStepsKeyed(css, HOST_CSS)).css;
 }
 
 /**

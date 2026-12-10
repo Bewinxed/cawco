@@ -9,6 +9,7 @@ import {
 } from "@cawco/core/browser-gate";
 import { documentLayers, layerFaults } from "@cawco/core/css-layers";
 import { CSS_TARGET } from "@cawco/core/css-target";
+import { ladderStepsKeyed } from "@cawco/core/ladder-steps";
 import { linkedRebundle } from "@cawco/core/linked-rebundle";
 import { devServerWords } from "@cawco/core/words/dev-server";
 import { placedIcons } from "@cawco/icons/compiler";
@@ -64,6 +65,8 @@ import { namedInSources, tokensInlined } from "./vite/tokens-inlined.ts";
 const BUILD_OUT = ".build-next";
 
 const DEV_HUB = process.env.CAWCO_DEV_HUB_URL;
+/** tldts by its package name alone (`resolve.alias` below). */
+const TLDTS = /^tldts$/u;
 /** The hub's socket, as the browser opens it on this server. */
 const HUB_SOCKET = /^\/ws(?:[/?]|$)/u;
 
@@ -466,6 +469,45 @@ export const groupNegationsByClass = (): Plugin => ({
 });
 
 /**
+ * The `/dev` pages are tools for `vite dev` alone (the skeletons' capture and
+ * measure, the takeover bench, the graph's dials): a build answers 404 under
+ * `/dev` (routes/dev/+layout.ts), and ships none of their code. Kit makes a
+ * route of each folder whatever its files hold, so in a build each of their
+ * pages and page loads is an empty module, and what they import (their
+ * fixtures, a stories file) never enters the client's script.
+ */
+const DEV_PAGE =
+  /[\\/]src[\\/]routes[\\/]dev[\\/].+[\\/]\+page(?:\.server)?\.(?:svelte|ts)$/u;
+const devPagesLeftOut = (): Plugin => ({
+  name: "cawco-dev-pages-left-out",
+  apply: "build",
+  enforce: "pre",
+  load(id) {
+    if (!DEV_PAGE.test(id)) {
+      return null;
+    }
+    return id.endsWith(".svelte") ? "" : "export {};";
+  },
+});
+
+/**
+ * The surface ladder's rules keyed to the rules that step, and every read of
+ * a rung's value read where its element stands, where app.css enters the
+ * build with Tailwind's rules in it (core ladder-steps.ts says why). A sheet
+ * with no rule that steps fails the build.
+ */
+export const ladderStepsByRule = (): Plugin => ({
+  name: "cawco-ladder-steps-by-rule",
+  async transform(code, id) {
+    if (!APP_CSS.test(id)) {
+      return null;
+    }
+    const { css } = await ladderStepsKeyed(code, id);
+    return { code: css, map: null };
+  },
+});
+
+/**
  * Each token nothing changes after the theme sets it, written in place of its
  * `var()` where app.css enters the build with Tailwind's rules in it
  * (vite/tokens-inlined.ts says why and which). A sheet in which no token
@@ -503,6 +545,7 @@ export default defineConfig(({ command }) => {
   return {
     plugins: [
       leaveOutShiki(),
+      devPagesLeftOut(),
       textImports(),
       workspacePackagesWatched(),
       linkedRebundle(),
@@ -513,6 +556,7 @@ export default defineConfig(({ command }) => {
       tailwindcss(),
       proseNotByClass(),
       groupNegationsByClass(),
+      ladderStepsByRule(),
       tokensInPlace(),
       sveltekit({
         preprocess: vitePreprocess(),
@@ -569,6 +613,17 @@ export default defineConfig(({ command }) => {
      * too. Vite's own default target predates light-dark(). The JS target
      * stays Vite's default.
      */
+    /**
+     * Every JSON module as `JSON.parse("…")`, never an object literal: the
+     * skeletons' 90 captures (ui/skeleton/bones, 1.45 MB) were written into
+     * the script as literals, which the engine parses as code where it
+     * reads a JSON string far faster
+     * (https://vite.dev/config/shared-options#json-stringify). With named
+     * exports on (Vite's default), Rolldown's JSON plugin writes each
+     * top-level key as a literal export whatever `stringify` says, so a
+     * JSON module is imported whole, by its default export.
+     */
+    json: { namedExports: false, stringify: true },
     build: {
       cssTarget: CSS_TARGET,
       assetsInlineLimit: (file) =>
@@ -587,6 +642,20 @@ export default defineConfig(({ command }) => {
      */
     resolve: {
       dedupe: ["bits-ui"],
+      /**
+       * tldts as its one-file ES build, which the package publishes beside
+       * its module tree. From the tree (`dist/es6`), Rolldown wrote its
+       * 67 KB public-suffix labels (`data/trie.js`, an exported string) into
+       * each of the two reads in `suffix-trie.js`, the constant inlining its
+       * `smart` default does for an exported primitive, so the table stood
+       * three times in the script (Rolldown 1.4.0 and 1.5.0 alike, a bundle
+       * of tldts alone). In the one file the labels are a local, which
+       * Rolldown leaves where it is: one copy, 134 KB less. Turning the
+       * inlining off instead would leave the `esm-env` flags unfolded that
+       * keep Svelte's server code out of the client (vite-plugin-svelte
+       * warns of it).
+       */
+      alias: [{ find: TLDTS, replacement: "tldts/dist/index.esm.min.js" }],
     },
     optimizeDeps: {
       /**
