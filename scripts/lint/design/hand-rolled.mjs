@@ -28,6 +28,7 @@
 //   says its own (`level-pane`), held to its count.
 import { calleeName, sitesOf } from "./classes.mjs";
 import { eachNode } from "./model.mjs";
+import { hasRawColor, rawLengths } from "./raw-values.mjs";
 import {
   declarationsOf,
   isArbitraryValue,
@@ -38,15 +39,76 @@ import {
 const LENGTH_FROM_VARIABLE =
   /^-?(?:w|h|size|min-w|max-w|min-h|max-h|inline|block|min-inline|max-inline|min-block|max-block|p[xytrblse]?|ps|pe|pbs|pbe|m[xytrblse]?|ms|me|mbs|mbe|gap(?:-[xy])?|space-[xy]|inset(?:-[xy])?|inset-bs|inset-be|top|right|bottom|left|start|end|translate(?:-[xyz])?|basis|indent|scroll-[mp][xytrblse]?|rounded(?:-[a-z]+)?|leading|outline-offset|underline-offset)-\(--[\w-]+\)$/u;
 
+/**
+ * The properties whose value is a design value: a length (a size, a room, a
+ * place, a radius, a line), a colour, or a motion's time and curve. A grid's
+ * areas and tracks, a clip path, a transform, a keyword are no design value,
+ * and an arbitrary value of them stands (the owner's call, 2026-12-10: the
+ * rule narrows to lengths and colours; durations, easings and radii come
+ * from tokens). A shadow is the ladder's (theme.css, the edge rule).
+ */
+const DESIGN_PROPERTY =
+  /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|padding(?:-[a-z-]+)?|margin(?:-[a-z-]+)?|(?:row-|column-)?gap|inset(?:-[a-z-]+)?|top|right|bottom|left|translate|(?:border-(?:[a-z]+-)*)?radius|border-(?:[a-z]+-)*width|outline-(?:width|offset)|text-underline-offset|font-size|line-height|letter-spacing|text-indent|flex-basis|scroll-(?:margin|padding)(?:-[a-z-]+)?|contain-intrinsic-(?:[a-z-]+)|--tw-translate-[xyz]|--tw-space-[xy]|color|background-color|(?:border|outline|text-decoration|caret|accent)(?:-[a-z]+)*-color|fill|stroke|--tw-ring-color|transition-(?:duration|delay|timing-function)|animation-(?:duration|delay|timing-function)|--tw-(?:duration|ease))$/u;
+/** A value that names one thing: a variable (with its fallback), a keyword, a share of the box or the screen, a number. */
+const NAMES_ONE =
+  /^(?:var\(--[\w-]+(?:,[^()]*(?:\([^()]*\)[^()]*)*)?\)|auto|none|inherit|initial|unset|revert|currentcolor|transparent|fit-content|max-content|min-content|-?(?:\d+\.?\d*|\.\d+)(?:%|vw|vh|vi|vb|dvh|dvw|svh|svw|lvh|lvw|cqi|cqb|cqw|cqh|fr)?|0[a-z]*)$/iu;
+/** A math function: the value worked out where it stands. */
+const WORKS_OUT = /\b(?:calc|min|max|clamp)\(|--spacing\(/iu;
+
+/** Whether a value names a token, a keyword or a share alone, item by item. */
+const namesOne = (value) =>
+  splitTopLevel(value).every((part) => NAMES_ONE.test(part.trim()));
+
+/** A value's items at its top level: `a, b` is two, `f(a, b)` one. */
+function splitTopLevel(value) {
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const char of value) {
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      depth -= 1;
+    }
+    if (char === "," && depth === 0) {
+      parts.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  parts.push(current);
+  return parts;
+}
+
+/**
+ * Whether an arbitrary value writes a design value where it stands: a
+ * length, a colour or a motion value worked out or written out, set on its
+ * property or on a custom property a part reads. A custom property set to
+ * one variable passes a token on, and stands.
+ */
+function writesDesignValue(token) {
+  return declarationsOf(token).some(({ property, value }) => {
+    const text = String(value ?? "");
+    if (property.startsWith("--") && !property.startsWith("--tw-")) {
+      return (
+        WORKS_OUT.test(text) ||
+        rawLengths(text).length > 0 ||
+        hasRawColor(text)
+      );
+    }
+    return DESIGN_PROPERTY.test(property) && !namesOne(text);
+  });
+}
+
 /** Each class in the file's class lists that writes a length or a colour where it stands. */
 export function arbitraryLengths(model, { kit = false } = {}) {
   const findings = [];
   for (const site of sitesOf(model, { follow: false })) {
     for (const entry of site.entries) {
       const { base } = splitVariants(entry.name);
-      // A transition's list of properties names properties, not a value.
       const written =
-        kit && isArbitraryValue(entry.name) && !base.startsWith("transition-[");
+        kit && isArbitraryValue(entry.name) && writesDesignValue(entry.name);
       if (written || LENGTH_FROM_VARIABLE.test(base)) {
         findings.push({
           start: entry.start,
