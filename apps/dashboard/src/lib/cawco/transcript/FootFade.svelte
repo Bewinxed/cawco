@@ -32,7 +32,7 @@
   style:--foot-fade-h={solid === undefined
     ? "var(--composer-clearance, calc(var(--spacing) * 24))"
     : `calc(${solid} + var(--spacing-space-8))`}
-  style:--foot-fade-image={"linear-gradient(to top, var(--ground) 22%, color-mix(in oklch, var(--ground) 0%, transparent))"}
-  style:--foot-fade-standing-image={"linear-gradient(to top, var(--ground) var(--fade-solid), color-mix(in oklch, var(--ground) 0%, transparent))"}
+  style:--foot-fade-image={"linear-gradient(to top, var(--ground) 22%, var(--ground-clear))"}
+  style:--foot-fade-standing-image={"linear-gradient(to top, var(--ground) var(--fade-solid), var(--ground-clear))"}
   transition:fade={{ duration: dur("--duration-fast"), easing: easeOut }}
 ></div>
