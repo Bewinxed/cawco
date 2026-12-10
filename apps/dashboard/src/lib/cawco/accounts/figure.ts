@@ -372,11 +372,8 @@ function layout(stage: HTMLElement, board: Board, lanes: LaneSpec[]) {
   root.setAttribute("aria-hidden", "true");
   stage.replaceChildren(root, probe);
   /** A colour token resolved, for keyframes that cannot hold a variable. */
-  const rc = (v: string, alpha?: number): string => {
-    probe.style.color =
-      alpha === undefined
-        ? v
-        : `color-mix(in oklab, ${v} ${alpha * 100}%, transparent)`;
+  const rc = (v: string): string => {
+    probe.style.color = v;
     return getComputedStyle(probe).color;
   };
   const tl = new Timeline(mk);
@@ -520,7 +517,7 @@ function layout(stage: HTMLElement, board: Board, lanes: LaneSpec[]) {
     pulse(i: number, t: number) {
       L[i].tpu
         .set(t, `0 0 0 0 ${rc(L[i].c)}`)
-        .to(t + 0.01, `0 0 0 7px ${rc(L[i].c, 0)}`, 0.9, "ease-out");
+        .to(t + 0.01, `0 0 0 7px ${rc("transparent")}`, 0.9, "ease-out");
     },
     /**
      * A session comes in through the gutter, turns into lane i's row there,

@@ -37,3 +37,9 @@
     translate: 0 18px;
   }
 }
+.planted-mix {
+  background: color-mix(in oklab, var(--color-accent) 20%, transparent);
+}
+.planted-role {
+  background: var(--color-highlight);
+}
