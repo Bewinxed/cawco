@@ -41,7 +41,7 @@
     "@pierre/diffs": "1.7.3",
     "@pierre/highlights": "0.4.0",
     "@pierre/words": "0.3.0",
-    "@rive-app/canvas": "2.44.0",
+    "@rive-app/canvas": "2.59.0",
     "@tanstack/svelte-table": "9.2.6",
     "@tanstack/svelte-virtual": "3.13.52",
     "@videojs/html": "10.3.0",

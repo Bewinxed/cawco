@@ -88,7 +88,7 @@
         "@pierre/diffs": "1.7.3",
         "@pierre/highlights": "0.4.0",
         "@pierre/words": "0.3.0",
-        "@rive-app/canvas": "2.44.0",
+        "@rive-app/canvas": "2.59.0",
         "@tanstack/svelte-table": "9.2.6",
         "@tanstack/svelte-virtual": "3.13.52",
         "@videojs/html": "10.3.0",
@@ -1559,7 +1559,7 @@
 
     "@rgrove/parse-xml": ["@rgrove/parse-xml@4.2.3", "", {}, "sha512-Jhlb+0zYez1T1yXUQs3F1qAtFuJljBVNdy9TKmLDauAXkxsOXopKYOyQ5Wm6SvP3fycav0GviX4Y15WWhGetMw=="],
 
-    "@rive-app/canvas": ["@rive-app/canvas@2.44.0", "", {}, "sha512-ak0GGwCbuWubi6rP9qB5YPy5CxYuTY3AiuTV4i1Vi7GXhuK2XB+M+4WJMuGcYGfGLzojaVMKaxtunD5OjjGzOQ=="],
+    "@rive-app/canvas": ["@rive-app/canvas@2.59.0", "", {}, "sha512-iTVN+OvKa0EIkCln0WyRjF/OaygMrXrQ9qoAeACF1tVHcVIs5mud7/BsI0flBWnjOYcqq1Q/63g+O9KZH4nKbw=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.4.0", "", { "os": "android", "cpu": "arm" }, "sha512-XvouOmCwiV6erLhn4u3gtzT3RE/tXmtG+0HS4r7t1sbUmSLzK4ZUsi8/dexfb/jGEgmjdh+9vWjsOz6pjpHw0Q=="],
 

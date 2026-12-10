@@ -755,6 +755,7 @@ import { usabilityFeedbackRoutes } from "./routes/usability-feedback";
 import { usageRoutes } from "./routes/usage";
 import { workItemRoutes } from "./routes/work-items";
 import { workspaceRoutes } from "./routes/workspaces";
+import { routesOnce } from "./routes-once";
 import { carryRoutines } from "./routine-carry";
 import { createRoutines, type Routines, routineRoutes } from "./routines";
 import { createRuleRows } from "./rule-rows";
@@ -14521,7 +14522,7 @@ export const createServer = (
 
   /** The one setter of an away machine's headers (machine-reads.ts `nameAwayMachine`). */
   const nameAway = nameAwayMachine(ctx);
-  return Object.assign(
+  const hubApp = Object.assign(
     // Every body, query and params schema closed (Elysia's
     // `nonAdditionalProperties`): a field a route doesn't take is refused,
     // never dropped. Normalizing dropped it, so a caller on an old shape
@@ -15158,4 +15159,7 @@ export const createServer = (
       routinesCarried,
     }
   );
+  // Each method and path registered once (routes-once.ts).
+  routesOnce(hubApp.routes);
+  return hubApp;
 };

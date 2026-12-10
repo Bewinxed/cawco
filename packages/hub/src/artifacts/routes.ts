@@ -129,15 +129,6 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
       { detail: { hide: true } },
       ({ params }) => blockPicks.read(params.id)
     )
-    // The Picks its replies' blocks asked as its questions, whatever their
-    // state (core inline-blocks.ts `BlockPicksRead`): each block draws its
-    // Pick's answer from it. The dashboard's alone, so out of the app's API
-    // document.
-    .get(
-      "/api/instances/:id/block-picks",
-      { detail: { hide: true } },
-      ({ params }) => blockPicks.read(params.id)
-    )
     // Files' search: the session's artifacts a query matches by name or by
     // the words on their page, best first, with the words round a hit.
     .get(
