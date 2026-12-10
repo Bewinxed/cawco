@@ -116,7 +116,7 @@
         >
           {#each segments as segment, index (index)}
             {#if segment.hit}
-              <mark class="rounded-xs bg-accent/20 text-transparent"
+              <mark class="rounded-xs bg-highlight text-transparent"
                 >{segment.text}</mark
               >
             {:else}

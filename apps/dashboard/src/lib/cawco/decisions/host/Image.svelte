@@ -117,7 +117,7 @@
       <img
         bind:this={shown}
         {alt}
-        class="block h-auto max-w-full rounded-xs outline-1 -outline-offset-1 outline-tx/10"
+        class="block h-auto max-w-full rounded-xs outline-1 -outline-offset-1 outline-image-edge"
         decoding="async"
         height={Math.round(size.height / size.scale)}
         loading="lazy"
