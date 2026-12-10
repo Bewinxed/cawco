@@ -20,8 +20,6 @@
 
 @layer theme {
   :root {
-    --edge-step-ink: light-dark(oklch(0% 0 0 / 0.0825), oklch(0% 0 0 / 0.24));
-    --edge-tier-ink: light-dark(oklch(0% 0 0 / 0.0935), oklch(0% 0 0 / 0.272));
     --glow-accent: light-dark(
       oklab(51% 0.142574 0.092589 / 0.35),
       oklab(70% 0.121353 0.088168 / 0.35)
@@ -70,8 +68,17 @@
     --float-shadow:
       0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
       0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+    --lift-drop: drop-shadow(
+      0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+    );
+    --float-drop: drop-shadow(
+        0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      )
+      drop-shadow(
+        0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      );
     --sunk:
-      var(--edge-contact-in),
+      var(--sunk-top),
       inset 0 2px 4px
         light-dark(
           oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -189,8 +196,23 @@
       0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
       0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
       0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+    --lift-drop: drop-shadow(
+        0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      )
+      drop-shadow(
+        0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      );
+    --float-drop: drop-shadow(
+        0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      )
+      drop-shadow(
+        0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      )
+      drop-shadow(
+        0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      );
     --sunk:
-      var(--edge-contact-in),
+      var(--sunk-top),
       inset 0 2px 4px
         light-dark(
           oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -309,8 +331,14 @@
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
       --float-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+        0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      );
+      --float-drop: drop-shadow(
+        0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -435,8 +463,14 @@
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
       --float-shadow: 0 1px 1px -0.5px
         light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+        0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      );
+      --float-drop: drop-shadow(
+        0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -562,8 +596,17 @@
       --float-shadow:
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+        0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+      );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -691,8 +734,23 @@
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -831,8 +889,29 @@
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -985,8 +1064,35 @@
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -1153,8 +1259,41 @@
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -1323,8 +1462,47 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -1485,8 +1663,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -1650,8 +1870,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -1812,8 +2074,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -1974,8 +2278,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -2121,8 +2467,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -2256,8 +2644,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -2379,8 +2809,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -2493,8 +2965,23 @@
         0 1px 1px -0.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -2633,8 +3120,29 @@
         0 3px 3px -1.5px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -2787,8 +3295,35 @@
         0 6px 6px -3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -2955,8 +3490,41 @@
         0 12px 12px -6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -3125,8 +3693,47 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -3287,8 +3894,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -3452,8 +4101,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -3614,8 +4305,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -3776,8 +4509,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -3923,8 +4698,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -4058,8 +4875,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -4181,8 +5040,50 @@
         0 24px 24px -12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 48px 48px -24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18)),
         0 96px 96px -48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18));
+      --lift-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
+      --float-drop: drop-shadow(
+          0 1px 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 3px 3px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 6px 6px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 12px 12px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 24px 24px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 48px 48px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        )
+        drop-shadow(
+          0 96px 96px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.18))
+        );
       --sunk:
-        var(--edge-contact-in),
+        var(--sunk-top),
         inset 0 2px 4px
           light-dark(
             oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
@@ -4338,11 +5239,6 @@
     --edge-ink-hover: var(--color-ui-2);
     --edge-ink-press: var(--color-ui-3);
     --edge-flat-shadow: 0 0 0 var(--ring-w) var(--edge-ink);
-    --edge-flow-shadow:
-      var(--edge-flat-shadow), var(--edge-contact), var(--edge-step);
-    --edge-float-shadow:
-      var(--edge-flat-shadow), var(--edge-contact), var(--edge-step),
-      0 4px 8px -1px var(--edge-tier-ink);
   }
 }
 
