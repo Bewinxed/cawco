@@ -55,9 +55,9 @@
 
   /** The app's own ramp, by position — the SDK's `color` is not a CSS colour. */
   const SWATCH = [
-    "var(--color-cyan)",
-    "var(--color-blue)",
-    "var(--color-orange)",
+    "var(--color-label-cyan)",
+    "var(--color-label-blue)",
+    "var(--color-label-orange)",
     "var(--color-tx-2)",
     "var(--color-tx)",
   ];
@@ -142,8 +142,8 @@
         <span
           class={[
             "ml-auto type-label tabular-nums",
-            band === "critical" && "text-red",
-            band === "warn" && "text-orange",
+            band === "critical" && "text-danger",
+            band === "warn" && "text-caution",
             band !== "critical" && band !== "warn" && "text-tx-2",
           ]}>{usage.percentage}%</span
         >

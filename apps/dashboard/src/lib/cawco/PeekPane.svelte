@@ -419,7 +419,7 @@
     <!-- The state word in its own status ink: failed in crimson, needs you
          in spark's (DESIGN.md, Tertiary: status). -->
     <span
-      class="shrink-0 text-tx-2 tone-fail:font-medium tone-fail:text-red tone-attn:font-medium tone-attn:text-orange"
+      class="shrink-0 text-tx-2 tone-fail:font-medium tone-fail:text-danger tone-attn:font-medium tone-attn:text-needs"
       data-tone={stateTone}>{stateLabel}</span
     >
     {#if activity === "working" && tool}
@@ -470,7 +470,7 @@
     <!-- The house alert (DESIGN.md, Alert: "a compact tinted row, never a
          slab"), in the needs-you pair, inset on the peek's own margins. -->
     <div
-      class="mx-space-4 mb-space-3 flex flex-col gap-space-2 rounded-sm bg-bg-2 px-space-3 py-space-3 text-orange"
+      class="mx-space-4 mb-space-3 flex flex-col gap-space-2 rounded-sm bg-bg-2 px-space-3 py-space-3 text-needs"
     >
       <p class="type-body">{summary}</p>
       {#if !question && request.presentation.command}
@@ -538,7 +538,7 @@
   {#if failed}
     <!-- The failure as the house alert, in the failed pair. -->
     <p
-      class="mx-space-4 mb-space-3 rounded-sm bg-bg-2 px-space-3 py-space-3 type-body text-red"
+      class="mx-space-4 mb-space-3 rounded-sm bg-bg-2 px-space-3 py-space-3 type-body text-danger"
     >
       {row?.lastError || "Failed without saying why."}
     </p>
@@ -546,7 +546,7 @@
     <!-- A damaged record that does not stop the session (its wake-ups), or
          one whose process still runs: said where its failure would be. -->
     <p
-      class="mx-space-4 mb-space-3 rounded-sm bg-bg-2 px-space-3 py-space-3 type-body text-red"
+      class="mx-space-4 mb-space-3 rounded-sm bg-bg-2 px-space-3 py-space-3 type-body text-danger"
     >
       {damagedWords(row.damaged)}
     </p>
@@ -592,7 +592,7 @@
         </p>
       {:else if session?.readFault && tail.length === 0}
         <!-- A read that failed is not a session with nothing to say. -->
-        <p class="type-meta text-red">
+        <p class="type-meta text-danger">
           Couldn't read this session: {session.readFault.message}
         </p>
       {:else if tail.length === 0 && !session?.streaming}
@@ -619,7 +619,7 @@
             </p>
           {:else if message.type === "result.error"}
             <!-- A failed turn's last words are the agent's too: flat. -->
-            <p class="line-clamp-3 type-body wrap-break-word text-red">
+            <p class="line-clamp-3 type-body wrap-break-word text-danger">
               {plainMarkdown(message.content)}
             </p>
           {:else}

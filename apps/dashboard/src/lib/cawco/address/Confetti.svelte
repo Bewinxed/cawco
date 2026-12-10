@@ -14,9 +14,9 @@
   const INKS = [
     "var(--color-accent)",
     "var(--color-spark)",
-    "var(--color-cyan)",
-    "var(--color-yellow)",
-    "var(--color-blue)",
+    "var(--color-label-cyan)",
+    "var(--color-label-yellow)",
+    "var(--color-label-blue)",
   ];
 
   function throwBits(layer: HTMLElement) {

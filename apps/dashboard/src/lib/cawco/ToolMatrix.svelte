@@ -225,7 +225,7 @@
         <span class="mark-line inline-flex items-center gap-space-1 text-tx">
           <IconCheck
             aria-label="Current"
-            class="size-icon-16 shrink-0 text-green"
+            class="size-icon-16 shrink-0 text-success"
           />
         </span>
         {#if !kept}

@@ -325,20 +325,20 @@
 
   /** Each kind's bar: its wash and its edge, as whole classes. */
   const BAR: Record<ClipKind, string> = {
-    size: "bg-cyan/22 border-cyan",
-    move: "bg-blue/22 border-blue",
-    fade: "bg-orange/22 border-orange",
-    tint: "bg-purple/22 border-purple",
-    effect: "bg-green/22 border-green",
+    size: "bg-label-cyan-tint border-label-cyan",
+    move: "bg-label-blue-tint border-label-blue",
+    fade: "bg-label-orange-tint border-label-orange",
+    tint: "bg-label-purple-tint border-label-purple",
+    effect: "bg-label-green-tint border-label-green",
     other: "bg-tx-2/22 border-tx-2",
   };
   /** Each kind's ink: an end's mark. */
   const INK: Record<ClipKind, string> = {
-    size: "bg-cyan",
-    move: "bg-blue",
-    fade: "bg-orange",
-    tint: "bg-purple",
-    effect: "bg-green",
+    size: "bg-label-cyan",
+    move: "bg-label-blue",
+    fade: "bg-label-orange",
+    tint: "bg-label-purple",
+    effect: "bg-label-green",
     other: "bg-tx-2",
   };
   const ms = (t: number) => words.ms(figureOf(Math.round(t), lang));

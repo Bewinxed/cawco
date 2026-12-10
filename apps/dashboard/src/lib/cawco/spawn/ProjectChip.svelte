@@ -101,7 +101,7 @@
   })}
 >
   {#snippet trigger()}
-    <Files class="text-orange" />
+    <Files class="text-label-orange" />
     {#key project?.id}
       <span data-slot="chip-label" class="ns-in"
         >{project?.name ?? spawnWords.project.none}</span
@@ -178,7 +178,7 @@
         data-slot="actions"
         class="mt-space-1 flex items-center justify-end gap-space-2"
       >
-        <span class="type-meta min-w-0 flex-1 truncate text-red" role="alert"
+        <span class="type-meta min-w-0 flex-1 truncate text-danger" role="alert"
           >{createError}</span
         >
         <Button
