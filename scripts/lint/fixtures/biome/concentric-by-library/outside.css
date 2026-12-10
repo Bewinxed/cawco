@@ -1,0 +1,4 @@
+/* Outside the dashboard and the kit: no finding. */
+.outside {
+  --radius-outside-inner: calc(var(--radius-pill) - var(--pad));
+}
