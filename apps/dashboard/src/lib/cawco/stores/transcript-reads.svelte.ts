@@ -79,13 +79,14 @@ export const pageReads = new Map<
 
 /**
  * `machineId` is online: every transcript the dashboard follows whose last
- * read found that machine offline is read now, unless a read is already out
- * or the backoff is already reading it again ({@link readAgainLater}).
+ * read, of its newest page or of an older one, found that machine offline is
+ * read again now ({@link readWhatFailed}), unless a read is already out or
+ * the backoff is already reading it again ({@link readAgainLater}).
  */
 export function readBehind(machineId: string): void {
   for (const id of subscriptionIds()) {
     const held = sessionsState.sessions[id];
-    const fault = held?.readFault ?? held?.behind;
+    const fault = held && faultOf(held);
     if (
       held &&
       !held.loading &&
@@ -93,8 +94,34 @@ export function readBehind(machineId: string): void {
       fault?.reason === "offline" &&
       fault.machineId === machineId
     ) {
-      detach(readTranscript(id, "machineOnline"), "readTranscript");
+      readWhatFailed(held, "machineOnline");
     }
+  }
+}
+
+/**
+ * The fault a view's next read again answers: its newest page's first, as
+ * that read lands the older page's answer with it ({@link readNewestPage}),
+ * then the older page's ({@link SessionState.olderFault}).
+ */
+function faultOf(held: SessionState): ReadFault | null {
+  return held.behind ?? held.readFault ?? held.olderFault;
+}
+
+/**
+ * The read that failed, asked again by what can answer it now
+ * ({@link readAgainOn}): the newest page while its read is the one that
+ * failed, else the older page at the cursor the view still holds, its fault
+ * kept on the strip before the list until the answer replaces it.
+ */
+function readWhatFailed(
+  held: SessionState,
+  cause: "backoff" | "deadline" | "machineOnline"
+): void {
+  if (held.behind ?? held.readFault) {
+    detach(readTranscript(held.instanceId, cause), "readTranscript");
+  } else if (held.olderFault) {
+    detach(readOlder(held.instanceId, false), "readOlderPage");
   }
 }
 
@@ -495,7 +522,7 @@ interface ReadBack {
   blocks: TranscriptBlock[];
   branches: TranscriptPageBranch[];
   cursor: string | null;
-  older: ReadFault | null;
+  older: OlderMiss | null;
 }
 
 /**
@@ -576,6 +603,30 @@ function readFailed(
     target.instanceId,
     connectionState.status === "connected"
   );
+  readAgainOn(target.instanceId, fault);
+}
+
+/**
+ * The page before the rows held could not be read: the strip before the
+ * list says why ({@link SessionState.olderFault}), and the page is read
+ * again by the newest page's rules ({@link readFailed}, {@link readAgainOn}):
+ * a hub failure on the backoff, a machine away once it is back or at its
+ * reconnecting deadline. A 404 (`again` false) and a harness CLI's refusal
+ * wait for the person's Try again, or the next newest read.
+ */
+function olderFailed(target: SessionState, miss: OlderMiss): void {
+  target.olderFault = miss.fault;
+  if (miss.again) {
+    readAgainOn(target.instanceId, miss.fault);
+  }
+}
+
+/**
+ * Schedules a failed read of `viewId` again by what can answer it
+ * ({@link readFailed}): the read that failed is the one asked
+ * ({@link readWhatFailed}).
+ */
+function readAgainOn(viewId: string, fault: ReadFault): void {
   const listedOnline =
     fault.reason === "offline" &&
     boardState.machines.some(
@@ -583,12 +634,12 @@ function readFailed(
         machine.machineId === fault.machineId && machine.status === "online"
     );
   if (fault.reason === "failed" || listedOnline) {
-    readAgainLater(target.instanceId);
+    readAgainLater(viewId);
   } else if (
     fault.reason === "offline" &&
     fault.reconnectingUntil !== undefined
   ) {
-    readAtDeadline(target.instanceId, fault.reconnectingUntil);
+    readAtDeadline(viewId, fault.reconnectingUntil);
   }
 }
 
@@ -609,7 +660,7 @@ function readAtDeadline(viewId: string, deadline: number): void {
       () => {
         deadlineReads.delete(viewId);
         const held = sessionsState.sessions[viewId];
-        const fault = held?.behind ?? held?.readFault;
+        const fault = held && faultOf(held);
         if (
           held &&
           !held.loading &&
@@ -617,7 +668,7 @@ function readAtDeadline(viewId: string, deadline: number): void {
           fault.reconnectingUntil === deadline &&
           subscriptionIds().includes(viewId)
         ) {
-          detach(readTranscript(viewId, "deadline"), "readTranscript");
+          readWhatFailed(held, "deadline");
         }
       },
       Math.max(0, deadline - Date.now())
@@ -643,10 +694,10 @@ function readAgainLater(viewId: string): void {
     if (
       held &&
       !held.loading &&
-      (held.behind ?? held.readFault) &&
+      faultOf(held) &&
       subscriptionIds().includes(viewId)
     ) {
-      detach(readTranscript(viewId, "backoff"), "readTranscript");
+      readWhatFailed(held, "backoff");
     }
   }, wait);
   failedReads.set(viewId, failed);
@@ -745,7 +796,11 @@ async function readNewestPage(
       branches: back.branches,
       cursor: back.cursor,
     });
-    target.olderFault = back.older;
+    if (back.older) {
+      olderFailed(target, back.older);
+    } else {
+      target.olderFault = null;
+    }
     adoptPage(streamState, streamHost, viewId, {
       seq: answer.page.seq ?? 0,
       run,
@@ -771,12 +826,22 @@ async function readNewestPage(
   return { ok: true };
 }
 
+/**
+ * An older page that could not be read: why, and whether asking again may
+ * answer otherwise. A 404 is the hub's answer that nothing goes by this id:
+ * asked again, it says the same.
+ */
+interface OlderMiss {
+  again: boolean;
+  fault: ReadFault;
+}
+
 /** The page that ends at `cursor`, or why it could not be read. */
 async function olderPage(
   viewId: string,
   cursor: string,
   cancel?: AbortSignal
-): Promise<TranscriptPage | ReadFault> {
+): Promise<TranscriptPage | OlderMiss> {
   try {
     const asked = await readPage(
       viewId,
@@ -791,13 +856,19 @@ async function olderPage(
       return asked.value;
     }
     const { away, reconnectingMs } = machineAway(asked.refused.response);
-    return readFaultOf(
-      hubFailure(asked.refused),
-      away,
-      deadlineIn(reconnectingMs)
-    );
+    return {
+      again: asked.refused.response.status !== 404,
+      fault: readFaultOf(
+        hubFailure(asked.refused),
+        away,
+        deadlineIn(reconnectingMs)
+      ),
+    };
   } catch (error) {
-    return { reason: "failed", message: thrownReason(error) };
+    return {
+      again: true,
+      fault: { reason: "failed", message: thrownReason(error) },
+    };
   }
 }
 
@@ -809,11 +880,23 @@ async function olderPage(
  * hand or while the newest page is itself being read. An answer that comes
  * back to a transcript read again since, or to a cursor that has moved, is
  * dropped. A page that could not be read leaves the cursor where it was and
- * says why ({@link SessionState.olderFault}): asking again asks for the same
+ * says why ({@link SessionState.olderFault}), and is read again by the
+ * newest page's rules ({@link olderFailed}): asking again asks for the same
  * page. The page before it is read as it lands ({@link olderAhead}), so the
  * next ask is answered from memory.
  */
 export function readOlderPage(viewId: string): Promise<void> {
+  return readOlder(viewId, true);
+}
+
+/**
+ * {@link readOlderPage}, `clear` saying whether the fault before it goes as
+ * the read starts: the person's ask (Try again) shows the read under way at
+ * once; a read again by the rules ({@link readWhatFailed}) keeps the fault
+ * on the strip until its answer replaces it, so a hub that keeps failing
+ * does not swap the strip for the room and back on every try.
+ */
+function readOlder(viewId: string, clear: boolean): Promise<void> {
   // The page already out answers for any ask that lands meanwhile.
   const inFlight = olderReads.get(viewId);
   if (inFlight) {
@@ -824,7 +907,7 @@ export function readOlderPage(viewId: string): Promise<void> {
   if (!(target && cursor) || target.loading) {
     return Promise.resolve();
   }
-  const read = readOlderInto(target, cursor);
+  const read = readOlderInto(target, cursor, clear);
   olderReads.set(viewId, read);
   return read;
 }
@@ -848,7 +931,7 @@ const olderReads = new Map<string, Promise<void>>();
 const olderAhead = new WeakMap<
   SessionState,
   {
-    answer: Promise<TranscriptPage | ReadFault>;
+    answer: Promise<TranscriptPage | OlderMiss>;
     cursor: string;
     reads: number;
   }
@@ -856,12 +939,15 @@ const olderAhead = new WeakMap<
 
 async function readOlderInto(
   target: SessionState,
-  cursor: string
+  cursor: string,
+  clear: boolean
 ): Promise<void> {
   const viewId = target.instanceId;
   const { reads } = target;
   target.hydrating = true;
-  target.olderFault = null;
+  if (clear) {
+    target.olderFault = null;
+  }
   const kept = olderAhead.get(target);
   olderAhead.delete(target);
   const held =
@@ -880,8 +966,14 @@ async function readOlderInto(
     return;
   }
   if (!("blocks" in answer)) {
-    target.olderFault = answer;
+    olderFailed(target, answer);
     return;
+  }
+  target.olderFault = null;
+  // The newest page's own fault keeps its read again waiting; else the
+  // backoff starts over, as a newest page landing starts it.
+  if (!(target.behind ?? target.readFault)) {
+    readLanded(viewId);
   }
   prependTranscriptPage(target, answer);
   // The page before it, read once the page is idle: a page landing as the
