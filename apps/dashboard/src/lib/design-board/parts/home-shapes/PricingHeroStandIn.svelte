@@ -18,10 +18,11 @@
    * tiers a line under it.
    */
   import type { ParkedDirection } from "@cawco/core/parked";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { IconLaptop, IconServer } from "#lib/icons.js";
   import DirectionWell from "../../../cawco/graph/DirectionWell.svelte";
+  const primary = claimPrimary();
 
   let { direction }: { direction: ParkedDirection } = $props();
 
@@ -54,7 +55,7 @@
           </Elevated>
         {/each}
       </div>
-      <Button label="Start free" size="sm" variant="primary" />
+      <Button label="Start free" size="sm" seat={primary} />
     {:else if layout === "machines"}
       <p class="m-0 type-title text-balance text-tx">
         Your machines, our board
@@ -74,7 +75,7 @@
             Free for one machine
           </p>
           <span class="type-meta text-tx-2">Every harness, no card</span>
-          <Button label="Start free" size="sm" variant="primary" />
+          <Button label="Start free" size="sm" seat={primary} />
         </div>
       </Elevated>
       <p class="m-0 type-meta text-tx-2">Team and Fleet from $12 a seat</p>

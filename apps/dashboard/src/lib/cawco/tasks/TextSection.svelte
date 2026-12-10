@@ -1,6 +1,6 @@
 <script lang="ts">
   import Markdown from "#lib/cawco/Markdown.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   /**
@@ -10,6 +10,7 @@
    * with the draft kept.
    */
   import { failureWords } from "#lib/platform/hub-read.js";
+  const primary = claimPrimary();
 
   let {
     heading,
@@ -99,7 +100,7 @@
           pending={saving}
           pendingLabel="Saving…"
           size="sm"
-          variant="primary"
+          seat={primary}
         />
       </div>
     </div>

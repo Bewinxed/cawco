@@ -9,7 +9,8 @@
    */
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  const primary = claimPrimary();
 
   /** A line of code, drawn by the product's own code well. */
   const CODE = `const machine = "build-box";
@@ -104,7 +105,7 @@ await deploy(machine, { retries: 3, dry: false });
     </ul>
     <OutputBlock language="ts" text={CODE} />
     <div class="flex items-center gap-space-3">
-      <Button variant="primary">Deploy</Button>
+      <Button seat={primary}>Deploy</Button>
       <span class="text-tx-2 type-meta">accent: the one act on a view</span>
     </div>
   </figure>

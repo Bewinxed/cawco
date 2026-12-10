@@ -105,7 +105,7 @@
   import { GLYPHS } from "#lib/cawco/suggestion-glyphs.js";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     chipsVariants,
     chipVariants,
@@ -131,6 +131,7 @@
 
   import { replaceState } from "$app/navigation";
   import { page as here } from "$app/state";
+  const primary = claimPrimary();
 
   let {
     page,
@@ -777,7 +778,7 @@
           }
         }}
         size="sm"
-        variant="primary">{words.createRoutine}</Button
+        seat={primary}>{words.createRoutine}</Button
       >
     </span>
   {/if}

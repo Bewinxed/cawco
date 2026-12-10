@@ -21,7 +21,7 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
   import { waitWords } from "@cawco/core/words/waits";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import pickersDirectoryRowsBones from "#lib/components/ui/skeleton/bones/pickers-directory-rows.bones.json";
   import pickersDirectoryRowsEmptyBones from "#lib/components/ui/skeleton/bones/pickers-directory-rows.empty.bones.json";
@@ -34,6 +34,7 @@
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
   import DirectoryRows from "./DirectoryRows.svelte";
+  const primary = claimPrimary();
 
   let {
     machineId,
@@ -231,7 +232,7 @@
       </div>
 
       <div class="flex justify-end">
-        <Button variant="primary" onclick={use} size="xs">
+        <Button seat={primary} onclick={use} size="xs">
           <IconCheck />
           <span>Use this directory</span>
         </Button>

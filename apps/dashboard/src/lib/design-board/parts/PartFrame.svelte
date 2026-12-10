@@ -6,8 +6,11 @@
    * the screen's whole width, as the app gives it.
    */
   import type { Snippet } from "svelte";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let { children }: { children: Snippet } = $props();
+  /** A part is a surface of its own: it holds one primary (ui/button primary-seat). */
+  provideSeat();
 </script>
 
 <div

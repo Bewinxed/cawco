@@ -54,6 +54,7 @@
   import { projectOfTab } from "./tabs";
   import { warm } from "./warm.svelte";
   import { type LeafNode, workspace } from "./workspace.svelte";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     leaf,
@@ -71,6 +72,8 @@
     swipeable?: boolean;
     hosted?: boolean | "wide";
   } = $props();
+  /** A pane is a surface of its own: it holds one primary (ui/button primary-seat). */
+  provideSeat();
 
   /**
    * The contexts a pane is rendered with on the server: the surface's, as

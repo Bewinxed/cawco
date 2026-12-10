@@ -70,9 +70,9 @@
   ready={store.types.value !== null}
   {section}
 >
-  {#snippet actions(down, look)}
+  {#snippet actions(down, primary)}
     <Button
-      variant={look}
+      seat={primary}
       disabled={down !== null}
       href="/config/delegate-types/new"
       title={down ?? undefined}
