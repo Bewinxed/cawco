@@ -141,7 +141,7 @@
      Floating groups of bare symbols): the view and what filters it leading,
      Ask Caw trailing. Its list rises from the bar's whole width. -->
 <div
-  class="absolute inset-x-space-3 bottom-off-bottom z-40 phone:hidden"
+  class="absolute inset-x-space-3 bottom-off-bottom z-(--layer-dock) phone:hidden"
   data-safe-bottom
 >
   <div

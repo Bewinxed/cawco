@@ -1564,9 +1564,8 @@
   class={buttonVariants({
     variant: "neutral",
     class:
-      "sr-only z-(--z) focus:not-sr-only focus:absolute focus:start-space-4 focus:top-space-4",
+      "sr-only z-(--layer-skip) focus:not-sr-only focus:absolute focus:start-space-4 focus:top-space-4",
   })}
-  style:--z="calc(var(--layer-top) - 10)"
   href="#main-content">Skip to content</a
 >
 
@@ -1970,7 +1969,7 @@
         data-under-wide={underSides?.wide || undefined}
         data-under-drawer={underSides?.drawer || undefined}
         data-under-upright={underSides?.upright || undefined}
-        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-rail-notch under:pt-top-bar"
+        class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-(--layer-leaving) w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 box-content ps-rail-notch under:pt-top-bar"
         style="--sidebar-width: var(--rail-w, {firstWidth === null
           ? 'var(--spacing-rail)'
           : `${firstWidth}px`})"
@@ -2238,8 +2237,7 @@
        the session card's outline (hang-outline), at the window's origin, so
        their place is the window's. -->
   <div
-    class="@container/shell hang-layer-screen fixed inset-x-0 top-0 z-(--z)"
-    style:--z="calc(var(--layer-float) - 6)"
+    class="@container/shell hang-layer-screen fixed inset-x-0 top-0 z-(--layer-hang)"
     data-hang-layer={hangLayerOf.id}
   >
     <GlassCard />
