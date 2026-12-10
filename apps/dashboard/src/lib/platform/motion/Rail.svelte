@@ -221,7 +221,7 @@
   <span
     data-slot="thumb"
     aria-hidden="true"
-    class="pointer-events-none absolute top-0 left-0 concentric-sm bg-bg edge-flow motion-safe:data-placed:transition-[transform,width,height] motion-safe:data-placed:duration-(--duration-base) motion-safe:data-placed:ease-in-out"
+    class="pointer-events-none absolute top-0 left-0 sc-concentric-sm bg-bg edge-flow motion-safe:data-placed:transition-[transform,width,height] motion-safe:data-placed:duration-(--duration-base) motion-safe:data-placed:ease-in-out"
     data-placed={placed || undefined}
     style:height={thumbBox ? `${thumbBox.h}px` : undefined}
     style:opacity={thumbBox ? 1 : 0}
@@ -234,7 +234,7 @@
       aria-checked={entry.id === value}
       aria-label={entry.label}
       class={cn(
-        "press-tint relative select-none concentric-sm border-none border-current bg-transparent p-0 text-tx-2 transition-[background-color] duration-(--duration-fast) ease-out hover:enabled:aria-checked-false:bg-ui disabled:cursor-not-allowed disabled:opacity-50 aria-checked:text-tx",
+        "press-tint relative select-none sc-concentric-sm border-none border-current bg-transparent p-0 text-tx-2 transition-[background-color] duration-(--duration-fast) ease-out hover:enabled:aria-checked-false:bg-ui disabled:cursor-not-allowed disabled:opacity-50 aria-checked:text-tx",
         itemClass
       )}
       data-rail-item-class={itemClass}
