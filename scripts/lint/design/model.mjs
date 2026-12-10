@@ -124,6 +124,56 @@ function patternNames(pattern, out = []) {
   return out;
 }
 
+/** The key a destructuring property takes its value by, or null when it is worked out. */
+const patternKey = (p) => {
+  if (p.computed) {
+    return null;
+  }
+  return p.key?.name ?? (p.key ? String(p.key.value) : null);
+};
+
+/** Each name an object pattern binds (`paramNames`), under `keys`. */
+function objectParamNames(pattern, keys, out) {
+  for (const p of pattern.properties) {
+    if (p.type === "RestElement") {
+      for (const id of patternNames(p.argument)) {
+        out.push({ id, path: null, fallback: null });
+      }
+      continue;
+    }
+    const key = patternKey(p);
+    const under = keys === null || key === null ? null : [...keys, key];
+    paramNames(p.value, under, out);
+  }
+}
+
+/**
+ * Each name a parameter's pattern binds, with the keys a destructuring
+ * takes it by (`{ tone: { ink } }` binds `ink` at `["tone", "ink"]`; null
+ * where no key reaches it) and the default it falls back to.
+ */
+function paramNames(pattern, keys = [], out = []) {
+  if (!pattern) {
+    return out;
+  }
+  if (pattern.type === "Identifier") {
+    out.push({ id: pattern, path: keys, fallback: null });
+  } else if (pattern.type === "AssignmentPattern") {
+    const start = out.length;
+    paramNames(pattern.left, keys, out);
+    if (pattern.left.type === "Identifier" && out[start]) {
+      out[start].fallback = pattern.right;
+    }
+  } else if (pattern.type === "ObjectPattern") {
+    objectParamNames(pattern, keys, out);
+  } else {
+    for (const id of patternNames(pattern)) {
+      out.push({ id, path: null, fallback: null });
+    }
+  }
+  return out;
+}
+
 /**
  * The file's bindings: each name with the range it is seen in and what it
  * is (a `const` with its initialiser, an import, or anything else, which
@@ -168,6 +218,21 @@ function bindingsOf(model) {
       add(id, [node.start, node.end], "other");
     }
   };
+  /**
+   * A function's or a snippet's parameters, each name seen in its range and
+   * marked with where its value comes from (`param`): the owner, the
+   * argument's place, the keys a destructuring takes it by, and the default
+   * it falls back to.
+   */
+  const params = (node, list) => {
+    list.forEach((pattern, index) => {
+      for (const { id, path: keys, fallback } of paramNames(pattern)) {
+        add(id, [node.start, node.end], "other", {
+          param: { owner: node, index, path: keys, fallback },
+        });
+      }
+    });
+  };
   const declare = (declarator, scope, isConst) => {
     const plain = declarator.id.type === "Identifier";
     for (const id of patternNames(declarator.id)) {
@@ -182,7 +247,7 @@ function bindingsOf(model) {
     ImportNamespaceSpecifier: () => "*",
     ImportSpecifier: (s) => s.imported.name ?? s.imported.value,
   };
-  const functionParams = (node) => own(node, node.params);
+  const functionParams = (node) => params(node, node.params);
   const handlers = {
     ImportDeclaration(node) {
       for (const s of node.specifiers) {
@@ -200,7 +265,7 @@ function bindingsOf(model) {
     },
     FunctionDeclaration(node) {
       if (node.id) {
-        add(node.id, scopeOf(stack.slice(0, -1)), "other");
+        add(node.id, scopeOf(stack.slice(0, -1)), "other", { fn: node });
       }
       functionParams(node);
     },
@@ -221,8 +286,8 @@ function bindingsOf(model) {
       }
     },
     SnippetBlock(node) {
-      add(node.expression, whole, "other");
-      own(node, node.parameters ?? []);
+      add(node.expression, whole, "other", { snippet: node });
+      params(node, node.parameters ?? []);
     },
     AwaitBlock(node) {
       own(node, [node.value, node.error]);
@@ -355,5 +420,11 @@ export function ignored(model, rule, at) {
 }
 
 export const readText = (file) => fs.readFileSync(file, "utf8");
-export const isFile = (file) =>
-  fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+export const isFile = (file) => {
+  try {
+    return fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch {
+    // A path through a file (`x.svelte/index.ts`) names nothing.
+    return false;
+  }
+};
