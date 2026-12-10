@@ -1316,22 +1316,6 @@
 @utility scroll-timeline-transcript-head {
   scroll-timeline: --transcript-head block;
 }
-/* A suggestion chip's tint, a mix per chip (`--tint`), mixed in sRGB so the
-   accent reads as if laid over the surface. */
-@utility bg-suggest-tint {
-  background: color-mix(
-    in srgb,
-    var(--color-accent) var(--tint),
-    var(--color-bg)
-  );
-}
-@utility bg-suggest-tint-hover {
-  background: color-mix(
-    in srgb,
-    var(--color-accent) calc(var(--tint) + 6%),
-    var(--color-bg)
-  );
-}
 
 /* ---- What a converted component said that Tailwind has no utility for,
    named for what it does (tailwindcss.com/docs/adding-custom-styles). */
@@ -1816,18 +1800,7 @@
     var(--ring-ground, var(--color-bg)) 1px var(--spacing-space-1)
   );
 }
-/* A usage ring's week arc, its account ink moved toward the week's, and the
-   ground it is cut from. */
-@utility arc-week {
-  stroke: light-dark(
-    color-mix(in oklch, var(--c), oklch(from var(--color-tx) 0% 0 0) 40%),
-    color-mix(
-      in oklch,
-      var(--c),
-      oklch(from var(--color-on-accent) 100% 0 0) 70%
-    )
-  );
-}
+
 @utility arc-ground {
   stroke: var(--ring-ground, var(--color-bg));
 }

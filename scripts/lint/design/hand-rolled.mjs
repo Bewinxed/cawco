@@ -15,6 +15,10 @@
 //   share is a role of its own (DESIGN.md, System: `highlight`, `veil`, a
 //   label's `-tint`). It holds every dashboard file but the token sheets,
 //   and holds none from before it (scripts/codemods/shares-to-roles.ts).
+//   A `color-mix()` written in a component's strings (a style, a gradient
+//   handed to a part, a colour worked out in script) is the same share by
+//   hand, and is refused too (scripts/codemods/mixes-to-roles.ts); a
+//   stylesheet's is no-raw-css-values.grit's.
 // - house/no-level-by-hand: a ladder level named by number or decided in
 //   script (a `data-level` attribute, the JavaScript level helpers the
 //   ladder had and no longer has, imported or called: `rise()`, `above()`,
@@ -140,9 +144,27 @@ export function arbitraryLengths(model, { kit = false, measured = [] } = {}) {
 /** What Tailwind writes a colour at a share as. */
 const COLOR_MIX = /color-mix\(/u;
 
-/** Each colour class at a share the component picks (`bg-accent/20`). */
+const STRINGS = new Set(["Literal", "TemplateElement", "Text"]);
+const MIX = /color-mix\(/gu;
+const MIX_MESSAGE =
+  "`color-mix()` lays a colour at a share by hand. A colour at a share is a role of its own, declared in the token sheets (theme.css: `highlight`, `veil`, a label's `-tint`; tokens.css: `--glass`, `--ground-clear`): read it with `var(--…)`, or add it there.";
+
+/** Each colour class at a share the component picks (`bg-accent/20`), and each `color-mix()` its strings write. */
 export function colorShares(model) {
   const findings = [];
+  eachNode(model, (node) => {
+    if (STRINGS.has(node.type) && typeof node.start === "number") {
+      const raw = model.text.slice(node.start, node.end);
+      for (const m of raw.matchAll(MIX)) {
+        const start = node.start + m.index;
+        findings.push({
+          start,
+          end: start + m[0].length,
+          message: MIX_MESSAGE,
+        });
+      }
+    }
+  });
   for (const site of sitesOf(model, { follow: false })) {
     for (const entry of site.entries) {
       const { base } = splitVariants(entry.name);
