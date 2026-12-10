@@ -19,6 +19,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import { Rail } from "#lib/components/ui/rail/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
   import GlideTip from "#lib/components/ui/tooltip/glide-tip.svelte";
@@ -40,7 +41,6 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
-  import Rail from "#lib/platform/motion/Rail.svelte";
   import { RowsAhead } from "#lib/platform/rows-ahead.svelte.js";
   import type { LimitRow } from "../accounts/room";
   import HarnessBlock from "../HarnessBlock.svelte";
@@ -392,8 +392,7 @@
     {#if !runtime}
       <Rail
         axis="y"
-        class="grid content-box-start gap-rail-gap hit-gap-x-(--rail-gap) hit-gap-y-(--rail-gap) sc-l-concentric-sm border-e border-e-ui p-space-2"
-        itemClass="ns-in hitbox pointer-coarse:hitbox:touch-area press-tint grid size-control-md place-items-center"
+        look="harness"
         stagger
         items={railItems}
         label={spawnWords.model.harness}

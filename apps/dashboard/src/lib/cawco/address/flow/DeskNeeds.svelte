@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   /**
    * Caw's Needs you at its panel's width (--panel-w, 380): the address's
    * onboarding row over a project's budget row (NeedsCard's own NeedsRow).
@@ -59,7 +60,10 @@
   <h2 id="flow-needs-head" class="m-0 px-space-3 type-label text-tx-2">
     Needs you
   </h2>
-  <div class="grid gap-space-1">
+  <div
+    class="grid gap-space-1"
+    {@attach highlight({ rows: '[data-slot="cover"]' })}
+  >
     {#if shown}
       <div
         class="data-open:mb-space-2"

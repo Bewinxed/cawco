@@ -32,10 +32,10 @@
     type SetupDelegate,
     type Stage,
   } from "#lib/cawco/project/setup-stage.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import projectsDraftColumnBones from "#lib/components/ui/skeleton/bones/projects-draft-column.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconPlus } from "#lib/icons.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 
@@ -146,18 +146,9 @@
     />
   {/each}
   {#if adds}
-    <button
-      class={wellVariants({
-        look: "lane",
-        class:
-          "select-none press-tint mark-line flex min-h-22 max-phone:min-h-control-md items-center justify-center gap-space-2 border-none text-tx-2 hover:bg-ui",
-      })}
-      data-slot="add-stage"
-      onclick={add}
-      type="button"
-    >
+    <Button look="lane" data-slot="add-stage" onclick={add}>
       <IconPlus aria-hidden="true" class="size-icon-16" />
       <span class="type-label">{setupPageWords.addStage}</span>
-    </button>
+    </Button>
   {/if}
 </div>
