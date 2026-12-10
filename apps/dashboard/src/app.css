@@ -855,16 +855,7 @@
   }
   :root[data-scrim~="open"] [data-screen-edge],
   :root[data-scrim~="lightbox"] [data-screen-edge] {
-    --edge-top-background: color-mix(
-      in srgb,
-      var(--color-bg) 72%,
-      var(--edge-top-under)
-    );
-    --edge-bottom-background: color-mix(
-      in srgb,
-      var(--color-bg) 72%,
-      var(--edge-bottom-under)
-    );
+    @apply edge-under-scrim;
     --edge-top-fade: var(--duration-slow);
     --edge-bottom-fade: var(--duration-slow);
   }
@@ -954,18 +945,7 @@
   /* A tab's rim's ink at the strength it wears it now, read off the tab
      alone (--hang-rim does not inherit). */
   [data-session-tabs] [data-slot="tab"] [data-slot="ff-tab"] {
-    --hang-rim: color-mix(
-      in oklab,
-      var(--rim-ink)
-        calc(
-          (
-              var(--rim-rest) + (var(--rim-full) - var(--rim-rest)) *
-                var(--pick)
-            ) *
-            100%
-        ),
-      var(--color-ui-2)
-    );
+    @apply tab-rim-ink;
   }
   /* A pinned card follows its tab as the strip scrolls, on a layer of its
      own; its glide to another tab is its layer's box moving from where it

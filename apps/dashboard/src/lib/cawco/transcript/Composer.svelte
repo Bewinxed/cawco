@@ -846,7 +846,7 @@
    * the rest of its height (`space-8`) under the layer.
    */
   const LAYER_GROUND =
-    "linear-gradient(to top, var(--ground) calc(var(--dock-foot, 0px) + var(--layer-foot)), color-mix(in oklch, var(--ground) 0%, transparent))";
+    "linear-gradient(to top, var(--ground) calc(var(--dock-foot, 0px) + var(--layer-foot)), var(--ground-clear))";
   /** The offers standing on the tray row: each conversation's, built, the one written to seen. */
   const offerStack = new OfferStack({
     showing: () => showing,
