@@ -342,7 +342,10 @@
      or an avatar there, so the words after any mark start on one text
      keyline. */
   --spacing-lead: calc(var(--spacing) * 6);
-  --spacing-row: calc(var(--spacing) * 10);
+  /* A list row: a line of its name over a line of its facts, so it grows
+     with the type (40 on a desk, 44 on a phone); under a finger never
+     under 44, Apple's least target (`--spacing-control-lg`, below). */
+  --spacing-row: calc(var(--leading-base) + var(--leading-sm));
   /* A board's column (a project's task board, a view's board and their
      skeleton): its least and most width (on a phone, `--board-column-phone`
      below). */
@@ -581,14 +584,25 @@
   --type-sans-features: normal;
   --type-code-features: normal;
 
-  --text-sm: 0.75rem;
-  --text-base: 0.875rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.5rem;
+  /* The type scale, worked from one size: the body's (`base`, the words
+     read most: type-body, type-label and a button's), which is the body
+     size (`--body-size`, below: 16 on a desk, 17 on a phone, the owner's
+     go on Butterick's screen sizes, practicaltypography.com/point-size,
+     2026-12-10). Every other step is a half step or two from it, a title
+     never double the body, each rounded to a whole pixel: the small print
+     (type-meta, type-code) 13 at 16, a title 20, a KPI 24. Each leading is
+     the 4px line nearest its size's own ratio (1.5 for the body, 1.35 for
+     the small print, 1.25 for a title), so the lines stay on the grid as
+     the body grows: 24, 16 and 24 at 16; 24, 20 and 28 at 17. The measure
+     (`--spacing-measure`, in `ch`) grows with the size it is read at. */
+  --text-base: var(--body-size);
+  --text-sm: round(calc(var(--text-base) * 13 / 16), 1px);
+  --text-lg: round(calc(var(--text-base) * 5 / 4), 1px);
+  --text-xl: round(calc(var(--text-base) * 3 / 2), 1px);
 
-  --leading-sm: calc(var(--spacing) * 4);
-  --leading-base: calc(var(--spacing) * 5);
-  --leading-lg: calc(var(--spacing) * 6);
+  --leading-sm: round(calc(var(--text-sm) * 1.35), var(--spacing));
+  --leading-base: round(calc(var(--text-base) * 1.5), var(--spacing));
+  --leading-lg: round(calc(var(--text-lg) * 1.25), var(--spacing));
 
   --tracking-tight: -0.01em;
   --tracking-caps: 0.05em;
@@ -2122,13 +2136,6 @@
        that lands on a row (the owner's pin on the board, 2026-11-30: top and
        bottom thicker than left and right). */
     --ring-w: 1px;
-    /* Where a menu item's words start in from its edge (menu-item: a mark box
-       at the small control's height, its words in the label role): half of
-       what the item's height has over the sans face's cap height. A menu's
-       heading and label start there too, so a section's name stands on its
-       items' text edge (the owner's pin on the command list); under a finger
-       the item stands at the large control's height. Off the 4px grid by
-       what it measures, so it is no spacing step. */
     /* Edges derived from the spacing steps that land off the 4px grid by
        what they add up, so no spacing step (theme.css `@theme`):
        - `border-w`: a border's width, where a box's edge is a border that
@@ -2153,14 +2160,6 @@
        `--span`, chip-panel.svelte.ts): the viewport less the page's least
        margin each side. */
     --hover-span: calc(100vw - 2 * var(--spacing-space-2));
-    --menu-text: calc(
-      (var(--spacing-control-sm) - var(--text-base) * var(--cap-height-sans)) /
-        2
-    );
-    --menu-text-coarse: calc(
-      (var(--spacing-control-lg) - var(--text-base) * var(--cap-height-sans)) /
-        2
-    );
     /* A field's text under a coarse pointer (`text-input-floor`, and a
        field sized by a variable): iOS zooms the page into a field whose
        text is smaller as it takes the focus. */
@@ -2227,6 +2226,85 @@
       var(--spacing-top-bar) - var(--spacing-control-md) / 2
     );
   }
+  /* The body size the type scale is worked from (`--text-base`, @theme
+     above), and where its steps are worked again:
+     - `body-size`: the body on a desk, the browser's own size (16 by
+       default); a parts page's dial sets it on its box (`data-tokens`,
+       design-board/type-dial).
+     - `body-size-dynamic`: the body on a phone at the system's default
+       text size, iOS's 17 (Dynamic Type's Large); on iOS the person's own
+       text size, read from the system's body font (design.css, `body`).
+       Under a finger or on a phone's width the body is that, moved as far
+       as the desk's dial moves the desk's (17 at 16), and a row stands no
+       shorter than Apple's least target, the large control.
+     A step is worked where the body size it reads is set, each one there
+     again: on the root (@theme), on the body (where iOS's text size is read), on a
+     box that sets its own, and, at a phone's body, on each of them under
+     the phone's rule, which a frame drawn at a phone's width answers on
+     its own top as its root (stage-host width.ts).
+     - `menu-text`: where a menu item's words start in from its edge
+       (menu-item: a mark box at the small control's height, its words in
+       the label role): half of what the item's height has over the sans
+       face's cap height. A menu's heading and label start there too, so a
+       section's name stands on its items' text edge (the owner's pin on
+       the command list); under a finger the item stands at the large
+       control's height. Off the 4px grid by what it measures, so it is no
+       spacing step. */
+  :root {
+    --body-size: 1rem;
+    --body-size-dynamic: calc(var(--spacing) * 4.25);
+  }
+  body,
+  [data-tokens] {
+    --text-base: --theme(--text-base inline);
+    --text-sm: --theme(--text-sm inline);
+    --text-lg: --theme(--text-lg inline);
+    --text-xl: --theme(--text-xl inline);
+    --leading-sm: --theme(--leading-sm inline);
+    --leading-base: --theme(--leading-base inline);
+    --leading-lg: --theme(--leading-lg inline);
+    --menu-text: calc(
+      (var(--spacing-control-sm) - var(--text-base) * var(--cap-height-sans)) /
+        2
+    );
+    --menu-text-coarse: calc(
+      (var(--spacing-control-lg) - var(--text-base) * var(--cap-height-sans)) /
+        2
+    );
+    --spacing-row: --theme(--spacing-row inline);
+  }
+  @media (pointer: coarse), (width < 640px) {
+    :root,
+    body,
+    [data-tokens] {
+      --text-base: calc(var(--body-size-dynamic) + var(--body-size) - 1rem);
+      --text-sm: --theme(--text-sm inline);
+      --text-lg: --theme(--text-lg inline);
+      --text-xl: --theme(--text-xl inline);
+      --leading-sm: --theme(--leading-sm inline);
+      --leading-base: --theme(--leading-base inline);
+      --leading-lg: --theme(--leading-lg inline);
+      --menu-text: calc(
+        (
+            var(--spacing-control-sm) - var(--text-base) *
+              var(--cap-height-sans)
+          ) /
+          2
+      );
+      --menu-text-coarse: calc(
+        (
+            var(--spacing-control-lg) - var(--text-base) *
+              var(--cap-height-sans)
+          ) /
+          2
+      );
+      --spacing-row: max(
+        --theme(--spacing-row inline),
+        var(--spacing-control-lg)
+      );
+    }
+  }
+
   [data-tokens] {
     --spacing-glass-item: --theme(--spacing-glass-item inline);
     --spacing-bar-float: --theme(--spacing-bar-float inline);
@@ -2245,11 +2323,5 @@
   [data-scheme="light"] {
     --breath-floor: 0.77;
     --dot-off: 16%;
-  }
-
-  @media (pointer: coarse), (width < 640px) {
-    :root {
-      --spacing-row: calc(var(--spacing) * 11);
-    }
   }
 }

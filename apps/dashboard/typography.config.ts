@@ -1,6 +1,7 @@
 /**
- * @tailwindcss/typography's own configuration (app.css `@config`): the one
- * change to its rules this app makes, for speed, not for looks.
+ * @tailwindcss/typography's own configuration (app.css `@config`): the
+ * size the house sets its markdown in (`BODY`, below), and one change to
+ * its rules for speed, not for looks.
  *
  * The plugin takes the top margin off whatever follows a rule or a heading
  * with `.prose :where(h2 + *)` and the like: a sibling inside any descendant
@@ -32,6 +33,20 @@ const FOLLOWS =
 /** The plugin's sizes; each carries its own copy of the four rules. */
 const SIZES = ["DEFAULT", "sm", "base", "lg", "xl", "2xl"];
 
+/**
+ * The size the house's markdown is set in (ui/markdown `PROSE`, a task's
+ * text): the body role's size and leading from the type scale (theme.css
+ * `--text-base`), where the plugin wrote its own 14px over 24, and a
+ * table's in the small print's, where it wrote 12px. Its rules stand in
+ * the utilities layer, over any restatement in the kit's, so the scale
+ * reaches a reply's words only here.
+ */
+const BODY = {
+  fontSize: "var(--text-base)",
+  lineHeight: "var(--leading-base)",
+  table: { fontSize: "var(--text-sm)", lineHeight: "var(--leading-sm)" },
+};
+
 export default {
   theme: {
     extend: {
@@ -40,6 +55,7 @@ export default {
           size,
           {
             css: {
+              ...(size === "sm" ? BODY : {}),
               "hr + *": null,
               "h2 + *": null,
               "h3 + *": null,
