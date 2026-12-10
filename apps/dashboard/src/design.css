@@ -283,6 +283,13 @@
   inherits: true;
   initial-value: 0px;
 }
+/* Typed so the `1em` iOS's text size is read as (body, below) computes to
+   its length on the body, which every piece then inherits. */
+@property --body-size-dynamic {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 @property --press-scale {
   syntax: "<number>";
   inherits: true;
@@ -570,8 +577,28 @@
   /* The body's background is the screen's bottom edge (cawco/ScreenEdges). */
   body {
     @apply text-tx;
+  }
+  /* The body's words, on what the body holds: the body itself keeps the
+     size iOS's text size reads from (below), each piece's type from the
+     scale worked on it (theme.css `--text-base`). */
+  body > * {
     font: var(--font-weight-normal) var(--text-base) / var(--leading-base)
       var(--font-sans);
+  }
+  /* iOS's text size (Dynamic Type), as WebKit gives it to a page: the
+     system's body font (webkit.org/blog/3709), whose size is the person's
+     setting, 17 at the default. Read as a length on the body, the phone's
+     body size follows it point for point, every role with it (theme.css
+     `--body-size-dynamic`). A desk Safari's system body is the Mac's 13,
+     no text size of the person's, so only under a finger. */
+  @supports (font: -apple-system-body) {
+    @media (pointer: coarse) {
+      body {
+        /* biome-ignore lint/a11y/useGenericFontNames: a system font keyword, which sets the face and size together and takes no family list; Biome knows only CSS's six (use_generic_font_names.rs `is_system_family_name_keyword`). */
+        font: -apple-system-body;
+        --body-size-dynamic: 1em;
+      }
+    }
   }
 
   /* The mono face never ligates: here for code, and in the `font-mono`
