@@ -121,3 +121,11 @@ abort-with-reason/apps/dashboard/src/planted.ts:5:1 abort-with-reason
 no-page-timeline-marks/apps/dashboard/src/planted.ts:3:1 no-page-timeline-marks
 no-page-timeline-marks/apps/dashboard/src/planted.ts:4:1 no-page-timeline-marks
 fonts-ready-once/apps/dashboard/src/lib/planted.ts:2:22 fonts-ready-once
+shadow-from-ladder/apps/dashboard/src/Planted.svelte:6:5 shadow-from-ladder
+shadow-from-ladder/apps/dashboard/src/lib/tokens/theme.css:5:3 shadow-from-ladder
+shadow-from-ladder/apps/dashboard/src/lib/tokens/theme.css:5:3 shadow-from-ladder
+shadow-from-ladder/apps/dashboard/src/planted.css:5:3 shadow-from-ladder
+shadow-from-ladder/apps/dashboard/src/planted.css:6:11 shadow-from-ladder
+shadow-from-ladder/apps/dashboard/src/planted.css:7:3 shadow-from-ladder
+shadow-from-ladder/apps/dashboard/src/planted.css:8:32 shadow-from-ladder
+shadow-from-ladder/packages/hub/skills/decision-page/kit/page.css:3:3 shadow-from-ladder
