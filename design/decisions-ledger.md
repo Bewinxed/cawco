@@ -46,7 +46,7 @@ Read at `origin/cawco/design-line` 74c28725a2 (2026-12-10). Counts are from `app
 | R1 Five radii, concentric by super-corners | `tailwind-draws-check` | 16 old corner helpers, 15 radius by hand, 6 `rounded-full` |
 | M1 Motion on the tokens | `house/no-raw-motion`, `no-raw-motion.grit` | 0 |
 | M3 A one-file animation lives in its component | none | 15 global `animate-*` used once or never |
-| M4 Hover and press are the control's layer | `house/no-hand-control-layer` (with grounds a state scopes) | 89 |
+| M4 Hover and press are the control's layer | `house/no-hand-control-layer` (with grounds a state scopes) | 62 (89, 27 drained by `layers-to-kit.ts`; the rest named in person-reads.md) |
 | P1 The kit's one chip | none | 5 chips outside it |
 | P2 Close in dialogs, sheets and drawers | kit `LayerClose` | DESIGN.md disagrees with the 2026-12-10 pick |
 | W1 No separator glyphs | `house/no-separator-glyph` | 0 |

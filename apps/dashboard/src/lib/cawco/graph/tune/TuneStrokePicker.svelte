@@ -230,7 +230,7 @@
                 colorDisabled && widthDisabled
                   ? "pointer-events-none opacity-45"
                   : "can-hover:hover:border-ui-2",
-                open && "border-ui-2 bg-bg",
+                open && "border-ui-2",
               ]}
               disabled={colorDisabled && widthDisabled}
               type="button"
