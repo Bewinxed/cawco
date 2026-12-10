@@ -60,7 +60,7 @@ export class PaneClose {
     const stand = document.createElement("div");
     stand.setAttribute("aria-hidden", "true");
     // A float in flight (ui/elevated `edgeVariants`).
-    stand.className = `preview-close-flight ${edgeVariants()}`;
+    stand.className = edgeVariants();
     Object.assign(stand.style, {
       position: "fixed",
       left: `${rect.left}px`,

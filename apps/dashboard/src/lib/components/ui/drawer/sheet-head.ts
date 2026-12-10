@@ -41,4 +41,4 @@ export const sheetHeadVariants = tv({
  * names it already leaves that surface's head with no timeline at all.
  */
 export const sheetScroller =
-  "pt-(--sheet-room) scroll-pt-(--sheet-room) scroll-timeline-transcript-head";
+  "pt-sheet-room scroll-pt-sheet-room scroll-timeline-transcript-head";

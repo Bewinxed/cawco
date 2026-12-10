@@ -1,6 +1,6 @@
 /**
- * The app's tab strips' own tuning of the kit's flat tabs (fluid-tabs
- * `TabsStrip`, `flat`), each a host's classes for the root, the track and
+ * The app's tab strips: the kit's flat tabs (`TabsStrip`, `flat`) tuned
+ * for each host, its classes for the root, the track and
  * the track when it scrolls.
  *
  * The track, in each: a step taller than the default in a bar with room,
@@ -22,12 +22,13 @@
  * pill and the hover on a tab take that tab's corners.
  *
  * Its steps are the ladder's, in the owner's tab order: the chosen tab at
- * the pane's own ground (the strip stands at `level-pane`, so `--ground`),
+ * the pane's own ground (the strip stands at the pane's level, ladder-root `PANE_LEVEL`, so `--ground`),
  * every other tab a step below it (`--ground-down`, the shell's ground),
  * and the bar they stand on a step below those (Shell, the bar a step
  * under the page while it hosts them, `shelf-hairline`).
  */
-import type { TabsStrip } from "#lib/components/ui/fluid-tabs/index.js";
+import { PANE_LEVEL } from "#lib/components/ui/ladder-root/pane-level.js";
+import type { TabsStrip } from "./context.svelte";
 
 /**
  * Both strips' track: the size ladder, the steps' fills, and the corners.
@@ -50,10 +51,10 @@ const FLAT_LIST =
  * bar's height, its two ends left to the sidebar toggle and Caw's glass.
  */
 export const SESSION_STRIP: TabsStrip = {
-  root: "flex min-w-0 flex-none items-end level-pane bg-transparent pe-space-4 pb-0 [--strip-fade:calc(var(--spacing)_*_4)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-ps:var(--spacing-space-6)] desk:@max-phone/leaf:[--strip-ps:var(--spacing-space-4)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:calc(var(--spacing-space-3)_+_calc(var(--spacing)_*_4.5))] max-desk:pe-[calc(calc(var(--spacing)_*_2)_+_var(--spacing-control-sm)_+_var(--spacing-space-3)_+_env(safe-area-inset-right,0px))] max-desk:fine:[--strip-item:var(--spacing-control-md)]",
+  root: `flex min-w-0 flex-none items-end ${PANE_LEVEL} bg-transparent pe-space-4 pb-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-ps:var(--spacing-space-6)] desk:@max-phone/leaf:[--strip-ps:var(--spacing-space-4)] [--strip-uncapped:100vw] max-desk:min-h-control-lg max-desk:[--strip-ps:var(--spacing-strip-ps-bar)] max-desk:pe-strip-pe-bar max-desk:fine:[--strip-item:var(--spacing-control-md)]`,
   list: FLAT_LIST,
   scrolled:
-    "ps-(--strip-ps) pt-space-1 scroll-ps-[calc(var(--strip-ps)_+_var(--fade-len))] max-desk:strip-edge-mask max-desk:pt-[calc(var(--spacing-control-lg)_-_var(--strip-item))] max-desk:scroll-ps-[calc(var(--strip-ps)_+_var(--fade-len)_*_1.5)] max-desk:[--fade-len:var(--strip-fade)]",
+    "ps-strip-ps pt-space-1 scroll-ps-strip-scroll-ps max-desk:strip-edge-mask max-desk:pt-strip-pt-bar max-desk:scroll-ps-strip-scroll-ps-bar max-desk:[--fade-len:var(--strip-fade)]",
 };
 
 /**
@@ -63,6 +64,6 @@ export const SESSION_STRIP: TabsStrip = {
  * theirs, Shell `shelf-hairline`).
  */
 export const HOSTED_STRIP: TabsStrip = {
-  root: "flex min-w-0 flex-[1_1_0] items-end self-stretch level-pane bg-transparent p-0 [--strip-fade:calc(var(--spacing)_*_4)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-uncapped:100vw]",
+  root: `flex min-w-0 flex-[1_1_0] items-end self-stretch ${PANE_LEVEL} bg-transparent p-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] [--strip-px:var(--spacing-space-3)] [--strip-uncapped:100vw]`,
   list: FLAT_LIST,
 };

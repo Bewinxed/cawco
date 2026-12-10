@@ -102,7 +102,7 @@ function offer(minutes: number): void {
       content: "basis-full",
       actionButton: primaryLook(claimPrimary(), {
         size: "sm",
-        class: "[--toast-button-margin-start:0]",
+        class: "toast-act-flush",
       }),
     },
     cancel: {

@@ -208,13 +208,13 @@
    * `--shell-h`.
    */
   const FRAMES: Record<Frame, string> = {
-    caw: "w-(--frame-w) @max-desk/shell:w-(--frame-w-narrow) gap-0 p-space-2",
-    machines: "w-(--frame-w) gap-0",
-    jump: "w-(--frame-w) max-h-(--frame-h) gap-0 p-0 @max-desk/shell:h-(--frame-h) @max-desk/shell:w-(--frame-w-narrow)",
-    files: "flex w-(--frame-w) max-h-(--frame-h) flex-col gap-0 p-space-2",
-    settings: "w-max max-w-(--frame-w) gap-0 p-0",
+    caw: "w-frame-w @max-desk/shell:w-frame-w-narrow gap-0 p-space-2",
+    machines: "w-frame-w gap-0",
+    jump: "w-frame-w max-h-frame-h gap-0 p-0 @max-desk/shell:h-frame-h @max-desk/shell:w-frame-w-narrow",
+    files: "flex w-frame-w max-h-frame-h flex-col gap-0 p-space-2",
+    settings: "w-max max-w-frame-w gap-0 p-0",
     details:
-      "flex max-h-[min(calc(var(--spacing)_*_190),85vh)] overflow-hidden overscroll-contain p-0 @max-phone/shell:max-h-[min(calc(var(--shell-h)-var(--spacing-control-lg)-2*var(--spacing-space-3)-var(--safe-bottom)),85vh)]",
+      "flex max-h-hang-details-h overflow-hidden overscroll-contain p-0 @max-phone/shell:max-h-hang-details-h-phone",
   };
   /** The shell less a floating card's edge each side. */
   const ROOM = "calc(100cqi - 2 * var(--spacing-space-3))";
@@ -793,7 +793,7 @@
    * blended different colours through the same 72%.
    *
    * A tab's hang (`tab`) meets its tab on the tab's own sheet (the pane's
-   * `bg-2`, tab-strips `--sheet`): the tab's menu is that sheet whole
+   * `bg-2`, fluid-tabs strips `--sheet`): the tab's menu is that sheet whole
    * (`surface: recess`), the session card's head is (SessionDetails), and
    * the card under its head floats (theme.css `surface`).
    *

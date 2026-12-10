@@ -71,7 +71,7 @@
       size?: TabsSize;
       /** A segmented control in a well (default), or flat tabs on a bar. */
       variant?: TabsVariant;
-      /** The host strip the tabs stand in, its own classes (cawco/tab-strips.ts). */
+      /** The host strip the tabs stand in, its own classes (strips.ts). */
       strip?: TabsStrip;
       /**
        * The indicator part-way from the chosen item toward another — a swipe
