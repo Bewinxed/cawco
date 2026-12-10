@@ -562,7 +562,7 @@
     <!-- Each pin made here stands on its element: the form's name field, marked as the overlay's pill would mark it. -->
     {#each madePins.filter((one) => !awayOf(one)) as one (one.id)}
       <span
-        class="fixed top-space-2 left-space-2 z-10"
+        class="fixed top-space-2 left-space-2 z-(--layer-float)"
         data-bench-pill={one.number}><PinMark number={one.number} /></span
       >
     {/each}
@@ -651,7 +651,7 @@
     {#if pins}
       <!-- The pins' cards, as the pane opens them: the real PinCard, its Show the pin the pane's own action. -->
       <div
-        class="absolute right-space-2 bottom-space-2 z-20 flex w-80 flex-col gap-space-2"
+        class="absolute right-space-2 bottom-space-2 z-(--layer-float) flex w-80 flex-col gap-space-2"
         data-slot="bench-pins"
       >
         {#each madePins as one (one.id)}
