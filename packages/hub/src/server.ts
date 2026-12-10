@@ -6018,12 +6018,9 @@ export const createServer = (
         publishPreview(instanceId, "open", target);
       }
     }
-    for (const id of moved) {
-      const row = db.artifacts.get(id);
-      if (row) {
-        artifacts.versionMoved(row);
-      }
-    }
+    artifacts.versionsMoved(
+      [...moved].flatMap((id) => db.artifacts.get(id) ?? [])
+    );
   };
   /** What machine `machineId` serves (its previews and folder previews), told again ({@link previewsMoved}): it came, went, or its pause moved. */
   const previewsOnMachineMoved = (machineId: string): void => {

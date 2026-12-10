@@ -4939,17 +4939,18 @@ export const createTasks = (store: TaskStore) => {
     );
   };
 
-  /** One task file read settled: a write around the hub put back first. */
+  /** One task file read settled: a write around the hub put back first. `rows`: the project's index, read once by a caller reading many. */
   const settledFile = async (
     projectId: string,
     path: string,
-    number: number
+    number: number,
+    rows?: TaskIndexRow[]
   ) => {
     const content = await taskText(projectId, path);
     if (content instanceof ElysiaStatus) {
       return content;
     }
-    const fix = await fixFor(projectId, path, content);
+    const fix = await fixFor(projectId, path, content, rows);
     if (fix instanceof ElysiaStatus) {
       return fix;
     }
@@ -4981,8 +4982,15 @@ export const createTasks = (store: TaskStore) => {
         number,
       })),
     ];
+    // The index read once for every file: read again for each, a project
+    // of 696 tasks decoded 484,000 index rows at every hub start, 3.7 s
+    // on the live hub's loop (2026-12-10). A settle writes its own file's
+    // row alone, which no other file's read looks at.
+    const rows = store.index(projectId);
     const read = await Promise.all(
-      paths.map(({ path, number }) => settledFile(projectId, path, number))
+      paths.map(({ path, number }) =>
+        settledFile(projectId, path, number, rows)
+      )
     );
     const files: { content: string; number: number; path: string }[] = [];
     for (const file of read) {
@@ -5054,12 +5062,19 @@ export const createTasks = (store: TaskStore) => {
     if (read instanceof ElysiaStatus) {
       return read;
     }
-    const titles = new Map(
-      read.map(({ path, number, content }) => [
-        taskId(number),
-        new TaskDoc(path, content).title(),
-      ])
-    );
+    // Read only for a file that names related tasks: every file parsed
+    // whole for its title took 2.2 s of the live hub's start (2026-12-10),
+    // and a project long past the cutover names none.
+    let titles: Map<string, string> | undefined;
+    const titleOf = (id: string): string | undefined => {
+      titles ??= new Map(
+        read.map(({ path, number, content }) => [
+          taskId(number),
+          new TaskDoc(path, content).title(),
+        ])
+      );
+      return titles.get(id);
+    };
     const writes: { content: string; number: number; path: string }[] = [];
     for (const file of read) {
       const doc = new TaskDoc(file.path, file.content);
@@ -5081,7 +5096,7 @@ export const createTasks = (store: TaskStore) => {
           new Date(),
           `${taskLinkWords.seeAlso} ${legacy.related
             .map((id) => {
-              const title = titles.get(id);
+              const title = titleOf(id);
               return title ? taskLink(projectId, id, title) : id;
             })
             .join(", ")}.`

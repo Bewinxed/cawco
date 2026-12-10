@@ -1498,25 +1498,59 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * its picks and notes kept (preview overlay/page.ts).
    */
   const versionMoved = (row: ArtifactRow): void => {
-    const id = row.heldFor ?? row.id;
+    versionsMoved([row]);
+  };
+
+  /**
+   * {@link versionMoved} of every row of `rows`, the decision pages read
+   * once for all of them: which artifacts each shows, and only for one
+   * shown on some page its holder's line. A machine's register told every
+   * artifact it serves (1,857 on obelisk), and each read every artifact of
+   * its project and of its holder's line again: 5.3 s of one register on a
+   * copy of the live database (2026-12-10).
+   */
+  const versionsMoved = (rows: readonly ArtifactRow[]): void => {
+    if (rows.length === 0) {
+      return;
+    }
+    const shownOn = new Map<string, ArtifactRow[]>();
+    for (const page of db.pages()) {
+      for (const id of new Set(mediaOf(page))) {
+        shownOn.set(id, [...(shownOn.get(id) ?? []), page]);
+      }
+    }
+    for (const id of new Set(rows.map((row) => row.heldFor ?? row.id))) {
+      const showing = shownOn.get(id);
+      if (showing) {
+        mediaMoved(id, showing);
+      }
+    }
+  };
+
+  /**
+   * Artifact `id` moved, told to each of `showing` (the decision pages
+   * that show it) of its holder's line or its project ({@link versionsMoved}).
+   */
+  const mediaMoved = (id: string, showing: readonly ArtifactRow[]): void => {
     const artifact = db.get(id);
-    const writer = artifact ? holder(artifact) : undefined;
     if (!artifact) {
       return;
     }
-    const pages = new Map(
-      [
-        ...(writer ? db.ofInstances([...deps.line(writer)]) : []),
-        ...(artifact.projectId ? db.ofProject(artifact.projectId) : []),
-      ]
-        .filter((page) => page.kind === "page" && mediaOf(page).includes(id))
-        .map((page) => [page.id, page])
+    const writer = holder(artifact);
+    const line = writer ? deps.line(writer) : new Set<string>();
+    const pages = showing.filter(
+      (page) =>
+        (page.instanceId !== null && line.has(page.instanceId)) ||
+        (artifact.projectId !== null && page.projectId === artifact.projectId)
     );
+    if (pages.length === 0) {
+      return;
+    }
     // The version it stands at now, and whether it can be shown
     // (preview-unavailable.ts), so a move told twice is heard once.
     const now = newestVersion(artifact);
     const at = `${id}@${now.id}:${now.revision}:${JSON.stringify(deps.unavailable(now))}:${JSON.stringify(deps.builtMedia(now.id) ?? null)}`;
-    for (const page of pages.values()) {
+    for (const page of pages) {
       const meta = docMeta(docs.doc(page.id));
       if (meta.get("mediaAt") !== at) {
         docs.transact(page.id, "hub", () => meta.set("mediaAt", at));
@@ -4842,6 +4876,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   return {
     /** Every decision page showing artifact `row` takes its media again when what it draws moved ({@link versionMoved}). */
     versionMoved,
+    /** {@link versionMoved} of many rows at once, the decision pages read once ({@link versionsMoved}). */
+    versionsMoved,
 
     /** The artifacts a session can name by a name or a handle (access.ts `nameable`): what places.ts reads a handle among. */
     nameable,
