@@ -6,7 +6,7 @@
 
   /** Peek and Archive: the row's end actions, one recipe. */
   const ROW_ACTION =
-    "touch-hit focus-inset inline-grid flex-none place-items-center size-(--action-size) me-space-2 border-none border-current rounded-xs bg-transparent text-tx-2 transition-control can-hover:absolute can-hover:inset-y-0 can-hover:end-(--action-end) can-hover:my-auto can-hover:me-0 can-hover:bg-ui can-hover:opacity-0 can-hover:group-data-current/session-row:bg-ui group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 hover:not-group-data-current/session-row:text-tx group-data-swiping/session-row:translate-x-(--swipe-x) light:hover:not-group-data-current/session-row:bg-ui-2 dark:hover:not-group-data-current/session-row:bg-ui group-not-data-swiping/session-row:transition-control-slide";
+    "touch-hit focus-inset inline-grid flex-none place-items-center size-control-xs me-space-2 border-none border-current rounded-xs bg-transparent text-tx-2 transition-control can-hover:absolute can-hover:inset-y-0 can-hover:end-session-action-end can-hover:my-auto can-hover:me-0 can-hover:bg-ui can-hover:opacity-0 can-hover:group-data-current/session-row:bg-ui group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100 hover:not-group-data-current/session-row:text-tx group-data-swiping/session-row:translate-x-(--swipe-x) light:hover:not-group-data-current/session-row:bg-ui-2 dark:hover:not-group-data-current/session-row:bg-ui group-not-data-swiping/session-row:transition-control-slide";
 
   /**
    * The selection pill for a list of these rows (highlight): it sits under
@@ -236,16 +236,6 @@
     regroup?: string;
   } = $props();
 
-  /** Where a row's fault, note and question start: where its title does. */
-  const faultIndent = $derived(
-    compact
-      ? "calc(var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-icon-16)))"
-      : "calc(var(--spacing-space-3) + var(--spacing-space-4) + var(--spacing-space-2))"
-  );
-  const faultEnd = $derived(
-    compact ? "var(--spacing-space-2)" : "var(--spacing-space-3)"
-  );
-
   const sessionId = $derived(instance?.id ?? info?.sessionId ?? "");
   /** What started it, where the hub or Caw did on their own: its mark after the words. */
   const startedBy = $derived(startedByOf(instance?.parentInstanceId));
@@ -419,14 +409,13 @@
     class="mark-line flex flex-col min-w-0 flex-auto group-hover/session-row:group-data-archivable/session-row:me-(--words-room) group-hover/session-row:group-data-peek/session-row:me-(--words-room) can-hover:group-focus-within/session-row:group-data-archivable/session-row:me-(--words-room) can-hover:group-focus-within/session-row:group-data-peek/session-row:me-(--words-room) group-hover/session-row:group-data-archivable/session-row:group-data-peek/session-row:me-(--words-room-2) can-hover:group-focus-within/session-row:group-data-archivable/session-row:group-data-peek/session-row:me-(--words-room-2)"
     style:--words-room={"max(0px, calc(var(--action-end) + var(--action-size) + var(--spacing-space-1) - var(--row-end) - var(--trail-w, 0px) - var(--end-gap)))"}
     style:--words-room-2={"max(0px, calc(var(--action-end) + 2 * var(--action-size) + 2 * var(--spacing-space-1) - var(--row-end) - var(--trail-w, 0px) - var(--end-gap)))"}
-    style:--title-w="calc(100% + var(--spacing-space-1) * 2)"
   >
     {#if draft !== null}
       <!-- The title as a field, in the title's own type and place: no box of
            its own beyond the input recipe's hairline, so the row keeps its
            height. -->
       <RenameField
-        class="-mx-space-1 w-(--title-w)"
+        class="-mx-space-1 w-title-w"
         data-box
         data-slot="title"
         label="Session title"
@@ -501,8 +490,7 @@
        stand in one column, as wide as the longest ("59m"), right aligned. -->
   <span
     data-slot="end"
-    class="flex flex-col min-w-0 flex-none items-end ms-(--end-pull) group-data-compact/session-row:ms-0 can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible"
-    style:--end-pull="calc(var(--spacing-space-1) - var(--spacing-space-2))"
+    class="flex flex-col min-w-0 flex-none items-end -ms-space-1 group-data-compact/session-row:ms-0 can-hover:group-hover/session-row:group-data-acts/session-row:invisible can-hover:group-focus-within/session-row:group-data-acts/session-row:invisible"
     {@attach trailWidth}
   >
     <span
@@ -553,7 +541,7 @@
        under the row starts where its title does, per size. -->
   <div
     data-slot="item"
-    class="group/session-row relative flex items-center rounded-sm text-tx transition-control data-stale:opacity-55 data-archivable:touch-pan-y"
+    class="group/session-row session-row-ends relative flex items-center rounded-sm text-tx transition-control data-stale:opacity-55 data-archivable:touch-pan-y"
     data-archivable={onarchive ? true : undefined}
     data-acts={onarchive || showPeek ? true : undefined}
     data-branch-item
@@ -566,14 +554,6 @@
     data-regroup={regroup}
     onfocusin={onarchive && !armed ? reachAll : undefined}
     onpointerenter={onarchive && !armed ? reach : undefined}
-    style:--action-size="var(--spacing-control-xs)"
-    style:--row-end={compact
-      ? "var(--spacing-space-2)"
-      : "var(--spacing-space-3)"}
-    style:--end-gap={compact
-      ? "var(--spacing-space-2)"
-      : "var(--spacing-space-1)"}
-    style:--action-end={"calc(var(--row-end) - (var(--action-size) - var(--spacing-icon-16)) / 2)"}
     style:--swipe-x="calc(var(--swipe, 0px) * -1)"
     {@attach onarchive
       ? swipeToArchive(onarchive, (now) => {
@@ -600,14 +580,8 @@
            name settles or Escape puts it back. -->
       <form
         data-slot="row"
-        class="flex flex-auto items-center gap-space-2 min-w-0 min-h-space-8 coarse:min-h-control-lg py-space-1 pl-space-3 pr-space-3 text-inherit no-underline rounded-inherit group-data-compact/session-row:gap-space-2 group-data-compact/session-row:min-h-row-compact coarse:group-data-compact/session-row:min-h-control-lg group-data-compact/session-row:py-0 group-data-compact/session-row:pl-space-2 group-data-compact/session-row:pr-space-2 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide"
+        class="session-row-hit flex flex-auto items-center gap-space-2 min-w-0 min-h-space-8 coarse:min-h-control-lg py-space-1 pl-space-3 pr-space-3 text-inherit no-underline rounded-inherit group-data-compact/session-row:gap-space-2 group-data-compact/session-row:min-h-row-compact coarse:group-data-compact/session-row:min-h-control-lg group-data-compact/session-row:py-0 group-data-compact/session-row:pl-space-2 group-data-compact/session-row:pr-space-2 group-data-swiping/session-row:translate-x-(--swipe-x) group-not-data-swiping/session-row:transition-control-slide"
         data-rail-row
-        style:--mark-hit-max={compact
-          ? "calc((var(--spacing-row-compact) - var(--mark-size, var(--spacing-icon-16))) / 2 + var(--spacing-space-1))"
-          : "calc((var(--spacing-control-lg) - var(--spacing-icon-16)) / 2 + var(--spacing-space-1))"}
-        style:--mark-hit-gap={compact
-          ? "var(--spacing-space-2)"
-          : "var(--spacing-space-2)"}
         onsubmit={(event) => {
           event.preventDefault();
           commitTitle();
@@ -623,19 +597,13 @@
         aria-busy={pending ? true : undefined}
         aria-current={active ? "page" : undefined}
         class={cn(
-          "press-tint focus-inset flex coarse:min-h-control-lg min-h-space-8 min-w-0 flex-auto items-center gap-space-2 rounded-inherit py-space-1 pr-space-3 pl-space-3 text-inherit no-underline group-not-data-swiping/session-row:transition-control-slide group-data-compact/session-row:min-h-row-compact coarse:group-data-compact/session-row:min-h-control-lg group-data-swiping/session-row:translate-x-(--swipe-x) group-data-compact/session-row:gap-space-2 group-data-compact/session-row:py-0 group-data-compact/session-row:pr-space-2 group-data-compact/session-row:pl-space-2",
+          "session-row-hit press-tint focus-inset flex coarse:min-h-control-lg min-h-space-8 min-w-0 flex-auto items-center gap-space-2 rounded-inherit py-space-1 pr-space-3 pl-space-3 text-inherit no-underline group-not-data-swiping/session-row:transition-control-slide group-data-compact/session-row:min-h-row-compact coarse:group-data-compact/session-row:min-h-control-lg group-data-swiping/session-row:translate-x-(--swipe-x) group-data-compact/session-row:gap-space-2 group-data-compact/session-row:py-0 group-data-compact/session-row:pr-space-2 group-data-compact/session-row:pl-space-2",
           typeof trigger.class === "string" ? trigger.class : undefined
         )}
         data-hover-session={instance?.id}
         data-rail-row
         data-share="session:{sessionId}"
         {href}
-        style:--mark-hit-max={compact
-          ? "calc((var(--spacing-row-compact) - var(--mark-size, var(--spacing-icon-16))) / 2 + var(--spacing-space-1))"
-          : "calc((var(--spacing-control-lg) - var(--spacing-icon-16)) / 2 + var(--spacing-space-1))"}
-        style:--mark-hit-gap={compact
-          ? "var(--spacing-space-2)"
-          : "var(--spacing-space-2)"}
         use:dragSession={{
           sessionId,
           ctx: () =>
@@ -670,10 +638,9 @@
             class={cn(
               "select-none",
               ROW_ACTION,
-              "no-hover:hidden can-hover:group-data-peek/session-row:end-(--archive-end)"
+              "no-hover:hidden can-hover:group-data-peek/session-row:end-session-archive-end"
             )}
             onclick={onarchive}
-            style:--archive-end={"calc(var(--action-end) + var(--action-size) + var(--spacing-space-1))"}
             type="button"
           >
             <IconArchive aria-hidden="true" class="size-icon-16" />
@@ -728,11 +695,8 @@
      its title does (the wrapper only carries the indent they read). -->
 <div
   data-slot="session-row-under"
-  class="contents"
-  style:--fault-indent={faultIndent}
-  style:--fault-end={faultEnd}
-  style:--ask-indent={faultIndent}
-  style:--ask-end={faultEnd}
+  class="contents session-row-under"
+  data-compact={compact || undefined}
 >
   <!-- A delete's question, under the row it was asked from. -->
   <AskHere asker={asks} at={sessionId} data-compact={compact || undefined} />
@@ -754,7 +718,7 @@
        row's own padding, its mark and the gap after it. -->
     <p
       data-slot="session-row-note"
-      class="m-0 py-space-1 ps-(--fault-indent) pe-(--fault-end) type-meta text-tx-2"
+      class="m-0 py-space-1 ps-fault-indent pe-fault-end type-meta text-tx-2"
       data-compact={compact || undefined}
       transition:unfold
     >
@@ -771,7 +735,7 @@
   {#if act?.pending && act.stop}
     <p
       data-slot="session-row-note"
-      class="m-0 py-space-1 ps-(--fault-indent) pe-(--fault-end) type-meta text-tx-2"
+      class="m-0 py-space-1 ps-fault-indent pe-fault-end type-meta text-tx-2"
       data-compact={compact || undefined}
       transition:unfold
     >

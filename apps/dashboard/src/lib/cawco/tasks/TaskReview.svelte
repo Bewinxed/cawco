@@ -372,7 +372,7 @@
   <div
     data-slot="result"
     style:--area="result"
-    class="row-(--area) col-(--area) flex flex-col gap-space-2 py-space-3 px-(--pane-inline) @desk/task-frame:min-h-0 @desk/task-frame:overflow-y-auto @desk/task-frame:overscroll-contain @desk/task-frame:border-e @desk/task-frame:border-e-ui"
+    class="row-(--area) col-(--area) flex flex-col gap-space-2 py-space-3 px-pane-inline @desk/task-frame:min-h-0 @desk/task-frame:overflow-y-auto @desk/task-frame:overscroll-contain @desk/task-frame:border-e @desk/task-frame:border-e-ui"
     data-band="result"
   >
     {#if from}
@@ -522,7 +522,7 @@
   <div
     data-slot="stage"
     style:--area="stage"
-    class="row-(--area) col-(--area) flex flex-col min-h-0 py-space-3 px-(--pane-inline) border-y border-y-ui overflow-y-auto overscroll-contain data-framed:overflow-hidden @desk/task-frame:border-b-none"
+    class="row-(--area) col-(--area) flex flex-col min-h-0 py-space-3 px-pane-inline border-y border-y-ui overflow-y-auto overscroll-contain data-framed:overflow-hidden @desk/task-frame:border-b-none"
     data-band="stage"
     data-framed={!!presented || undefined}
     id="stage-{task.id}"
@@ -551,14 +551,13 @@
        buttons; under them, who takes it up once it is sent back. -->
   {#if ended || deciding}
     <form
-      class="flex flex-col gap-space-2 pt-space-3 pb-(--decide-end) px-(--pane-inline) row-(--area) col-(--area) @desk/task-frame:border-t @desk/task-frame:border-t-ui"
+      class="flex flex-col gap-space-2 pt-space-3 pb-decide-end px-pane-inline row-(--area) col-(--area) @desk/task-frame:border-t @desk/task-frame:border-t-ui"
       data-band="decide"
       onsubmit={(event) => {
         event.preventDefault();
         comment();
       }}
       style:--area="decide"
-      style:--decide-end={"max(var(--spacing-space-3), env(safe-area-inset-bottom))"}
     >
       {#if deciding}
         <Textarea

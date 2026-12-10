@@ -14,7 +14,6 @@
    * panel's bar where one floats over it; its scroll is the bar's scroll edge
    * (BarFloat).
    */
-  import { COMPOSER_EDGE } from "./composer-edge";
   import SuggestionCards from "./SuggestionCards.svelte";
 
   let {
@@ -33,9 +32,8 @@
 </script>
 
 <div
-  class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto scroll-timeline-transcript-head px-(--hero-px) pt-(--bar-room,0px) pb-(--composer-clearance) max-desk:px-space-3"
+  class="isolate flex min-h-0 flex-auto flex-col overflow-y-auto scroll-timeline-transcript-head px-hero-px pt-bar-room pb-composer-clearance max-desk:px-space-3"
   data-slot="conversation-hero"
-  style:--hero-px={COMPOSER_EDGE}
   in:crossIn
 >
   <EmptyState

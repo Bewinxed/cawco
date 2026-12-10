@@ -23,7 +23,7 @@ import { tv } from "#lib/utils.js";
  * ghost (components/ui/highlight) reads, by the fluid track's ghost.
  */
 export const SEGMENTED_TRACK =
-  "rounded-(--radius) recess p-(--pad) [--ghost:var(--color-ui-2)] [--item:var(--spacing-control-sm)] [--pad:calc(var(--spacing)_*_0.75)] [--radius:var(--radius-pill)] [--shape:max(0px,calc(var(--radius)_-_var(--pad)))]";
+  "rounded-pill recess p-space-1 [--ghost:var(--color-ui-2)] [--item:var(--spacing-control-sm)] [--pad:var(--spacing-segmented-pad)] [--radius:var(--radius-pill)] [--shape:var(--spacing-segmented-shape)]";
 
 /**
  * The kit's segmented parts: the track (its recipe above), the lens that
@@ -43,9 +43,9 @@ export const SEGMENTED_TRACK =
 export const segmentedVariants = tv({
   slots: {
     group: `group/segmented relative inline-flex items-center gap-space-1 ${SEGMENTED_TRACK}`,
-    lens: "pointer-events-none absolute top-0 left-0 rounded-(--shape) lift opacity-0 loops group-data-pending/segmented:breathe motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
+    lens: "pointer-events-none absolute top-0 left-0 rounded-segmented-shape lift opacity-0 loops group-data-pending/segmented:breathe motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
     segment:
-      "relative mark-box inline-flex h-(--item) items-center justify-center rounded-(--shape) font-sans text-base leading-none font-medium whitespace-nowrap text-tx-2 [--press-fill:var(--color-ui-3)] mark-h-(--item) transition-control not-data-[state=active]:not-data-[state=on]:press-tint hover:not-data-[state=active]:not-data-[state=on]:not-aria-expanded:bg-ui-2 data-[state=active]:touch-pan-y data-[state=active]:text-tx data-[state=on]:touch-pan-y data-[state=on]:text-tx",
+      "relative mark-box inline-flex h-control-sm items-center justify-center rounded-segmented-shape font-sans text-base leading-none font-medium whitespace-nowrap text-tx-2 [--press-fill:var(--color-ui-3)] mark-h-(--item) transition-control not-data-[state=active]:not-data-[state=on]:press-tint hover:not-data-[state=active]:not-data-[state=on]:not-aria-expanded:bg-ui-2 data-[state=active]:touch-pan-y data-[state=active]:text-tx data-[state=on]:touch-pan-y data-[state=on]:text-tx",
   },
   variants: {
     /**

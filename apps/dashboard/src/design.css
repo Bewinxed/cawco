@@ -1847,6 +1847,8 @@
   /* How far a hung body sits from the rail row's content edge (the glyph
      column): the text column, relative. */
   --x-hang: calc(var(--x-text) - var(--x-glyph));
+  /* The gap between the glyph cell and the text column. */
+  --x-gap: calc(var(--x-text) - var(--x-glyph) - var(--w-glyph));
 }
 /* A rail-led row: in its place, its 2px rail at --x-rail and its content
    from the glyph column. The head line is the identity mark in the glyph
@@ -1865,7 +1867,7 @@
 @utility rail-line {
   display: flex;
   align-items: center;
-  gap: calc(var(--x-text) - var(--x-glyph) - var(--w-glyph));
+  gap: var(--x-gap);
   min-inline-size: 0;
 
   /* A mark line by its own class (DESIGN.md, The Mark Line Rule). */

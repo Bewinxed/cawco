@@ -142,10 +142,7 @@
       class="z-(--layer-sheet)"
       data-caw-float-sheet
       data-caw-preview={lead.tab === "preview" || undefined}
-      style={lead.tab === "preview"
-        ? "--drawer-max-height: calc(var(--visible-height, 100dvh) - max(env(safe-area-inset-top), var(--spacing-space-6)))"
-        : undefined}
-      height="cap"
+      height={lead.tab === "preview" ? "visible" : "cap"}
       modal={false}
       onOpenAutoFocus={(event: Event) => {
         // The sheet takes the focus itself, not its first button: a

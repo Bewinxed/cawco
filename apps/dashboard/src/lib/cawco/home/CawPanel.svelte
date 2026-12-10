@@ -207,13 +207,11 @@
 <div
   data-slot="list"
   class={[
-    "flex max-h-(--list-max) flex-col overflow-y-auto overscroll-contain has-data-stuck:mask-(--stuck-fade) max-phone:max-h-(--list-max-phone)",
+    "flex max-h-list-max flex-col overflow-y-auto overscroll-contain has-data-stuck:mask-(--stuck-fade) max-phone:max-h-list-max-phone",
     overflowing && "kit-edge-fade-block",
   ]}
   data-safe-bottom
   style:--fade-len="var(--spacing-row)"
-  style:--list-max={"min(calc(var(--spacing) * 140), calc(100dvh - calc(var(--spacing) * 30)))"}
-  style:--list-max-phone={"calc(100dvh - var(--spacing-control-lg) - var(--spacing-space-3) - var(--safe-bottom) - calc(var(--spacing) * 24))"}
   style:--stuck-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--fade-start), var(--color-tx))"}
   {@attach reflow()}
   {@attach measured}
@@ -302,10 +300,9 @@
                at the panel's one trailing edge, the hub's refusal under
                them. -->
           <li
-            class="grid grid-cols-(--damaged-cols) items-box-start gap-x-space-2 gap-y-space-1 py-space-2 pe-space-3 ps-(--damaged-lead)"
+            class="grid grid-cols-(--damaged-cols) items-box-start gap-x-space-2 gap-y-space-1 py-space-2 pe-space-3 ps-card-text"
             data-flip
             style:--damaged-cols="1fr auto"
-            style:--damaged-lead="var(--spacing-card-text)"
           >
             <p data-slot="words" class="m-0 type-meta text-danger" role="alert">
               {damagedHubRecordWords("notices", damaged)}

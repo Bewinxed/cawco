@@ -27,6 +27,7 @@
   } from "#lib/platform/hub-read.js";
   import { idForWords, type SentWords } from "#lib/platform/id.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+
   /**
    * New project (design §5, PRD §5.6): Caw at 80px asks "What are we working
    * on?"; the session Composer, four starter chips that put their words in
@@ -50,7 +51,6 @@
    * cards' glyphs keep their sections' hues (decision page
    * `onboarding-design`, cards `describe-hint` and `card-hues`).
    */
-  import { COMPOSER_EDGE } from "./composer-edge";
 
   let {
     fleet,
@@ -230,13 +230,12 @@
   <!-- Caw stands over the middle of the field; the title, the no-machine
        line and the chips stand on its composer's start edge (DESIGN.md, The
        Alignment Rule), each in a box as wide as the field, inset by
-       --field-px to the composer's drawn edge: its column, centred, and
+       the composer's drawn edge (`px-composer-edge`): its column, centred, and
        its desk nudge (c-composer-nudge) halved by the centring (--spacing-space-3
        where the composer goes edge to edge). -->
   <div
     data-slot="ask"
     class="flex w-full flex-col items-center gap-space-4"
-    style:--field-px={COMPOSER_EDGE}
     {@attach morph()}
   >
     {#if caw === "page"}
@@ -253,7 +252,7 @@
     <div class="w-full max-w-142.5">
       <h1
         data-slot="title"
-        class="m-0 px-(--field-px) type-title text-tx max-desk:px-space-3"
+        class="m-0 px-composer-edge type-title text-tx max-desk:px-space-3"
       >
         {onboardingWords.ask}
       </h1>
@@ -293,7 +292,7 @@
       <div class="w-full max-w-142.5">
         <div
           data-slot="no-machine"
-          class="mark-line flex flex-wrap items-center gap-x-space-3 gap-y-space-2 px-(--field-px) max-desk:px-space-3"
+          class="mark-line flex flex-wrap items-center gap-x-space-3 gap-y-space-2 px-composer-edge max-desk:px-space-3"
         >
           <span class="type-body text-pretty text-tx-2"
             >{fleet === "none"
@@ -322,7 +321,7 @@
       <div
         data-slot="chips"
         class={chipsVariants({
-          class: "px-(--field-px) max-desk:px-space-3",
+          class: "px-composer-edge max-desk:px-space-3",
         })}
       >
         {#each STARTERS as text (text)}
