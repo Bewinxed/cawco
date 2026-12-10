@@ -13,6 +13,7 @@ import {
   hitAreas,
   iconScales,
   rhythmOffSteps,
+  statusHues,
   typeOffRole,
 } from "./house-classes.mjs";
 import { kbdByHand, nativePicks } from "./house-elements.mjs";
@@ -418,6 +419,7 @@ const FIND = {
   "house/one-corner-system": cornersOffSystem,
   "house/kbd-from-kit": kbdByHand,
   "house/no-native-pick": nativePicks,
+  "house/status-role": statusHues,
   "house/shadow-from-ladder": shadowsFromLadder,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,

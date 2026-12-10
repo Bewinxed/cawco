@@ -160,14 +160,14 @@
           aria-label={update.updatedAt === undefined && !ownCopy
             ? words.current
             : undefined}
-          class="size-icon-16 text-green"
+          class="size-icon-16 text-success"
         />
       {:else if update.kind === "updating"}
         <Spinner />
       {:else if update.kind === "failed"}
-        <IconWarningTriangle class="size-icon-16 text-red" />
+        <IconWarningTriangle class="size-icon-16 text-danger" />
       {:else if update.kind === "own" || (update.kind === "asked" && blocks)}
-        <IconNeedsYou class="size-icon-16 text-orange" />
+        <IconNeedsYou class="size-icon-16 text-needs" />
       {:else}
         <IconNotYet class="size-icon-16" />
       {/if}
@@ -244,7 +244,7 @@
           }
         }}
       >
-        {@render opener(words.failed, "text-red", head)}
+        {@render opener(words.failed, "text-danger", head)}
         {@render layer(head, why, words.retry)}
       </Popover.Root>
     {:else if update.kind === "own"}

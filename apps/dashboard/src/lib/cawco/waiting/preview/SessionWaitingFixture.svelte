@@ -392,7 +392,7 @@
                 {#if live.length > 0}
                   <IconNeedsYou
                     aria-hidden="true"
-                    class="size-icon-16 text-orange"
+                    class="size-icon-16 text-needs"
                   />
                 {/if}
               {/snippet}

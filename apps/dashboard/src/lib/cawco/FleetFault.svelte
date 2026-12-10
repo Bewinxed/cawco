@@ -512,7 +512,7 @@
         {#if result}
           <p
             data-slot="result"
-            class="type-meta wrap-anywhere tone-fail:text-red"
+            class="type-meta wrap-anywhere tone-fail:text-danger"
             data-flip
             data-tone={result.tone}
             role={result.tone === "fail" ? "alert" : "status"}
