@@ -10,6 +10,7 @@
     type TuneStep,
     validManualValue,
   } from "@cawco/core/stage-tune";
+  import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { IconChevronDown, IconTick } from "#lib/icons.js";
   import type { TuneFieldView } from "./tune-session.svelte";
@@ -273,16 +274,16 @@
         class="mb-space-1 flex items-center gap-space-1 border-b border-ui pb-space-2"
         onsubmit={commitDraft}
       >
-        <input
+        <Input
           aria-label="Manual CSS box-shadow"
           autocomplete="off"
           bind:value={draft}
-          class={[
-            "focus-inset h-control-xs min-w-0 flex-1 rounded-sm border bg-(--ground-down) shadow-(--sunk) px-space-2 font-mono type-meta text-tx transition duration-(--duration-slow) ease-out",
-            draft.trim() && draftValid === null
-              ? "border-caution"
-              : "border-ui-2",
-          ]}
+          aria-invalid={Boolean(draft.trim() && draftValid === null) ||
+            undefined}
+          area={false}
+          class="min-w-0 flex-1"
+          face="mono"
+          look="cell"
           oninput={previewDraft}
           onkeydown={(event) => {
             if (event.key !== "Escape") {
@@ -291,7 +292,7 @@
           }}
           placeholder={SHADOW_EXAMPLE}
           spellcheck="false"
-          type="text"
+          text="meta"
         />
         <button
           class="focus-inset h-control-xs flex-none cursor-pointer rounded-sm bg-highlight px-space-2 type-meta font-medium text-tx transition duration-(--duration-slow) ease-out disabled:pointer-events-none disabled:opacity-40 can-hover:hover:bg-ui"
