@@ -137,6 +137,7 @@ export default {
         "scripts/codemods/hit-area.ts",
         "scripts/codemods/focus-to-recipe.ts",
         "scripts/codemods/rhythm-steps.ts",
+        "scripts/codemods/grounds-to-ladder.ts",
         "scripts/codemods/icon-no-scale.ts",
         "scripts/codemods/text-to-role.ts",
         "scripts/codemods/corners.ts",

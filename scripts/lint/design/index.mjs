@@ -9,10 +9,13 @@ import { groupNotNeedsAncestor } from "./group-not.mjs";
 import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
 import {
   bordersOverLift,
+  controlLayers,
   cornersOffSystem,
   focusByHand,
+  handGrounds,
   hitAreas,
   iconScales,
+  recipesOutsideKit,
   rhythmOffSteps,
   statusHues,
   typeOffRole,
@@ -354,6 +357,9 @@ function optionsFor(rule, file) {
     case "house/one-corner-system":
     case "house/kbd-from-kit":
     case "house/no-native-pick":
+    case "house/no-hand-ground":
+    case "house/no-hand-control-layer":
+    case "house/no-recipe-outside-kit":
       return { file };
     case "house/no-raw-duration-read":
       return file === "src/lib/platform/motion/curves.svelte.ts" ? null : {};
@@ -424,6 +430,9 @@ const FIND = {
   "house/status-role": statusHues,
   "house/z-layer": zByHand,
   "house/no-border-over-lift": bordersOverLift,
+  "house/no-hand-ground": handGrounds,
+  "house/no-hand-control-layer": controlLayers,
+  "house/no-recipe-outside-kit": recipesOutsideKit,
   "house/shadow-from-ladder": shadowsFromLadder,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,

@@ -381,7 +381,7 @@
 {#snippet frame()}
   <div
     class={[
-      "h-full min-h-0 overflow-auto bg-bg p-space-4",
+      "h-full min-h-0 overflow-auto ground-here p-space-4",
       dark === true && "scheme-dark",
       dark === false && "scheme-light",
     ]}
@@ -423,7 +423,7 @@
 {/snippet}
 
 <div
-  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-tune-screen-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room"
+  class="flex h-dvh min-h-0 ground-here p-space-2 pt-tune-screen-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room"
 >
   <SideSurface
     label="Preview"

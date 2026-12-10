@@ -249,7 +249,7 @@
 <!-- The frame is the preview: its floats stand in it, over the page,
      which scrolls under them. -->
 <div class="relative h-dvh w-dvw overflow-clip contain-layout" data-layer-frame>
-  <div class="h-full overflow-y-auto bg-bg" data-ask-page>
+  <div class="h-full overflow-y-auto ground-here" data-ask-page>
     <PricingPage billingSwitch={asks !== "gone"} {walk} />
   </div>
   <QuestionFloat {walk} />

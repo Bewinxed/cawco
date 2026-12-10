@@ -158,7 +158,7 @@
           {...props}
           aria-label="{label}: {said}"
           class={[
-            "focus-inset group/well flex h-row-compact w-full min-w-0 items-center justify-between gap-space-2 rounded-sm border border-transparent bg-bg-2 px-space-2 text-start transition duration-(--duration-slow) ease-out",
+            "focus-inset group/well flex h-row-compact w-full min-w-0 items-center justify-between gap-space-2 rounded-sm border border-transparent control control-field px-space-2 text-start transition duration-(--duration-slow) ease-out",
             disabled
               ? "pointer-events-none opacity-45"
               : "cursor-pointer can-hover:hover:border-ui-2",

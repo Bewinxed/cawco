@@ -49,7 +49,7 @@
 </script>
 
 {#snippet conversation()}
-  <div class="h-full min-h-0 w-full overflow-y-auto bg-bg">
+  <div class="h-full min-h-0 w-full overflow-y-auto ground-here">
     <div
       class="mx-auto flex max-w-composer-w flex-col gap-space-4 px-space-4 py-space-6"
     >
@@ -74,7 +74,7 @@
 
 <div
   data-slot="split-frame"
-  class="flex h-(--frame-h) w-(--frame-w) min-w-0 flex-col overflow-hidden bg-bg-2"
+  class="flex h-(--frame-h) w-(--frame-w) min-w-0 flex-col overflow-hidden"
   style:--frame-h="{height}px"
   style:--frame-w="{width}px"
 >

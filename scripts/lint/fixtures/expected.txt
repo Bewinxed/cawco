@@ -161,3 +161,14 @@ scripts/lint/fixtures/design/planted-house-classes.svelte:23:14 design/no-unknow
 scripts/lint/fixtures/design/planted-house-classes.svelte:25:19 house/z-layer
 scripts/lint/fixtures/design/planted-house-classes.svelte:27:28 house/z-layer
 scripts/lint/fixtures/design/planted-house-classes.svelte:28:20 house/no-border-over-lift
+scripts/lint/fixtures/design/planted-hand-rolled.svelte:34:13 house/no-recipe-outside-kit
+scripts/lint/fixtures/design/planted-hand-rolled.svelte:34:31 house/no-recipe-outside-kit
+scripts/lint/fixtures/design/planted-hand-rolled.svelte:35:13 house/no-recipe-outside-kit
+scripts/lint/fixtures/design/planted-hand-rolled.svelte:35:21 house/no-recipe-outside-kit
+scripts/lint/fixtures/design/planted-house-classes.svelte:31:24 house/no-hand-ground
+scripts/lint/fixtures/design/planted-house-classes.svelte:28:30 house/no-recipe-outside-kit
+scripts/lint/fixtures/design/planted-house-classes.svelte:29:38 house/no-recipe-outside-kit
+scripts/lint/fixtures/design/planted-shadow.svelte:26:13 house/no-recipe-outside-kit
+scripts/lint/fixtures/design/planted-house-classes.svelte:34:33 house/no-hand-control-layer
+scripts/lint/fixtures/design/planted-house-classes.svelte:36:16 house/no-hand-control-layer
+scripts/lint/fixtures/design/planted-house-classes.svelte:37:14 house/no-recipe-outside-kit
