@@ -11,6 +11,13 @@
 //   `pointer-fine:hitbox:pointer-area` under a mouse. The house's own
 //   `touch-hit`, `touch-hit-always` and `pointer-hit`, a second `::after`
 //   of their own, are gone (scripts/codemods/hit-area.ts).
+// - house/focus-by-recipe: in feature code, a focus drawn by hand (an
+//   outline, ring, border, shadow or fill under `focus:`, `focus-visible:`
+//   or `focus-within:`). Focus is the recipe's (the owner's picks,
+//   2026-11-24): the coral edge and its halo (`focus-halo`, and
+//   `focus-halo-within` on a card a covering link opens), a row's fill
+//   (`focus-fill`, `focus-fill-within`), a text field's caret
+//   (scripts/codemods/focus-to-recipe.ts).
 import { sitesOf } from "./classes.mjs";
 import { splitVariants } from "./tailwind.mjs";
 
@@ -36,3 +43,22 @@ export const hitAreas = classesWhere((base) =>
     ? `"${base}" draws a tap area of its own. A control's area is the hitbox package's, sized by the house's rule: \`hitbox pointer-coarse:hitbox:touch-area\` under a finger, \`pointer-fine:hitbox:pointer-area\` under a mouse (\`hitbox hitbox:touch-area\` at every pointer).`
     : null
 );
+
+/** The kit, the token sheets and the board's foundations, which draw the system itself. */
+const SYSTEM = /^src\/lib\/(?:components\/ui|tokens|design-board)\//u;
+/** Whether a file is feature code: under src/, outside what draws the system. */
+const isFeature = (file) => !SYSTEM.test(file);
+
+const FOCUS_VARIANT = /^(?:focus|focus-visible|focus-within)$/u;
+const FOCUS_DRAWS = /^-?(?:outline|ring|border|shadow|bg)(?:-|$)/u;
+
+const drawsFocus = (base, entry) => {
+  const { variants } = splitVariants(entry.name);
+  return variants.some((v) => FOCUS_VARIANT.test(v)) && FOCUS_DRAWS.test(base)
+    ? `"${entry.name}" draws a focus by hand. Focus is the recipe's: the coral edge and its halo (\`focus-halo\`, \`focus-halo-within\` on a card a covering link opens), or a row's fill (\`focus-fill\`); a text field shows its caret (the owner's picks, 2026-11-24).`
+    : null;
+};
+
+/** house/focus-by-recipe: a focus drawn by hand in feature code. */
+export const focusByHand = (model, { file = "" } = {}) =>
+  isFeature(file) ? classesWhere(drawsFocus)(model) : [];
