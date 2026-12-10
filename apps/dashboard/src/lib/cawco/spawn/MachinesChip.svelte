@@ -89,7 +89,7 @@
   })}
 >
   {#snippet trigger()}
-    <Server class="text-cyan" />
+    <Server class="text-label-cyan" />
     <span data-slot="chip-label">{label}</span>
     <Down data-slot="chevron" />
   {/snippet}

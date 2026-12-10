@@ -147,7 +147,7 @@
     { drop: () => undefined },
     { mark: () => undefined }
   );
-  const HUE = "var(--color-yellow)";
+  const HUE = "var(--color-label-yellow)";
 </script>
 
 <!-- The empty page draws no starter chips: they are the project's own,
@@ -246,19 +246,19 @@
 <Piece name="views-config-rows">
   <RowList label="Skills">
     <SectionRow
-      hue="var(--color-purple)"
+      hue="var(--color-label-purple)"
       icon={IconBolt}
       meta={["v2.1.0", "14 KB", "on every machine"]}
       name="release-notes"
     />
     <SectionRow
-      hue="var(--color-purple)"
+      hue="var(--color-label-purple)"
       icon={IconBolt}
       meta={["v0.9.3", "6 KB", "on build-box and cloud-runner"]}
       name="effect-ts"
     />
     <SectionRow
-      hue="var(--color-purple)"
+      hue="var(--color-label-purple)"
       icon={IconBolt}
       meta={["3f9a1c2", "9 KB", "on every machine"]}
       name="svelte-house-rules"

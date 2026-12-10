@@ -238,7 +238,7 @@
       {#if note}
         <p
           class="border-t border-line px-space-3 py-space-2 type-meta {unread
-            ? 'text-red'
+            ? 'text-danger'
             : 'text-tx-2'}"
           role={unread ? "alert" : undefined}
         >

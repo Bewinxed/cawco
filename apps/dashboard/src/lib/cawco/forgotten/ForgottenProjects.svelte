@@ -419,7 +419,7 @@
                 >
                   <span
                     data-slot="mark"
-                    class="grid place-items-center self-center text-orange @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-space-2"
+                    class="grid place-items-center self-center text-caution @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-space-2"
                     data-box
                   >
                     <IconWarningTriangle

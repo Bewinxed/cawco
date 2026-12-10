@@ -118,7 +118,7 @@ a {
   transition: width var(--duration-fast) var(--ease-out);
 }
 .dp-offline {
-  color: var(--color-orange);
+  color: var(--color-caution);
   background: var(--color-bg-2);
   border-radius: var(--radius-sm);
   padding: var(--spacing-space-2) var(--spacing-space-3);
