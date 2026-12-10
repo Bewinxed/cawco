@@ -103,12 +103,12 @@
       /* With no pad its rows stand flush with its edge, so it clips them to
          its corners: a row's fill would otherwise cover the ring where the
          corner curves in. */
-      pad: { none: "overflow-clip p-0", inset: "p-space-2", form: "p-3" },
+      pad: { none: "overflow-clip p-0", inset: "p-space-2", form: "p-space-3" },
       gap: {
         none: "gap-0",
         tight: "gap-space-1",
         snug: "gap-space-2",
-        form: "gap-3",
+        form: "gap-space-3",
       },
       look: { "new-session": "ns-theme bg-bg-2" },
     },
@@ -330,7 +330,7 @@
       motion,
       stands,
     }),
-    "flex w-72 origin-(--kit-origin) flex-col gap-4 type-label outline-hidden",
+    "flex w-72 origin-(--kit-origin) flex-col gap-space-4 type-label outline-hidden",
     bare && "border-current border-none bg-none bg-transparent p-0 shadow-none",
     popoverContentVariants({
       width,
