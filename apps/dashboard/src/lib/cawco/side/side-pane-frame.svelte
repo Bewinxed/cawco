@@ -19,7 +19,7 @@
   } = $props();
 </script>
 
-<div class="flex h-120 w-full bg-bg-2 text-tx">
+<div class="flex h-120 w-full text-tx">
   <div class="flex min-w-0 flex-1 flex-col gap-space-2 px-space-6 pt-space-6">
     <p class="m-0 type-body text-tx">
       It's open beside the conversation. Pin anything that reads wrong and I'll
@@ -36,7 +36,7 @@
       {title}
     >
       <div
-        class="flex size-full flex-col gap-space-2 bg-bg p-space-6 pt-side-room"
+        class="flex size-full flex-col gap-space-2 ground-here p-space-6 pt-side-room"
       >
         <p class="m-0 type-title text-tx">This week</p>
         <p class="m-0 type-body text-tx-2">

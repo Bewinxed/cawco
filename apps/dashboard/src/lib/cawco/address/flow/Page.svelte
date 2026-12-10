@@ -253,7 +253,7 @@
 <!-- This mount's one tooltip provider, at its root (main.ts). -->
 <TooltipProvider>
   <div
-    class="grid min-h-dvh grid-cols-1 content-start gap-space-6 bg-bg p-space-6"
+    class="grid min-h-dvh grid-cols-1 content-start gap-space-6 ground-here p-space-6"
     data-preview="address"
   >
     <header class="grid max-w-measure gap-space-4" data-slot="bar">

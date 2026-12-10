@@ -550,7 +550,7 @@
         </div>
         <div inert={!browsing} {@attach folds(() => browsing, PANEL)}>
           <div class="min-h-0">
-            <div class="border-t border-t-ui bg-bg-2">
+            <div class="border-t border-t-ui">
               <!-- The machine and the crumb on one line at every width. The
                    folder you are in stands whole at the crumb's end (its name
                    ending in an ellipsis only past the whole row); the folders
@@ -558,7 +558,7 @@
                    end, the one above yours: a right-to-left scroller starts at
                    its right, round a left-to-right run of crumbs. -->
               <div
-                class="flex items-center gap-space-2 border-b border-b-ui bg-bg-2 p-space-2 ps-space-3"
+                class="flex items-center gap-space-2 border-b border-b-ui p-space-2 ps-space-3"
               >
                 <Badge data-slot="machine" size="cell">{machineName}</Badge>
                 <div
@@ -679,7 +679,7 @@
                    scroller round it (the field clips, it does not scroll). -->
               <div
                 data-slot="browse-foot"
-                class="sticky bottom-0 flex items-center justify-between gap-space-2 border-t border-t-ui bg-bg p-space-2 max-phone:flex-wrap"
+                class="sticky bottom-0 flex items-center justify-between gap-space-2 border-t border-t-ui ground-here p-space-2 max-phone:flex-wrap"
               >
                 <span
                   data-slot="path"

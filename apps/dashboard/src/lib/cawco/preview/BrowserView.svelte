@@ -65,7 +65,7 @@
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { screenFrameVariants } from "#lib/components/ui/screen-frame/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -1323,7 +1323,7 @@
 
 <section
   aria-label={browserWords.view}
-  class="absolute inset-x-0 top-0 bottom-keyboard-lift flex flex-col min-h-0 pt-side-room bg-bg-2"
+  class="absolute inset-x-0 top-0 bottom-keyboard-lift flex flex-col min-h-0 pt-side-room"
   data-browser-host={host ?? undefined}
   data-browser-mine={mine || undefined}
   data-slot="browser-view"
@@ -1336,7 +1336,7 @@
        clips what it holds). -->
   <div
     bind:this={well}
-    class="relative grid flex-1 min-h-0 place-items-center overflow-hidden bg-bg-2 data-framed:content-start data-framed:justify-items-start data-framed:gap-space-3 data-framed:p-space-3 not-data-framed:not-data-fill:data-[form=phone]:p-space-4"
+    class="relative grid flex-1 min-h-0 place-items-center overflow-hidden data-framed:content-start data-framed:justify-items-start data-framed:gap-space-3 data-framed:p-space-3 not-data-framed:not-data-fill:data-[form=phone]:p-space-4"
     data-form={mine ? form : undefined}
     data-fill={handheld || undefined}
     data-framed={addressAtFoot || undefined}
@@ -1480,10 +1480,11 @@
              pressed, or a step at a time by the arrow keys. -->
         <button
           aria-label={browserWords.overview}
-          class={[
-            "absolute end-space-3 top-space-3 z-1 aspect-(--page-ratio) w-22 touch-none overflow-hidden rounded-xs edge-ink-tx-2 bg-bg p-0",
-            edgeVariants({ rise: "flow" }),
-          ]}
+          class={elevatedVariants({
+            look: "panel",
+            class:
+              "absolute end-space-3 top-space-3 z-1 aspect-(--page-ratio) w-22 touch-none overflow-hidden rounded-xs edge-ink-tx-2 p-0",
+          })}
           data-slot="browser-overview"
           onkeydown={overviewKey}
           onpointerdown={overviewAt}
@@ -1624,7 +1625,7 @@
          under it, Show details last. It runs to the card's top under the
          head and takes its room on its own scroller. -->
     <div
-      class="absolute inset-0 z-1 grid place-items-center overflow-y-auto overscroll-contain px-space-4 pt-side-room pb-space-4 bg-bg-2 max-phone:px-space-3"
+      class="absolute inset-0 z-1 grid place-items-center overflow-y-auto overscroll-contain px-space-4 pt-side-room pb-space-4 ground-here max-phone:px-space-3"
       data-slot="browser-down"
       role="alert"
       transition:appear

@@ -589,7 +589,7 @@
        Title Bars Follow Liquid Glass Rule). -->
   <HeadFade
     band="var(--rail-head)"
-    tint={layout === "beside" ? "bg-bg/72" : "bg-bg"}
+    tint={layout === "beside" ? "bg-bg/72" : "ground-here"}
   />
   <div
     class="absolute inset-x-0 top-0 z-2 flex flex-col"

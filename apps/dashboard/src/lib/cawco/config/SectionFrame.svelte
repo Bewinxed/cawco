@@ -104,7 +104,7 @@
 {/snippet}
 
 <div
-  class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto bg-bg-2 px-space-4 py-space-2"
+  class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-space-4 py-space-2"
 >
   <div
     data-slot="body"

@@ -84,10 +84,14 @@
    */
   import { on } from "svelte/events";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import {
+    edgeVariants,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { Toggle } from "#lib/components/ui/toggle/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconChevronDown,
     IconChevronRight,
@@ -891,7 +895,10 @@
        where a row's settings stand. -->
   <span
     aria-hidden="true"
-    class="pointer-events-none absolute inset-y-0 start-(--at) end-0 bg-bg-2"
+    class={wellVariants({
+      flush: true,
+      class: "pointer-events-none absolute inset-y-0 start-(--at) end-0",
+    })}
     data-slot="past-end"
     style:--at={pct(length)}
   ></span>
@@ -953,10 +960,10 @@
   >
     <span
       aria-hidden="true"
-      class={[
-        "absolute inset-y-0 start-(--from) w-(--wide) rounded-pill bg-bg",
-        edgeVariants({ rise: "flat" }),
-      ]}
+      class={elevatedVariants({
+        look: "panel",
+        class: "absolute inset-y-0 start-(--from) w-(--wide) rounded-pill p-0",
+      })}
       style:--from="{(viewFrom / scale) * 100}%"
       style:--wide="{(viewSpan / scale) * 100}%"
     ></span>
@@ -1084,7 +1091,7 @@
           }}
         >
           <div
-            class="sticky top-0 z-2 col-span-full grid min-h-control-md grid-cols-subgrid bg-bg"
+            class="sticky top-0 z-2 col-span-full grid min-h-control-md grid-cols-subgrid ground-here"
           >
             <div class="flex min-w-0 items-center">
               {@render transport()}
