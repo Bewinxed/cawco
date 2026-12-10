@@ -162,7 +162,7 @@
               ? "pointer-events-none opacity-45"
               : "cursor-pointer can-hover:hover:border-ui-2",
             open && "border-ui-2 bg-bg",
-            offWarn && "border-caution/40",
+            offWarn && "border-caution",
           ]}
           {disabled}
           onkeydown={triggerKey}
