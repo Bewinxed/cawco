@@ -113,7 +113,7 @@
 <!-- The page runs on with everything laid out, and the shell's page scrolls. -->
 <section
   aria-label="Home"
-  class="flex min-h-full min-w-0 flex-auto flex-col gap-space-3 bg-(--ground) p-space-6"
+  class="flex min-h-full min-w-0 flex-auto flex-col gap-space-3 ground-here p-space-6"
   data-shape="board"
 >
   <NeedGrid {drawing} needs={fleet.needs} {onanswer}>

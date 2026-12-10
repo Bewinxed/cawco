@@ -51,185 +51,232 @@ house/no-level-by-hand. `level-pane` is the pane root's own rung (theme.css:817)
 - `src/lib/cawco/workspace/fixtures/SessionTabsFrame.svelte:143 level-pane`
 - `src/lib/cawco/workspace/fixtures/WorkingAreaFrame.svelte:513 level-pane`
 
-## Grounds painted by hand outside the kit (175)
+## Grounds painted by hand, sorted onto the ladder (house/no-hand-ground)
 
-A piece takes its ground from where it stands, by a ladder recipe or a kit part (theme.css:817; the owner 2026-12-03: "it needs to be THE SAME LEVEL so it's the same color"). Which recipe (`lift`, `recess`, a kit `Elevated` variant, or none because the ground is the page's own) depends on what the piece is; a person picks, then the codemod in codemods.md (grounds) applies the pick by file.
+The decisions ledger, L3: a piece takes its ground from where it stands (the owner, 2026-12-03: "it needs to be THE SAME LEVEL so it's the same color"; 2026-12-10: "where is everything we decided on? why are we still handrolling"). Each site read in its component and its parent, at 004bbc6232, line numbers as they stood before `scripts/codemods/grounds-to-ladder.ts` applied this list (it reads the lines below by file:line and class). The page roots, the state-scoped grounds, the QR codes and RoutinesBoard's cells are the parent session's calls of 2026-12-10 (cockpit#1fea7e24).
 
-- `src/lib/cawco/ContextMeter.svelte:160 bg-bg-2`
-- `src/lib/cawco/FleetFault.svelte:275 bg-bg`
-- `src/lib/cawco/FleetFault.svelte:281 bg-bg`
-- `src/lib/cawco/FleetFault.svelte:296 bg-bg`
-- `src/lib/cawco/FleetFault.svelte:369 bg-bg`
-- `src/lib/cawco/PairingScreen.svelte:44 bg-bg`
-- `src/lib/cawco/PeekPane.svelte:471 bg-bg-2`
-- `src/lib/cawco/PeekPane.svelte:538 bg-bg-2`
-- `src/lib/cawco/PeekPane.svelte:544 bg-bg-2`
-- `src/lib/cawco/PresenceMenu.svelte:135 bg-bg`
-- `src/lib/cawco/PresenceMenu.svelte:136 bg-bg`
-- `src/lib/cawco/SessionSurface.svelte:735 bg-bg-2`
-- `src/lib/cawco/accounts/OrderList.svelte:152 group-data-held:bg-bg`
-- `src/lib/cawco/accounts/limit-picker-bench.svelte:493 bg-bg-2`
-- `src/lib/cawco/address/NetworkStrip.svelte:40 bg-bg`
-- `src/lib/cawco/address/NetworkStrip.svelte:55 bg-bg`
-- `src/lib/cawco/address/PhoneQr.svelte:46 bg-bg`
-- `src/lib/cawco/address/flow/Page.svelte:256 bg-bg`
-- `src/lib/cawco/address/preview/AddressTrayDesk.svelte:128 bg-bg`
-- `src/lib/cawco/address/preview/AddressTrayPhone.svelte:74 bg-bg`
-- `src/lib/cawco/address/preview/JumpControl.svelte:37 bg-bg-2`
-- `src/lib/cawco/aligned-places-frame.svelte:75 bg-bg-2`
-- `src/lib/cawco/aligned-places-frame.svelte:106 bg-bg-2`
-- `src/lib/cawco/blocks/Block.svelte:113 data-dragging:bg-bg-2`
-- `src/lib/cawco/blocks/Block.svelte:130 data-block-preview:bg-bg`
-- `src/lib/cawco/canvas/CanvasStages.svelte:165 bg-bg`
-- `src/lib/cawco/canvas/canvas-stages-frame.svelte:34 bg-bg`
-- `src/lib/cawco/caw-settings/caw-seat-frame.svelte:50 bg-bg`
-- `src/lib/cawco/caw-settings/caw-settings-frame.svelte:133 bg-bg`
-- `src/lib/cawco/config/EditorFrame.svelte:103 bg-bg-2`
-- `src/lib/cawco/config/SectionFrame.svelte:107 bg-bg-2`
-- `src/lib/cawco/config/editors/DelegateTypeEditorStage.svelte:28 bg-bg-2`
-- `src/lib/cawco/connect/OutputSheet.svelte:202 bg-bg-2`
-- `src/lib/cawco/decides/AddCard.svelte:35 bg-bg`
-- `src/lib/cawco/decides/MemberFace.svelte:35 bg-bg-2`
-- `src/lib/cawco/decides/MemberSetup.svelte:627 bg-bg`
-- `src/lib/cawco/decides/WhoDecides.svelte:156 bg-bg-2`
-- `src/lib/cawco/decides/preview/KindsFixture.svelte:199 bg-bg`
-- `src/lib/cawco/decides/preview/RosterFixture.svelte:48 bg-bg`
-- `src/lib/cawco/decides/preview/SetupFixture.svelte:226 bg-bg`
-- `src/lib/cawco/decisions/RecordCard.svelte:75 bg-bg-2`
-- `src/lib/cawco/decisions/host/Preview.svelte:867 bg-bg`
-- `src/lib/cawco/decisions/host/Preview.svelte:999 bg-bg`
-- `src/lib/cawco/decisions/host/page-card-live.svelte:69 bg-bg-2`
-- `src/lib/cawco/fault/FaultBoundary.svelte:142 bg-bg-2`
-- `src/lib/cawco/fault/states/failed-comment-frame.svelte:64 bg-bg-2`
-- `src/lib/cawco/fault/states/failed-decision-frame.svelte:70 bg-bg-2`
-- `src/lib/cawco/fault/states/failed-parts-frame.svelte:49 bg-bg-2`
-- `src/lib/cawco/fault/states/failed-parts-frame.svelte:54 bg-bg-2`
-- `src/lib/cawco/fault/states/failed-parts-frame.svelte:94 bg-bg-2`
-- `src/lib/cawco/files/ArtifactCardBody.svelte:124 bg-bg-2`
-- `src/lib/cawco/files/AttachmentRows.svelte:112 bg-bg-2`
-- `src/lib/cawco/files/FilesList.svelte:697 bg-bg-2`
-- `src/lib/cawco/graph/CurveChoices.svelte:97 bg-bg`
-- `src/lib/cawco/graph/CurveGraph.svelte:181 bg-bg`
-- `src/lib/cawco/graph/DesignGraph.svelte:2223 bg-bg`
-- `src/lib/cawco/graph/MoveFace.svelte:894 bg-bg-2`
-- `src/lib/cawco/graph/MoveFace.svelte:957 bg-bg`
-- `src/lib/cawco/graph/MoveFace.svelte:1087 bg-bg`
-- `src/lib/cawco/graph/StagePane.svelte:107 bg-bg`
-- `src/lib/cawco/graph/StagePane.svelte:113 bg-bg`
-- `src/lib/cawco/graph/WholeSet.svelte:413 bg-bg`
-- `src/lib/cawco/graph/bench/DirectionsBench.svelte:330 bg-bg`
-- `src/lib/cawco/graph/bench/DirectionsBench.svelte:377 bg-bg`
-- `src/lib/cawco/graph/bench/GraphBench.svelte:575 bg-bg`
-- `src/lib/cawco/graph/bench/GraphBench.svelte:643 bg-bg`
-- `src/lib/cawco/graph/dials-card-frame.svelte:81 bg-bg`
-- `src/lib/cawco/graph/dials-frame.svelte:42 bg-bg`
-- `src/lib/cawco/graph/room-faces-frame.svelte:73 bg-bg`
-- `src/lib/cawco/graph/room-faces-frame.svelte:107 bg-bg`
-- `src/lib/cawco/graph/tune/TuneFace.svelte:54 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneFace.svelte:91 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneFace.svelte:119 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneFaceBench.svelte:39 bg-bg`
-- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:177 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:199 bg-bg`
-- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:287 bg-bg`
-- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:397 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:401 bg-bg`
-- `src/lib/cawco/graph/tune/TuneInspector.svelte:133 bg-bg`
-- `src/lib/cawco/graph/tune/TuneInspector.svelte:134 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneScreen.svelte:384 bg-bg`
-- `src/lib/cawco/graph/tune/TuneScreen.svelte:426 bg-bg`
-- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:222 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:226 bg-bg`
-- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:243 bg-bg`
-- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:310 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:333 bg-bg`
-- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:351 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:377 bg-bg`
-- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:177 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:228 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:232 bg-bg`
-- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:160 bg-bg-2`
-- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:164 bg-bg`
-- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:285 bg-bg-2`
-- `src/lib/cawco/home/Home.svelte:164 bg-bg-2`
-- `src/lib/cawco/home/UpdateCard.svelte:283 bg-bg`
-- `src/lib/cawco/home/conversation-asks-live.svelte:304 bg-bg`
-- `src/lib/cawco/move/MoveWait.svelte:447 bg-bg-2`
-- `src/lib/cawco/preview/BrowserView.svelte:1326 bg-bg-2`
-- `src/lib/cawco/preview/BrowserView.svelte:1339 bg-bg-2`
-- `src/lib/cawco/preview/BrowserView.svelte:1484 bg-bg`
-- `src/lib/cawco/preview/BrowserView.svelte:1627 bg-bg-2`
-- `src/lib/cawco/preview/CommentsButton.svelte:103 bg-bg`
-- `src/lib/cawco/preview/FrameDown.svelte:101 bg-bg-2`
-- `src/lib/cawco/preview/PasskeyQr.svelte:148 bg-bg`
-- `src/lib/cawco/preview/PinDot.svelte:34 bg-bg`
-- `src/lib/cawco/preview/PlacePick.svelte:90 bg-bg`
-- `src/lib/cawco/preview/PreviewPane.svelte:1383 bg-bg-2`
-- `src/lib/cawco/preview/PreviewPane.svelte:1429 bg-bg-2`
-- `src/lib/cawco/preview/PreviewPane.svelte:1453 bg-bg-2`
-- `src/lib/cawco/preview/PreviewPane.svelte:1482 bg-bg-2`
-- `src/lib/cawco/preview/PreviewPane.svelte:1516 bg-bg-2`
-- `src/lib/cawco/preview/PreviewPane.svelte:1557 bg-bg-2`
-- `src/lib/cawco/preview/PreviewPane.svelte:1596 bg-bg-2`
-- `src/lib/cawco/preview/comments-card-frame.svelte:29 bg-bg-2`
-- `src/lib/cawco/preview/comments-card-frame.svelte:68 bg-bg-2`
-- `src/lib/cawco/preview/pin-question-live.svelte:122 bg-bg`
-- `src/lib/cawco/project/ProjectConversation.svelte:725 bg-bg`
-- `src/lib/cawco/project/ProjectConversation.svelte:752 bg-bg-2`
-- `src/lib/cawco/question/question-preview-live.svelte:252 bg-bg`
-- `src/lib/cawco/side/SideSurface.svelte:753 bg-bg-2`
-- `src/lib/cawco/side/SideSurface.svelte:758 bg-bg-2`
-- `src/lib/cawco/side/side-pane-frame.svelte:22 bg-bg-2`
-- `src/lib/cawco/side/side-pane-frame.svelte:39 bg-bg`
-- `src/lib/cawco/side/split-frame.svelte:52 bg-bg`
-- `src/lib/cawco/side/split-frame.svelte:77 bg-bg-2`
-- `src/lib/cawco/spawn/LocationSection.svelte:553 bg-bg-2`
-- `src/lib/cawco/spawn/LocationSection.svelte:561 bg-bg-2`
-- `src/lib/cawco/spawn/LocationSection.svelte:682 bg-bg`
-- `src/lib/cawco/spawn/ModelSection.svelte:396 bg-bg-2`
-- `src/lib/cawco/spawn/NewSessionForm.svelte:2451 bg-bg`
-- `src/lib/cawco/spawn/RepoImage.svelte:7 bg-bg-2`
-- `src/lib/cawco/suggestions/SuggestionsFrame.svelte:60 bg-bg-2`
-- `src/lib/cawco/transcript/ToolGroup.svelte:754 bg-bg-2`
-- `src/lib/cawco/transcript/parked-prompt-live.svelte:304 bg-bg`
-- `src/lib/cawco/updates/ChannelCards.svelte:100 bg-bg-2`
-- `src/lib/cawco/updates/ChannelCards.svelte:113 bg-bg-2`
-- `src/lib/cawco/views/RoutinesBoard.svelte:941 group-state-open:bg-bg-2`
-- `src/lib/cawco/views/RoutinesBoard.svelte:953 group-state-open:bg-bg-2`
-- `src/lib/cawco/views/RoutinesBoard.svelte:980 group-state-open:bg-bg-2`
-- `src/lib/cawco/views/ViewRoutinesFrame.svelte:48 bg-bg`
-- `src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte:253 bg-bg`
-- `src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte:322 bg-bg-2`
-- `src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte:378 bg-bg-2`
-- `src/lib/cawco/workspace/PaneDeck.svelte:52 bg-bg-2`
-- `src/lib/cawco/workspace/SessionDetails.svelte:914 bg-bg-2`
-- `src/lib/cawco/workspace/fixtures/SessionTabsFrame.svelte:137 bg-bg-2`
-- `src/lib/cawco/workspace/fixtures/WorkingAreaFrame.svelte:498 bg-bg-2`
-- `src/lib/design-board/Colour.svelte:48 bg-bg`
-- `src/lib/design-board/Colour.svelte:55 bg-bg-2`
-- `src/lib/design-board/Colour.svelte:60 bg-bg`
-- `src/lib/design-board/DesignBoard.svelte:141 bg-bg`
-- `src/lib/design-board/DesignBoard.svelte:243 bg-bg`
-- `src/lib/design-board/DesignBoard.svelte:258 bg-bg`
-- `src/lib/design-board/Foundation.svelte:303 bg-bg`
-- `src/lib/design-board/parts/PartFrame.svelte:14 bg-bg`
-- `src/lib/design-board/parts/glass-controls-part.svelte:207 bg-bg-2`
-- `src/lib/design-board/parts/glass-controls-part.svelte:218 bg-bg`
-- `src/lib/design-board/parts/glass-controls-part.svelte:237 bg-bg`
-- `src/lib/design-board/parts/glass-controls-part.svelte:388 bg-bg-2`
-- `src/lib/design-board/parts/home-shapes/PricingHeroStandIn.svelte:42 bg-bg`
-- `src/lib/design-board/parts/new-session-frame.svelte:22 bg-bg-2`
-- `src/lib/design-board/parts/tray-checked-part.svelte:31 bg-bg`
-- `src/lib/design-board/parts/tray-crowded-part.svelte:180 bg-bg`
-- `src/lib/design-board/parts/tray-part.svelte:35 bg-bg`
-- `src/lib/design-board/parts/tray-pulls-part.svelte:91 bg-bg`
-- `src/lib/design-board/parts/tray-queued-part.svelte:108 bg-bg`
-- `src/lib/platform/motion/Rail.svelte:224 bg-bg`
-- `src/routes/(app)/config/+layout.svelte:83 bg-bg-2`
-- `src/routes/(app)/config/+layout.svelte:100 bg-bg-2`
-- `src/routes/dev/browser-panel/+page.svelte:588 bg-bg-2`
-- `src/routes/dev/skeleton/+page.svelte:149 bg-bg`
-- `src/routes/project/[id]/view/[name]/+page.svelte:108 bg-bg-2`
+### Wells (Well) (16)
+
+A recessed area inside a surface: the kit's Well, or `wellVariants` where the element stays its own (a bits-ui part, a picture, a class site with its layout).
+
+- `src/lib/cawco/ContextMeter.svelte:160` `bg-bg-2` **well** (flush): the meter's track, cut into its popover (edge.ts: a track is sunk)
+- `src/lib/cawco/PeekPane.svelte:473` `bg-bg-2` **well**: the peek's needs note, a recess in the pane
+- `src/lib/cawco/PeekPane.svelte:541` `bg-bg-2` **well**: the peek's fault note, a recess in the pane
+- `src/lib/cawco/PeekPane.svelte:549` `bg-bg-2` **well**: the peek's fault note, a recess in the pane
+- `src/lib/cawco/decisions/RecordCard.svelte:75` `bg-bg-2` **well** (flush): the still's ground while it loads, a well in its card
+- `src/lib/cawco/fault/FaultBoundary.svelte:141` `bg-bg-2` **well**: the fault strip, a recessed band where the region stood
+- `src/lib/cawco/files/ArtifactCardBody.svelte:124` `bg-bg-2` **well** (flush): the picture's well in its card, its ground while it loads
+- `src/lib/cawco/files/AttachmentRows.svelte:112` `bg-bg-2` **well** (flush): a thumbnail's ground while it loads
+- `src/lib/cawco/files/FilesList.svelte:697` `bg-bg-2` **well**: the view switch's track, recessed with its pick lifted (L12)
+- `src/lib/cawco/graph/MoveFace.svelte:894` `bg-bg-2` **well** (flush): the time past the move's end, recessed in its lane
+- `src/lib/cawco/graph/tune/TuneFace.svelte:87` `bg-bg-2` **well**: the parent/child stepper's track, recessed
+- `src/lib/cawco/graph/tune/TuneFace.svelte:115` `bg-bg-2` **well** (flush): the empty state's icon disc, recessed
+- `src/lib/cawco/preview/comments-card-frame.svelte:68` `bg-bg-2` **well** (flush): the card's content well under its head, as SideSurface's
+- `src/lib/cawco/side/SideSurface.svelte:751` `bg-bg-2` **well** (flush): the content's well under the head (its comment says so)
+- `src/lib/cawco/spawn/RepoImage.svelte:7` `bg-bg-2` **well** (flush): the repo picture's ground while it loads
+- `src/lib/cawco/transcript/ToolGroup.svelte:753` `bg-bg-2` **well** (look=code): a command fragment, a code well
+
+### Cards (Elevated) (12)
+
+A raised surface a step up on its parent: the kit's Elevated `panel`, or `elevatedVariants`, its edge the recipe's own (any `edgeVariants` beside it goes).
+
+- `src/lib/cawco/FleetFault.svelte:274` `bg-bg` **card**: the fault's where-tag, a badge one step up on its alert (L10)
+- `src/lib/cawco/FleetFault.svelte:280` `bg-bg` **card**: the fault's where-tag, a badge one step up on its alert (L10)
+- `src/lib/cawco/FleetFault.svelte:295` `bg-bg` **card**: the fault's where-tag, a badge one step up on its alert (L10)
+- `src/lib/cawco/FleetFault.svelte:366` `bg-bg` **card**: the ran-this-sync tag in its tile's well, a badge one step up (L10)
+- `src/lib/cawco/decides/MemberSetup.svelte:627` `bg-bg` **card**: the change-picture knob, a step up off the face
+- `src/lib/cawco/graph/CurveChoices.svelte:97` `bg-bg` **card**: the slider's knob, a step up off its track
+- `src/lib/cawco/graph/CurveGraph.svelte:181` `bg-bg` **card**: a curve handle, a step up off the graph
+- `src/lib/cawco/graph/MoveFace.svelte:957` `bg-bg` **card**: the overview's window, a piece standing on its track
+- `src/lib/cawco/preview/BrowserView.svelte:1484` `bg-bg` **card**: the page's thumbnail, a step up over the screen
+- `src/lib/cawco/updates/ChannelCards.svelte:98` `bg-bg-2` **card**: the chosen channel's gliding frame, a step up off the set with its coral ring (the kit highlight's `card` pill: "supposed to be level up")
+- `src/lib/cawco/updates/ChannelCards.svelte:110` `bg-bg-2` **card**: the chosen channel's frame, a step up off the set with its coral ring (the kit highlight's `card` pill)
+- `src/lib/platform/motion/Rail.svelte:224` `bg-bg` **card**: the rail's pick, lifted off its track (L12)
+
+### Restated grounds (55)
+
+The parent already paints this ground (a pane, a surface, a well, the stage's or the app's body, which paint `bg-bg-2`), so the class goes.
+
+- `src/lib/cawco/SessionSurface.svelte:735` `bg-bg-2` **restated**: the empty detail area: the shell's own ground
+- `src/lib/cawco/accounts/limit-picker-bench.svelte:493` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/address/preview/JumpControl.svelte:37` `bg-bg-2` **restated**: a fixture's dashed control box: its dashed outline marks it, on its page's own ground
+- `src/lib/cawco/aligned-places-frame.svelte:72` `bg-bg-2` **restated**: the panel's body: its Elevated paints it
+- `src/lib/cawco/aligned-places-frame.svelte:102` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/config/EditorFrame.svelte:103` `bg-bg-2` **restated**: the editor's ground: the pane's own
+- `src/lib/cawco/config/SectionFrame.svelte:107` `bg-bg-2` **restated**: a settings section's ground: the pane's own
+- `src/lib/cawco/config/editors/DelegateTypeEditorStage.svelte:28` `bg-bg-2` **restated**: the editor's stage: the pane's own ground
+- `src/lib/cawco/connect/OutputSheet.svelte:202` `bg-bg-2` **restated**: the sheet's body: its side surface paints it
+- `src/lib/cawco/decides/WhoDecides.svelte:156` `bg-bg-2` **restated**: the page's ground: the pane's own
+- `src/lib/cawco/decisions/host/page-card-live.svelte:69` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/fault/states/failed-comment-frame.svelte:64` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/fault/states/failed-decision-frame.svelte:70` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/fault/states/failed-parts-frame.svelte:49` `bg-bg-2` **restated**: a stand-in inside the frame: the frame's ground
+- `src/lib/cawco/fault/states/failed-parts-frame.svelte:54` `bg-bg-2` **restated**: the transcript stand-in: the frame's ground
+- `src/lib/cawco/fault/states/failed-parts-frame.svelte:94` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/graph/DesignGraph.svelte:2223` `bg-bg` **restated**: the graph panel's root: the surface it opens in paints it
+- `src/lib/cawco/graph/StagePane.svelte:107` `bg-bg` **restated**: the stage: the graph's surface paints it
+- `src/lib/cawco/graph/StagePane.svelte:113` `bg-bg` **restated**: the stage's field: the stage's ground
+- `src/lib/cawco/graph/WholeSet.svelte:413` `bg-bg` **restated**: the whole set's field: the graph's surface paints it
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:200` `bg-bg` **restated**: the clear swatch inside its trigger: its sample is its glyph and ring, on the control's own ground
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:244` `bg-bg` **restated**: a shadow swatch inside its trigger: its sample is its shadow, on the control's own ground
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:334` `bg-bg` **restated**: the none swatch: its sample is its dashed outline, on the row's own ground
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:378` `bg-bg` **restated**: a shadow swatch in its row: its sample is its shadow, on the popover's own ground
+- `src/lib/cawco/home/Home.svelte:164` `bg-bg-2` **restated**: Home as a page: the pane's own ground
+- `src/lib/cawco/move/MoveWait.svelte:447` `bg-bg-2` **restated**: the wait's ground: the pane's own
+- `src/lib/cawco/preview/BrowserView.svelte:1326` `bg-bg-2` **restated**: the browser view: the side card's well paints it
+- `src/lib/cawco/preview/BrowserView.svelte:1339` `bg-bg-2` **restated**: the screen's field: the view's ground
+- `src/lib/cawco/preview/FrameDown.svelte:101` `bg-bg-2` **restated**: the down notice's ground: the well it stands in paints it
+- `src/lib/cawco/preview/PreviewPane.svelte:1424` `bg-bg-2` **restated**: a view's ground: the side card's well paints it
+- `src/lib/cawco/preview/PreviewPane.svelte:1448` `bg-bg-2` **restated**: a view's ground: the side card's well paints it
+- `src/lib/cawco/preview/PreviewPane.svelte:1477` `bg-bg-2` **restated**: a view's ground: the side card's well paints it
+- `src/lib/cawco/preview/PreviewPane.svelte:1511` `bg-bg-2` **restated**: a view's ground: the side card's well paints it
+- `src/lib/cawco/preview/PreviewPane.svelte:1552` `bg-bg-2` **restated**: a view's ground: the side card's well paints it
+- `src/lib/cawco/preview/PreviewPane.svelte:1591` `bg-bg-2` **restated**: a view's ground: the side card's well paints it
+- `src/lib/cawco/preview/comments-card-frame.svelte:29` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/project/ProjectConversation.svelte:751` `bg-bg-2` **restated**: the hero's pane: Caw's panel paints it
+- `src/lib/cawco/side/SideSurface.svelte:756` `bg-bg-2` **restated**: inside the well: the well's ground
+- `src/lib/cawco/side/side-pane-frame.svelte:22` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/side/split-frame.svelte:77` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/spawn/LocationSection.svelte:553` `bg-bg-2` **restated**: the folder browser folded open in the field: the field paints its ground, its hairline parts it (a well here would draw a border over its sunk shadow, L6)
+- `src/lib/cawco/spawn/LocationSection.svelte:561` `bg-bg-2` **restated**: the browser's crumb: the browser's ground
+- `src/lib/cawco/spawn/ModelSection.svelte:395` `bg-bg-2` **restated**: the harness rail's column in the field: the field paints its ground, its hairline parts it (a well here would draw a border over its sunk shadow, L6)
+- `src/lib/cawco/spawn/NewSessionForm.svelte:2460` `bg-bg` **restated**: the New Session body: the dialog it stands in paints its ground (the kit popover's `new-session` look)
+- `src/lib/cawco/suggestions/SuggestionsFrame.svelte:60` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte:322` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte:378` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/workspace/PaneDeck.svelte:52` `bg-bg-2` **restated**: the deck under the lifted panes: the shell's own ground
+- `src/lib/cawco/workspace/SessionDetails.svelte:914` `bg-bg-2` **restated**: the details card's head: the popover paints it
+- `src/lib/cawco/workspace/fixtures/SessionTabsFrame.svelte:138` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/lib/cawco/workspace/fixtures/WorkingAreaFrame.svelte:499` `bg-bg-2` **restated**: a story frame's root: the stage's body paints this ground behind every frame (screen-edges.css `body`)
+- `src/routes/(app)/config/+layout.svelte:83` `bg-bg-2` **restated**: the settings ground: the shell's own
+- `src/routes/(app)/config/+layout.svelte:100` `bg-bg-2` **restated**: the settings column: its layout's ground
+- `src/routes/dev/browser-panel/+page.svelte:588` `bg-bg-2` **restated**: a dev page's root: the body paints this ground
+- `src/routes/project/[id]/view/[name]/+page.svelte:108` `bg-bg-2` **restated**: a view page's root: the body paints this ground
+
+### The ground here (`ground-here`) (63)
+
+An opaque ground that hides what lies under it on its own level: a page's or a frame's root over the body (the body paints the screen-edge colour), a sticky head or foot, a fade's backing, a hollow mark's centre. The rule's one named exception, by the kit utility `ground-here` (theme.css), the ladder's `--ground` where it stands. The hand `bg-(--ground)` and `bg-(--surface-ground)` move onto it too.
+
+- `src/lib/cawco/PairingScreen.svelte:44` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/SessionPane.svelte:2497` `bg-(--ground)` **here**: the session pane's column, opaque on its level
+- `src/lib/cawco/Shell.svelte:1625` `bg-(--ground)` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/Shell.svelte:2124` `bg-(--ground)` **here**: the shell's head fade
+- `src/lib/cawco/accounts/figure.ts:300` `bg-bg-2` **here**: a forked chip drawn hollow: its centre hides the lane's line under it
+- `src/lib/cawco/address/NetworkStrip.svelte:40` `bg-bg` **here**: a stop on the strip, hiding the line drawn under the row
+- `src/lib/cawco/address/NetworkStrip.svelte:55` `bg-bg` **here**: a stop on the strip, hiding the line drawn under the row
+- `src/lib/cawco/address/flow/Page.svelte:256` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/address/preview/AddressTrayDesk.svelte:128` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/address/preview/AddressTrayPhone.svelte:74` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/canvas/CanvasStages.svelte:165` `bg-bg` **here**: the docked canvas, an opaque layer over the panel it covers
+- `src/lib/cawco/canvas/canvas-stages-frame.svelte:34` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/caw-settings/caw-seat-frame.svelte:50` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/caw-settings/caw-settings-frame.svelte:133` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/config/StickyFoot.svelte:77` `bg-(--surface-ground)` **here**: the sticky foot, hiding the rows scrolled under it
+- `src/lib/cawco/connect/OutputSheet.svelte:144` `bg-bg-2` **here**: the sheet's head fade, the ground of the body under it
+- `src/lib/cawco/decides/preview/KindsFixture.svelte:199` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/decides/preview/RosterFixture.svelte:48` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/decides/preview/SetupFixture.svelte:226` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/decisions/host/Preview.svelte:867` `bg-bg` **here**: the frame's backing, opaque under the page it draws
+- `src/lib/cawco/decisions/host/Preview.svelte:999` `bg-bg` **here**: the frame's backing, opaque under the page it draws
+- `src/lib/cawco/graph/MoveFace.svelte:1087` `bg-bg` **here**: the sticky lane head, hiding the rows scrolled under it
+- `src/lib/cawco/graph/StagePane.svelte:128` `bg-bg` **here**: the stage's head fade
+- `src/lib/cawco/graph/bench/DirectionsBench.svelte:330` `bg-bg` **here**: a page drawn in a forced scheme: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/bench/DirectionsBench.svelte:377` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/bench/GraphBench.svelte:575` `bg-bg` **here**: a page drawn in a forced scheme: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/bench/GraphBench.svelte:643` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/dials-card-frame.svelte:79` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/dials-frame.svelte:42` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/dials-frame.svelte:52` `bg-bg` **here**: the dials card's head fade
+- `src/lib/cawco/graph/room-faces-frame.svelte:73` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/room-faces-frame.svelte:107` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/tune/TuneFaceBench.svelte:39` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/tune/TuneScreen.svelte:384` `bg-bg` **here**: a page drawn in a forced scheme: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/tune/TuneScreen.svelte:426` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/graph/tune/tune-fixtures.ts:402` `bg-bg` **here** (datum): a fixture's datum: the ground the Tune inspector reports its chip sets, now the ladder's
+- `src/lib/cawco/hang-frames/hang-card-tab-frame.svelte:76` `bg-(--ground)` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/home/UpdateCard.svelte:286` `bg-bg` **here**: the sticky actions, hiding the notes scrolled under them
+- `src/lib/cawco/home/conversation-asks-live.svelte:304` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/home/shapes/HomeBoard.svelte:116` `bg-(--ground)` **here**: Home's board, opaque on its level
+- `src/lib/cawco/home/shapes/HomeTabs.svelte:47` `bg-(--ground)` **here**: Home's tabs, opaque on its level
+- `src/lib/cawco/plan/PlanPane.svelte:164` `bg-bg` **here**: the plan pane's head fade
+- `src/lib/cawco/preview/BrowserView.svelte:1627` `bg-bg-2` **here**: an opaque cover over the screen while it says why
+- `src/lib/cawco/preview/CommentRail.svelte:592` `bg-bg` **here**: the rail's head fade as a sheet
+- `src/lib/cawco/preview/CommentsButton.svelte:103` `bg-bg` **here**: the closed eye's disc, hiding the bubble's corner under it
+- `src/lib/cawco/preview/PinDot.svelte:34` `bg-bg` **here**: the held dot's hollow centre, hiding the pill under it
+- `src/lib/cawco/preview/PlacePick.svelte:90` `bg-bg` **here**: the place pick, an opaque layer over the preview under it
+- `src/lib/cawco/preview/PreviewPane.svelte:1378` `bg-bg-2` **here**: the cover over the page while it loads
+- `src/lib/cawco/preview/pin-question-live.svelte:123` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/project/ProjectConversation.svelte:598` `bg-bg-2` **here**: the panel's bar fade
+- `src/lib/cawco/project/ProjectConversation.svelte:724` `bg-bg` **here**: Preview's layer, opaque over the conversation it stands on
+- `src/lib/cawco/question/question-preview-live.svelte:252` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/side/PageSurface.svelte:51` `bg-bg-2` **here**: a page's head fade in the side card
+- `src/lib/cawco/side/SideSurface.svelte:630` `bg-bg` **here**: the side card's head fade
+- `src/lib/cawco/side/side-pane-frame.svelte:39` `bg-bg` **here**: a stand-in page in the side card: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/side/split-frame.svelte:52` `bg-bg` **here**: a stand-in page in the split: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/spawn/LocationSection.svelte:682` `bg-bg` **here**: the sticky foot, hiding the folders scrolled under it
+- `src/lib/cawco/tab-strips.ts:40` `[&>[data-slot=segment]]:bg-(--ground)` **here**: a strip's segments, opaque on the level they stand on
+- `src/lib/cawco/transcript/parked-prompt-live.svelte:304` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/views/ViewRoutinesFrame.svelte:48` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte:253` `bg-bg` **here**: a stand-in pane: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+- `src/lib/cawco/waiting/preview/SessionWaitingFixture.svelte:343` `bg-bg` **here**: the panel's bar fade
+- `src/routes/dev/skeleton/+page.svelte:149` `bg-bg` **here**: a page's root on level 0, hiding the body under it (the body paints the screen-edge colour, screen-edges.css)
+
+### Kit parts: Table.Cell (3)
+
+A plain cell drawing the kit Table.Cell's open-row well by hand: it becomes `Table.Cell variant="detail"`.
+
+- `src/lib/cawco/views/RoutinesBoard.svelte:941` `group-state-open:bg-bg-2` **table-cell** (detail): an open row's detail cell: the kit Table.Cell's `group-state-open` well by hand on a plain cell
+- `src/lib/cawco/views/RoutinesBoard.svelte:953` `group-state-open:bg-bg-2` **table-cell** (detail): an open row's detail cell: the kit Table.Cell's `group-state-open` well by hand on a plain cell
+- `src/lib/cawco/views/RoutinesBoard.svelte:980` `group-state-open:bg-bg-2` **table-cell** (detail): an open row's detail cell: the kit Table.Cell's `group-state-open` well by hand on a plain cell
+
+### Kit parts: QrCode (2)
+
+A QR code needs its quiet zone light in both schemes for a camera to read it: the kit's QrCode (ui/qr-code) owns it in one place.
+
+- `src/lib/cawco/address/PhoneQr.svelte:46` `bg-bg` **qr**: a QR code's quiet zone: its fill is the code's own contrast (edge.ts), not a ladder ground
+- `src/lib/cawco/preview/PasskeyQr.svelte:148` `bg-bg` **qr**: a QR code's quiet zone: its fill is the code's own contrast (edge.ts), not a ladder ground
+
+### Kit controls (td-3) (6)
+
+A control drawn by hand (a picker's field or trigger): its resting ground becomes the control surface it is (`control control-field`), so it is a finding of `house/no-recipe-outside-kit` until the kit's Select or Input draws it.
+
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:178` `bg-bg-2` **control**: a control drawn by hand: a picker's field; its ground is the control surface's (`control-field`)
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:398` `bg-bg-2` **control**: a control drawn by hand: a picker's trigger; its ground is the control surface's
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:223` `bg-bg-2` **control**: a control drawn by hand: a picker's trigger; its ground is the control surface's
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:178` `bg-bg-2` **control**: a control drawn by hand: the width field; its ground is the control surface's
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:229` `bg-bg-2` **control**: a control drawn by hand: a picker's trigger; its ground is the control surface's
+- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:161` `bg-bg-2` **control**: a control drawn by hand: a picker's trigger; its ground is the control surface's
+
+### Control layers (td-2) (26)
+
+A ground a state scopes (a state variant, a branch a condition picks): a control's layer, not a ground. `house/no-hand-ground` reads resting grounds only; each of these is a finding of `house/no-hand-control-layer`, drained in its own item. Untouched here.
+
+- `src/lib/cawco/PresenceMenu.svelte:135` `bg-bg` **state**: by the presence (`dot === "away"`): the hollow presence dot's centre, hiding the avatar under it
+- `src/lib/cawco/PresenceMenu.svelte:136` `bg-bg` **state**: by the presence (`dot === "appearing"`): the hollow presence dot's centre, hiding the avatar under it
+- `src/lib/cawco/accounts/OrderList.svelte:152` `group-data-held:bg-bg` **state**: a held row's lift, by state (`group-data-held:`); a state-scoped ground no kit class names
+- `src/lib/cawco/blocks/Block.svelte:113` `data-dragging:bg-bg-2` **state**: a dragged block's slot, by state (`data-dragging:`); a state-scoped ground no kit class names
+- `src/lib/cawco/blocks/Block.svelte:130` `data-block-preview:bg-bg` **state**: the drag ghost's head, by state (`data-block-preview:`); a state-scoped ground no kit class names
+- `src/lib/cawco/decides/AddCard.svelte:35` `bg-bg` **state**: the add card raised while its list is open, by state; a state-scoped ground no kit class names
+- `src/lib/cawco/decides/KindTile.svelte:93` `bg-bg` **state**: a kind tile raised while it hands over, by state; a state-scoped ground no kit class names
+- `src/lib/cawco/decides/KindTile.svelte:95` `bg-bg-2` **state**: a kind tile's resting fill, beside a project's wash, by state; a state-scoped ground no kit class names
+- `src/lib/cawco/decides/MemberFace.svelte:35` `bg-bg-2` **state**: a member's face with no hue: a mark's own neutral fill, not a ground
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:288` `bg-bg` **state**: a swatch: its fill is the sample the picker shows (edge.ts)
+- `src/lib/cawco/graph/tune/TuneInkPicker.svelte:402` `bg-bg` **state**: a control drawn by hand: a picker's trigger open; its ground is the control surface's
+- `src/lib/cawco/graph/tune/TuneInspector.svelte:133` `bg-bg` **state**: a control drawn by hand: a pick lifted, the kit's segmented pick (L12)
+- `src/lib/cawco/graph/tune/TuneInspector.svelte:134` `bg-bg-2` **state**: a control drawn by hand: the picks not chosen, the kit's segmented track (L12)
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:227` `bg-bg` **state**: a control drawn by hand: a picker's trigger open; its ground is the control surface's
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:311` `bg-bg-2` **state**: a control drawn by hand: a chosen row's fill, a state layer (M4)
+- `src/lib/cawco/graph/tune/TuneShadowPicker.svelte:352` `bg-bg-2` **state**: a control drawn by hand: a chosen row's fill, a state layer (M4)
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:165` `bg-bg` **state**: a control drawn by hand: a width pick lifted, the kit's segmented pick (L12)
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:166` `bg-bg` **state**: a control drawn by hand: a width pick lifted, the kit's segmented pick (L12)
+- `src/lib/cawco/graph/tune/TuneStrokePicker.svelte:233` `bg-bg` **state**: a control drawn by hand: a picker's trigger open; its ground is the control surface's
+- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:165` `bg-bg` **state**: a control drawn by hand: a picker's trigger open; its ground is the control surface's
+- `src/lib/cawco/graph/tune/TuneTypePicker.svelte:286` `bg-bg-2` **state**: a control drawn by hand: a chosen row's fill, a state layer (M4)
+- `src/lib/cawco/preview/CommentRail.svelte:592` `bg-bg/72` **state**: a see-through fade backing (72%), the ladder's `--glass` where it stands; no kit utility paints it
+- `src/lib/cawco/preview/PinMark.svelte:62` `data-[state=provisional]:bg-bg` **state**: a pin's fill by its state (edge.ts names a pin's mark's ground its own); a state-scoped ground no kit class names
+- `src/lib/cawco/preview/PinMark.svelte:62` `data-[state=unsent]:bg-bg` **state**: a pin's fill by its state (edge.ts names a pin's mark's ground its own); a state-scoped ground no kit class names
+- `src/lib/cawco/side/SideSurface.svelte:630` `bg-bg-2` **state**: the head fade over the card's well, drawn outside the well: it must read the well's ground, a step below where it stands, which no kit utility reads
+- `src/lib/cawco/transcript/AttachmentChips.svelte:138` `hover:bg-bg-2` **state**: a control drawn by hand: a hover fill, the control's layer (M4)
 
 ## Ladder or control recipes named in feature code (37)
 
