@@ -134,6 +134,12 @@
   import { SigninFlow } from "./signin.svelte";
 
   const primary = claimPrimary();
+  /**
+   * A machine row's own sign-in act (its pasted code's Done), as each
+   * machine's panel claims its own (DevicePanel, SigninPanel): the rows
+   * carry the same act, so the first standing draws the primary.
+   */
+  const rowPrimary = claimPrimary({ yields: true });
 
   const words = accountsWords.setup;
 
@@ -545,6 +551,13 @@
   );
   /** Gemini Enterprise: Google sends the browser back to the machine, so the address it lands on is pasted, not a code. */
   const address = $derived(choice?.agy === "oauth-business");
+  /**
+   * No machine signed in yet: the step's act is a machine's sign-in (a
+   * row's, `rowPrimary` and each panel's, or the key's Send key, KeyPanel),
+   * and Continue, which cannot be taken until one is in, stands as the
+   * neutral.
+   */
+  const signingIn = $derived(at === "signIn" && signedIn === 0);
   /** A key not yet on any machine: Send key is the step's one primary, not Continue. */
   const keyFirst = $derived(
     at === "signIn" && choice?.signin === "api-key" && signedIn === 0
@@ -851,7 +864,7 @@
               onclick={next}
               pending={busy}
               pendingLabel={configureWords.saving}
-              seat={keyFirst ? undefined : primary}
+              seat={signingIn ? undefined : primary}
             />
           </div>
         </StickyFoot>
@@ -1217,7 +1230,7 @@
                     bind:value={paste.code}
                   />
                   <Button
-                    seat={primary}
+                    seat={rowPrimary}
                     disabled={paste.url === null || paste.code.trim() === ""}
                     failed={paste.problem !== null}
                     label={accountsWords.signin.done}

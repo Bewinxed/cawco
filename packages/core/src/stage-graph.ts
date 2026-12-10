@@ -86,24 +86,23 @@ export function cutRecords(
 /** What a clip animates, as the panel colours its bar (the `c-clip-*` tokens). */
 export type ClipKind = "size" | "move" | "fade" | "tint" | "effect" | "other";
 
-// golar-ignore-next-line house/no-clip-with-move -- a table from a property to its colour, no animation effect
-const KINDS: Record<string, ClipKind> = {
-  height: "size",
-  "block-size": "size",
-  width: "size",
-  "inline-size": "size",
-  "clip-path": "size",
-  transform: "move",
-  translate: "move",
-  scale: "move",
-  rotate: "move",
-  opacity: "fade",
-  "background-color": "tint",
-  color: "tint",
-  "border-color": "tint",
-  filter: "effect",
-  "box-shadow": "effect",
+/** The properties of each kind, as the panel colours a clip by what it animates. */
+const PROPERTIES_OF: Record<Exclude<ClipKind, "other">, readonly string[]> = {
+  size: ["height", "block-size", "width", "inline-size", "clip-path"],
+  move: ["transform", "translate", "scale", "rotate"],
+  fade: ["opacity"],
+  tint: ["background-color", "color", "border-color"],
+  effect: ["filter", "box-shadow"],
 };
+/** Each property's kind, from `PROPERTIES_OF`. */
+const KINDS = new Map<string, ClipKind>(
+  Object.entries(PROPERTIES_OF).flatMap(([kind, properties]) =>
+    properties.map((property): [string, ClipKind] => [
+      property,
+      kind as ClipKind,
+    ])
+  )
+);
 
 /**
  * The kind of what `properties` animate: the family of the most telling of
@@ -113,7 +112,7 @@ const KINDS: Record<string, ClipKind> = {
 export const clipKindOf = (properties: Iterable<string>): ClipKind => {
   const said = new Set([...properties].map((one) => one.trim()));
   const telling = Object.keys(words.how).find((one) => said.has(one));
-  return (telling && KINDS[telling]) || "other";
+  return (telling && KINDS.get(telling)) || "other";
 };
 
 /** What one property of a clip animates between, as its first and last frames say it (a value the engine computed, in CSS). */

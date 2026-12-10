@@ -25,7 +25,14 @@
   import { quotedScreen } from "../signin-screen";
   import type { PasteSignin } from "./signin.svelte";
 
-  const primary = claimPrimary();
+  /**
+   * Its machine's sign-in is a row's act in a list of machines (the setup's,
+   * an account's machines), each row carrying the same act: it yields, so
+   * the first row standing draws the surface's primary and the others the
+   * neutral, and a way on the surface holds itself steps them all down
+   * (ui/button primary-seat).
+   */
+  const primary = claimPrimary({ yields: true });
 
   let {
     flow,
