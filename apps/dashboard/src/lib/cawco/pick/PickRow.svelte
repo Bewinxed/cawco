@@ -127,7 +127,7 @@
     {:else if detail}
       <span
         data-slot="detail"
-        class="min-w-0 truncate text-tx-2 tabular-nums type-meta group-data-limited:text-caution data-mono:type-code data-mono:leading-sm"
+        class="min-w-0 truncate text-tx-2 tabular-nums type-meta group-data-limited:text-caution data-mono:type-code"
         data-mono={mono || undefined}>{detail}</span
       >
     {/if}

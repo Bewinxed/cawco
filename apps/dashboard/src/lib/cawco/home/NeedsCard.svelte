@@ -619,10 +619,7 @@
           <dt class="text-tx-2">Through</dt>
           <dd class="m-0 wrap-anywhere text-tx">{call.through}</dd>
           <dt class="text-tx-2">Tool</dt>
-          <dd
-            data-slot="tool"
-            class="m-0 type-code leading-sm wrap-anywhere text-tx"
-          >
+          <dd data-slot="tool" class="m-0 type-code wrap-anywhere text-tx">
             {call.tool}
           </dd>
         </dl>
