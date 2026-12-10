@@ -1603,18 +1603,28 @@
 {/snippet}
 
 <Overlays>
-  <!-- As tall as the visible area and standing where it starts, so the
-       composer and a page's footer stand on a keyboard and a pan iOS makes
-       to a field keeps the whole app in view (platform/visible-viewport
-       `floor`): a pan moves it by its `top` (`--shell-top`, which inherits
-       nothing), which lays out its place alone, never what is inside it. As wide
-       as the window, it is the `shell` container the bar's glass takes its
-       form from (BarGlass `@max-desk/shell`): the bar beside a docked rail
-       is narrower than the window, so it could not be. `data-first-paint`
+  <!-- A fixed box as tall as the visible area and standing where it starts
+       (platform/visible-viewport `visible`), so the composer and a page's
+       footer stand on a keyboard and a pan iOS makes to a field keeps the
+       whole app in view. `visible.top` is measured from the box fixed
+       elements stand in, so only a fixed box stands where it says; and out
+       of the page's flow, it never makes the page taller than the window,
+       so no scroll is left once a keyboard goes (an in-flow shell, moved by
+       the window's scroll as well as by its `top`, stood about 400px down
+       the screen after a keyboard's first close, iOS 27.2). A pan moves
+       it by its `top` (`--shell-top`, which inherits nothing), which lays
+       out its place alone, never what is inside it. As wide as the window,
+       it is the `shell` container the bar's glass takes its form from
+       (BarGlass `@max-desk/shell`): the bar beside a docked rail is
+       narrower than the window, so it could not be. `data-first-paint`
        while it still draws the server's answers (first-render.svelte.ts),
        until the release a frame after mount; `data-first-render` from that
        release on, the page drawing its own answers (what the probe kit's
-       page-ready waits for). -->
+       page-ready waits for). Never taller than the window (`100dvh`): the
+       visible area is read a frame after the window resizes, and a
+       home-screen launch's window shrinks once its first frame is up,
+       which drew the shell at the old height for that frame, its foot past
+       the screen's. -->
   <div
     data-slot="shell"
     data-first-paint={firstRender.held || undefined}
@@ -1623,7 +1633,7 @@
     data-under-wide={underSides?.wide || undefined}
     data-under-drawer={underSides?.drawer || undefined}
     data-under-upright={underSides?.upright || undefined}
-    class="@container/shell hang-layer-screen relative top-(--shell-top) flex flex-col h-dvh w-full bg-(--ground) overflow-hidden under:timeline-scope-transcript-head"
+    class="@container/shell hang-layer-screen fixed inset-x-0 top-(--shell-top) flex flex-col h-dvh bg-(--ground) overflow-hidden under:timeline-scope-transcript-head"
     style:height={visibleArea.height > 0
       ? `min(${visibleArea.height}px, 100dvh)`
       : null}
