@@ -78,6 +78,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconArchive, IconDeleteForGood, IconMoonSleep } from "#lib/icons.js";
   import { cn } from "#lib/utils.js";
   import {
@@ -740,9 +741,10 @@
           class={[
             "group col-span-full grid min-h-row-compact grid-cols-subgrid items-center py-0 pr-space-2 pl-space-2 text-tx",
             picks && "rounded-sm",
-            picks && choosing && "hover:bg-ui",
+            picks && choosing && "press-tint",
           ]}
           data-away={row.state === "away" || undefined}
+          data-picking={(picks && choosing) || undefined}
         >
           <span
             data-slot="lead"
@@ -930,6 +932,7 @@
             "flex min-w-0 flex-col gap-space-1",
             look === "card" && "-mx-space-2",
           ]}
+          {@attach highlight({ rows: "[data-picking]" })}
           in:unfold
           out:unfold
         >
@@ -942,8 +945,9 @@
               data-slot="all"
               class={[
                 "flex min-h-row-compact items-center gap-space-2 rounded-sm mark-line ps-space-2 pe-space-2",
-                choosing && "hover:bg-ui",
+                choosing && "press-tint",
               ]}
+              data-picking={choosing || undefined}
               in:unfold
               out:unfold
             >

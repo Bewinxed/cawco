@@ -283,7 +283,7 @@
         </span>
         {#if setupPage}
           <!-- A setup page's title is the project's name, renamed in place. -->
-          <h1 class="m-0 flex min-w-0 flex-auto" data-box>
+          <h1 class="m-0 flex min-w-0 flex-auto type-title text-tx" data-box>
             <SetupTitle drafted={String(props.title ?? "")} />
           </h1>
         {:else}

@@ -41,6 +41,7 @@
   import type { TaskComment } from "#lib/cawco/project-tasks.js";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import tasksLinkTitleBones from "#lib/components/ui/skeleton/bones/tasks-link-title.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -236,7 +237,7 @@
   >
     <!-- mark-line: the glyph, age and link-out stand in cells one title line tall, on the title's first line, beside words that wrap -->
     <div
-      class="group/row relative isolate col-span-full grid grid-cols-subgrid items-start focus-fill-within gap-y-space-1 px-space-2 py-space-2 before:absolute before:inset-0 before:-z-1 before:rounded-sm before:transition-[background-color] before:duration-(--duration-fast) before:ease-in-out hover:not-active:before:bg-ui active:before:bg-ui-2"
+      class="press-tint rounded-sm group/row relative col-span-full grid grid-cols-subgrid items-start focus-fill-within gap-y-space-1 px-space-2 py-space-2"
       data-slot="link-line"
     >
       <span class="mark-cell type-title" data-slot="glyph"
@@ -397,6 +398,7 @@
     data-slot="link-groups"
     style:--links-cols={COLS}
     style:--links-cols-wide={COLS_WIDE}
+    {@attach highlight({ rows: '[data-slot="link-line"]' })}
   >
     {#each groups as group, index (group.mode)}
       <section

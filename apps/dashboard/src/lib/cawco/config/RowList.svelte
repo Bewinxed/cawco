@@ -24,7 +24,10 @@
      grid's keylines (design.css `lead-grid`) inside the ghost's bleed, so
      every SectionRow's lead, text, controls, and `below` note align by
      construction. -->
-<div class="-mx-space-2" {@attach highlight({ rows: '[data-slot="row"]' })}>
+<div
+  class="-mx-space-2"
+  {@attach highlight({ rows: '[data-slot="row"], [data-slot="cover"]' })}
+>
   <ul
     aria-label={label}
     class={[
