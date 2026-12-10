@@ -128,6 +128,7 @@
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
   import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
+  import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
 
   let {
@@ -222,46 +223,45 @@
   });
 </script>
 
-<div
-  bind:this={root}
-  class="@container/leaf level-pane flex h-dvh w-dvw min-w-0 flex-col overflow-hidden bg-(--ground)"
->
-  <div
-    class="relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden contain-layout"
-    data-hang-layer={layer.id}
-    data-slot="leaf"
-  >
-    <PaneTabs {leaf} />
+<div class="flex h-dvh w-dvw">
+  <LadderRoot bind:ref={root}>
     <div
-      class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
-      data-slot="stack"
+      class="relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden contain-layout"
+      data-hang-layer={layer.id}
+      data-slot="leaf"
     >
-      {#key replay}
-        <div class="absolute inset-0 flex" data-slot="pane">
-          <SessionPane
-            active
-            browsing={null}
-            browsingCwd=""
-            browsingHarness="claude"
-            focused
-            viewId={ID}
-            visible
+      <PaneTabs {leaf} />
+      <div
+        class="relative flex min-h-0 min-w-0 flex-auto overflow-hidden"
+        data-slot="stack"
+      >
+        {#key replay}
+          <div class="absolute inset-0 flex" data-slot="pane">
+            <SessionPane
+              active
+              browsing={null}
+              browsingCwd=""
+              browsingHarness="claude"
+              focused
+              viewId={ID}
+              visible
+            />
+          </div>
+        {/key}
+      </div>
+      {#if lent}
+        <!-- The composer's box, as PaneLeaf docks it over the transcript. -->
+        <div class="pointer-events-none absolute inset-0 z-1" data-slot="dock">
+          <Composer
+            fleet={composerFleet}
+            {...composerOf(lent)}
+            showing={ID}
+            trayRows={[
+              { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
+            ]}
           />
         </div>
-      {/key}
+      {/if}
     </div>
-    {#if lent}
-      <!-- The composer's box, as PaneLeaf docks it over the transcript. -->
-      <div class="pointer-events-none absolute inset-0 z-1" data-slot="dock">
-        <Composer
-          fleet={composerFleet}
-          {...composerOf(lent)}
-          showing={ID}
-          trayRows={[
-            { delegatesOf: lent.delegatesOf, id: ID, prompts: lent.prompts },
-          ]}
-        />
-      </div>
-    {/if}
-  </div>
+  </LadderRoot>
 </div>

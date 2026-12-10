@@ -19,6 +19,7 @@
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
   import { hangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
+  import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
 
   let {
     titles,
@@ -138,10 +139,7 @@
   data-hang-layer={layer.id}
   {@attach hover}
 >
-  <div
-    data-slot="leaf"
-    class="@container/leaf level-pane relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden bg-(--ground)"
-  >
+  <LadderRoot data-slot="leaf">
     <PaneTabs {leaf} />
     <div class="flex flex-col gap-space-2 px-space-6 pt-space-4">
       <p class="m-0 type-body text-tx">
@@ -151,5 +149,5 @@
         Next I'll move the stop tray onto the kit's confirm.
       </p>
     </div>
-  </div>
+  </LadderRoot>
 </div>
