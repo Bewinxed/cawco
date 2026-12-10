@@ -49,14 +49,11 @@
 <article
   data-slot="notice"
   aria-label={label}
-  class="group relative grid min-h-control-lg grid-cols-(--columns) items-box-start gap-x-space-3 px-space-3 py-(--pad-block) data-nested:min-h-0"
+  class="group relative grid min-h-control-lg grid-cols-(--columns) items-box-start gap-x-space-3 px-space-3 py-space-3 data-nested:min-h-0 data-nested:py-space-1"
   data-flip="box"
   data-nested={nested || undefined}
   style:--columns="var(--spacing-row-compact) minmax(0, 1fr)"
-  style:--pad-block={nested
-    ? "var(--spacing-space-1)"
-    : "var(--spacing-space-3)"}
-  style:--x-ink={"calc((var(--spacing-space-6) - var(--spacing-icon-16)) / 2 + var(--spacing-icon-16) * 5.25 / 24)"}
+  style:--x-ink={"var(--spacing-notice-row-x-ink)"}
 >
   <span data-slot="lead" class="grid size-row-compact place-items-center"
     >{@render lead()}</span
@@ -66,7 +63,7 @@
   <div
     data-slot="body"
     class="flex min-w-0 flex-col gap-space-1"
-    style:--x-room={"calc(var(--spacing-space-6) - var(--x-ink) + var(--spacing-space-2))"}
+    style:--x-room={"var(--spacing-notice-row-x-room)"}
   >
     {@render children()}
   </div>
@@ -75,9 +72,7 @@
        centres on that. -->
   <span
     data-slot="end"
-    class="absolute end-(--end-edge) top-(--end-top) flex type-label group-data-nested:type-body"
-    style:--end-edge="calc(var(--spacing-space-3) - var(--x-ink))"
-    style:--end-top={"calc(var(--pad-block) + (1lh - var(--spacing-space-6)) / 2)"}
+    class="absolute end-end-edge top-notice-end-top flex type-label group-data-nested:top-notice-end-top-nested group-data-nested:type-body"
   >
     <Button
       data-slot="x"

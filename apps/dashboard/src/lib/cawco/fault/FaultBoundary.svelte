@@ -116,9 +116,8 @@
         <!-- On the composer's pill, where the pill stood: the dock's foot,
              its width and its narrow screen's edges (Composer `dock`). -->
         <div
-          class="pointer-events-none absolute inset-x-0 bottom-(--dock-foot) flex justify-center"
+          class="pointer-events-none absolute inset-x-0 bottom-dock-foot flex justify-center"
           data-safe-bottom
-          style:--dock-foot={"var(--float-foot)"}
         >
           <div
             class={dockShellVariants({
@@ -139,8 +138,8 @@
       {:else if face === "strip"}
         <div
           data-bar-over={barOver || undefined}
-          class="relative z-1 flex min-h-control-md min-w-0 flex-none items-center bg-bg-2 px-space-3 max-desk:data-bar-over:pt-(--bar-room)"
-          style:--bar-room={"calc(var(--spacing-top-bar) + var(--spacing-space-3))"}
+          class="relative z-1 flex min-h-control-md min-w-0 flex-none items-center bg-bg-2 px-space-3 max-desk:data-bar-over:pt-bar-room"
+          style:--bar-room={"var(--spacing-fault-boundary-bar-room)"}
         >
           <div class="min-w-0 flex-1">
             <LineFault

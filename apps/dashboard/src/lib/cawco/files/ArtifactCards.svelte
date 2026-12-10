@@ -87,9 +87,7 @@
   } = $props();
 
   /** A card's least width. */
-  const CARD_MIN = "calc(var(--spacing) * 37)";
   /** The masonry's inset: the rows' edges, less a card's own inset. */
-  const GUTTER = "calc(var(--lead-glyph-pad) - var(--spacing-space-1))";
 
   let box = $state<HTMLDivElement>();
   let width = $state(0);
@@ -277,9 +275,8 @@
        as hold a card at `--card-min` (`count`'s rule, laid out by the grid
        itself so the server's HTML draws them). -->
   <div
-    class="px-(--gutter) pb-space-6"
-    style:--card-min={CARD_MIN}
-    style:--gutter={GUTTER}
+    class="px-artifact-cards-gutter pb-space-6"
+    style:--card-min="var(--spacing-artifact-card-min)"
   >
     <SkeletonOf
       label={waitWords.artifacts}
@@ -297,15 +294,13 @@
       "relative grid gap-x-space-2 pb-space-6",
       view === "list"
         ? "grid-cols-1"
-        : "auto-rows-line grid-flow-dense grid-cols-(--lane-tracks) items-box-start px-(--gutter)",
+        : "auto-rows-line grid-flow-dense grid-cols-(--lane-tracks) items-box-start px-artifact-cards-gutter",
     ]}
     aria-label="Artifacts"
     data-files-cards
     data-files-view={view}
     {onkeydown}
     role="listbox"
-    style:--card-min={CARD_MIN}
-    style:--gutter={GUTTER}
     style:--lane-tracks="repeat({count}, minmax(0, 1fr))"
     {@attach highlight({
       rows: "[data-files-card]",

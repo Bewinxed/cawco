@@ -587,7 +587,7 @@
       }
     )}
   >
-    <div aria-hidden="true" class="h-(--stage-room,0px)"></div>
+    <div aria-hidden="true" class="h-stage-room"></div>
     <!-- The box the drawing stands in is its size after its scale, so a
          scaled drawing leaves no 1:1 box behind to scroll across. -->
     <div
@@ -640,8 +640,7 @@
      as a whole screen on the design graph's stage, its card stands below
      the stage's head (`--stage-room`, its top inset there). -->
 <div
-  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-(--top) [&>*]:flex-1 max-phone:p-0 max-phone:pt-(--stage-room,0px) in-data-cawco-headed:p-0"
-  style:--top="calc(var(--spacing-space-2) + var(--stage-room, 0px))"
+  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-graph-bench-top [&>*]:flex-1 max-phone:p-0 max-phone:pt-stage-room in-data-cawco-headed:p-0"
 >
   <SideSurface
     label="Preview"

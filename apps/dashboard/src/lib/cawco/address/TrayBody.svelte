@@ -29,7 +29,7 @@
     "relative grid min-w-0",
     form === "desk"
       ? deskPad
-      : "max-h-(--sheet-room) overflow-y-auto overscroll-contain px-space-4 pb-safe-space-4",
+      : "max-h-sheet-room overflow-y-auto overscroll-contain px-space-4 pb-safe-space-4",
     layout
   )}
   data-safe-bottom

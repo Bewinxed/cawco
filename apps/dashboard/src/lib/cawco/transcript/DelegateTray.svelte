@@ -1327,11 +1327,7 @@
 <!-- Always laid out, so the row's width is known before its first chip. The
      row stops short of the plan's chip at its end (Composer `--ring-room`);
      the shelf over it spans the whole composer. -->
-<div
-  data-slot="host"
-  class="pointer-events-none pe-(--host-end)"
-  style:--host-end="var(--ring-room, 0px)"
->
+<div data-slot="host" class="pointer-events-none pe-ring-room">
   {#if chips.length && drawn}
     <!-- The row of chips, standing a step off the composer's top edge: no
          surface of its own, one line, never wrapping or scrolling sideways.
@@ -1421,15 +1417,14 @@
           aria-label="More delegates"
           class={floatingSurface({
             class:
-              "absolute start-0 end-(--shelf-end) bottom-(--shelf-foot) z-1 flex flex-col max-h-(--shelf-room) p-0 overflow-clip origin-bottom pointer-events-auto",
+              "absolute start-0 -end-ring-room bottom-(--shelf-foot) z-1 flex flex-col max-h-(--shelf-room) p-0 overflow-clip origin-bottom pointer-events-auto",
           })}
           data-side="top"
           data-state="open"
           id={shelfId}
           inert={held}
           onkeydown={onshelfkey}
-          style:--shelf-end="calc(-1 * var(--ring-room, 0px))"
-          style:--shelf-foot="calc(100% + var(--spacing-space-2))"
+          style:--shelf-foot="var(--spacing-delegate-tray-shelf-foot)"
           style:--shelf-room="{shelfRoom}px"
           bind:this={shelfEl}
           {@attach morph({ rows: true })}

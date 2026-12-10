@@ -23,7 +23,12 @@
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconCopy, IconFork, IconPenLine } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import {
+    CURVE,
+    dur,
+    motionOk,
+    staggered,
+  } from "#lib/platform/motion/curves.svelte.js";
   import { folds } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import {
@@ -844,11 +849,11 @@
     onfocus={reachStrip}
     type="button"
   >
-    <span class="icon-swap w-(--btn-icon) flex-none"
+    <span class="icon-swap w-btn-icon flex-none"
       ><span
         ><svg
           aria-hidden="true"
-          class="size-(--btn-icon)"
+          class="size-btn-icon"
           height="1.2em"
           width="1.2em"
         ></svg></span
@@ -1123,7 +1128,7 @@
           data-opens
           inert={!open}
           data-open={open || undefined}
-          style:--fail-delay="calc(var(--duration-fast) / 3)"
+          style:--fail-delay={staggered(1)}
           class="grid grid-rows-shut opacity-0 data-open:grid-rows-open data-open:opacity-100 data-open:mt-space-2 motion-safe:transition-[grid-template-rows,opacity,margin-block-start] motion-safe:duration-(--duration-slow) motion-safe:ease-out motion-safe:delay-(--fail-delay)"
         >
           <div class="fold-item">

@@ -956,7 +956,7 @@
   <div
     class={[
       "flex min-h-0 flex-col",
-      sheet && "max-h-none flex-auto pt-(--sheet-room)",
+      sheet && "max-h-none flex-auto pt-sheet-room",
     ]}
     style:--ring-ground="var(--color-bg)"
     {@attach morph()}
@@ -1244,14 +1244,13 @@
         </Popover.Trigger>
         <Popover.Content
           align="start"
-          class="w-(--usage-pop-w)"
+          class="w-usage-pop-w"
           collisionPadding={8}
           gap="none"
           onOpenAutoFocus={keepFocus}
           pad="none"
           side="top"
           sideOffset={6}
-          style="--usage-pop-w: min(calc(var(--spacing) * 95), calc(100vw - 2 * var(--spacing-space-2)));"
         >
           {@render limits(false)}
         </Popover.Content>
