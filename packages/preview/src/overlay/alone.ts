@@ -72,7 +72,7 @@ const SHEET = `
     background: oklch(from var(--color-bg) l c h / 0.78);
     -webkit-backdrop-filter: blur(var(--blur-glass)) saturate(1.6);
     backdrop-filter: blur(var(--blur-glass)) saturate(1.6);
-    box-shadow: var(--edge-float-shadow);
+    box-shadow: var(--edge-flat-shadow), var(--float-shadow);
     color: var(--color-tx);
     font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans);
     pointer-events: auto;
