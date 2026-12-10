@@ -1,0 +1,12 @@
+/* Planted: the mono face set alone; the sans face, which stands. A rule
+   takes the mono through its role (`@apply type-code`), which names no
+   face itself. */
+.planted-alone {
+  font-family: var(--font-mono);
+}
+.planted-shorthand {
+  font: var(--font-weight-normal) var(--text-base) / 1.5 var(--font-mono);
+}
+.planted-sans {
+  font-family: var(--font-sans);
+}

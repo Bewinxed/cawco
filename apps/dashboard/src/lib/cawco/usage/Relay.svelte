@@ -259,7 +259,7 @@
         ></span>
         <span
           data-slot="relay-label"
-          class="mono-figure whitespace-nowrap"
+          class="type-code num leading-none whitespace-nowrap"
           data-tick-label>{tick.text}</span
         >
       </span>
