@@ -2913,6 +2913,14 @@
   --spacing-well-start: var(--well-at, 0);
   /* design-board/Layout.svelte: the front plane, its box less how far the planes behind it reach */
   --spacing-plane-room: calc(100% - var(--plane-reach));
+  /* components/ui/drawer (peek), cawco/Shell.svelte: the peek's side sheet, and the room the shell keeps clear of it while it stands open */
+  --spacing-peek-sheet-w: calc(var(--spacing) * 96);
+  /* components/features/DiffView.svelte: the path stops short of the diff's glass of acts at its top trailing corner */
+  --spacing-diff-acts-room: calc(var(--spacing) * 24);
+  /* components/ui/drawer: a top sheet keeps this much of the screen under it */
+  --spacing-drawer-top-room: calc(var(--spacing) * 24);
+  /* components/ui/switch: the track holds its thumb this far clear on every side */
+  --spacing-switch-inset: calc(var(--spacing) * 0.5);
 }
 
 /* Component lengths a component hands on as a variable (a slot its part

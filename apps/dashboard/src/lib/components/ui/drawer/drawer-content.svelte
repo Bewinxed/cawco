@@ -27,9 +27,9 @@
           "vaul-drawer-direction-bottom:h-drawer-max-height drawer-visible-cap",
       },
       /** A side sheet as wide as the room the page gives it (the peek's,
-          `c-peek-sheet-w`, the Shell's trailing pad while it stands open). */
+          `peek-sheet-w`, the Shell's trailing pad while it stands open). */
       width: {
-        peek: "data-[vaul-drawer-direction=right]:w-96",
+        peek: "data-[vaul-drawer-direction=right]:w-peek-sheet-w",
       },
       /** The new-session card: the dialog's theme, no outline,
           and under reduced motion none of vaul's settling transform (its
@@ -289,7 +289,7 @@
        (vite.config.ts, vendorComponentSheets). -->
   <DrawerPrimitive.Content
     class={cn(
-      "steps-float motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-space-4 data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
+      "steps-float motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex flex-col bg-transparent p-space-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-drawer-top-room data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-safe-space-4 data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
       drawerContentVariants({ pad, height, width, closed, look }),
       hosted &&
         "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden data-[vaul-drawer-direction=bottom]:pb-0",
@@ -394,7 +394,7 @@
          bottom sheet's grabber keeps that space-2 above itself as its own
          margin (grabberVariants), as the dialog's sheet's grabber does. -->
     <div
-      class="absolute inset-x-0 top-space-2 z-2 flex flex-col px-4 pt-space-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:pt-0"
+      class="absolute inset-x-0 top-space-2 z-2 flex flex-col px-space-4 pt-space-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:pt-0"
       data-slot="drawer-head"
       {@attach frameSize(
         (node: HTMLElement) => node.offsetHeight,

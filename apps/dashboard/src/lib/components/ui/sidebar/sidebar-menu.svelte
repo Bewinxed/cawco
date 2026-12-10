@@ -4,7 +4,7 @@
 
   /** Its callers' looks: the rail's lists, its rows two pixels apart. */
   const sidebarMenuVariants = tv({
-    variants: { gap: { tight: "gap-0.5" } },
+    variants: { gap: { tight: "gap-space-1" } },
   });
 
   type SidebarMenuLooks = VariantProps<typeof sidebarMenuVariants>;
