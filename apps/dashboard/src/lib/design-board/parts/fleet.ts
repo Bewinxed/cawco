@@ -486,7 +486,7 @@ const named = (
   matched: ["title"],
   project: { id: "p-cockpit", name: "cockpit" },
   score: 1,
-  children: { count: 0, needsYou: 0 },
+  children: { count: 0 },
   lastReport: null,
   machine: { id: machine, name: machine.slice(2) },
   moments: [],

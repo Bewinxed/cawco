@@ -14,7 +14,8 @@
  *   project's board is on its way past its grace;
  * - `loading` until the project's row is read (shown past its grace);
  * - `needs-you` while something of the conversation waits on you (core
- *   `waitingOnYou`): an ask parked, a card or canvas of his in Needs you;
+ *   `shownNeedingYou`): an ask parked, a card or canvas in Needs you, his
+ *   or a delegate's under him;
  * - `working` while it is in a turn;
  * - `sleeping` otherwise while events are off: only your words wake him;
  * - `trying` while an attempt at a task runs again after a failed one;
@@ -610,9 +611,9 @@ export class CawLead {
     if (!this.project) {
       return "loading";
     }
-    // Something of his waits on you (core `waitingOnYou`): an ask, or a
-    // card or canvas of his in Needs you. His row's mark and his tab's
-    // glyph read the same.
+    // Something of his conversation waits on you (core `shownNeedingYou`):
+    // an ask, or a card or canvas in Needs you, his or a delegate's. His
+    // row's mark and his tab's glyph read the same.
     const id = this.conversationId;
     if (id && asksStore.activityOf(id) === "blocked") {
       return "needs-you";
@@ -662,10 +663,14 @@ export class CawLead {
       case "loading":
         return this.#reading() ? "Reading the board…" : null;
       case "needs-you":
-        // Its asks are Approve cards; its cards say what they ask of you.
+        // Its asks are Approve cards; its cards say what they ask of you;
+        // a delegate's ask for you stands in his conversation too.
         return (
           this.asks[0]?.request.presentation.summary ||
           this.cards[0]?.ask ||
+          (this.conversationId &&
+            asksStore.asksUnder(this.conversationId)[0]?.request.presentation
+              .summary) ||
           "Caw asks you something"
         );
       case "working": {

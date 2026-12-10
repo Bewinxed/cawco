@@ -10,62 +10,44 @@ export const ACTIVITIES = ["working", "blocked", "idle"] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
 /**
- * The sessions waiting on the person: each one Needs you lists something
- * of. Every mark that says a session needs you reads this one rule (a tab's
- * glyph, a row's mark, Caw's seat, Find's state, fleet watch's stall sweep,
- * an account's admission), and such a session is `blocked` whatever its
- * turn is doing. Something of a session waits on the person while:
+ * What holds each session on the person: the asks and the Needs you
+ * artifacts of its own that wait on them, each as the caller gave it. A
+ * session held so is held as it rests (hub work-items.ts `onPerson`),
+ * `delegate_list` names what it waits on (delegation-tree.ts), and fleet
+ * watch's stall sweep and an account's admission read it. Something of a
+ * session holds it while:
  *
  * - an ask is parked under it for the person: a permission, a question
  *   `ask` put, a post held for them. One routed to the session's parent
  *   (`routedTo: "parent"`) waits on that agent, not on the person, until
- *   the parent hands it up (the hub's `unroute` takes the routing off).
- *   Given `parentOf`, an ask a delegate parks for the person is under every
- *   session above it too, up to the one the person talks to: its card is
- *   drawn there (the dashboard's SessionPane), however deep it was asked;
+ *   the parent hands it up (the hub's `unroute` takes the routing off);
  * - an artifact it holds is in Needs you (artifact-needs.ts): a decision
  *   page with a card not picked, a design graph's directions not picked.
- *   One put away with Not now
- *   (`parked`) is out of Needs you, and out of here.
+ *   One put away with Not now (`parked`) is out of Needs you, and out of
+ *   here.
  *
- * The daemon's pulse sees only the first: an artifact is the hub's.
+ * The daemon's pulse sees only the first: an artifact is the hub's. Where
+ * the person sees it is {@link shownNeedingYou}'s.
  */
-export const waitingOnYou = (sources: {
-  artifacts: Iterable<Pick<ArtifactNeed, "instanceId" | "parked">>;
-  asks: Iterable<{ instanceId?: string | null; routedTo?: unknown }>;
-  /** The session that started a session, when one did: an ask's chain up its tree. */
-  parentOf?: (instanceId: string) => string | null | undefined;
-}): Set<string> => new Set(waitsOnYou(sources).keys());
-
-/**
- * {@link waitingOnYou}'s rule, with what each session waits on the person
- * for: the asks and the Needs you artifacts that put it there, each as the
- * caller gave it. What a work item's session waits on reads this (hub
- * work-items.ts, delegation-tree.ts), so an ask and a card hold it alike.
- */
-export const waitsOnYou = <
+export const heldOnPerson = <
   A extends { instanceId?: string | null; routedTo?: unknown },
   N extends Pick<ArtifactNeed, "instanceId" | "parked">,
 >(sources: {
   artifacts: Iterable<N>;
   asks: Iterable<A>;
-  /** The session that started a session, when one did: an ask's chain up its tree. */
-  parentOf?: (instanceId: string) => string | null | undefined;
 }): Map<string, { artifacts: N[]; asks: A[] }> => {
-  const waiting = new Map<string, { artifacts: N[]; asks: A[] }>();
+  const held = new Map<string, { artifacts: N[]; asks: A[] }>();
   const of = (id: string) => {
-    let one = waiting.get(id);
+    let one = held.get(id);
     if (!one) {
       one = { artifacts: [], asks: [] };
-      waiting.set(id, one);
+      held.set(id, one);
     }
     return one;
   };
   for (const ask of sources.asks) {
     if (ask.instanceId && ask.routedTo !== "parent") {
-      for (const id of sessionChain(ask.instanceId, sources.parentOf)) {
-        of(id).asks.push(ask);
-      }
+      of(ask.instanceId).asks.push(ask);
     }
   }
   for (const need of sources.artifacts) {
@@ -73,8 +55,31 @@ export const waitsOnYou = <
       of(need.instanceId).artifacts.push(need);
     }
   }
-  return waiting;
+  return held;
 };
+
+/**
+ * The sessions the person sees as needing him: for each session
+ * {@link heldOnPerson} holds, the session at the top of its chain of
+ * parents (`parentOf`), the one he talks to, whose conversation draws what
+ * its delegates at any depth put to him (the dashboard's SessionPane). A
+ * delegate is never one: what it waits on reaches him through its top, so
+ * one ask or card marks one session and is counted once. Every mark that
+ * says a session needs you reads this (a tab's glyph, a row's mark, a
+ * card's tone, the fleet count, Find's state), and such a session is
+ * `blocked` whatever its turn is doing.
+ */
+export const shownNeedingYou = (sources: {
+  artifacts: Iterable<Pick<ArtifactNeed, "instanceId" | "parked">>;
+  asks: Iterable<{ instanceId?: string | null; routedTo?: unknown }>;
+  /** The session that started a session, when one did and it talks to the person through it. */
+  parentOf: (instanceId: string) => string | null | undefined;
+}): Set<string> =>
+  new Set(
+    [...heldOnPerson(sources).keys()].map(
+      (id) => sessionChain(id, sources.parentOf).at(-1) ?? id
+    )
+  );
 
 /**
  * `instanceId` and every session above it, nearest first, by `parentOf`;

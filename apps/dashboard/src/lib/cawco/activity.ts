@@ -11,7 +11,8 @@ import { commonWords } from "@cawco/core/words/common";
  * person is not making progress, whatever its turn state says. One routed
  * to its parent (`routedTo: "parent"`) waits on that agent, not on the
  * person: the session is at work until its parent answers (core
- * `waitingOnYou`).
+ * `heldOnPerson`). A delegate's own `blocked` here is read as working
+ * ({@link sessionActivity}): its asks for the person mark its top.
  */
 export function activityOf(session: {
   pending: readonly { routedTo?: string }[];
@@ -36,14 +37,14 @@ export function activityOf(session: {
 /**
  * What a session's row, tab and seat say it is doing (stores/asks.svelte.ts
  * `activityNow`), from what this page holds of it. Needs you is core
- * `waitingOnYou`'s alone (`waiting`): nothing else here raises it. The
+ * `shownNeedingYou`'s alone (`waiting`): nothing else here raises it. The
  * daemon's pulse says `blocked` for every ask its harness parked, one
  * routed to the session's parent too, so its `blocked` is read as a turn
  * waiting on an answer; whether that answer is the person's, the asks the
  * hub broadcasts say, through `waiting`.
  */
 export function sessionActivity(sources: {
-  /** Core `waitingOnYou` holds it: an ask parked for the person, or a card of it in Needs you. */
+  /** Core `shownNeedingYou` marks it: an ask for the person or a card in Needs you stands in its conversation, its delegates' included. */
   waiting: boolean;
   /** Its project is moving for it. */
   moving: boolean;

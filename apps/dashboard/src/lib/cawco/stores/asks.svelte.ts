@@ -8,7 +8,7 @@
 import {
   type Activity,
   sessionChain,
-  waitingOnYou,
+  shownNeedingYou,
 } from "@cawco/core/activity";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { PermissionResult } from "@cawco/core/session-messages";
@@ -262,14 +262,15 @@ function parentOf(instanceId: string): string | null {
 }
 
 /**
- * The sessions waiting on the person (core `waitingOnYou`): an ask parked
- * under it for the person (not one routed to its parent), its delegates'
- * at any depth included, or an artifact of it in Needs you. The set it gave
- * before while it holds the same sessions, so a frame that moved an ask's
- * words wakes no row's activity.
+ * The sessions the person sees as needing him (core `shownNeedingYou`):
+ * each conversation an ask for him (not one routed to a parent) or an
+ * artifact in Needs you stands under, at any depth, marked on its top
+ * alone ({@link parentOf}); a delegate never. The set it gave before while
+ * it holds the same sessions, so a frame that moved an ask's words wakes
+ * no row's activity.
  */
 const waiting = $derived.by((): ReadonlySet<string> => {
-  const now = waitingOnYou({
+  const now = shownNeedingYou({
     asks: Object.values(sessionsState.sessions).flatMap((target) =>
       target.pending.map((request) => ({
         instanceId: target.instanceId,
@@ -418,8 +419,8 @@ export const asksStore = {
   },
   /**
    * The asks for the person that delegates of `instanceId` parked, at any
-   * depth under it: its pane draws each as its own (core `waitingOnYou`'s
-   * `parentOf`), so an ask asked two deep reaches the session the person
+   * depth under it: its pane draws each as its own (core `shownNeedingYou`
+   * marks it), so an ask asked two deep reaches the session the person
    * talks to as it is asked.
    */
   asksUnder(instanceId: string): BlockedRequest[] {
@@ -444,7 +445,7 @@ export const asksStore = {
         .map((row) => [row.request.requestId, row])
     );
   },
-  /** How many sessions wait on the person (core `waitingOnYou`): asks for them, cards and canvases in Needs you. */
+  /** How many conversations need the person (core `shownNeedingYou`): one per chain top, however many of its delegates' asks and cards stand under it. */
   get waitingCount(): number {
     return waiting.size;
   },

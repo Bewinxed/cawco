@@ -71,6 +71,12 @@ export function sessionStatus(
   if (isStale(instance)) {
     return "away";
   }
+  // Something of its conversation waits on you: a top at rest still holds
+  // what its delegates put to you (core `shownNeedingYou`).
+  const activity = asksStore.activityOf(instance.id);
+  if (activity === "blocked") {
+    return "attn";
+  }
   // At rest with no process: a session put to sleep, or one that stopped
   // (or is stopping: ended, its word says the rest). Listed as finished, it
   // is done.
@@ -80,10 +86,6 @@ export function sessionStatus(
     instance.status === "stopped"
   ) {
     return done ? "done" : "idle";
-  }
-  const activity = asksStore.activityOf(instance.id);
-  if (activity === "blocked") {
-    return "attn";
   }
   if (activity === "working") {
     return "live";

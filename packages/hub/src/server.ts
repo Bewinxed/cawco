@@ -2072,7 +2072,8 @@ export const createServer = (
     stranded,
     takerOf,
     waitPageMoved,
-    waitingNow,
+    heldNow,
+    needsYouNow,
   } = createArtifactEvents(ctx);
   const {
     askedStart,
@@ -9910,9 +9911,7 @@ export const createServer = (
       ) {
         return "an ask of its is open";
       }
-      return waitingNow().has(instanceId)
-        ? "it waits on the person"
-        : undefined;
+      return heldNow().has(instanceId) ? "it waits on the person" : undefined;
     },
     overCap: sessionOverCap,
     place: (project) => caw.placeFor(project),
@@ -10113,7 +10112,7 @@ export const createServer = (
     settle: board.settle,
     live: () => ({
       online: registry.machineIds(),
-      needsYou: [...waitingNow()],
+      needsYou: [...needsYouNow()],
     }),
     waitingFrom: async () => ({
       lane: artifactLane.now(),
@@ -10160,7 +10159,7 @@ export const createServer = (
       // Waiting on someone is no stall: on the person (an ask, a card), or
       // on its parent agent (an ask routed there).
       asking: (instanceId) =>
-        waitingNow().has(instanceId) ||
+        heldNow().has(instanceId) ||
         pending.list().some((ask) => ask.instanceId === instanceId),
       db,
       // An overseer run's item, once it decided.
@@ -12750,7 +12749,7 @@ export const createServer = (
     // A person waits on it (decided 2026-11-19): their last message to it
     // is unanswered, or something of it waits on them (an ask, a card).
     waitedOn: (row) =>
-      waitingNow().has(row.id) || db.personUnanswered(row.id) !== null,
+      heldNow().has(row.id) || db.personUnanswered(row.id) !== null,
     machineName,
     noticed: (notice) => {
       rebalanceNotices.unshift(notice);

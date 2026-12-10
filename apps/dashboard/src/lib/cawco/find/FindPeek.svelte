@@ -168,12 +168,7 @@
     <span data-slot="find-peek-label" class="text-tx-2">delegates</span>
     <span data-slot="value" class="min-w-0 text-tx"
       ><span data-slot="num" class="num">{conversation.children.count}</span
-      >{#if conversation.children.needsYou > 0}<span
-          class="ms-space-3 text-orange font-medium"
-          ><span data-slot="num" class="num"
-            >{conversation.children.needsYou}</span
-          > needs you</span
-        >{/if}</span
+      ></span
     >
   {/if}
   {#if !phone}

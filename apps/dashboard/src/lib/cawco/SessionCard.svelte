@@ -60,12 +60,13 @@
     if (row?.status === "stopping") {
       return "stopping";
     }
-    if (
-      (sessionsStore.session(of)?.pending ?? []).some((each) => !each.routedTo)
-    ) {
+    // Needs you only on the conversation he talks to: a delegate's asks
+    // and cards mark its top (core `shownNeedingYou`), and it reads working.
+    const activity = asksStore.activityOf(of);
+    if (activity === "blocked") {
       return "needs";
     }
-    if (asksStore.activityOf(of) === "working") {
+    if (activity === "working") {
       return "live";
     }
     return row?.status === "stopped" ? "done" : "idle";
@@ -93,9 +94,11 @@
   /** The row the tail ends on: the question waiting, or the failure. */
   const noteOf = (of: string, shownTone: Tone): TailNote | null => {
     if (shownTone === "needs") {
-      const asking = (sessionsStore.session(of)?.pending ?? []).find(
-        (each) => !each.routedTo
-      );
+      // Its own ask for him first, else one a delegate under it put to him.
+      const asking =
+        (sessionsStore.session(of)?.pending ?? []).find(
+          (each) => !each.routedTo
+        ) ?? asksStore.asksUnder(of)[0]?.request;
       if (asking) {
         const text = askDetailOf(asking.toolName, asking.input);
         return { key: `ask:${text}`, kind: "ask", text };

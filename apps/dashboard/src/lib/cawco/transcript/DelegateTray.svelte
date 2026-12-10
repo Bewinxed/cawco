@@ -165,12 +165,6 @@
     if (item.checkQueue) {
       return item.checkQueue.short;
     }
-    // Its own pages waiting on you say "needs you" here, whole; which pages
-    // is its accessible name's, its panel's and its row's under "+N": their
-    // titles have no bound, and the chip stands to its words.
-    if (tone === "needs") {
-      return chip.questions > 0 ? questionWords(chip.questions) : "needs you";
-    }
     return tone === "failed" || tone === "cancelled" ? tone : null;
   };
   const DIGIT = /\d/gu;
@@ -282,24 +276,27 @@
     ].join("");
   }
 
-  /** A chip's tone: its work item's state, or what it waits on (`asked`: an ask put to this session; `needs`: an ask or a card of its own put to you). */
-  type Tone = WorkItemState | "asked" | "needs";
+  /**
+   * A chip's tone: its work item's state, or `asked` while it waits on this
+   * session: an ask routed to it, or one it put to the person or a card of
+   * its in Needs you, which this conversation's composer and waiting row
+   * hold (core `shownNeedingYou`: a delegate never needs you itself).
+   */
+  type Tone = WorkItemState | "asked";
   /** Each tone a live state, as the kit's live glyph plays it. */
   const TONE_GLYPH = {
     starting: "loading",
     running: "working",
     asked: "needs",
-    needs: "needs",
     done: "done",
     failed: "failed",
   } as const satisfies Record<Exclude<Tone, "cancelled">, string>;
   interface Chip {
-    /** Its own artifacts in Needs you (a decision page, a canvas to judge), by title. */
-    cards: string[];
     entry: Entry;
     item: TrayChild;
-    /** What it waits on: its own question or card (needs you), or the question it put to this session. */
+    /** What it waits on: its question or card for the person, which this session holds, else the question it put to this session. */
     question: string;
+    /** How many of its asks and cards wait on the person. */
     questions: number;
     tone: Tone;
   }
@@ -315,8 +312,8 @@
     const pending = sessionsStore.session(item.instanceId)?.pending ?? [];
     const own = pending.filter((each) => !each.routedTo);
     const routed = pending.filter((each) => each.routedTo === "parent");
-    // Its own cards in Needs you wait on you as its own asks do (core
-    // `waitsOnYou`): the hub holds its item for them (work-items.ts `onPerson`).
+    // Its own cards in Needs you hold it as its own asks do (core
+    // `heldOnPerson`): the hub holds its item for them (work-items.ts `onPerson`).
     const cards = needsStore.artifactNeedsOpen.filter(
       (need) => need.instanceId === item.instanceId
     );
@@ -327,9 +324,7 @@
       tone = "cancelled";
     } else if (item.state === "done") {
       tone = "done";
-    } else if (own.length > 0 || cards.length > 0) {
-      tone = "needs";
-    } else if (routed.length > 0) {
+    } else if (own.length > 0 || cards.length > 0 || routed.length > 0) {
       tone = "asked";
     } else if (item.state === "starting") {
       tone = "starting";
@@ -349,8 +344,7 @@
       item,
       tone,
       entry: entered.get(item.instanceId) ?? "none",
-      cards: cards.map((one) => one.title),
-      questions: own.length,
+      questions: own.length + cards.length,
       question,
     };
   };
@@ -702,11 +696,6 @@
       return (row && stopWords(row)) ?? chip.item.stalled;
     }
     switch (chip.tone) {
-      case "needs":
-        return `needs you, ${[
-          ...(chip.questions > 0 ? [questionWords(chip.questions)] : []),
-          ...chip.cards,
-        ].join(", ")}`;
       case "asked":
         return "running, asked this session a question";
       case "cancelled":
@@ -718,8 +707,6 @@
     }
     return chip.tone;
   };
-  const questionWords = (n: number) =>
-    n === 1 ? "1 question" : `${n} questions`;
   const hrefOf = (item: TrayChild) =>
     item.pull?.url ??
     conversationHref(item.instanceId, boardStore.instanceIndex);
@@ -748,13 +735,9 @@
     if (was === tone || (was === undefined && entry === "none")) {
       return {};
     }
-    if (tone === "needs") {
-      return {
-        urgent:
-          questions > 0
-            ? `${item.title} has a question`
-            : `${item.title} needs you`,
-      };
+    // A question for the person, which this conversation now holds.
+    if (tone === "asked" && questions > 0) {
+      return { urgent: `${item.title} has a question` };
     }
     if (item.pull) {
       return was === undefined
@@ -1132,7 +1115,6 @@
       case "running":
         return "working";
       case "asked":
-      case "needs":
         return "needs";
       case "failed":
         return "failed";
@@ -1153,10 +1135,10 @@
 
   /** The row the tail ends on: the question waiting, or the failure. */
   const noteOf = ({ item, tone, question }: Chip): TailNote | null => {
-    if (tone === "needs" || tone === "asked") {
+    if (tone === "asked") {
       return {
         key: `${tone}:${question}`,
-        kind: tone === "needs" ? "ask" : "asked",
+        kind: "asked",
         text: question,
       };
     }
@@ -1273,7 +1255,7 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-none max-w-full not-data-pull:w-(--chip-w) status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip touch-hit flex-none max-w-full not-data-pull:w-(--chip-w) status-failed:text-danger motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
     data-fold-chip={at}
@@ -1353,14 +1335,14 @@
       >
       <!-- A folded delegate's state gives way before its title does. -->
       <span
-        class="flex-initial ms-auto type-meta text-tx-2 whitespace-nowrap min-w-0 overflow-clip text-ellipsis status-needs:text-caution status-failed:text-danger"
+        class="flex-initial ms-auto type-meta text-tx-2 whitespace-nowrap min-w-0 overflow-clip text-ellipsis status-failed:text-danger"
         data-delegate-tray-tone={tone}
         data-status={chip.item.stalled || pullFailing(item) ? "failed" : tone}
         >{stateWords(chip)}</span
       >
       <span
         aria-hidden="true"
-        class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger status-needs:text-caution"
+        class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger"
         data-delegate-tray-tone={tone}
         data-box
         data-status={tone}
@@ -1430,17 +1412,13 @@
                `count` chips out. -->
           <button
             data-fold-more={count}
-            data-needs={chips
-              .slice(chips.length - count)
-              .some((chip) => chip.tone === "needs") || undefined}
             data-slot="more"
             aria-controls={shelfId}
             aria-expanded={shelf}
             aria-label="{count} more delegates"
             class={chipVariants({
               variant: "tray",
-              class:
-                "touch-hit flex-none min-w-0 w-13 justify-center num data-needs:text-caution",
+              class: "touch-hit flex-none min-w-0 w-13 justify-center num",
             })}
             data-tray-chip
             data-key="more"
@@ -1563,7 +1541,7 @@
               >
               <span
                 aria-label={stateWords(openChip)}
-                class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger status-needs:text-caution"
+                class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger"
                 data-delegate-tray-tone={tone}
                 data-box
                 data-status={tone}
@@ -1601,16 +1579,6 @@
                   {waitOf(item)}
                 </p>
               {/if}
-            {/if}
-            {#if tone === "needs"}
-              <div
-                data-slot="acts"
-                class="mt-space-3 flex flex-none gap-space-2"
-              >
-                <Button href={hrefOf(item)} size="sm" variant="primary"
-                  >Open question</Button
-                >
-              </div>
             {/if}
             <!-- A ChatGPT delegate stopped on its plan: its way on, as its
                  transcript line offers it (ChatgptOffer). -->

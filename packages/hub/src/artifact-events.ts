@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { waitsOnYou } from "@cawco/core/activity";
+import { heldOnPerson, shownNeedingYou } from "@cawco/core/activity";
 import type { SendAttachment } from "@cawco/core/attachments";
 import {
   imageBlockOf,
@@ -25,6 +25,7 @@ import { relaunchOf } from "@cawco/core/relaunch";
 import { shortId } from "@cawco/core/short-id";
 import { secondsOf } from "@cawco/core/time";
 import { transcriptUserText } from "@cawco/core/transcript-rules";
+import { isHubParent } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { waitArtifact } from "@cawco/core/wait-targets";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
@@ -585,31 +586,47 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       })
     );
   };
+  /** The asks and Needs you artifacts waiting on the person now, as core activity.ts reads them. */
+  const personSources = () => ({
+    asks: ctx.pending.list().map((envelope) => ({
+      envelope,
+      instanceId: envelope.instanceId,
+      routedTo: envelope.payload.routedTo,
+    })),
+    artifacts: ctx.artifactLane.now().needs,
+  });
   /**
-   * The sessions waiting on the person now (core `waitingOnYou`): an ask
+   * What holds each session on the person now (core `heldOnPerson`): an ask
    * parked under it for the person (not one routed to its parent), or an
-   * artifact of it in Needs you. Find's state, fleet watch's stall sweep and
-   * an account's admission read it, as every screen's mark does.
+   * artifact of it in Needs you. Fleet watch's stall sweep, an account's
+   * admission and a work item's rest read it.
    */
-  const waitsNow = () =>
-    waitsOnYou({
-      asks: ctx.pending.list().map((envelope) => ({
-        envelope,
-        instanceId: envelope.instanceId,
-        routedTo: envelope.payload.routedTo,
-      })),
-      artifacts: ctx.artifactLane.now().needs,
+  const holdsNow = () => heldOnPerson(personSources());
+  const heldNow = (): Set<string> => new Set(holdsNow().keys());
+  /**
+   * The sessions the person sees as needing him now (core
+   * `shownNeedingYou`): each held session's top, the one he talks to. A
+   * session's parent is its row's, never a hub-started run's thing (core
+   * `isHubParent`: such a run talks to the person itself). Find's state reads it.
+   */
+  const needsYouNow = (): Set<string> =>
+    shownNeedingYou({
+      ...personSources(),
+      parentOf: (instanceId) => {
+        const parent = ctx.db.getInstancesByIds([instanceId])[0]
+          ?.parentInstanceId;
+        return parent && !isHubParent(parent) ? parent : null;
+      },
     });
-  const waitingNow = (): Set<string> => new Set(waitsNow().keys());
   /**
    * What session `instanceId` itself waits on the person for now, by the
-   * same rule ({@link waitingNow}): what each of its asks asks, and each
+   * same rule ({@link holdsNow}): what each of its asks asks, and each
    * artifact of it in Needs you at its first open card. A work item's
    * session waiting so is held as it rests (work-items.ts `onPerson`), and
    * `delegate_list` names what it waits on.
    */
   const personWaitOf = (instanceId: string): PersonWait | undefined => {
-    const waits = waitsNow().get(instanceId);
+    const waits = holdsNow().get(instanceId);
     return (
       waits && {
         asks: waits.asks.map((one) => askWhat(one.envelope)),
@@ -1089,7 +1106,8 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     takerOf,
     artifactRefusal,
     decisionsChanged,
-    waitingNow,
+    heldNow,
+    needsYouNow,
     waitPageMoved,
     recordFollows,
     onStage,
