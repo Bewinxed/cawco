@@ -1855,7 +1855,7 @@
                   <DropdownMenu.Root>
                     <DropdownMenu.Trigger
                       aria-label={commonWords.moreFor(viewLabel(view.name))}
-                      class="touch-hit"
+                      class="hitbox pointer-coarse:hitbox:touch-area"
                       size="icon-sm"
                       variant="ghost"
                     >

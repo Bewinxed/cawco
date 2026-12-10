@@ -345,7 +345,7 @@
   /**
    * An end's grip, px wide, and the most it takes a pointer's press: the
    * bar keeps its grips inside it while it is three of either wide. Under a
-   * mouse each grip takes a press 24px across (`pointer-hit`, the house's
+   * mouse each grip takes a press 24px across (`hitbox`, the house's
    * pointer floor), so a 32px bar measured against its grips' 7px stood
    * its two press areas over its whole body, and a drag from its middle
    * took its end.
@@ -447,7 +447,7 @@
           aria-valuenow={Math.round(edge)}
           aria-valuetext={ms(edge)}
           class={[
-            "pointer-hit absolute inset-y-0 grid w-space-2 cursor-ew-resize touch-none place-items-center rounded-xs",
+            "hitbox pointer-fine:hitbox:pointer-area absolute inset-y-0 grid w-space-2 cursor-ew-resize touch-none place-items-center rounded-xs",
             end === "start" ? "start-0" : "end-0",
             // A bar too narrow for its grips stands them outside its ends.
             // Under a finger every end grips outside its bar, its area
@@ -493,7 +493,7 @@
             )}
             aria-valuetext={ms(span.from + offset * (span.to - span.from))}
             class={[
-              "pointer-hit absolute inset-y-0 start-(--at) grid w-space-2 -translate-x-1/2 cursor-ew-resize touch-none place-items-center rtl:translate-x-1/2",
+              "hitbox pointer-fine:hitbox:pointer-area absolute inset-y-0 start-(--at) grid w-space-2 -translate-x-1/2 cursor-ew-resize touch-none place-items-center rtl:translate-x-1/2",
             ]}
             data-slot="leg-end"
             onkeydown={(event) => {

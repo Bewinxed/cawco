@@ -156,7 +156,7 @@
           data-slot="suggestion"
           class={chipVariants({
             class:
-              "inline-grid min-w-control-lg grid-cols-[auto_minmax(0,auto)] content-center items-start border-tx-2 select-none motion-safe:transition-[border-color,background-color,transform] motion-safe:enabled:active:[transform:scale(var(--press-scale))] motion-safe:enabled:data-pressed:[transform:scale(var(--press-scale))]",
+              "inline-grid min-w-control-lg grid-cols-auto-shrink content-center items-start border-tx-2 select-none motion-safe:transition-[border-color,background-color,scale] motion-safe:enabled:active:scale-(--press-scale) motion-safe:enabled:data-pressed:scale-(--press-scale)",
           })}
           onclick={() => onpick(suggestion)}
           type="button"

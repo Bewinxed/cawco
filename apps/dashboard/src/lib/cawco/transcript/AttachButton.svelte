@@ -77,7 +77,7 @@
   <Button
     data-att-btn
     aria-label="Attach a file or image"
-    class="flex-none touch-hit"
+    class="flex-none hitbox pointer-coarse:hitbox:touch-area"
     icon={IconPaperclip}
     onclick={() => input?.click()}
     size="icon-sm"
