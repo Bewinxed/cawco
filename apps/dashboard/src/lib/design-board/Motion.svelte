@@ -6,7 +6,7 @@
    * Each names its tokens and shows what the page computes for the
    * duration. Play all turns every piece at once.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import {
@@ -19,6 +19,7 @@
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import { IconChevronRight, IconSend } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
+  const primary = claimPrimary();
 
   /** Each piece: its duration and curve tokens, and what that pairing moves. */
   const SPECIMENS = [
@@ -189,7 +190,7 @@
             </ToggleGroup.Root>
           {:else if specimen.id === "send"}
             <Button
-              variant="primary"
+              seat={primary}
               doneLabel="Sent"
               icon={IconSend}
               label="Send"

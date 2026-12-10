@@ -1,6 +1,6 @@
 <script lang="ts">
   import { spawnWords } from "@cawco/core/words/spawn";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { chipParts, chipVariants } from "#lib/components/ui/chip/index.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
@@ -17,6 +17,7 @@
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import NsPopover from "./NsPopover.svelte";
   import type { ProjectItem } from "./ns-types";
+  const primary = claimPrimary();
 
   let {
     projects,
@@ -194,7 +195,7 @@
           {spawnWords.form.back}
         </Button>
         <Button
-          variant="primary"
+          seat={primary}
           disabled={!(draft.name.trim() && draft.path.trim())}
           failed={createError !== ""}
           label={spawnWords.project.create}

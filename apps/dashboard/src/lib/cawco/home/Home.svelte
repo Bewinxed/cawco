@@ -19,7 +19,7 @@
    * own beside the desk's row.
    */
   import { untrack } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { IconPlus } from "#lib/icons.js";
   import { page } from "$app/state";
   import { crossIn, crossOut } from "../../platform/motion/curves.svelte";
@@ -35,6 +35,8 @@
   import { home } from "./home-state.svelte";
   import RecentList from "./RecentList.svelte";
   import StatusLine from "./StatusLine.svelte";
+  /** The phone's Start session steps down while another act holds the page (first run's next step). */
+  const primary = claimPrimary({ yields: true });
 
   let {
     variant,
@@ -287,7 +289,7 @@
       style:--dock-fade={"linear-gradient(transparent, var(--color-bg-2) var(--spacing-space-4))"}
     >
       <Button
-        variant="primary"
+        seat={primary}
         class="w-full"
         onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
           newSession(undefined, event.currentTarget)}

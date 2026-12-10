@@ -10,12 +10,13 @@
   import { machineLabel } from "@cawco/core/machine-names";
   import { placePickWords as words } from "@cawco/core/words/place";
   import DirectoryPicker from "#lib/components/features/DirectoryPicker.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Select from "#lib/components/ui/select/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { paneFleet } from "./pane-fleet";
+  const primary = claimPrimary();
 
   let {
     onpick,
@@ -161,7 +162,7 @@
   {/if}
   <div class="flex flex-wrap items-center gap-space-3 pt-space-1">
     <Button
-      variant="primary"
+      seat={primary}
       failed={problem !== null}
       label={words.use}
       pending={saving}

@@ -22,7 +22,7 @@
   import { setupWords } from "@cawco/core/words/onboarding";
   import type { Component } from "svelte";
   import { takeHandOff } from "#lib/cawco/transcript/Prompt.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     type StepInk,
     type StepStatus,
@@ -37,6 +37,7 @@
     type SetupProgress,
     type SetupStep,
   } from "./setup-progress";
+  const primary = claimPrimary();
 
   let {
     progress,
@@ -110,7 +111,7 @@
         label={setupWords.reviewDraft}
         onclick={onreview}
         size="sm"
-        variant="primary"
+        seat={primary}
       />
     </div>
   {/if}

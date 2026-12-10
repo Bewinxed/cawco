@@ -17,7 +17,7 @@
     parseDiffFromFile,
   } from "@pierre/diffs";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import pickersDiffBones from "#lib/components/ui/skeleton/bones/pickers-diff.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -31,6 +31,7 @@
   import { fileName, languageOf } from "./diff-language";
   import { type DiffStyle, diffLayout } from "./diff-layout.svelte";
   import { houseDiff } from "./diff-theme.svelte";
+  const primary = claimPrimary();
 
   interface Props {
     /** How tall the rows stand before they scroll, as a CSS length; the transcript's cap when not given. */
@@ -200,7 +201,7 @@
       >
         <IconAlert class="size-icon-20 shrink-0" />
         <span>The diff did not draw: {failure}</span>
-        <Button data-box onclick={retry} size="sm" variant="primary"
+        <Button data-box onclick={retry} size="sm" seat={primary}
           >{commonWords.tryAgain}</Button
         >
       </div>

@@ -30,11 +30,12 @@
   import FeedbackOptions from "#lib/cawco/config/feedback/FeedbackOptions.svelte";
   import ToolOptions from "#lib/cawco/config/own-tools/ToolOptions.svelte";
   import type { OwnToolPick } from "#lib/cawco/stores/own-tools.svelte.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconFolder } from "#lib/icons.js";
   import Caw from "./Caw.svelte";
   import StepRow from "./StepRow.svelte";
+  const primary = claimPrimary();
 
   export interface FirstRunState {
     /**
@@ -338,7 +339,7 @@
                 onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
                   act.run(event.currentTarget)}
                 size="sm"
-                variant={next === one.id ? "primary" : "neutral"}
+                seat={next === one.id ? primary : undefined}
               />
               {#if one.id === "relay"}
                 <Button
