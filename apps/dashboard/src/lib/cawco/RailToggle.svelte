@@ -14,7 +14,7 @@
    */
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { IconSidebarToggleLinear } from "#lib/icons.js";
+  import { IconSidebarToggle } from "#lib/icons.js";
 
   let {
     away,
@@ -44,6 +44,6 @@
     tone="quiet"
     variant="ghost"
   >
-    <IconSidebarToggleLinear {away} class="rtl:-scale-x-100" />
+    <IconSidebarToggle {away} class="rtl:-scale-x-100" />
   </Button>
 </div>

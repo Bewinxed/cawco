@@ -19,6 +19,7 @@ import {
   zByHand,
 } from "./house-classes.mjs";
 import { kbdByHand, nativePicks } from "./house-elements.mjs";
+import { iconCuts } from "./icon-cut.mjs";
 import { iconSizes } from "./icon-size.mjs";
 import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
@@ -398,6 +399,7 @@ const PLACEMENT_CLASSES = PLACEMENT.filter(
 const FIND = {
   "house/group-not-needs-ancestor": groupNotNeedsAncestor,
   "house/icon-size": iconSizes,
+  "house/icon-cut": iconCuts,
   "house/no-raw-duration-read": rawDurationReads,
   "house/no-dimension-binding": dimensionBindings,
   "house/no-scroll-into-view": scrollIntoViews,
