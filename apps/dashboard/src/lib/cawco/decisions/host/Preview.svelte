@@ -864,7 +864,7 @@
         bind:this={frame}
         class={[
           IMAGE_EDGE,
-          "block rounded-xs border-0 bg-bg transition-opacity duration-(--duration-base) not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)",
+          "block rounded-xs border-0 ground-here transition-opacity duration-(--duration-base) not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)",
           screenTall === null && "max-h-vb-80",
           picture === undefined ? "w-full" : "flex-none",
           tall === null && screenTall === null && "aspect-16/10",
@@ -996,7 +996,7 @@
           <iframe
             bind:this={frame}
             class={[
-              "block rounded-xs border-0 bg-bg transition-opacity duration-(--duration-base)",
+              "block rounded-xs border-0 ground-here transition-opacity duration-(--duration-base)",
               room === null && ["w-full", IMAGE_EDGE],
               tall === null &&
                 screenTall === null &&

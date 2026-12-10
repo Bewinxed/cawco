@@ -68,12 +68,33 @@
 //   `control*`, `pick-key`, `tip`, a `shadow-*` other than `shadow-none`) is
 //   refused, under the same variant; its edge is a ring (`inset-ring`). A
 //   control's transparent border and a hairline rule with no shadow pass.
+// - house/no-hand-ground: a piece takes its ground from where it stands (the
+//   decisions ledger, L3; the owner, 2026-12-03: "it needs to be THE SAME
+//   LEVEL so it's the same color"; 2026-12-10: "why are we still
+//   handrolling"). In feature code a resting ground painted by hand is
+//   refused: the page's ground roles (`bg-bg`, `bg-bg-2`, at any share) and
+//   the ladder's ground read by hand (`bg-(--ground)`,
+//   `bg-(--surface-ground)`). A recess is the kit's Well, a card its
+//   Elevated, a ground its surface already paints is no class at all, and
+//   what must hide what lies under it on its own level (a page's root over
+//   the body, a sticky head, a fade's backing) is `ground-here` (theme.css).
+//   A ground a state scopes is house/no-hand-control-layer's.
+// - house/no-hand-control-layer: a control's layers are the control
+//   surface's (theme.css `control`; the decisions ledger, M4). In feature
+//   code a `bg-*` under `hover:`, `active:`, `can-hover:` or `pressed`, an
+//   `active:scale-*`, and a ground a state scopes (a state variant, a branch
+//   a condition picks, a class directive) are refused.
+// - house/no-recipe-outside-kit: feature code names no surface utility
+//   (e3f4a9f604; the decisions ledger, L4). In feature code the ladder's
+//   and the controls' recipes named by hand (`lift`, `recess`, `surface*`,
+//   `edge-*`, `steps-*`, `control*`, …) are refused: it mounts the kit part
+//   that draws them.
 import fs from "node:fs";
 import path from "node:path";
 import { sitesOf } from "./classes.mjs";
 import { iconImports, isIcon } from "./icon-size.mjs";
 import { MEASURED } from "./measured.mjs";
-import { DASHBOARD } from "./model.mjs";
+import { DASHBOARD, eachNode, parentOf } from "./model.mjs";
 import { declarationsOf, splitVariants } from "./tailwind.mjs";
 
 /** Each class on a class site whose base `refuse` names, with its message. */
@@ -294,6 +315,141 @@ export function bordersOverLift(model) {
   }
   return findings;
 }
+
+const HAND_GROUND =
+  /^(?:bg-bg(?:-2)?(?:\/\S+)?|bg-\((?:--ground|--surface-ground)\))$/u;
+const CLASS_WORD = /[^\s"'`]+/gu;
+const STRINGS = new Set(["Literal", "TemplateElement", "Text"]);
+
+/**
+ * Variants that say where a page is drawn (its width, its scheme, its
+ * pointer, its motion, its direction), never what state a piece is in.
+ */
+const CONTEXT_VARIANT =
+  /^(?:(?:max-|min-)?(?:sm|md|lg|xl|2xl|desk|phone|narrow|wide|tablet)|@.*|\[.*\]|dark|light|print|motion-safe|motion-reduce|rtl|ltr|coarse|fine|(?:any-)?pointer-(?:coarse|fine|none)|portrait|landscape|contrast-(?:more|less)|(?:not-)?forced-colors|theme-flip)$/u;
+
+/** Whether a string node stands in a branch a condition picks (`a ? b : c`, `a && b`, an `if`). */
+function chosenByCondition(model, node) {
+  let child = node;
+  for (let at = parentOf(model, node); at; at = parentOf(model, at)) {
+    if (
+      (at.type === "ConditionalExpression" && child !== at.test) ||
+      (at.type === "LogicalExpression" && child === at.right) ||
+      (at.type === "IfStatement" && child !== at.test) ||
+      at.type === "SwitchCase"
+    ) {
+      return true;
+    }
+    child = at;
+  }
+  return false;
+}
+
+/**
+ * Every ground a feature file paints by hand, read word by word from every
+ * string it writes (a class reaches its element through more than a class
+ * site: a `tint` a fade paints with, a helper's returned string, a map of
+ * classes) and its class directives, each marked by whether a state scopes
+ * it: a state variant (`hover:`, `data-[…]:`, `group-state-open:`), a
+ * branch a condition picks, a class directive.
+ */
+function groundsOf(model, { file = "" } = {}) {
+  if (!isFeature(file)) {
+    return [];
+  }
+  const found = new Map();
+  const take = (name, start, scoped) => {
+    const { base, variants } = splitVariants(name);
+    if (HAND_GROUND.test(base)) {
+      const state = scoped || variants.some((v) => !CONTEXT_VARIANT.test(v));
+      found.set(start, { start, end: start + name.length, name, state });
+    }
+  };
+  eachNode(model, (node) => {
+    if (STRINGS.has(node.type) && typeof node.start === "number") {
+      const raw = model.text.slice(node.start, node.end);
+      const scoped = chosenByCondition(model, node);
+      for (const word of raw.matchAll(CLASS_WORD)) {
+        take(word[0], node.start + word.index, scoped);
+      }
+    }
+  });
+  for (const site of sitesOf(model, { follow: false })) {
+    for (const entry of site.entries.filter((e) => e.directive)) {
+      take(entry.name, entry.start, true);
+    }
+  }
+  return [...found.values()].sort((a, b) => a.start - b.start);
+}
+
+/**
+ * house/no-hand-ground: a resting ground painted by hand, in feature code:
+ * the page's ground roles (`bg-bg`, `bg-bg-2`) and the ladder's ground
+ * read by hand (`bg-(--ground)`, `bg-(--surface-ground)`). A ground a state
+ * scopes is a control's layer, house/no-hand-control-layer's.
+ */
+export const handGrounds = (model, options) =>
+  groundsOf(model, options)
+    .filter((g) => !g.state)
+    .map(({ start, end, name }) => ({
+      start,
+      end,
+      message: `"${name}" paints a ground by hand. A piece takes its ground from where it stands (the decisions ledger, L3): a recess is the kit's Well, a card its Elevated, a ground its surface already paints takes no class, and what must hide what lies under it on its own level (a page's root, a sticky head, a fade's backing) is \`ground-here\`.`,
+    }));
+
+const LAYER_VARIANT = /^(?:hover|active|can-hover|pressed)$/u;
+
+/**
+ * house/no-hand-control-layer: in feature code, a hover or a press drawn by
+ * hand (a `bg-*` under `hover:`, `active:`, `can-hover:` or `pressed`, an
+ * `active:scale-*`) and a ground a state scopes (house/no-hand-ground's
+ * `state`). A control's layers are the control surface's (theme.css
+ * `control`: "A control writes none of these itself"; the decisions
+ * ledger, M4).
+ */
+export function controlLayers(model, { file = "" } = {}) {
+  if (!isFeature(file)) {
+    return [];
+  }
+  const found = new Map();
+  for (const g of groundsOf(model, { file }).filter((x) => x.state)) {
+    found.set(g.start, {
+      start: g.start,
+      end: g.end,
+      message: `"${g.name}" paints a ground by a state, by hand. A state's layer is its control's (theme.css \`control\`, the kit's highlight and picks; the decisions ledger, M4): the piece takes the kit part that draws that state.`,
+    });
+  }
+  const layers = classesWhere((base, entry) => {
+    const { variants } = splitVariants(entry.name);
+    const layer = variants.some((v) => LAYER_VARIANT.test(v));
+    const press = variants.includes("active") && SCALE.test(base);
+    return (layer && base.startsWith("bg-")) || press
+      ? `"${entry.name}" draws a hover or a press by hand. A hover or a press is the control surface's layer (theme.css \`control\`; the decisions ledger, M4): a button takes the kit's Button or \`control\` look, a row the kit's highlight.`
+      : null;
+  })(model);
+  for (const f of layers) {
+    found.set(f.start, f);
+  }
+  return [...found.values()].sort((a, b) => a.start - b.start);
+}
+
+const KIT_RECIPE =
+  /^(?:surface(?:-flow|-step|-arrowed)?|lift(?:-tint|-solid|-ink)?|recess|code-well|glass-ground|tip|pick-key|edge-(?:flat|sunk|field|flow|float|ring)|steps-(?:up|down|float)|control(?:-[a-z]+(?:-[a-z]+)*)?)$/u;
+
+/**
+ * house/no-recipe-outside-kit: in feature code, a ladder or control recipe
+ * named by hand. Feature code mounts the kit's parts (Elevated, Well,
+ * Button, Input, Badge) and names no surface utility (e3f4a9f604; the
+ * decisions ledger, L4).
+ */
+export const recipesOutsideKit = (model, { file = "" } = {}) =>
+  isFeature(file)
+    ? classesWhere((base, entry) =>
+        KIT_RECIPE.test(base)
+          ? `"${entry.name}" names a kit recipe by hand. Feature code names no surface utility (e3f4a9f604): it mounts the kit part that draws it (Elevated or Well for a surface, Button or Input for a control, Badge for a lifted status).`
+          : null
+      )(model)
+    : [];
 
 /** house/focus-by-recipe: a focus drawn by hand in feature code. */
 export const focusByHand = (model, { file = "" } = {}) =>

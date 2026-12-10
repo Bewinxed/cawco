@@ -8,30 +8,19 @@ A rule that lands with breaks still in the code seeds them in `held.json` (`bun 
 
 "Feature code" below is every file under `src/` outside the kit (`src/lib/components/ui/`), `src/lib/tokens/` and the board's foundation sections (`src/lib/design-board/`), which draw the system itself.
 
-## house/no-hand-ground (L3: 175)
+## house/no-hand-ground (L3: 175 → 0)
 
-**Matches:** in feature code, a class whose base is `bg-bg` or `bg-bg-2`, with any variant, with or without a share.
+**Matches:** in feature code, a resting ground painted by hand: `bg-bg` or `bg-bg-2` (with or without a share) and the ladder's ground read by hand (`bg-(--ground)`, `bg-(--surface-ground)`), read from every string the file writes (a class list, a fade's `tint`, a helper's returned string, a map of classes). A ground a state scopes (a state variant, a branch a condition picks, a class directive) is `house/no-hand-control-layer`'s.
 
-**Message:** "A piece takes its ground from where it stands: a ladder recipe in the kit (`lift`, `recess`, `surface-flow`) through its part (Elevated, Well), or none where the ground is its surface's own."
+**Message:** "A piece takes its ground from where it stands: a recess is the kit's Well, a card its Elevated, a ground its surface already paints takes no class, and what must hide what lies under it on its own level is `ground-here`."
 
-**Fixture:** `planted-hand-rolled.svelte`:
+**Fixture:** `planted-house-classes.svelte`: `rounded-sm bg-bg-2 p-space-3` fails; `sticky top-0 ground-here` passes.
 
-```svelte
-<div class="rounded-sm bg-bg-2 p-space-3">…</div>
-```
+**Drain:** person-reads.md, "Grounds painted by hand, sorted onto the ladder", applied by `scripts/codemods/grounds-to-ladder.ts`.
 
-**Drain:** person-reads.md lists the 175. A person sorts them into four kinds:
+## house/no-hand-control-layer (M4: 66, written with 89)
 
-- a well (to `recess` or the kit's Well);
-- a card (to Elevated `panel`);
-- a fill that restates the surface's own ground (deleted);
-- a mask's backing (`bg-bg` under a fade, which reads `--surface-ground` instead).
-
-Then `grounds-to-ladder.ts` applies the sorted list by file:line. The most are in `graph/` (43 in 19 files), `preview/` (20) and the board's own fixtures (19).
-
-## house/no-hand-control-layer (M4: 66)
-
-**Matches:** in feature code, a `bg-*` class under a `hover:`, `active:`, `can-hover:` or `pressed` variant, and an `active:scale-*`. A hover or a press is the control surface's layer (theme.css `control`: "A control writes none of these itself").
+**Matches:** in feature code, a `bg-*` class under a `hover:`, `active:`, `can-hover:` or `pressed` variant, an `active:scale-*`, and a ground a state scopes (house/no-hand-ground's state half). A hover or a press is the control surface's layer (theme.css `control`: "A control writes none of these itself").
 
 **Fixture:**
 
@@ -46,7 +35,7 @@ Then `grounds-to-ladder.ts` applies the sorted list by file:line. The most are i
 
 SessionRow (8), MachinesList (4) and the graph/tune pickers hold the most.
 
-## house/no-recipe-outside-kit (L4: 37)
+## house/no-recipe-outside-kit (L4: 37, written with 49)
 
 **Matches:** in feature code, the ladder and control recipes by name:
 
