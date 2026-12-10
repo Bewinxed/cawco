@@ -1282,7 +1282,7 @@
             replaces it, <Kbd>Esc</Kbd> keeps it
           </span>
           <Button
-            class="touch-hit"
+            class="hitbox pointer-coarse:hitbox:touch-area"
             data-keep
             onclick={() => queued.returnEdit()}
             size="xs"
@@ -1391,7 +1391,7 @@
         aria-label={fieldHint.label}
         class={dockShellVariants({
           class:
-            "group/cin relative z-2 data-places:rounded-t-none p-(--cin-pad) pl-space-3 flex items-end gap-space-2 data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
+            "group/cin relative z-2 data-places:rounded-t-none p-space-2 pl-space-3 flex items-end gap-space-2 data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-transparent data-recalling:shadow-none data-recalling:backdrop-filter-none data-grown:bg-transparent data-grown:border-transparent data-grown:shadow-none data-grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
         })}
         onclickcapture={press.onholdclick}
         oncontextmenu={press.onholdnative}
@@ -1533,7 +1533,7 @@
               aria-label={ask.kind === "parked"
                 ? parkedWords.minimizedLabel(ask.asker, summary)
                 : `Show the question from ${ask.asker}: ${summary}`}
-              class="press-tint touch-hit focus-inset flex min-h-row-compact w-full min-w-0 items-center gap-space-2 rounded-xs border-none bg-transparent p-0 type-label text-caution"
+              class="press-tint hitbox pointer-coarse:hitbox:touch-area focus-inset flex min-h-row-compact w-full min-w-0 items-center gap-space-2 rounded-xs border-none bg-transparent p-0 type-label text-caution"
               onclick={() => grown.restoreAsk()}
               type="button"
               bind:this={grown.askedChip}
@@ -1602,7 +1602,7 @@
           data-folded={fieldFold.folded || undefined}
           data-slot="composer-field"
           class={[
-            "group/field touch-hit relative flex min-w-0 flex-auto",
+            "group/field hitbox pointer-coarse:hitbox:touch-area relative flex min-w-0 flex-auto",
             // A second way to send takes the controls' row under the field,
             // so the words keep the pill's width.
             also ? "basis-full" : "group-data-lead/cin:basis-0",
@@ -1627,7 +1627,7 @@
             }
           }}
         >
-          <!-- The field (MentionField's editable box), above the .touch-hit
+          <!-- The field (MentionField's editable box), above the hitbox
                area, which covers it: a press on the text lands on the field
                itself, so iOS's hold-to-select and its Paste callout reach it;
                the area still takes the pill's padding. It grows with what is
@@ -1770,7 +1770,7 @@
              box as the text above them runs on. On a coarse pointer the gap
              opens to a step more (space-3), so each 34px control's touch area
              reaches 44px before meeting its neighbour's: the touch areas' gap
-             (`--hit-gap-x`, which .touch-hit reads) switches with it. -->
+             (`--hit-gap-x`, which the hitbox area reads) switches with it. -->
         <!-- svelte-ignore a11y_no_static_element_interactions: a press on the controls only keeps the field's focus; the controls are buttons -->
         <!-- biome-ignore lint/a11y/noStaticElementInteractions: a press on the controls only keeps the field's focus; the controls are buttons -->
         <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: a press on the controls only keeps the field's focus; the controls are buttons -->
@@ -1816,7 +1816,10 @@
             aria-disabled={sender.pending || held || undefined}
             aria-label={action ??
               (stops ? "Stop the agent" : transcriptWords.sendMessage)}
-            class={sendVariants({ class: "group/stop select-none touch-hit" })}
+            class={sendVariants({
+              class:
+                "group/stop select-none hitbox pointer-coarse:hitbox:touch-area",
+            })}
             title={action}
             disabled={!(
               busy ||

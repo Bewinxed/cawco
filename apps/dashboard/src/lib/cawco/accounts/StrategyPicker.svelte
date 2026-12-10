@@ -140,7 +140,7 @@
           look: "inset",
           press: true,
           class:
-            "group flex min-w-0 flex-col gap-space-3 text-start aria-checked:edge-ink-accent aria-checked:bg-ui/45",
+            "group flex min-w-0 flex-col gap-space-3 text-start aria-checked:edge-ink-accent aria-checked:bg-ui",
         })}
         data-slot="strategy-picker-card"
         aria-checked={checked}

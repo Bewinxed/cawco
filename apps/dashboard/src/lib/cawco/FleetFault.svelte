@@ -303,7 +303,7 @@
            minimum; measured at 14.6px. -->
           <button
             aria-expanded={expanded}
-            class="select-none group/disclose mark-line touch-hit inline-flex min-h-space-6 items-center gap-space-1 self-start rounded-sm px-space-2 text-sm font-normal opacity-80 ms-auto hover:opacity-100"
+            class="select-none group/disclose mark-line hitbox pointer-coarse:hitbox:touch-area inline-flex min-h-space-6 items-center gap-space-1 self-start rounded-sm px-space-2 text-sm font-normal opacity-80 ms-auto hover:opacity-100"
             data-box
             onclick={() => {
               expanded = !expanded;
@@ -401,7 +401,7 @@
           {:else}
             <button
               aria-expanded={disclosureOpen}
-              class="select-none group/disclose mark-line touch-hit -ms-space-2 inline-flex min-h-space-6 items-center gap-space-1 self-start rounded-sm px-space-2 text-sm font-normal opacity-80 hover:opacity-100"
+              class="select-none group/disclose mark-line hitbox pointer-coarse:hitbox:touch-area -ms-space-2 inline-flex min-h-space-6 items-center gap-space-1 self-start rounded-sm px-space-2 text-sm font-normal opacity-80 hover:opacity-100"
               onclick={() => {
                 disclosureOpen = !disclosureOpen;
               }}

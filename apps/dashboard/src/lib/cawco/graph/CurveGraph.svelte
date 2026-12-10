@@ -178,7 +178,7 @@
       aria-label={words.curvePoint(index + 1)}
       aria-valuetext="{point.x.toFixed(2)}, {point.y.toFixed(2)}"
       class={[
-        "pointer-hit touch-hit absolute start-(--x) top-(--y) size-space-3 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-pill edge-ink-tx-2 bg-bg rtl:translate-x-1/2",
+        "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute start-(--x) top-(--y) size-space-3 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-pill edge-ink-tx-2 bg-bg rtl:translate-x-1/2",
         edgeVariants({ rise: "flow" }),
       ]}
       onkeydown={key(which)}

@@ -135,7 +135,7 @@
   const REMOVE = pressVariants({
     press: "scale",
     class:
-      "select-none grid place-items-center size-icon-20 rounded-xs text-tx-2 flex-none hover:bg-bg-2 hover:text-tx touch-hit pointer-hit",
+      "select-none grid place-items-center size-icon-20 rounded-xs text-tx-2 flex-none hover:bg-bg-2 hover:text-tx hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area",
   });
 </script>
 
