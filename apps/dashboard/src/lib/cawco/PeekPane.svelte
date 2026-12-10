@@ -408,7 +408,9 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 
-  <div class="mark-line flex items-center gap-2 px-4 pb-3 type-meta">
+  <div
+    class="mark-line flex items-center gap-space-2 px-space-4 pb-space-3 type-meta"
+  >
     <SessionMark
       agent={sessionHarness(target.viewId)}
       caw={cawOf(target.viewId)}
@@ -454,7 +456,7 @@
   <RowFault
     again={act?.fault?.again}
     againLabel={act?.fault?.againLabel}
-    class="px-4 pb-3"
+    class="px-space-4 pb-space-3"
     reason={act?.fault?.reason}
   />
 
@@ -468,7 +470,7 @@
     <!-- The house alert (DESIGN.md, Alert: "a compact tinted row, never a
          slab"), in the needs-you pair, inset on the peek's own margins. -->
     <div
-      class="mx-4 mb-3 flex flex-col gap-2 rounded-sm bg-bg-2 px-3 py-2.5 text-orange"
+      class="mx-space-4 mb-space-3 flex flex-col gap-space-2 rounded-sm bg-bg-2 px-space-3 py-space-3 text-orange"
     >
       <p class="type-body">{summary}</p>
       {#if !question && request.presentation.command}
@@ -535,17 +537,21 @@
 
   {#if failed}
     <!-- The failure as the house alert, in the failed pair. -->
-    <p class="mx-4 mb-3 rounded-sm bg-bg-2 px-3 py-2.5 type-body text-red">
+    <p
+      class="mx-space-4 mb-space-3 rounded-sm bg-bg-2 px-space-3 py-space-3 type-body text-red"
+    >
       {row?.lastError || "Failed without saying why."}
     </p>
   {:else if row?.damaged}
     <!-- A damaged record that does not stop the session (its wake-ups), or
          one whose process still runs: said where its failure would be. -->
-    <p class="mx-4 mb-3 rounded-sm bg-bg-2 px-3 py-2.5 type-body text-red">
+    <p
+      class="mx-space-4 mb-space-3 rounded-sm bg-bg-2 px-space-3 py-space-3 type-body text-red"
+    >
       {damagedWords(row.damaged)}
     </p>
   {:else if stale}
-    <p class="border-t border-line px-4 py-3 type-meta text-tx-2">
+    <p class="border-t border-line px-space-4 py-space-3 type-meta text-tx-2">
       {UNKNOWN_HINT}
     </p>
   {/if}
@@ -554,15 +560,15 @@
        Capped, because a peek is a glance — a forty-step plan scrolls inside
        its own section rather than pushing the tail off. -->
   {#if progress && progress.total > 0}
-    <div class="flex flex-col border-t border-line pb-3">
-      <p class="px-4 pt-3 pb-space-1 type-label">
+    <div class="flex flex-col border-t border-line pb-space-3">
+      <p class="px-space-4 pt-space-3 pb-space-1 type-label">
         {planWords.plan}<span class="ms-space-3 text-tx-2"
           >{progress.done} of {progress.total}</span
         >
       </p>
       <div
         data-slot="peek-plan"
-        class="max-h-48 overflow-y-auto overscroll-contain px-4"
+        class="max-h-48 overflow-y-auto overscroll-contain px-space-4"
       >
         <PlanTree nodes={planRows} />
       </div>
@@ -577,7 +583,7 @@
        and drawing the next row over them. -->
   {#key target.viewId}
     <div
-      class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto border-t border-line px-4 py-3 [&>*]:shrink-0"
+      class="flex min-h-0 flex-1 flex-col gap-space-3 overflow-y-auto border-t border-line px-space-4 py-space-3 [&>*]:shrink-0"
       {@attach followTail()}
     >
       {#if session?.loading && tail.length === 0}
@@ -609,7 +615,7 @@
           {:else if message.type === "user.peer"}
             <!-- The one voice worth tinting: what the session was asked. -->
             <p
-              class="line-clamp-4 rounded-lg bg-highlight px-3 py-2 type-body wrap-break-word whitespace-pre-wrap"
+              class="line-clamp-4 rounded-lg bg-highlight px-space-3 py-space-2 type-body wrap-break-word whitespace-pre-wrap"
             >
               {message.content}
             </p>

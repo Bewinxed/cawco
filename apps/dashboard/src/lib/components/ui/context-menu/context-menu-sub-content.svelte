@@ -8,7 +8,7 @@
     variants: {
       min: { standard: "min-w-52" },
       width: { wide: "w-64" },
-      pad: { card: "p-3" },
+      pad: { card: "p-space-3" },
     },
   });
 
