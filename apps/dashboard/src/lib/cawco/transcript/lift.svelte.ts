@@ -157,7 +157,7 @@ function copyAt(words: Node, box: WordsBox): HTMLElement {
   const copy = document.createElement("div");
   // Fixed over the page, cut to each end's box (Tailwind scans this file).
   copy.className = "fixed overflow-hidden pointer-events-none text-tx";
-  copy.style.zIndex = "calc(var(--layer-float) + 10)";
+  copy.style.zIndex = "var(--layer-flight)";
   copy.setAttribute("aria-hidden", "true");
   copy.style.left = `${box.left}px`;
   copy.style.top = `${box.top}px`;

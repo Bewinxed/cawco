@@ -787,7 +787,7 @@
                true, and the one thing that changes it, the machines, where
                the composer stands when there is one. -->
             <div
-              class="absolute inset-x-0 bottom-off-bottom z-40 mx-auto w-composer-w"
+              class="absolute inset-x-0 bottom-off-bottom z-(--layer-dock) mx-auto w-composer-w"
               data-safe-bottom
               in:crossIn
             >
