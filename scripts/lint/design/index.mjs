@@ -347,6 +347,10 @@ function optionsFor(rule, file) {
       return handRolledOptions(rule, file);
     case "house/mono-in-code-role":
     case "house/focus-by-recipe":
+    case "house/type-role":
+    case "house/one-corner-system":
+    case "house/kbd-from-kit":
+    case "house/no-native-pick":
       return { file };
     case "house/no-raw-duration-read":
       return file === "src/lib/platform/motion/curves.svelte.ts" ? null : {};

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { bringIntoView } from "@cawco/core/bring-into-view";
   /**
    * Find (docs/tom/find-and-mention-chosen.md, Option 1 with its must-fixes):
@@ -32,6 +31,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import {
     IconChevronLeft as ChevronLeft,
