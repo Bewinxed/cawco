@@ -8,6 +8,7 @@ import { clipWithMove } from "./clip-move.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
 import { arbitraryLengths, colorShares, levelsByHand } from "./hand-rolled.mjs";
 import {
+  bordersOverLift,
   cornersOffSystem,
   focusByHand,
   hitAreas,
@@ -422,6 +423,7 @@ const FIND = {
   "house/no-native-pick": nativePicks,
   "house/status-role": statusHues,
   "house/z-layer": zByHand,
+  "house/no-border-over-lift": bordersOverLift,
   "house/shadow-from-ladder": shadowsFromLadder,
   "design/no-unknown-classes": unknownClasses,
   "design/no-arbitrary-values": arbitraryValues,
