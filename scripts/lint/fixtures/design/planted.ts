@@ -51,3 +51,14 @@ export const risen = (node: HTMLElement, t: number): Animation =>
     { duration: 0 }
   );
 export const tokenTimes = (ms: number) => ({ delay: ms * 1.5 });
+/**
+ * A curve handed in through a parameter (one a person drew) is data, and
+ * stands; one whose numbers the code wrote, in the template or a `const`,
+ * is a raw curve.
+ */
+export const drawn = (at: readonly number[]): string =>
+  `cubic-bezier(${at.join(", ")})`;
+export const drawnEach = (x1: number, y1: number): string =>
+  `cubic-bezier(${x1}, ${y1}, 0.58, 1)`;
+const HOUSE_CURVE = [0.2, 0, 0, 1];
+export const housed = (): string => `cubic-bezier(${HOUSE_CURVE.join(", ")})`;

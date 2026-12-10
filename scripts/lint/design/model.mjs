@@ -55,7 +55,7 @@ export function reportAt(context, start, end, message) {
 const models = new Map();
 
 /** Every node under `node`, with its parent, depth first. */
-function walk(node, visit, parent = null, key = null) {
+export function walk(node, visit, parent = null, key = null) {
   if (Array.isArray(node)) {
     for (const child of node) {
       walk(child, visit, parent, key);
