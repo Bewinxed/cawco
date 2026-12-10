@@ -25,6 +25,8 @@ export const house = await load("house-classes.mjs");
 export const { focusByHand, hitAreas, iconScales, rhythmOffSteps } = house;
 /** The house element rules' finders (house-elements.mjs). */
 export const elements = await load("house-elements.mjs");
+/** house/icon-cut's reader (icon-cut.mjs). */
+export const iconCut = await load("icon-cut.mjs");
 
 export const DASHBOARD = join(ROOT, "apps/dashboard");
 
