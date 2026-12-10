@@ -318,7 +318,6 @@ export function bordersOverLift(model) {
 
 const HAND_GROUND =
   /^(?:bg-bg(?:-2)?(?:\/\S+)?|bg-\((?:--ground|--surface-ground)\))$/u;
-const CLASS_WORD = /[^\s"'`]+/gu;
 const STRINGS = new Set(["Literal", "TemplateElement", "Text"]);
 
 /**
@@ -345,38 +344,58 @@ function chosenByCondition(model, node) {
   return false;
 }
 
+/** The string node of the file's source that holds `at`, or null. */
+function stringAt(model, at) {
+  if (!model.strings) {
+    model.strings = [];
+    eachNode(model, (node) => {
+      if (STRINGS.has(node.type) && typeof node.start === "number") {
+        model.strings.push(node);
+      }
+    });
+    model.strings.sort((a, b) => a.start - b.start || b.end - a.end);
+  }
+  let found = null;
+  for (const node of model.strings) {
+    if (node.start > at) {
+      break;
+    }
+    if (at < node.end) {
+      found = node;
+    }
+  }
+  return found;
+}
+
 /**
- * Every ground a feature file paints by hand, read word by word from every
- * string it writes (a class reaches its element through more than a class
- * site: a `tint` a fade paints with, a helper's returned string, a map of
- * classes) and its class directives, each marked by whether a state scopes
- * it: a state variant (`hover:`, `data-[…]:`, `group-state-open:`), a
- * branch a condition picks, a class directive.
+ * Every ground a feature file paints by hand, as the class reader reads its
+ * classes (classes.mjs `sitesOf`: a class list, a fade's `tint`, a helper's
+ * returned string, a map of classes, a snippet's argument), each marked by
+ * whether a state scopes it: a state variant (`hover:`, `data-[…]:`,
+ * `group-state-open:`), a branch a condition picks, a class directive.
  */
 function groundsOf(model, { file = "" } = {}) {
   if (!isFeature(file)) {
     return [];
   }
   const found = new Map();
-  const take = (name, start, scoped) => {
-    const { base, variants } = splitVariants(name);
-    if (HAND_GROUND.test(base)) {
-      const state = scoped || variants.some((v) => !CONTEXT_VARIANT.test(v));
-      found.set(start, { start, end: start + name.length, name, state });
-    }
-  };
-  eachNode(model, (node) => {
-    if (STRINGS.has(node.type) && typeof node.start === "number") {
-      const raw = model.text.slice(node.start, node.end);
-      const scoped = chosenByCondition(model, node);
-      for (const word of raw.matchAll(CLASS_WORD)) {
-        take(word[0], node.start + word.index, scoped);
-      }
-    }
-  });
   for (const site of sitesOf(model, { follow: false })) {
-    for (const entry of site.entries.filter((e) => e.directive)) {
-      take(entry.name, entry.start, true);
+    for (const entry of site.entries) {
+      const { base, variants } = splitVariants(entry.name);
+      if (!HAND_GROUND.test(base) || found.has(entry.start)) {
+        continue;
+      }
+      const at = stringAt(model, entry.start);
+      const state =
+        Boolean(entry.directive) ||
+        variants.some((v) => !CONTEXT_VARIANT.test(v)) ||
+        Boolean(at && chosenByCondition(model, at));
+      found.set(entry.start, {
+        start: entry.start,
+        end: entry.end,
+        name: entry.name,
+        state,
+      });
     }
   }
   return [...found.values()].sort((a, b) => a.start - b.start);
