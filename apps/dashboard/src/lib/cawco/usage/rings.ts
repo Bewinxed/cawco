@@ -42,7 +42,7 @@ export const HORIZON_MS = 5 * HOUR_MS;
 export type Part =
   | string
   | { strong: string }
-  /** A measured figure among the words: set in the mono figure face. */
+  /** A measured figure among the words, in tabular figures. */
   | { figure: string }
   | { account: string; color: string };
 

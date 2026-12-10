@@ -132,3 +132,6 @@ shadow-from-ladder/packages/hub/skills/decision-page/kit/page.css:3:3 shadow-fro
 concentric-by-library/apps/dashboard/src/Planted.svelte:6:5 concentric-by-library
 concentric-by-library/apps/dashboard/src/planted.css:3:3 concentric-by-library
 concentric-by-library/apps/dashboard/src/planted.css:4:3 concentric-by-library
+mono-in-code-role/apps/dashboard/src/Planted.svelte:6:5 mono-in-code-role
+mono-in-code-role/apps/dashboard/src/planted.css:5:3 mono-in-code-role
+mono-in-code-role/apps/dashboard/src/planted.css:8:3 mono-in-code-role
