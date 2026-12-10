@@ -9,7 +9,7 @@
    * keys (0.05, Shift 0.01). Letting go hands the four numbers back.
    */
   import type { PointerEventHandler } from "svelte/elements";
-  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
 
   let {
@@ -177,10 +177,11 @@
     <span
       aria-label={words.curvePoint(index + 1)}
       aria-valuetext="{point.x.toFixed(2)}, {point.y.toFixed(2)}"
-      class={[
-        "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute start-(--x) top-(--y) size-space-3 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-pill edge-ink-tx-2 bg-bg rtl:translate-x-1/2",
-        edgeVariants({ rise: "flow" }),
-      ]}
+      class={elevatedVariants({
+        look: "panel",
+        class:
+          "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area absolute start-(--x) top-(--y) size-space-3 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-pill edge-ink-tx-2 rtl:translate-x-1/2 p-0",
+      })}
       onkeydown={key(which)}
       onpointerdown={take(which)}
       role="slider"

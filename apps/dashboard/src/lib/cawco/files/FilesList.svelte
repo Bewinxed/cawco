@@ -60,6 +60,7 @@
   import artifactRowsBones from "#lib/components/ui/skeleton/bones/files-artifact-rows.bones.json";
   import attachmentRowsBones from "#lib/components/ui/skeleton/bones/files-attachment-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconChevronDown,
     IconLayers,
@@ -79,7 +80,6 @@
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import Rail from "#lib/platform/motion/Rail.svelte";
   import { searchArtifacts } from "../artifact-api";
-
   import FindField from "../find/FindField.svelte";
   import { excerptParts } from "../find/find-rows";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
@@ -694,7 +694,9 @@
   {#if artifacts && artifacts.length > 0}
     <Rail
       axis="x"
-      class="flex flex-none gap-space-1 rounded-sm bg-bg-2 p-space-1"
+      class={wellVariants({
+        class: "flex flex-none gap-space-1 rounded-sm p-space-1",
+      })}
       itemClass="hitbox pointer-coarse:hitbox:touch-area press-tint grid size-space-6 place-items-center"
       items={VIEWS}
       label={filesWords.artifactsView}

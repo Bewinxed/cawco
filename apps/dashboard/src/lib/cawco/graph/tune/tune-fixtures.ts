@@ -399,9 +399,9 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
         }),
         {
           bg: {
-            set: "bg-bg",
-            step: "--color-bg",
-            value: "var(--color-bg)",
+            set: "ground-here",
+            step: "--ground",
+            value: "var(--ground)",
           },
           borderWidth: { set: "border", value: "1px" },
           borderColor: {

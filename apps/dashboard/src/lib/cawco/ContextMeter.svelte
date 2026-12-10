@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { NeutralStatus } from "@cawco/core/session-messages";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconSparkles as IconCompact,
     IconLayersMinimal as IconWindow,
@@ -157,7 +158,12 @@
       </p>
     {:else}
       <div class="px-space-3 py-space-3">
-        <div class="flex h-1.5 w-full overflow-hidden rounded-pill bg-bg-2">
+        <div
+          class={wellVariants({
+            flush: true,
+            class: "flex h-1.5 w-full overflow-hidden rounded-pill",
+          })}
+        >
           {#each usage.categories as category, index (category.name)}
             <span
               class="h-full"
