@@ -38,6 +38,7 @@
   import { closer } from "./sheet.svelte";
   import SheetFrame from "./sheet-frame.svelte";
   import SheetOverlay from "./sheet-overlay.svelte";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     ref = $bindable(null),
@@ -97,6 +98,8 @@
       keep?: boolean;
       children: Snippet;
     } = $props();
+  /** A sheet is a surface of its own: it holds one primary (ui/button primary-seat). */
+  provideSeat();
 
   const head = sheetHeadVariants();
   const root = presence();

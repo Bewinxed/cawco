@@ -27,10 +27,11 @@
   import type { Snippet } from "svelte";
   import DraftStages from "#lib/cawco/project/DraftStages.svelte";
   import type { SetupDelegate, Stage } from "#lib/cawco/project/setup-stage.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconNeedsYou, IconSend } from "#lib/icons.js";
+  const primary = claimPrimary();
 
   let {
     name,
@@ -139,7 +140,7 @@
         label={setupWords.answer}
         onclick={onanswer}
         size="sm"
-        variant={barState === "drafting" ? "neutral" : "primary"}
+        seat={barState === "drafting" ? undefined : primary}
       />
     {:else if !drafting}
       <!-- Its own glyph, so the pending spinner takes the glyph's slot and
@@ -153,7 +154,7 @@
         pending={sending}
         pendingLabel={setupPageWords.sending}
         size="sm"
-        variant="primary"
+        seat={primary}
       />
     {/if}
   </div>

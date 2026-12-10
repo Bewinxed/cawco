@@ -33,7 +33,7 @@
    */
   import { untrack } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -95,6 +95,7 @@
   import { readTranscript } from "./stores/transcript-reads.svelte";
   import MessageRow from "./transcript/MessageRow.svelte";
   import type { Message } from "./types";
+  const listPrimary = claimPrimary({ yields: true });
 
   interface Props {
     /** Puts the peek away; the board keeps its place. */
@@ -493,7 +494,8 @@
              in the session — never guessed at from out here; a connect ask
              is answered by signing in, on its card there. -->
         <div class="flex items-center justify-end">
-          <Button href={target.href} size="sm" variant="primary">Answer</Button>
+          <Button href={target.href} size="sm" seat={listPrimary}>Answer</Button
+          >
         </div>
       {:else}
         <!-- The two answers in the kit's button roles, as a permission's
@@ -511,7 +513,7 @@
               : 'Approve'} {summary}"
             onclick={() => accept(request)}
             size="sm"
-            variant="primary"
+            seat={listPrimary}
           >
             <IconTick />
             <span>{request.browserAsk ? askWords.takeOver : "Approve"}</span>

@@ -36,7 +36,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { taskReviewWords as words } from "@cawco/core/words/task-review";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import {
     IconArrowUpRight,
@@ -76,6 +76,7 @@
   import { boardStore } from "../stores/board.svelte";
   import { openBeside } from "./beside.svelte";
   import Presented, { isPresented } from "./stage/Presented.svelte";
+  const primary = claimPrimary();
 
   let {
     projectId,
@@ -582,7 +583,7 @@
       <div data-slot="acts" class="flex flex-wrap items-center gap-space-2">
         {#if ended}
           <Button
-            variant="primary"
+            seat={primary}
             disabled={acting !== null && acting !== "retry"}
             label={commonWords.tryAgain}
             onclick={tryAgain}
@@ -592,7 +593,7 @@
           />
         {:else if deciding && approveTo}
           <Button
-            variant="primary"
+            seat={primary}
             disabled={acting !== null && acting !== "approve"}
             label={words.approve(stageLabel(approveTo.name))}
             onclick={approve}

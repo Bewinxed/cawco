@@ -46,7 +46,7 @@ import { AWAY_AFTER_DEFAULT_MS } from "@cawco/core/notifications";
 import { updatesWords } from "@cawco/core/words/updates";
 import { untrack } from "svelte";
 import { createSubscriber } from "svelte/reactivity";
-import { buttonVariants } from "#lib/components/ui/button/index.js";
+import { claimPrimary, primaryLook } from "#lib/components/ui/button/index.js";
 import { IconDownload } from "#lib/icons.js";
 import { toast } from "#lib/platform/toasts.js";
 import { person } from "../person.svelte";
@@ -100,8 +100,7 @@ function offer(minutes: number): void {
     classes: {
       toast: "flex-wrap",
       content: "basis-full",
-      actionButton: buttonVariants({
-        variant: "primary",
+      actionButton: primaryLook(claimPrimary(), {
         size: "sm",
         class: "[--toast-button-margin-start:0]",
       }),

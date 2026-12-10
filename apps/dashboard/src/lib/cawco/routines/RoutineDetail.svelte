@@ -44,7 +44,7 @@
   import { rowHref } from "#lib/cawco/links.js";
   import Markdown from "#lib/cawco/Markdown.svelte";
   import { since } from "#lib/cawco/rules.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -61,6 +61,7 @@
   } from "./routines-api";
   import ScheduleStrip from "./ScheduleStrip.svelte";
   import { exactOf, scheduleOf } from "./schedule";
+  const primary = claimPrimary();
 
   let {
     routine,
@@ -341,7 +342,7 @@
               )}
             pending={conditionActing === "met"}
             size="xs"
-            variant="primary"
+            seat={primary}
           />
           <Button
             disabled={conditionActing !== null}

@@ -7,7 +7,7 @@
   import { delegateReachWords } from "@cawco/core/words/delegates";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   /**
@@ -66,6 +66,7 @@
   } from "./present";
   import ReportOutputs from "./ReportOutputs.svelte";
   import { trayCard } from "./tray.svelte";
+  const listPrimary = claimPrimary({ yields: true });
 
   let { message }: { message: Message } = $props();
 
@@ -677,7 +678,7 @@
                 pending={busy && answering?.allow === true}
                 pendingLabel={delegateReachWords.allowing}
                 size="sm"
-                variant="primary"
+                seat={listPrimary}
               />
               <Button
                 data-deny

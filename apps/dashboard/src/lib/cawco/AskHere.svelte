@@ -1,7 +1,7 @@
 <script lang="ts">
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
   import { IconShield } from "#lib/icons.js";
@@ -28,6 +28,7 @@
   import AskItems from "./AskItems.svelte";
   import type { Asker, AskHereRequest } from "./ask-here.svelte";
   import RowFault from "./RowFault.svelte";
+  const primary = claimPrimary();
 
   let {
     asker,
@@ -65,7 +66,7 @@
     if (asked?.grant) {
       return "grant";
     }
-    return asked?.destructive ? "destructive" : "primary";
+    return asked?.destructive ? "destructive" : "neutral";
   });
   let running = $state(false);
   /** Why the last run was refused (the question stays), or null. */
@@ -176,6 +177,7 @@
           onclick={accept}
           pending={running}
           pendingLabel={asked.pendingLabel}
+          seat={variant === "neutral" ? primary : undefined}
           size="sm"
           {variant}
         />

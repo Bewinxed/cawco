@@ -8,7 +8,11 @@
   import { memoryDocProblem } from "@cawco/core/fleet";
   import { memoryWords as words } from "@cawco/core/words/memory";
   import Coded from "#lib/cawco/Coded.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    claimPrimary,
+    type PrimaryClaim,
+  } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { IconPlus } from "#lib/icons.js";
@@ -24,16 +28,18 @@
     taken,
     down,
     onsaved,
-    variant = "neutral",
+    primary,
   }: {
     taken: string[];
-    /** Its trigger's role: the section's prominent action, or another. */
-    variant?: "primary" | "neutral";
+    /** Its section's claim on the primary, where its trigger is the section's prominent action. */
+    primary?: PrimaryClaim;
     /** Why the hub cannot take a write, or null: the trigger and the submit
         are disabled on it and say it as their title. */
     down: string | null;
     onsaved: (row: FleetMemoryDocRow) => void;
   } = $props();
+  /** The popover is a surface of its own: its Create is its primary. */
+  const popoverPrimary = claimPrimary();
 
   let expanded = $state(false);
   let path = $state("");
@@ -91,7 +97,12 @@
   }}
   bind:open={expanded}
 >
-  <WriteTrigger {down} icon={IconPlus} label={words.newDocument} {variant} />
+  <WriteTrigger
+    {down}
+    icon={IconPlus}
+    label={words.newDocument}
+    seat={primary}
+  />
   <Popover.Content
     align="end"
     class="max-w-layer-room"
@@ -124,7 +135,7 @@
         </p>
       {/if}
       <Button
-        variant="primary"
+        seat={popoverPrimary}
         class="self-end"
         disabled={down !== null}
         failed={failed !== undefined}
