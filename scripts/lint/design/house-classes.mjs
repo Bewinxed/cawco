@@ -55,6 +55,12 @@
 //   (`text-red`, `bg-green`, `var(--color-orange)`) says neither, so it is
 //   refused: a state takes its role, an identity (a stage, a project, a
 //   chip's kind, a change's added and removed lines) its label.
+// - house/z-layer: the page stacks on its four layers (DESIGN.md, System:
+//   `bar`, `sheet`, `float`, `top`) and the orders theme.css names beside
+//   them (`--layer-dock`, `--layer-flight`, …). A `z-<n>` of 10 or more, or
+//   a z worked out where it is set (`style:--z="calc(…)"`, a `zIndex` or
+//   `z-index` of a `calc()`), is refused; a small local order (`z-1` …
+//   `z-9`) inside one component's own stacking context stands.
 import fs from "node:fs";
 import path from "node:path";
 import { sitesOf } from "./classes.mjs";
@@ -169,6 +175,28 @@ export function statusHues(model) {
         message: `"${m[0]}" ${HUE_MESSAGE}`,
       });
     }
+  }
+  return findings;
+}
+
+const HIGH_Z = /^-?z-(?:\d{2,}|\[[^\]]*\])$/u;
+const Z_SUM =
+  /(?:style:--z[\w-]*=|zIndex\s*[:=]\s*|z-index:\s*)["'`{]*calc\(/gu;
+
+/** house/z-layer: a high z by hand, or a z worked out where it is set. */
+export function zByHand(model) {
+  const findings = classesWhere((base) =>
+    HIGH_Z.test(base)
+      ? `"${base}" stacks by hand. The page stacks on its layers: \`z-(--layer-bar)\`, \`--layer-sheet\`, \`--layer-float\`, \`--layer-top\`, or an order theme.css names beside them (\`--layer-dock\`, \`--layer-flight\`, …); a local order inside one component stays under 10.`
+      : null
+  )(model);
+  for (const m of model.text.matchAll(Z_SUM)) {
+    findings.push({
+      start: m.index,
+      end: m.index + m[0].length,
+      message:
+        "A z worked out where it is set. Name the order once in theme.css beside the four layers (`--layer-<what stands there>`) and read it (`z-(--layer-…)`, `var(--layer-…)`).",
+    });
   }
   return findings;
 }
