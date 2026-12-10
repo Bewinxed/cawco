@@ -109,6 +109,8 @@ const S = {
   badges:
     "the kit's Badge: one step above its surface, a status's ink on the clean lifted ground (badge.svelte, theme.css lift)",
   syntax: "syntax colours (libraries.css + design.css diff washes)",
+  pickEdge:
+    "an off pick's edge (theme.css pick-key, non-text 3:1 WCAG 2.2 SC 1.4.11)",
   strongEdge: "token tx-2 (theme.css, non-text 3:1 WCAG 2.2 SC 1.4.11)",
   inks: "the text inks (theme.css)",
   subtle: "token tx-2 (theme.css)",
@@ -393,6 +395,23 @@ const pairsFor = (): Pair[] => [
     floor: UI,
     source: S.strongEdge,
   })),
+  // An off pick's edge (theme.css `pick-key`): a key one step above the
+  // surface it stands on, its ring the boundary a person reads, against both
+  // the key's own fill and that surface, at every level a pick stands on.
+  ...[-1, 0, 1, 2, 3, 4].flatMap((level) =>
+    (
+      [
+        ["its fill", level + 1],
+        ["its surface", level],
+      ] as const
+    ).map(([what, at]) => ({
+      label: `tx-2 pick-key edge at level ${level} against ${what}`,
+      fg: "tx-2",
+      bg: [groundAt(at)],
+      floor: UI,
+      source: S.pickEdge,
+    }))
+  ),
   // The quiet control edge: no 3:1 floor, held to its shipped figures.
   {
     label: "ui-2 on bg",
