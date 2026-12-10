@@ -4,7 +4,7 @@
  * is marked by its harness's live mark (ui/agent-mark), not a hue.
  *
  * This file is the one place a hue becomes a colour token
- * (`markColour`, `markTint`); every mark, face, ring and tile
+ * (`markColour`, `MARK_INK`, `MARK_TINT`); every mark, face, ring and tile
  * paints through them.
  */
 import type { AccountHue } from "@cawco/core/accounts/kinds";
@@ -43,9 +43,17 @@ export const MARK_INK: Record<MarkHue, string> = {
   red: "text-label-red",
 };
 
-/** A surface faintly tinted with `hue` (theme.css `--color-label-*-tint`). */
-export const markTint = (hue: MarkHue): string =>
-  `var(--color-label-${hue}-tint)`;
+/** The ground class a surface faintly tinted with `hue` takes (theme.css `--color-label-*-tint`), written whole so Tailwind finds each. */
+export const MARK_TINT: Record<MarkHue, string> = {
+  orange: "bg-label-orange-tint",
+  yellow: "bg-label-yellow-tint",
+  green: "bg-label-green-tint",
+  cyan: "bg-label-cyan-tint",
+  blue: "bg-label-blue-tint",
+  purple: "bg-label-purple-tint",
+  magenta: "bg-label-magenta-tint",
+  red: "bg-label-red-tint",
+};
 
 /**
  * A hue the hub stores as a number (1–8: a Who decides member's, a
