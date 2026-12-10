@@ -1,1 +1,1 @@
-export { default as Rail, type RailItem } from "./rail.svelte";
+export { default as Rail } from "./rail.svelte";

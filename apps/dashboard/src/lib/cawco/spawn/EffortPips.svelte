@@ -225,7 +225,11 @@
       data-focus={focused || undefined}
       data-ready={ready || undefined}
       class={[
-        "group hitbox pointer-coarse:hitbox:touch-area hit-edge-hair relative h-control-sm max-phone:h-9.5 cursor-ew-resize touch-none rounded-sm recess transition-control-ring select-none not-data-ready:transition-none data-focus:outline-solid data-focus:outline-2 data-focus:outline-accent data-focus:-outline-offset-2",
+        wellVariants({
+          flush: true,
+          class:
+            "group hitbox pointer-coarse:hitbox:touch-area hit-edge-hair relative h-control-sm max-phone:h-9.5 cursor-ew-resize touch-none rounded-sm transition-control-ring select-none not-data-ready:transition-none data-focus:outline-solid data-focus:outline-2 data-focus:outline-accent data-focus:-outline-offset-2",
+        }),
       ]}
       onpointercancel={() => {
         draft = null;

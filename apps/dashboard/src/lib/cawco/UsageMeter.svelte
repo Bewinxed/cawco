@@ -39,6 +39,7 @@
   import type { AnchorPair } from "#lib/components/ui/anchored.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import linesBones from "#lib/components/ui/skeleton/bones/usage-lines.bones.json";
@@ -877,7 +878,9 @@
     aria-label={cellLabel(ring, c, plan?.said ?? shown)}
     class={[
       "relative col-span-5 grid min-w-0 grid-cols-subgrid grid-rows-(--cell-rows) content-box-start items-box-start rounded-sm p-space-1 transition-[background-color] duration-(--duration-base) ease-out data-carrying:inset-ring data-carrying:inset-ring-tx-2 data-lit:bg-ui motion-reduce:transition-off",
-      ring.state === "limit" && ring.id !== lit && "lift lift-tint ink-danger",
+      ring.state === "limit" &&
+        ring.id !== lit &&
+        elevatedVariants({ look: "tint", class: "ink-danger" }),
     ]}
     data-account={ring.id}
     data-bind={ring.bind}

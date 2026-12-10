@@ -7,6 +7,7 @@
    */
   import type { Snippet } from "svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { speakerAgent } from "../transcript/speaker";
@@ -152,7 +153,10 @@
         data-u
         data-slot="dot"
         aria-hidden="true"
-        class="lead-mark lift-ink dm-tile dm-tile-dot lift lift-tint ink-accent mx-well-x"
+        class={elevatedVariants({
+          look: "tint",
+          class: "lead-mark dm-tile dm-tile-dot ink-accent mx-well-x",
+        })}
         data-box
       >
         <span class="dm-win dm-you-dot"><span class="dm-strip"></span></span>
