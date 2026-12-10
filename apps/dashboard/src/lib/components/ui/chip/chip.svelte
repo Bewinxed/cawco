@@ -14,7 +14,7 @@
      * The lead's box: the look's mark size (ui/chip `--chip-lead`), its mark
      * centred in it; a mark wider than it (a pin's numbered pill) widens it.
      */
-    lead: "grid h-(--chip-lead) min-w-(--chip-lead) flex-none place-items-center",
+    lead: "grid h-chip-lead min-w-chip-lead flex-none place-items-center",
     /** The name takes whatever width the chip is given past its content, so a chip stretched by its list keeps its lead at the start and its trail at the end. */
     name: "min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap",
     /** A name's end kept whole as it truncates (a file's extension). */

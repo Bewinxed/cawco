@@ -412,7 +412,6 @@
       })}
     class="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-bg"
     style:--xy-edge-stroke="var(--color-tx-2)"
-    style:--xy-edge-stroke-width="calc(var(--spacing) * 0.375)"
   >
     <SvelteFlowProvider>
       <div

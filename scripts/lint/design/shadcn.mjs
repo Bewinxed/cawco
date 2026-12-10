@@ -263,15 +263,18 @@ function placesOnly(token, allowedClass) {
   ) {
     return false;
   }
-  // A length on Tailwind's numeric scale (`mt-2`, `w-4`) is none of the
-  // theme's own steps: shadcn's classifier read a spacing scale as the
-  // theme's keys alone, so it held no such class to a group, and a part
-  // took none.
-  // Tailwind writes such a step as a multiple of `--spacing`.
-  return !own.some((d) => NUMERIC_STEP.test(d.value));
+  // A margin is rhythm, on the theme's own steps (DESIGN.md: "rhythm
+  // `p/m/gap/space` stays on `space-*`"); a margin on Tailwind's numeric
+  // scale (`mt-2`), written as a multiple of `--spacing`, is none of them.
+  // A size or a place a caller gives a part (`w-24`, `basis-56`) is the
+  // number scale's, as DESIGN.md has a size only one component needs.
+  return !(
+    own.some((d) => d.property.startsWith("margin")) && NUMERIC_CLASS.test(base)
+  );
 }
 
-const NUMERIC_STEP = /var\(--spacing\)/u;
+/** A class on Tailwind's numeric scale: its value a bare number (`mt-2`, `-ms-1.5`). */
+const NUMERIC_CLASS = /^m(?:[xytrblse]|s|e|bs|be)?-\d+(?:\.\d+)?$/u;
 
 /** Each class on a design-system component that changes how it looks. */
 export function restyle(model, { allowClasses = [] } = {}) {
@@ -428,6 +431,53 @@ export function rawSvgColors(model) {
  * where the theme should name it (house/no-style-sums).
  */
 const STYLE_MATH = /\b(?:calc|min|max|clamp|color-mix)\(/iu;
+/** What makes a sum a design value: a variable other than a layer's, or a unit. */
+const LENGTH_SIGNAL =
+  /var\(--(?!layer-)[\w-]+|\d(?:px|rem|em|%|vw|vh|dvh|svh|lvh|cqi|cqb|cqw|cqh|lh|ch|ex|cap|ms|s)\b/u;
+/** A value's item that is a math function. */
+const MATH_ITEM = /^(?:calc|min|max|clamp|color-mix)\(/iu;
+/** Where a value read through script is one of two branches (`a ? x : y`). */
+const BRANCH = "\u0001";
+
+/**
+ * Whether a style's value works a design value out at its top level: one of
+ * its items, split at spaces and commas outside parentheses, a math function
+ * (`calc(…)`, `clamp(…)`) or a colour mix. A gradient, a clip, a shape, a
+ * grid's tracks or a transform that holds a sum inside is no design value
+ * (the owner's call, 2026-12-10: the rules narrow to lengths and colours).
+ */
+function worksOutAtTop(text) {
+  return text.split(BRANCH).some((branch) => {
+    const items = [];
+    let depth = 0;
+    let current = "";
+    for (const char of branch) {
+      if (char === "(") {
+        depth += 1;
+      } else if (char === ")") {
+        depth -= 1;
+      }
+      if (depth === 0 && (char === " " || char === "," || char === "\n")) {
+        items.push(current);
+        current = "";
+      } else {
+        current += char;
+      }
+    }
+    items.push(current);
+    // One length worked out: a value of one item, that item a math function.
+    // Two or more (a grid's tracks, a shorthand, a pair of places), a
+    // gradient, a clip or a shape holding a sum inside: no design value.
+    const kept = items.map((item) => item.trim()).filter(Boolean);
+    // A stacking order (`calc(var(--layer-top) + 10)`) is a layer's, no
+    // length (house/z-layer holds those).
+    return (
+      kept.length === 1 &&
+      MATH_ITEM.test(kept[0]) &&
+      LENGTH_SIGNAL.test(kept[0])
+    );
+  });
+}
 
 /** What a const's string, or a template's static text, says, as far as it can be read. */
 function carriedText(model, node, seen = new Set()) {
@@ -443,11 +493,11 @@ function carriedText(model, node, seen = new Set()) {
     case "ConditionalExpression":
       return [n.consequent, n.alternate]
         .map((one) => carriedText(model, one, seen) ?? "")
-        .join(" ");
+        .join(BRANCH);
     case "LogicalExpression":
       return [n.left, n.right]
         .map((one) => carriedText(model, one, seen) ?? "")
-        .join(" ");
+        .join(BRANCH);
     case "Identifier": {
       const b = bindingAt(model, n.name, n.start);
       if (!b || seen.has(b) || b.kind !== "const" || !b.init) {
@@ -469,11 +519,14 @@ function carriedText(model, node, seen = new Set()) {
  * text (a measured box, a prop), is a fact of the layout and stands; a bare
  * `var(--token)` names the theme and stands.
  */
-export function styleSums(model) {
-  return inlineStyles(model, { sums: true });
+export function styleSums(model, { measured = [] } = {}) {
+  return inlineStyles(model, { sums: true, measured });
 }
 
-export function inlineStyles(model, { allow = [], sums = false } = {}) {
+export function inlineStyles(
+  model,
+  { allow = [], sums = false, measured = [] } = {}
+) {
   if (model.kind !== "svelte") {
     return [];
   }
@@ -532,11 +585,16 @@ export function inlineStyles(model, { allow = [], sums = false } = {}) {
 
   const judge = (property, at, value, text) => {
     if (sums) {
+      // A length the file measures at run time (measured.mjs), summed with
+      // tokens where it is set.
+      if (measured.includes(property)) {
+        return;
+      }
       const said = text === undefined ? carriedText(model, value) : text;
-      if (said && STYLE_MATH.test(said)) {
+      if (said && worksOutAtTop(said)) {
         report(
           at,
-          `${property} works a value out in the component (${STYLE_MATH.exec(said)?.[0]}…). Name it: a token in apps/dashboard/src/lib/tokens/theme.css, or a utility named for what it is, and use that.`
+          `${property} works a value out in the component (${STYLE_MATH.exec(said.replaceAll(BRANCH, " "))?.[0]}…). Name it: a token in apps/dashboard/src/lib/tokens/theme.css, or a utility named for what it is, and use that.`
         );
       }
       return;

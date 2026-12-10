@@ -73,14 +73,14 @@
   <span
     data-slot="needs-dot"
     aria-hidden="true"
-    class="pointer-events-none absolute z-5 top-(--dot-at) right-(--dot-at) size-1.5 rounded-pill bg-orange"
+    class="pointer-events-none absolute z-5 top-dot-at right-dot-at size-1.5 rounded-pill bg-orange"
   ></span>
   <span
     data-ping
     data-echo
     data-slot="needs-dot"
     aria-hidden="true"
-    class="pointer-events-none absolute z-5 top-(--dot-at) right-(--dot-at) size-1.5 rounded-pill bg-orange opacity-0"
+    class="pointer-events-none absolute z-5 top-dot-at right-dot-at size-1.5 rounded-pill bg-orange opacity-0"
   ></span>
 {/snippet}
 
@@ -126,9 +126,7 @@
     ]}
     data-files-thumb={pictured ? "picture" : "glyph"}
     style:--shape="1 / {shape(artifact)}"
-    style:--hole={waiting
-      ? "calc(calc(var(--spacing) * 1.5) / 2 + calc(var(--spacing) * 0.375))"
-      : undefined}
+    style:--hole={waiting ? "var(--spacing-dot-hole)" : undefined}
     style:--hole-mask={waiting
       ? "radial-gradient(circle at 100% 0, transparent calc(var(--hole) - calc(1px / 4)), var(--color-tx) calc(var(--hole) + calc(1px / 4)))"
       : undefined}
@@ -153,11 +151,7 @@
     <!-- On the picture's top-right corner, the picture cut away round it
          (--status-dot-cut) so the card's own surface shows round it on any
          picture and under the hover and selected washes. -->
-    <span
-      class="contents"
-      style:--dot-at={"calc(var(--spacing-space-1) - calc(var(--spacing) * 1.5) / 2)"}
-      >{@render needsDot()}</span
-    >
+    <span class="contents">{@render needsDot()}</span>
   {/if}
   <span class="mark-line flex min-w-0 items-center gap-space-1 px-space-1">
     <Glyph aria-hidden="true" class="size-icon-16 flex-none text-tx-2" />
@@ -187,7 +181,6 @@
   <span
     class="relative grid size-row-compact flex-none place-items-center text-tx-2"
     data-box
-    style:--dot-at={"calc((var(--spacing-row-compact) - var(--spacing-icon-16)) / 2 - calc(var(--spacing) * 1.5))"}
   >
     <Glyph aria-hidden="true" class="size-icon-16" />
     {#if artifact.pending}{@render needsDot()}{/if}

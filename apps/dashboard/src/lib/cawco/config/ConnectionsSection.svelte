@@ -1031,8 +1031,7 @@
                 <Input
                   aria-label={words.rowKey(labelOf(row), row.account)}
                   autocomplete="off"
-                  class="max-w-(--max-w) grow basis-(--basis)"
-                  style="--max-w: calc(var(--spacing) * 96); --basis: calc(var(--spacing) * 56)"
+                  class="max-w-96 grow basis-56"
                   measure="shrink"
                   required
                   type="password"

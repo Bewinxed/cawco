@@ -95,9 +95,6 @@
   /** Holding a line or two: its bar and that line, and the whole room. Our call: under a quarter, which holds the bar and a line on a phone of 640px or taller. */
   const LOW = [0.22, 1];
   const SHARES = $derived(short ? LOW : HALF);
-  /** Its foot clears the home indicator. */
-  const FOOT =
-    "calc(var(--spacing-space-3) + env(safe-area-inset-bottom, 0px))";
 
   let host = $state<HTMLDivElement>();
   let room = $state(0);
@@ -283,7 +280,7 @@
 
 <div
   bind:this={host}
-  class="pointer-events-none absolute inset-x-0 top-0 z-3 bottom-(--keyboard-lift,0px) overflow-clip in-data-preview-sheet:top-(--side-room)"
+  class="pointer-events-none absolute inset-x-0 top-0 z-3 bottom-keyboard-lift overflow-clip in-data-preview-sheet:top-side-room"
   data-slot="thread-sheet-host"
   onanimationend={moving}
   onanimationstart={moving}
@@ -347,7 +344,6 @@
         })}
         data-slot="thread-sheet"
         style:--sheet-shown="calc(100% - {below}px)"
-        style:--sheet-pb={FOOT}
       >
         <Vaul.Handle
           data-thread-grab
@@ -376,7 +372,7 @@
              to scroll there, the pan went on to the transcript behind. -->
         <div
           class={[
-            "flex min-h-0 min-w-0 flex-1 flex-col gap-space-2 overflow-clip pt-space-2 pb-(--sheet-pb)",
+            "flex min-h-0 min-w-0 flex-1 flex-col gap-space-2 overflow-clip pt-space-2 pb-sheet-pb",
             !flush && "px-space-3",
           ]}
           data-slot="thread-sheet-body"
