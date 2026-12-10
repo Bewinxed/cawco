@@ -6,14 +6,22 @@
 // mono at the sans's size runs about a fifth wider than the words beside it
 // (the tool row's path, 2026-12-06).
 //
-// Two places take the face alone: a field's typed text (an `<input>` or a
-// `<textarea>`, and the kit's Input and Textarea `face="mono"`), which keeps
-// the field's own size so iOS does not zoom into it (`text-input-floor`);
-// and code shown at a title's or a KPI's size (`type-title font-mono`, a
-// pairing code's `type-kpi font-mono`), which stands on its own line at its
-// role's size, with no sans beside it to outrun (house/type-role gives code
-// no size of its own past the code role).
+// It reads feature code, as the house's other class rules do: the kit and
+// the board's foundations draw the system itself, and their specimens and
+// drawings show a face as a sample (the board's type specimen sets the mono
+// at the size it is judged at; the kit's skeleton draws rows of Braille
+// glyphs in the mono's even advance, no text a person reads). The kit's
+// Input and Textarea, which set it by their `face="mono"`, stand there too.
+//
+// In feature code two places take the face alone: a field's typed text (an
+// `<input>` or a `<textarea>`), which keeps the field's own size so iOS does
+// not zoom into it (`text-input-floor`); and code shown at a title's or a
+// KPI's size (`type-title font-mono`, a pairing code's `type-kpi
+// font-mono`), which stands on its own line at its role's size, with no sans
+// beside it to outrun (house/type-role gives code no size of its own past
+// the code role).
 import { sitesOf } from "./classes.mjs";
+import { isFeature } from "./house-classes.mjs";
 import { splitVariants } from "./tailwind.mjs";
 
 const MONO_FAMILY =
@@ -22,14 +30,8 @@ const MONO_FAMILY =
 const FIELDS = new Set(["input", "textarea"]);
 /** The display roles a code may be set in, in the mono face. */
 const DISPLAY = new Set(["type-title", "type-kpi"]);
-/** The kit parts that are those fields. */
-const FIELD_PARTS = new Set([
-  "src/lib/components/ui/input/input.svelte",
-  "src/lib/components/ui/textarea/textarea.svelte",
-]);
-
 export function monoInCodeRole(model, { file }) {
-  if (FIELD_PARTS.has(file)) {
+  if (!isFeature(file)) {
     return [];
   }
   const findings = [];
