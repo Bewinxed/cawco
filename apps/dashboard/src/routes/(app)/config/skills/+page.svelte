@@ -569,10 +569,10 @@
 {/snippet}
 
 <SectionFrame problem={store.fleet.error} ready={fleet !== null} {section}>
-  {#snippet actions(down, look)}
+  {#snippet actions(down, primary)}
     <FetchSkillPopover
       {down}
-      variant={look}
+      {primary}
       onasking={(name) => store.asking(`skill:${name}`)}
       onsaved={fetchedSkill}
       skills={fleet ? skills : null}
@@ -641,7 +641,7 @@
         {#snippet more(look)}
           <FetchSkillPopover
             down={hubDown()}
-            variant={look.variant}
+            primary={look.seat}
             onasking={(name) => store.asking(`skill:${name}`)}
             onsaved={fetchedSkill}
             skills={fleet ? skills : null}

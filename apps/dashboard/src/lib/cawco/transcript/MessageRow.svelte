@@ -1,6 +1,10 @@
 <script lang="ts" module>
   import { traitsOf } from "@cawco/core/harness/traits";
-  import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    buttonVariants,
+    claimPrimary,
+  } from "#lib/components/ui/button/index.js";
   import { accountMark, markColour } from "../mark";
 
   /** A strip button's box before the strip is built (`stripBuilt`): the kit's ghost `icon-sm`, as the Button draws it. */
@@ -86,6 +90,7 @@
     type SendRecovery,
   } from "./send-recovery.svelte";
   import Thinking from "./Thinking.svelte";
+  const primary = claimPrimary();
 
   let {
     message,
@@ -1020,7 +1025,7 @@
                   pendingGlyph="sending"
                   pendingLabel="Sending…"
                   size="xs"
-                  variant="primary"
+                  seat={primary}
                   bind:ref={editSend}
                 />
               </div>

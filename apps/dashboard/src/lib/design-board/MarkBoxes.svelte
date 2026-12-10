@@ -13,7 +13,7 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
@@ -28,6 +28,7 @@
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import { IconCpu, IconFolder, IconInfo, IconPlus } from "#lib/icons.js";
   import { toast } from "#lib/platform/toasts.js";
+  const primary = claimPrimary();
 
   let {
     lines,
@@ -73,7 +74,7 @@
       variant="neutral"
     />
     <Button
-      variant="primary"
+      seat={primary}
       icon={IconPlus}
       label="New session"
       size={large ? "default" : "xs"}

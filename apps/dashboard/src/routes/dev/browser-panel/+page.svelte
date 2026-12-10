@@ -9,7 +9,7 @@
   import { HEAD_PRIORITY, type HeadItem } from "#lib/cawco/side/head.js";
   import SideSurface from "#lib/cawco/side/SideSurface.svelte";
   import { BarItem, BarSegments } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   /**
    * A browser artifact in the artifact panel, for judging it at its widths:
@@ -52,6 +52,7 @@
     IconRefreshLinear,
   } from "#lib/icons.js";
   import { page } from "$app/state";
+  const primary = claimPrimary();
 
   const asked = page.url.searchParams.get("state") ?? "live";
   /** The live bench: a real browser behind the view (scripts/takeover-bench.ts). */
@@ -508,7 +509,7 @@
     pending={acting}
     pendingLabel={mine ? browserWords.handingBack : browserWords.takingOver}
     shape="capsule"
-    variant={mine ? "neutral" : "primary"}
+    seat={mine ? undefined : primary}
   />
 {/snippet}
 {#snippet controlMenu()}

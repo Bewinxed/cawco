@@ -9,7 +9,7 @@
     setProjectCap,
   } from "#lib/cawco/stores/projects.svelte.js";
   import { usd } from "#lib/cawco/usage.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
     TabItem,
     Tabs,
@@ -26,6 +26,7 @@
   import { failureWords } from "#lib/platform/hub-read.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import ProjectSpendView from "./ProjectSpendView.svelte";
+  const primary = claimPrimary();
 
   /**
    * One project's spend (fable-lead-switch.md §2): five tiles — today, this
@@ -297,7 +298,7 @@
             />
           {/if}
           <Button
-            variant="primary"
+            seat={primary}
             label="Save"
             pending={capSaving}
             pendingLabel="Saving…"
@@ -377,7 +378,7 @@
           </p>
         {/if}
         <Button
-          variant="primary"
+          seat={primary}
           class="self-end"
           label="Save"
           pending={saving}

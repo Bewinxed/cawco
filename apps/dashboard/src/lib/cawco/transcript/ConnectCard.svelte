@@ -38,7 +38,7 @@
   import ProviderLogo, {
     type MarkedProvider,
   } from "#lib/components/features/ProviderLogo.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconKey, IconRefresh, IconTick, IconTransfer } from "#lib/icons.js";
   import {
@@ -63,6 +63,7 @@
   import ConnectRow from "./ConnectRow.svelte";
   import { type ConnectFault, connectSignIns } from "./connect-sign-ins.svelte";
   import ToolGroup from "./ToolGroup.svelte";
+  const primary = claimPrimary();
 
   let {
     instanceId,
@@ -473,7 +474,7 @@
             pending={starting}
             pendingLabel={askWords.signingIn(connect.server)}
             size="sm"
-            variant="primary"
+            seat={primary}
           />
           <Button
             class="flex-none"

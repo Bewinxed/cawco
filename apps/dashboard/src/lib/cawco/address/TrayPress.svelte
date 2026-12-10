@@ -2,14 +2,15 @@
   /**
    * One of a tray's presses as its button: the words morph in their held
    * box, and a press that opens another page carries ↗ at its end.
-   * `primary` marks the tray's one primary (data-tray-primary), drawn as
-   * the primary button unless `variant` says otherwise (a failure's quiet
-   * way out); every other press is the neutral button.
+   * `primary` marks the tray's one primary (data-tray-primary), which holds
+   * its surface's claim on the primary unless `variant` says otherwise (a
+   * failure's quiet way out); every other press is the neutral button.
    */
   import {
     Button,
     type ButtonSize,
     type ButtonVariant,
+    claimPrimary,
   } from "#lib/components/ui/button/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { IconExternal } from "#lib/icons.js";
@@ -29,6 +30,7 @@
     /** The ↗'s class, for a button whose size leaves its icon unsized. */
     iconClass?: string;
   } = $props();
+  const claim = claimPrimary();
 </script>
 
 <Button
@@ -37,7 +39,8 @@
   disabled={press.disabled}
   onclick={press.act}
   {size}
-  variant={variant ?? (primary ? "primary" : "neutral")}
+  seat={primary && variant === undefined ? claim : undefined}
+  variant={variant ?? "neutral"}
 >
   <MorphText text={press.label} />
   {#if press.away}

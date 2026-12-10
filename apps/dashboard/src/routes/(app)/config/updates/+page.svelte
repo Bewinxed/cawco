@@ -20,12 +20,17 @@
   import ReleaseNotes from "#lib/cawco/updates/ReleaseNotes.svelte";
   import UpdateTable from "#lib/cawco/updates/UpdateTable.svelte";
   import { updates } from "#lib/cawco/updates/updates.svelte.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    claimPrimary,
+    type PrimaryClaim,
+  } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { IconChevronRight, IconDownload, IconMonitor } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+  const primary = claimPrimary();
 
   /**
    * The builds the fleet runs and when machines install them. The channel is
@@ -162,10 +167,10 @@
   }
 </script>
 
-{#snippet resetAction(_down: string | null)}
+{#snippet resetAction(_down: string | null, head: PrimaryClaim)}
   {#if updates.damaged}
     <Button
-      variant="primary"
+      seat={head}
       failed={resetFailed}
       label="Reset"
       onclick={resetPolicy}
@@ -192,7 +197,7 @@
         {#snippet right()}
           {#if differs || switching || holding}
             <Button
-              variant="primary"
+              seat={primary}
               failed={switchFailed}
               label="Switch to {name(chosen)}"
               onclick={switchChannel}

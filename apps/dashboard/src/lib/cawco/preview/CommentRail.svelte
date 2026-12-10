@@ -68,7 +68,7 @@
     BarMenu,
     BarSegments,
   } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -103,6 +103,7 @@
     sortedPins,
   } from "./comment-rows";
   import PinRow, { type PinBack } from "./PinRow.svelte";
+  const primary = claimPrimary();
 
   let {
     pins,
@@ -821,7 +822,7 @@
                   }
                 }}
                 shape="capsule"
-                variant={noting ? "neutral" : "primary"}
+                seat={noting ? undefined : primary}
                 ><span>{said.send}</span><span class="num">{held}</span></Button
               >
             {/if}
@@ -877,7 +878,7 @@
             >{said.cancelSearch}</Button
           >
           <Button
-            variant="primary"
+            seat={primary}
             aria-keyshortcuts="Control+Enter Meta+Enter"
             data-slot="send-held-now"
             onclick={sendHeldNow}

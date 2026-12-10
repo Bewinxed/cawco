@@ -19,7 +19,10 @@
   import { toolUpdateWords } from "@cawco/core/words/tool-updates";
   import { toolWords } from "@cawco/core/words/tools";
   import { untrack } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Button,
+    type PrimaryClaim,
+  } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconDownload, IconNotYet, IconWarningTriangle } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -40,13 +43,13 @@
     machineId,
     online,
     relaunch,
-    variant = "neutral",
+    primary,
   }: {
     block: HarnessBlock;
     machineId: string;
     online: boolean;
-    /** Its fix's role: the primary where the fix is its surface's one way on (a session that can't be read), else the neutral. */
-    variant?: "primary" | "neutral";
+    /** Its fix's claim on the primary where the fix is its surface's one way on (a session that can't be read); none: the neutral. */
+    primary?: PrimaryClaim;
     /** A session whose refused start goes again, with nothing to press, once this lands. */
     relaunch?: string;
   } = $props();
@@ -171,7 +174,7 @@
         pending={asking}
         pendingLabel={words.pressing(block)}
         size="sm"
-        {variant}
+        seat={primary}
       />
     </div>
   {/if}

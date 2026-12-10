@@ -30,7 +30,7 @@
    * them start sessions (the project's `outsiders`); it moves at the press.
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import projectsTieBoardsBones from "#lib/components/ui/skeleton/bones/projects-tie-boards.bones.json";
   import projectsTieConnectionsBones from "#lib/components/ui/skeleton/bones/projects-tie-connections.bones.json";
@@ -56,6 +56,7 @@
   import PickTiles from "./PickTiles.svelte";
   import type { SettingsRecord, TaskHome } from "./records";
   import TieOptions from "./TieOptions.svelte";
+  const primary = claimPrimary();
 
   let {
     record,
@@ -536,7 +537,7 @@
             variant="ghost"
           />
           <Button
-            variant="primary"
+            seat={primary}
             {disabled}
             label={words.tasks.leaveTie.act}
             onclick={leaveTie}
@@ -789,7 +790,7 @@
                   variant="ghost"
                 />
                 <Button
-                  variant="primary"
+                  seat={primary}
                   disabled={!canSaveTie}
                   label={words.tasks.saveTie}
                   onclick={saveTie}
