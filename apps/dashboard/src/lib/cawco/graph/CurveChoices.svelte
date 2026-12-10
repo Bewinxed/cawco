@@ -94,7 +94,7 @@
       <Slider.Thumb
         aria-label={words.bounce}
         class={[
-          "pointer-hit touch-hit block size-space-4 cursor-ew-resize rounded-pill bg-bg focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
+          "hitbox pointer-fine:hitbox:pointer-area pointer-coarse:hitbox:touch-area block size-space-4 cursor-ew-resize rounded-pill bg-bg focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
           edgeVariants({ rise: "flow" }),
         ]}
         index={0}

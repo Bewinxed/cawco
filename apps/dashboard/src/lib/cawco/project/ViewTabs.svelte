@@ -321,7 +321,7 @@
             <Button
               {...props}
               aria-label={viewsWords.pick(currentLabel)}
-              class="touch-hit flex-none"
+              class="hitbox pointer-coarse:hitbox:touch-area flex-none"
               data-views-picker
               size="icon-sm"
               variant="ghost"
@@ -360,7 +360,7 @@
           <Button
             {...props}
             aria-label={moreName}
-            class="touch-hit flex-none"
+            class="hitbox pointer-coarse:hitbox:touch-area flex-none"
             data-views-more
             size={held > 0 ? "sm" : "icon-sm"}
             title={moreName}

@@ -399,8 +399,6 @@
 :where(:is(.sketch-well))::after,
 :where(:root[data-theme-flip] .theme-flip\:after\:transition-none)::after,
 :where(:where(:is(.hitbox)))::after,
-:where(:where(.pointer-hit))::after,
-:where(:where(.touch-hit))::after,
 :where(.\@max-desk\/shell\:coarse\:after\:bottom-auto)::after,
 :where(.\@max-desk\/shell\:coarse\:after\:end-auto)::after,
 :where(.\@max-desk\/shell\:coarse\:after\:size-control-lg)::after,
