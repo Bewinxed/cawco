@@ -33,6 +33,10 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import {
+    OptionGroup,
+    OptionGroupItem,
+  } from "#lib/components/ui/option-group/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconChevronDown } from "#lib/icons.js";
   import {
@@ -560,29 +564,36 @@
                 />
               </div>
             {:else}
-              <div
-                role="radiogroup"
+              <!-- One pick of the hub's addresses (the kit's OptionGroup: its
+                   rows lead with their radio mark, the arrows move between
+                   them); a kind the hub has no address for keeps its row,
+                   out of reach. -->
+              <OptionGroup
                 aria-labelledby="connect-reaches"
-                class="flex flex-col"
+                layout="list"
+                bind:value={
+                  () => {
+                    const picked = addresses.find(
+                      (one) => one.address !== null && one.address === address
+                    );
+                    return picked ? [picked.kind] : [];
+                  },
+                  (next) => {
+                    const picked = addresses.find(
+                      (one) => one.kind === next[0]
+                    );
+                    if (picked?.address) {
+                      edit({ address: picked.address });
+                    }
+                  }
+                }
               >
                 {#each addresses as row (row.kind)}
-                  <!-- biome-ignore lint/a11y/noLabelWithoutControl: the address's radio stands inside it -->
-                  <label
+                  <OptionGroupItem
                     data-address={row.kind}
-                    class={[
-                      "mark-line flex min-h-control-sm items-center gap-space-2 rounded-sm px-space-1 py-space-1 coarse:min-h-control-lg",
-                      row.address ? "hover:bg-ui" : "opacity-50",
-                    ]}
+                    disabled={!row.address}
+                    value={row.kind}
                   >
-                    <input
-                      type="radio"
-                      name="connect-address"
-                      class="size-icon-16 flex-none accent-accent"
-                      data-box
-                      disabled={!row.address}
-                      checked={row.address !== null && row.address === address}
-                      onchange={() => edit({ address: row.address })}
-                    />
                     {#if row.address}
                       <!-- On a phone, where it works stands under the address. -->
                       <span
@@ -626,9 +637,9 @@
                         >
                       </span>
                     {/if}
-                  </label>
+                  </OptionGroupItem>
                 {/each}
-              </div>
+              </OptionGroup>
             {/if}
           </div>
           <MonoWell
