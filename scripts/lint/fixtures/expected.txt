@@ -123,3 +123,5 @@ scripts/lint/fixtures/design/planted-deferred-load.ts:17:23 house/no-deferred-lo
 scripts/lint/fixtures/design/planted-deferred-load.ts:19:28 house/no-deferred-load
 scripts/lint/fixtures/design/planted-house-classes.svelte:2:16 house/hit-area
 scripts/lint/fixtures/design/planted-house-classes.svelte:2:16 design/no-unknown-classes
+scripts/lint/fixtures/design/planted-house-classes.svelte:4:11 house/focus-by-recipe
+scripts/lint/fixtures/design/planted-house-classes.svelte:4:35 house/focus-by-recipe

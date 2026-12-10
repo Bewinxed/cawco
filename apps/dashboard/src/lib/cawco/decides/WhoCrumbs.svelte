@@ -17,20 +17,20 @@
   >
     <li class="min-w-0">
       <a
-        class="text-tx-2 wrap-anywhere can-hover:hover:text-tx focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs"
+        class="text-tx-2 wrap-anywhere can-hover:hover:text-tx focus-halo rounded-xs"
         href="/config/decides">{decidesWords.fleet}</a
       >
     </li>
     <li aria-hidden="true" class="text-tx-2">/</li>
     <li class="min-w-0">
       <a
-        class="text-tx wrap-anywhere can-hover:hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs"
+        class="text-tx wrap-anywhere can-hover:hover:text-accent focus-halo rounded-xs"
         {href}>{name}</a
       >
     </li>
   </ol>
   <a
-    class="flex-none text-accent underline-offset-2 can-hover:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs"
+    class="flex-none text-accent underline-offset-2 can-hover:hover:underline focus-halo rounded-xs"
     href="{href}?view=decisions">{decidesWords.decisions}</a
   >
 </nav>
