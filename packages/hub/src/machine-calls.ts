@@ -77,6 +77,24 @@ const whenLetGo = (signal: AbortSignal): Effect.Effect<never, LetGo> =>
     return Effect.sync(() => signal.removeEventListener("abort", go));
   });
 
+/** Who asks a machine read ({@link make}'s `readStoppable`), and how it waits. */
+export interface ReadAsk {
+  /** Who asked, named in the log line of a read let go for its quiet. */
+  caller: string;
+  /** Its asker's: the read is let go once it aborts. */
+  signal: AbortSignal;
+  /**
+   * `answer`: the asker reads it again once the machine is back (a reader
+   * that follows the machine's presence, as a dashboard's transcript does,
+   * transcript-reads.svelte.ts `readBehind`), so a machine that is not
+   * connected answers at once, unanswered "dead", reconnecting or not, and
+   * its route says when it is due back (machine-reads.ts `awayHeaders`).
+   * `hold` (the default): a step of the hub's own with nobody to ask again
+   * waits out the machine's reconnecting window for it, as a send does.
+   */
+  whileAway?: "answer" | "hold";
+}
+
 /** What the machine calls read, each when it is called: the hub's services they are built from. */
 interface MachineCallsDeps {
   db: DbShape;
@@ -520,17 +538,16 @@ const make = ({
    * quiet is logged with who asked, so a late answer's line (`lateAnswer`,
    * by the same id) is read back to its caller. Rejects with the signal's
    * reason once its asker let it go, as a fetch does.
+   *
+   * A machine inside its reconnecting window holds the read for its next
+   * register, as a send is held ({@link askMachine}), unless the asker
+   * reads it again once the machine is back ({@link ReadAsk.whileAway}).
    */
   const readStoppable = async <K extends ControlName>(
     machineId: string,
     method: K,
     args: ControlArgs<K>,
-    ask: {
-      caller: string;
-      harness?: HarnessKind;
-      instanceId?: string;
-      signal: AbortSignal;
-    }
+    ask: ReadAsk & { harness?: HarnessKind; instanceId?: string }
   ): Promise<Bounded<ControlAnswer<K>>> => {
     const requestId = crypto.randomUUID();
     return await readLetGo(machineId, method, requestId, ask, () => {
@@ -562,7 +579,7 @@ const make = ({
     row: { id: string; machineId: string },
     method: K,
     args: ControlArgs<K>,
-    ask: { caller: string; signal: AbortSignal }
+    ask: ReadAsk
   ): Promise<Bounded<ControlAnswer<K>>> => {
     const requestId = crypto.randomUUID();
     return await readLetGo(row.machineId, method, requestId, ask, () => {
@@ -578,13 +595,14 @@ const make = ({
     machineId: string,
     method: K,
     requestId: string,
-    ask: { caller: string; signal: AbortSignal },
+    ask: ReadAsk,
     send: () => HubEnvelope | undefined
   ): Promise<Bounded<ControlAnswer<K>>> => {
     ask.signal.throwIfAborted();
     if (
       !registry.agent(machineId) &&
-      machinePresence(machineId).kind !== "reconnecting"
+      (ask.whileAway === "answer" ||
+        machinePresence(machineId).kind !== "reconnecting")
     ) {
       return { kind: "unanswered", reason: "dead", after: 0 };
     }

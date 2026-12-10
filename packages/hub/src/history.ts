@@ -409,7 +409,15 @@ export const createHistory = (ctx: HistoryContext) => {
       machineId,
       CONTROL_READ_TRANSCRIPT_WINDOW,
       [where.sessionKey, { dir: where.cwd || undefined, window }],
-      { caller: "a transcript's window", harness: where.harness, signal }
+      // Every reader of a window reads it again once its machine is back
+      // (the dashboard's transcript, `readBehind`; a title's next render;
+      // the pull owners' next pass): an away machine answers at once.
+      {
+        caller: "a transcript's window",
+        harness: where.harness,
+        signal,
+        whileAway: "answer",
+      }
     );
     // The history fault's own words for no answer (transcripts.ts): "offline", "timeout".
     switch (answer.kind) {
