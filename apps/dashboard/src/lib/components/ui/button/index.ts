@@ -7,10 +7,10 @@ export {
   primaryLook,
 } from "./button.svelte";
 export { pressVariants } from "./press.js";
-export { default as PrimarySurface } from "./primary-surface.svelte";
 export {
   claimPrimary,
   type PrimaryClaim,
   provideSeat,
 } from "./primary-seat.svelte.js";
+export { default as PrimarySurface } from "./primary-surface.svelte";
 export { sendVariants } from "./send.js";

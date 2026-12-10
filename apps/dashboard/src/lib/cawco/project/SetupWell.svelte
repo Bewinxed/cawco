@@ -37,6 +37,7 @@
     type SetupProgress,
     type SetupStep,
   } from "./setup-progress";
+
   const primary = claimPrimary();
 
   let {

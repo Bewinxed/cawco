@@ -82,6 +82,7 @@
   import SetupTitle from "./SetupTitle.svelte";
   import { scheme } from "./scheme.svelte.js";
   import { setupName } from "./setup-name.svelte.js";
+
   const primary = claimPrimary();
 
   let {

@@ -22,6 +22,7 @@
     answerProjectOffer,
     dismissProjectJoin,
   } from "../stores/offers.svelte";
+
   const primary = claimPrimary();
 
   let {

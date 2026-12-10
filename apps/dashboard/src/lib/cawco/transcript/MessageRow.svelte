@@ -90,6 +90,7 @@
     type SendRecovery,
   } from "./send-recovery.svelte";
   import Thinking from "./Thinking.svelte";
+
   const primary = claimPrimary();
 
   let {

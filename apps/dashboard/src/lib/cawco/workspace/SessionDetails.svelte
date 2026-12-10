@@ -92,6 +92,7 @@
   } from "../usage/ContextMeter.svelte";
   import SessionStatus from "./SessionStatus.svelte";
   import { contextOf } from "./workspace.svelte";
+
   const primary = claimPrimary();
 
   let {

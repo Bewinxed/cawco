@@ -99,9 +99,9 @@
 
   /** The look of a press the kit can't draw itself (`more`): its surface's claim while it is the first way, at the block's action size. */
   export interface EmptyActLook {
-    size: "sm" | undefined;
     /** The surface's claim on the primary while it is the empty's first way (`<Button seat={look.seat}>`); none: the neutral. */
     seat: PrimaryClaim | undefined;
+    size: "sm" | undefined;
   }
 
   type EmptyStateLooks = Pick<VariantProps<typeof emptyStateVariants>, "pad"> &
