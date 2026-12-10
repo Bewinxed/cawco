@@ -63,6 +63,7 @@ import {
 } from "#lib/platform/motion/curves.svelte.js";
 import { FRAME } from "#lib/platform/motion/edge-cut.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
+import { castFilter } from "#lib/platform/motion/ladder-cast.js";
 
 /** How far the shoulders curve in for each row of height, as a share of the width. */
 const TAPER = 0.022;
@@ -92,14 +93,6 @@ export interface ClipBox {
 }
 
 type Map2 = (x: number, y: number) => string;
-
-/** One drop-shadow layer for the grown outline's SVG filter. */
-interface Shadow {
-  blur: number;
-  color: string;
-  dx: number;
-  dy: number;
-}
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** How far a glide's cuts leave the outline open on their other sides: past its stroke and its wide top. */
@@ -333,24 +326,11 @@ export class GrownShape {
     // filter on the layer: WebKit applies a layer's filter again every frame
     // the layer moves (Playwright WebKit at 390, a fold's slow frames 3.75 a
     // round with it, 0.25 without), and draws no CSS filter on an SVG path.
-    // The edge rule's in-flow shadows (theme.css `edge-flow`): its contact,
-    // 1px down at 2px, and its step, 2px down at 4px, in their own inks.
-    const shadows: Shadow[] = [
-      { dx: 0, dy: 1, blur: 2, color: "var(--edge-contact-ink)" },
-      { dx: 0, dy: 2, blur: 4, color: "var(--edge-step-ink)" },
-    ];
-    const lay = shadows
-      .map(
-        ({ dx, dy, blur, color }) =>
-          `<feDropShadow dx="${dx}" dy="${dy}" stdDeviation="${blur / 2}" style="flood-color: ${color}"/>`
-      )
-      .join("");
-    this.#dropReach = Math.max(
-      0,
-      ...shadows.map(
-        (s) => Math.max(Math.abs(s.dx), Math.abs(s.dy)) + s.blur * 1.5
-      )
-    );
+    // The ladder's lift where the shape stands (tokens.css `--lift-shadow`),
+    // as the SVG's own drops under the shape: its ground is the step up.
+    const cast = castFilter(host, "--lift-shadow");
+    const lay = `${cast.primitives}<feMerge>${cast.results.map((r) => `<feMergeNode in="${r}"/>`).join("")}<feMergeNode in="SourceGraphic"/></feMerge>`;
+    this.#dropReach = cast.reach;
     const shade = `grown-drop-${made}`;
     this.#drop = document.createElement("div");
     this.#drop.className = `${LAYER} opacity-0 invisible origin-bottom data-settled:opacity-100 data-settled:visible data-settled:transition-fade-show`;

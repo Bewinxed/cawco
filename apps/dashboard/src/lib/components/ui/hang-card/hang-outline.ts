@@ -18,15 +18,16 @@
  *   running into the hang's edge (`border-control`) down the tab's flanks,
  *   whole by the top of the foot: the foot, the joint and the hang are one
  *   ink.
- * - The cast: a level-2 float's shadow under the edge rule (theme.css
- *   `edge-float`: the contact 0 1px 2px, the step 0 2px 4px and the first
- *   tier 0 4px 8px, a blur of half each radius, in their tokens' inks) of
- *   the same silhouette under the shelf,
+ * - The cast: the ladder's float where the page stands (tokens.css
+ *   `--float-shadow`, read by motion/ladder-cast: each drop drawn in by its
+ *   spread, a blur of half its radius, in the ladder's ink) of the same
+ *   silhouette under the shelf,
  *   drawn only outside the shape (an `out` composite), so it draws no edge
  *   of its own, and cut at the shelf, so none falls on the tab.
  */
 import type { HangGeometry } from "#lib/platform/motion/hang-shape.js";
 import { hangClip, hangOutline } from "#lib/platform/motion/hang-shape.js";
+import { castFilter } from "#lib/platform/motion/ladder-cast.js";
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -60,13 +61,7 @@ export function outlineLayer(): OutlineLayer {
   svg.innerHTML = `<defs>
 <linearGradient id="${id}-ink" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="1"><stop offset="0" data-slot="rim"/><stop offset="1" class="[stop-color:var(--color-ui-2)]"/></linearGradient>
 <clipPath id="${id}-under"><rect data-slot="under" x="-100000" y="0" width="200000" height="200000"/></clipPath>
-<filter id="${id}-cast" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
-<feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feOffset dy="4" result="tier"/><feFlood style="flood-color: var(--edge-tier-ink)"/><feComposite in2="tier" operator="in" result="tierInk"/>
-<feGaussianBlur in="SourceAlpha" stdDeviation="1"/><feOffset dy="2" result="step"/><feFlood style="flood-color: var(--edge-step-ink)"/><feComposite in2="step" operator="in" result="stepInk"/>
-<feGaussianBlur in="SourceAlpha" stdDeviation="0.5"/><feOffset dy="1" result="contact"/><feFlood style="flood-color: var(--edge-contact-ink)"/><feComposite in2="contact" operator="in" result="contactInk"/>
-<feMerge result="both"><feMergeNode in="tierInk"/><feMergeNode in="stepInk"/><feMergeNode in="contactInk"/></feMerge>
-<feComposite in="both" in2="SourceAlpha" operator="out"/>
-</filter>
+<filter id="${id}-cast" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"></filter>
 </defs>
 <path data-slot="cast" filter="url(#${id}-cast)" clip-path="url(#${id}-under)"/>
 <path data-slot="line" fill="none" stroke="url(#${id}-ink)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
@@ -80,6 +75,13 @@ export function outlineLayer(): OutlineLayer {
   }
   svg.style.display = "none";
   document.body.append(svg);
+  // The hung card's cast: the ladder's float where the page stands
+  // (tokens.css `--float-shadow`), outside the card's shape alone.
+  const drops = castFilter(document.body, "--float-shadow");
+  const filter = svg.querySelector("filter");
+  if (filter) {
+    filter.innerHTML = `${drops.primitives}<feMerge result="both">${drops.results.map((r) => `<feMergeNode in="${r}"/>`).join("")}</feMerge><feComposite in="both" in2="SourceAlpha" operator="out"/>`;
+  }
   return {
     draw(shape, rim) {
       line.setAttribute("d", hangOutline(shape));
