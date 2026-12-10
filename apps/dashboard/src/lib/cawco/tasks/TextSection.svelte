@@ -10,6 +10,7 @@
    * with the draft kept.
    */
   import { failureWords } from "#lib/platform/hub-read.js";
+
   const primary = claimPrimary();
 
   let {

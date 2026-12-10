@@ -43,6 +43,7 @@
   import { IconMonitor } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
+
   const primary = claimPrimary();
 
   let {

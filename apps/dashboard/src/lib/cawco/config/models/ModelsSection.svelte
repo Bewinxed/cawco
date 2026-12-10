@@ -46,6 +46,7 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import ImageDefault from "./ImageDefault.svelte";
+
   const primary = claimPrimary();
 
   /**

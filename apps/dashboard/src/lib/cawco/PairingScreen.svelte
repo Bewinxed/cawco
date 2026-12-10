@@ -23,6 +23,7 @@
   import Caw from "./home/Caw.svelte";
   import { clock } from "./home/home-state.svelte";
   import { hubAuth, resumePairing, startPairing } from "./hub-auth.svelte";
+
   const primary = claimPrimary();
 
   /** Caw's side, as on the empty fleet. */

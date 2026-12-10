@@ -7,6 +7,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import Kbd from "./kbd.svelte";
   import KbdGroup from "./kbd-group.svelte";
+
   const primary = claimPrimary();
 
   let {

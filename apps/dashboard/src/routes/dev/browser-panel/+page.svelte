@@ -52,6 +52,7 @@
     IconRefreshLinear,
   } from "#lib/icons.js";
   import { page } from "$app/state";
+
   const primary = claimPrimary();
 
   const asked = page.url.searchParams.get("state") ?? "live";

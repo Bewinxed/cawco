@@ -35,6 +35,7 @@
   import { runShellShortcut } from "../shell-shortcut";
   import CanvasGrip from "./CanvasGrip.svelte";
   import { type Handle, slotSizes, stages, startStages } from "./stage.svelte";
+
   const listPrimary = claimPrimary({ yields: true });
 
   // The page moving under a stage keeps placing it, while this layer stands.

@@ -18,6 +18,7 @@
    */
   import { getAllContexts, untrack } from "svelte";
   import type { TransitionConfig } from "svelte/transition";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import {
@@ -54,7 +55,6 @@
   import { projectOfTab } from "./tabs";
   import { warm } from "./warm.svelte";
   import { type LeafNode, workspace } from "./workspace.svelte";
-  import { provideSeat } from "#lib/components/ui/button/index.js";
 
   let {
     leaf,

@@ -49,6 +49,7 @@
   import PicturePicker from "./PicturePicker.svelte";
   import SetupRow from "./SetupRow.svelte";
   import { NEW, type RowId, readOnly, type Setup } from "./setup.svelte";
+
   const primary = claimPrimary();
 
   let {
