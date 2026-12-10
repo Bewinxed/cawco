@@ -2,9 +2,9 @@
   /**
    * A member's face, one shape for every face: the identity mark's rounded
    * square at 0.28 of its side. Caw's flock wears a pose of his, framed in
-   * that square on the neutral ground; an added agent the agent glyph on its
+   * that square on the neutral label; an added agent the agent glyph on its
    * mark; a person initials on theirs; You the person glyph on the neutral
-   * ground.
+   * label. A face always takes a label: its holder's hue, or the neutral.
    */
   import type { Member } from "@cawco/core/decides";
   import type { Snippet } from "svelte";
@@ -32,7 +32,9 @@
     aria-hidden="true"
     class={[
       "grid flex-none place-items-center overflow-hidden rounded-(--corner) size-(--side)",
-      member.hue === null ? "bg-bg-2 text-tx-2" : "bg-(--face) text-bg",
+      member.hue === null
+        ? "bg-label-neutral text-tx-2"
+        : "bg-(--face) text-bg",
     ]}
     style:--corner="{size * 0.28}px"
     style:--side="{size}px"
