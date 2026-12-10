@@ -1,51 +1,102 @@
 /**
  * A surface holds one primary button (DESIGN.md, Colour, focus and type:
- * "Coral is the act: one per view"). Most surfaces
- * draw theirs in one place, but a surface whose head carries its prominent
- * action can also show a panel's empty state, whose own way on is the
- * primary while it stands (DESIGN.md, Empty states). The surface provides
- * a seat (`provideSeat`); the empty claims it while it is mounted
- * (`claimSeat`), and the head reads `primaryLook()` for the role its
- * prominent action takes: the primary while the seat is free, the neutral
- * while the empty holds it.
+ * "one `primary` button per surface, on the act the surface is for"; the
+ * decisions ledger, C5). The primary is claimed, never written as a look:
+ * `claimPrimary()` gives a branded claim, the only thing that makes a
+ * Button draw the primary (`<Button seat={primary}>`), so a primary drawn
+ * without one is a type error. A surface gives its seat (`provideSeat`:
+ * the page, a pane, each layer that opens over them, each board specimen);
+ * a Button holding a claim takes its place on the nearest seat above it
+ * while it is mounted, and in development a second primary standing on one
+ * seat at once throws, naming both, which no type can see.
+ *
+ * A claim that yields (`claimPrimary({ yields: true })`) steps down for any
+ * other primary on its surface: it is the neutral while a claim that does
+ * not yield stands there (a section head's action beside a panel's empty
+ * state, whose own way on is the primary while it stands: DESIGN.md, Empty
+ * states), and of several that yield, the first to stand draws the primary
+ * and the rest the neutral until it goes (a list whose rows each carry the
+ * same act: its first row's is the surface's).
  */
-import { createContext } from "svelte";
+import { createContext, untrack } from "svelte";
 
-/** Who holds the surface's one primary. */
+declare const claimed: unique symbol;
+
+/** A claim on its surface's one primary, made only by {@link claimPrimary}. */
+export interface PrimaryClaim {
+  readonly [claimed]: true;
+  /** It is the neutral while a claim that does not yield holds its seat. */
+  readonly yields: boolean;
+}
+
+/** Claims the primary for the acts that pass it (`<Button seat={primary}>`). */
+export function claimPrimary(options: { yields?: boolean } = {}): PrimaryClaim {
+  return { yields: options.yields ?? false } as PrimaryClaim;
+}
+
+/** A Button standing on a seat with a claim. */
+export interface Holder {
+  claim: PrimaryClaim;
+  /** What it says, for the throw that names it. */
+  words: () => string;
+}
+
+/** Who holds a surface's one primary. */
 class PrimarySeat {
-  #claims = $state(0);
+  readonly #holders = $state<Holder[]>([]);
 
-  /** An empty state on the surface holds the primary. */
-  get taken(): boolean {
-    return this.#claims > 0;
+  /** A claim that does not yield stands here. */
+  get #held(): boolean {
+    return this.#holders.some((holder) => !holder.claim.yields);
   }
 
-  /** Holds the primary until the returned release runs. */
-  claim(): () => void {
-    this.#claims += 1;
+  /** Whether the Button standing here as `holder` draws the primary. */
+  draws(holder: Holder): boolean {
+    if (!holder.claim.yields) {
+      return true;
+    }
+    return (
+      !this.#held && this.#holders.find((one) => one.claim.yields) === holder
+    );
+  }
+
+  /**
+   * Stands `holder` on the seat until the returned release runs. Read
+   * untracked, so a Button's effect that holds does not rerun as others
+   * come and go.
+   */
+  hold(holder: Holder): () => void {
+    return untrack(() => this.#stand(holder));
+  }
+
+  #stand(holder: Holder): () => void {
+    this.#holders.push(holder);
+    if (import.meta.env.DEV) {
+      const drawn = this.#holders.filter((one) => this.draws(one));
+      if (drawn.length > 1) {
+        const names = drawn.map((one) => `"${one.words()}"`).join(" and ");
+        throw new Error(
+          `Two primaries on one surface: ${names}. A surface holds one primary, on the act it is for (DESIGN.md, Colour, focus and type); every other act is the neutral, or the surface that holds it gives its own seat (provideSeat).`
+        );
+      }
+    }
     return () => {
-      this.#claims -= 1;
+      const at = this.#holders.indexOf(holder);
+      if (at >= 0) {
+        this.#holders.splice(at, 1);
+      }
     };
-  }
-
-  /** The look of the surface's own prominent action while this stands. */
-  get look(): "primary" | "neutral" {
-    return this.taken ? "neutral" : "primary";
   }
 }
 
 const [seatOf, setSeat, hasSeat] = createContext<PrimarySeat>();
 
-/** Gives the surface its seat, for the components under it. */
+/** Gives the calling component's surface its seat, for the Buttons under it. */
 export function provideSeat(): PrimarySeat {
   return setSeat(new PrimarySeat());
 }
 
-/** Holds the surface's primary while the calling component is mounted and `holds()` says so (no-op on a surface with no seat). */
-export function claimSeat(holds: () => boolean): void {
-  if (!hasSeat()) {
-    return;
-  }
-  const seat = seatOf();
-  $effect(() => (holds() ? seat.claim() : undefined));
+/** The seat of the surface the calling component stands on, if any gives one. */
+export function seatHere(): PrimarySeat | undefined {
+  return hasSeat() ? seatOf() : undefined;
 }

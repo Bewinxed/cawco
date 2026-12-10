@@ -24,7 +24,7 @@
   } from "#lib/cawco/config/connection-form.js";
   import Field from "#lib/cawco/config/Field.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -45,6 +45,7 @@
   import PickTiles from "./PickTiles.svelte";
   import { CARD_GROUP, GROUP_LABEL } from "./section-card";
   import WorkLands from "./WorkLands.svelte";
+  const primary = claimPrimary();
 
   let {
     record,
@@ -344,7 +345,7 @@
               variant="ghost"
             />
             <Button
-              variant="primary"
+              seat={primary}
               disabled={disabled ||
                 lfsAddressDraft.trim().length === 0 ||
                 lfsConnectionDraft.length === 0}

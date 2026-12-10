@@ -32,7 +32,7 @@
   import TaskRing from "#lib/cawco/TaskRing.svelte";
   import FootFade from "#lib/cawco/transcript/FootFade.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import decisionsRecordBones from "#lib/components/ui/skeleton/bones/decisions-record.bones.json";
@@ -52,6 +52,7 @@
   import PageFrame from "./PageFrame.svelte";
   import RecordGrid from "./views/RecordGrid.svelte";
   import { decidedMeta, isDecided, pillOf, progressWords } from "./words";
+  const claim = claimPrimary();
 
   let {
     projectId,
@@ -449,7 +450,7 @@
       {#if primary}
         <span class="flex flex-none overflow-hidden">
           <Button
-            variant="primary"
+            seat={claim}
             data-primary
             {failed}
             label={primary.label}

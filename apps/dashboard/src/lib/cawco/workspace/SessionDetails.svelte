@@ -26,7 +26,7 @@
   import type { TransitionConfig } from "svelte/transition";
   import { z } from "zod";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MiddleClip from "#lib/components/ui/middle-clip/middle-clip.svelte";
@@ -92,6 +92,7 @@
   } from "../usage/ContextMeter.svelte";
   import SessionStatus from "./SessionStatus.svelte";
   import { contextOf } from "./workspace.svelte";
+  const primary = claimPrimary();
 
   let {
     sessionId,
@@ -1232,7 +1233,7 @@
     class="flex flex-none items-center justify-end gap-space-2 px-space-4 py-space-4"
   >
     <Button
-      variant="primary"
+      seat={primary}
       class="max-phone:flex-1"
       onclick={() => {
         onclose();

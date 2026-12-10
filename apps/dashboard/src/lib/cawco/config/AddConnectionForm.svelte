@@ -13,13 +13,14 @@
   import Choice from "#lib/cawco/config/Choice.svelte";
   import Field from "#lib/cawco/config/Field.svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { cn } from "#lib/utils.js";
   import AppFields from "./AppFields.svelte";
   import type { AppDraft, Service, Way } from "./connection-form";
+  const primary = claimPrimary();
 
   let {
     service,
@@ -208,7 +209,7 @@
       />
       {#if way?.auth !== "gh"}
         <Button
-          variant="primary"
+          seat={primary}
           label={words.signIn}
           {pending}
           pendingLabel={words.signingIn}

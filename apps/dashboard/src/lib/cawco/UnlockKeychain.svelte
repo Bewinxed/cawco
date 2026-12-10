@@ -4,7 +4,7 @@
   import { unhandled } from "@cawco/core/unhandled";
   import { configurePage } from "@cawco/core/words/configure";
   import { machineWords } from "@cawco/core/words/machine";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   /**
@@ -33,6 +33,7 @@
   import type { Machine } from "./stores/board.svelte";
   import { machineControl } from "./stores/machines";
   import { TRY_AGAIN } from "./unanswered";
+  const primary = claimPrimary();
 
   let {
     machine,
@@ -255,7 +256,7 @@
                   Cancel
                 </Button>
                 <Button
-                  variant="primary"
+                  seat={primary}
                   disabled={!password}
                   size="sm"
                   type="submit"

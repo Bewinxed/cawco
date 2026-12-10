@@ -17,7 +17,7 @@
 </script>
 
 <script lang="ts">
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconChevronDown, IconError } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -54,6 +54,7 @@
   import ReleaseNotes from "../updates/ReleaseNotes.svelte";
   import CawMark from "./CawMark.svelte";
   import NoticeRow from "./NoticeRow.svelte";
+  const primary = claimPrimary();
 
   let {
     notice,
@@ -342,7 +343,7 @@
             label={ACTS[action]}
             onclick={() => onaction(action)}
             size="sm"
-            variant={outranked ? "neutral" : "primary"}
+            seat={outranked ? undefined : primary}
           />
         {/if}
       </div>

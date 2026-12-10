@@ -175,7 +175,7 @@
   ready={store.fleet.value !== null}
   {section}
 >
-  {#snippet actions(down, look)}
+  {#snippet actions(down, primary)}
     <Button
       disabled={down !== null || agents.length === 0}
       failed={pushFailed}
@@ -188,7 +188,7 @@
     />
     <RowFault again={push} reason={pushProblem} />
     <Button
-      variant={look}
+      seat={primary}
       disabled={down !== null}
       href="/config/subagents/new"
       title={down ?? undefined}

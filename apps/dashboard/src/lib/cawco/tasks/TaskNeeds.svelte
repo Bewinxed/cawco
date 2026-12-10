@@ -31,7 +31,7 @@
     AlertDescription,
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconCheck,
@@ -55,6 +55,8 @@
   import { decideAction } from "../stores/needs.svelte";
   import ConditionWait from "./ConditionWait.svelte";
   import { actionsOf, asksOf } from "./needs.svelte";
+  const primary = claimPrimary();
+  const listPrimary = claimPrimary({ yields: true });
 
   let {
     projectId,
@@ -189,7 +191,7 @@
           </AlertDescription>
           <AlertAction data-slot="acts">
             <Button
-              variant="primary"
+              seat={listPrimary}
               href={rowHref(blocked.instanceId)}
               label="Answer"
               size="sm"
@@ -326,7 +328,7 @@
           >
           <AlertAction data-slot="acts">
             <Button
-              variant="primary"
+              seat={primary}
               label={commonWords.tryAgain}
               onclick={retry}
               pending={retrying}

@@ -21,7 +21,7 @@
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     OptionGroup,
@@ -40,6 +40,7 @@
   import MemberFace from "./MemberFace.svelte";
   import SetupRow from "./SetupRow.svelte";
   import StillPopover from "./StillPopover.svelte";
+  const primary = claimPrimary();
 
   let {
     who,
@@ -214,7 +215,7 @@
             variant="ghost"
           />
           <Button
-            variant="primary"
+            seat={primary}
             aria-busy={add.saving || undefined}
             onclick={() => (add.open ? who.nextKind() : who.addKind())}
             size="sm"
