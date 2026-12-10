@@ -199,7 +199,7 @@
           class={wellVariants({
             pad: "line",
             class:
-              "ms-(--fault-indent) me-(--fault-end) mb-space-1 flex min-w-0 items-start gap-space-2",
+              "ms-fault-indent me-fault-end mb-space-1 flex min-w-0 items-start gap-space-2",
           })}
           data-slot="command"
         >

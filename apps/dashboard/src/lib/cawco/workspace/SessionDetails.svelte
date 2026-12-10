@@ -1028,7 +1028,7 @@
              gives up room first (its name ellipsized) before anything
              wraps. Under a finger the rows stand 16px apart, as a row of
              chips does (ui/chip `chipsVariants`), so each chip's 44px
-             area (`touch-hit`, 28 drawn + 8 above + 8 below) meets the next
+             area (`hitbox`, 28 drawn + 8 above + 8 below) meets the next
              row's at the midpoint; the chip itself stays the compact row's
              height. -->
         <!-- The card's width holds the longest names whole ("Fable 5.1 (1M context)",
