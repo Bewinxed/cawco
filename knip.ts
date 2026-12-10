@@ -140,6 +140,7 @@ export default {
         "scripts/codemods/icon-no-scale.ts",
         "scripts/codemods/text-to-role.ts",
         "scripts/codemods/corners.ts",
+        "scripts/codemods/kbd-from-kit.ts",
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts
