@@ -140,6 +140,7 @@ export default {
         "scripts/codemods/grounds-to-ladder.ts",
         "scripts/codemods/mixes-to-roles.ts",
         "scripts/codemods/layers-to-kit.ts",
+        "scripts/codemods/recipes-to-kit.ts",
         "scripts/codemods/icon-no-scale.ts",
         "scripts/codemods/text-to-role.ts",
         "scripts/codemods/corners.ts",

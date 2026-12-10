@@ -47,6 +47,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { sheetHeadVariants } from "#lib/components/ui/drawer/sheet-head.js";
+  import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import {
     machineHue,
@@ -2484,139 +2485,138 @@
           label={continueFrom ? spawnWords.nextStep : spawnWords.prompt}
         />
       </div>
-      <div
-        data-slot="composer"
-        class="control control-field relative grid grid-cols-1 rounded-lg"
-      >
-        <div class="contents group-data-stepped:hidden">
-          <PromptEditor
-            lead={sourceChip}
-            {menuItems}
-            onleadremove={onexitcontinue}
-            onpaste={(data) => firstMessage.paste(data)}
-            onsubmit={() => start()}
-            bind:element={editor}
-            bind:value={firstMessage.text}
-          />
-          <AttachmentChips draft={firstMessage} />
-        </div>
-        <div
-          data-slot="chips"
-          class="flex flex-wrap items-center gap-space-2 px-space-3 pt-space-2 pb-space-3 hit-gap-x-space-2 hit-gap-y-space-2 coarse:gap-y-space-4 coarse:hit-gap-y-space-4"
-          inert={moveStep}
-        >
-          <MachinesChip
-            machines={machineItems}
-            onchange={(value) => {
-              popover = value ? "machines" : null;
-            }}
-            ontoggle={toggleMachine}
-            open={popover === "machines"}
-            {pressed}
-            selected={machineIds}
-          />
-          {#if sourceProject}
-            <span
-              data-variant="static"
-              class={chipVariants({ variant: "setting" })}
-              title={spawnWords.form.startsInWhy(sourceProject.name)}
-            >
-              <Files class="text-label-orange" />
-              <span data-slot="chip-label"
-                >{spawnWords.form.startsIn(sourceProject.name)}</span
+      <InputGroup.Root data-slot="composer" look="frame-lg">
+        <div class="relative grid grid-cols-1 rounded-inherit">
+          <div class="contents group-data-stepped:hidden">
+            <PromptEditor
+              lead={sourceChip}
+              {menuItems}
+              onleadremove={onexitcontinue}
+              onpaste={(data) => firstMessage.paste(data)}
+              onsubmit={() => start()}
+              bind:element={editor}
+              bind:value={firstMessage.text}
+            />
+            <AttachmentChips draft={firstMessage} />
+          </div>
+          <div
+            data-slot="chips"
+            class="flex flex-wrap items-center gap-space-2 px-space-3 pt-space-2 pb-space-3 hit-gap-x-space-2 hit-gap-y-space-2 coarse:gap-y-space-4 coarse:hit-gap-y-space-4"
+            inert={moveStep}
+          >
+            <MachinesChip
+              machines={machineItems}
+              onchange={(value) => {
+                popover = value ? "machines" : null;
+              }}
+              ontoggle={toggleMachine}
+              open={popover === "machines"}
+              {pressed}
+              selected={machineIds}
+            />
+            {#if sourceProject}
+              <span
+                data-variant="static"
+                class={chipVariants({ variant: "setting" })}
+                title={spawnWords.form.startsInWhy(sourceProject.name)}
               >
-            </span>
-          {:else}
-            <ProjectChip
-              home={boardStore.machines.find(
-                (row) => row.machineId === machineId
-              )?.home}
+                <Files class="text-label-orange" />
+                <span data-slot="chip-label"
+                  >{spawnWords.form.startsIn(sourceProject.name)}</span
+                >
+              </span>
+            {:else}
+              <ProjectChip
+                home={boardStore.machines.find(
+                  (row) => row.machineId === machineId
+                )?.home}
+                onchange={(value) => {
+                  popover = value ? "project" : null;
+                }}
+                onclear={clearProject}
+                oncreate={createFromChip}
+                onpick={pickProject}
+                open={popover === "project"}
+                {projectId}
+                projects={projectItems}
+              />
+            {/if}
+            <LocationChip
+              dir={moveTo ? moveDestination : cwd}
+              informational={locationInformational}
+              locked={moveTo ? !moveEditing : locked}
+              {machineId}
+              machineName={machine?.hostname ?? ""}
+              mode={repo === undefined ? "dir" : "repo"}
               onchange={(value) => {
-                popover = value ? "project" : null;
+                popover = value ? "location" : null;
               }}
-              onclear={clearProject}
-              oncreate={createFromChip}
-              onpick={pickProject}
-              open={popover === "project"}
-              {projectId}
-              projects={projectItems}
-            />
-          {/if}
-          <LocationChip
-            dir={moveTo ? moveDestination : cwd}
-            informational={locationInformational}
-            locked={moveTo ? !moveEditing : locked}
-            {machineId}
-            machineName={machine?.hostname ?? ""}
-            mode={repo === undefined ? "dir" : "repo"}
-            onchange={(value) => {
-              popover = value ? "location" : null;
-            }}
-            onclosefocus={promptAfterClose}
-            oncommit={backToPrompt}
-            ondir={(value) => {
-              // Moving, the folder typed is where the project goes there.
-              if (moveTo) {
-                moveAt = value.trim() || undefined;
-                return;
-              }
-              cwd = value;
-              editing = true;
-              projectId = undefined;
-            }}
-            onmode={(value) => {
-              repo = value === "repo" ? (repo ?? "") : undefined;
-              if (value === "repo") {
+              onclosefocus={promptAfterClose}
+              oncommit={backToPrompt}
+              ondir={(value) => {
+                // Moving, the folder typed is where the project goes there.
+                if (moveTo) {
+                  moveAt = value.trim() || undefined;
+                  return;
+                }
+                cwd = value;
+                editing = true;
                 projectId = undefined;
-                editing = true;
-                cwd ||= "~";
-              }
-            }}
-            onoverride={() => {
-              if (moveTo) {
-                moveEditing = true;
-              } else {
-                editing = true;
-              }
-            }}
-            onrepo={(value) => {
-              repo = value;
-            }}
-            open={popover === "location"}
-            {reading}
-            repo={repo ?? ""}
-          />
-          <LifetimeChip
-            ephemeral={spinOff}
-            onchange={(value) => {
-              popover = value ? "lifetime" : null;
-            }}
-            onlifetime={(value) => {
-              spinOff = value;
-            }}
-            open={popover === "lifetime"}
-          />
-          <!-- A fork or a continuation carries its conversation: it starts
-             with that context whatever this says, so it is not offered. -->
-          {#if !(forking || continueFrom)}
-            <ContextChip
-              {clean}
-              onchange={(value) => {
-                popover = value ? "context" : null;
               }}
-              onclean={(value) => {
-                clean = value;
+              onmode={(value) => {
+                repo = value === "repo" ? (repo ?? "") : undefined;
+                if (value === "repo") {
+                  projectId = undefined;
+                  editing = true;
+                  cwd ||= "~";
+                }
               }}
-              open={popover === "context"}
+              onoverride={() => {
+                if (moveTo) {
+                  moveEditing = true;
+                } else {
+                  editing = true;
+                }
+              }}
+              onrepo={(value) => {
+                repo = value;
+              }}
+              open={popover === "location"}
+              {reading}
+              repo={repo ?? ""}
             />
-          {/if}
-          <!-- Attach acts on the prompt, not on where it runs: it stands
+            <LifetimeChip
+              ephemeral={spinOff}
+              onchange={(value) => {
+                popover = value ? "lifetime" : null;
+              }}
+              onlifetime={(value) => {
+                spinOff = value;
+              }}
+              open={popover === "lifetime"}
+            />
+            <!-- A fork or a continuation carries its conversation: it starts
+             with that context whatever this says, so it is not offered. -->
+            {#if !(forking || continueFrom)}
+              <ContextChip
+                {clean}
+                onchange={(value) => {
+                  popover = value ? "context" : null;
+                }}
+                onclean={(value) => {
+                  clean = value;
+                }}
+                open={popover === "context"}
+              />
+            {/if}
+            <!-- Attach acts on the prompt, not on where it runs: it stands
              apart from the setting chips, at the row's end. -->
-          <span class="ms-auto inline-flex">
-            <AttachButton draft={firstMessage} />
-          </span>
+            <span class="ms-auto inline-flex">
+              <AttachButton draft={firstMessage} />
+            </span>
+          </div>
         </div>
-      </div>
+      </InputGroup.Root>
       <!-- A move's line may take two lines; its height follows (morph). -->
       <p
         data-slot="reading"
