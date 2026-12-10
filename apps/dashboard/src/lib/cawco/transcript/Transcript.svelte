@@ -697,7 +697,7 @@
           >
         {/if}
         <span
-          class="type-code leading-sm text-tx-2 overflow-clip text-ellipsis whitespace-nowrap min-w-0 flex-1"
+          class="type-code text-tx-2 overflow-clip text-ellipsis whitespace-nowrap min-w-0 flex-1"
           >{row.glance.glance}</span
         >
       </span>
