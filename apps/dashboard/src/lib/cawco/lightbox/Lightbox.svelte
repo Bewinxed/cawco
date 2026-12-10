@@ -36,6 +36,7 @@
   import { extensionOf } from "./extension";
   import { type LightboxView, lightbox } from "./lightbox-state.svelte";
   import { describeShots, photoSwipe, slideOf } from "./photoswipe";
+
   /** The lightbox is a surface of its own: it holds one primary (ui/button primary-seat). */
   provideSeat();
 

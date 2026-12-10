@@ -12,6 +12,7 @@
   import { IconMonitor, IconReset, IconWarningTriangle } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import type { TuneStatus } from "./tune-session.svelte";
+
   const primary = claimPrimary();
 
   let {

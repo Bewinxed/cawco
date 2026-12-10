@@ -8,6 +8,7 @@
   import Button from "./button.svelte";
   import { claimPrimary } from "./primary-seat.svelte.js";
   import PrimarySurface from "./primary-surface.svelte";
+
   const primary = claimPrimary();
 </script>
 

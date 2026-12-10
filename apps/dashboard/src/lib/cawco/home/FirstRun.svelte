@@ -35,6 +35,7 @@
   import { IconFolder } from "#lib/icons.js";
   import Caw from "./Caw.svelte";
   import StepRow from "./StepRow.svelte";
+
   const primary = claimPrimary();
 
   export interface FirstRunState {

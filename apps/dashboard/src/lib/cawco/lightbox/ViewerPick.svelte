@@ -9,6 +9,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
+
   const primary = claimPrimary();
 
   let { onpick }: { onpick: () => void } = $props();

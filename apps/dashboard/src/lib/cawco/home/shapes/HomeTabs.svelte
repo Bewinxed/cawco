@@ -22,6 +22,7 @@
   import HomeRow from "./HomeRow.svelte";
   import type { ShapeFleet, ShapeVerdict } from "./home-shape";
   import NeedGrid from "./NeedGrid.svelte";
+
   const primary = claimPrimary();
 
   let {
