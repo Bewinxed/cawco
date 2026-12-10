@@ -633,10 +633,14 @@ const unicodeRange = (ranges: [number, number][]): string =>
     })
     .join(", ");
 
-/** A piece's `@font-face` rule, its file at `url`, under the family it is served as ({@link servedFamily}). */
-const faceRule = (piece: FacePiece, url: string): string =>
+/** A piece's `@font-face` rule, its file at `url`, under the family it is served as ({@link servedFamily}) or `family`. */
+const faceRule = (
+  piece: FacePiece,
+  url: string,
+  family = servedFamily(piece)
+): string =>
   `@font-face {
-  font-family: '${servedFamily(piece)}';
+  font-family: '${family}';
   font-display: swap;
   font-weight: ${piece.weight};
   src: url(${url}) format('woff2');
@@ -649,6 +653,45 @@ const faceRule = (piece: FacePiece, url: string): string =>
       : ""
   }
 }`;
+
+/**
+ * The family a key's symbol is set in (ui/kbd keys.ts): the house sans's
+ * own glyphs for ⌘ ⇧ ⌥ ⌃ ⌫ ⌦ and the four arrows, whatever set the person
+ * picked, since IBM Plex Sans and Atkinson Hyperlegible Next draw none of
+ * them. Its rules are the house sans's pieces again, each held to the key
+ * symbols it holds by its `unicode-range`, so a page fetches a piece only
+ * for a key it draws, and every other character falls through to the set's
+ * own sans (theme.css `--font-keys`).
+ */
+const KEYS_FAMILY = "CawCo Keys";
+const KEY_SYMBOLS: Ranges = [
+  [0x21_90, 0x21_93],
+  [0x21_e7, 0x21_e7],
+  [0x23_03, 0x23_03],
+  [0x23_18, 0x23_18],
+  [0x23_25, 0x23_26],
+  [0x23_2b, 0x23_2b],
+];
+
+/** What two sets of inclusive code point pairs share, in order. */
+const sharedRanges = (a: Ranges, b: Ranges): [number, number][] =>
+  a.flatMap(([from, to]) =>
+    b.flatMap(([since, until]): [number, number][] => {
+      const low = Math.max(from, since);
+      const high = Math.min(to, until);
+      return low <= high ? [[low, high]] : [];
+    })
+  );
+
+/** The house sans's pieces that hold a key symbol, each cut down to those symbols' range. */
+const keyPieces = (pieces: readonly FacePiece[]): FacePiece[] =>
+  pieces
+    .filter((piece) => piece.set === HOUSE_SET && piece.role === "sans")
+    .map((piece) => ({
+      ...piece,
+      range: sharedRanges(piece.range, KEY_SYMBOLS),
+    }))
+    .filter((piece) => piece.range.length > 0);
 
 /** A share of the em as a descriptor's percentage, to a hundredth of a unit of 1000. */
 function percent(share: number): string {
@@ -680,9 +723,10 @@ export async function houseFaceSheet(
   files: [name: string, bytes: Uint8Array<ArrayBuffer>][];
 }> {
   const sets = options.sets ?? [HOUSE_SET, null];
-  const sheet = (options.pieces ?? (await houseFacePieces())).filter((piece) =>
-    sets.includes(piece.set)
-  );
+  const pieces = options.pieces ?? (await houseFacePieces());
+  const sheet = pieces.filter((piece) => sets.includes(piece.set));
+  // The key symbols' face, which every set shares, stands with the wordmark's.
+  const keys = sets.includes(null) ? keyPieces(pieces) : [];
   // Each face's fallback once, named after the family its face is served as.
   const fallbackAs = new Map(
     sheet.map((piece) => [
@@ -693,12 +737,20 @@ export async function houseFaceSheet(
   return {
     css: `${[
       ...sheet.map((piece) => faceRule(piece, `${at}${piece.name}`)),
+      ...keys.map((piece) =>
+        faceRule(piece, `${at}${piece.name}`, KEYS_FAMILY)
+      ),
       ...COVERAGE.fallbacks.flatMap((fallback) => {
         const family = fallbackAs.get(fallback.family);
         return family ? [fallbackRule(fallback, family)] : [];
       }),
     ].join("\n")}\n`,
-    files: sheet.map((piece) => [piece.name, piece.bytes]),
+    // A piece the sheet serves and the keys' face reads again is one file.
+    files: [
+      ...new Map(
+        [...sheet, ...keys].map((piece) => [piece.name, piece.bytes] as const)
+      ),
+    ],
   };
 }
 
