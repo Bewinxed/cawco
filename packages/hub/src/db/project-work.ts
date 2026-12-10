@@ -218,25 +218,6 @@ export const headColumns = (head: WorkspaceCut | null) => ({
 });
 
 /**
- * The last wait an item declared: its live one ({@link workItems.waitUntil},
- * `waitReason`), else the one it last declared that is over
- * (`waitLastUntil`, `waitLastReason`); null when neither is there.
- */
-export const lastWaitOf = (
-  item: Pick<
-    WorkItemRow,
-    "waitLastReason" | "waitLastUntil" | "waitReason" | "waitUntil"
-  >
-): { reason: string; until: Date } | null => {
-  if (item.waitUntil !== null && item.waitReason !== null) {
-    return { until: item.waitUntil, reason: item.waitReason };
-  }
-  return item.waitLastUntil !== null && item.waitLastReason !== null
-    ? { until: item.waitLastUntil, reason: item.waitLastReason }
-    : null;
-};
-
-/**
  * Whether any of an item's work landed: its landing recorded the commit
  * pushed, or its landing is there and did not read as landings became
  * columns (schema.ts `workItems.landedUnread`), which holds it landed so it
@@ -271,12 +252,6 @@ export type WorkItemChange = Partial<
       | "blockedUnread"
       | "lastTurnAt"
       | "submission"
-      | "waitUntil"
-      | "waitReason"
-      | "waitCount"
-      | "waitLastReason"
-      | "waitLastUntil"
-      | "waitHistoryUnread"
       | "heldAt"
       | "heldAsleepAt"
       | "stoppingAt"
@@ -289,25 +264,6 @@ export type WorkItemChange = Partial<
       | "taskResult"
     >
   > & { landed?: WorkLanding };
-
-/**
- * The last wait's columns a change moves with its live wait: a wait that
- * clears (`waitUntil: null`) leaves its end and reason as the last wait, and
- * a wait declared holds them itself, so the last ones clear. Read off the row
- * as it stood before the change, in the same statement.
- */
-const lastWaitColumns = (waitUntil: Date | null | undefined) => {
-  if (waitUntil === undefined) {
-    return {};
-  }
-  if (waitUntil !== null) {
-    return { waitLastUntil: null, waitLastReason: null };
-  }
-  return {
-    waitLastUntil: sql`coalesce(${workItems.waitUntil}, ${workItems.waitLastUntil})`,
-    waitLastReason: sql`CASE WHEN ${workItems.waitUntil} IS NULL THEN ${workItems.waitLastReason} ELSE ${workItems.waitReason} END`,
-  };
-};
 
 /**
  * A work item at a task as dispatch and the task reads take it: its row and
@@ -535,8 +491,6 @@ export interface WorkRowsDb {
       >
     >
   ) => WorkspaceRow | undefined;
-  /** Stored waits, including any that elapsed while the hub was stopped. */
-  readonly waitingWorkItems: () => WorkItemRow[];
   readonly workItem: (id: string) => WorkItemRow | undefined;
   /** The newest work item whose landing opened or found the pull request at `url`. */
   readonly workItemByPrUrl: (url: string) => WorkItemRow | undefined;
@@ -860,8 +814,6 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
       }
       return [...owning.values()];
     },
-    waitingWorkItems: () =>
-      db.select().from(workItems).where(isNotNull(workItems.waitUntil)).all(),
     workItemsIn: (workspaceId) =>
       db
         .select()
@@ -1102,7 +1054,6 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         }
         const set = {
           ...change,
-          ...lastWaitColumns(change.waitUntil),
           ...(landed ? landedColumns(landed) : {}),
         };
         return Object.keys(set).length > 0

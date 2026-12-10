@@ -15,6 +15,7 @@ import { shortId } from "@cawco/core/short-id";
 import { HOUR_MS } from "@cawco/core/time";
 import type { TranscriptPage } from "@cawco/core/transcript-types";
 import { isHubParent } from "@cawco/core/triggers";
+import { timeTarget } from "@cawco/core/wait-targets";
 import type { WorkItemState } from "@cawco/core/work-items";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
@@ -209,6 +210,7 @@ export interface DelegationTreeDeps {
     DbShape,
     | "artifacts"
     | "getInstancesByIds"
+    | "openPlanWaits"
     | "project"
     | "projectAttempts"
     | "sendsIn"
@@ -455,28 +457,35 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
   };
 
   /**
-   * A live item's waits: the one it declared (`wait_item`) and what its
-   * session waits on the person for (work-items.ts `onPerson`), either of
-   * which reads `waiting`; nothing when it waits on neither.
+   * A live item's waits: what the steps of its session's plan wait on
+   * (step-waits.ts), and what its session waits on the person for
+   * (work-items.ts `onPerson`), either of which reads `waiting`; nothing
+   * when it waits on neither.
    */
   const waitsOf = (
     item: WorkItemRow
   ): Partial<Pick<DelegateNode, "state" | "waitingOn" | "onPerson">> => {
-    const declared = item.waitUntil && item.waitReason;
-    const onPerson =
-      item.state === "starting" || item.state === "running"
-        ? deps.personWait(item.instanceId)
-        : undefined;
-    if (!(declared || onPerson)) {
+    const live = item.state === "starting" || item.state === "running";
+    const steps = live ? deps.db.openPlanWaits(item.instanceId) : [];
+    const onPerson = live ? deps.personWait(item.instanceId) : undefined;
+    if (!(steps.length > 0 || onPerson)) {
       return {};
     }
+    const dates = steps.flatMap((step) => {
+      const at = [step.waitsUntil, step.waitsOn].flatMap((handle) =>
+        handle ? (timeTarget(handle)?.at ?? []) : []
+      );
+      return at;
+    });
     return {
       state: "waiting",
-      ...(declared && item.waitUntil
+      ...(steps.length > 0
         ? {
             waitingOn: {
-              reason: declared,
-              until: item.waitUntil.toISOString(),
+              reason: steps.map((step) => step.waitsOn).join("; "),
+              ...(dates.length > 0
+                ? { until: new Date(Math.min(...dates)).toISOString() }
+                : {}),
             },
           }
         : {}),

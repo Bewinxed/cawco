@@ -283,15 +283,12 @@ const priceWords = (price: MovePrice | undefined): string => {
  * ended by the move; run it again if its result matters". Nothing when it ended
  * nothing.
  */
-const endedWorkWords = (ended: { tasks: number; wakeups: number }): string => {
+const endedWorkWords = (ended: { tasks: number }): string => {
   if (ended.tasks === 1) {
     return ", and a command that was running was ended by the move; run it again if its result matters";
   }
-  if (ended.tasks > 1) {
-    return `, and ${ended.tasks} commands that were running were ended by the move; run them again if their results matter`;
-  }
-  return ended.wakeups > 0
-    ? `, and ${ended.wakeups === 1 ? "a wake-up it had scheduled was" : `${ended.wakeups} wake-ups it had scheduled were`} ended by the move`
+  return ended.tasks > 1
+    ? `, and ${ended.tasks} commands that were running were ended by the move; run them again if their results matter`
     : "";
 };
 

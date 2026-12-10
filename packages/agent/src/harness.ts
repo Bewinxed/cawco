@@ -295,14 +295,14 @@ export interface HarnessSession {
   /**
    * What a move's stop is about to end with this process ({@link heldForLater}),
    * read before it ends: each background task with the last of its output,
-   * and the one-time wake-ups, for the session to hear on the new account.
+   * for the session to hear on the new account.
    */
   endedForMove: () => Promise<MoveEnded>;
   readonly harness: HarnessKind;
   /**
    * For a move's stop: the work this process holds for later that a resume
    * on another account would not bring back (a background task it started:
-   * a `command`; a one-time wake-up), as the work a restart would cut is
+   * a `command`), as the work a restart would cut is
    * counted for an update (core `RestartHold`). The move waits for it up to
    * the restart bound (core `RESTART_WAIT_CAP_MS`), then ends it with the
    * process ({@link endedForMove}). Empty when it holds none.

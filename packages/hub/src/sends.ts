@@ -2600,17 +2600,6 @@ export const createSends = (ctx: SendsContext) => {
         ) &&
       (keptInHub || waitsWithDeadline(machineId, message.uuid));
     const accepted = Boolean(agent) || away || keptInHub;
-    const from =
-      message.origin.kind === "peer" ? message.origin.fromSession : undefined;
-    const waitSummary =
-      accepted && from ? ctx.workItems.waitSummary(from, instanceId) : "";
-    if (waitSummary) {
-      const { content } = message.message;
-      message.message.content =
-        typeof content === "string"
-          ? `${content}${waitSummary}`
-          : [...content, { type: "text", text: waitSummary }];
-    }
     if (agent && !(keptInHub || limited)) {
       if (keepAlive) {
         ctx.db.updateKeepAlive(instanceId, { keepAliveTurn: message.uuid });
@@ -2697,9 +2686,6 @@ export const createSends = (ctx: SendsContext) => {
       );
     }
     if (accepted) {
-      if (from) {
-        ctx.workItems.delivered(from, instanceId);
-      }
       // A link it carries hands its receiver the sight of what it names
       // (places.ts `handed`), as its sender's words wrote it.
       ctx.places.handed(

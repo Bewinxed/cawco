@@ -96,7 +96,6 @@ import {
   ownsParameter,
   type TaskTool,
 } from "./task-tools";
-import { WAIT_ITEM_LIMIT } from "./work-item-state";
 import { SESSION_TITLE_DESCRIPTION } from "./work-items";
 
 /**
@@ -361,7 +360,7 @@ export interface ToolView {
   readonly lands?: ItemEnd;
   /** The delegate types THIS session may start (core `MayStart`): its row's list. */
   readonly mayStart: MayStart;
-  /** Delegate role: the session runs a work item, so finish_item and wait_item are offered. */
+  /** Delegate role: the session runs a work item, so finish_item is offered. */
   readonly workItem?: boolean;
 }
 
@@ -928,26 +927,6 @@ export function handoffTools(view: ToolView) {
       { annotations: READ_ONLY }
     ),
     handoffTool(
-      "wait_item",
-      "A bounded wait on a command you started or a check your parent runs for you, which your parent sees. Use it just before ending your turn to wait on one; the hub wakes you when its minutes run out or a message arrives.",
-      {
-        minutes: z
-          .number({ error: WAIT_ITEM_LIMIT })
-          .int({ error: WAIT_ITEM_LIMIT })
-          .min(1, { error: WAIT_ITEM_LIMIT })
-          .describe("Whole minutes to wait, at least 1."),
-        reason: z
-          .string({ error: WAIT_ITEM_LIMIT })
-          .trim()
-          .min(1, { error: WAIT_ITEM_LIMIT })
-          .describe("What you are waiting for."),
-      },
-      ({ minutes, reason }, _format, bound) =>
-        bound.actions.waitItem(minutes, reason),
-      sentence,
-      { inputError: WAIT_ITEM_LIMIT }
-    ),
-    handoffTool(
       "finish_item",
       finishItemDescription(view.lands),
       {
@@ -1511,7 +1490,7 @@ export function handoffTools(view: ToolView) {
   return all.filter(
     (entry) =>
       spawningToolAllowed(entry.name, view.mayStart) &&
-      (!["finish_item", "wait_item"].includes(entry.name) || !!view.workItem)
+      (entry.name !== "finish_item" || !!view.workItem)
   );
 }
 

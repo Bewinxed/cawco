@@ -41,7 +41,6 @@ import {
   AGENT_RESTARTED_MID_REQUEST,
   AGENT_RESTARTING,
 } from "@cawco/core/binary-updates";
-import type { Bounded } from "@cawco/core/bounded";
 import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import type { DelegateType, SessionRole } from "@cawco/core/delegate-types";
 import {
@@ -102,6 +101,7 @@ import {
 } from "@cawco/core/words/delegate-waits";
 import { harnessWords } from "@cawco/core/words/harness";
 import { pauseClock } from "@cawco/core/words/machine-pause";
+import { stepWaitWords } from "@cawco/core/words/step-waits";
 import { plainOf } from "@cawco/core/words/triggers";
 import { workWords } from "@cawco/core/words/work";
 import type {
@@ -140,7 +140,6 @@ import {
   isBlocked,
   itemBlockOf,
   landedWork,
-  lastWaitOf,
   type QueuedCall,
   type QueuedWorkItemRow,
   type WorkItemRow,
@@ -183,7 +182,7 @@ import {
   reportLine,
   statementOf,
 } from "./landing-run";
-import { type HubLifetimeShape, type HubTimer, soon } from "./lifetime";
+import { type HubLifetimeShape, soon } from "./lifetime";
 import { awayProblem, MachineProblem, thrownAgain } from "./machine-answers";
 import { machineName } from "./machine-name";
 import { signedInOn } from "./placement";
@@ -195,7 +194,7 @@ import type { Todo } from "./task-file";
 import type { Tasks } from "./tasks";
 import { PROJECT_ORIGIN } from "./trigger-event";
 import { unwatchedMode } from "./unwatched-mode";
-import { LIVE, type Parent, WAIT_ITEM_LIMIT } from "./work-item-state";
+import { LIVE, type Parent } from "./work-item-state";
 import {
   type BudgetColumns,
   budgetColumns,
@@ -740,7 +739,7 @@ interface WorkItemDeps extends Pick<
    * written. Called in the same step; whoever listens defers its own work.
    */
   readonly itemEnded?: (item: WorkItemRow) => void;
-  /** Runs the budget sweep and every wait's timer until the hub closes. */
+  /** Runs the budget sweep until the hub closes. */
   readonly lifetime: HubLifetimeShape;
   /**
    * "studio-mac is paused until 00:57" while the owner has paused
@@ -923,13 +922,11 @@ interface WorkItemDeps extends Pick<
   readonly unblocked: (instanceId: string) => void;
   readonly untellYou: (instanceId: string) => void;
   /**
-   * A send's answer waited on while its machine holds it (machine-calls.ts
-   * `untilAnswered`, by the send's uuid): answered once it is read.
+   * The waits on the steps of `instanceId`'s plan end with its item, unwoken
+   * (step-waits.ts `endWith`): each named, for `finish_item`'s answer and
+   * its report.
    */
-  readonly untilRead: (
-    machineId: string,
-    uuid: string
-  ) => Promise<Bounded<void>>;
+  readonly waitsEndWith?: (instanceId: string) => string[];
   /** Where a project's work runs now (work-place.ts `workPlace`). */
   readonly workPlace: (project: ProjectRow) => WorkPlace;
 }
@@ -1261,9 +1258,9 @@ const QUIET_ERROR =
 /** A CawCo read by its name, the harness's prefix off: `list_*`, `*_list`, `*_read`. */
 const CAWCO_READ = /^list_|_list$|_read$/u;
 /**
- * Whether a tool call leaves a declared wait on: one of the designed waits
- * (core fleet-watch.ts `DESIGNED_WAITS`: wait_item and finish_item settle
- * the wait themselves, browser_ask and connect_ask wait on the person,
+ * Whether a tool call is no work of the session's own: one of the designed
+ * waits (core fleet-watch.ts `DESIGNED_WAITS`: finish_item settles the
+ * item itself, browser_ask and connect_ask wait on the person,
  * no_reply_needed is refused to a work item yet listed by OpenCode's shared
  * discovery, roles.ts, so a turn of it alone is still a quiet one), a
  * CawCo read, Claude's ToolSearch, which only loads a
@@ -1309,7 +1306,6 @@ const recutWaitsForAgent = (
   }
   return message === AGENT_RESTARTED_MID_REQUEST ? "restarted" : undefined;
 };
-const waitClock = (at: Date): string => pauseClock(at.getTime());
 
 /** A `from` request with what it cannot go with: a new workspace, cut where its source's repository is. */
 const fromProblem = (request: WorkItemRequest): string | undefined => {
@@ -1463,6 +1459,7 @@ export const createWorkItems = ({
   end,
   finishOver,
   itemEnded,
+  waitsEndWith,
   lifetime,
   pauses,
   forLandings,
@@ -1494,7 +1491,6 @@ export const createWorkItems = ({
   todos,
   types,
   untellYou,
-  untilRead,
   workPlace,
 }: WorkItemDeps) => {
   /**
@@ -1540,25 +1536,6 @@ export const createWorkItems = ({
    * is found at its release by the brief that never went.
    */
   const handInsHeld = new Map<string, { go: () => void; itemId: string }>();
-  const waitTimers = new Map<string, HubTimer>();
-  /** The word that ended each item's wait, by its uuid, while the hub waits on it to start a turn ({@link resumeHeard}). */
-  const resuming = new Map<string, string>();
-  /**
-   * Waits whose declaring turn ended. From then on a tool call of the
-   * session's own ends the wait ({@link restsInWait} says which are not);
-   * a turn a word to it started (a proposal's answer, a verifier's findings,
-   * a delegate's report, a handoff) leaves it on, so that turn ends as a
-   * waiting turn and counts toward no quiet-turn failure. Before
-   * 2026-10-17 any busy transition ended it, and a builder waiting on two
-   * proposal answers failed on the quiet turns that followed the first.
-   */
-  const waitsAtRest = new Set<string>();
-  const disarmWait = (id: string): void => {
-    lifetime.cancel(waitTimers.get(id));
-    waitTimers.delete(id);
-    waitsAtRest.delete(id);
-    quiet.delete(id);
-  };
   /**
    * The problem of a start whose project was deleted while its workspace was
    * being made: asked in the synchronous step before its item is filed.
@@ -1720,8 +1697,7 @@ export const createWorkItems = ({
     const change =
       asked.landingSince === null ? { ...asked, landingPhase: null } : asked;
     if (change.state && !LIVE.has(change.state)) {
-      disarmWait(id);
-      resuming.delete(id);
+      quiet.delete(id);
       woken.delete(id);
       const before = db.workItem(id);
       // Ended while its start was held: the inputs it was to be handed go
@@ -1729,13 +1705,7 @@ export const createWorkItems = ({
       if (before && handInsHeld.get(before.instanceId)?.itemId === id) {
         handInsHeld.delete(before.instanceId);
       }
-      const after = published(
-        db.updateWorkItem(id, {
-          ...change,
-          waitUntil: null,
-          waitReason: null,
-        })
-      );
+      const after = published(db.updateWorkItem(id, change));
       if (after && before && LIVE.has(before.state)) {
         concludeAtRest(after);
         itemEnded?.(after);
@@ -1747,41 +1717,6 @@ export const createWorkItems = ({
     }
     return published(db.updateWorkItem(id, change));
   };
-  const clearWait = (item: WorkItemRow): void => {
-    disarmWait(item.id);
-    resuming.delete(item.id);
-    if (item.waitUntil || item.waitReason !== null) {
-      update(item.id, {
-        waitUntil: null,
-        waitReason: null,
-      });
-    }
-  };
-  /**
-   * THE declared wait of a live item: `minutes` from now, for `reason`. The
-   * turn that ends with it is a waiting turn ({@link waitingTurn}), and its
-   * session is woken when it ends ({@link endWait}). wait_item declares one.
-   */
-  const declareWait = (
-    item: WorkItemRow,
-    minutes: number,
-    reason: string
-  ): WorkItemRow & { waitUntil: Date } => {
-    clearWait(item);
-    const waitUntil = new Date(Date.now() + minutes * 60_000);
-    const waiting = update(item.id, {
-      state: "running",
-      waitUntil,
-      waitReason: reason,
-      waitCount: (db.workItem(item.id) ?? item).waitCount + 1,
-    });
-    if (!waiting) {
-      throw new Error(`Work item ${item.id} is gone; it can't wait.`);
-    }
-    armWait(waiting);
-    return { ...waiting, waitUntil };
-  };
-
   // --- the project's conversation: co-parent of its project's items -----------------
 
   /** A project's conversation, when it has one that is none of `not`. */
@@ -1860,8 +1795,6 @@ export const createWorkItems = ({
     queued: null,
     createdAt: item.createdAt.getTime(),
     endedAt: item.endedAt?.getTime() ?? null,
-    waitUntil: item.waitUntil?.getTime() ?? null,
-    waitReason: item.waitReason,
     checkQueue: landingRun.landingWaitOf(item.id),
     firstLines: firstLinesOf(item),
   });
@@ -1920,8 +1853,6 @@ export const createWorkItems = ({
           },
       createdAt: queued.queuedAt.getTime(),
       endedAt: endedAt?.getTime() ?? null,
-      waitUntil: null,
-      waitReason: null,
       checkQueue: null,
       firstLines: {
         brief: asked ? firstLine(asked.prompt) : "",
@@ -2272,7 +2203,6 @@ export const createWorkItems = ({
       return;
     }
     quiet.delete(item.id);
-    clearWait(item);
     const ended = finish(item, { state: "failed", error: reason });
     report(row, `${reason}${reportLine(ended)}`, ended.state === "failed");
     return item.id;
@@ -2402,6 +2332,7 @@ export const createWorkItems = ({
       finishing: () => landingRun.landingRuns(item.id),
       movedOn: () => row.workItemId !== item.id,
       offline: () => !online(row.machineId),
+      waiting: () => db.planWaitsOpen(row.id) > 0,
       sendComing: () => awaitsSend(row.id),
       onPerson: () => onPerson(row.id),
     }) !== undefined;
@@ -4967,7 +4898,7 @@ export const createWorkItems = ({
     quiet.set(item.id, turns);
     tell(
       row,
-      `Your work item is still open. ${FINISH_LINE} Use wait_item for a bounded wait on a command you started.`
+      `Your work item is still open. ${FINISH_LINE} ${stepWaitWords.instead}`
     );
     return undefined;
   };
@@ -4988,6 +4919,20 @@ export const createWorkItems = ({
       row,
       `Your work item is still open, with background work of yours running. If you wait on it, end your turn: its end wakes you. If not, ${FINISH_LINE}`
     );
+  };
+
+  /**
+   * A live item's turn that ended while a step of its plan waits
+   * (step-waits.ts): that wait's end wakes it, so the turn counts for
+   * nothing. It is told so once a stretch, as {@link waitsInBackground} is.
+   */
+  const waitsOnPlan = (row: InstanceRow, item: WorkItemRow): void => {
+    quiet.delete(item.id);
+    if (toldWhileWaiting.has(item.id)) {
+      return;
+    }
+    toldWhileWaiting.add(item.id);
+    tell(row, stepWaitWords.itemWaiting(db.planWaitsOpen(row.id)));
   };
 
   /**
@@ -5022,127 +4967,6 @@ export const createWorkItems = ({
   /** A word from the hub about an item, to the item's session: how its send went. */
   const tell = (row: InstanceRow, content: string) =>
     send(sessionWord(row, content, WAKE_ORIGIN));
-
-  /**
-   * The one expiry path for a wait whose time has passed: a live timer, an
-   * overdue startup wait, or a turn ending past the deadline (`turnOver`).
-   * A turn under way at the deadline is never the session's own work (its
-   * first call of its own ended the wait, {@link worked}): it is a word that
-   * reached it, or the turn that declared the wait. That turn's end settles
-   * the wait ({@link waitingTurn}, `turnState` going idle), and fleet
-   * watch's `stallMinutes` is what says a turn that never ends. Otherwise
-   * the wait ends and the session is told so (`words`, else that its wait
-   * is over), and that word is waited on like any call to its machine
-   * ({@link resumeHeard}).
-   */
-  const endWait = (id: string, turnOver = false, words?: string): void => {
-    const item = db.workItem(id);
-    if (!item?.waitUntil) {
-      disarmWait(id);
-      return;
-    }
-    const [row] = db.getInstancesByIds([item.instanceId]);
-    const live = !!row && LIVE.has(item.state);
-    if (live && !turnOver && inTurn(row)) {
-      lifetime.cancel(waitTimers.get(id));
-      waitTimers.delete(id);
-      return;
-    }
-    const reason = item.waitReason;
-    clearWait(item);
-    if (row && live) {
-      const word = sessionWord(
-        row,
-        words ?? workWords.waitOver(reason),
-        WAKE_ORIGIN
-      );
-      const sent = send(word);
-      resumeHeard(item, row, word.payload.message.uuid, sent.state);
-    }
-  };
-  /**
-   * The word that ended `item`'s wait (`uuid`), sent to `row`'s session,
-   * waited on as a call to its machine is: its answer is the turn it starts,
-   * the send read (sends.ts `changeSend`, machine-calls.ts `sentAnswered`).
-   * Unanswered (the machine not connected, or its beats no longer naming
-   * the send, agent session.ts `holdNamed`), or never accepted, its parent
-   * hears that it did not resume, unless the session is in a turn by then,
-   * the item is over, or another wait or word replaced this one.
-   */
-  const resumeHeard = (
-    item: WorkItemRow,
-    row: InstanceRow,
-    uuid: string,
-    state: string
-  ): void => {
-    resuming.set(item.id, uuid);
-    const missed = (): void => {
-      if (resuming.get(item.id) !== uuid) {
-        return;
-      }
-      resuming.delete(item.id);
-      const current = db.workItem(item.id);
-      const [now] = db.getInstancesByIds([item.instanceId]);
-      if (current && LIVE.has(current.state) && now && !inTurn(now)) {
-        report(now, workWords.didNotResume(item.title), false, true);
-      }
-    };
-    if (state === "read") {
-      resuming.delete(item.id);
-      return;
-    }
-    if (state !== "pending") {
-      missed();
-      return;
-    }
-    untilRead(row.machineId, uuid).then(
-      (answer) => {
-        // Left `pending` unread (failed, cancelled, replaced): no turn comes of it.
-        if (
-          answer.kind === "unanswered" ||
-          db.sendRecord(uuid)?.state !== "read"
-        ) {
-          missed();
-        } else if (resuming.get(item.id) === uuid) {
-          resuming.delete(item.id);
-        }
-      },
-      (error: unknown) =>
-        console.warn(
-          `[work-items] ${item.id}: its wait's end could not be heard: ${error instanceof Error ? error.message : String(error)}`
-        )
-    );
-  };
-  const armWait = (item: WorkItemRow): void => {
-    disarmWait(item.id);
-    if (!item.waitUntil) {
-      return;
-    }
-    const remaining = item.waitUntil.getTime() - Date.now();
-    if (!LIVE.has(item.state) || remaining <= 0) {
-      endWait(item.id);
-      return;
-    }
-    waitTimers.set(
-      item.id,
-      lifetime.after("wait ended", remaining, () => endWait(item.id))
-    );
-  };
-  /**
-   * A turn that ended with its item's wait still declared: a waiting turn,
-   * which counts toward no quiet-turn failure, whatever started it. Its time
-   * passed, the wait ends here and the session is told ({@link endWait}).
-   */
-  const waitingTurn = (item: WorkItemRow): boolean => {
-    if (!item.waitUntil) {
-      return false;
-    }
-    quiet.delete(item.id);
-    if (item.waitUntil.getTime() <= Date.now()) {
-      endWait(item.id, true);
-    }
-    return true;
-  };
 
   const workspaces = createWorkspaces({
     ...forWorkspaces,
@@ -5686,60 +5510,6 @@ export const createWorkItems = ({
       return !!item && leadFor(item)?.id === leadId;
     },
 
-    /** The one send path adds this to reports, handoffs and asks alike. */
-    waitSummary(instanceId: string, parentInstanceId: string): string {
-      const [row] = db.getInstancesByIds([instanceId]);
-      const item = row ? itemOf(row) : undefined;
-      if (item?.parentInstanceId !== parentInstanceId) {
-        return "";
-      }
-      if (item.waitHistoryUnread !== null) {
-        return `\n\n${workWords.waitsUnread}`;
-      }
-      if (item.waitCount === 0) {
-        return "";
-      }
-      const last = lastWaitOf(item);
-      return `\n\nWaited ${item.waitCount} time${item.waitCount === 1 ? "" : "s"} since its last delivered message${last ? `; last wait until ${waitClock(last.until)}: ${last.reason}` : ""}.`;
-    },
-
-    delivered(instanceId: string, parentInstanceId: string): void {
-      const [row] = db.getInstancesByIds([instanceId]);
-      const item = row ? itemOf(row) : undefined;
-      if (
-        item?.parentInstanceId === parentInstanceId &&
-        (item.waitCount > 0 || item.waitHistoryUnread !== null)
-      ) {
-        db.updateWorkItem(item.id, {
-          waitCount: 0,
-          waitLastUntil: null,
-          waitLastReason: null,
-          waitHistoryUnread: null,
-        });
-      }
-    },
-
-    /**
-     * The live idle/busy transition, even while turn-end rules are still
-     * deciding. Idle after the declaring turn puts its wait at rest; busy
-     * after the wait's time passed is the session resuming, which ends the
-     * wait on the word that ended its wait ({@link resumeHeard}). Busy during the wait's time
-     * ends nothing: the word that woke it is not work ({@link worked}).
-     */
-    turnState(instanceId: string, busy: boolean): void {
-      const [row] = db.getInstancesByIds([instanceId]);
-      const item = row ? itemOf(row) : undefined;
-      if (!busy && item?.waitUntil) {
-        waitsAtRest.add(item.id);
-        // A turn that ran past the deadline ended: the wait ends now.
-        if (item.waitUntil.getTime() <= Date.now()) {
-          endWait(item.id, true);
-        }
-      } else if (busy && item && resuming.has(item.id)) {
-        clearWait(item);
-      }
-    },
-
     /**
      * The tools a session's model called in one message: one that is work of
      * its own ({@link restsInWait} is false for it) makes its turn no quiet
@@ -5755,60 +5525,10 @@ export const createWorkItems = ({
       if (LIVE.has(item.state)) {
         workedThisTurn.add(item.id);
       }
-      if (item.waitUntil && waitsAtRest.has(item.id)) {
-        clearWait(item);
-      }
-    },
-
-    /** Called once startup has installed the hub's send path. */
-    resumeWaits(): void {
-      for (const item of db.waitingWorkItems()) {
-        armWait(item);
-        if (item.waitUntil) {
-          waitsAtRest.add(item.id);
-        }
-      }
-    },
-
-    /** Declares a bounded wait; the tray keeps it, the next actionable message summarizes it. */
-    waitItem(instanceId: string, minutes: unknown, reason: unknown) {
-      if (
-        typeof minutes !== "number" ||
-        !Number.isInteger(minutes) ||
-        minutes < 1 ||
-        typeof reason !== "string" ||
-        !reason.trim()
-      ) {
-        return problem(400, {
-          code: "wait-item-limit",
-          detail: WAIT_ITEM_LIMIT,
-        });
-      }
-      const [row] = db.getInstancesByIds([instanceId]);
-      const item = row ? itemOf(row) : undefined;
-      if (!(row && item)) {
-        return problem(409, {
-          code: "work-item-wait-none-open",
-          detail:
-            "No work item is open on this session. Start a delegate before calling wait_item.",
-        });
-      }
-      if (!LIVE.has(item.state) || item.landingSince) {
-        return problem(409, {
-          code: "work-item-wait-not-live",
-          detail: `${item.title} (${shortId(item.id)}) cannot wait while ${item.landingSince ? "it lands" : `it is ${item.state}`}. Continue a live item before calling wait_item.`,
-        });
-      }
-      const waitReason = reason.trim().replace(/\s+/gu, " ");
-      const waiting = declareWait(item, minutes, waitReason);
-      const clock = waitClock(waiting.waitUntil);
-      const line = `${item.title} is waiting until ${clock}: ${waitReason}`;
-      return `${line}\n\nEnd your turn. The hub will wake you when the wait ends or a message arrives; any tool call but a CawCo read ends the wait.`;
     },
 
     /**
-     * An interrupt cut the session's turn: its declared wait is cancelled,
-     * and, when `hold`, its live item is held ({@link heldFor}): the turn's
+     * An interrupt cut the session's turn: when `hold`, its live item is held ({@link heldFor}): the turn's
      * end hands nothing back and starts nothing, and nothing the hub sends
      * on its own wakes it until its parent, its conversation or the reader writes to
      * it ({@link unhold}). A pause's interrupt does not hold: the pause sends
@@ -5817,9 +5537,6 @@ export const createWorkItems = ({
     interrupted(instanceId: string, hold: boolean): void {
       const [row] = db.getInstancesByIds([instanceId]);
       const item = row ? itemOf(row) : undefined;
-      if (item?.waitUntil || (item && resuming.has(item.id))) {
-        clearWait(item);
-      }
       if (hold && item && LIVE.has(item.state) && !item.heldAt) {
         quiet.delete(item.id);
         update(item.id, { heldAt: new Date() });
@@ -6187,6 +5904,7 @@ export const createWorkItems = ({
       // failed is no waiting turn and waits for no verifier.
       const ok = turn.error === undefined;
       const hold = itemHold(item, ok ? TURN_HOLDS : FAILED_TURN_HOLDS, {
+        waiting: () => db.planWaitsOpen(row.id) > 0,
         verifying: () => ok && checkHeld(item.id),
       });
       switch (hold) {
@@ -6195,7 +5913,7 @@ export const createWorkItems = ({
           quiet.delete(item.id);
           return undefined;
         case "waiting":
-          waitingTurn(item);
+          waitsOnPlan(row, item);
           return undefined;
         // A verifier judges its result: the turn that ended waits for its word.
         case "verifying":
@@ -6240,7 +5958,7 @@ export const createWorkItems = ({
      * this lands ({@link finishable}); one landing already is refused.
      * Answers what the tool returns.
      */
-    async finishItem(instanceId: string, request: WorkItemSubmission) {
+    async finishItem(instanceId: string, asked: WorkItemSubmission) {
       const open = await finishable(instanceId);
       if (typeof open === "string" || open instanceof ElysiaStatus) {
         return open;
@@ -6248,16 +5966,27 @@ export const createWorkItems = ({
       const { row, item } = open;
       // The parent reads the report alone: one that points at the chat for
       // its result hands in nothing, blocked or not (report-pointer.ts).
-      const pointer =
-        chatPointer(request.headline) ?? chatPointer(request.summary);
+      const pointer = chatPointer(asked.headline) ?? chatPointer(asked.summary);
       if (pointer) {
         return chatPointerRefusal(pointer);
       }
-      clearWait(item);
-      const held = await finishHeld(item, request);
+      const held = await finishHeld(item, asked);
       if (held !== undefined) {
         return held;
       }
+      // Nothing wakes a session that finished: its plan's waits end here,
+      // past every hold that sends it back to work, each named in its
+      // answer and its report.
+      const waitsEnded = waitsEndWith?.(row.id) ?? [];
+      const endedLine =
+        waitsEnded.length > 0
+          ? `\n\n${stepWaitWords.endedWithItem(waitsEnded)}`
+          : "";
+      const request = endedLine
+        ? { ...asked, summary: `${asked.summary}${endedLine}` }
+        : asked;
+      const said = <T>(answer: T): T | string =>
+        typeof answer === "string" ? `${answer}${endedLine}` : answer;
 
       if (request.blocked) {
         await lastTurn(item);
@@ -6282,13 +6011,15 @@ export const createWorkItems = ({
           false,
           request.headline
         );
-        return failed
-          ? "The item failed as blocked; your parent has the command and the error. End your turn."
-          : "Your earlier work stays landed, and the item is done with this block noted: its task goes to review with it, and your parent has the command and the error. End your turn.";
+        return said(
+          failed
+            ? "The item failed as blocked; your parent has the command and the error. End your turn."
+            : "Your earlier work stays landed, and the item is done with this block noted: its task goes to review with it, and your parent has the command and the error. End your turn."
+        );
       }
 
       await lastTurn(item);
-      return await landOrComplete(item, request);
+      return said(await landOrComplete(item, request));
     },
 
     /** {@link blockIfMissing}: the block `row`'s item has as its session is to start again, or nothing. */
@@ -6576,7 +6307,6 @@ export const createWorkItems = ({
         return;
       }
       quiet.delete(item.id);
-      clearWait(item);
       landingRun.stopLanding(item.id);
       update(item.id, {
         stoppingAt: new Date(),

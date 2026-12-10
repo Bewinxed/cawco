@@ -420,8 +420,6 @@
       firstLines: { brief: title, result: "", error: "" },
       queued: null,
       checkQueue: null,
-      waitReason: null,
-      waitUntil: null,
     } as WorkItemSummary;
     workItemsState.workItems[item.id] = item;
     entered.set(item.instanceId, "none");

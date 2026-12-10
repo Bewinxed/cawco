@@ -35,6 +35,7 @@ import type {
   WaitState,
 } from "@cawco/core/task-views";
 import { externalItemWords } from "@cawco/core/words/external-items";
+import { stepWaitWords } from "@cawco/core/words/step-waits";
 import { taskLinkWords } from "@cawco/core/words/task-links";
 import { derivedName } from "@cawco/providers/derived-name";
 import { slotLabel } from "../routine-schedule";
@@ -652,8 +653,16 @@ const STEP_BOX: Record<SessionPlan["steps"][number]["status"], string> = {
 const stepLines = (plan: SessionPlan, links: LinkScope): string[] =>
   plan.steps.map(
     (step) =>
-      `${"  ".repeat(step.depth)}- [${STEP_BOX[step.status]}] ${links.session ? stepLink(links.session, step.id, step.content) : `${step.id} ${step.content}`}${step.priority ? ` (${step.priority})` : ""}`
+      `${"  ".repeat(step.depth)}- [${STEP_BOX[step.status]}] ${links.session ? stepLink(links.session, step.id, step.content) : `${step.id} ${step.content}`}${step.priority ? ` (${step.priority})` : ""}${stepWaitLine(step)}`
   );
+
+/** What a step waits on, after its line: its target, and its deadline when it has one. */
+const stepWaitLine = (
+  step: Pick<SessionPlan["steps"][number], "waitsOn" | "waitsUntil">
+): string =>
+  step.waitsOn
+    ? ` · waits on ${step.waitsOn}${step.waitsUntil ? `, until ${step.waitsUntil}` : ""}`
+    : "";
 
 /** What a plan is called: its first step's words, else Plan (the dashboard's chip reads it so too). */
 const planName = (plan: SessionPlan): string =>
@@ -668,7 +677,7 @@ interface TaskNamed {
 /** `todo_write`: the plan as it stands, or the task's to-dos. */
 export const todoWrittenWords = (
   written:
-    | (SessionPlan & { personChanged?: string })
+    | (SessionPlan & { droppedWaits?: string[]; personChanged?: string })
     | (TaskNamed & { todos: TaskTodo[] }),
   links: LinkScope = NO_LINKS
 ): string => {
@@ -679,6 +688,9 @@ export const todoWrittenWords = (
     return lines(
       written.steps.length > 0 ? `${plan}:` : `${plan} has no steps.`,
       stepLines(written, links),
+      written.droppedWaits &&
+        written.droppedWaits.length > 0 &&
+        stepWaitWords.dropped(written.droppedWaits),
       written.personChanged &&
         `The person changed it: ${written.personChanged}`,
       written.todos &&

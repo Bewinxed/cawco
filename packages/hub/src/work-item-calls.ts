@@ -206,9 +206,8 @@ export const workItemCalls = (ctx: WorkItemCallsDeps) => {
         : delegated(started, plain.title);
     },
 
-    // `wait_item`, `finish_item`, `stop_delegate` on a queued delegate and
-    // an item's read are work-items.ts's own, called as they are.
-    waitItem: ctx.workItems.waitItem,
+    // `finish_item`, `stop_delegate` on a queued delegate and an item's
+    // read are work-items.ts's own, called as they are.
     finishItem: ctx.workItems.finishItem,
     withdrawQueued: ctx.workItems.withdrawQueued,
     item: ctx.workItems.item,

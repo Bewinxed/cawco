@@ -9,7 +9,6 @@ import type { HubContext } from "../hub-context";
 import { BUDGET, LANDS } from "../tasks";
 import { firstValidationIssue } from "../validation-issue";
 import { workItemCalls } from "../work-item-calls";
-import { WAIT_ITEM_LIMIT } from "../work-item-state";
 import { SESSION_TITLE_DESCRIPTION } from "../work-items";
 import { workItemOut } from "../work-out";
 import { harnessSchema } from "./harness-schema";
@@ -111,47 +110,6 @@ export const workItemRoutes = (
             return stranger;
           }
           return await calls.delegate(body);
-        }
-      )
-      .post(
-        "/api/work-items/wait",
-        {
-          ...hidden,
-          body: t.Object(
-            {
-              instanceId: t.String({ minLength: 1 }),
-              minutes: t.Integer({
-                minimum: 1,
-              }),
-              reason: t.String({ minLength: 1 }),
-            },
-            { additionalProperties: false }
-          ),
-          error({ error }) {
-            if (error instanceof ValidationError) {
-              return problem(400, {
-                code: "wait-item-limit",
-                detail: WAIT_ITEM_LIMIT,
-              });
-            }
-          },
-        },
-        ({ body, request }) => {
-          const stranger = sessionCallerRefusal(
-            identities,
-            request,
-            body.instanceId,
-            "Session credential does not belong to the waiting instanceId"
-          );
-          if (stranger !== undefined) {
-            return stranger;
-          }
-          const text = workItems.waitItem(
-            body.instanceId,
-            body.minutes,
-            body.reason
-          );
-          return text instanceof ElysiaStatus ? text : { text };
         }
       )
       // `finish_item`: the hub lands the item and answers what the tool

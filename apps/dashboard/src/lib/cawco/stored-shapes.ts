@@ -1493,6 +1493,8 @@ const KeptStepShape = /* @__PURE__ */ builtOnUse(() =>
     priority: PlanStepPriorityShape.unwrap().optional(),
     status: PlanStepStatusShape.unwrap(),
     waitsOn: z.string().optional(),
+    waitsUntil: z.string().optional(),
+    words: z.string().optional(),
   })
 );
 export type KeptStepOutput = z.output<typeof KeptStepShape>;

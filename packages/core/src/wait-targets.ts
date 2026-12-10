@@ -138,8 +138,28 @@ const offsetMs = (zone: string | undefined): number => {
   return (zone[0] === "-" ? -1 : 1) * minutes * 60_000;
 };
 
+const DURATION = /^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/u;
+
+/**
+ * A duration as a session writes a wait's (`todo_write`'s `within`): whole
+ * days, hours, minutes and seconds in that order, each a number and its
+ * unit, at least one of them (`90s`, `10m`, `2h`, `1d`, `1h30m`), in ms;
+ * undefined when it is none, or comes to nothing. A session asked to wait
+ * "ten minutes" writes this, never an instant it has to work out in UTC.
+ */
+export const durationMs = (written: string): number | undefined => {
+  const found = DURATION.exec(written.trim().toLowerCase());
+  if (!found) {
+    return;
+  }
+  const [, d = "0", h = "0", m = "0", s = "0"] = found;
+  const ms =
+    ((Number(d) * 24 + Number(h)) * 60 + Number(m)) * 60_000 + Number(s) * 1000;
+  return ms > 0 ? ms : undefined;
+};
+
 /** A time target's instant as a file keeps it: UTC, whole seconds bare (`2026-12-01T06:00:00Z`). */
-const timeHandle = (at: number): string =>
+export const timeHandle = (at: number): string =>
   new Date(at).toISOString().replace(".000Z", "Z");
 
 /** A task named as a wait (`tsk-12`, `#12`, `12`), as `tsk-12`; undefined when it names none. */

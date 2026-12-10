@@ -170,7 +170,7 @@ const LINE_DETAIL = 60;
 
 /** What Jev reads as no loop, whatever repeats (Gemini CLI's judge's list; fleet-watch research §3). */
 const NOT_A_LOOP =
-  "Edits across many files, or to different parts of one file, in a batch the work asks for. Reads of different files, or searches with different terms. A retry with changed arguments. A build, test or check run again after a change. A designed wait: a sleep, a CI watch, a poll whose answer changes, CawCo's wait_item.";
+  "Edits across many files, or to different parts of one file, in a batch the work asks for. Reads of different files, or searches with different terms. A retry with changed arguments. A build, test or check run again after a change. A designed wait: a sleep, a CI watch, a poll whose answer changes, a wait on a step of the session's plan.";
 
 const SPACE = /\s+/gu;
 
@@ -1049,7 +1049,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       `Fleet watch: ${line}.`,
       evidenceOf(watch, kind),
       known ? `Fleet watch knows this cause already: ${known}` : "",
-      "Doing it again will not change the result. Read what it returned for what it says is wrong, then take a different step: change the input or the approach, check your assumption another way, or, when you wait on something, declare the wait with wait_item.",
+      "Doing it again will not change the result. Read what it returned for what it says is wrong, then take a different step: change the input or the approach, check your assumption another way, or, when you wait on something, write it as a wait on a step of your plan (todo_write with waitsOn, within) and end your turn.",
     ]
       .filter(Boolean)
       .join("\n\n");

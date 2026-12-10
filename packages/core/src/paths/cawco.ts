@@ -48,14 +48,6 @@ export const redactionStoreFile = (hubHost: string): string =>
   join(redactionStoreDir(), `redact-${hubHost.replaceAll(":", "_")}.json`);
 
 /**
- * Each live Claude session's scheduled wake-ups as its last turn ended, one
- * file per session named by its instance id, kept for as long as its
- * process runs (agent `wakeups.ts`).
- */
-export const sessionWakeupsDir = (): string =>
-  join(cawcoDataDir(), "session-wakeups");
-
-/**
  * The sends each session has taken, one file per session named by its
  * instance id, kept until the session is stopped (agent `taken-sends.ts`).
  */

@@ -1473,13 +1473,9 @@ class AgySession {
     }
   }
 
-  /** What will wake the session as its turn ends: its commands in the background and its wake-ups, each a call still running. */
-  #wakes(): { background: number; scheduled: number } {
-    const pending = this.#pending();
-    const scheduled = pending.filter(
-      (call) => AGY_TOOLS[call.name] === "schedule"
-    ).length;
-    return { background: pending.length - scheduled, scheduled };
+  /** What will wake the session as its turn ends: its commands in the background, each a call still running. agy's own wake-ups are refused (agy-judge.ts `CLASS_DENIED`). */
+  #wakes(): { background: number } {
+    return { background: this.#pending().length };
   }
 
   /**

@@ -2,7 +2,6 @@ import type { WaitWitness } from "@cawco/core/task-views";
 import {
   headOf,
   itemBlockOf,
-  lastWaitOf,
   type WorkItemRow,
   type WorkspaceRow,
 } from "./db/project-work";
@@ -22,10 +21,8 @@ const iso = (at: Date | null) => at?.toISOString() ?? null;
  * was one JSON column: null when it has none that reads; a block that did
  * not read is `blockedUnread` beside it, as it was stored. `waitedOn` is
  * what it was dispatched on (project-work.ts `workItemWaits`), null when
- * none, and `waitHistory` its waits since its last delivered message, the
- * last one's end and reason its live wait's while that lasts, null when it
- * has none that reads; each as answered while it was one JSON column, what
- * did not read beside it (`waitsUnread`, `waitHistoryUnread`).
+ * none, as answered while it was one JSON column, what did not read beside
+ * it (`waitsUnread`).
  */
 export const workItemOut = (
   {
@@ -35,44 +32,33 @@ export const workItemOut = (
     blockedKind,
     blockedName,
     blockedSince,
-    waitCount,
-    waitLastUntil,
-    waitLastReason,
     ...item
   }: WorkItemRow,
   outputs: string[],
   waits: WaitWitness[]
-) => {
-  const last = lastWaitOf({ ...item, waitLastUntil, waitLastReason });
-  return {
-    ...item,
-    blocked: itemBlockOf({ blockedKind, blockedName, blockedSince }),
-    waitedOn: waits.length > 0 ? waits : null,
-    waitHistory:
-      waitCount > 0 && last
-        ? { count: waitCount, until: last.until.getTime(), reason: last.reason }
-        : null,
-    outputs: outputs.length > 0 ? outputs : null,
-    landed:
-      landedSha === null
-        ? null
-        : {
-            sha: landedSha,
-            onto: landedOnto,
-            ...(landedAt ? { at: landedAt.getTime() } : {}),
-          },
-    createdAt: item.createdAt.toISOString(),
-    endedAt: iso(item.endedAt),
-    groupReportedAt: iso(item.groupReportedAt),
-    heldAsleepAt: iso(item.heldAsleepAt),
-    heldAt: iso(item.heldAt),
-    landingSince: iso(item.landingSince),
-    lastTurnAt: iso(item.lastTurnAt),
-    stoppingAt: iso(item.stoppingAt),
-    unmetAt: iso(item.unmetAt),
-    waitUntil: iso(item.waitUntil),
-  };
-};
+) => ({
+  ...item,
+  blocked: itemBlockOf({ blockedKind, blockedName, blockedSince }),
+  waitedOn: waits.length > 0 ? waits : null,
+  outputs: outputs.length > 0 ? outputs : null,
+  landed:
+    landedSha === null
+      ? null
+      : {
+          sha: landedSha,
+          onto: landedOnto,
+          ...(landedAt ? { at: landedAt.getTime() } : {}),
+        },
+  createdAt: item.createdAt.toISOString(),
+  endedAt: iso(item.endedAt),
+  groupReportedAt: iso(item.groupReportedAt),
+  heldAsleepAt: iso(item.heldAsleepAt),
+  heldAt: iso(item.heldAt),
+  landingSince: iso(item.landingSince),
+  lastTurnAt: iso(item.lastTurnAt),
+  stoppingAt: iso(item.stoppingAt),
+  unmetAt: iso(item.unmetAt),
+});
 
 /**
  * A workspace as the API answers it: its times the ISO strings they are

@@ -36,8 +36,7 @@ export type FleetWatchSignal = (typeof FLEET_WATCH_SIGNALS)[number];
 /**
  * THE DESIGNED WAITS: the CawCo tools whose call goes on until something
  * happens, so the same call made again is the wait going on, never a loop:
- * `wait_item` (a declared wait on a command the session started, which the
- * hub ends by waking it), `browser_ask` (waits for the person to hand the
+ * `browser_ask` (waits for the person to hand the
  * browser back), `connect_ask` (waits for the person to sign in),
  * `finish_item` (waits its landing's turn) and `no_reply_needed` (stands
  * where a turn's closing words would). By the tool's own name, its
@@ -46,7 +45,6 @@ export type FleetWatchSignal = (typeof FLEET_WATCH_SIGNALS)[number];
  * `restsInWait`).
  */
 export const DESIGNED_WAITS: ReadonlySet<string> = new Set([
-  "wait_item",
   "browser_ask",
   "connect_ask",
   "finish_item",

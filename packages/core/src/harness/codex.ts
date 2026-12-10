@@ -102,7 +102,12 @@ export const CODEX = {
   },
   // Its list is its goal tools; its plan mode is a collaboration mode CawCo
   // never starts, so nothing stands for it.
-  nativeTools: { subagents: SUBAGENTS, todos: GOALS, questions: QUESTIONS },
+  nativeTools: {
+    subagents: SUBAGENTS,
+    todos: GOALS,
+    questions: QUESTIONS,
+    schedules: [],
+  },
   boardOnlyDenied: [...SUBAGENTS, ...SHELL, ...EDIT],
   trimmerDenied: [...SUBAGENTS, ...SHELL, ...EDIT, ...SEARCH],
   // Its hook names, by Claude Code's names in order. An MCP tool is

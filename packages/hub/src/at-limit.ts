@@ -93,8 +93,8 @@ import { createRebalancer, readProvider } from "./rebalance";
  * transcript saying what it cost and what the next best would have (core
  * `AccountMove`). Moves happen only between turns. A session stopped at its
  * limit, or on its refused sign-in, runs no turn. When a person waits on
- * it, nothing it holds for later (a background command, a monitor, a
- * wake-up) keeps it where it is: its move ends that work and it is told on
+ * it, nothing it holds for later (a background command, a monitor) keeps
+ * it where it is: its move ends that work and it is told on
  * the new account what ended (server.ts `moveRowsToAccount` with
  * `stopped`), as a person's pick does. When nobody does (a delegate's
  * work), its move waits for that work and never ends it (decided
@@ -969,11 +969,8 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     const { ended } = done;
     ports.note(
       row,
-      ended && (ended.tasks.length > 0 || ended.wakeups > 0)
-        ? {
-            ...moved,
-            ended: { tasks: ended.tasks.length, wakeups: ended.wakeups },
-          }
+      ended && ended.tasks.length > 0
+        ? { ...moved, ended: { tasks: ended.tasks.length } }
         : moved,
       line
     );

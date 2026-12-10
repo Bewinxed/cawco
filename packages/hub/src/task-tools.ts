@@ -32,6 +32,7 @@ import { CAUSE_FINGERPRINT_FIELD } from "@cawco/core/fleet-watch";
 import { SESSION_CHOSEN_MODES } from "@cawco/core/harness/modes";
 import { LANDS_MODES } from "@cawco/core/injected";
 import {
+  noteHandle,
   PLAN_STEP_PRIORITIES,
   PLAN_STEP_STATUSES,
   stepHandle,
@@ -44,8 +45,10 @@ import {
   type RoutineVerdict,
 } from "@cawco/core/routine-kinds";
 import type { AttemptStart } from "@cawco/core/task-views";
+import { durationMs, timeHandle } from "@cawco/core/wait-targets";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { routineToolWords } from "@cawco/core/words/routines";
+import { stepWaitWords } from "@cawco/core/words/step-waits";
 import { linkOfUrl } from "@cawco/providers/registry";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
@@ -416,10 +419,26 @@ const stepParameter = () =>
     status: z.enum(PLAN_STEP_STATUSES),
     depth: z.number().int().min(0).optional(),
     priority: z.enum(PLAN_STEP_PRIORITIES).optional(),
+    add: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe(
+        "A new to-do's words, filed on its task (default your work item's) and named here, in place of todo; with no task, the step holds the words itself."
+      ),
     waitsOn: z
       .string()
       .optional()
-      .describe(`What it waits on: ${WAIT_TARGETS}; '' for none.`),
+      .describe(
+        `What it waits on: ${WAIT_TARGETS}; '' for none. Its end (done, or gone wrong: a red run, a closed PR, a failed session) wakes you, and the wait comes off the step.`
+      ),
+    within: z
+      .string()
+      .optional()
+      .describe(
+        "A duration (90s, 10m, 2h, 1d, 1h30m): with waitsOn, its deadline, whichever comes first ending the wait; alone, a wait on that time."
+      ),
   });
 
 /** The refusal of a step that names no task or to-do. */
@@ -435,10 +454,15 @@ const namesNothing = (index: number) =>
  * that names no task, or a task by no task's id.
  */
 const handleOf = (
-  step: Pick<z.infer<ReturnType<typeof stepParameter>>, "task" | "todo">,
+  step: Pick<z.infer<ReturnType<typeof stepParameter>>, "task" | "todo"> & {
+    note?: string;
+  },
   index: number,
   own: string | null
 ) => {
+  if (step.note) {
+    return step.note;
+  }
   const given = step.task ?? (step.todo ? own : null);
   if (!given) {
     return namesNothing(index);
@@ -461,10 +485,32 @@ const handleOf = (
  * plan's step is found by its record: db `session_plan_steps`, unique in
  * its plan). Whether each record is on the board is plans.ts `write`'s.
  */
-const stepsOf = async (
-  written: z.infer<ReturnType<typeof stepParameter>>[],
-  stepWait: (written: string) => ReturnType<Tasks["keptWait"]>,
-  own: string | null
+/** Each step's `within` as ms, in order (undefined: none); the refusal of one that is no duration. */
+const boundsOf = (written: readonly { within?: string }[]) => {
+  const bounds: (number | undefined)[] = [];
+  for (const step of written) {
+    const within = step.within?.trim();
+    const ms = within ? durationMs(within) : undefined;
+    if (within && ms === undefined) {
+      return problem(400, {
+        code: "todo-step-within-unread",
+        detail: stepWaitWords.withinUnread(within),
+      });
+    }
+    bounds.push(ms);
+  }
+  return bounds;
+};
+
+/**
+ * Each step's `waitsOn` read as a task's wait is and kept as a file keeps
+ * it, in order (undefined: none); the first refusal. A pull request or run
+ * the project cannot read is refused with a time wait offered instead, its
+ * words saying what to check (tsk-705).
+ */
+const waitsOfSteps = async (
+  written: readonly { waitsOn?: string }[],
+  stepWait: (written: string) => ReturnType<Tasks["keptWait"]>
 ) => {
   const read = await Promise.all(
     written.map((step) =>
@@ -474,9 +520,48 @@ const stepsOf = async (
   const waits: (string | undefined)[] = [];
   for (const wait of read) {
     if (wait instanceof ElysiaStatus) {
-      return wait;
+      return wait.response.code === "wait-github-unavailable"
+        ? problem(400, {
+            code: "wait-github-unavailable",
+            detail: stepWaitWords.noForge(wait.response.detail),
+          })
+        : wait;
     }
     waits.push(wait);
+  }
+  return waits;
+};
+
+/**
+ * A step's wait as kept: what it waits on (its target, else the time its
+ * `within` names), and its deadline (`within` beside a target).
+ */
+const keptWaitOf = (
+  target: string | undefined,
+  bound: number | undefined,
+  now: number
+): Pick<WrittenStep, "waitsOn" | "waitsUntil"> => {
+  const until = bound === undefined ? undefined : timeHandle(now + bound);
+  const waitsOn = target ?? until;
+  return {
+    ...(waitsOn ? { waitsOn } : {}),
+    ...(target && until ? { waitsUntil: until } : {}),
+  };
+};
+
+const stepsOf = async (
+  written: (z.infer<ReturnType<typeof stepParameter>> & Noted)[],
+  stepWait: (written: string) => ReturnType<Tasks["keptWait"]>,
+  own: string | null
+) => {
+  const now = Date.now();
+  const bounds = boundsOf(written);
+  if (bounds instanceof ElysiaStatus) {
+    return bounds;
+  }
+  const waits = await waitsOfSteps(written, stepWait);
+  if (waits instanceof ElysiaStatus) {
+    return waits;
   }
   const steps: WrittenStep[] = [];
   for (const [index, step] of written.entries()) {
@@ -504,11 +589,17 @@ const stepsOf = async (
       status: step.status,
       depth,
       ...(step.priority ? { priority: step.priority } : {}),
-      ...(waits[index] ? { waitsOn: waits[index] } : {}),
+      ...keptWaitOf(waits[index], bounds[index], now),
+      ...(step.note ? { words: step.add ?? id } : {}),
     });
   }
   return steps;
 };
+
+/** A step `add` made a note of ({@link noted}): its handle. */
+interface Noted {
+  note?: string;
+}
 
 /** What a work item may spend before the hub stops it: `delegate`'s and the task tools' one shape. */
 export const budgetParameter = (
@@ -832,15 +923,99 @@ export function taskTools(context: TaskToolContext | undefined) {
       : own;
   };
 
+  /**
+   * Each step's `add` filed: a to-do on its task (`task`, else the work
+   * item's, as todo_write's task scope may change it), named by the step; a
+   * note on the plan itself for a session with no task to file it on, so
+   * every session can say what it waits on in one call (core plan.ts
+   * `isNoteStep`). The refusal of a step that gives `add` and `todo`, or of
+   * a to-do that did not file.
+   */
+  const addedOne = async (
+    step: z.infer<ReturnType<typeof stepParameter>> & { add: string },
+    index: number
+  ) => {
+    const target = step.task ?? context?.workItemTask ?? null;
+    if (!target) {
+      return { ...step, note: noteHandle() };
+    }
+    const scoped = scope(true);
+    if (scoped instanceof ElysiaStatus) {
+      return scoped;
+    }
+    const ref = ownTask("todo_write", target);
+    if (ref instanceof ElysiaStatus) {
+      return ref;
+    }
+    const before = await scoped.tasks.get(scoped.projectId, ref);
+    if (before instanceof ElysiaStatus) {
+      return before;
+    }
+    const done = await scoped.tasks.todos(
+      scoped.projectId,
+      ref,
+      { add: [{ text: step.add }] },
+      scoped.actor
+    );
+    if (done instanceof ElysiaStatus) {
+      return done;
+    }
+    const had = new Set(before.todos.map((one) => one.id));
+    const todo = done.todos.find(
+      (one) => !had.has(one.id) && one.text === step.add
+    );
+    return todo?.id
+      ? { ...step, task: done.id, todo: todo.id }
+      : problem(500, {
+          code: "todo-step-add-unfiled",
+          detail: `Step ${index + 1}'s to-do “${step.add}” was not found on ${ref} after it was filed. Read the task (task_read) and name the to-do with todo.`,
+        });
+  };
+
+  /**
+   * Each step's `add` filed: a to-do on its task (`task`, else the work
+   * item's, as todo_write's task scope may change it), named by the step; a
+   * note on the plan itself for a session with no task to file it on, so
+   * every session can say what it waits on in one call (core plan.ts
+   * `isNoteStep`). The refusal of a step that gives `add` and `todo`, or of
+   * a to-do that did not file.
+   */
+  const added = async (steps: z.infer<ReturnType<typeof stepParameter>>[]) => {
+    const out: (z.infer<ReturnType<typeof stepParameter>> & Noted)[] = [];
+    for (const [index, step] of steps.entries()) {
+      const { add } = step;
+      if (!add) {
+        out.push(step);
+        continue;
+      }
+      if (step.todo) {
+        return problem(400, {
+          code: "todo-step-add-and-todo",
+          detail: stepWaitWords.addAndTodo(index),
+        });
+      }
+      const one = await addedOne({ ...step, add }, index);
+      if (one instanceof ElysiaStatus) {
+        return one;
+      }
+      out.push(one);
+    }
+    return out;
+  };
+
   /** todo_write's session scope: the session's steps, each naming a task or a to-do (each wait read as a task's is), written. */
   const ownPlan = async (
-    steps: z.infer<ReturnType<typeof stepParameter>>[]
+    asked: z.infer<ReturnType<typeof stepParameter>>[]
   ) => {
     if (!context?.writePlan) {
       return problem(409, {
         code: "task-tools-discovery",
         detail: "Discovery cannot execute tools",
       });
+    }
+    const steps = await added(asked);
+    if (steps instanceof ElysiaStatus) {
+      return steps;
     }
     const written = await stepsOf(
       steps,
@@ -1355,7 +1530,7 @@ export function taskTools(context: TaskToolContext | undefined) {
     ),
     tool(
       "todo_write",
-      "Your plan (the tasks and to-dos you work on, when the work needs one), or a task's to-dos. Use it to tick to-dos as you finish them and add the ones you find.",
+      "Your plan (the tasks and to-dos you work on, when the work needs one), or a task's to-dos. Use it to tick to-dos as you finish them and add the ones you find, and to wait: a step's waitsOn or within wakes you, in this conversation, when it ends; your harness's own schedules are off.",
       {
         steps: z
           .array(stepParameter())

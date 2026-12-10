@@ -1083,10 +1083,6 @@ export interface HandoffActions {
     | ProblemsOf<ReturnType<WorkItemCalls["withdrawQueued"]>>
     | ProblemsOf<ReturnType<WorkItemCalls["stop"]>>
   >;
-  readonly waitItem: (
-    minutes: number,
-    reason: string
-  ) => Promise<ReturnType<WorkItemCalls["waitItem"]>>;
 }
 
 /**
@@ -1984,9 +1980,6 @@ export const handoffActions = ({
 
     // A landing may wait its turn behind others: nothing here times it out.
     finishItem: (request) => work.finishItem(instanceId, request),
-
-    waitItem: (minutes, reason) =>
-      Promise.resolve(work.waitItem(instanceId, minutes, reason)),
 
     async discardWorkspace(
       workspace: string,

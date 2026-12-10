@@ -1984,8 +1984,6 @@ export class SessionSupervisor {
    *    asked, and no other;
    *  - a subagent, a background command, a monitor or a workflow it started
    *    and that is still running;
-   *  - a wake-up it scheduled for itself (a cron, a loop's next tick): the
-   *    timer lives in its process;
    *  - a prompt cache the hub's keep-alive is pinging to keep warm: a ping is
    *    a turn of this process, and the hub sends none to a sleeping session
    *    ({@link keepAwake});
@@ -2192,8 +2190,7 @@ export class SessionSupervisor {
   /**
    * ENDS A SESSION'S PROCESS FOR A MOVE OF ITS FOLDER (core
    * `CONTROL_PAUSE_FOR_MOVE`), between turns: as a sleep ends it, with what
-   * it holds for later (a background command, a monitor, a one-time
-   * wake-up) ended too and answered, for it is tied to the folder that
+   * it holds for later (a background command, a monitor) ended too and answered, for it is tied to the folder that
    * moves (claude-carry.ts `#stopForCarry` ends the same for an account
    * move). A reply under way (a turn, an ask waiting, a subagent) or
    * something sent to it on its way keeps it, and the move waits; the
@@ -2224,7 +2221,7 @@ export class SessionSupervisor {
       await this.#endWork(instanceId, "moved");
     }
     console.info(
-      `[folder-move] ${instanceId}: its ${session.harness} process ended between turns for a move of its folder${ended ? `, ending ${ended.tasks.length} background task(s) and ${ended.wakeups} one-time wake-up(s)` : ""}`
+      `[folder-move] ${instanceId}: its ${session.harness} process ended between turns for a move of its folder${ended ? `, ending ${ended.tasks.length} background task(s)` : ""}`
     );
     return ended ? { paused: true, ended } : { paused: true };
   }

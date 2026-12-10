@@ -1539,18 +1539,19 @@ ns_of() { as_user "$joinerc" readlink "/proc/$1/ns/pid"; }
 # A POST to the hub, answering its body and a last line `HTTP <status>`, so a refusal shows the hub's words.
 ws_post() { as_user "$hubc" curl -sS -w '\nHTTP %{http_code}' "http://127.0.0.1:3456$1" -X POST -H 'content-type: application/json' -d "$2"; }
 # The delegate's tool call that holds its work item open, a line of a message its stub runs as the session does
-# (test-harnesses.ts toolCalls): a declared wait, which the hub's turn-end rule honours in place of the quiet-turn
-# reminders (work-items.ts waitingTurn), as a real delegate holds an item open on a command it started. Each message the
-# session takes after the wait ended (a busy turn clears a wait at rest, work-items.ts turnState) declares it again.
+# (test-harnesses.ts toolCalls): a wait on a step of its plan, filed with it, which the hub's turn-end rule honours in
+# place of the quiet-turn reminders (work-items.ts `waitsOnPlan`, step-waits.ts), as a real delegate holds an item open
+# on a command it started. The wait stays until its hour is up.
 # Exported: each check runs in a shell of its own, which sees only what is exported.
-# tool answer: words (the transcript is matched for wait_item's own words)
-export WS_WAIT_LINE='cawco tool wait_item {"minutes":60,"reason":"the end-to-end test holds this item open"}'
+# tool answer: words (the transcript is matched for the plan's own words)
+export WS_WAIT_LINE='cawco tool todo_write {"steps":[{"add":"Hold the end-to-end test item open","within":"60m","status":"in_progress"}]}'
 # Its standard input as one JSON string.
 json_string() { bun -e 'process.stdout.write(JSON.stringify(await Bun.stdin.text()))'; }
-# The delegate's work item as the hub has it: its state, and whether it holds a declared wait.
+# The delegate's work item as the hub has it: its state, and whether a step of its session's plan waits.
 ws_item() { hub_api "/api/work-items/$(cat "$rigdir/ws-item")"; }
-ws_item_says() { ws_item | json 'd => `${d.state}, ${d.waitUntil ? `waiting until ${d.waitUntil}: ${d.waitReason}` : "no wait"}${d.error ? `, ${d.error}` : ""}`'; }
-ws_item_live() { [[ "$(ws_item | json 'd => `${d.state} ${d.waitUntil ? "waiting" : "-"}`')" == "running waiting" ]]; }
+ws_item_waits() { hub_api "/api/instances/$(ws_item | json 'd => d.instanceId')/plan" | json 'd => d.steps.filter((s) => s.waitsOn).map((s) => `${s.content} (${s.waitsOn})`).join("; ") || "no wait"'; }
+ws_item_says() { echo "$(ws_item | json 'd => `${d.state}${d.error ? `, ${d.error}` : ""}`'), $(ws_item_waits)"; }
+ws_item_live() { [[ "$(ws_item | json 'd => d.state')" == running && "$(ws_item_waits)" != "no wait" ]]; }
 # Every credential a command must not read: a planted key, and the machine's CawCo account credential.
 ws_secrets() { printf '%s\n' /home/cawco/.ssh/id_ed25519 "/home/cawco/.cawco/accounts/$(cat "$rigdir/account-id")/claude/.credentials.json"; }
 ws_cannot_read() {
@@ -1623,7 +1624,7 @@ workspace_opens() {
   as_user "$joinerc" grep -q cawco-test-secret /home/cawco/.ssh/id_ed25519
   ws_cannot_read
 }
-export -f ws_state ws_json ws_gen ws_exec ws_place ns_of ws_post json_string ws_item ws_item_says ws_item_live ws_secrets ws_cannot_read workspace_opens
+export -f ws_state ws_json ws_gen ws_exec ws_place ns_of ws_post json_string ws_item ws_item_waits ws_item_says ws_item_live ws_secrets ws_cannot_read workspace_opens
 rig_sandbox() {
   fleet base "$BASE" "hub joiner" "hub joiner"
   setup_done

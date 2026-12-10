@@ -406,7 +406,6 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
           kind: "working",
           instanceId: message.instanceId,
         });
-        ctx.workItems.turnState(message.instanceId, pulse.busy);
         ctx.caw.pulse(message.instanceId, pulse.busy);
         // A summariser is the hub's own worker: nothing watches it.
         if (!run.internal) {

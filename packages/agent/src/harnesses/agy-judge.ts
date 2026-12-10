@@ -42,6 +42,7 @@ import { shellQuote } from "@cawco/core/shell-quote";
 import { unhandled } from "@cawco/core/unhandled";
 import { agyWords } from "@cawco/core/words/agy";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
+import { stepWaitWords } from "@cawco/core/words/step-waits";
 import {
   heldInstructions,
   judgeCall,
@@ -181,6 +182,7 @@ const CLASS_DENIED: Partial<Record<AgyToolClass, string>> = {
     "agy's own question and permission tools are off in CawCo: ask the person with CawCo's `ask` tool instead.",
   config:
     "agy's own plugins, marketplace and agent definitions are off in CawCo: they would change agy's setup for later sessions.",
+  schedule: stepWaitWords.instead,
 };
 
 /**
@@ -415,9 +417,6 @@ const refusedOutright = (
     return instead
       ? deniedToolWords.refusedInstead(tool, instead)
       : deniedToolWords.refused(tool);
-  }
-  if (kind === "schedule" && input.CronExpression !== undefined) {
-    return "cawco: a recurring schedule is off in CawCo: set a one-time wake-up with DurationSeconds, or ask for a CawCo routine.";
   }
   const { workspace } = session;
   if (workspace && kind !== "shell") {

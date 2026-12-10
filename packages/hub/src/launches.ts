@@ -39,7 +39,6 @@ import {
   sessionInstructions,
   sessionProject,
 } from "./memory-scopes";
-import { makesRoutines } from "./roles";
 import { pickedModel } from "./start-models";
 
 /** A frame of a session's that may name its settings: a control's answer, or a line of its own. */
@@ -545,8 +544,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
 
   /**
    * What a session's row puts on every spawn of it, whatever its caller sent:
-   * a session refused a routine (roles.ts `makesRoutines`) is refused its harness's durable
-   * schedule too (`makesRoutines`); the types it may start, so its machine
+   * the types it may start, so its machine
    * withholds the spawning tools from a leaf; and the set its first spawn
    * resolved ({@link startingSetOf}), so a wake or a restore starts with the
    * tools its conversation began with. A clean session's fence is narrower
@@ -554,8 +552,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
    */
   const rowKeeps = (
     row: InstanceRow
-  ): Pick<SpawnPayload, "mayStart" | "schedulesToParent" | "startingSet"> => ({
-    ...(makesRoutines(row) ? {} : { schedulesToParent: true as const }),
+  ): Pick<SpawnPayload, "mayStart" | "startingSet"> => ({
     mayStart: row.mayStart,
     ...(row.startingSet && !row.clean ? { startingSet: row.startingSet } : {}),
   });
@@ -655,7 +652,6 @@ export const createLaunches = (ctx: LaunchesContext) => {
       account: _pick,
       accountDir: _callerDir,
       homeLoginMove: _callerMove,
-      schedulesToParent: _callerSchedules,
       clean: _callerClean,
       startingSet: _callerSet,
       place: _callerPlace,

@@ -98,6 +98,11 @@ export const CLAUDE = {
       "ExitPlanMode",
     ],
     questions: ["AskUserQuestion"],
+    // Its scheduler: session-scoped crons and a self-paced loop's next
+    // wake-up live in its process, and `RemoteTrigger` (`/schedule`) makes
+    // cloud scheduled tasks on Anthropic's side; CawCo can see or cancel
+    // none of them (tsk-705).
+    schedules: ["CronCreate", "ScheduleWakeup", "RemoteTrigger"],
   },
   boardOnlyDenied: BOARD_ONLY,
   trimmerDenied: [...BOARD_ONLY, ...FETCH, ...SEARCH],

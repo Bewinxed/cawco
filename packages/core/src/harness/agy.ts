@@ -67,12 +67,13 @@ const AGY_CLONE_CONFIG = {
  *   tool; every `mcp_<server>_<tool>` is an MCP tool too.
  * - `web`: searches the web.
  * - `list`: agy's own step list, denied as the fleet's step lists say.
- * - `schedule`: a one-time wake-up runs; a recurring one is refused.
- * - `subagent`, `browser`, `question`, `config`: refused in every session
- *   (the project's `assets/50e9e4c3/agy-harness-decisions.md` §1
- *   decisions 7, 8, 9): its own subagents, workflows and swarms, its own
- *   browser, its own question and permission tools, and its plugin and
- *   marketplace tools, which change its setup for later sessions.
+ * - `subagent`, `browser`, `question`, `config`, `schedule`: refused in
+ *   every session (the project's `assets/50e9e4c3/agy-harness-decisions.md`
+ *   §1 decisions 7, 8, 9; tsk-705): its own subagents, workflows and
+ *   swarms, its own browser, its own question and permission tools, its
+ *   plugin and marketplace tools, which change its setup for later
+ *   sessions, and its own wake-ups, which a session sets as a wait on a
+ *   step of its plan instead (hub step-waits.ts).
  */
 export type AgyToolClass =
   | "read"
@@ -311,7 +312,12 @@ export const AGY = {
   spills: false,
   storeOAuthProviders: {},
 
-  nativeTools: { questions: QUESTIONS, subagents: SUBAGENTS, todos: STEPS },
+  nativeTools: {
+    questions: QUESTIONS,
+    subagents: SUBAGENTS,
+    todos: STEPS,
+    schedules: ["schedule"],
+  },
   boardOnlyDenied: BOARD_DENIED,
   trimmerDenied: [...BOARD_DENIED, ...WEB],
   cawcoTools: "mcp",

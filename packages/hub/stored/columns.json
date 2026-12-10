@@ -733,9 +733,7 @@
                 "hub-tool-call",
                 "write",
                 "opencode",
-                "opencode-send",
-                "wake-up",
-                "wake-ups-unknown"
+                "opencode-send"
               ]
             }
           },
@@ -987,9 +985,7 @@
                 "hub-tool-call",
                 "write",
                 "opencode",
-                "opencode-send",
-                "wake-up",
-                "wake-ups-unknown"
+                "opencode-send"
               ]
             }
           },
@@ -3522,14 +3518,10 @@
                 "properties": {
                   "tasks": {
                     "type": "number"
-                  },
-                  "wakeups": {
-                    "type": "number"
                   }
                 },
                 "required": [
-                  "tasks",
-                  "wakeups"
+                  "tasks"
                 ]
               }
             },
@@ -6787,14 +6779,10 @@
                       "type"
                     ]
                   }
-                },
-                "wakeups": {
-                  "type": "number"
                 }
               },
               "required": [
-                "tasks",
-                "wakeups"
+                "tasks"
               ]
             },
             "from": {
@@ -7417,10 +7405,6 @@
               "trimmer"
             ]
           },
-          "schedulesToParent": {
-            "type": "boolean",
-            "const": true
-          },
           "scratch": {
             "type": "object",
             "properties": {
@@ -7765,14 +7749,10 @@
         "properties": {
           "tasks": {
             "type": "number"
-          },
-          "wakeups": {
-            "type": "number"
           }
         },
         "required": [
-          "tasks",
-          "wakeups"
+          "tasks"
         ]
       },
       "because": {
@@ -8151,14 +8131,10 @@
             "properties": {
               "tasks": {
                 "type": "number"
-              },
-              "wakeups": {
-                "type": "number"
               }
             },
             "required": [
-              "tasks",
-              "wakeups"
+              "tasks"
             ]
           }
         },
@@ -9322,14 +9298,10 @@
             "type"
           ]
         }
-      },
-      "wakeups": {
-        "type": "number"
       }
     },
     "required": [
-      "tasks",
-      "wakeups"
+      "tasks"
     ]
   },
   "moves.learned": {
@@ -10110,14 +10082,10 @@
             "properties": {
               "tasks": {
                 "type": "number"
-              },
-              "wakeups": {
-                "type": "number"
               }
             },
             "required": [
-              "tasks",
-              "wakeups"
+              "tasks"
             ]
           }
         },

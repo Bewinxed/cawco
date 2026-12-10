@@ -690,11 +690,8 @@ export const createCompaction = (ctx: CompactionContext) => {
     const { ended } = done;
     ctx.noteAtLimit(
       row,
-      ended && (ended.tasks.length > 0 || ended.wakeups > 0)
-        ? {
-            ...said,
-            ended: { tasks: ended.tasks.length, wakeups: ended.wakeups },
-          }
+      ended && ended.tasks.length > 0
+        ? { ...said, ended: { tasks: ended.tasks.length } }
         : said,
       plan.lineId,
       at

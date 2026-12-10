@@ -1760,11 +1760,11 @@ export type AccountMove =
       /** The price the hub's decision chose, and the next best ({@link MovePrice}); absent on a person's move and on lines stored before it was said. */
       price?: MovePrice;
       /**
-       * What the move ended with its old process: work it held for later (its
-       * background tasks, its one-time wake-ups), which no resume on another
-       * account brings back. The session is told on arrival what ended.
+       * What the move ended with its old process: work it held for later
+       * (its background tasks), which no resume on another account brings
+       * back. The session is told on arrival what ended.
        */
-      ended?: { tasks: number; wakeups: number };
+      ended?: { tasks: number };
     }
   | {
       /**

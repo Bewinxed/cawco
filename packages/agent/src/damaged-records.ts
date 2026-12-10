@@ -5,17 +5,15 @@
  * or session's row with the file and the way out.
  *
  * A record is one workspace's when it is in that workspace's state dir
- * (`~/.cawco/workspaces/<id>/`), one session's when it is that session's
- * wake-ups (`session-wakeups/<instance>`) or the sends it has taken
- * (`session-taken/<instance>`), and the machine's otherwise. Whatever reads
- * it skips it and the rest proceed: the workspace does not start a boundary,
- * a session reads its wake-ups as not known until its next turn ends, or is
- * refused what it is sent until it is ended, and nothing guesses what the
- * record held.
+ * (`~/.cawco/workspaces/<id>/`), one session's when it is the sends that
+ * session has taken (`session-taken/<instance>`), and the machine's
+ * otherwise. Whatever reads it skips it and the rest proceed: the workspace
+ * does not start a boundary, a session is refused what it is sent until it
+ * is ended, and nothing guesses what the record held.
  *
  * An entry stays until its file is gone (the workspace archived, the session
- * ended) or written again (a turn's end keeps its wake-ups afresh, whole,
- * through the one atomic writer): each beat looks at the file once more.
+ * ended) or written again through the one atomic writer: each beat looks at
+ * the file once more.
  *
  * {@link sweepRecords} reads every record once as the agent starts, so the
  * damage a crash left shows at once, not at the next spawn; it also removes
@@ -23,8 +21,9 @@
  */
 import { readdir, rm, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { sessionTakenDir, sessionWakeupsDir } from "@cawco/core/paths/cawco";
+import { sessionTakenDir } from "@cawco/core/paths/cawco";
 import { accountsRoot } from "@cawco/core/paths/claude";
+import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { workspacesDir } from "@cawco/core/paths/workspace";
 import type { DamagedRecordReport } from "@cawco/core/protocol";
 import {
@@ -58,11 +57,9 @@ const ownerOf = (
   if (workspace && workspace.length >= 2 && workspace[0]) {
     return { workspaceId: workspace[0] };
   }
-  for (const dir of [sessionWakeupsDir(), sessionTakenDir()]) {
-    const session = inside(dir, file);
-    if (session?.length === 1 && session[0]) {
-      return { instanceId: session[0] };
-    }
+  const session = inside(sessionTakenDir(), file);
+  if (session?.length === 1 && session[0]) {
+    return { instanceId: session[0] };
   }
   return {};
 };
@@ -91,23 +88,19 @@ export const reportDamaged = async (damage: DamagedRecord): Promise<void> => {
     ...owner,
   });
   console.warn(
-    `[records] ${damage.file} is damaged (${damage.reason}): ${consequence(owner, damage.file)}`
+    `[records] ${damage.file} is damaged (${damage.reason}): ${consequence(owner)}`
   );
 };
 
-/** What a damaged record of `owner`'s, `file`, stops, in the log's words. */
+/** What a damaged record of `owner`'s stops, in the log's words. */
 const consequence = (
-  owner: Pick<DamagedRecordReport, "workspaceId" | "instanceId">,
-  file: string
+  owner: Pick<DamagedRecordReport, "workspaceId" | "instanceId">
 ): string => {
   if (owner.workspaceId) {
     return `workspace ${owner.workspaceId} does not run until it is archived`;
   }
-  if (owner.instanceId && inside(sessionTakenDir(), file)) {
-    return `session ${owner.instanceId} is refused what it is sent until it is ended`;
-  }
   if (owner.instanceId) {
-    return `session ${owner.instanceId}'s wake-ups are not known until its next turn ends or it is ended`;
+    return `session ${owner.instanceId} is refused what it is sent until it is ended`;
   }
   return "it is skipped";
 };
@@ -180,7 +173,7 @@ const WORKSPACE_TEXT = /^gate$/u;
 /**
  * Reads every record this agent keeps once, as it starts, and reports each
  * damaged one ({@link reportDamaged}): each workspace's, each session's
- * wake-ups and taken sends, each account's credential and login marker.
+ * taken sends, each account's credential and login marker.
  */
 export const sweepRecords = async (): Promise<void> => {
   const checks: Promise<void>[] = [];
@@ -194,11 +187,17 @@ export const sweepRecords = async (): Promise<void> => {
       }
     }
   }
-  for (const dir of [sessionWakeupsDir(), sessionTakenDir()]) {
-    for (const name of await withoutTemporaries(dir)) {
-      checks.push(check(join(dir, name), anyRecord));
-    }
+  for (const name of await withoutTemporaries(sessionTakenDir())) {
+    checks.push(check(join(sessionTakenDir(), name), anyRecord));
   }
+  // Claude's wake-up counts, kept by builds before a session's wakes were
+  // CawCo's own (hub step-waits.ts): nothing reads them any more.
+  checks.push(
+    rm(join(cawcoDataDir(), "session-wakeups"), {
+      recursive: true,
+      force: true,
+    })
+  );
   for (const account of await namesIn(accountsRoot())) {
     const dir = join(accountsRoot(), account);
     for (const name of await withoutTemporaries(dir)) {

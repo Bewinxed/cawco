@@ -24,6 +24,7 @@ import type { DbCore } from "./core";
 import {
   instances,
   planChanges,
+  planWakes,
   sessionPlanStepComments,
   sessionPlanSteps,
   sessionPlans,
@@ -45,6 +46,19 @@ export interface StoredPlan {
 
 export type PlanChangeRow = typeof planChanges.$inferSelect;
 
+export type PlanWakeRow = typeof planWakes.$inferSelect;
+
+/** An open wait on a step of a session's plan, as step-waits.ts reads it: the step not done, the session not over. */
+export interface OpenPlanWait {
+  instanceId: string;
+  /** The step's record (core plan.ts `stepHandle`): unique in its plan. */
+  step: string;
+  /** What it waits on, as a file keeps it. */
+  waitsOn: string;
+  /** Its deadline, an instant's handle; null: none. */
+  waitsUntil: string | null;
+}
+
 export interface SessionPlansDb {
   /** Marks changes told (`at`, by the message `sent` to a session), or reaching no one (`undelivered`). */
   readonly closePlanChanges: (
@@ -57,11 +71,23 @@ export interface SessionPlansDb {
    * steps. Nothing when `from` has no steps.
    */
   readonly copySessionSteps: (from: string, to: string) => void;
-  /** Takes the waits `settled` off a session's steps, the rest of each step as it is. */
-  readonly dropPlanWaits: (
+  /**
+   * Takes the waits that ended off a session's steps, each step by its
+   * record and only while it still waits on what ended (a write since that
+   * named another wait keeps it), and keeps the send that tells the session
+   * of those it took (`wake`, from the steps taken; null: none to send), in
+   * the same transaction: so a crash between the two loses no wake
+   * (step-waits.ts). The steps whose wait it took off.
+   */
+  readonly endPlanWaits: (
     instanceId: string,
-    settled: readonly string[]
-  ) => void;
+    ended: readonly Pick<OpenPlanWait, "step" | "waitsOn">[],
+    wake: (taken: readonly string[]) => Omit<PlanWakeRow, "instanceId"> | null
+  ) => string[];
+  /** Every open wait of every session not over (step-waits.ts's start), or one session's. */
+  readonly openPlanWaits: (instanceId?: string) => OpenPlanWait[];
+  /** The wakes not handed to the send path yet, oldest first. */
+  readonly owedPlanWakes: () => PlanWakeRow[];
   /** A plan's latest `limit` changes, oldest first. */
   readonly planChangesOf: (
     instanceId: string,
@@ -69,8 +95,10 @@ export interface SessionPlansDb {
   ) => PlanChangeRow[];
   /** How many plan steps not done, in sessions not over, wait on `target` (as a file keeps it): a condition checks while one does. */
   readonly planStepsWaiting: (target: string) => number;
-  /** What a session's steps wait on, each once, in the list's order. */
-  readonly planWaits: (instanceId: string) => string[];
+  /** How many open waits a session's plan holds: what a turn's end, a hold and a push read. */
+  readonly planWaitsOpen: (instanceId: string) => number;
+  /** A wake the send path holds a record of now: it is owed no more. */
+  readonly planWakeSent: (id: string) => void;
   /** Keeps one change the person made to a session's plan (plan-changes.ts). */
   readonly putPlanChange: (row: PlanChangeRow) => void;
   /** Replaces a session's own steps whole; `orphanedComments` given, those too. */
@@ -130,6 +158,8 @@ const stepsOf = (tx: Reader, instanceId: string): KeptStep[] => {
         status: row.status,
         ...(row.priority === null ? {} : { priority: row.priority }),
         ...(row.waitsOn === null ? {} : { waitsOn: row.waitsOn }),
+        ...(row.waitsUntil === null ? {} : { waitsUntil: row.waitsUntil }),
+        ...(row.words === null ? {} : { words: row.words }),
         ...(on ? { comments: on } : {}),
       };
     });
@@ -178,6 +208,33 @@ const waitsOf = (tx: Reader, instanceId: string): string[] => [
       .flatMap((row) => (row.waitsOn === null ? [] : [row.waitsOn]))
   ),
 ];
+
+/** Open waits: on steps not done, in sessions not over; one session's, or every one's. */
+const openWaitsOf = (tx: Reader, instanceId?: string): OpenPlanWait[] =>
+  tx
+    .select({
+      instanceId: sessionPlanSteps.instanceId,
+      step: sessionPlanSteps.id,
+      waitsOn: sessionPlanSteps.waitsOn,
+      waitsUntil: sessionPlanSteps.waitsUntil,
+    })
+    .from(sessionPlanSteps)
+    .innerJoin(instances, eq(instances.id, sessionPlanSteps.instanceId))
+    .where(
+      and(
+        isNotNull(sessionPlanSteps.waitsOn),
+        ne(sessionPlanSteps.status, "completed"),
+        notInArray(instances.status, [...OVER_STATUSES]),
+        instanceId === undefined
+          ? undefined
+          : eq(sessionPlanSteps.instanceId, instanceId)
+      )
+    )
+    .orderBy(asc(sessionPlanSteps.instanceId), asc(sessionPlanSteps.position))
+    .all()
+    .flatMap((row) =>
+      row.waitsOn === null ? [] : [{ ...row, waitsOn: row.waitsOn }]
+    );
 
 /** Its waits on pull requests and Actions runs are its plan's link rows, as a task's are its file's. */
 const syncPlanLinks = (tx: Tx, instanceId: string): void => {
@@ -234,6 +291,8 @@ const writeSteps = (
           status: step.status,
           priority: step.priority ?? null,
           waitsOn: step.waitsOn ?? null,
+          waitsUntil: step.waitsUntil ?? null,
+          words: step.words ?? null,
         }))
       )
       .run();
@@ -294,6 +353,8 @@ export const sessionPlansDb = (core: DbCore): SessionPlansDb => {
   return {
     // One synchronous read, so no write lands between its queries.
     sessionPlan: (instanceId) => sessionPlan(db, instanceId),
+    // The waits go with the steps: the session that goes on holds them, and
+    // the one it went on from holds none, so one wait wakes one session.
     copySessionSteps: (from, to) => {
       db.transaction((tx) => {
         const plan = sessionPlan(tx, from);
@@ -301,30 +362,67 @@ export const sessionPlansDb = (core: DbCore): SessionPlansDb => {
           return;
         }
         writeSteps(tx, to, plan.steps);
+        writeSteps(
+          tx,
+          from,
+          plan.steps.map(
+            ({ waitsOn: _on, waitsUntil: _until, ...step }) => step
+          )
+        );
       });
     },
-    dropPlanWaits: (instanceId, settled) => {
-      if (settled.length === 0) {
-        return;
-      }
+    endPlanWaits: (instanceId, ended, wake) =>
       db.transaction((tx) => {
-        tx.update(sessionPlanSteps)
-          .set({ waitsOn: null })
-          .where(
-            and(
-              eq(sessionPlanSteps.instanceId, instanceId),
-              inArray(sessionPlanSteps.waitsOn, [...settled])
+        const taken: string[] = [];
+        for (const one of ended) {
+          const changed = tx
+            .update(sessionPlanSteps)
+            .set({ waitsOn: null, waitsUntil: null })
+            .where(
+              and(
+                eq(sessionPlanSteps.instanceId, instanceId),
+                eq(sessionPlanSteps.id, one.step),
+                eq(sessionPlanSteps.waitsOn, one.waitsOn)
+              )
             )
-          )
-          .run();
+            .returning({ step: sessionPlanSteps.id })
+            .all();
+          taken.push(...changed.map((row) => row.step));
+        }
+        if (taken.length === 0) {
+          return taken;
+        }
         tx.update(sessionPlans)
           .set({ updatedAt: new Date() })
           .where(eq(sessionPlans.instanceId, instanceId))
           .run();
         syncPlanLinks(tx, instanceId);
-      });
+        const told = wake(taken);
+        if (told) {
+          tx.insert(planWakes)
+            .values({ ...told, instanceId })
+            .run();
+        }
+        return taken;
+      }),
+    openPlanWaits: (instanceId) => openWaitsOf(db, instanceId),
+    planWaitsOpen: (instanceId) =>
+      db
+        .select({ steps: count() })
+        .from(sessionPlanSteps)
+        .where(
+          and(
+            eq(sessionPlanSteps.instanceId, instanceId),
+            isNotNull(sessionPlanSteps.waitsOn),
+            ne(sessionPlanSteps.status, "completed")
+          )
+        )
+        .get()?.steps ?? 0,
+    owedPlanWakes: () =>
+      db.select().from(planWakes).orderBy(asc(planWakes.endedAt)).all(),
+    planWakeSent: (id) => {
+      db.delete(planWakes).where(eq(planWakes.id, id)).run();
     },
-    planWaits: (instanceId) => waitsOf(db, instanceId),
     planStepsWaiting: (target) =>
       db
         .select({ steps: count() })
