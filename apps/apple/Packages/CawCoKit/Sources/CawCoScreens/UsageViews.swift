@@ -643,7 +643,7 @@ final class UsageSheetController: ObservedViewController {
     }
 
     /// The sessions an account carries, in a card hung 4pt under its cell's
-    /// row, as wide as the wall (SessionsChip.svelte).
+    /// row, as wide as the wall (SessionsCount.svelte).
     private func sessions(_ ring: Rings.Account, name: String, cell: CGRect) {
         let list = UsageSessionsController(ring.sessions, name: name, home: home) { [weak self] id in
             self?.dismiss(animated: true) { self?.onOpenSession?(id) }
@@ -856,7 +856,7 @@ final class UsageWallView: UIView {
     }
 
     /// How tall a sessions card hung 4pt under `cell` must stand so its foot
-    /// covers whole cells or none (SessionsChip.svelte `reach`); 0: its own.
+    /// covers whole cells or none (SessionsCount.svelte `reach`); 0: its own.
     func reach(below cell: CGRect, own: Double) -> Double {
         let top = cell.maxY + 4
         var end = top + own + 2
@@ -1163,7 +1163,7 @@ extension UsageCellView: UIGestureRecognizerDelegate {
     }
 }
 
-/// The sessions an account carries (SessionsChip.svelte's list): a card,
+/// The sessions an account carries (SessionsCount.svelte's list): a card,
 /// its head line the account's name as its cell shows it and how many,
 /// then each session's status glyph, title and project, 44pt, each opening
 /// its session and putting the sheet away.

@@ -73,7 +73,7 @@
     stopOf,
     weekLeft,
   } from "./usage/rings";
-  import SessionsChip from "./usage/SessionsChip.svelte";
+  import SessionsCount from "./usage/SessionsCount.svelte";
   import WeekMark from "./usage/WeekMark.svelte";
   import Words from "./usage/Words.svelte";
 
@@ -819,7 +819,7 @@
          and space-5 / 2 to either side: a count in the last column stays
          inside the wall's padding, so the accounts never scroll sideways. -->
     <span class="ms-auto grid" style:--hit-gap-x="var(--spacing-space-4)">
-      <SessionsChip
+      <SessionsCount
         account={ring.name}
         name={shown}
         onopen={putAway}
@@ -1028,7 +1028,7 @@
       </header>
     {/if}
     <!-- A sessions list hangs from its cell's row, as wide as the wall
-         (SessionsChip). The house edge fade shows where more is above or
+         (SessionsCount). The house edge fade shows where more is above or
          below; a re-ranking reflows the cells. -->
     <!-- The house edge fade at its full length on every width, as Caw's
          panel has it: the phone's short one reads as no fade at all. Under
