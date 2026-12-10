@@ -220,7 +220,7 @@
 {/snippet}
 
 {#if problem}
-  <p class="m-0 type-meta text-red wrap-anywhere">{problem}</p>
+  <p class="m-0 type-meta text-danger wrap-anywhere">{problem}</p>
 {:else if kind === "video"}
   <video-player class="contents" {@attach follows}>
     <!-- The frame: the clip's shape and width (`frame`), a picture's well

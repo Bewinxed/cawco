@@ -365,7 +365,7 @@
 
 <section data-slot="model" class="grid gap-space-2">
   {#if !runtime}
-    <SectionHeader hue="var(--color-cyan)" {label}>
+    <SectionHeader hue="var(--color-label-cyan)" {label}>
       {#snippet right()}
         {#if account}
           <span class="flex min-w-0 justify-end">
