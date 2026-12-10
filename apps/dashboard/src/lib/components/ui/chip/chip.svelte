@@ -163,7 +163,7 @@
   {#if onpress && as === "span"}
     <button
       aria-label={pressLabel}
-      class="press-tint focus-inset touch-hit pointer-hit inline-flex h-full min-w-0 flex-1 items-center gap-[inherit] rounded-xs border-none bg-transparent p-0 text-start text-inherit select-none"
+      class="press-tint focus-inset hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area inline-flex h-full min-w-0 flex-1 items-center gap-[inherit] rounded-xs border-none bg-transparent p-0 text-start text-inherit select-none"
       data-slot="body"
       onclick={onpress}
       type="button"

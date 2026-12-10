@@ -647,7 +647,6 @@
   style:--float-max={place
     ? `${place.max}px`
     : "calc(100% - 2 * var(--spacing-space-2))"}
-  style:--sheet-pb={"var(--spacing-pin-float-sheet-pb)"}
   in:arrive
   out:leave
 >
@@ -701,7 +700,7 @@
         sheet &&
           elevatedVariants({
             look: "sheet",
-            class: "pt-space-3 pb-(--sheet-pb)",
+            class: "pt-space-3 pb-pin-float-sheet-pb",
           }),
       ]}
       data-slot="pin-body"
