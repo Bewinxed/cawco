@@ -8,6 +8,7 @@
    */
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import { fade } from "svelte/transition";
+  import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -15,7 +16,6 @@
     IconArrowDownDuotone,
     IconArrowUpDuotone,
     IconTuneLinear,
-    IconWarningTriangle,
   } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import TuneFoot from "./TuneFoot.svelte";
@@ -50,13 +50,9 @@
   data-slot="tune-face"
 >
   {#if session.refusal}
-    <p
-      class="mark-line m-0 flex min-w-0 items-start gap-space-2 rounded-sm border border-caution/30 bg-bg-2 px-space-2 py-space-2 type-meta text-caution text-pretty"
-      role="status"
-    >
-      <IconWarningTriangle class="size-icon-16 flex-none" data-box />
-      <span class="min-w-0 wrap-anywhere">{session.refusal}</span>
-    </p>
+    <Alert role="status" variant="warning">
+      <AlertTitle>{session.refusal}</AlertTitle>
+    </Alert>
   {/if}
 
   {#if session.reading}

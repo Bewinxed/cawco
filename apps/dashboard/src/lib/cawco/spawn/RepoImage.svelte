@@ -4,7 +4,7 @@
 </script>
 
 <span
-  class="relative block aspect-2/1 w-full max-w-64 overflow-clip rounded-xs bg-bg-2 outline-1 -outline-offset-1 outline-tx/10"
+  class="relative block aspect-2/1 w-full max-w-64 overflow-clip rounded-xs bg-bg-2 outline-1 -outline-offset-1 outline-image-edge"
 >
   <img
     alt=""
